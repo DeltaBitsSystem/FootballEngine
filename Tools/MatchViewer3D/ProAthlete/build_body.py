@@ -7,7 +7,7 @@ import importlib.util, json, math, sys
 from pathlib import Path
 import bpy, addon_utils
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
@@ -78,6 +78,13 @@ bmesh.ops.delete(bm, geom=[bm.verts[i] for i in helpers], context='VERTS')
 gen = bm.verts.layers.float['fe_genitals']
 region = [v for v in bm.verts if v[gen] > .02]
 for _ in range(PARAMS['genitalRelaxIterations']):
+    new = {v: v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), .5) for v in region}
+    for v, p in new.items():
+        v.co = p
+# Nipples are always under the jersey; left in, the drape and its baked normals print two dots on the chest.
+nip = bm.verts.layers.float['fe_nipple']
+region = [v for v in bm.verts if v[nip] > .02]
+for _ in range(PARAMS.get('nippleRelaxIterations', 0)):
     new = {v: v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), .5) for v in region}
     for v, p in new.items():
         v.co = p
@@ -260,6 +267,29 @@ for s in C.SIDES:
     foot.matrix = spin(new_ankle, -theta) @ foot.matrix
     bpy.context.view_layer.update()
     stance[s] = {'thighRollDeg': math.degrees(theta), 'ankleX': foot.matrix.translation.x}
+# MakeHuman binds the arms high (an A-pose near 45 degrees). Garments built there flare at the shoulder whenever a
+# running arm hangs, so the bind is lowered toward the arm's common range; the axilla helper takes half the turn,
+# as it does at runtime.
+REST = PARAMS.get('rest', {})
+for s, sx in (('L', 1), ('R', -1)):
+    drop = math.radians(REST.get('armDropDeg', 0.0)) * sx
+    shoulder = rig.data.bones[f'upper_arm.{s}'].head_local.copy()
+    spin = lambda pivot, angle: Matrix.Translation(pivot) @ Matrix.Rotation(angle, 4, 'Y') @ Matrix.Translation(-pivot)
+    for name, share in ((f'upper_arm.{s}', 1.0), (f'axilla_support.{s}', .5)):
+        pb = rig.pose.bones[name]; pb.matrix = spin(shoulder, drop * share) @ pb.matrix
+        bpy.context.view_layer.update()
+    stance[s]['armDropDeg'] = math.degrees(drop)
+# Fingers are never driven at runtime, so the bind is what every hand shows: a relaxed, slightly curled hand
+# instead of the splayed modelling pose.
+curl = REST.get('fingerCurlDeg', {})
+for pb in rig.pose.bones:
+    base = pb.name.split('.')[0]
+    if '_0' in base and base.split('_')[0] in C.FINGERS:
+        finger, joint = base.rsplit('_', 1)
+        angle = curl.get('thumb' if finger == 'thumb' else 'finger', [0, 0, 0])[int(joint) - 1]
+        pb.rotation_mode = 'QUATERNION'
+        pb.rotation_quaternion = Quaternion(Vector(REST.get('curlAxis', (1, 0, 0))), math.radians(angle))
+bpy.context.view_layer.update()
 bpy.ops.object.mode_set(mode='OBJECT')
 for obj in (human, eyes):
     bpy.context.view_layer.objects.active = obj

@@ -106,6 +106,8 @@ def gauss(p, centre, radius):
 albedo = np.zeros((H, SIZE, 3), np.float32)
 height = np.zeros((H, SIZE), np.float32)
 rough = np.full((H, SIZE), .8, np.float32)
+# Albedo alpha is coverage; only hair reads it (the renderer turns it into MSAA samples), everything else is solid.
+cover = np.ones((H, SIZE), np.float32)
 
 
 def region(i):
@@ -170,7 +172,8 @@ skin = skin * (1 - .75 * lash[:, None]) + srgb_to_linear((30, 22, 20)) * (.75 * 
 HL = json.loads((C.OUT / 'kit-report.json').read_text())['hairline']
 az = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - HL['centreY']))))
 line = HL['top'] - np.interp(az, HL['azimuthDeg'], HL['drop'])
-scalp = smooth(line - LOOK['fadeBelowHairline'], line + .002, p[:, 2]) * (1 - smooth(.2, .6, attrs['fe_ears'][m]))
+below = np.interp(az, [0, 35, 60], [LOOK['fadeBelowHairlineFront'], LOOK['fadeBelowHairlineFront'], LOOK['fadeBelowHairline']])
+scalp = smooth(line - below, line + .002, p[:, 2]) * (1 - smooth(.2, .6, attrs['fe_ears'][m]))
 scalp *= .55 + .45 * smooth(-.3, .5, vnoise(p, 2200, 14))
 skin = skin * (1 - .62 * scalp[:, None]) + hair_col * (.62 * scalp[:, None]) * (1 + .3 * vnoise(p, 2000, 13))[:, None]
 nails = smooth(.3, .8, attrs['fe_nails'][m])
@@ -214,34 +217,128 @@ clumps = fbm(p, 90, 3, 53)
 hc = hair_col * (1 + .55 * strands + .3 * clumps)[:, None]
 edge = smooth(.0, .65, fade)
 stub = tone * (1 - .62) + hair_col * .62
-albedo[m] = stub * (1 - edge[:, None]) + hc * edge[:, None]
+shell = attrs['fe_hair_shell'][m] if 'fe_hair_shell' in attrs else np.zeros(len(p), np.float32)
+# Individual strands: an anisotropic field four times finer than the colour strands, stretched along the growth.
+fine = top * vnoise(along_top, 5200, 54) + (1 - top) * vnoise(along_side, 5200, 55)
+tips = smooth(.0, 1.0, shell)
+albedo[m] = (stub * (1 - edge[:, None]) + hc * edge[:, None]) * (1 + .35 * tips)[:, None]
 # Hair is a matte fibre mass at match distance; low roughness made the shell read as a helmet.
 rough[m] = .78 - .06 * edge
 height[m] = (strands * .00012 + clumps * .00015) * edge
+# The base layer is solid inside and breaks into strands across the hairline, revealing the painted scalp fade;
+# each outer shell keeps fewer, thinner strands, so the silhouette thins out the way short hair does.
+base_cover = smooth(.05, .45, fade + .35 * fine - .1)
+strand_cover = smooth(.0, .18, fine - (.5 * shell - .2) + .2 * clumps) * smooth(.2, .7, fade)
+cover[m] = np.where(shell > 0, strand_cover, base_cover)
 
 # ---------------------------------------------------------------- textiles (pattern, colour applied per kit)
+OPENING_LOOPS = json.loads((C.OUT / 'kit-openings.json').read_text()) if (C.OUT / 'kit-openings.json').exists() else {}
+
+
+def edge_distance(garment, p, coarse):
+    """Exact distance from each texel to the nearest garment opening, and that opening's lateral offset.
+
+    The per-vertex attribute is only a prefilter: interpolated across 2-5 cm cloth edges it cannot hold a 1.5 cm
+    cuff, so texels near an edge are measured against the densified opening polylines."""
+    dist, lateral = np.full(len(p), 1.0, np.float32), np.zeros(len(p), np.float32)
+    pts, lats = [], []
+    for loop in OPENING_LOOPS.get(garment, []):
+        q = np.array(loop['points'], np.float32)
+        r = np.roll(q, -1, 0)
+        for t in np.linspace(0, 1, 8, endpoint=False):
+            pts.append(q + (r - q) * t)
+            lats.append(np.full(len(q), loop['lateral'], np.float32))
+    if not pts:
+        return coarse, np.zeros(len(p), np.float32)
+    pts, lats = np.concatenate(pts), np.concatenate(lats)
+    near = np.nonzero(coarse < .06)[0]
+    for c in range(0, len(near), 4096):
+        idx = near[c:c + 4096]
+        d2 = ((p[idx, None, :] - pts[None, :, :]) ** 2).sum(-1)
+        j = d2.argmin(1)
+        dist[idx] = np.sqrt(d2[np.arange(len(idx)), j])
+        lateral[idx] = lats[j]
+    return dist, lateral
+
+
 pattern = np.ones((H, SIZE), np.float32)
 accent = np.zeros((H, SIZE), np.float32)
 m = region(3); p = pos[m]; n = nrm[m]
-knit = np.sin(p[:, 0] * 2600) * np.sin(p[:, 2] * 2600)
-side = smooth(.55, .8, np.abs(n[:, 0])) * (p[:, 2] < 1.38)
-pattern[m] = 1 - .08 * side + .025 * fbm(p, 40, 2, 61)
+# The knit is laid out in texel space: at 1.5 mm per texel a world-space knit finer than two texels averaged to
+# nothing, and texture filtering removes a two-texel grain too, so the shirt read as coated rubber. A dot pique
+# every four texels (about 6 mm) is the finest grain that survives; it fades out with the mips, as a real knit
+# does with distance.
+ty, tx = np.nonzero(m)
+pique = np.cos(np.pi * tx / 2) * np.cos(np.pi * ty / 2)
+# At a few metres a knit shows as sheen broken up over millimetres to centimetres, not as loops: the yarn tension
+# varies across the fabric. This drift carries most of the cloth read at the bench and game cameras.
+drift = fbm(p, 110, 3, 65); drift = (drift - drift.mean()) / (drift.std() + 1e-6)
+# Yarn irregularity breaks the regular grid so the sheen does not moire.
+yarn = (np.sin(tx * 12.9898 + ty * 78.233) * 43758.5453) % 1 - .5
+zero = np.zeros(len(p), np.float32)
+ed, lat = edge_distance('FE Jersey', p, attrs['fe_edge_dist'][m] if 'fe_edge_dist' in attrs else zero + 1)
+edge_img = np.ones((H, SIZE), np.float32)
+edge_img[m] = ed
+# Side panels run from the underarm to the hem, cut along vertical seams about the torso axis; a tonal panel and a
+# sunken seam give the shirt its cut-and-sewn construction without a printed design.
+az = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - LOOK['torsoAxisY']))))
+# The panel ends in the armpit with a soft edge; hard height and width cutoffs printed polygon-shaped steps
+# across the chest beside the armpit.
+flank = (1 - smooth(LOOK['panelTop'] - .04, LOOK['panelTop'], p[:, 2])) * (1 - smooth(LOOK['panelMaxX'] - .025, LOOK['panelMaxX'], np.abs(p[:, 0])))
+side = smooth(68, 74, az) * (1 - smooth(110, 116, az)) * flank
+seam = (np.exp(-((az - 71) / 1.4) ** 2) + np.exp(-((az - 113) / 1.4) ** 2)) * flank
+# Shoulder seam: front and back panels meet along the top of the shoulder, from the collar to the sleeve.
+shoulder = (p[:, 2] > LOOK['panelTop']) & (n[:, 2] > .25) & (lat < .1)
+seam = seam + np.exp(-((p[:, 1] - LOOK['shoulderSeamY']) / .0012) ** 2) * shoulder * (ed > .02)
+# Sleeve cuffs are a contrasting rib; hem and cuff edges carry twin-needle topstitching.
+outer = (attrs['fe_inner'][m] < .5) if 'fe_inner' in attrs else np.ones(len(p), bool)
+# The cuff fades out toward the torso, where it is never seen on a real player. It is a narrow trim rather than a
+# deep rib: skinning stretches the front of the sleeve on the arm's backswing and a deep band became a crescent.
+underarm = smooth(.1, .5, -n[:, 0] * np.sign(p[:, 0]))
+on_sleeve = (attrs['fe_sleeve'][m] > .5) if 'fe_sleeve' in attrs else np.ones(len(p), bool)
+# Coverage, not a threshold: a hard cut on the edge distance stair-stepped the cuff's inner edge into a saw-tooth.
+cuff_w = LOOK['cuffWidth'] * (1 - underarm)
+cuff = smooth(cuff_w + .0007, cuff_w - .0007, ed) * ((lat > .1) & outer & on_sleeve) * (cuff_w > .001)
+stitch = np.exp(-((ed - LOOK['stitchFrom']) / .0007) ** 2) + np.exp(-((ed - LOOK['stitchFrom'] - .005) / .0007) ** 2)
+stitch = stitch * (1 - cuff) + np.exp(-((ed - LOOK['cuffWidth']) / .0008) ** 2) * (lat > .1)
+# Side panels are a ventilation mesh: open cells every six texels (about 9 mm), as cut-and-sewn match shirts use.
+mesh = (np.cos(np.pi * tx / 3) * np.cos(np.pi * ty / 3) + 1) / 2
+pattern[m] = (1 - LOOK['sidePanelShade'] * side - .05 * seam + .015 * fbm(p, 40, 2, 61)
+              + LOOK['knitTone'] * (.5 * pique * (1 - side) - mesh * side + .3 * yarn + .3 * drift))
 # Original crest: a small rounded shield on the wearer's left chest, embroidered in the trim colour.
 crest_c = np.array([.085, -.13, 1.36]); q = p - crest_c
-shield = (np.abs(q[:, 0]) < .028 * (1 - smooth(-.01, -.03, q[:, 2]) * .55)) & (np.abs(q[:, 2]) < .033) & (n[:, 1] < -.5)
-ring = shield & ~((np.abs(q[:, 0]) < .021 * (1 - smooth(-.006, -.026, q[:, 2]) * .55)) & (np.abs(q[:, 2]) < .026))
-star = (np.hypot(q[:, 0], q[:, 2] - .003) < .009) & shield
-accent[m] = np.where(ring | star, 1.0, 0.0)
+# Coverage, not a hard test, so the embroidery edge is antialiased instead of stair-stepped at atlas resolution.
+inside = lambda a, b: smooth(-.0006, .0006, b - a)
+shield = (inside(np.abs(q[:, 0]), .028 * (1 - smooth(-.01, -.03, q[:, 2]) * .55)) * inside(np.abs(q[:, 2]), .033)
+          * (n[:, 1] < -.5))
+hole = inside(np.abs(q[:, 0]), .021 * (1 - smooth(-.006, -.026, q[:, 2]) * .55)) * inside(np.abs(q[:, 2]), .026)
+emblem = np.maximum(shield * (1 - hole), inside(np.hypot(q[:, 0], q[:, 2] - .003), .009) * shield)
+accent[m] = np.maximum(emblem, cuff)
 folds = (np.exp(-((p[:, 2] - 1.0) / .09) ** 2) * fbm(np.stack([p[:, 0] * 3, p[:, 1] * 3, p[:, 2] * .4], 1), 25, 2, 62)
          + np.exp(-((p[:, 2] - 1.3) / .06) ** 2) * side * fbm(p, 30, 2, 63))
-height[m] = knit * .00004 + folds * .0012 + accent[m] * .00025
-rough[m] = .82
+height[m] = (LOOK['knitDepth'] * (pique * (1 - side) + .4 * yarn + .5 * drift) - LOOK['meshDepth'] * mesh * side + folds * .0012 * (not (C.OUT / 'folds-normal.png').exists()) + emblem * .00025
+             - seam * LOOK['seamDepth'] - stitch * LOOK['stitchDepth'] + cuff * np.sin(p[:, 2] * 3000 + p[:, 1] * 900) * .00006)
+# Match shirts are a smooth polyester knit with a soft sheen, not matte cotton; the rib cuff is duller.
+rough[m] = (cuff * .75 + (1 - cuff) * (LOOK['jerseyRoughness'] + .06 * side
+                                         + LOOK['knitRoughness'] * (.5 * pique + yarn + drift) + .04 * fbm(p, 25, 2, 64)))
 m = region(4); p = pos[m]
-pattern[m] = 1 + .02 * fbm(p, 40, 2, 71)
+_sed, _ = edge_distance('FE Shorts', p, attrs['fe_edge_dist'][m] if 'fe_edge_dist' in attrs else np.ones(len(p), np.float32))
+# The leg hem is a turned-up, double-stitched band; its doubled fabric reads a touch darker than the leg.
+pattern[m] = 1 + .02 * fbm(p, 40, 2, 71) - .06 * (_sed < LOOK['shortsHemBand']) * (p[:, 2] < .85)
 outer = np.abs(nrm[m][:, 0]) > .8
 accent[m] = (outer & (np.abs(p[:, 1] - p[:, 1].mean() + .0) < .012)).astype(np.float32)
-height[m] = np.sin(p[:, 0] * 2200) * np.sin(p[:, 2] * 2200) * .00003 + fbm(p, 20, 2, 72) * .0008
-rough[m] = .8
+sed, _ = edge_distance('FE Shorts', p, attrs['fe_edge_dist'][m] if 'fe_edge_dist' in attrs else np.ones(len(p), np.float32))
+edge_img[m] = sed
+hem_stitch = np.exp(-((sed - LOOK['stitchFrom']) / .0007) ** 2) + np.exp(-((sed - LOOK['stitchFrom'] - .005) / .0007) ** 2)
+# Shorts are woven, not knitted: a fine diagonal twill in texel space, so the two fabrics read differently up close.
+ty, tx = np.nonzero(m)
+twill = np.sin(2 * np.pi * (tx + ty) / 4)
+drift = fbm(p, 140, 3, 74); drift = (drift - drift.mean()) / (drift.std() + 1e-6)
+pattern[m] = pattern[m] + LOOK['knitTone'] * .6 * twill
+height[m] = (LOOK['twillDepth'] * (twill + .8 * drift) - hem_stitch * .00015
+             + fbm(p, 20, 2, 72) * .0008 * (not (C.OUT / 'folds-normal.png').exists()))
+# Match shorts are a lighter, shinier woven polyester than the shirt.
+rough[m] = LOOK['shortsRoughness'] + .5 * LOOK['knitRoughness'] * (twill + drift) + .03 * fbm(p, 25, 2, 73)
 m = region(5); p = pos[m]
 ang = np.arctan2(p[:, 1], p[:, 0] - np.sign(p[:, 0]) * .1)
 pattern[m] = 1 + .015 * fbm(p, 40, 2, 81)
@@ -251,14 +348,110 @@ rough[m] = .85
 tile_x = np.arange(SIZE)[None, :] // T
 tile_y = np.arange(H)[:, None] // T
 trim_tile = (tile_x == 2) & (tile_y == 1) & mask
-boot_upper = region(6) & ~trim_tile
-pp = pos[boot_upper]; nn = nrm[boot_upper]
-albedo[boot_upper] = srgb_to_linear(LOOK['bootTone']) * (1 + .1 * fbm(pp, 60, 2, 91))[:, None]
-swoosh_z = .05 + .025 * np.sin((pp[:, 1] - pp[:, 1].min()) / .25 * np.pi)
-swoosh = (np.abs(nn[:, 0]) > .5) & (np.abs(pp[:, 2] - swoosh_z) < .006)
-albedo[boot_upper] = np.where(swoosh[:, None], srgb_to_linear(LOOK['bootAccent']), albedo[boot_upper])
-rough[boot_upper] = np.where(swoosh, .45, .32)
-height[boot_upper] = fbm(pp, 300, 2, 92) * .00004
+boot = region(6) & ~trim_tile
+# Boot parts come from boot_geo.py's per-vertex part index; every part gets its own material, and the upper's panels,
+# stitching and side band are an original design drawn here (no maker's marks).
+part = np.rint(attrs['fe_boot_part'][boot]) if 'fe_boot_part' in attrs else np.zeros(int(boot.sum()))
+UPPER, PLATE, STUD, TONGUE, LACE, LINING, TAB = range(7)
+pp = pos[boot]; nn = nrm[boot]
+side = np.sign(pp[:, 0])
+along = np.zeros(len(pp), np.float32)
+for sx in (1, -1):
+    m_side = side == sx
+    y = pp[m_side, 1]
+    along[m_side] = (y.max() - y) / (y.max() - y.min())
+centre_x = {sx: np.median(pp[side == sx, 0]) for sx in (1, -1)}
+outward = (pp[:, 0] - np.vectorize(centre_x.get)(side)) * side
+z = pp[:, 2]
+B_ALB = np.zeros((len(pp), 3), np.float32); B_R = np.full(len(pp), .4, np.float32); B_H = np.zeros(len(pp), np.float32)
+tone, accent_c = srgb_to_linear(LOOK['bootTone']), srgb_to_linear(LOOK['bootAccent'])
+u = part == UPPER
+# Upper: a fine synthetic weave, a toe-cap seam, a firmer heel counter and a band sweeping from the heel collar to the
+# midfoot on the outside of each boot; seams carry a stitch row that catches light at close cameras.
+weave = np.sin(pp[:, 0] * 2600 + pp[:, 1] * 2600) * np.sin(pp[:, 2] * 2600 - pp[:, 1] * 2600)
+toe_seam = .68 + .05 * np.cos(outward * 60)
+# The heel counter is a curved panel: wide along the sole, narrowing toward the collar.
+# Its front edge sweeps in a curve from the sole up to the collar; a straight diagonal read as a sticker.
+heel_seam = .1 + .16 * (1 - smooth(.012, .085, z)) ** 1.7
+# The accent follows the construction (a heel-counter wrap) rather than a free stripe on the side, which could read
+# as a maker's mark.
+counter = along < heel_seam
+# It starts right on the plate, so no strip of bare upper separates the two.
+band = counter & (z > .0115)
+# The lower quarter is an overlay panel running heel counter to toe cap and rising under the arch; it breaks the long
+# bare side into the construction a real boot shows.
+span_q = np.clip((along - heel_seam) / np.maximum(toe_seam - .05 - heel_seam, 1e-3), 0, 1)
+quarter_top = .03 + .018 * np.clip(np.sin(np.pi * span_q), 0, 1) ** 1.5
+quarter = ~counter & (along < toe_seam - .05) & (z < quarter_top)
+toe_cap = along > toe_seam
+seam_d = np.minimum(np.abs(along - toe_seam), np.abs(along - heel_seam)) * .28
+# Seams are measured in metres; the quarter's top edge is a height, not a fraction of the length.
+seam_d = np.minimum(seam_d, np.where(~counter & (along < toe_seam - .05), np.abs(z - quarter_top), 1.0))
+stitch = (seam_d > .0016) & (seam_d < .0026) & (np.sin((pp[:, 1] + pp[:, 2]) * 2300) > .3)
+upper_alb = np.tile(tone, (len(pp), 1)) * (1 + .08 * fbm(pp, 60, 2, 91))[:, None]
+upper_alb = np.where(quarter[:, None], srgb_to_linear(LOOK['quarterTone']) * (1 + .08 * fbm(pp, 60, 2, 92))[:, None], upper_alb)
+upper_alb = np.where(toe_cap[:, None], upper_alb * .85, upper_alb)
+# The counter is a shade deeper than the plate so the two yellows read as separate parts.
+upper_alb = np.where(band[:, None], accent_c * .72, upper_alb)
+# Tone-on-tone thread: white stitching read as a cheap toy at every distance.
+upper_alb = np.where(stitch[:, None], upper_alb * 2.2, upper_alb)
+B_ALB[u] = upper_alb[u]
+# Satin synthetic, not patent: the references' uppers hold a broad soft highlight.
+# Satin, with a broad highlight: below about 0.5 the toe caught a tight patent-leather glint.
+B_R[u] = np.select([band, quarter, toe_cap], [.62, .36, .52], .56)[u]
+# Second stitch row a few millimetres inside the first: double stitching is what makes a seam read as sewn.
+stitch2 = (seam_d > .0034) & (seam_d < .0042) & (np.sin((pp[:, 1] + pp[:, 2]) * 2300 + 1.5) > .3)
+B_ALB[u & stitch2] = upper_alb[u & stitch2] * 2.2
+# Soft flex creases across the vamp at the ball line, where every worn boot folds; a spotless vamp read as moulded.
+crease = np.zeros(len(pp), np.float32)
+for k, c0 in enumerate((.6, .635, .67)):
+    wob = c0 + .012 * np.sin(outward * 140 + k * 2.1)
+    crease += np.exp(-((along - wob) * .28 / .0035) ** 2) * (.8 + .2 * np.cos(k * 1.7))
+crease *= smooth(.035, .06, z) * (1 - smooth(.035, .05, np.abs(outward)))
+B_H[u] = (weave * .00002 - .00018 * (seam_d < .0012) - .00006 * (stitch | stitch2) + .00008 * band
+          + .00012 * quarter - .0004 * crease)[u]
+# Eyelets: punched holes ringed by a stitched reinforcement, at the points the laces leave the upper.
+eyelets = np.array(json.loads((C.OUT / 'kit-report.json').read_text())['boot']['eyelets'])
+if len(eyelets):
+    d_eye = np.full(len(pp), np.inf, np.float32)
+    for e in eyelets:
+        d_eye = np.minimum(d_eye, np.linalg.norm(pp - e, axis=1))
+    hole, ring = (d_eye < .0019) & u, (d_eye >= .0019) & (d_eye < .0034) & u
+    B_ALB[hole] = tone * .15; B_H[hole] -= .0004; B_R[hole] = .8
+    B_ALB[ring] = tone * 1.6; B_H[ring] += .00012; B_R[ring] = .25
+    # Eyelet facing: a raised, glossier strip along each lacing edge that carries the eyelets.
+    facing = u & (d_eye >= .0034) & (d_eye < .0085)
+    B_ALB[facing] = tone * 1.35; B_R[facing] = .32; B_H[facing] += .00009
+t = part == TONGUE
+B_ALB[t] = srgb_to_linear(LOOK['tongueTone']) * (1 + .1 * fbm(pp[t], 80, 2, 93))[:, None]
+B_R[t] = .8
+# Knit: fine ribs across the tongue and a loop texture along them.
+B_H[t] = np.sin(pp[t, 1] * 1400) * .00006 + np.sin(pp[t, 0] * 4200) * np.sin(pp[t, 1] * 4200) * .00003
+la = part == LACE
+lace_c = srgb_to_linear(LOOK['laceTone']) * (1 + .12 * fbm(pp[la], 200, 2, 94))[:, None]
+# Laces pick up dirt and shade where they dive into the eyelets and press on each other; uniform white read as plastic.
+if len(eyelets):
+    lace_c *= (.55 + .45 * smooth(.0015, .006, d_eye[la]))[:, None]
+B_ALB[la] = lace_c
+B_R[la] = .72
+# A flat woven tape: fine ribs across it and a herringbone along it.
+B_H[la] = np.sin((pp[la, 0] + pp[la, 1]) * 5000) * .00004 + np.sin((pp[la, 0] - pp[la, 2]) * 9000) * .00002
+li = part == LINING
+B_ALB[li] = tone * .6; B_R[li] = .9; B_H[li] = fbm(pp[li], 300, 2, 95) * .00004
+pl = part == PLATE
+plate_c = srgb_to_linear(LOOK['plateTone'])
+B_ALB[pl] = plate_c * (1 + .04 * fbm(pp[pl], 50, 2, 96))[:, None]
+B_R[pl] = .35
+# Ribs across the plate's underside where the forefoot flexes; the edge stays smooth.
+B_H[pl] = np.where(nn[pl, 2] < -.7, np.sin(along[pl] * 220) * .00008, 0)
+tb = part == TAB
+# Woven webbing: lighter than the lining so the loop reads against the dark counter and the sock.
+B_ALB[tb] = srgb_to_linear(LOOK['tabTone']) * (1 + .06 * fbm(pp[tb], 200, 2, 97))[:, None]
+B_R[tb] = .75; B_H[tb] = np.sin(pp[tb, 2] * 6000) * .00003
+st = part == STUD
+B_ALB[st] = srgb_to_linear(LOOK['studTone']); B_R[st] = .45
+B_H[st] = 0
+albedo[boot] = B_ALB; rough[boot] = B_R; height[boot] = B_H
 # Trim tile is shared by collar, cuffs, sock tops and soles: white knit, its own roughness.
 pt = pos[trim_tile]
 albedo[trim_tile] = srgb_to_linear(LOOK['trimTone']) * (1 + .03 * fbm(pt, 60, 2, 101))[:, None]
@@ -293,6 +486,58 @@ def slope(h, axis):
 su, sv = slope(height, 1), slope(height, 0)
 normal = np.stack([-su, -sv, np.ones_like(su)], -1)
 normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+# Cloth folds come from the baked drape (bake_folds.py), blended under the knit detail with whiteout blending.
+fold_path = C.OUT / 'folds-normal.png'
+fold_report = {'texels': 0}
+if fold_path.exists():
+    raw = Image.open(fold_path).convert('RGBA')
+    F = np.asarray(raw, np.float32) / 255
+    # The solver's per-vertex jitter bakes as speckle that reads as stains; only folds wider than the blur survive.
+    # Normalised convolution: texels outside the baked islands carry no fold, and averaging them in left
+    # rectangular light blocks along every UV seam.
+    valid = (F[..., 3] > .5).astype(np.float32)
+    def blur(a):
+        sigma = LOOK['foldBlurPx']; r = int(3 * sigma)
+        k = np.exp(-.5 * (np.arange(-r, r + 1) / sigma) ** 2); k /= k.sum()
+        for axis in (0, 1):
+            pad = np.pad(a, [(r, r) if i == axis else (0, 0) for i in range(2)], mode='edge')
+            n = a.shape[axis]
+            a = sum(w * (pad[i:i + n] if axis == 0 else pad[:, i:i + n]) for i, w in enumerate(k))
+        return a.astype(np.float32)
+    weight = blur(valid)
+    soft = np.stack([blur((F[..., c] * 2 - 1) * valid) for c in range(3)], -1) / np.maximum(weight, 1e-4)[..., None]
+    fold = np.where(valid[..., None] > 0, soft, F[..., :3] * 2 - 1)
+    # Blender bakes +Y along its V (up); the atlas convention is +Y along glTF V (image rows downward).
+    fold[..., 1] *= -1
+    # Taped hems and cuffs are stiff: the folds fade out toward an opening instead of pinching the edge.
+    # The bake is in tangent space and the runtime basis differs from Blender's across a UV seam, which left hard
+    # light steps along island borders; the folds fade to zero toward every border so the two sides meet flat.
+    inset = valid.copy(); ramp = np.zeros_like(valid)
+    for _ in range(LOOK['foldSeamFadePx']):
+        ramp += inset
+        inset = inset * np.roll(inset, 1, 0) * np.roll(inset, -1, 0) * np.roll(inset, 1, 1) * np.roll(inset, -1, 1)
+    seam_fade = ramp / LOOK['foldSeamFadePx']
+    strength = (LOOK['foldStrength'] * smooth(LOOK['foldHemFade'][0], LOOK['foldHemFade'][1], edge_img)
+                * seam_fade)
+    # The high-resolution drape still records the nipples as points; a shirt stretched over the pec carries no
+    # fold there, so the bake fades out around each one.
+    if 'fe_nipple' in attrs:
+        jm = region(3)
+        hot = jm & (attrs['fe_nipple'] > .5)
+        for sx in (1, -1):
+            side_hot = hot & (pos[..., 0] * sx > 0)
+            if side_hot.any():
+                c = pos[side_hot].mean(0)
+                d = np.linalg.norm(pos - c, axis=-1)
+                strength = strength * np.where(jm, smooth(LOOK['foldNippleFade'] * .4, LOOK['foldNippleFade'], d), 1)
+                fold_report.setdefault('nipples', []).append([round(float(v), 4) for v in c])
+    fold[..., 0] *= strength; fold[..., 1] *= strength
+    fold /= np.linalg.norm(fold, axis=-1, keepdims=True) + 1e-8
+    textile = (region(3) | region(4)) & (F[..., 3] > .5) & (fold[..., 2] > .3)
+    blended = np.stack([fold[..., 0] + normal[..., 0], fold[..., 1] + normal[..., 1], fold[..., 2] * normal[..., 2]], -1)
+    blended /= np.linalg.norm(blended, axis=-1, keepdims=True)
+    normal = np.where(textile[..., None], blended, normal)
+    fold_report['texels'] = int(textile.sum())
 
 
 def kit_layer(palette):
@@ -307,10 +552,10 @@ def kit_layer(palette):
 
 
 def encode(colour, nmap, r, valid):
-    colour, nmap, r = colour.copy(), nmap.copy(), r.copy()
-    dilate([colour, nmap, r], valid, 16)
+    colour, nmap, r, c = colour.copy(), nmap.copy(), r.copy(), cover.copy()
+    dilate([colour, nmap, r, c], valid, 16)
     srgb = np.where(colour <= .0031308, colour * 12.92, 1.055 * np.clip(colour, 0, None) ** (1 / 2.4) - .055)
-    a = np.concatenate([np.clip(srgb, 0, 1), np.ones((H, SIZE, 1), np.float32)], -1)
+    a = np.concatenate([np.clip(srgb, 0, 1), np.clip(c, 0, 1)[..., None]], -1)
     nm = nmap / np.linalg.norm(nmap, axis=-1, keepdims=True)
     d = np.concatenate([nm * .5 + .5, r[..., None]], -1)
     return (np.clip(a * 255 + .5, 0, 255).astype(np.uint8), np.clip(d * 255 + .5, 0, 255).astype(np.uint8))
@@ -323,5 +568,5 @@ A = np.concatenate([home_a, away_a], 0); D = np.concatenate([home_d, away_d], 0)
 Image.fromarray(A, 'RGBA').save(C.OUT / 'player-albedo.png')
 Image.fromarray(D, 'RGBA').save(C.OUT / 'player-normal-roughness.png')
 coverage = {k: float((obj == i).sum()) / (T * T) for i, k in enumerate(OBJS)}
-(C.OUT / 'atlas-report.json').write_text(json.dumps({'tileCoverage': coverage, 'seconds': time.time() - started}, indent=2))
+(C.OUT / 'atlas-report.json').write_text(json.dumps({'tileCoverage': coverage, 'folds': fold_report, 'seconds': time.time() - started}, indent=2))
 print('ATLAS_PAINTED', json.dumps(coverage), f'{time.time() - started:.1f}s', flush=True)
