@@ -194,7 +194,7 @@
   },
   "file": {
     "path": "player.glb",
-    "sha256": "894a1186b125324f010869f6aaabe946045253d9d216438b40ca88b30780c885"
+    "sha256": "8b1367b14483546db548322cdfec078c8aa0297ada6dd082668f9ca7fcac8280"
   },
   "joints": 60,
   "mipFiltering": "linear-light albedo; normalized tangent normals; GGX alpha-squared roughness with accumulated normal variance",
@@ -203,49 +203,49 @@
       {
         "height": 2048,
         "path": "player-albedo-mip-01.png",
-        "sha256": "16f95e2167ebca186d62f6545e6a89f9014d7bd244012adea21b5414414b9be1",
+        "sha256": "f90809021d4a61d2b7ef4e6bc0490180f15fef77df024236d7a65b8256a153e0",
         "width": 2048
       },
       {
         "height": 1024,
         "path": "player-albedo-mip-02.png",
-        "sha256": "30b8aae85104d536b45b36259eaed3e9ea9bfd2743375e0f46fee04fb2ef92e8",
+        "sha256": "3b851074be1457c5f225e9f4972308a25bc48727c16fc35e8d804c3d38a6da7f",
         "width": 1024
       },
       {
         "height": 512,
         "path": "player-albedo-mip-03.png",
-        "sha256": "bf606b7ff234c082c64205adbd19575a3c2cf4f219017f9d4a54d0a934ee6dcf",
+        "sha256": "35e0783716118dbb2eb88d470d9fc2fc0e7dadf9a32d29657b73ece42ca73fd9",
         "width": 512
       },
       {
         "height": 256,
         "path": "player-albedo-mip-04.png",
-        "sha256": "baecabfcbb8da5f37692a6b85863f8f7120c75d563d35ed24f520fc68f095096",
+        "sha256": "855270a787a4b3b07f9bdfa0c5cf8119c97c373eead78823a3ee0bff9c22544d",
         "width": 256
       },
       {
         "height": 128,
         "path": "player-albedo-mip-05.png",
-        "sha256": "f93ab261c4316ec3076f3b68e89806296eb9322c8f564b4f733415084fb3b530",
+        "sha256": "5581275a1556fa7c01070f8dd03af0f2ffebbfa6c64a9f0aae314f2a2ff7722e",
         "width": 128
       },
       {
         "height": 64,
         "path": "player-albedo-mip-06.png",
-        "sha256": "3fa458aebb1a631c0fb3d9371828044c4cd5e42ae6fcc10bf0a67613e5028bc7",
+        "sha256": "b0ba7ce1ac0022b41293f485eea324ff8294ac48a92df4536040ade0d83c5373",
         "width": 64
       },
       {
         "height": 32,
         "path": "player-albedo-mip-07.png",
-        "sha256": "5873599c834ec235fd47620d459ee7f32cc0fb7412ba8407a3751a7546f4ea58",
+        "sha256": "0323c44a4a5544f9efec0315e5906c6a6a231289508af71d28615a253ba34685",
         "width": 32
       },
       {
         "height": 16,
         "path": "player-albedo-mip-08.png",
-        "sha256": "42e81bc19287fdf3962066b04bd97fa81513a579c31b950032d1e412b2656a34",
+        "sha256": "5827598382b002920fe949d33a2ba7b894e1a5cfd534e8f3967486efccc8013b",
         "width": 16
       }
     ],
@@ -253,56 +253,56 @@
       {
         "height": 2048,
         "path": "player-normal-roughness-mip-01.png",
-        "sha256": "48bab13bcd69f013c30ce5ceed6079d3e7ad351dd31bc067b18e9ee65cee6628",
+        "sha256": "1026de17c5c75b5b58152145d0f87b1a8ed84f78bb5e65f607b9405747979fb7",
         "width": 2048
       },
       {
         "height": 1024,
         "path": "player-normal-roughness-mip-02.png",
-        "sha256": "b4f921e86559a0459d59b3d44d3aa0d5c4a097a7f3949cb06613ba3a3a8d3e15",
+        "sha256": "47814d07187906fb8496dd3d2b9773806e924f5fc68a5cc4e0ec57f0a52f8ed2",
         "width": 1024
       },
       {
         "height": 512,
         "path": "player-normal-roughness-mip-03.png",
-        "sha256": "df0bfeeb1af779ebfbc91cf845b6a7f21d64197df3a15b4066bb9a03d331f935",
+        "sha256": "ac9c2191a2aa6b017f1528073a99537c77c5073e573141417654e57d8e2dd58b",
         "width": 512
       },
       {
         "height": 256,
         "path": "player-normal-roughness-mip-04.png",
-        "sha256": "ac66f582c856ef9421786b5c2ada6f2132ce9cada96f9afb5a0624aefdbd45dc",
+        "sha256": "becfa4d2bbd633d4c7165cbfb769b63d754591d1961928cc678f0cd8e58dd077",
         "width": 256
       },
       {
         "height": 128,
         "path": "player-normal-roughness-mip-05.png",
-        "sha256": "1b68315162ed8a621b0c427026b9d5698af2bee63c6d10c719688bf01d3bfcd3",
+        "sha256": "d7f17f156fe26256190c4383813254f7d82deef9a84f3259998c3b843a8b2eb4",
         "width": 128
       },
       {
         "height": 64,
         "path": "player-normal-roughness-mip-06.png",
-        "sha256": "6a53d3dec7229ee67f74408fa996f31ba611a3be9287b795ff752b065cb4406f",
+        "sha256": "4e1870a73dda576435cdd4801b83ae46571b6b3148cbcb8fc2d12a7818d90d86",
         "width": 64
       },
       {
         "height": 32,
         "path": "player-normal-roughness-mip-07.png",
-        "sha256": "993e8f05da26b6400c9b7d6cc547c139d7e941c3a8b29b697559f9ee070966d9",
+        "sha256": "f62cb5ab94fd19d88b54347111724389b75b8d900db84d0e9b9ef07a7ce88d1e",
         "width": 32
       },
       {
         "height": 16,
         "path": "player-normal-roughness-mip-08.png",
-        "sha256": "1ba7256a04d35837334f9106910241e39b577e99f00573ff435182ac639b3c49",
+        "sha256": "3e5fd9b2bee045295e1dc20211df8a2a26c02db9e4c3fa4c00b2edab242fcf6b",
         "width": 16
       }
     ]
   },
   "qualityStatus": "ProAthlete semi-realistic base; native acceptance in progress",
   "rigGeometry": {
-    "glbSha256": "894a1186b125324f010869f6aaabe946045253d9d216438b40ca88b30780c885",
+    "glbSha256": "8b1367b14483546db548322cdfec078c8aa0297ada6dd082668f9ca7fcac8280",
     "sockets": {
       "L": {
         "ballWorldBind": [
@@ -323,7 +323,7 @@
           0.2298382669687271
         ],
         "groundWorldBind": [
-          -0.10699259489774704,
+          -0.10699246823787689,
           0.0,
           0.07809401117265224
         ]
@@ -378,11 +378,11 @@
   "textures": [
     {
       "path": "player-albedo.png",
-      "sha256": "6d51f88bbe7b7d7f01f7f79fb16dfac3c93847ff5fa512fc180807090d71e7c8"
+      "sha256": "f728fe5d594d3e3653327da4a8cf83c7bd39bc8517097d59a217361791ee572d"
     },
     {
       "path": "player-normal-roughness.png",
-      "sha256": "a1ceb672e5f2983955aeb88847ccc9fe0133b45676eb95e1dcc4d507ec71480e"
+      "sha256": "890827166b04daa54222c6c35dcf0fe8bffa2f8803be243f8db31bd4a2645a2d"
     }
   ]
 }

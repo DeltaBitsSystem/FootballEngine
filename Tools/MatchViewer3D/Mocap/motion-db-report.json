@@ -25,7 +25,7 @@
   "toe.R"
  ],
  "bytes": 11081267,
- "sha256": "0cf2f7f0339296634da55d93bc17e483d31c4e4d20793e223dce3ce537c92729",
+ "sha256": "631daf4c4b456765a376bda61b2adf90f5dd7756d77af20065b491a2c9f87584",
  "frames": 57375,
  "families": {
   "locomotion": {
@@ -64,6 +64,8 @@
     0.567
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 8.7,
+   "sourceHeadRollDegrees": -5.9,
    "meanSpeed": 1.575,
    "description": "run/jog, sudden stop"
   },
@@ -81,6 +83,8 @@
     0.222
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 9.8,
+   "sourceHeadRollDegrees": -6.2,
    "meanSpeed": 2.744,
    "description": "run/jog"
   },
@@ -98,6 +102,8 @@
     0.232
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.1,
+   "sourceHeadRollDegrees": -6.9,
    "meanSpeed": 2.662,
    "description": "run/jog"
   },
@@ -115,6 +121,8 @@
     0.283
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 10.9,
+   "sourceHeadRollDegrees": -3.1,
    "meanSpeed": 2.402,
    "description": "run/jog, veer left"
   },
@@ -132,6 +140,8 @@
     0.262
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 12.3,
+   "sourceHeadRollDegrees": -4.6,
    "meanSpeed": 2.628,
    "description": "run/jog, veer left"
   },
@@ -149,6 +159,8 @@
     0.284
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 15.0,
+   "sourceHeadRollDegrees": -7.1,
    "meanSpeed": 2.747,
    "description": "run/jog, veer right"
   },
@@ -166,6 +178,8 @@
     0.33
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 14.3,
+   "sourceHeadRollDegrees": -8.0,
    "meanSpeed": 2.368,
    "description": "run/jog, veer right"
   },
@@ -183,6 +197,8 @@
     0.312
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 19.6,
+   "sourceHeadRollDegrees": -1.2,
    "meanSpeed": 2.1,
    "description": "run/jog, 90-degree left turn"
   },
@@ -200,6 +216,8 @@
     0.32
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 14.3,
+   "sourceHeadRollDegrees": -2.6,
    "meanSpeed": 2.02,
    "description": "run/jog, 90-degree left turn"
   },
@@ -217,6 +235,8 @@
     0.324
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 20.8,
+   "sourceHeadRollDegrees": -5.0,
    "meanSpeed": 2.274,
    "description": "run/jog, 90-degree right turn"
   },
@@ -234,6 +254,8 @@
     0.333
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 15.0,
+   "sourceHeadRollDegrees": -8.5,
    "meanSpeed": 2.063,
    "description": "run/jog, 90-degree right turn"
   },
@@ -251,6 +273,8 @@
     0.265
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 7.8,
+   "sourceHeadRollDegrees": -7.5,
    "meanSpeed": 3.863,
    "description": "run/jog"
   },
@@ -267,7 +291,9 @@
     0.118,
     0.265
    ],
-   "repairedSpikeFrames": 3,
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 8.8,
+   "sourceHeadRollDegrees": -7.0,
    "meanSpeed": 4.026,
    "description": "run/jog"
   },
@@ -285,6 +311,8 @@
     0.234
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 18.8,
+   "sourceHeadRollDegrees": -2.5,
    "meanSpeed": 3.878,
    "description": "run, veer left"
   },
@@ -302,6 +330,8 @@
     0.25
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 19.1,
+   "sourceHeadRollDegrees": -5.9,
    "meanSpeed": 3.847,
    "description": "run, veer right"
   },
@@ -319,6 +349,8 @@
     0.2
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 19.1,
+   "sourceHeadRollDegrees": -6.5,
    "meanSpeed": 3.592,
    "description": "run, veer right"
   },
@@ -336,6 +368,8 @@
     0.27
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 22.2,
+   "sourceHeadRollDegrees": -1.3,
    "meanSpeed": 2.613,
    "description": "run, 90-degree left turn"
   },
@@ -353,6 +387,8 @@
     0.207
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 22.5,
+   "sourceHeadRollDegrees": -2.4,
    "meanSpeed": 2.515,
    "description": "run, 90-degree left turn"
   },
@@ -370,6 +406,8 @@
     0.306
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 29.4,
+   "sourceHeadRollDegrees": -6.0,
    "meanSpeed": 2.665,
    "description": "run, 90-degree right turn"
   },
@@ -387,6 +425,8 @@
     0.275
    ],
    "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 23.2,
+   "sourceHeadRollDegrees": -10.9,
    "meanSpeed": 2.628,
    "description": "run, 90-degree right turn"
   },
@@ -404,6 +444,8 @@
     0.44
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 12.4,
+   "sourceHeadRollDegrees": -4.7,
    "meanSpeed": 2.999,
    "description": "run"
   },
@@ -421,6 +463,8 @@
     0.376
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 12.8,
+   "sourceHeadRollDegrees": -5.6,
    "meanSpeed": 2.93,
    "description": "run/jog"
   },
@@ -438,6 +482,8 @@
     0.582
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 11.4,
+   "sourceHeadRollDegrees": -5.1,
    "meanSpeed": 1.322,
    "description": "run/jog, sudden stop"
   },
@@ -455,6 +501,8 @@
     0.243
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -2.3,
+   "sourceHeadRollDegrees": 1.5,
    "meanSpeed": 3.403,
    "description": "run"
   },
@@ -472,6 +520,8 @@
     0.138
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -1.8,
+   "sourceHeadRollDegrees": 1.8,
    "meanSpeed": 3.331,
    "description": "run"
   },
@@ -489,6 +539,8 @@
     0.141
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -2.7,
+   "sourceHeadRollDegrees": 1.9,
    "meanSpeed": 3.284,
    "description": "run"
   },
@@ -506,6 +558,8 @@
     0.145
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -3.1,
+   "sourceHeadRollDegrees": 2.3,
    "meanSpeed": 3.41,
    "description": "run"
   },
@@ -523,6 +577,8 @@
     0.236
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": -1.0,
+   "sourceHeadRollDegrees": 4.6,
    "meanSpeed": 3.305,
    "description": "run"
   },
@@ -540,6 +596,8 @@
     0.282
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": -4.1,
+   "sourceHeadRollDegrees": 1.8,
    "meanSpeed": 3.437,
    "description": "run"
   },
@@ -557,6 +615,8 @@
     0.145
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -3.6,
+   "sourceHeadRollDegrees": 0.3,
    "meanSpeed": 3.234,
    "description": "run"
   },
@@ -574,6 +634,8 @@
     0.266
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -0.4,
+   "sourceHeadRollDegrees": 2.6,
    "meanSpeed": 3.254,
    "description": "run"
   },
@@ -590,7 +652,9 @@
     0.25,
     0.263
    ],
-   "repairedSpikeFrames": 3,
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": -3.1,
+   "sourceHeadRollDegrees": 0.4,
    "meanSpeed": 3.325,
    "description": "run"
   },
@@ -607,7 +671,9 @@
     0.121,
     0.273
    ],
-   "repairedSpikeFrames": 27,
+   "repairedSpikeFrames": 23,
+   "sourceHeadPitchDownDegrees": -3.6,
+   "sourceHeadRollDegrees": 1.9,
    "meanSpeed": 3.232,
    "description": "run"
   },
@@ -625,6 +691,8 @@
     0.217
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -1.8,
+   "sourceHeadRollDegrees": 1.8,
    "meanSpeed": 3.36,
    "description": "run"
   },
@@ -642,6 +710,8 @@
     0.202
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 4.8,
+   "sourceHeadRollDegrees": -4.6,
    "meanSpeed": 3.03,
    "description": "run/jog"
   },
@@ -659,6 +729,8 @@
     0.227
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 10.5,
+   "sourceHeadRollDegrees": -3.7,
    "meanSpeed": 3.005,
    "description": "run/jog"
   },
@@ -675,7 +747,9 @@
     0.25,
     0.237
    ],
-   "repairedSpikeFrames": 6,
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 12.5,
+   "sourceHeadRollDegrees": -3.6,
    "meanSpeed": 3.182,
    "description": "run/jog"
   },
@@ -693,6 +767,8 @@
     0.232
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.7,
+   "sourceHeadRollDegrees": -7.1,
    "meanSpeed": 3.251,
    "description": "run/jog"
   },
@@ -710,6 +786,8 @@
     0.21
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 10.2,
+   "sourceHeadRollDegrees": -4.2,
    "meanSpeed": 3.387,
    "description": "run/jog"
   },
@@ -727,6 +805,8 @@
     0.25
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 7.3,
+   "sourceHeadRollDegrees": -3.4,
    "meanSpeed": 3.206,
    "description": "run/jog"
   },
@@ -744,6 +824,8 @@
     0.247
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 4.0,
+   "sourceHeadRollDegrees": -5.5,
    "meanSpeed": 3.24,
    "description": "run/jog"
   },
@@ -760,7 +842,9 @@
     0.24,
     0.28
    ],
-   "repairedSpikeFrames": 2,
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 11.2,
+   "sourceHeadRollDegrees": -4.9,
    "meanSpeed": 3.33,
    "description": "run/jog"
   },
@@ -778,6 +862,8 @@
     0.241
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.4,
+   "sourceHeadRollDegrees": -6.0,
    "meanSpeed": 3.186,
    "description": "run/jog"
   },
@@ -794,7 +880,9 @@
     0.145,
     0.29
    ],
-   "repairedSpikeFrames": 1,
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.8,
+   "sourceHeadRollDegrees": -6.5,
    "meanSpeed": 3.322,
    "description": "run/jog"
   },
@@ -812,6 +900,8 @@
     0.705
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 20.0,
+   "sourceHeadRollDegrees": -0.9,
    "meanSpeed": 1.528,
    "description": "Run"
   },
@@ -829,6 +919,8 @@
     0.646
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 15.6,
+   "sourceHeadRollDegrees": -2.3,
    "meanSpeed": 1.256,
    "description": "Walk to Run"
   },
@@ -846,6 +938,8 @@
     0.593
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 7.0,
+   "sourceHeadRollDegrees": -3.4,
    "meanSpeed": 1.481,
    "description": "Run to Quick Stop"
   },
@@ -863,6 +957,8 @@
     0.287
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 14.0,
+   "sourceHeadRollDegrees": -2.3,
    "meanSpeed": 3.689,
    "description": "Run"
   },
@@ -880,6 +976,8 @@
     0.26
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 5.8,
+   "sourceHeadRollDegrees": -1.3,
    "meanSpeed": 4.047,
    "description": "Run"
   },
@@ -897,6 +995,8 @@
     0.257
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 10.9,
+   "sourceHeadRollDegrees": -0.5,
    "meanSpeed": 4.279,
    "description": "Run"
   },
@@ -914,6 +1014,8 @@
     0.303
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 13.7,
+   "sourceHeadRollDegrees": -1.9,
    "meanSpeed": 3.244,
    "description": "Run Right"
   },
@@ -931,6 +1033,8 @@
     0.226
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 16.4,
+   "sourceHeadRollDegrees": -0.5,
    "meanSpeed": 3.608,
    "description": "Run Right"
   },
@@ -948,6 +1052,8 @@
     0.22
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 19.1,
+   "sourceHeadRollDegrees": 4.4,
    "meanSpeed": 3.015,
    "description": "Run Left"
   },
@@ -965,6 +1071,8 @@
     0.18
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 13.9,
+   "sourceHeadRollDegrees": 1.4,
    "meanSpeed": 3.457,
    "description": "Run Left"
   },
@@ -982,6 +1090,8 @@
     0.226
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 15.6,
+   "sourceHeadRollDegrees": 0.5,
    "meanSpeed": 3.197,
    "description": "Run Side Step Left"
   },
@@ -999,6 +1109,8 @@
     0.303
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 19.8,
+   "sourceHeadRollDegrees": 2.3,
    "meanSpeed": 3.462,
    "description": "Run Side Step Right"
   },
@@ -1016,6 +1128,8 @@
     0.244
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 15.6,
+   "sourceHeadRollDegrees": 2.7,
    "meanSpeed": 3.144,
    "description": "Run Turn Left"
   },
@@ -1033,6 +1147,8 @@
     0.434
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 10.5,
+   "sourceHeadRollDegrees": -2.7,
    "meanSpeed": 2.475,
    "description": "Run Turn Right"
   },
@@ -1049,7 +1165,9 @@
     0.66,
     0.686
    ],
-   "repairedSpikeFrames": 1,
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 7.0,
+   "sourceHeadRollDegrees": -3.6,
    "meanSpeed": 1.354,
    "description": "Run Stop Run"
   },
@@ -1067,6 +1185,8 @@
     0.604
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 5.3,
+   "sourceHeadRollDegrees": -4.0,
    "meanSpeed": 1.544,
    "description": "Run Stop Run"
   },
@@ -1084,6 +1204,8 @@
     0.605
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 10.8,
+   "sourceHeadRollDegrees": -2.6,
    "meanSpeed": 1.405,
    "description": "Run Quick Stop Run"
   },
@@ -1101,6 +1223,8 @@
     0.533
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 13.5,
+   "sourceHeadRollDegrees": -0.9,
    "meanSpeed": 1.718,
    "description": "Run Quick Stop Run"
   },
@@ -1118,6 +1242,8 @@
     0.14
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.4,
+   "sourceHeadRollDegrees": 4.4,
    "meanSpeed": 6.355,
    "description": "Run"
   },
@@ -1135,6 +1261,8 @@
     0.625
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 8.1,
+   "sourceHeadRollDegrees": 2.0,
    "meanSpeed": 2.378,
    "description": "Run to Stop"
   },
@@ -1152,6 +1280,8 @@
     0.667
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 12.7,
+   "sourceHeadRollDegrees": -0.6,
    "meanSpeed": 1.925,
    "description": "Start to Run"
   },
@@ -1168,7 +1298,9 @@
     0.398,
     0.403
    ],
-   "repairedSpikeFrames": 6,
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 21.2,
+   "sourceHeadRollDegrees": 1.8,
    "meanSpeed": 2.738,
    "description": "Run Figure 8"
   },
@@ -1186,6 +1318,8 @@
     0.576
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 15.8,
+   "sourceHeadRollDegrees": 1.9,
    "meanSpeed": 2.308,
    "description": "Run"
   },
@@ -1203,6 +1337,8 @@
     0.076
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 42.4,
+   "sourceHeadRollDegrees": 1.5,
    "meanSpeed": 1.511,
    "description": "Stop and Go"
   },
@@ -1220,6 +1356,8 @@
     0.294
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 37.4,
+   "sourceHeadRollDegrees": 1.6,
    "meanSpeed": 1.282,
    "description": "Stop and Go"
   },
@@ -1237,6 +1375,8 @@
     0.363
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 31.4,
+   "sourceHeadRollDegrees": 5.0,
    "meanSpeed": 1.106,
    "description": "Stop ang Go"
   },
@@ -1253,7 +1393,9 @@
     0.529,
     0.459
    ],
-   "repairedSpikeFrames": 9,
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 23.9,
+   "sourceHeadRollDegrees": -19.6,
    "meanSpeed": 2.312,
    "description": "LeftTightTurn         CleanedGRS"
   },
@@ -1271,6 +1413,8 @@
     0.518
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 12.3,
+   "sourceHeadRollDegrees": -14.6,
    "meanSpeed": 2.334,
    "description": "RightWideTurn            CleanedGRS"
   },
@@ -1287,7 +1431,9 @@
     0.276,
     0.287
    ],
-   "repairedSpikeFrames": 6,
+   "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 15.1,
+   "sourceHeadRollDegrees": -7.6,
    "meanSpeed": 3.151,
    "description": "LeftWideTurn     CleanedGRS"
   },
@@ -1305,6 +1451,8 @@
     0.255
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.2,
+   "sourceHeadRollDegrees": -15.6,
    "meanSpeed": 4.55,
    "description": "RunningStraight       CleanedGRS"
   },
@@ -1322,6 +1470,8 @@
     0.211
    ],
    "repairedSpikeFrames": 10,
+   "sourceHeadPitchDownDegrees": 9.6,
+   "sourceHeadRollDegrees": -19.8,
    "meanSpeed": 4.332,
    "description": "RunningWideRight       CleanedGRS"
   },
@@ -1338,7 +1488,9 @@
     0.196,
     0.107
    ],
-   "repairedSpikeFrames": 5,
+   "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 5.3,
+   "sourceHeadRollDegrees": -7.5,
    "meanSpeed": 4.495,
    "description": "RunningWideLeft      CleanedGRS"
   },
@@ -1355,7 +1507,9 @@
     0.145,
     0.211
    ],
-   "repairedSpikeFrames": 17,
+   "repairedSpikeFrames": 6,
+   "sourceHeadPitchDownDegrees": 5.5,
+   "sourceHeadRollDegrees": -6.3,
    "meanSpeed": 3.948,
    "description": "RunningTigherLeft      CleanedGRS"
   },
@@ -1373,6 +1527,8 @@
     0.243
    ],
    "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 11.4,
+   "sourceHeadRollDegrees": -18.1,
    "meanSpeed": 3.852,
    "description": "RunningTighterRight      CleanedGRS"
   },
@@ -1390,6 +1546,8 @@
     0.143
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 0.8,
+   "sourceHeadRollDegrees": -13.0,
    "meanSpeed": 4.599,
    "description": "RunningNoBall     CleanedGRS"
   },
@@ -1407,6 +1565,8 @@
     0.602
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 8.1,
+   "sourceHeadRollDegrees": -12.5,
    "meanSpeed": 1.913,
    "description": "DefensiveStraightNoStop          CleanedGRS"
   },
@@ -1424,6 +1584,8 @@
     0.596
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 11.0,
+   "sourceHeadRollDegrees": -13.3,
    "meanSpeed": 1.497,
    "description": "DefensiveStraightWithStop          CleanedGRS"
   },
@@ -1441,6 +1603,8 @@
     0.595
    ],
    "repairedSpikeFrames": 5,
+   "sourceHeadPitchDownDegrees": 14.3,
+   "sourceHeadRollDegrees": -13.0,
    "meanSpeed": 1.626,
    "description": "DefensiveRightStopToStop           CleanedGRS"
   },
@@ -1458,6 +1622,8 @@
     0.48
    ],
    "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 16.1,
+   "sourceHeadRollDegrees": -9.2,
    "meanSpeed": 1.768,
    "description": "DefensiveLeftStopToStop              CleanedGRS"
   },
@@ -1474,7 +1640,9 @@
     0.411,
     0.411
    ],
-   "repairedSpikeFrames": 8,
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 19.0,
+   "sourceHeadRollDegrees": -10.7,
    "meanSpeed": 2.901,
    "description": "SraightDriveFromStop          Cleaned GRS"
   },
@@ -1491,7 +1659,9 @@
     0.591,
     0.545
    ],
-   "repairedSpikeFrames": 17,
+   "repairedSpikeFrames": 8,
+   "sourceHeadPitchDownDegrees": 19.4,
+   "sourceHeadRollDegrees": 8.0,
    "meanSpeed": 1.79,
    "description": "RightTightTurn    CleanedGRS"
   },
@@ -1509,6 +1679,8 @@
     0.518
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 12.3,
+   "sourceHeadRollDegrees": -14.6,
    "meanSpeed": 2.334,
    "description": "RightWideTurn"
   },
@@ -1525,7 +1697,9 @@
     0.276,
     0.287
    ],
-   "repairedSpikeFrames": 6,
+   "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 15.1,
+   "sourceHeadRollDegrees": -7.6,
    "meanSpeed": 3.151,
    "description": "LeftWideTurn"
   },
@@ -1543,6 +1717,8 @@
     0.255
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 6.2,
+   "sourceHeadRollDegrees": -15.6,
    "meanSpeed": 4.55,
    "description": "RunningStraight"
   },
@@ -1560,6 +1736,8 @@
     0.211
    ],
    "repairedSpikeFrames": 10,
+   "sourceHeadPitchDownDegrees": 9.6,
+   "sourceHeadRollDegrees": -19.8,
    "meanSpeed": 4.332,
    "description": "RunningWideRight"
   },
@@ -1576,7 +1754,9 @@
     0.196,
     0.107
    ],
-   "repairedSpikeFrames": 5,
+   "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 5.3,
+   "sourceHeadRollDegrees": -7.5,
    "meanSpeed": 4.495,
    "description": "RunningWideLeft"
   },
@@ -1594,6 +1774,8 @@
     0.243
    ],
    "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 11.4,
+   "sourceHeadRollDegrees": -18.1,
    "meanSpeed": 3.852,
    "description": "RunningTighterRight"
   },
@@ -1611,6 +1793,8 @@
     0.143
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 0.8,
+   "sourceHeadRollDegrees": -13.0,
    "meanSpeed": 4.599,
    "description": "RunningNoBall"
   },
@@ -1628,6 +1812,8 @@
     0.602
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 8.1,
+   "sourceHeadRollDegrees": -12.5,
    "meanSpeed": 1.913,
    "description": "DefensiveStraightNoStop"
   },
@@ -1645,6 +1831,8 @@
     0.596
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 11.0,
+   "sourceHeadRollDegrees": -13.3,
    "meanSpeed": 1.497,
    "description": "DefensiveStraightWithStop"
   },
@@ -1662,6 +1850,8 @@
     0.595
    ],
    "repairedSpikeFrames": 5,
+   "sourceHeadPitchDownDegrees": 14.3,
+   "sourceHeadRollDegrees": -13.0,
    "meanSpeed": 1.626,
    "description": "DefensiveRightStopToStop"
   },
@@ -1679,6 +1869,8 @@
     0.48
    ],
    "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 16.1,
+   "sourceHeadRollDegrees": -9.2,
    "meanSpeed": 1.768,
    "description": "DefensiveLeftStopToStop"
   },
@@ -1695,7 +1887,9 @@
     0.411,
     0.411
    ],
-   "repairedSpikeFrames": 8,
+   "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 19.0,
+   "sourceHeadRollDegrees": -10.7,
    "meanSpeed": 2.901,
    "description": "SraightDriveFromStop"
   },
@@ -1712,7 +1906,9 @@
     0.591,
     0.545
    ],
-   "repairedSpikeFrames": 17,
+   "repairedSpikeFrames": 8,
+   "sourceHeadPitchDownDegrees": 19.4,
+   "sourceHeadRollDegrees": 8.0,
    "meanSpeed": 1.79,
    "description": "RightTightTurn"
   },
@@ -1730,6 +1926,8 @@
     0.656
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 31.6,
+   "sourceHeadRollDegrees": -1.5,
    "meanSpeed": 0.689,
    "description": "walk and turn (repeated)"
   },
@@ -1747,6 +1945,8 @@
     0.659
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 36.6,
+   "sourceHeadRollDegrees": 0.7,
    "meanSpeed": 0.655,
    "description": "walk and turn both directions (repeated)"
   },
@@ -1764,6 +1964,8 @@
     0.681
    ],
    "repairedSpikeFrames": 3,
+   "sourceHeadPitchDownDegrees": 35.3,
+   "sourceHeadRollDegrees": -0.4,
    "meanSpeed": 0.634,
    "description": "walk, turn in place (repeated)"
   },
@@ -1781,6 +1983,8 @@
     0.902
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 24.2,
+   "sourceHeadRollDegrees": -2.4,
    "meanSpeed": 0.106,
    "description": "turn in place"
   },
@@ -1798,6 +2002,8 @@
     0.903
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 30.5,
+   "sourceHeadRollDegrees": -2.4,
    "meanSpeed": 0.082,
    "description": "turn in place (opposite direction)"
   },
@@ -1815,6 +2021,8 @@
     0.665
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 58.4,
+   "sourceHeadRollDegrees": -0.1,
    "meanSpeed": 0.568,
    "description": "walk backwards and turn"
   },
@@ -1832,6 +2040,8 @@
     0.691
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 61.9,
+   "sourceHeadRollDegrees": 5.3,
    "meanSpeed": 0.546,
    "description": "walk backwards and turn (repeated)"
   },
@@ -1848,7 +2058,9 @@
     0.663,
     0.725
    ],
-   "repairedSpikeFrames": 2,
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 50.5,
+   "sourceHeadRollDegrees": -2.3,
    "meanSpeed": 0.433,
    "description": "walk sideways and turn (repeated)"
   },
@@ -1866,6 +2078,8 @@
     0.685
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 44.3,
+   "sourceHeadRollDegrees": 1.6,
    "meanSpeed": 0.383,
    "description": "walk sideways and turn (opposite direction)"
   },
@@ -1883,6 +2097,8 @@
     0.631
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 59.1,
+   "sourceHeadRollDegrees": -10.8,
    "meanSpeed": 0.771,
    "description": "walk sideways and backwards"
   },
@@ -1900,6 +2116,8 @@
     0.711
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 46.1,
+   "sourceHeadRollDegrees": -3.9,
    "meanSpeed": 0.518,
    "description": "walk sideways and turn"
   },
@@ -1917,6 +2135,8 @@
     0.73
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 47.0,
+   "sourceHeadRollDegrees": -2.2,
    "meanSpeed": 0.587,
    "description": "walk sideways and turn"
   },
@@ -1934,6 +2154,8 @@
     0.573
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 14.6,
+   "sourceHeadRollDegrees": -1.2,
    "meanSpeed": 0.461,
    "description": "Normal Walk Backwards"
   },
@@ -1951,6 +2173,8 @@
     0.588
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 9.0,
+   "sourceHeadRollDegrees": -2.2,
    "meanSpeed": 0.5,
    "description": "Normal Walk Backwards"
   },
@@ -1968,6 +2192,8 @@
     0.717
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 39.6,
+   "sourceHeadRollDegrees": 6.5,
    "meanSpeed": 0.511,
    "description": "navigate - walk forward, backward, sideways, on a diagonal"
   },
@@ -1985,6 +2211,8 @@
     0.702
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 41.5,
+   "sourceHeadRollDegrees": 6.2,
    "meanSpeed": 0.498,
    "description": "navigate - walk forward, backward, sideways, on a diagonal"
   },
@@ -2002,6 +2230,8 @@
     0.849
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 21.8,
+   "sourceHeadRollDegrees": 0.5,
    "meanSpeed": 0.255,
    "description": "large sidestep to right"
   },
@@ -2019,6 +2249,8 @@
     0.867
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 32.9,
+   "sourceHeadRollDegrees": -3.0,
    "meanSpeed": 0.241,
    "description": "medium sidestep to left"
   },
@@ -2035,7 +2267,9 @@
     0.861,
     0.909
    ],
-   "repairedSpikeFrames": 1,
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 39.5,
+   "sourceHeadRollDegrees": 2.1,
    "meanSpeed": 0.144,
    "description": "sidestep to right then back to left"
   },
@@ -2053,6 +2287,8 @@
     0.867
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 39.5,
+   "sourceHeadRollDegrees": 8.2,
    "meanSpeed": 0.169,
    "description": "medium sidestep to right"
   },
@@ -2069,7 +2305,9 @@
     0.938,
     0.929
    ],
-   "repairedSpikeFrames": 2,
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 46.2,
+   "sourceHeadRollDegrees": 0.8,
    "meanSpeed": 0.11,
    "description": "short sidestep to right"
   },
@@ -2086,7 +2324,9 @@
     0.94,
     0.761
    ],
-   "repairedSpikeFrames": 1,
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 21.4,
+   "sourceHeadRollDegrees": -8.5,
    "meanSpeed": 0.299,
    "description": "soccer - kick ball"
   },
@@ -2104,6 +2344,8 @@
     0.658
    ],
    "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 21.0,
+   "sourceHeadRollDegrees": -9.5,
    "meanSpeed": 0.42,
    "description": "soccer - kick ball"
   },
@@ -2121,6 +2363,8 @@
     0.569
    ],
    "repairedSpikeFrames": 10,
+   "sourceHeadPitchDownDegrees": 37.3,
+   "sourceHeadRollDegrees": -7.9,
    "meanSpeed": 1.074,
    "description": "soccer - kick ball"
   },
@@ -2137,7 +2381,9 @@
     0.491,
     0.528
    ],
-   "repairedSpikeFrames": 7,
+   "repairedSpikeFrames": 6,
+   "sourceHeadPitchDownDegrees": 21.8,
+   "sourceHeadRollDegrees": -7.1,
    "meanSpeed": 0.962,
    "description": "soccer - kick ball"
   },
@@ -2154,7 +2400,9 @@
     0.465,
     0.497
    ],
-   "repairedSpikeFrames": 8,
+   "repairedSpikeFrames": 5,
+   "sourceHeadPitchDownDegrees": 31.3,
+   "sourceHeadRollDegrees": -3.2,
    "meanSpeed": 0.871,
    "description": "soccer - kick ball"
   },
@@ -2172,6 +2420,8 @@
     0.622
    ],
    "repairedSpikeFrames": 2,
+   "sourceHeadPitchDownDegrees": 33.7,
+   "sourceHeadRollDegrees": -0.1,
    "meanSpeed": 0.683,
    "description": "soccer - kick ball"
   },
@@ -2189,6 +2439,8 @@
     0.656
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 15.5,
+   "sourceHeadRollDegrees": 3.5,
    "meanSpeed": 0.494,
    "description": "Kicking"
   },
@@ -2206,6 +2458,8 @@
     0.38
    ],
    "repairedSpikeFrames": 7,
+   "sourceHeadPitchDownDegrees": 38.6,
+   "sourceHeadRollDegrees": -0.9,
    "meanSpeed": 0.465,
    "description": "Front_Kicking"
   },
@@ -2223,6 +2477,8 @@
     0.488
    ],
    "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 34.1,
+   "sourceHeadRollDegrees": 2.0,
    "meanSpeed": 0.38,
    "description": "Front_Kicking001"
   },
@@ -2240,6 +2496,8 @@
     0.968
    ],
    "repairedSpikeFrames": 61,
+   "sourceHeadPitchDownDegrees": 34.7,
+   "sourceHeadRollDegrees": 3.6,
    "meanSpeed": 0.376,
    "description": "Left_Front_Kicking"
   },
@@ -2257,6 +2515,8 @@
     0.934
    ],
    "repairedSpikeFrames": 51,
+   "sourceHeadPitchDownDegrees": 34.6,
+   "sourceHeadRollDegrees": 4.8,
    "meanSpeed": 0.38,
    "description": "Left_Front_Kicking001"
   },
@@ -2274,6 +2534,8 @@
     1.0
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 32.1,
+   "sourceHeadRollDegrees": -0.2,
    "meanSpeed": 0.407,
    "description": "Left_Lunges"
   },
@@ -2291,6 +2553,8 @@
     1.0
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 33.0,
+   "sourceHeadRollDegrees": 0.4,
    "meanSpeed": 0.421,
    "description": "Left_Lunges001"
   },
@@ -2308,6 +2572,8 @@
     0.687
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 35.8,
+   "sourceHeadRollDegrees": -2.8,
    "meanSpeed": 0.433,
    "description": "Lunges"
   },
@@ -2325,6 +2591,8 @@
     0.682
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 34.3,
+   "sourceHeadRollDegrees": -2.1,
    "meanSpeed": 0.455,
    "description": "Lunges001"
   },
@@ -2342,6 +2610,8 @@
     0.818
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 7.0,
+   "sourceHeadRollDegrees": -3.8,
    "meanSpeed": 0.085,
    "description": "jump"
   },
@@ -2359,6 +2629,8 @@
     0.794
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 7.0,
+   "sourceHeadRollDegrees": -3.8,
    "meanSpeed": 0.088,
    "description": "jump"
   },
@@ -2376,6 +2648,8 @@
     0.789
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 2.9,
+   "sourceHeadRollDegrees": -3.6,
    "meanSpeed": 0.139,
    "description": "jump"
   },
@@ -2393,6 +2667,8 @@
     0.81
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 2.1,
+   "sourceHeadRollDegrees": -2.4,
    "meanSpeed": 0.129,
    "description": "jump"
   },
@@ -2410,6 +2686,8 @@
     0.927
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 54.1,
+   "sourceHeadRollDegrees": -3.3,
    "meanSpeed": 0.142,
    "description": "Jump"
   },
@@ -2427,6 +2705,8 @@
     0.904
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 55.5,
+   "sourceHeadRollDegrees": -1.4,
    "meanSpeed": 0.16,
    "description": "Jump"
   },
@@ -2444,6 +2724,8 @@
     0.924
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 56.6,
+   "sourceHeadRollDegrees": -2.7,
    "meanSpeed": 0.144,
    "description": "Jump"
   },
@@ -2461,6 +2743,8 @@
     0.929
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 57.8,
+   "sourceHeadRollDegrees": -3.2,
    "meanSpeed": 0.137,
    "description": "Jump"
   },
@@ -2478,6 +2762,8 @@
     0.845
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 10.4,
+   "sourceHeadRollDegrees": -4.9,
    "meanSpeed": 0.074,
    "description": "jump"
   },
@@ -2495,6 +2781,8 @@
     0.88
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 11.0,
+   "sourceHeadRollDegrees": -4.3,
    "meanSpeed": 0.06,
    "description": "jump"
   },
@@ -2512,6 +2800,8 @@
     0.41
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.6,
+   "sourceHeadRollDegrees": -1.8,
    "meanSpeed": 1.833,
    "description": "Run Jump Stop Run"
   },
@@ -2529,6 +2819,8 @@
     0.478
    ],
    "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 3.6,
+   "sourceHeadRollDegrees": -2.5,
    "meanSpeed": 1.899,
    "description": "Run Jump Stop Run"
   },
@@ -2545,7 +2837,9 @@
     0.727,
     0.701
    ],
-   "repairedSpikeFrames": 6,
+   "repairedSpikeFrames": 1,
+   "sourceHeadPitchDownDegrees": 2.6,
+   "sourceHeadRollDegrees": 0.1,
    "meanSpeed": 0.819,
    "description": "Catch And Throw Football"
   },
@@ -2562,7 +2856,9 @@
     0.72,
     0.332
    ],
-   "repairedSpikeFrames": 5,
+   "repairedSpikeFrames": 4,
+   "sourceHeadPitchDownDegrees": 12.8,
+   "sourceHeadRollDegrees": 1.0,
    "meanSpeed": 0.634,
    "description": "Throw and Catch"
   }

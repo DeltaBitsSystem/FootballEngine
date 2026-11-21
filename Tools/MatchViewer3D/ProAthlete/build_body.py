@@ -286,10 +286,38 @@ for pb in rig.pose.bones:
     base = pb.name.split('.')[0]
     if '_0' in base and base.split('_')[0] in C.FINGERS:
         finger, joint = base.rsplit('_', 1)
-        angle = curl.get('thumb' if finger == 'thumb' else 'finger', [0, 0, 0])[int(joint) - 1]
+        angle = curl.get(finger, curl.get('finger', [0, 0, 0]))[int(joint) - 1]
         pb.rotation_mode = 'QUATERNION'
         pb.rotation_quaternion = Quaternion(Vector(REST.get('curlAxis', (1, 0, 0))), math.radians(angle))
 bpy.context.view_layer.update()
+# The modelling hand is splayed; a resting hand holds its fingers together and its thumb along the index. Each
+# finger turns about the palm normal toward the middle finger, keeping only part of its modelling spread.
+spread_keep = REST.get('fingerSpreadKeep', 1.0)
+for s in C.SIDES:
+    bone = lambda name: rig.pose.bones[f'{name}.{s}']
+    head = lambda name: bone(name).matrix.translation.copy()
+    palm_normal = (head('index_01') - head('little_01')).cross(head('middle_01') - head('hand')).normalized()
+    flat = lambda v: (v - palm_normal * v.dot(palm_normal)).normalized()
+    middle = flat(bone('middle_01').matrix.col[1].to_3d())
+    for finger in ('index', 'ring', 'little'):
+        pb = bone(f'{finger}_01')
+        direction = flat(pb.matrix.col[1].to_3d())
+        angle = math.atan2(direction.cross(middle).dot(palm_normal), direction.dot(middle)) * (1.0 - spread_keep)
+        pivot = pb.matrix.translation.copy()
+        pb.matrix = Matrix.Translation(pivot) @ Matrix.Rotation(angle, 4, palm_normal) @ Matrix.Translation(-pivot) @ pb.matrix
+        bpy.context.view_layer.update()
+    # A resting thumb lies against the side of the index's middle phalanx; the modelling thumb juts forward. The
+    # thumb base swings that share of the way from its own tip toward that rest point.
+    radial = (head('index_01') - head('little_01')).normalized()
+    palm_side = palm_normal * (1 if (bone('middle_03').matrix.translation - head('middle_01')).dot(palm_normal) > 0 else -1)
+    rest_point = head('index_02') + radial * REST.get('thumbRestRadialM', 0.0) + palm_side * REST.get('thumbRestPalmM', 0.0)
+    thumb = bone('thumb_01')
+    pivot = thumb.matrix.translation.copy()
+    tip = bone('thumb_03').tail.copy()
+    swing = (tip - pivot).rotation_difference(rest_point - pivot)
+    swing = Quaternion().slerp(swing, REST.get('thumbRestShare', 0.0))
+    thumb.matrix = Matrix.Translation(pivot) @ swing.to_matrix().to_4x4() @ Matrix.Translation(-pivot) @ thumb.matrix
+    bpy.context.view_layer.update()
 bpy.ops.object.mode_set(mode='OBJECT')
 for obj in (human, eyes):
     bpy.context.view_layer.objects.active = obj

@@ -74,6 +74,29 @@ DIRECTION_CHILD = {
 # 22 degrees up and back. Aligning the rig to it shrugged every clip and read as dislocated shoulders, so these
 # joints keep the rig's anatomical rest and move with the chest.
 TEMPLATE_ONLY = {"clavicle.L", "clavicle.R"}
+# A bone direction fixes a limb up to its twist. The rig rests with elbows bent forward and CMU in a T-pose, so the
+# minimal rotation between the two directions twisted the whole arm and turned the palms out. The elbow is a hinge:
+# its axis (CMU: the radius rx axis; rig: across the rest bend) pins the twist of the upper arm and forearm.
+ELBOW_HINGE = {
+    "upper_arm.L": ("lradius", "upper_arm.L", "forearm.L", "hand.L"),
+    "forearm.L": ("lradius", "upper_arm.L", "forearm.L", "hand.L"),
+    "upper_arm.R": ("rradius", "upper_arm.R", "forearm.R", "hand.R"),
+    "forearm.R": ("rradius", "upper_arm.R", "forearm.R", "hand.R"),
+}
+# CMU hands carry three markers and their wrist channels flip between flexed and splayed; on screen that read as a
+# clawed, palm-out hand. The wrist keeps the rig's relaxed bind on the forearm instead.
+NEUTRAL_WRIST = {"hand.L", "hand.R"}
+# Most capture subjects watched the floor (heads 20-40 degrees down, tilted 5-30 degrees). A player's head is
+# stabilised level and facing ahead; the runtime gaze layer then aims it at the play. Each clip keeps its own nods
+# around a neutral carriage, bounded.
+HEAD_CARRIAGE_PITCH_DEGREES = 6.0
+HEAD_PITCH_RANGE_DEGREES = (-8.0, 20.0)
+HEAD_ROLL_KEEP = 0.5
+HEAD_ROLL_LIMIT_DEGREES = 6.0
+# CMU's lower neck often leans back while the head looks down, so copying it folded all the flexion into the joint
+# under the skull and pressed the chin into the throat. The neck instead takes this share of the turn from chest to
+# head, as the cervical vertebrae spread it.
+NECK_SHARE = 0.5
 # Root trajectory smoothing: motion matching reads the path the body travels, not the pelvis sway within a stride.
 ROOT_SMOOTHING_SECONDS = 0.1
 # The pelvis heading swings a few degrees once per stride (~0.7 s at running pace); a 0.35 s Gaussian leaves under
@@ -158,6 +181,52 @@ def align(a, b):
         return 2 * np.outer(axis, axis) - np.eye(3)
     k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
     return np.eye(3) + k + k @ k / (1 + c)
+
+
+def frame_of(direction, hinge):
+    """Orthonormal frame whose first axis is the bone direction and second the hinge axis made perpendicular to it."""
+    x = direction / np.linalg.norm(direction)
+    y = hinge - x * np.dot(hinge, x)
+    y /= np.linalg.norm(y)
+    return np.column_stack([x, y, np.cross(x, y)])
+
+
+def axis_rotation(axis, angle):
+    axis = axis / np.linalg.norm(axis)
+    k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    return np.eye(3) + math.sin(angle) * k + (1 - math.cos(angle)) * k @ k
+
+
+def stabilise_head(rig, world):
+    """Level the head and bring its carriage to the neutral pitch, keeping each clip's own nods (see HEAD_*)."""
+    head, neck, chest = rig.index["head"], rig.index["neck"], rig.index["chest"]
+    rest_inverse = np.linalg.inv(rig.rest_rotation[head])
+    pitch = np.zeros(len(world))
+    roll = np.zeros(len(world))
+    for f in range(len(world)):
+        delta = world[f, head] @ rest_inverse
+        forward, up = delta @ [0.0, 0.0, 1.0], delta @ [0.0, 1.0, 0.0]
+        left = np.cross([0.0, 1.0, 0.0], forward)
+        left /= np.linalg.norm(left)
+        pitch[f] = math.degrees(math.asin(np.clip(-forward[1], -1.0, 1.0)))
+        roll[f] = math.degrees(math.asin(np.clip(np.dot(up, left), -1.0, 1.0)))
+    pitch_target = np.clip(HEAD_CARRIAGE_PITCH_DEGREES + pitch - np.median(pitch), *HEAD_PITCH_RANGE_DEGREES)
+    roll_target = np.clip(HEAD_ROLL_KEEP * (roll - np.median(roll)), -HEAD_ROLL_LIMIT_DEGREES, HEAD_ROLL_LIMIT_DEGREES)
+    for f in range(len(world)):
+        delta = world[f, head] @ rest_inverse
+        forward = delta @ [0.0, 0.0, 1.0]
+        left = np.cross([0.0, 1.0, 0.0], forward)
+        left /= np.linalg.norm(left)
+        # Pitching down is a rotation about the head's left axis; rolling is about its forward axis.
+        lift = math.radians(pitch_target[f] - pitch[f])
+        level = math.radians(roll[f] - roll_target[f])
+        pitched = axis_rotation(left, lift)
+        correction = axis_rotation(pitched @ forward, level) @ pitched
+        world[f, head] = correction @ world[f, head]
+        chest_turn = matrix_to_quat(world[f, chest] @ np.linalg.inv(rig.rest_rotation[chest]))
+        head_turn = matrix_to_quat(world[f, head] @ rest_inverse)
+        world[f, neck] = quat_to_matrix(quat_slerp(chest_turn, head_turn, NECK_SHARE)) @ rig.rest_rotation[neck]
+    return float(np.median(pitch)), float(np.median(roll))
 
 
 def quat_angle(a, b):
@@ -442,7 +511,18 @@ def retarget(rig, skeleton, frames, step):
     alignment = {}
     for joint_name, bone_name in MAPPING.items():
         joint = rig.index[joint_name]
-        if joint_name in DIRECTION_CHILD and joint_name not in TEMPLATE_ONLY:
+        if joint_name in ELBOW_HINGE:
+            radius, upper, fore, hand = ELBOW_HINGE[joint_name]
+            child = rig.index[DIRECTION_CHILD[joint_name]]
+            rig_direction = rig.rest_position[child] - rig.rest_position[joint]
+            cmu_direction = rest_end[bone_name] - rest_start[bone_name]
+            position = lambda name: rig.rest_position[rig.index[name]]
+            rig_hinge = np.cross(position(fore) - position(upper), position(hand) - position(fore))
+            # Flexion is the sign the elbow mostly holds through the clip: arms are bent far more than hyperextended.
+            flexion = np.median([values.get(radius, [0.0])[0] for values in frames])
+            cmu_hinge = skeleton.bones[radius]["C"][:, 0] * (1.0 if flexion >= 0.0 else -1.0)
+            alignment[joint] = frame_of(cmu_direction, cmu_hinge) @ frame_of(rig_direction, rig_hinge).T
+        elif joint_name in DIRECTION_CHILD and joint_name not in TEMPLATE_ONLY and joint_name not in NEUTRAL_WRIST:
             child = rig.index[DIRECTION_CHILD[joint_name]]
             rig_direction = rig.rest_position[child] - rig.rest_position[joint]
             cmu_direction = rest_end[bone_name] - rest_start[bone_name]
@@ -462,7 +542,9 @@ def retarget(rig, skeleton, frames, step):
         for joint in rig.order:
             name = rig.names[joint]
             parent = rig.parent[joint]
-            if joint in alignment:
+            if name in NEUTRAL_WRIST:
+                world[f, joint] = world[f, parent] @ rig.bind_rotation[joint]
+            elif joint in alignment:
                 world[f, joint] = rotation[MAPPING[name]] @ alignment[joint] @ rig.rest_rotation[joint]
             elif parent < 0:
                 world[f, joint] = rig.rest_rotation[joint]
@@ -470,7 +552,7 @@ def retarget(rig, skeleton, frames, step):
                 world[f, joint] = world[f, parent] @ rig.bind_rotation[joint]
         pelvis[f] = end["root"] * scale
         for joint_name, child_name in DIRECTION_CHILD.items():
-            if joint_name in TEMPLATE_ONLY:
+            if joint_name in TEMPLATE_ONLY or joint_name in NEUTRAL_WRIST:
                 continue
             joint, child = rig.index[joint_name], rig.index[child_name]
             rig_rest = rig.rest_position[child] - rig.rest_position[joint]
@@ -486,6 +568,7 @@ def build_clip(rig, skeleton, trial, family, fps):
     frames = read_amc(SOURCE / trial.split("_")[0] / f"{trial}.amc")
     step = fps // OUTPUT_HZ
     world, pelvis, scale, direction_error = retarget(rig, skeleton, frames, step)
+    head_pitch, head_roll = stabilise_head(rig, world)
     count = len(world)
 
     positions = np.array([rig.forward(world[f], pelvis[f]) for f in range(count)])
@@ -561,6 +644,8 @@ def build_clip(rig, skeleton, trial, family, fps):
         "lowestFootMetres": round(lowest - floor, 4),
         "contactFraction": [round(float(contacts[:, 0].mean()), 3), round(float(contacts[:, 1].mean()), 3)],
         "repairedSpikeFrames": spikes,
+        "sourceHeadPitchDownDegrees": round(head_pitch, 1),
+        "sourceHeadRollDegrees": round(head_roll, 1),
         "meanSpeed": round(float(np.mean(np.linalg.norm(np.diff(ground, axis=0), axis=1)) * OUTPUT_HZ), 3),
     }
     return {"ground": ground, "yaw": yaw, "pelvis": pelvis_local, "local": local, "contacts": contacts}, stats

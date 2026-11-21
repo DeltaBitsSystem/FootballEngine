@@ -122,3 +122,15 @@ Read once before starting, and append new entries when a session loses time to s
   its inner wall first.
 - An upper-hull envelope is outlier-sensitive: one vertex the solver left far out lifts its whole column. Cap the
   push, and repair vertices left deep inside the body before pushing anything out.
+
+## Motion retargeting (posture, neck, hands)
+
+- A bone direction fixes a limb only up to its twist. Aligning a T-pose source to a rig whose elbows rest bent with
+  the minimal rotation twists the arm; pin the twist with an anatomical axis (the elbow hinge) on both skeletons.
+- Capture-lab subjects watch the floor. Copying their head reads as a stroke on a footballer: stabilise the head level
+  around a neutral carriage and let the runtime gaze layer aim it.
+- Never take the neck from a source that splits it differently (CMU lower/upper neck). Spread the chest-to-head turn
+  over the neck instead, or all the flexion lands under the skull and the chin sinks into the throat.
+- Fingers that only flex at the middle joints and keep the modelling spread read as a claw. A resting hand cascades
+  (more flexion toward the little finger), holds the fingers together and lays the thumb along the index.
+- Judge posture in close side and front views of the head, neck and hands; a full-body sheet hides all three.

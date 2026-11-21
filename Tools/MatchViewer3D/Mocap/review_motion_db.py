@@ -6,10 +6,12 @@ Each Blender bone then gets P = C · W · W0⁻¹ · C⁻¹ · B0 in armature sp
 importer re-orients bone axes, and its basis is solved analytically so no depsgraph update is needed per level.
 
 Usage: blender -b --factory-startup --python review_motion_db.py -- <player.glb> <motion-db.bin> <out.png> clip:frame ...
+FE_REVIEW_TURN_DEG swings the camera about the athlete (default 0, the side view) and FE_REVIEW_PERCENT scales the tiles.
 Tiles are written next to <out.png>; contact_sheet.py joins them outside Blender, whose Python has no imaging library.
 """
 
 import math
+import os
 import pathlib
 import struct
 import sys
@@ -131,6 +133,7 @@ scene.display.shading.light = "STUDIO"
 scene.display.shading.color_type = "MATERIAL"
 scene.render.resolution_x = 360
 scene.render.resolution_y = 480
+scene.render.resolution_percentage = int(os.environ.get("FE_REVIEW_PERCENT", "100"))
 camera_data = bpy.data.cameras.new("review")
 camera_data.type = "ORTHO"
 camera_data.ortho_scale = 2.4
@@ -150,7 +153,9 @@ for index, (clip, frame) in enumerate(requests):
     # Side view of the athlete: look along his left-right axis so stride and kick read clearly.
     # glTF (x, y, z) is Blender (x, -z, y); the athlete's left axis R_yaw · +X lands at (cos yaw, sin yaw).
     target_x, target_y = gx, -gz
-    side = (math.cos(yaw), math.sin(yaw))
+    # FE_REVIEW_TURN_DEG swings the camera about the athlete (90 = from the front) to read posture and hands.
+    turn = yaw + math.radians(float(os.environ.get("FE_REVIEW_TURN_DEG", "0")))
+    side = (math.cos(turn), math.sin(turn))
     camera.location = (target_x + side[0] * 6.0, target_y + side[1] * 6.0, 1.0)
     camera.rotation_euler = (math.radians(90.0), 0.0, math.atan2(side[0], -side[1]))
     path = output.with_name(f"{output.stem}-{index:02d}.png")

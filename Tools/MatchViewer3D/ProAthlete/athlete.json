@@ -498,12 +498,20 @@
         24,
         14
       ],
+      "index": [22, 28, 14],
+      "middle": [26, 32, 16],
+      "ring": [30, 36, 18],
+      "little": [34, 40, 20],
       "thumb": [
         0,
         10,
         10
       ]
     },
+    "fingerSpreadKeep": 0.15,
+    "thumbRestShare": 0.8,
+    "thumbRestRadialM": 0.012,
+    "thumbRestPalmM": 0.01,
     "curlAxis": [
       1,
       0,
