@@ -70,6 +70,10 @@ DIRECTION_CHILD = {
     "shin.R": "foot.R",
     "foot.R": "toe.R",
 }
+# CMU never captured the clavicles (every AMC frame holds 0): their only "pose" is the ASF template direction,
+# 22 degrees up and back. Aligning the rig to it shrugged every clip and read as dislocated shoulders, so these
+# joints keep the rig's anatomical rest and move with the chest.
+TEMPLATE_ONLY = {"clavicle.L", "clavicle.R"}
 # Root trajectory smoothing: motion matching reads the path the body travels, not the pelvis sway within a stride.
 ROOT_SMOOTHING_SECONDS = 0.1
 # The pelvis heading swings a few degrees once per stride (~0.7 s at running pace); a 0.35 s Gaussian leaves under
@@ -438,7 +442,7 @@ def retarget(rig, skeleton, frames, step):
     alignment = {}
     for joint_name, bone_name in MAPPING.items():
         joint = rig.index[joint_name]
-        if joint_name in DIRECTION_CHILD:
+        if joint_name in DIRECTION_CHILD and joint_name not in TEMPLATE_ONLY:
             child = rig.index[DIRECTION_CHILD[joint_name]]
             rig_direction = rig.rest_position[child] - rig.rest_position[joint]
             cmu_direction = rest_end[bone_name] - rest_start[bone_name]
@@ -466,6 +470,8 @@ def retarget(rig, skeleton, frames, step):
                 world[f, joint] = world[f, parent] @ rig.bind_rotation[joint]
         pelvis[f] = end["root"] * scale
         for joint_name, child_name in DIRECTION_CHILD.items():
+            if joint_name in TEMPLATE_ONLY:
+                continue
             joint, child = rig.index[joint_name], rig.index[child_name]
             rig_rest = rig.rest_position[child] - rig.rest_position[joint]
             moved = world[f, joint] @ np.linalg.inv(rig.rest_rotation[joint]) @ rig_rest
