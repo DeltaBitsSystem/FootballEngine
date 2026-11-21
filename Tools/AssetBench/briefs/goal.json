@@ -1,0 +1,204 @@
+{
+ "id": "goal",
+ "summary": "Regulation goal frame: 7.32 x 2.44 m inside, 12 cm posts and crossbar, freestanding depth frame that the runtime net hangs from. White powder-coated aluminium.",
+ "references": "Laws of the Game, Law 1: posts and crossbar of the same width and depth, not exceeding 12 cm, white. Stadium goals: elliptical or round 120 mm aluminium profiles, mitred welded top corners, ground frame and rear stanchions in 50 to 60 mm tube, net hooks or a clip channel along posts and crossbar.",
+ "source": {
+  "kind": "kit-piece",
+  "piece": "goal"
+ },
+ "with": [
+  {
+   "kind": "kit-piece",
+   "piece": "goal_net"
+  }
+ ],
+ "placement": {
+  "position": [
+   -52.5,
+   0.0,
+   0.0
+  ],
+  "yawDegrees": -90.0
+ },
+ "materials": [
+  "painted_steel:white",
+  "painted_steel:charcoal",
+  "galvanized"
+ ],
+ "dimensions": {
+  "min": [
+   -3.78,
+   -2.05,
+   0.0
+  ],
+  "max": [
+   3.78,
+   0.06,
+   2.56
+  ],
+  "tolerance": 0.04
+ },
+ "budget": {
+  "lod0": 2500,
+  "lod1": 900,
+  "lod2": 250
+ },
+ "gameViews": [
+  {
+   "camera": "CloseUp",
+   "label": "shot",
+   "focus": [
+    -48.0,
+    0.0,
+    -1.0
+   ]
+  },
+  {
+   "camera": "CloseUp",
+   "label": "goalmouth",
+   "focus": [
+    -50.5,
+    0.0,
+    -3.5
+   ]
+  },
+  {
+   "camera": "Broadcast",
+   "label": "box",
+   "focus": [
+    -44.0,
+    0.0,
+    2.0
+   ]
+  },
+  {
+   "camera": "Touchline",
+   "label": "box",
+   "focus": [
+    -46.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "camera": "BehindGoal",
+   "label": "far-end",
+   "focus": [
+    -40.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "camera": "Tactical",
+   "label": "overview",
+   "focus": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "details": [
+  {
+   "name": "top-corner",
+   "point": [
+    3.72,
+    0.0,
+    2.5
+   ],
+   "size": 0.7,
+   "direction": [
+    0.8,
+    1.0,
+    0.45
+   ]
+  },
+  {
+   "name": "rear-base",
+   "point": [
+    3.72,
+    -2.0,
+    0.05
+   ],
+   "size": 0.9,
+   "direction": [
+    1.0,
+    -0.6,
+    0.6
+   ]
+  }
+ ],
+ "eyeViews": [
+  {
+   "name": "penalty-spot",
+   "position": [
+    0.0,
+    11.0,
+    1.7
+   ],
+   "target": [
+    0.0,
+    -0.6,
+    1.25
+   ],
+   "lens": 35
+  },
+  {
+   "name": "six-yard-box",
+   "position": [
+    -1.5,
+    5.0,
+    1.7
+   ],
+   "target": [
+    1.2,
+    -1.0,
+    1.3
+   ],
+   "lens": 28
+  },
+  {
+   "name": "by-the-post",
+   "position": [
+    2.6,
+    1.6,
+    1.7
+   ],
+   "target": [
+    3.75,
+    -0.4,
+    1.5
+   ],
+   "lens": 35
+  },
+  {
+   "name": "top-corner",
+   "position": [
+    2.2,
+    2.4,
+    1.75
+   ],
+   "target": [
+    3.72,
+    0.0,
+    2.45
+   ],
+   "lens": 50
+  },
+  {
+   "name": "behind-the-net",
+   "position": [
+    1.4,
+    -4.6,
+    1.7
+   ],
+   "target": [
+    0.0,
+    -0.5,
+    1.1
+   ],
+   "lens": 28
+  }
+ ]
+}

@@ -1,0 +1,124 @@
+# Pitfalls already paid for
+
+Read once before starting, and append new entries when a session loses time to something.
+
+## Method
+
+- **Fixing defects is not raising quality.** A session spent hundreds of turns fixing cloth explosions and holes,
+  and the boots still read as a crude shoe. Start from references and signature details (SKILL.md, steps 2 and 3).
+- **Reviewers grade generously from far away.** A net that read as a fence passed at 18 of 21. Review eye-level
+  views at 100 %, feature by feature against references.
+- **The bench is not the game.** The bench light, alpha handling and filtering differ from the runtime. Always
+  finish with a native capture.
+
+## Blender
+
+- **Cloth mass is per vertex.** Realistic garment mass made the solver explode, and 0.15 per vertex stretched the
+  tube. These are stable: 0.002 per vertex, tension 15, shear 4, bending 0.5, quality 10, body-only collision with
+  thickness .004 and distance .003. No self-collision unless needed.
+- **Collide against one closed proxy.** Colliding against an open garment tangles hems.
+- **Cloth needs a single thread to be deterministic.** Multi-threaded runs gave different results each time and
+  tore the jersey at random.
+- **The Solidify "even offset" option** can launch a single vertex 0.4 m. Keep it off on thin garments.
+- **`recalc_face_normals` can flip a shell inward.** Check the orientation explicitly (normals against the body or
+  centroid) before inflating or baking. Inner shells baked inside-out painted olive islands.
+- **The glTF importer adds bone-shape meshes** (an icosphere). Drop meshes that are not children of the armature.
+- **MPFB masks can be empty** (`fe_genitals`). Measure anatomy geometrically (for example, scan slices down the
+  midline) instead of trusting a mask.
+- **Fan caps** (one centre vertex at a heel or toe) get pushed alone into spikes by radial operations. Skip
+  vertices with many links.
+- **Look up shader nodes by `node.type`,** not by localised names, and check enum identifiers for Blender 5.2.
+
+- **Lofts close their ends on a line.** A fan cap at a heel or toe ring shows as a crease or a beak. Weld the mirrored
+  ring verts to one closing line and delete the fan; round width and height separately (the heel is an upright cup,
+  the toe drops in height).
+- **Laplacian smoothing shrink-wraps.** Smoothing an upper between pushes off the skin printed the Achilles tendon
+  as a ridge down the heel. Use Taubin smoothing (+0.5, then -0.53), and build a firm part such as a heel counter as
+  an explicit shape sized from the skin plus clearance.
+- **Cut a loft through upright walls.** A collar cut just under the loft's closed top zigzags across nearly parallel
+  faces. Loft well above the cut, then relax the cut edge along itself.
+- **Clear the layer underneath, not only the skin.** The boot collar must clear the sock (ease plus thickness), or
+  the sock pokes through it.
+
+## Textures and shading
+
+- **Normal maps:** the atlas stores +Y along glTF V (rows downward), while Blender's normal map reads +Y along its V
+  (upward). Flip G when baking or previewing in Blender.
+- **Thresholded masks give hard-edged flat ribbons.** The old net coverage was a binary threshold. Compute coverage
+  analytically with an anti-aliased edge and a shape normal, so mips average to a soft haze.
+- **Albedo is sampled as sRGB.** Coverage stored in the albedo must be sRGB-encoded, or the soft edges shrink.
+- **Atlas alpha is free to carry hair coverage,** but the runtime must turn it into alpha-to-coverage, which was a
+  shader change. Check that the runtime actually reads a channel before authoring it.
+- **Bounds:** albedo stays at or below 0.82 (powder white is 0.78); use roughness, not colour noise, for wear.
+
+## Motion
+
+- **CMU never captured the clavicles** (every frame is 0). Retargeting them to the CMU template shrugged every
+  shoulder by 25 to 35 degrees. Before retargeting a joint, check that its channel actually varies.
+- **Judge motion in the game's close-up video,** not in far bench strips. Use the motion corpus metrics: support
+  foot planted, phase aligned, pops, skating.
+
+## Runtime contracts that bite
+
+- **Players:** all 22 are drawn by one instanced draw per material, with the root chosen per instance. Per-player
+  LODs need a renderer change.
+- **Players:** `player-hair.glb` is not loaded; hair comes from `FE Hair` in `player.glb`.
+- **Rig:** thigh 0.4402556 and shin 0.4352585 are fixed by contract. Boots must keep the sole and toe-edge contacts.
+- **Net:** the goal net is static. Nothing simulates it at runtime, so its authored rest shape is what players see.
+- **Cameras:** the behind-the-goal camera never sees the near goal, and the close-up camera always looks toward
+  the left goal. Choose bench views the game can actually show.
+
+## Process
+
+- **Wikimedia answers 429 to scripted bursts** with a generic User-Agent. Use a User-Agent with the project URL,
+  1280 px thumbnails (a listed thumbnail size; others give 400), and pause about 15 s between files.
+
+- **Promotion checks manifest hashes,** so do not promote while a build is mid-pipeline. Chain build, then promote,
+  then capture.
+- **Captures of the demo match are not deterministic run to run** (scene 3 differs). Compare before and after on
+  scene 1, or on a replay clip of seed 7.
+- **Broad `rm -rf` on variables is blocked.** Write to a fresh output folder instead of deleting.
+- **A fixed-height ray guard silently drops geometry.** A lace guard of "collar height minus 5 cm" threw away every
+  lace over the low vamp, so the lacing sat far back. Test against the local floor under the sample.
+- **Exponent switches leave lips.** A superellipse section with one power above the equator and another below shows a
+  horizontal crease wherever sections are small (the toe). Blend the exponent across the equator.
+- **Two surfaces meeting must not share a place.** A bumper fitted onto the upper z-fights; one placed analytically
+  cuts through it. Let one surface lead (the plate's smooth edge) and step the other inside it, fading over more than
+  one row of the coarser mesh.
+- **Rig snaps move every part.** The toe-tip snap for the ball socket also pulled the upper through the bumper; snap
+  only the front-most part.
+- **Free-standing tabs and tongue ends read as cards.** Anchor them: a tab is one folded strip over the collar, a
+  tongue lies on the outermost of the upper and the sock line.
+
+## Garments (jersey and shorts)
+
+- **The fold bake must see the corrections.** Post-drape fixes on the base mesh (bridging, hem refit) are invisible if
+  the normal map is baked from the raw high-resolution drape: it paints the buckles and body relief back as shading.
+  Carry the base mesh's corrections onto the high-resolution copy before baking.
+- **Solver jitter bakes as stains.** Blur the fold map, but only inside the UV islands: averaging empty texels in left
+  rectangular light blocks along every seam.
+- **Vertex attributes are too coarse for trims.** Cloth edges are 2-5 cm, so a 1.5 cm cuff interpolated from a vertex
+  attribute comes out ragged. Measure the distance per texel from the recorded opening curves, and smooth those
+  openings first so the band has a constant width.
+- **Shrink-wrap is the CG tell, not looseness.** Capping the standoff over the shoulder removed the padded look but
+  traced the deltoid; a sleeve reads right only as a round, slightly flared tube about the arm axis.
+- **Hiding covered skin is a trade.** Keep a shallow skin band inside a short sleeve, or the deltoid pokes through
+  on the arm swing; keep the full band at the neckline, or the shirt's inner wall shows through the neck.
+- **Skinning stretches the sleeve front on the backswing.** A deep contrasting cuff becomes a white crescent there;
+  use a narrow trim and fade it toward the torso.
+- **Blender cloth is not reproducible run to run**, even with one thread. Guard every build with geometric checks
+  (torn edges, drape movement) rather than expecting the same mesh twice.
+- A knit finer than two atlas texels never reaches the screen: the bake averages it, and texture filtering removes a
+  two-texel grain too. Measure millimetres per texel first; lay the grain out in texel space at four texels or more,
+  and carry the cloth read with a millimetre-to-centimetre drift in normal and roughness (sheen breakup). Sampling a
+  periodic function at texel centres can alias to a constant: check the texture's variance, not just the code.
+- A windowed-max envelope only moves a crease down by the window; fabric hanging from a ridge is the upper hull of
+  the vertical profile.
+- A local relax on an irregular low-res mesh can leave a single dented vertex that reads as a point. Refit the area
+  to a smooth patch through the surrounding ring instead, and fade the fold bake there too, since the high-res
+  drape keeps the detail.
+- "Near a garment" is not "under a garment": the inner upper arm lies within reach of the shirt's side panel, and
+  hiding it opened stair-stepped holes below the sleeve. Look out along the skin normal; a covering garment shows
+  its inner wall first.
+- An upper-hull envelope is outlier-sensitive: one vertex the solver left far out lifts its whole column. Cap the
+  push, and repair vertices left deep inside the body before pushing anything out.

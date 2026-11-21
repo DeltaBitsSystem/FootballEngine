@@ -1,0 +1,285 @@
+{
+  "id": "player",
+  "summary": "Outfield player: 1.80 m athletic male footballer in the home kit (jersey, shorts, socks, boots), short hair, on the runtime 60-joint rig, posed from the motion database. Judged from the game's cameras at the LOD the runtime draws, from eye level at 2 to 6 m, and in motion.",
+  "references": "Stature 1.80 m plus 12 mm sole; professional outfield physique (lean, leg-dominant: quadriceps and calves developed, moderate shoulders, visible but not bodybuilder arms). Match jersey: knitted polyester, 140 to 160 g/m2, regular fit, crew or V collar, short sleeves to mid upper arm, hem at upper thigh. Shorts: woven polyester, inseam about 15 to 18 cm, loose leg opening. Socks: knee-high, over shin guards, turn-down cuff below the knee. Boots: low-cut moulded stud plate, sole about 12 mm, studs 10 to 15 mm, synthetic upper. Skin: albedo about 0.25 to 0.45 linear for light skin, roughness 0.45 to 0.6 with oilier T-zone; hair roughness 0.4 to 0.6.",
+  "source": {
+    "kind": "character",
+    "assets": "FootballEngine.Client/Assets/MatchViewer",
+    "glb": "player.glb",
+    "kit": "home",
+    "hair": "pack",
+    "pose": {
+      "clip": "16_08",
+      "frame": 119
+    }
+  },
+  "placement": {
+    "position": [
+      -40.0,
+      5.0,
+      0.0
+    ],
+    "yawDegrees": 0.0
+  },
+  "materials": [
+    "bench.athlete"
+  ],
+  "healthLimits": {
+    "degenerateFaces": 40,
+    "nonManifoldEdges": 400
+  },
+  "lodDistances": [
+    0.0,
+    40.0,
+    110.0
+  ],
+  "budget": {
+    "lod0": 45000,
+    "lod1": 16000,
+    "lod2": 5000
+  },
+  "gameViews": [
+    {
+      "camera": "CloseUp",
+      "label": "player",
+      "focus": [
+        -40.0,
+        0.0,
+        -5.0
+      ]
+    },
+    {
+      "camera": "Broadcast",
+      "label": "player",
+      "focus": [
+        -40.0,
+        0.0,
+        -5.0
+      ]
+    },
+    {
+      "camera": "Touchline",
+      "label": "player",
+      "focus": [
+        -40.0,
+        0.0,
+        -5.0
+      ]
+    },
+    {
+      "camera": "BehindGoal",
+      "label": "player",
+      "focus": [
+        -40.0,
+        0.0,
+        -5.0
+      ]
+    }
+  ],
+  "details": [
+    {
+      "name": "face",
+      "point": [
+        0.0,
+        -0.04,
+        1.66
+      ],
+      "direction": [
+        0.25,
+        -1.0,
+        0.05
+      ],
+      "size": 0.32
+    },
+    {
+      "name": "hands",
+      "point": [
+        0.24,
+        -0.02,
+        0.86
+      ],
+      "direction": [
+        0.7,
+        -1.0,
+        0.1
+      ],
+      "size": 0.4
+    },
+    {
+      "name": "boots",
+      "point": [
+        0.0,
+        -0.05,
+        0.08
+      ],
+      "direction": [
+        0.6,
+        -1.0,
+        0.4
+      ],
+      "size": 0.55
+    },
+    {
+      "name": "collar-shoulder",
+      "point": [
+        0.1,
+        0.0,
+        1.45
+      ],
+      "direction": [
+        0.6,
+        -1.0,
+        0.5
+      ],
+      "size": 0.5
+    },
+    {
+      "name": "knee-sock",
+      "point": [
+        0.1,
+        -0.02,
+        0.48
+      ],
+      "direction": [
+        0.5,
+        -1.0,
+        0.1
+      ],
+      "size": 0.45
+    },
+    {
+      "name": "hair",
+      "point": [
+        0.0,
+        -0.01,
+        1.74
+      ],
+      "direction": [
+        0.45,
+        -1.0,
+        0.25
+      ],
+      "size": 0.13
+    }
+  ],
+  "eyeViews": [
+    {
+      "name": "front-3m",
+      "position": [
+        0.6,
+        -3.0,
+        1.7
+      ],
+      "target": [
+        0.0,
+        0.0,
+        1.05
+      ],
+      "lens": 35
+    },
+    {
+      "name": "three-quarter-2m",
+      "position": [
+        1.3,
+        -1.6,
+        1.7
+      ],
+      "target": [
+        0.0,
+        0.0,
+        1.3
+      ],
+      "lens": 50
+    },
+    {
+      "name": "head-2m",
+      "position": [
+        0.5,
+        -2.0,
+        1.7
+      ],
+      "target": [
+        0.0,
+        -0.02,
+        1.62
+      ],
+      "lens": 50
+    },
+    {
+      "name": "back-4m",
+      "position": [
+        -1.2,
+        3.8,
+        1.7
+      ],
+      "target": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "lens": 50
+    },
+    {
+      "name": "side-6m",
+      "position": [
+        6.0,
+        -0.4,
+        1.7
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.95
+      ],
+      "lens": 50
+    }
+  ],
+  "motionStrips": [
+    {
+      "name": "run",
+      "clip": "09_01",
+      "position": [
+        5.0,
+        0.0,
+        1.7
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.95
+      ],
+      "lens": 50
+    },
+    {
+      "name": "jog",
+      "clip": "16_35",
+      "position": [
+        5.0,
+        0.0,
+        1.7
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.95
+      ],
+      "lens": 50
+    },
+    {
+      "name": "stop",
+      "clip": "16_08",
+      "position": [
+        5.0,
+        0.0,
+        1.7
+      ],
+      "target": [
+        0.0,
+        0.0,
+        0.95
+      ],
+      "lens": 50
+    }
+  ],
+  "sunYawDegrees": 330.0
+}
