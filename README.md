@@ -2,10 +2,7 @@
 
 **A football management game where every result has a cause.**
 
-<picture>
-  <source type="image/avif" srcset="docs/media/match/goal.avif">
-  <img src="docs/media/match/goal.webp" alt="A dribble along the six yard box and a goal, close up camera in the 3D match viewer" width="100%">
-</picture>
+https://github.com/user-attachments/assets/ba45b7fa-f3ca-4d18-8782-dec6e37045c2
 
 > **In development.** Playable from kickoff to the end of a season, and far from finished. The first public demo is planned for January 2027.
 
@@ -15,23 +12,17 @@ Most management games ask you to trust a number. FootballEngine plays the match 
 
 ## The match viewer
 
-Every frame comes from the simulation and the viewer only draws what the engine decided. These clips are replays of one seeded match, rendered by the game in 4K and scaled to 720p so they play at full speed, with one video frame for each of the engine's 40 steps per second. Click a still or a screenshot to open it at full size.
+Every frame comes from the simulation and the viewer only draws what the engine decided. These clips are replays of one seeded match, rendered by the game in 4K and published in 1080p at 60 frames per second. The engine steps 40 times a second and the viewer draws the frames in between, as it does in live play. Press play on a clip, or click a still or a screenshot to open it at full size.
 
 ### An equaliser from the touchline
 
-<picture>
-  <source type="image/avif" srcset="docs/media/match/goal-touchline.avif">
-  <img src="docs/media/match/goal-touchline.webp" alt="A goal from the touchline camera, with the pitch side boards switching to the goal animation" width="100%">
-</picture>
+https://github.com/user-attachments/assets/ff243922-966c-4010-8c8a-e448f2554cfe
 
 The boards, the ribbon on the stand and the scoreboard all react to the goal.
 
 ### A penalty, saved
 
-<picture>
-  <source type="image/avif" srcset="docs/media/match/save-broadcast.avif">
-  <img src="docs/media/match/save-broadcast.webp" alt="A saved penalty, broadcast camera" width="100%">
-</picture>
+https://github.com/user-attachments/assets/970319c8-81e4-4e0a-82c7-43baac3cf4bc
 
 The broadcast camera keeps the whole box readable.
 
@@ -86,7 +77,7 @@ One full 90 minute match on a Ryzen 5 5600X:
 | Memory allocated | 93 MB |
 | Jumping to any moment of a replay | about 6 s at most, from kickoff |
 | Calibration run of 48 matches | 37 s |
-| Automated tests | 1,331 |
+| Automated tests | 1,332 |
 
 ## A tour of the game
 
