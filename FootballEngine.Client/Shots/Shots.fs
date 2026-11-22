@@ -40,6 +40,9 @@ module Shots =
             Dir: string
             Width: float
             Height: float
+            /// Grab pages from the X11 window: with AVALONIA_GLOBAL_SCALE_FACTOR that is the only true high density
+            /// image, since the offscreen bitmap misplaces shadowed and transformed layers at any other DPI.
+            WindowCapture: bool
             Pages: Route list
             SettleMs: int
             VideoPath: string option
@@ -73,7 +76,7 @@ module Shots =
             VideoCamera: ViewerCamera option
             /// Record only the native 3D surface instead of the whole window.
             VideoSurfaceOnly: bool
-            /// Frame by frame capture: exact match time per frame, about half a second of wall time each.
+            /// Frame by frame capture: exact match time per frame however slow the render, keeping the lossless frames.
             VideoStepped: bool
             Args: string[]
         }
@@ -222,6 +225,7 @@ module Shots =
                 { Dir = dir
                   Width = width
                   Height = height
+                  WindowCapture = args |> Array.contains "--shots-window"
                   Pages = pages
                   SettleMs = settle
                   VideoPath = videoPath |> Option.map Path.GetFullPath
@@ -598,7 +602,7 @@ module Shots =
                   "-c:v"
                   "libx264"
                   "-crf"
-                  "20"
+                  "14"
                   "-pix_fmt"
                   "yuv420p"
                   output ] do
@@ -859,8 +863,8 @@ module Shots =
 
             let ticksPerFrame =
                 max 1 (SimulationClock.defaultClock.SubTicksPerSecond / ctx.Opts.VideoFps)
-            // Margin for the paced worker to publish the frame and the viewer clock to reach it.
-            let viewerCatchUpMs = 60
+            // A frame already being encoded when the pose lands still shows the previous one, and Mailbox keeps one more.
+            let framesUntilShown = 3
 
             // Commands carry the revision they expect, so the next one waits until this one was applied.
             let sendAcked dispatch payload =
@@ -920,13 +924,16 @@ module Shots =
                             Path.GetFileNameWithoutExtension(videoBase ())
                         )
 
-                    let framesDir = Path.Combine(ctx.Opts.Dir, "frames")
-
                     for index, goalAt in goalSeconds |> List.truncate ctx.Opts.VideoMaxGoals |> List.indexed do
-                        if Directory.Exists framesDir then
-                            Directory.Delete(framesDir, true)
+                        // Kept after encoding: published media is scaled and encoded from lossless frames, never from the mp4.
+                        let framesDir = $"{stem}-%02d{index + 1}-frames"
 
-                        Directory.CreateDirectory(framesDir) |> ignore
+                        if ctx.Opts.VideoStepped then
+                            Directory.CreateDirectory(framesDir) |> ignore
+
+                            for stale in Directory.EnumerateFiles(framesDir, "*.png") do
+                                File.Delete stale
+
                         let start = max 0 (goalAt - ctx.Opts.VideoLeadSeconds)
                         do! openReplayAt dispatch start true
 
@@ -954,6 +961,8 @@ module Shots =
                             printfn
                                 $"[video] goal {index + 1} at {goalAt / 60}:%02d{goalAt % 60}: recorded {seconds:F0}s in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
                         else
+                            // A slow capture must not let interpolation, wind or the boards follow the wall clock.
+                            ViewerDiagnostics.pinPresentationClock true
                             // Holding before the frames makes the worker stop exactly at the clip start.
                             do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt(toTick start))
 
@@ -967,13 +976,27 @@ module Shots =
                             // the viewer has caught up, so the clip runs at match speed however slow a capture is.
                             while frame < ctx.Opts.VideoFrames && tick < stopAt && not (ended ()) do
                                 tick <- tick + ticksPerFrame * 1<subtick>
-                                do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt tick)
 
-                                do!
-                                    Async.Sleep(
-                                        ticksPerFrame * 1000 / SimulationClock.defaultClock.SubTicksPerSecond
-                                        + viewerCatchUpMs
-                                    )
+                                ViewerDiagnostics.pinWindSeconds (
+                                    Some(float tick / float SimulationClock.defaultClock.SubTicksPerSecond)
+                                )
+
+                                do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt tick)
+                                let deadline = Stopwatch.StartNew()
+
+                                while liveTick () < tick
+                                      && not (ended ())
+                                      && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
+                                    do! Async.Sleep 2
+
+                                ViewerDiagnostics.beginWindow ()
+
+                                while ViewerDiagnostics.windowFrames () < framesUntilShown
+                                      && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
+                                    do! Async.Sleep 2
+
+                                if deadline.Elapsed >= TimeSpan.FromSeconds 10.0 then
+                                    eprintfn $"[video] warning: frame {frame} was not presented at tick {tick}"
 
                                 do!
                                     Dispatcher.UIThread
@@ -1003,8 +1026,8 @@ module Shots =
                             printfn
                                 $"[video] goal {index + 1} at {goalAt / 60}:%02d{goalAt % 60}: {frame} frames at {fps} fps, captured in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
 
+                            ViewerDiagnostics.pinWindSeconds None
                             encodeVideo output fps framesDir
-                            Directory.Delete(framesDir, true)
                 }
 
             // Fixed validation scenes: the same seed, match second and camera every run, so a change in the image is
@@ -1251,7 +1274,7 @@ module Shots =
                         if native then
                             do! waitForPitch window
 
-                        Dispatcher.UIThread.Invoke(fun () -> captureTo window file native)
+                        Dispatcher.UIThread.Invoke(fun () -> captureTo window file (native || ctx.Opts.WindowCapture))
                         printfn $"[shots] %A{page} -> {file}"
                         idx <- idx + 1
 
@@ -1267,7 +1290,10 @@ module Shots =
                                 async {
                                     do! Async.Sleep ctx.Opts.SettleMs
                                     let stepFile = Path.Combine(ctx.Opts.Dir, $"%02d{idx}_ModEditor_{name}.png")
-                                    Dispatcher.UIThread.Invoke(fun () -> captureTo window stepFile false)
+
+                                    Dispatcher.UIThread.Invoke(fun () ->
+                                        captureTo window stepFile ctx.Opts.WindowCapture)
+
                                     printfn $"[shots] ModEditor {name} -> {stepFile}"
                                     idx <- idx + 1
                                 }
