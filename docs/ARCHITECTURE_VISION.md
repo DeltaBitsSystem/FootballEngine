@@ -1,443 +1,444 @@
-# Football Engine — Match Engine & Match Viewer
-### Documento Arquitectural
+# FootballEngine: Architecture Vision
 
-> **Para quién es esto:** para vos en el futuro, para colaboradores humanos, y para cualquier IA que trabaje en este codebase. Todos leen esto antes de tocar algo.
->
-> **Qué es:** el norte del proyecto. No describe el código hoy. Describe lo que el código tiene que llegar a ser y por qué. Cuando el código y este documento se contradicen, este documento gana.
->
-> **Qué no es:** un roadmap. Las tareas concretas viven en otro lado. Este documento describe principios que no tienen fecha de vencimiento.
+FootballEngine is a football management game in which teams think, managers shape them and every result has a cause you can see. This document explains what we are building, why it is built this way and how far along it is.
 
----
+**How to read it**
 
-## La meta
+- **This document decides direction.** When the code points somewhere else, the code has to move.
+- **The code decides what is true today.** Every "Today" section describes the code at commit `3a0cc03` (2026-11-21). When one of them stops being true, correct it.
+- **[The game definition](design/GAME_DEFINITION.md) decides what gets built.** This document explains the system that has to make that game possible.
+- **This is not a roadmap.** It has no tasks or dates. Those live in [the roadmap](../ROADMAP.md).
 
-Construir algo que no existe todavía.
+Each area separates three things:
 
-No un Football Manager mejor. No una simulación más fiel a la realidad. Algo distinto: un sistema donde la **inteligencia colectiva emerge**. Donde el equipo piensa como unidad. Donde el manager moldea esa unidad con cada decisión. Donde el drama, el momentum, y los resultados son consecuencias — no inputs.
-
-Un partido donde el resultado de 2–1 tiene causas reales y encadenadas. El lateral cometió el error porque estaba agotado. Estaba agotado porque el técnico no lo sustituyó. El técnico no lo sustituyó porque el sistema de momentum indicaba dominio. Nadie programó esa cadena. El sistema la produjo.
-
-Eso es imposible de terminar. Siempre hay más profundidad posible. Esa es la razón para abrir este archivo todos los días.
-
-La meta tiene dos dimensiones en tensión permanente:
-
-- **Realismo:** los resultados tienen causas. La táctica importa. La fatiga importa. Las decisiones del manager importan.
-- **Diversión:** el usuario quiere ver el siguiente partido. Hay drama. Hay sorpresas que tienen sentido.
-
-No hay una fórmula para ese balance. Hay criterio, y este documento es donde vive ese criterio.
-
----
-
-## El horizonte — lo que siempre puede ser más profundo
-
-Estos son los territorios que nunca se terminan. Son la razón por la que el sistema nunca llega a un estado "listo".
-
-### Inteligencia colectiva e individual — el ciclo
-
-La inteligencia individual y la colectiva no son territorios separados. Son el mismo sistema en dos escalas. Un jugador con Vision 18 ve un pase que uno con Vision 10 no ve — eso es inteligencia individual. Pero ese pase solo existe porque el `TeamOrchestrator` posicionó al receptor en ese espacio — eso es inteligencia colectiva. Las dos se necesitan.
-
-La profundidad es infinita en el ciclo entre las dos: cómo una instrucción táctica se propaga y se interpreta distinto por cada jugador según sus atributos, cómo las decisiones individuales acumuladas modifican el estado que el equipo lee para coordinarse, cómo la química afecta cuánto confía un jugador en la intención de su compañero sin verlo.
-
-### El canal Manager → Equipo → Jugador
-
-El cambio táctico del manager no es un comando instantáneo. Es una señal que se propaga. El manager decide, `TeamOrchestrator` actualiza la directiva, y cada jugador la adopta a su ritmo según `TeamWork`. Este canal tiene tres propiedades que se pueden profundizar indefinidamente: la velocidad de propagación, la fidelidad con que cada jugador interpreta la directiva, y cómo el manager aprende a anticipar ese lag para dar instrucciones antes de que las necesite.
-
-### El manager como agente real
-
-El manager es el sistema que observa el partido desde afuera y lo modifica. No es una interfaz de usuario. Es un agente con su propio modelo del partido, su propia lectura del momentum, sus propios errores y aciertos.
-
-Un manager agresivo que no puede leer cuándo su equipo está agotado. Un manager conservador que no reacciona a tiempo cuando el partido se le va. Un manager que entiende los datos pero no los momentos. Estas son dimensiones de inteligencia que se pueden modelar indefinidamente.
-
-La pregunta que guía el desarrollo de este agente: ¿puede el manager perder un partido por sus propias decisiones, independientemente de los jugadores? Si la respuesta es no, el agente no es suficientemente inteligente todavía.
-
-### Momentum y estados del partido
-
-Un partido de fútbol no es una secuencia de eventos independientes. Tiene estados. El equipo que acaba de recibir un gol está en un estado diferente al que acaba de anotar.
-
-Modelar el momentum no es agregar un número llamado "momentum". Es que el estado del partido emerja de la acumulación de eventos reales — posesión, xG, presión territorial, fatiga diferencial — y que ese estado afecte el comportamiento de todos los agentes, especialmente el manager.
-
----
-
-## Los dos sistemas
-
-El Match Engine y el Match Viewer son inseparables. Lo que pasa adentro del engine tiene que ser visible afuera en el viewer. Un engine que simula bien pero no se puede observar no cumple la meta.
-
-### Match Engine
-
-Simula un partido completo. Corre en dos modos:
-
-| Modo | Qué produce | Cuándo |
-|---|---|---|
-| `runFast` | Estado final + eventos clave (goles, tarjetas, lesiones) | Liga, simulación masiva de fondo |
-| `runFull` | Snapshots periódicos + todos los eventos | El partido que ve el usuario |
-
-**La propiedad más importante:** los agentes no saben en qué modo están corriendo. Un agente que se comporta distinto en `runFast` que en `runFull` es un bug de arquitectura, no una optimización.
-
-```
-Simulator.runFast  →  loop sin snapshots  →  MatchStepper.updateOne
-Simulator.runFull  →  loop con snapshots  →  MatchStepper.updateOne
-                                               ↑
-                                misma función, mismo contrato
-```
-
-### Match Viewer
-
-Consume el output de `runFull` y lo hace visible con Skia en 2D — círculos para jugadores, pelota con física real. Tiene dos modos:
-
-- **Tiempo real:** el partido corre y el viewer lo muestra a medida que ocurre.
-- **Replay:** el usuario puede rebobinar, avanzar, pausar. Los snapshots periódicos lo hacen posible.
-
-**El contrato entre engine y viewer es el evento.** El viewer consume `MatchEvent list`. No sabe cómo funciona el engine. El engine no sabe cómo funciona el viewer. Se hablan por eventos.
-
-```
-Engine  →  MatchEvent list  →  Viewer
-
-Agregar un evento nuevo al engine = agregar algo visible al viewer.
-Mejorar el viewer = nunca tocar el engine.
-```
-
-Las métricas derivadas (xG, heatmaps, PPDA, estadísticas) se calculan en post-proceso sobre los eventos, nunca dentro de la simulación. Esto mantiene `runFast` sin overhead y el engine sin responsabilidades del viewer.
-
----
-
-## Los principios — lo que no se negocia
-
-Estas son las reglas que gobiernan cualquier decisión de diseño. Si una decisión viola uno de estos principios, la decisión está mal, no el principio.
-
-### 1. La inteligencia individual y la colectiva se alimentan mutuamente
-
-No son opuestas ni compiten. Son el mismo sistema visto en dos escalas distintas.
-
-`TeamOrchestrator` establece el marco — la directiva, la forma, los roles. `PlayerAgent` decide dentro de ese marco. Pero las decisiones individuales acumuladas son lo que `TeamOrchestrator` lee para ajustar la directiva en el siguiente ciclo.
-
-```
-TeamOrchestrator  →  TeamDirective  →  PlayerAgent
-        ↑                                    |
-        └──────────── SimState ←─────────────┘
-```
-
-El ciclo es el diseño. El manager observa este ciclo desde afuera y lo moldea.
-
-### 2. Agregar inteligencia nueva tiene que tener un lugar obvio
-
-Si alguien quiere que el equipo presione mejor en transición, tiene que haber exactamente un lugar en el código donde eso vive. Si no es obvio, el diseño está mal.
-
-La consecuencia: se prioriza claridad de capas sobre optimización prematura. Siempre.
-
-### 3. Los agentes no se llaman entre sí
-
-La comunicación entre agentes pasa por `SimState`. Un agente lee del estado, hace su trabajo, escribe en el estado o devuelve eventos. Nunca llama a otro agente directamente.
-
-### 4. Ningún número de comportamiento vive fuera de BalanceConfig
-
-Si hay un número que afecta cómo se comporta el juego, vive en `BalanceConfig` con un nombre que explica qué hace. Sin excepción.
-
-### 5. El compilador hace cumplir el diseño
-
-Cambiar una firma y dejar que el compilador muestre todos los sitios que rompen es la forma correcta de evolucionar este sistema. No hay backward compatibility artificial — si la arquitectura mejora, se migra.
-
-### 6. La fatiga que solo afecta la velocidad no es fatiga real
-
-Un jugador agotado en el minuto 85 percibe peor, decide con menos calidad, y tiene intenciones más conservadoras — además de correr más lento. La `Condition` tiene que propagarse por todo el pipeline.
-
-### 7. Si algo no emite un evento, no existe para el viewer
-
-Antes de implementar cualquier comportamiento nuevo en el engine, la pregunta es: ¿qué evento emite esto? Si la respuesta es "ninguno", el comportamiento es invisible.
-
-### 8. Los agentes viven en el tiempo de los eventos, no en el tiempo del reloj
-
-El tiempo físico existe para la pelota y para el viewer. Los agentes no se despiertan porque pasaron N ticks — se despiertan porque algo relevante para ellos ocurrió. Esta separación es lo que hace que la causalidad sea legible: cada decisión tiene un evento que la disparó.
-
----
-
-## El modelo de tiempo — dos capas que no se mezclan
-
-### Capa física — continua
-
-La pelota tiene física real: aerodinámica, spin, efecto Magnus, rebotes en postes. Corre cada tick. Es lo que el viewer necesita para que el movimiento se vea fluido. Esta capa no tiene opinión sobre fútbol — solo sobre física.
-
-```fsharp
-BallPhysics.update : PhysicsConfig -> dt -> BallPhysicsState -> BallPhysicsState
-```
-
-### Capa semántica — por eventos
-
-Los agentes viven acá. No ven ticks — ven `SemanticEvent`.
-
-```fsharp
-type SemanticEvent =
-    | BallSecured             of side: ClubSide * playerId: PlayerId
-    | BallLost                of side: ClubSide * playerId: PlayerId
-    | BallLoose
-    | PassLaunched            of from: PlayerId * target: PlayerId
-    | ShotLaunched            of shooter: PlayerId
-    | FoulOccurred            of fouler: PlayerId * fouled: PlayerId
-    | GoalScored              of side: ClubSide * scorer: PlayerId option
-    | SetPieceAwarded         of kind: SetPieceKind * team: ClubSide
-    | PlayerConditionCritical of playerId: PlayerId * condition: int
-    | RedCardIssued           of playerId: PlayerId
-    | MomentumShifted         of toSide: ClubSide
-```
-
-### EventRouter — quién corre y cuándo
-
-```fsharp
-module EventRouter =
-    let route (events: SemanticEvent list) (subTick: int) (clock: SimulationClock) : AgentActivation list
-```
-
-Transforma eventos semánticos en activaciones de agentes. No hay frecuencias arbitrarias en ningún otro lugar del sistema. La pregunta no es "¿toca correr el árbitro este tick?" sino "¿ocurrió algo que el árbitro necesita juzgar?".
-
-```fsharp
-type AgentActivation =
-    | ActivatePhysics
-    | ActivateCognition
-    | ActivateAction    of triggeredBy: SemanticEvent
-    | ActivateReferee   of triggeredBy: SemanticEvent
-    | ActivateTeam      of triggeredBy: SemanticEvent
-    | ActivateManager   of triggeredBy: SemanticEvent
-```
-
-### SimulationClock
-
-```fsharp
-type SimulationClock =
-    { SubTicksPerSecond: int }
-```
-
-El reloj no tiene frecuencias de agentes. Su única responsabilidad es convertir entre subticks y segundos reales.
-
-### TickTrace — debuggeo por tick
-
-```fsharp
-type TickTrace =
-    { SubTick        : int
-      SemanticEvents : SemanticEvent list
-      Activations    : AgentActivation list
-      MatchEvents    : MatchEvent list }
-```
-
-En modo debug, cada tick produce un `TickTrace`. En `runFast` no existe — cero overhead. Podés preguntarle al engine "¿qué pasó en el minuto 67?" y la respuesta es una lista legible de eventos y qué se activó como consecuencia.
-
----
-
-## Las cuatro capas del engine
-
-```
-┌─────────────────────────────────────────────────────┐
-│  A — Contrato fundacional                           │
-│  SimState · MatchContext · BalanceConfig            │
-│  SemanticEvent · MatchFlow · SimulationClock        │
-├─────────────────────────────────────────────────────┤
-│  B — Simulador                                      │
-│  runFast · runFull                                  │
-├─────────────────────────────────────────────────────┤
-│  C — Stepper                                        │
-│  MatchStepper.updateOne · EventRouter               │
-├─────────────────────────────────────────────────────┤
-│  D — Agentes                                        │
-│  BallAgent · RefereeAgent · TeamOrchestrator        │
-│  PlayerAgent · ManagerAgent                         │
-└─────────────────────────────────────────────────────┘
-```
-
-Las capas solo se comunican hacia abajo. B conoce C, C conoce D. Ninguna capa conoce a la que está por encima.
-
----
-
-## CAPA A — Contrato fundacional
-
-### SimState
-
-El estado mutable del partido en un instante. Es la única cosa que los agentes pueden leer y escribir.
-
-```fsharp
-type SimState() =
-    member val SubTick               : int
-    member val Ball                  : BallPhysicsState
-    member val Home                  : TeamSimState
-    member val Away                  : TeamSimState
-    member val Flow                  : MatchFlow
-    member val Momentum              : float
-    member val PendingSemanticEvents : SemanticEvent list   // se drenan cada tick
-    member val MatchEvents           : ResizeArray<MatchEvent>
-```
-
-### MatchFlow
-
-```fsharp
-type MatchFlow =
-    | Live
-    | SetPieceSetup  of SetPieceSetupState   // jugadores se posicionan, física corre, pelota quieta
-    | GoalPause      of GoalPauseState
-    | VARReview      of VARFlowState
-    | InjuryPause    of InjuryPauseState
-    | RestartDelay   of RestartPlan           // kickoff y casos sin posicionamiento visible
-    | HalfTimePause  of remainingTicks: int
-    | FullTimeReview
-    | MatchEnded
-```
-
-`SetPieceSetup` es el estado donde los jugadores se mueven a sus posiciones antes del set piece. Durante este estado la física sigue corriendo — el viewer muestra el movimiento. La pelota no se mueve.
-
----
-
-## CAPA C — Stepper
-
-**Orden fijo dentro de cada tick:**
-
-```
-1. Física         — BallPhysics.update, MovementEngine
-2. BallAgent      — posesión, bounds, trayectorias, emite SemanticEvents
-3. Drenar eventos — SimStateOps.drainSemanticEvents
-4. EventRouter    — qué agentes corren este tick
-5. Agentes        — en el orden que el router determina
-6. MatchClock     — halftime, fulltime, stoppage
-```
-
----
-
-## CAPA D — Agentes
-
-### BallAgent
-
-**Responsabilidad:** física del balón y emisión de eventos semánticos.
-
-1. Physics, Spin, Magnus effect
-2. Interception
-3. Bounds
-4. Control — transiciones `Free / Controlled / Receiving / Airborne / Contesting`
-5. SemanticEmission — `BallSecured`, `BallLost`, `BallLoose`, `PassLaunched`, `ShotLaunched`
-
----
-
-### RefereeAgent
-
-**Responsabilidad:** aplicar las reglas del fútbol.
-
-1. FoulAnalysis, Handball
-2. Cards — emite `RedCardIssued`
-3. Goals — emite `GoalScored`
-4. VAR
-
-`RefereeApplicator` es privado dentro de `RefereeAgent`. Ningún otro módulo aplica efectos del árbitro directamente.
-
----
-
-### TeamOrchestrator
-
-**Responsabilidad:** inteligencia colectiva del equipo.
-
-Pipeline de cinco pasos:
-
-1. **Read** — cohesión, tasas de evento, condición promedio. Puro.
-2. **DirectiveResolver** — qué `DirectiveKind` corresponde ahora
-3. **Plan** — SlotRoles, posiciones de soporte, runs, shape defensivo
-4. **EmergentLoops** — ajusta estado emergente según patrones observados
-5. **Write** — única función que muta. Escribe en `TeamFrame` y `TeamDirective`.
-
-**Territorio de crecimiento:**
-
-La situación táctica se calcula pero no llega diferenciada a cada jugador. Las posiciones de soporte no tienen conciencia de zonas presionadas ni triángulos de pase. `EmergentLoops` aprende a nivel equipo pero no por zona del campo. Estos son los tres frentes de crecimiento de inteligencia colectiva.
-
-**Propagación de directiva:**
-
-```
-ManagerAgent emite cambio táctico
-        ↓
-TeamOrchestrator escribe nueva TeamDirective en SimState
-        ↓
-Cada PlayerAgent la adopta según su DirectiveAdoptionDelay
-proporcional a (1 - TeamWork)
-        ↓
-El cambio se ve gradualmente — no en el siguiente tick
-```
-
----
-
-### ManagerAgent
-
-**Responsabilidad:** observar el partido y tomar decisiones de nivel técnico.
-
-Se activa por eventos semánticos críticos (`RedCardIssued`, `MomentumShifted`, `PlayerConditionCritical`) y por ventanas de tiempo en `BalanceConfig`. No escanea el estado completo en cada tick.
-
-1. TacticsRead, SubstitutionIntelligence, PressureRead, MomentumRead
-
----
-
-### PlayerAgent
-
-```fsharp
-PlayerAgent.tick : AgentContext -> PlayerResult
-```
-
-`AgentContext` es una vista filtrada — no recibe `SimState` completo.
-
-**Las 5 capas:**
-
-| Si querés que el jugador... | Va en... |
+| Label | Meaning |
 |---|---|
-| Vea más o menos opciones | Perception |
-| Se mueva a distintos espacios | Intent |
-| Tome mejores decisiones con el balón | Decision |
-| Ejecute mejor tiros, pases, regates | Action |
-| Se mueva de forma más realista | Steering |
+| **Works** | Implemented and connected to the game. It can still get deeper. |
+| **Partial** | Some of it exists, with a known gap that matters to the goal. |
+| **Goal** | Where we are going. Do not assume any of it exists. |
 
-**Capa 5 — Steering:** durante `SetPieceSetup`, lee `TeamFrame.SetPieceTargetX/Y` en lugar de los targets normales. Los jugadores se mueven a sus posiciones antes del remate.
+## Contents
+
+1. [The goal](#1-the-goal)
+2. [The shape of the game](#2-the-shape-of-the-game)
+3. [The four horizons](#3-the-four-horizons)
+4. [The world around the match](#4-the-world-around-the-match)
+5. [The match engine](#5-the-match-engine)
+6. [The match viewer](#6-the-match-viewer)
+7. [Using the GPU to its full potential](#7-using-the-gpu-to-its-full-potential)
+8. [Principles](#8-principles)
+9. [Making decisions](#9-making-decisions)
+10. [Where things live](#10-where-things-live)
 
 ---
 
-## Set Pieces — experiencia visual
+## 1. The goal
 
-Los set pieces son secuencias de momentos visibles, no funciones síncronas.
+**Build something that does not exist yet, and make it the standard by which football management games are judged.**
 
-**Flujo de un córner:**
+That standard is not reached with more menus, more attributes or a closer imitation of real statistics. It is reached with **collective intelligence that emerges**: players who read the game, teams that think as a unit, and managers who shape that unit with every decision. Drama, momentum and results are consequences of that system. They are never inputs to it.
 
+### One goal, explained
+
+You lose 2–1. The winning goal came down your right side.
+
+1. Their winger got past your full back.
+2. Your full back was late because they were exhausted. They saw the run late, chose badly and could not recover.
+3. They were exhausted because you left them on the pitch.
+4. You left them on because the match looked under control: you had the ball, the territory and the better chances.
+5. The rival manager saw that flank weakening before you did, and attacked it.
+
+Nobody wrote that story. Each link came from a system doing its own job, and the chain is the result. Just as important, you can discover it: the signs were visible while it happened, you had the chance to act, and afterwards you can follow the goal back to your decision.
+
+This example is the measure of the whole project. The engine must be able to produce the chain, the manager must be able to change it, and the viewer must be able to show it. **The chain does not hold yet.** The sections below say where it breaks today.
+
+### Realism and fun
+
+The goal has two sides, in permanent tension.
+
+- **Realism.** Results have causes. Tactics, fatigue, skill and decisions matter. Football's own cruelty remains: a shot hits the post, a referee gets one wrong.
+- **Fun.** You want to play the next match. There is drama, there are surprises that make sense, and you spend your time on moments where you matter.
+
+No formula balances them. Realism that nobody can read or enjoy is not enough, and excitement that was scripted is not worth having. Judgment decides, and this document is where that judgment is written down.
+
+---
+
+## 2. The shape of the game
+
+You are the builder of a project, with something of a strategist and something of an author. You give a club an identity, read matches to change them, and collect the memories that follow.
+
+```text
+      ┌─────────────────────────────────────────────────────┐
+      │                                                     │
+      ▼                                                     │
+  Prepare ──────► Play key moments ──────► See the causes   │
+  squad, plan,    read the match,          what happened    │
+  training        intervene                and why          │
+                                              │             │
+                                              ▼             │
+                                     World and rivals adapt ┘
 ```
-RefereeAgent detecta salida → emite SetPieceAwarded (Corner, HomeClub)
-        ↓
-MatchFlow → SetPieceSetup
-        ↓
-SetPiecePositioner.assignTargets — escribe targets en TeamFrame
-(near post, far post, box, edge para atacantes / muro, marcaciones para defensores)
-        ↓
-MovementEngine respeta targets — jugadores se mueven, viewer lo muestra
-        ↓
-EventRouter activa TeamOrchestrator — coordina posicionamiento
-        ↓
-RemainingTicks llega a 0
-        ↓
-SetPieceAgent ejecuta — taker, rutina, lanzamiento
-        ↓
-BallAgent resuelve llegada — mismo pipeline que cualquier centro
+
+The match is the center of that loop, and it does not stand alone.
+
+| Part | Its job | What it gives the others |
+|---|---|---|
+| **World** | Careers, clubs, people, competitions and time. | Who plays, in what condition, with what history and under which manager. |
+| **Match engine** | Turn that situation, plus the manager's decisions, into football. | Results with causes, and a record of what happened. |
+| **Match viewer** | Make the match readable and worth watching. | The understanding the manager needs to decide. |
+| **Mods** | Let anyone build and share a world. | The clubs, players and competitions everything else runs on. |
+
+A good decision in one part must be felt in the others. Training appears on the pitch. A match changes a career. A rival remembers how you beat them.
+
+---
+
+## 3. The four horizons
+
+These are the territories that can always get deeper. They are listed in priority order, because each one gives meaning to the next.
+
+### 3.1 From manager to team to player
+
+A manager does not move players. A manager communicates an idea, and a team turns it into behavior.
+
+A change of plan is therefore a signal that travels. It has three properties that can be deepened without end:
+
+- **Speed:** how soon each player takes it on.
+- **Fidelity:** how well each player understands and executes it, given their attributes, familiarity and state.
+- **Anticipation:** how well the manager learns to give an instruction before it is needed, knowing it takes time to arrive.
+
+Your team belongs to you. It carries out your decisions and leaves the rest alone. Players still think for themselves within your plan, but nobody changes the plan for you. If you want help, an assistant can be switched on, and it is off by default.
+
+**Today**
+
+- **Works:** the pre-match plan reaches positioning and behavior. A mentality change or a substitution during a match takes effect.
+- **Partial:** familiarity. It affects how crisply a team takes its shape, but it does not grow when you play a match interactively.
+- **Partial:** control during a match.
+  - A formation change is accepted and has no effect on play.
+  - Each tactical change starts from the pre-match plan, so it discards the previous one.
+  - Touchline instructions appear in the interface and are rejected.
+  - Only one substitution is taken from each request.
+- **Partial:** ownership of your team.
+  - The engine can replace your team's directive at its next minute review, even right after your order.
+  - It can request substitutions for you and push the team forward or back late in a match.
+  - The pre-match scouting counter-plan also adjusts your tactics.
+- **Goal:** fine control over every team and player instruction, with one clear way to do each thing. Orders that stay until you change them. Delay and fidelity for each player. An optional assistant, off by default.
+
+**The test:** can you point at something the team did and say, "that is the decision I made"?
+
+### 3.2 Individual and collective intelligence
+
+Individual and collective intelligence are one system at two scales. A player with great vision sees a pass that others do not. That pass only exists because the team moved someone into the space. Each needs the other.
+
+```text
+        the team sets a frame: shape, roles, intent
+     ┌──────────────────────────────────────────────┐
+     │                                              ▼
+   Team                                          Players
+     ▲                                              │
+     └──────────────────────────────────────────────┘
+        players' decisions change what the team reads
 ```
 
-`SetPlayAction` solo ejecuta el lanzamiento. Toda la selección y posicionamiento ocurrió durante el setup.
+The depth is in that cycle: how the same instruction is read differently by each player, how many small decisions change what the team should do next, and how chemistry lets a player trust a run they have not seen.
+
+Perception and fatigue come first within this horizon. A player who sees everything cannot have vision, and tiredness that does not change what you see and choose cannot explain a late mistake.
+
+**Today**
+
+- **Works:** each player perceives, forms an intent, moves, decides and acts. The player on the ball searches short chains of actions before choosing. Teams coordinate shape, pressing, transitions, defensive duties and attacking patterns. Attacking coordination keeps a bounded memory per club.
+- **Partial:** perception.
+  - Vision improves the choice and execution of a pass, but does not limit what a player sees.
+  - Players read exact positions.
+- **Partial:** fatigue.
+  - It affects movement, execution, decision quality and pressing, but not perception.
+  - In sampled matches with fresh squads, starters never became tired enough to raise the tired player signal, so the opening example cannot yet happen that way.
+- **Partial:** collective learning. It runs, and its current evidence does not show that it produces better football ([evidence](evidence/COLLECTIVE_INTELLIGENCE.md)).
+- **Goal:** limited, believable perception. Fatigue that narrows what a player sees and makes their intentions more conservative. Chemistry that matters inside the match. Collective behavior that is measurably better, and visibly different from club to club.
+
+**The test:** could you recognize a club by the way it plays, with the badges hidden?
+
+### 3.3 The manager as a real agent
+
+A manager watches from outside and changes the match. Every rival manager is an agent with their own model of the game, their own reading of it, their own virtues and their own mistakes. One is brave and cannot tell when the team is spent. Another is careful and reacts too late. A third understands the numbers and misses the moment.
+
+Rival managers study you and answer according to their personality, in believable time and without cheating. They know only what a manager could know. No tactic wins forever, because someone eventually finds the answer.
+
+**Today**
+
+- **Works:** rival managers have traits and a memory of you. Before meeting you they study your recent matches and prepare a plan. During the match they read score, time, chances and red cards with errors that depend on their ability, then change approach and make substitutions.
+- **Partial:** adaptation. They prepare this way only against you, and during a match they do not read your tactical changes.
+- **Goal:** managers who see patterns on the pitch, respond to your changes, copy what works, adapt against each other and can be wrong in ways that match who they are.
+
+**The test:** can a manager lose a match through their own decisions, whatever the players did? If not, the agent is not intelligent enough yet.
+
+### 3.4 Momentum and the states of a match
+
+A match is not a list of independent events. It has states. A team that has just conceded is not the team that has just scored, and twenty minutes pinned in your own half change both teams before any goal arrives.
+
+Momentum must not be a number called momentum that pushes the result. It is a state that **emerges** from what really happened (possession, chances, territory, pressure, unequal fatigue) and that changes how players and managers read the match.
+
+**Today**
+
+- **Partial:** momentum is a number that moves on a goal and fades. It feeds the estimate of who will win. Rival managers keep a separate reading based on recent chances.
+- **Goal:** one emergent account of the match, visible on the pitch and to the manager, read by each agent with its own accuracy. It can create drama. It can never award a goal.
+
+**The test:** could someone watching without a scoreboard tell you who is on top, and since when?
 
 ---
 
-## Módulo compartido — Ball/Bounds
+## 4. The world around the match
 
-El único módulo que cruza fronteras de agentes. Existe una sola vez. La lógica de salida por línea de fondo no puede existir en dos lugares.
+The world is what turns a match into a career. It keeps moving when you do nothing: managers are hired and sacked, clubs buy and sell, players grow and age, and rivalries form because of what happened.
+
+### Every match has causes, at different levels of detail
+
+Matches are simulated at two levels, on purpose.
+
+- **Your matches** run in the full engine. They can afford to be slower, because you live them.
+- **Matches in the background** are always fast. A world with many leagues must never make you wait.
+
+Fast does not mean arbitrary. A background match has to respect the same causes in summarized form: quality, tactics, the matchup of styles, fatigue and the manager. The two levels must tell compatible stories about the same clubs.
+
+### People, places and a career
+
+The career has no final victory. Clubs create objectives from what their board and fans expect. People remember what you did to them. The world rewards curiosity like an open world role-playing game, through people with history, places with character, situations that ask for a decision, your own growth as a manager, and secrets worth finding.
+
+In the current stage, conversations and promises stay behind preparation, training and the market in the weekly routine. They remain part of the fantasy.
+
+### Mods come first
+
+**The mod editor has absolute priority.** The game ships its own world, and players must be able to build and share theirs. Systems are driven by content, so a league somebody made gets the same intelligence, stadiums and stories as the world we ship.
+
+**Today**
+
+- **Works:** a career calendar with competitions, training, finances, youth intake, pressure from board and fans, a job market for managers, news and stories from what happened. The editor creates, validates and publishes mod packages locally.
+- **Partial:** the transfer market. Its screens and rules exist, but the world does not drive it: AI clubs start no signings, and your offers can wait without an answer.
+- **Partial:** background matches use starter quality, the coach's reading and home advantage. They ignore tactics, fatigue and the matchup.
+- **Partial:** people and memory. Stories, morale and rivalry records exist, but most conversations, remembered promises and discoverable situations do not.
+- **Goal:** summarized causes in every background match. A living transfer market where managers compete. Managing a national team. Manager progression. A world full of things to discover. An editor that covers everything the game models, and an easy way to share what it makes.
 
 ---
 
-## Principios para cualquiera que toque el código
+## 5. The match engine
 
-**Si agregás un número que afecta el comportamiento del juego, va a `BalanceConfig`.**
+### One match, however you play it
 
-**Si dos módulos necesitan la misma lógica, la lógica se mueve a un tercer módulo.**
+Simulated at full speed, watched live, archived or replayed, a match is played by the same systems in the same order. **A system must not know or care whether anyone is watching.** Watching can record more evidence, but it can never change what happens.
 
-**Si querés agregar inteligencia colectiva, el lugar es `TeamOrchestrator`.** Si querés agregar inteligencia de manager, el lugar es `ManagerAgent`. Si querés agregar inteligencia individual, mirá las 5 capas de `PlayerAgent`.
+The same input, commands and seed produce the same match. This is what makes replays, tests and explanations trustworthy. Identical results across processor architectures are not promised today.
 
-**Los agentes emiten `SemanticEvent` cuando algo relevante ocurre.** Si un agente hace algo importante y no emite un evento semántico, ese comportamiento no existe para el resto del sistema.
+A replay is the engine playing the match again from its input and your decisions, so it is the match itself and not an approximation of it.
 
-**Antes de agregar algo, preguntá qué `SemanticEvent` emite.**
+### Two kinds of time
 
-**El compilador es el primer test.**
+| | Physical time | Football time |
+|---|---|---|
+| **What lives there** | Ball flight, spin, bounce, bodies, contacts. | Perception, decisions, team plans, refereeing, management. |
+| **What moves it** | Every simulation step, 40 times a second. | Something relevant happened: a turnover, a pass, a foul, a goal. |
+| **What it knows** | Physics. It has no opinion about football. | Football. It does not integrate motion. |
+
+This separation keeps causes legible: a decision should be traceable to what provoked it. A periodic check is allowed as a fallback, for gradual change that no single event announces. It should never be the only reason an agent thinks.
+
+### How one step works
+
+```text
+  1. Apply        what happened in the previous step becomes match state
+  2. Govern       settle the flow of play: advantage, reviews, shootouts
+  3. Hand over    finished decisions become available to the bodies
+  4. Run          each system that has a reason runs, in one fixed order
+                    thinking: teams, players, managers
+                    acting:   bodies, ball, contacts, referee
+  5. Advance      stoppages, period boundaries, clock
+```
+
+Thinking and acting are separate halves of the systems in that one ordered list, joined by the handover. They can share work between processor threads without changing the match.
+
+### Football as sequences
+
+A corner is something you watch develop, not a function that returns a result. It is awarded, players walk to their places, markers pick them up, the taker delivers, and the ball is then resolved like any other ball. The same holds for every restart. The preparation is part of the football, and often part of the cause.
+
+**Today**
+
+- **Works:** one ordered system table and one stepping boundary for full matches. A deterministic random stream for each system. Continuous ball physics and contacts, goalkeeper saves, refereeing with video review, and restarts with visible preparation. Fast and archived runs matched in sampled checks.
+- **Partial:** several team and manager checks run on cadences alone. Some behavior numbers live outside configuration. More than one system writes the team directive.
+- **Goal:** events as the main reason to think, one owner for each piece of state and the freedom to add intelligence without hunting for where it belongs.
 
 ---
 
-*El código converge hacia este documento.*
-*El documento no converge hacia el código.*
-*El sistema nunca está terminado. Esa es la idea.*
+## 6. The match viewer
+
+The engine and the viewer are inseparable. **An engine that simulates beautifully and cannot be read does not meet the goal.** A viewer that looks wonderful and invents what it shows does not either.
+
+### The contract
+
+The engine publishes three records. The viewer reads them and never writes the match.
+
+| Record | Answers | Used for |
+|---|---|---|
+| **Events** | What happened? | Moments, timeline, commentary, causes. |
+| **Poses** | Where was everyone? | The picture at any instant. |
+| **Motion evidence** | How did the bodies get there? | Animation that agrees with the simulation. |
+
+When the manager acts through the interface, the decision goes back as a command to the engine, like any other cause. Presentation can add detail the engine does not model, such as a head turn, a celebration or a swaying net. It cannot contradict a touch, a position or an outcome.
+
+A statistic needed only for display is derived outside the simulation. A measure that a manager uses to decide is part of the simulation, and must be something that manager could reasonably know.
+
+### Key moments
+
+You do not have to watch ninety minutes. The match moves quickly and slows or stops for what matters, which is of two kinds:
+
+- **Plays:** chances, goals, penalties, sendings-off.
+- **Signals:** a player running out of legs, a flank you keep losing, a change by the rival manager.
+
+A key moment has done its job when you understand it and can do something about it. The full match stays as a discreet option.
+
+### Seeing the cause
+
+The viewer must answer three questions: **what is happening, why, and what can I do?** The first answer belongs on the pitch, in body language, spacing and movement. Overlays, replays and analysis help when the eye is not enough. An explanation always comes from recorded evidence, never from a plausible story written afterwards.
+
+**Today**
+
+- **Works:** a 3D viewer with five cameras, animated players, a stadium built for each club, live play, replays with seeking and a timeline. Key moments are the default, with fast forward between them.
+- **Partial:** key moments stop for goals, red cards, rival changes, your tiring players and half time. Chances and penalties slow to real time but do not stop. There is no signal for a flank being beaten.
+- **Partial:** causes. An evidence inspector can show recorded causal links, but it is a tool for inspection and not yet an explanation a player would understand at a glance.
+- **Goal:** causes readable from the pitch, tactical overlays, slow motion, a match director that knows what matters, and every decision available at the moment it is needed.
+
+---
+
+## 7. Using the GPU to its full potential
+
+The viewer renders with WebGPU. That is far more than a better way to draw: it gives explicit control of modern graphics hardware, programmable rendering, very large numbers of instances and general purpose compute. **We intend to use all of it wherever it gives a real advantage to the game we are building.**
+
+The rule is the one that applies to every technology here: **the right tool and the right code for each problem.** If the GPU solves it better, use it fully. If the CPU, a precomputed asset or a simpler technique solves it better, use that. A capability is never adopted to show it off, and never avoided out of habit.
+
+### What decides where work runs
+
+1. **What problem does it solve?** A decision made readable, a match made believable, a world given character, a wait removed.
+2. **Is the advantage real?** Better quality, more scale or less cost, measured in the game and including transfers between CPU and GPU.
+3. **Does it keep what the game depends on?** Work that decides a sporting outcome must remain deterministic and identical with or without a viewer, on any supported graphics card. Work that only presents the match is free to use everything the hardware offers.
+4. **Does it scale down?** Better hardware buys a better picture. Modest hardware still gets the same match and the same information.
+
+### What it opens
+
+These are opportunities, each to be judged by those four questions.
+
+| Opportunity | What the game gains |
+|---|---|
+| Space, pressure, passing lanes and team shape drawn on the pitch | Collective intelligence you can see, and causes you can follow. |
+| Analysis over every position of a match | Patterns, heatmaps and answers without waiting. |
+| Detailed bodies, cloth and contact-aware animation | Fatigue, intent and skill readable in how a player moves. |
+| Crowds of thousands that react to the match | Momentum and occasion you can feel. |
+| Lighting, night, weather and a pitch that wears | Places with character and matches you remember. |
+| A director with cameras, replays and depth of field | Key moments with the impact they deserve. |
+| Culling, detail levels and GPU-driven drawing | All of the above at a steady frame rate. |
+
+### Platforms
+
+The game targets **Windows and Linux**. Platform-specific code stays at the edge, around windows and surfaces, so the match and the renderer stay the same on both.
+
+**Today**
+
+- **Works:** a frame plan with shadow, main, bloom and output passes. High dynamic range, antialiasing, quality tiers, instancing, skinning on the GPU and motion matching for animation.
+- **Partial:** platform support. The 3D viewer runs on Linux through X11 or XWayland only. Pitch-side boards and scoreboards are in progress.
+- **Goal:** Windows support, and the opportunities above. There is no compute work, indirect drawing, crowd, weather or night yet.
+
+---
+
+## 8. Principles
+
+These govern design decisions. They are the target even where the code does not meet them yet: the gap is work to do, and not a reason to lower the principle.
+
+### 1. Individual and collective intelligence feed each other
+
+The team sets the frame and players decide within it. What players do becomes what the team reads. The manager watches that cycle and shapes it.
+
+### 2. New intelligence has an obvious home
+
+If someone wants a team to press better in transition, exactly one place owns that. If the place is not obvious, the design is wrong. Clear ownership comes before premature optimization.
+
+### 3. Systems never call each other
+
+A system reads the match, does its job, writes the state it owns or emits an event. Logic that two systems need moves to a shared rule that both can use, so it exists once.
+
+*Gap today: some systems use helpers owned by another, and some state has several writers.*
+
+### 4. No behavior number lives outside configuration
+
+A number that changes how the game behaves has a name that explains it and lives in the balance configuration, where it can be validated and tuned.
+
+*Gap today: some team, perception and flow numbers are still written in code.*
+
+### 5. The compiler enforces the design
+
+Contracts are types. Changing one and following every error is the correct way to evolve the system. When the architecture improves, everything moves to it, with no artificial compatibility layer.
+
+### 6. Fatigue that only affects speed is not real fatigue
+
+An exhausted player perceives worse, decides worse and intends less, besides running slower. Condition travels through the whole chain from seeing to acting.
+
+*Gap today: it does not reach perception, and rarely gets deep enough to matter.*
+
+### 7. If something does not emit an event, it does not exist for the viewer
+
+Before building a behavior, ask what event it emits. Continuous movement travels as poses and motion evidence. Anything that happens, and anything that should be explained, needs an event.
+
+*Gap today: some defined signals, such as critical condition, are never emitted.*
+
+### 8. Systems live in event time, not clock time
+
+Physics follows the clock. Intelligence wakes because something relevant happened. A cadence is a fallback.
+
+*Gap today: some team and player systems depend on a cadence alone.*
+
+---
+
+## 9. Making decisions
+
+Engineering follows the problem. We choose the tool, the algorithm and the level of detail that each situation needs, reuse proven solutions where they fit, and build our own where the game needs something that does not exist. "It works" means that it behaves correctly in the game and that we have evidence.
+
+Before adding or changing anything significant, answer these questions:
+
+1. **What does the player gain?** A clearer cause, a meaningful decision, a believable world or a better moment.
+2. **What causes it, and what does it cause?** If it is an isolated effect, it does not yet belong to the system.
+3. **Where does it live?** One owner, in an obvious place.
+4. **How will it be seen?** An event, a pose, a visible change in the world.
+5. **How do we know it works?** A test or measurement that would fail if it did nothing.
+6. **What does it cost?** Time, memory and complexity, against what it returns.
+7. **Is it true for a modded world too?**
+
+---
+
+## 10. Where things live
+
+You do not need this section to understand the vision. It is the bridge from the ideas above to the code. Conventions, commands and testing rules are in [AGENTS.md](../AGENTS.md).
+
+| To work on | Start in |
+|---|---|
+| Match state, events and configuration types | `FootballEngine.Core/Match/Contracts/` |
+| System order and what wakes each system | `FootballEngine.Core/Match/Stepper/SystemsTable.fs` |
+| The step, and turning events into state | `FootballEngine.Core/Match/Stepper/Stepper.fs`, `FootballEngine.Core/Match/Stepper/EventApply.fs` |
+| Running, commanding and replaying a match | `FootballEngine.Core/Match/Simulator/MatchSession.fs`, `FootballEngine.Core/Match/Simulator/Replay.fs` |
+| What a player sees | `FootballEngine.Core/Match/Systems/Players/Perception.fs` |
+| What a player wants, chooses and executes | `FootballEngine.Core/Match/Systems/Players/` |
+| Collective intelligence | `FootballEngine.Core/Match/Systems/Team/` |
+| A manager during the match | `FootballEngine.Core/Match/Systems/Manager/` |
+| A rival's preparation | `FootballEngine.Core/World/Agents/GamePlanner.fs` |
+| Ball and contacts | `FootballEngine.Core/Match/Systems/Ball/` |
+| Laws of the game | `FootballEngine.Core/Match/Systems/Referee/` |
+| Restart planning | `FootballEngine.Core/Match/Restart/RestartPlanner.fs` |
+| What the world gives to a match | `FootballEngine.Core/World/Phases/MatchContextBuilder.fs` |
+| Background matches | `FootballEngine.Core/World/Phases/QuickMatch.fs` |
+| The career calendar | `FootballEngine.Core/World/WorldScheduler.fs` |
+| Stories, pressure and the job market | `FootballEngine.Core/World/Pulse/` |
+| Mod content and packages | `FootballEngine.Core/GameData/` |
+| The mod editor | `FootballEngine.Client/Views/Pages/ModEditor.fs`, `FootballEngine.Client/AppState/UpdateModEditor.fs` |
+| The live match and its commands | `FootballEngine.Client/AppState/MatchRuntime.fs` |
+| Key moments | `FootballEngine.Client/AppState/KeyMoments.fs` |
+| Rendering and shaders | `FootballEngine.Client/Match3D/` |
+| Animation | `FootballEngine.Client/Animation/` |
+
+---
+
+*The code converges toward this vision. The vision does not shrink to fit the code.*
+
+*The system is never finished. That is the idea.*
