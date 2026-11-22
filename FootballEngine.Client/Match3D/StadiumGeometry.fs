@@ -66,7 +66,7 @@ type StadiumBuild =
         /// Stands, roofs, runoff and pitch in renderer space, transformed by the identity stadium root.
         Vertices: GpuVertex[]
         Indices: uint32[]
-        /// Three vec4 per instance in layout space: (x, y, z, yaw degrees), (sx, sy, sz, 0), (r, g, b, 1).
+        /// Three vec4 per instance in layout space: (x, y, z, yaw degrees), (sx, sy, sz, board run metres), (r, g, b, board panel metres).
         Instances: Vector4[]
         /// Ordered by piece, then by instance, so merged clusters stay contiguous in the instance buffer.
         Clusters: StadiumCluster[]
@@ -96,7 +96,7 @@ module StadiumGeometry =
         member _.Material(id: string) = kit.Materials[id]
 
         member _.Add(material: KitMaterial, position: Vector3, normal: Vector3, uv: Vector2) =
-            vertices.Add(StadiumKit.vertex (uint32 SceneRoot.stadium) material Vector2.One position normal uv)
+            vertices.Add(StadiumKit.vertex (uint32 SceneRoot.stadium) material Vector3.One position normal uv)
             uint32 (vertices.Count - 1)
 
         member this.Quad(material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal, uvs: Vector2[]) =
@@ -106,7 +106,7 @@ module StadiumGeometry =
             let id = this.Add(material, d, normal, uvs[3])
             indices.AddRange [| ia; ib; ic; ia; ic; id |]
 
-    let private frameStep = 2.0
+    let private frameStep = StadiumLayout.sectionStep
 
     /// Sweeps a stand section along the stand front. Vertices are shared along the run so curved corners shade
     /// smoothly; each profile segment keeps its own vertices so treads and risers keep crisp edges.
@@ -201,6 +201,75 @@ module StadiumGeometry =
                         [| uv o0 bottom; uv o1 bottom; uv o1 z1; uv o0 z0 |]
                     )
 
+    let private bandRail = 0.3
+    let private bandRelief = 0.06
+    let private mullionHalf = 0.06
+
+    /// The wall closing the void between tiers. Glazing reads as dark curtain wall, not see-through glass, because
+    /// there is no interior to reveal; sill, head and mullions keep it from being one mirror around the ground.
+    let private betweenTiers
+        (out: MeshOut)
+        (stand: StadiumLayout.Stand)
+        (glazed: bool)
+        (back: float)
+        (z0: float)
+        (z1: float)
+        =
+        let steel = out.Material "painted_steel:charcoal"
+
+        if not glazed || z1 - z0 <= 2.0 * bandRail then
+            extrude out steel stand [| back, z0; back, z1 |]
+        else
+            let glass =
+                match out.Material "curtain_glass" with
+                // An overhang hides the sky from this wall, so it cannot carry the facade's mirror reflection.
+                | Flat(colour, roughness, metallic, opacity, tinted) ->
+                    Flat(colour, max roughness 0.32f, metallic, opacity, tinted)
+                | other -> other
+
+            let front = back - bandRelief
+            let sill, head = z0 + bandRail, z1 - bandRail
+            extrude out steel stand [| front, z0; front, sill; back, sill |]
+            extrude out glass stand [| back, sill; back, head |]
+            extrude out steel stand [| back, head; front, head; front, z1 |]
+            // Proud of the rails as well, so no two faces are coplanar.
+            let face = front - 0.02
+
+            let uvs =
+                [| Vector2(0.0f, 0.0f)
+                   Vector2(0.0f, 1.0f)
+                   Vector2(0.1f, 1.0f)
+                   Vector2(0.1f, 0.0f) |]
+
+            let wall =
+                StadiumLayout.frontFrames stand frameStep
+                |> Array.map (fun ((px, py), (nx, ny)) -> px + nx * face, py + ny * face)
+
+            // Along the glazing's own chords: posts placed on the arc would sink behind the flat panes.
+            let posts =
+                [| for (ax, ay), (bx, by) in Array.pairwise wall do
+                       let chord = Math.Sqrt((bx - ax) ** 2.0 + (by - ay) ** 2.0)
+                       let tx, ty = (bx - ax) / chord, (by - ay) / chord
+                       let bays = max 1 (int (Math.Round(chord / frameStep)))
+
+                       for bay in 0 .. bays - 1 do
+                           let along = chord * float bay / float bays
+                           ax + tx * along, ay + ty * along, tx, ty |]
+
+            for px, py, tx, ty in posts do
+                let point side z =
+                    toRenderer (px + tx * side) (py + ty * side) z
+
+                out.Quad(
+                    steel,
+                    point -mullionHalf z0,
+                    point -mullionHalf z1,
+                    point mullionHalf z1,
+                    point mullionHalf z0,
+                    normalToRenderer (Vector3(float32 -ty, float32 tx, 0.0f)),
+                    uvs
+                )
+
     let private stands (out: MeshOut) (layout: StadiumLayout.Layout) =
         let concrete = out.Material "concrete"
 
@@ -224,17 +293,7 @@ module StadiumGeometry =
                     let z1 = next.BaseHeight - 1.4
 
                     if z1 > z0 then
-                        // Hospitality glazing is read as dark reflective curtain wall, not see-through glass: the void
-                        // behind it has no interior to reveal.
-                        let band =
-                            out.Material(
-                                if next.VipBand then
-                                    "curtain_glass"
-                                else
-                                    "painted_steel:charcoal"
-                            )
-
-                        extrude out band stand [| back, z0; back, z1 |]
+                        betweenTiers out stand next.VipBand back z0 z1
 
     let private roofs (out: MeshOut) (layout: StadiumLayout.Layout) =
         let sheet = out.Material "roof_sheet:white"
@@ -420,7 +479,42 @@ module StadiumGeometry =
                         vectors
                     )
 
-            for placed in layout.Pieces do
+            // Board pieces carry the metres along their LED run and that run's panel length; the rest carry zeros.
+            let boardRun =
+                let placedPieces = List.toArray layout.Pieces
+
+                let screens =
+                    placedPieces
+                    |> Array.indexed
+                    |> Array.choose (fun (at, placed) ->
+                        StadiumKit.pieceIndex kit placed.Piece
+                        |> Option.bind (fun index -> kit.Pieces[index].Screen)
+                        |> Option.filter (fun screen -> screen.Z < float32 BoardChannel.Scoreboard)
+                        |> Option.map (fun screen ->
+                            let sx, _, _ = placed.Scale
+                            let length = float32 sx * screen.X
+                            let angle = float32 placed.Yaw * MathF.PI / 180.0f
+                            let origin = Vector3(float32 placed.X, float32 placed.Y, float32 placed.Z)
+                            // Pieces face +Y, so their +X end is on the left of anyone looking at the screen.
+                            let left = origin + Vector3(MathF.Cos angle, MathF.Sin angle, 0.0f) * length
+
+                            at,
+                            BoardConfig.creativeLength screen.Y,
+                            { Left = left
+                              Right = origin
+                              Length = length }))
+
+                let along = Array.zeroCreate<Vector2> placedPieces.Length
+
+                Array.iter2
+                    (fun (at, creative, _) (run: BoardPlacement) ->
+                        along[at] <- Vector2(run.Start, BoardRuns.panelLength run.RunLength creative))
+                    screens
+                    (BoardRuns.place (screens |> Array.map (fun (_, _, segment) -> segment)))
+
+                along
+
+            for at, placed in List.indexed layout.Pieces do
                 // Layout pieces the kit does not author (none today) are skipped, as the look-dev assembler does.
                 match StadiumKit.pieceIndex kit placed.Piece with
                 | None -> ()
@@ -449,8 +543,8 @@ module StadiumGeometry =
                               Centre = centre
                               Radius = scaledRadius },
                             [| Vector4(float32 placed.X, float32 placed.Y, float32 placed.Z, float32 placed.Yaw)
-                               Vector4(scale, 0.0f)
-                               Vector4(identity.Primary, 1.0f) |]
+                               Vector4(scale, boardRun[at].X)
+                               Vector4(identity.Primary, boardRun[at].Y) |]
                         )
 
             let instances = ResizeArray<Vector4>()

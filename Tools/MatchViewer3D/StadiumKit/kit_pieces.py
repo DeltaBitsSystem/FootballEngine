@@ -118,37 +118,103 @@ def railing(lod=0, glass=False, length=2.0, height=1.1):
 # ---- perimeter advertising --------------------------------------------------------------------------
 
 
-def adboard(lod=0, length=6.0, height=0.9):
-    """Pitch-side LED board leaning back 10 degrees; the face UV spans 0..1 for runtime content."""
+# Perimeter LED cabinet, after stadium perimeter products: a 1600 x 900 mm screen at 10 mm pitch in a cabinet about
+# 110 mm deep, a soft pad on top against player impact and a rear bracket that sets the lean.
+CABINET_W = 1.6
+SCREEN_H = 0.9
+CABINET_RAIL = 0.03  # black bezel rail above and below the screen
+CABINET_DEPTH = 0.11
+BEZEL_DEPTH = 0.02
+SCREEN_RECESS = 0.008  # behind the bezel front, and 12 mm proud of the body, so no two faces are coplanar
+CABINET_LEAN_DEG = 10.0
+CABINET_FOOT_Z = 0.02  # rubber feet lift the cabinet off wet grass
+
+# Screen channels: the runtime picks the content stream per channel (0 perimeter, 1 tier fascia, 2 scoreboard).
+CHANNEL_PERIMETER, CHANNEL_FASCIA, CHANNEL_SCOREBOARD = 0, 1, 2
+
+
+def _bezel_screen(b, width, screen_h, rail, depth_back, channel, lod):
+    """Body, top and bottom bezel rails and the recessed screen of a front-facing LED unit, built upright with the
+    screen's bottom-left corner at the origin plane z = rail. Sides carry no rail: neighbouring units butt together
+    and the joint is drawn filtered by the shader, a hairline geometry cannot hold without shimmering."""
+    body_front = -BEZEL_DEPTH
+    b.box((width / 2, (body_front - depth_back) / 2, (screen_h + 2 * rail) / 2),
+          (width, depth_back + body_front, screen_h + 2 * rail), DARK, tile=1.0)
+    railed = lod < 1
+    if railed:
+        # A millimetre inside the body's outline, or the two boxes weld into edges with four faces.
+        for z in ((rail + 0.001) / 2, screen_h + 1.5 * rail - 0.0005):
+            b.box((width / 2, body_front / 2, z), (width, BEZEL_DEPTH, rail - 0.001), DARK, tile=1.0)
+    # Without rails the 8 mm recess is under a pixel and the dark body already reads as the bezel.
+    y = -SCREEN_RECESS if railed else body_front + 0.004
+    b.quad([(0, y, rail), (width, y, rail), (width, y, rail + screen_h), (0, y, rail + screen_h)],
+           "led_screen", uv_rect=[(0, 0), (1, 0), (1, 1), (0, 1)])
+    b.screens = [(width, screen_h, channel)]
+
+
+def _fitting(b, lo, hi, material, buried):
+    """A box without the face that rests on what it is fixed to; `buried` is that face as (axis, 0 low or 1 high)."""
+    faces = {(0, 0): (0, 4, 6, 2), (0, 1): (1, 3, 7, 5), (1, 0): (0, 1, 5, 4),
+             (1, 1): (2, 6, 7, 3), (2, 0): (0, 2, 3, 1), (2, 1): (4, 5, 7, 6)}
+    points = [tuple((hi if k >> axis & 1 else lo)[axis] for axis in range(3)) for k in range(8)]
+    for face, corners in faces.items():
+        if face not in buried:
+            b.quad([points[k] for k in corners], material, tile=0.5)
+
+
+def adboard(lod=0):
+    """One perimeter LED cabinet; the layout lays them end to end. Origin at the front-bottom-left, facing +Y."""
+    import bmesh
+
     b = MeshBuilder("adboard")
-    lean = Matrix.Rotation(math.radians(-10), 3, "X")
-    depth = 0.14
-    centre = Vector((length / 2, 0.0, height / 2 + 0.05))
-    b.box(tuple(centre), (length, depth, height), DARK, tile=1.0, rot=lean)
-    face = []
-    for (x, z) in ((0.04, 0.06), (length - 0.04, 0.06), (length - 0.04, height - 0.04), (0.04, height - 0.04)):
-        local = Vector((x - length / 2, depth / 2 + 0.002, z - height / 2))
-        face.append(tuple(centre + lean @ local))
-    b.quad(face, "led_screen", uv_rect=[(0, 0), (1, 0), (1, 1), (0, 1)])
-    b.screens = [(length - 0.08, height - 0.1)]
+    _bezel_screen(b, CABINET_W, SCREEN_H, CABINET_RAIL, CABINET_DEPTH, CHANNEL_PERIMETER, lod)
+    top = SCREEN_H + 2 * CABINET_RAIL
+    if lod == 0:
+        # Rear service door and the cabinet's edge frame, what tells one cabinet from the next behind the run.
+        y = -CABINET_DEPTH - 0.004
+        # The door stands 4 mm proud of its gap, so the gap is one unbroken ring from any distance.
+        for (x0, x1, z0, z1), material, out in (((0.0, 0.012, 0.01, top - 0.01), "shadow_gap", 0.0),
+                                                ((0.5, 1.1, 0.2, 0.62), "shadow_gap", 0.0),
+                                                ((0.514, 1.086, 0.214, 0.606), DARK, 0.004)):
+            b.quad([(x1, y - out, z0), (x0, y - out, z0), (x0, y - out, z1), (x1, y - out, z1)], material)
+        _fitting(b, (1.015, y - 0.026, 0.355), (1.05, y - 0.004, 0.465), "galvanized", {(1, 1)})
     if lod < 2:
-        for x in (0.4, length / 2, length - 0.4):
-            b.tube((x, -0.45, 0.0), (x, -0.06, height * 0.7), 0.02, DARK, sides=_sides(lod, 6, 4, 4))
-            b.box((x, -0.45, 0.01), (0.25, 0.25, 0.02), "rubber_floor", tile=0.5)
+        # Soft pad: a foam bolster wider than the cabinet so a sliding player meets foam, not the bezel edge.
+        profile = rounded_rect_profile(0.13, 0.06, 0.025, 2 if lod == 0 else 0)
+        b.sweep([(0.0, -CABINET_DEPTH / 2 + 0.005, top + 0.03), (CABINET_W, -CABINET_DEPTH / 2 + 0.005, top + 0.03)],
+                profile, "rubber_floor", normal=(0, 0, 1), tile=0.5)
+    # Positive about +X takes the top away from the pitch, so the screen faces the sky and the stands' cameras.
+    lean = Matrix.Rotation(math.radians(CABINET_LEAN_DEG), 4, "X")
+    bmesh.ops.transform(b.bm, matrix=Matrix.Translation((0, 0, CABINET_FOOT_Z)) @ lean, verts=b.bm.verts[:])
+    if lod < 2:
+        # Rear bracket: a square tube from the cabinet back to a foot plate on the ground behind it.
+        back = lean @ Vector((0, -CABINET_DEPTH, top * 0.85))
+        leg = rounded_rect_profile(0.04, 0.04, 0.004, 1 if lod == 0 else 0)
+        for x in (0.25, CABINET_W - 0.25):
+            # Both ends are buried, in the case and in the foot, so the tube needs no caps.
+            hip = Vector((x, back.y + 0.04, back.z + CABINET_FOOT_Z))
+            foot = Vector((x, -0.6, 0.012))
+            b.sweep([tuple(hip), tuple(foot)], leg, DARK, normal=(1, 0, 0), tile=0.5, caps=False)
+            if lod == 0:
+                _fitting(b, (x - 0.06, -0.7, 0.0), (x + 0.06, -0.5, 0.012), "rubber_floor", {(2, 0)})
     return b
 
 
 def led_ribbon(lod=0, length=10.0, height=0.8):
-    """Tier-front LED fascia; sits on the balcony edge between bandejas."""
+    """Tier-front LED fascia on the balcony edge between tiers; content continues from module to module."""
     b = MeshBuilder("led_ribbon")
-    b.box((length / 2, -0.15, height / 2), (length, 0.3, height + 0.1), DARK, tile=1.0)
-    b.quad([(0, 0.002, 0.05), (length, 0.002, 0.05), (length, 0.002, height), (0, 0.002, height)],
-           "led_screen", uv_rect=[(0, 0), (1, 0), (1, 1), (0, 1)])
-    b.screens = [(length, height - 0.05)]
+    rail = 0.025
+    screen_h = height - 2 * rail
+    # The far end and the back are against the next module and inside the concrete, so they go first.
+    buried = {(1, 0)} if lod == 1 else {(1, 0), (0, 0), (0, 1)} if lod == 2 else set()
+    _fitting(b, (0.0, -0.3, 0.0), (length, -BEZEL_DEPTH, height), DARK, buried)
+    # Across the ground a rail is under a pixel and breaks into dashes against the screen, so the quad covers the
+    # whole face and its v runs past the screen: the shader draws the bezel there, as dark as it is wide.
+    y, over = -BEZEL_DEPTH + 0.004, rail / screen_h
+    b.quad([(0, y, 0), (length, y, 0), (length, y, height), (0, y, height)], "led_screen",
+           uv_rect=[(0, -over), (1, -over), (1, 1 + over), (0, 1 + over)])
+    b.screens = [(length, screen_h, CHANNEL_FASCIA)]
     return b
-
-
-# ---- lighting -------------------------------------------------------------------------------------
 
 
 def _lamp(b, centre, frame, lod):
@@ -460,12 +526,34 @@ def camera_gantry(lod=0):
 
 def scoreboard(lod=0, width=16.0, height=7.0):
     b = MeshBuilder("scoreboard")
-    b.box((0, -0.6, height / 2), (width + 0.6, 1.2, height + 0.6), DARK, tile=1.0)
-    b.quad([(-width / 2, 0.003, 0.3), (width / 2, 0.003, 0.3), (width / 2, 0.003, height + 0.3 - 0.6), (-width / 2, 0.003, height + 0.3 - 0.6)],
+    frame = 0.3
+    screen_h = height - 0.6
+    b.box((0, -0.61, height / 2), (width + 2 * frame, 1.18, height + 0.6), DARK, tile=1.0)
+    z0, z1 = 0.3, 0.3 + screen_h
+    # The side bars stop a millimetre short of the outline, or their corners weld to the top and bottom bars'.
+    side = frame - 0.001
+    for (cx, cz, sx, sz) in ((0, z0 - frame / 2, width + 2 * frame, frame), (0, z1 + frame / 2, width + 2 * frame, frame),
+                             (-width / 2 - side / 2, (z0 + z1) / 2, side, screen_h),
+                             (width / 2 + side / 2, (z0 + z1) / 2, side, screen_h)):
+        if lod == 0:
+            b.box((cx, -0.01, cz), (sx, 0.02, sz), DARK, tile=1.0)
+        elif lod == 1:
+            # Past 40 m only the frame's face shows; past 110 m the dark case round the screen is the frame.
+            x0, x1, low, high = cx - sx / 2, cx + sx / 2, cz - sz / 2, cz + sz / 2
+            b.quad([(x0, -0.004, low), (x1, -0.004, low), (x1, -0.004, high), (x0, -0.004, high)], DARK)
+    y = -SCREEN_RECESS
+    b.quad([(-width / 2, y, z0), (width / 2, y, z0), (width / 2, y, z1), (-width / 2, y, z1)],
            "led_screen", uv_rect=[(0, 0), (1, 0), (1, 1), (0, 1)])
-    b.screens = [(width, height - 0.6)]
+    b.screens = [(width, screen_h, CHANNEL_SCOREBOARD)]
+    # The spreader beam meets the trusses' bottom chords wherever they cross it; two posts carry the case from it.
+    case_top = height + 0.3
+    half = width / 2 + frame
+    _fitting(b, (-half, -0.69, case_top + 0.25), (half, -0.53, case_top + 0.35), "galvanized",
+             {(0, 0), (0, 1)} if lod == 2 else set())
     for x in (-width / 3, width / 3):
-        b.tube((x, -0.6, 0), (x, -0.6, -6.0), 0.25, DARK, sides=_sides(lod, 10, 6, 4))
+        # Past the near level a post's ends are out of sight, in the case and the beam.
+        _fitting(b, (x - 0.08, -0.69, case_top), (x + 0.08, -0.53, case_top + 0.25), "galvanized",
+                 {(2, 0), (2, 1)} if lod else set())
     return b
 
 
@@ -492,19 +580,46 @@ def facade(lod=0, kind="fins", width=10.0, height=5.0):
     return b
 
 
-def vomitory(lod=0, width=2.4, depth=4.0, height=2.3):
-    """Portal cut into a stand: side walls, lintel, dark passage and handrails; origin at the opening floor."""
+def vomitory(lod=0, width=2.4, depth=4.0, height=2.1):
+    """Portal cut into a stand: side walls, lintel, end wall with the passage door, guard; origin at the opening floor."""
     b = MeshBuilder("vomitory")
+    # The stand's steps run on underneath and cannot be cut, so the passage turns at a wall before the first.
+    recess = 0.78
+    cap = 0.3
+    outer = width / 2 + 0.3
+    if lod == 2:
+        b.box((0, -depth / 2, (height + cap) / 2), (2 * outer, depth, height + cap), "concrete", tile=2.0)
+        b.quad([(-0.9, 0.01, 0.0), (0.9, 0.01, 0.0), (0.9, 0.01, 1.95), (-0.9, 0.01, 1.95)], DARK)
+        return b
     for x in (-width / 2 - 0.15, width / 2 + 0.15):
-        b.box((x, -depth / 2, height / 2 + 0.25), (0.3, depth, height + 0.5), "concrete", tile=2.0)
-    b.box((0, -0.15, height + 0.25), (width + 0.6, 0.3, 0.5), "concrete", tile=2.0)
-    b.box((0, -depth / 2, 0.02), (width, depth, 0.04), "rubber_floor", tile=1.0)
-    b.box((0, -depth, height / 2), (width, 0.1, height), "painted_steel:charcoal", tile=1.0)
-    b.box((0, -depth / 2, height + 0.02), (width, depth, 0.04), "painted_steel:charcoal", tile=1.0)
-    if lod < 2:
-        for x in (-width / 2 - 0.15, width / 2 + 0.15):
-            b.tube((x, 0, height + 0.5), (x, 0, height + 1.5), 0.024, "galvanized", sides=_sides(lod, 8, 5, 4))
-            b.tube((x, 0, height + 1.5), (x, -depth, height + 1.5), 0.024, "galvanized", sides=_sides(lod, 8, 5, 4))
+        b.box((x, -depth / 2, height / 2), (0.3, depth, height), "concrete", tile=2.0)
+    # The lintel's coping overhangs the walls a centimetre; flush, their edges weld into edges with four faces.
+    b.box((0, -depth / 2, height + cap / 2), (2 * outer + 0.02, depth, cap), "concrete", tile=2.0)
+    if lod == 0:
+        b.box((0, -recess, height / 2), (width, 0.08, height), "concrete", tile=2.0)
+    else:
+        wall = -recess + 0.04
+        b.quad([(-width / 2, wall, 0.0), (width / 2, wall, 0.0), (width / 2, wall, height), (-width / 2, wall, height)],
+               "concrete")
+    b.quad([(-width / 2, -recess, 0.04), (width / 2, -recess, 0.04), (width / 2, 0, 0.04), (-width / 2, 0, 0.04)],
+           "rubber_floor")
+    door = -recess + 0.046
+    b.quad([(-0.75, door, 0.04), (0.75, door, 0.04), (0.75, door, 1.85), (-0.75, door, 1.85)], DARK)
+    if lod == 0:
+        # A guard on the three open edges: rows behind look down over the lintel.
+        z, x1 = height + cap, outer - 0.1
+        corners = ((-x1, -depth + 0.1), (-x1, -0.1), (x1, -0.1), (x1, -depth + 0.1))
+        for x, y in corners:
+            b.tube((x, y, z), (x, y, z + 1.075), 0.024, "galvanized", sides=4, caps=False)
+        for rise, radius in ((1.05, 0.024), (0.55, 0.016)):
+            for (ax, ay), (bx, by) in zip(corners, corners[1:]):
+                b.tube((ax, ay, z + rise), (bx, by, z + rise), radius, "galvanized", sides=4, caps=False)
+    else:
+        # The guard over the mouth is the part a lens across the ground still resolves.
+        z, x1 = height + cap, outer - 0.1
+        for x in (-x1, x1):
+            b.tube((x, -0.1, z), (x, -0.1, z + 1.05), 0.024, "galvanized", sides=3, caps=False)
+        b.tube((-x1, -0.1, z + 1.05), (x1, -0.1, z + 1.05), 0.024, "galvanized", sides=3, caps=False)
     return b
 
 

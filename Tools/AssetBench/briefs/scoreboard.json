@@ -1,0 +1,84 @@
+{
+ "id": "scoreboard",
+ "summary": "Roof-hung 16 x 6.4 m screen in a dark case, on a spreader beam and two posts. See boards.features.md.",
+ "references": "Roof-hung stadium screens: 16:6.4 video wall, narrow dark frame, spreader beam under the truss chords.",
+ "source": {
+  "kind": "kit-piece",
+  "piece": "scoreboard"
+ },
+ "with": [],
+ "placement": {
+  "position": [
+   -90.218,
+   0.0,
+   51.657
+  ],
+  "yawDegrees": -90.0
+ },
+ "materials": [
+  "galvanized",
+  "led_screen",
+  "painted_steel:charcoal"
+ ],
+ "dimensions": {
+  "min": [
+   -8.3,
+   -1.2,
+   -0.3
+  ],
+  "max": [
+   8.3,
+   0.0,
+   7.65
+  ],
+  "tolerance": 0.02
+ },
+ "budget": {
+  "lod0": 6000,
+  "lod1": 2000,
+  "lod2": 500
+ },
+ "gameViews": [
+  {
+   "camera": "BehindGoal",
+   "label": "far-end",
+   "focus": [
+    -40.0,
+    0.0,
+    0.0
+   ]
+  }
+ ],
+ "details": [
+  {
+   "name": "hanger",
+   "point": [
+    5.33,
+    -0.61,
+    7.45
+   ],
+   "size": 2.5,
+   "direction": [
+    0.4,
+    1.0,
+    0.5
+   ]
+  }
+ ],
+ "eyeViews": [
+  {
+   "name": "front",
+   "position": [
+    0.0,
+    24.0,
+    1.7
+   ],
+   "target": [
+    0.0,
+    0.0,
+    3.6
+   ],
+   "lens": 35
+  }
+ ]
+}

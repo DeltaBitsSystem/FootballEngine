@@ -127,13 +127,13 @@
     {
      "lod": 0,
      "node": "adboard.lod0",
-     "triangles": 110,
+     "triangles": 150,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "adboard.lod1",
-     "triangles": 86,
+     "triangles": 42,
      "fromDistance": 40.0
     },
     {
@@ -145,25 +145,28 @@
    ],
    "screens": [
     {
-     "widthMetres": 5.92,
-     "heightMetres": 0.8
+     "widthMetres": 1.6,
+     "heightMetres": 0.9,
+     "channel": 0
     }
    ],
    "emitters": [],
    "boundsMin": [
     0.0,
-    -0.575,
-    -0.0091
+    -0.7,
+    0.0
    ],
    "boundsMax": [
-    6.0,
-    0.1471,
-    0.9553
+    1.6,
+    -0.0002,
+    1.0228
    ],
    "materials": [
+    "galvanized",
     "led_screen",
     "painted_steel:charcoal",
-    "rubber_floor"
+    "rubber_floor",
+    "shadow_gap"
    ]
   },
   {
@@ -178,32 +181,33 @@
     {
      "lod": 1,
      "node": "led_ribbon.lod1",
-     "triangles": 14,
+     "triangles": 12,
      "fromDistance": 40.0
     },
     {
      "lod": 2,
      "node": "led_ribbon.lod2",
-     "triangles": 14,
+     "triangles": 8,
      "fromDistance": 110.0
     }
    ],
    "screens": [
     {
      "widthMetres": 10.0,
-     "heightMetres": 0.75
+     "heightMetres": 0.75,
+     "channel": 1
     }
    ],
    "emitters": [],
    "boundsMin": [
     0.0,
     -0.3,
-    -0.05
+    0.0
    ],
    "boundsMax": [
     10.0,
-    0.002,
-    0.85
+    -0.016,
+    0.8
    ],
    "materials": [
     "led_screen",
@@ -1038,13 +1042,13 @@
     {
      "lod": 0,
      "node": "scoreboard.lod0",
-     "triangles": 86,
+     "triangles": 98,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "scoreboard.lod1",
-     "triangles": 54,
+     "triangles": 50,
      "fromDistance": 40.0
     },
     {
@@ -1057,21 +1061,23 @@
    "screens": [
     {
      "widthMetres": 16.0,
-     "heightMetres": 6.4
+     "heightMetres": 6.4,
+     "channel": 2
     }
    ],
    "emitters": [],
    "boundsMin": [
     -8.3,
     -1.2,
-    -6.0
+    -0.3
    ],
    "boundsMax": [
     8.3,
-    0.003,
-    7.3
+    0.0,
+    7.65
    ],
    "materials": [
+    "galvanized",
     "led_screen",
     "painted_steel:charcoal"
    ]
@@ -1161,33 +1167,33 @@
     {
      "lod": 0,
      "node": "vomitory.lod0",
-     "triangles": 184,
+     "triangles": 132,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "vomitory.lod1",
-     "triangles": 136,
+     "triangles": 60,
      "fromDistance": 40.0
     },
     {
      "lod": 2,
      "node": "vomitory.lod2",
-     "triangles": 72,
+     "triangles": 14,
      "fromDistance": 110.0
     }
    ],
    "screens": [],
    "emitters": [],
    "boundsMin": [
-    -1.5,
-    -4.05,
+    -1.51,
+    -4.0,
     0.0
    ],
    "boundsMax": [
-    1.5,
-    0.024,
-    3.824
+    1.51,
+    0.0,
+    3.475
    ],
    "materials": [
     "concrete",
@@ -1413,10 +1419,22 @@
     0.62
    ],
    "tintRole": "clubSeat"
+  },
+  {
+   "id": "shadow_gap",
+   "baseColor": [
+    0.003,
+    0.003,
+    0.004
+   ],
+   "roughness": 0.95,
+   "metallic": 0.0,
+   "transmission": 0.0,
+   "emissive": 0.0
   }
  ],
  "files": {
-  "stadium-kit.glb": "a923bfec00c13a9fcec4a054b83e687ef20b1cb1bc1f4290be335835126141e5",
+  "stadium-kit.glb": "a3113e0ad2a17109eb227f629af553b2379247081fe712ce9a01282b1a17db67",
   "Textures/concrete_albedo.png": "bdf71f58f1bb609f45dfeeca3421b18fe4479ee218a0a50eba98d6dc555a3c75",
   "Textures/concrete_normal.png": "4df4fc1a563b7e4183c0bb008e6ebaec3457cba7af9588f8e716064150c93769",
   "Textures/concrete_orm.png": "456426e60468964cd735ff9fc0c0177ab750a48b14eb61f151b80474a8491458",

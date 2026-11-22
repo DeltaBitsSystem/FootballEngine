@@ -1,0 +1,15 @@
+{
+  "slotSeconds": 30.0,
+  "slideSeconds": 0.6,
+  "goalTakeoverSeconds": 14.0,
+  "fasciaPhaseSlots": 4,
+  "goalText": "GOAL",
+  "matchdayText": "Matchday",
+  "sponsors": [
+    { "name": "VELKORA", "tagline": "Clean energy", "ground": "#0D3B2E", "ink": "#FFFFFF", "accent": "#7BE0A4", "mark": "arc" },
+    { "name": "NIMBRAL", "tagline": "Mobile networks", "ground": "#141A3A", "ink": "#FFFFFF", "accent": "#5AB4F5", "mark": "wave" },
+    { "name": "ALDERWYN", "tagline": "Private banking", "ground": "#F3F1EA", "ink": "#1B2430", "accent": "#A8823C", "mark": "hexagon" },
+    { "name": "OSPERIA", "tagline": "Travel insurance", "ground": "#E4572E", "ink": "#FFFFFF", "accent": "#FFE3B3", "mark": "chevron" }
+  ],
+  "rotation": ["home", "VELKORA", "competition", "NIMBRAL", "away", "ALDERWYN", "home", "OSPERIA"]
+}

@@ -32,6 +32,8 @@ type KitPiece =
         /// Blender piece space (z up, +y towards the pitch), the frame the layout places pieces in.
         BoundsCentre: Vector3
         BoundsRadius: float32
+        /// Width, height and channel of the piece's LED screen.
+        Screen: Vector3 option
     }
 
 type KitMaterial =
@@ -271,7 +273,7 @@ module StadiumKit =
     let vertex
         (root: uint32)
         (material: KitMaterial)
-        (screen: Vector2)
+        (screen: Vector3)
         (position: Vector3)
         (normal: Vector3)
         (uv: Vector2)
@@ -287,7 +289,7 @@ module StadiumKit =
                 Vector4(baseColor, opacity),
                 Vector4(roughness, metallic, (if tintRole then 1.0f else 0.0f), 0.0f)
             | Led(baseColor, roughness) ->
-                uint32 StadiumSurface.KitLed, Vector4(baseColor, 1.0f), Vector4(screen.X, screen.Y, roughness, 0.0f)
+                uint32 StadiumSurface.KitLed, Vector4(baseColor, 1.0f), Vector4(screen.X, screen.Y, roughness, screen.Z)
 
         { Position = position
           Normal = normal
@@ -373,7 +375,7 @@ module StadiumKit =
         let vertices = ResizeArray<GpuVertex>()
         let indices = ResizeArray<uint32>()
 
-        let appendLod (node: Node) (screen: Vector2) =
+        let appendLod (node: Node) (screen: Vector3) =
             let opaque = ResizeArray<uint32>()
             let blended = ResizeArray<uint32>()
 
@@ -433,15 +435,18 @@ module StadiumKit =
             |> Seq.map (fun piece ->
                 let id = piece.GetProperty("id").GetString()
 
-                let screen =
+                let authoredScreen =
                     piece.GetProperty("screens").EnumerateArray()
                     |> Seq.tryHead
                     |> Option.map (fun screen ->
-                        Vector2(
+                        // The channel picks the content stream the screen shows (BoardChannel).
+                        Vector3(
                             screen.GetProperty("widthMetres").GetSingle(),
-                            screen.GetProperty("heightMetres").GetSingle()
+                            screen.GetProperty("heightMetres").GetSingle(),
+                            screen.GetProperty("channel").GetSingle()
                         ))
-                    |> Option.defaultValue Vector2.One
+
+                let screen = defaultArg authoredScreen Vector3.One
 
                 let lods =
                     piece.GetProperty("lods").EnumerateArray()
@@ -469,7 +474,8 @@ module StadiumKit =
                 { Id = id
                   Lods = lods
                   BoundsCentre = (low + high) * 0.5f
-                  BoundsRadius = (high - low).Length() * 0.5f })
+                  BoundsRadius = (high - low).Length() * 0.5f
+                  Screen = authoredScreen })
             |> Seq.toArray
 
         let await (tasks: Task<byte[][]>[]) =

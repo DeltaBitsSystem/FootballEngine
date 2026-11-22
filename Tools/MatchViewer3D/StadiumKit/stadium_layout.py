@@ -15,10 +15,23 @@ PITCH_WIDTH = 68.0
 SEAT_PITCH = 0.5  # metres of row length per seat
 AISLE_EVERY = 14  # seats between aisles
 AISLE_WIDTH = 1.2
+MIN_BLOCK = 6  # seats: a shorter block at the end of a run joins its neighbour instead of standing as a strip
 TRUSS_SPACING = 10.0
 BENCH_INNER = 4.0  # metres from the halfway line to each bench's inner end
 BENCH_LENGTH = 7.0  # matches the kit dugout
 TECH_ZONE_HALF = BENCH_INNER + BENCH_LENGTH + 2.0
+RIBBON_LENGTH = 10.0  # authored fascia module length; placements stretch it to their chord
+SECTION_STEP = 2.0  # the runtime sweeps the concrete section between frames this far apart
+RAILING_LENGTH = 2.0  # authored railing bay; placements fit it to their chord
+VOMITORY_CLEAR_HALF = 1.8  # portal, walls and handrail, plus elbow room for the seat beside them
+SEAT_MIN_PITCH = 0.46  # a 0.44 m shell and a finger's gap
+VOMITORY_ROWS = 5  # rows the 4 m deep portal reaches into
+SCOREBOARD_TOP = 7.3  # top of the kit scoreboard's case above its origin
+SCOREBOARD_HANGER = 0.35  # spreader beam and posts between that case and the truss
+TRUSS_CHORD_RADIUS = 0.18  # kit truss bottom chord
+FASCIA_PROUD = 0.04  # module origin ahead of the wall: its body front then stands 20 mm clear of the concrete
+SCOREBOARD_SILL = 0.3  # bottom of that case below its origin
+BOARD_CABINET = 1.6  # perimeter LED cabinet width, kit_pieces.CABINET_W
 ROOF_CLEARANCE = 6.5
 TOWER_HEIGHT = 42.0  # authored mast height of the kit's floodlight_tower  # truss root height above the top row: headroom for the back rows and the mast base
 
@@ -187,11 +200,16 @@ def generate(reputation, league_level, seed):
         lighting = "roof"
     capacity = 0
     for st in stands:
+        if st.seated:
+            # Counted as built: an estimate from the front line misses the seats corner rows gain further back.
+            placed = asdict(st)
+            capacity += sum(len(seat_positions(placed, t)) for t in placed["tiers"])
+            continue
         length = _length(st)
         for t in st.tiers:
             # Two-metre aisles per AISLE_EVERY seats; a standing terrace holds ~1.8 people per seat footprint.
             per_row = int(length / SEAT_PITCH) * AISLE_EVERY // (AISLE_EVERY + 2)
-            capacity += int(per_row * t.rows * (1.0 if st.seated else 1.8))
+            capacity += int(per_row * t.rows * 1.8)
     pieces = _pieces(p, rng, stands, hx, hy, lighting, facade)
     return Layout(1, round(p, 4), capacity, shape, lighting, facade, seat_colours,
                   [asdict(s) for s in stands], pieces)
@@ -239,22 +257,86 @@ def vomitory_block(block):
     return block % 4 == 2
 
 
+def has_vomitories(t):
+    return t["rows"] >= 12
+
+
+def in_vomitory(t, row, from_centre):
+    first = t["rows"] // 2 - 2
+    # The row below the mouth is the gangway out to both aisles.
+    return row == first - 1 or (first <= row < first + VOMITORY_ROWS and from_centre < VOMITORY_CLEAR_HALF)
+
+
+def corner_blocks(st, t):
+    """Wedges of a corner tier: (count, sweep of one). Sized at the middle row so blocks match the straights'."""
+    middle = st["radius"] + t["front_offset"] + t["rows"] * t["row_depth"] / 2
+    sweep = math.radians(st["a1"] - st["a0"])
+    count = max(1, math.floor(sweep * middle / ((AISLE_EVERY + 2) * SEAT_PITCH) + 0.5))
+    return count, sweep / count
+
+
+def vomitory_frames(st, t):
+    """Front-line frame ((x, y), (nx, ny)) at the centre of every block that hosts a vomitory."""
+    if not st["seated"] or not has_vomitories(t):
+        return []
+    if st["kind"] == "corner":
+        count, wedge = corner_blocks(st, t)
+        (cx, cy), radius = st["centre"], st["radius"]
+        angles = [math.radians(st["a0"]) + (b + 0.5) * wedge for b in range(count) if vomitory_block(b)]
+        return [((cx + math.cos(a) * radius, cy + math.sin(a) * radius), (math.cos(a), math.sin(a))) for a in angles]
+    fr = front_frames(st, SEAT_PITCH)
+    middles = range(AISLE_EVERY // 2, len(fr) - 1, AISLE_EVERY + 2)
+    return [fr[i] for b, i in enumerate(middles) if vomitory_block(b)]
+
+
+def corner_seats(st, t):
+    """Each row holds as many seats as its own arc fits: spacing taken from the front line would fan out."""
+    (cx, cy), count_wedge = st["centre"], corner_blocks(st, t)
+    count, wedge = count_wedge
+    out = []
+    for row in range(t["rows"]):
+        o = t["front_offset"] + row * t["row_depth"] + 0.45
+        r = st["radius"] + o
+        z = t["base_height"] + row * t["riser"]
+        usable = wedge * r - AISLE_WIDTH
+        # The nearest whole count, unless that would pack seats closer than their shells allow.
+        seats = max(0, math.floor(usable / SEAT_PITCH + 0.5))
+        if seats and usable / seats < SEAT_MIN_PITCH:
+            seats -= 1
+        for block in range(count):
+            centre = math.radians(st["a0"]) + (block + 0.5) * wedge
+            portal = has_vomitories(t) and vomitory_block(block)
+            for j in range(seats):
+                # The row's slack is shared between its seats, so both aisle edges run straight up the block.
+                along = (j + 0.5) * usable / seats - usable / 2
+                if portal and in_vomitory(t, row, abs(along)):
+                    continue
+                a = centre + along / r
+                yaw = math.degrees(math.atan2(-math.sin(a), -math.cos(a))) - 90.0
+                out.append((round(cx + math.cos(a) * r, 4), round(cy + math.sin(a) * r, 4), round(z, 4),
+                            round(yaw, 3), row))
+    return out
+
+
 def seat_positions(st, t):
     """Seats of one tier as (x, y, z, yaw_degrees, row). Aisles every AISLE_EVERY seats, vomitory gaps."""
     if not st["seated"]:
         return []
+    if st["kind"] == "corner":
+        return corner_seats(st, t)
     fr = front_frames(st, SEAT_PITCH)
     out = []
-    mid = t["rows"] // 2
     for row in range(t["rows"]):
         o = t["front_offset"] + row * t["row_depth"] + 0.45
         z = t["base_height"] + row * t["riser"]
         for i in range(len(fr) - 1):
             k = i % (AISLE_EVERY + 2)
-            if k >= AISLE_EVERY:
-                continue
             block = i // (AISLE_EVERY + 2)
-            if t["rows"] >= 12 and vomitory_block(block) and mid - 2 <= row <= mid + 1:
+            if k >= AISLE_EVERY and (block + 1) * (AISLE_EVERY + 2) + MIN_BLOCK <= len(fr) - 1:
+                continue
+            middle = block * (AISLE_EVERY + 2) + AISLE_EVERY // 2
+            if (has_vomitories(t) and vomitory_block(block) and middle < len(fr) - 1
+                    and in_vomitory(t, row, abs(i + 0.5 - middle) * SEAT_PITCH)):
                 continue
             (px, py), (nx, ny) = fr[i]
             (qx, qy), _ = fr[i + 1]
@@ -376,49 +458,50 @@ def _pieces(p, rng, stands, hx, hy, lighting, facade):
     # Perimeter boards: 4 m off the touchlines and 5 m behind the goal lines. On the main side they stop at the
     # technical zone, where the two benches and the tunnel meet the pitch.
     board_y = PITCH_WIDTH / 2 + 4.0
+    # One instance per 1.6 m LED cabinet, laid end to end and centred on each run.
+    n_side = int(PITCH_LENGTH // BOARD_CABINET)
+    x0 = -n_side * BOARD_CABINET / 2
     for side in (-1, 1):
-        x = -PITCH_LENGTH / 2
-        while x + 6.0 <= PITCH_LENGTH / 2 + 0.01:
-            if not (side < 0 and x + 6.0 > -TECH_ZONE_HALF and x < TECH_ZONE_HALF):
+        for i in range(n_side):
+            x = x0 + i * BOARD_CABINET
+            if not (side < 0 and x + BOARD_CABINET > -TECH_ZONE_HALF and x < TECH_ZONE_HALF):
                 yaw = 0.0 if side < 0 else 180.0
-                px = x if side < 0 else x + 6.0
+                px = x if side < 0 else x + BOARD_CABINET
                 put("adboard", px, side * board_y, 0.0, yaw)
-            x += 6.0
     board_x = PITCH_LENGTH / 2 + 5.0
+    n_end = int((PITCH_WIDTH - 8.0) // BOARD_CABINET)
+    y0 = -n_end * BOARD_CABINET / 2
     for side in (-1, 1):
-        y = -PITCH_WIDTH / 2 + 4.0
-        while y + 6.0 <= PITCH_WIDTH / 2 - 4.0 + 0.01:
+        for i in range(n_end):
+            y = y0 + i * BOARD_CABINET
             yaw = -90.0 if side < 0 else 90.0
-            py = y + 6.0 if side < 0 else y
+            py = y + BOARD_CABINET if side < 0 else y
             put("adboard", side * board_x, py, 0.0, yaw)
-            y += 6.0
     for st in stands:
         d = asdict(st)
         for ti, t in enumerate(d["tiers"]):
             fo = t["front_offset"]
             # Tier fronts: glass balustrades in premium upper tiers, tubular rails elsewhere.
             rail = "railing_glass" if (ti > 0 and p > 0.55) else "railing"
-            for (x, y), (nx, ny) in front_frames(d, 2.0)[:-1]:
-                put(rail, x + nx * (fo - 0.05), y + ny * (fo - 0.05), t["base_height"] + 0.25,
-                    math.degrees(math.atan2(-ny, -nx)) - 90.0)
+            corner = d["kind"] == "corner"
+            # An arc grows with the tier's offset, so its bays are counted on the rail's own radius.
+            rail_step = RAILING_LENGTH * (d["radius"] / (d["radius"] + fo) if corner else 1.0)
+            posts = [(x + nx * (fo - 0.05), y + ny * (fo - 0.05)) for (x, y), (nx, ny) in front_frames(d, rail_step)]
+            for (ax, ay), (bx, by) in zip(posts, posts[1:]):
+                put(rail, ax, ay, t["base_height"] + 0.25, math.degrees(math.atan2(by - ay, bx - ax)),
+                    scale=(math.hypot(bx - ax, by - ay) / RAILING_LENGTH, 1.0, 1.0))
             if ti > 0 and p > 0.5:
-                for (x, y), (nx, ny) in front_frames(d, 10.0)[:-1]:
-                    put("led_ribbon", x + nx * (fo - 0.02), y + ny * (fo - 0.02), t["base_height"] - 1.35,
-                        math.degrees(math.atan2(-ny, -nx)) - 90.0)
-            if st.seated and t["rows"] >= 12:
-                fr = front_frames(d, SEAT_PITCH)
-                gap_row = t["rows"] // 2 - 2
-                block = 0
-                while True:
-                    i0 = block * (AISLE_EVERY + 2) + AISLE_EVERY // 2
-                    if i0 + 1 >= len(fr):
-                        break
-                    if vomitory_block(block):
-                        (x, y), (nx, ny) = fr[i0]
-                        o = fo + gap_row * t["row_depth"]
-                        put("vomitory", x + nx * o, y + ny * o, t["base_height"] + gap_row * t["riser"],
-                            math.degrees(math.atan2(-ny, -nx)) - 90.0)
-                    block += 1
+                ends = [(x + nx * (fo - FASCIA_PROUD), y + ny * (fo - FASCIA_PROUD))
+                        # In corners a module must share the wall's chords, or the wall bulges through it.
+                        for (x, y), (nx, ny) in front_frames(d, SECTION_STEP if corner else RIBBON_LENGTH)]
+                for (ax, ay), (bx, by) in zip(ends, ends[1:]):
+                    put("led_ribbon", ax, ay, t["base_height"] - 1.35, math.degrees(math.atan2(by - ay, bx - ax)),
+                        scale=(math.hypot(bx - ax, by - ay) / RIBBON_LENGTH, 1.0, 1.0))
+            gap_row = t["rows"] // 2 - 2
+            for (x, y), (nx, ny) in vomitory_frames(d, t):
+                o = fo + gap_row * t["row_depth"]
+                put("vomitory", x + nx * o, y + ny * o, t["base_height"] + gap_row * t["riser"],
+                    math.degrees(math.atan2(-ny, -nx)) - 90.0)
         # Roof: cantilever trusses every TRUSS_SPACING from the back of the top tier; lit roofs carry a lamp
         # gantry along the front edge between consecutive trusses.
         if st.roof != "none":
@@ -427,10 +510,15 @@ def _pieces(p, rng, stands, hx, hy, lighting, facade):
             for (rx, ry, rz), (ix, iy) in edge:
                 put(f"roof_{st.roof}", rx, ry, rz, math.degrees(math.atan2(iy, ix)) - 90.0, "clubPrimary")
             if lighting == "roof":
-                for ((rx, ry, rz), (ix, iy)), ((qx, qy, _), _) in zip(edge, edge[1:]):
-                    length = math.hypot(qx - rx, qy - ry)
-                    put("roof_light_bar", rx + ix * (span - 0.5), ry + iy * (span - 0.5), rz + 0.02 * span - 0.6,
-                        math.degrees(math.atan2(iy, ix)) - 90.0, "none", (length / 10.0, 1.0, 1.0))
+                tip = span - 0.5
+                for ((rx, ry, rz), (ix, iy)), ((qx, qy, _), (jx, jy)) in zip(edge, edge[1:]):
+                    ax, ay = rx + ix * tip, ry + iy * tip
+                    dx, dy = qx + jx * tip - ax, qy + jy * tip - ay
+                    # Measured on the bar's own line: a corner's roof edge is far shorter than its root, and a
+                    # roof reaching past the arc's centre has no edge left to carry one.
+                    if dx * iy - dy * ix > 0.0:
+                        put("roof_light_bar", ax, ay, rz + 0.02 * span - 0.6, math.degrees(math.atan2(dy, dx)), "none",
+                            (math.hypot(dx, dy) / 10.0, 1.0, 1.0))
         # Exterior skin: 10 m facade modules stacked in 5 m levels behind the top tier, facing outwards.
         top = d["tiers"][-1]
         back = top["front_offset"] + top["rows"] * top["row_depth"] + 1.4
@@ -471,8 +559,21 @@ def _pieces(p, rng, stands, hx, hy, lighting, facade):
         ends = [s for s in stands if s.side in ("west", "east")]
         for st in ends[: 1 if p < 0.7 else 2]:
             yaw = _yaw_towards_pitch(st)
-            x = st.start[0] + (-1 if st.side == "west" else 1) * (st.tiers[-1].back_offset() + 2.0)
-            put("scoreboard", x, 0.0, st.tiers[-1].top_height() + 4.0, yaw)
+            top = st.tiers[-1]
+            if st.roof == "none":
+                # Stands on the back wall.
+                o, z = top.back_offset() + 0.2, top.top_height() + 1.1 + SCOREBOARD_SILL
+            else:
+                # Hangs from the truss tips: behind the stand, the roof hides it from the whole ground.
+                span = ROOF_SPAN[st.roof]
+                o = top.back_offset() + 0.6 - span + 0.6
+                # The chord falls towards the root, so it is taken where the spreader beam crosses it.
+                along = span - 0.6 - 0.61
+                root, tip = 1.0 + 0.1 * span, 0.6 + 0.02 * span
+                chord = -(root + (tip - root) * along / span) - TRUSS_CHORD_RADIUS
+                z = top.top_height() + ROOF_CLEARANCE + chord - SCOREBOARD_HANGER - SCOREBOARD_TOP
+            x = st.start[0] + (-1 if st.side == "west" else 1) * o
+            put("scoreboard", x, 0.0, z, yaw)
     return out
 
 

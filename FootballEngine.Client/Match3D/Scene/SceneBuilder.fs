@@ -12,6 +12,8 @@ type SceneError =
 type SceneInput =
     {
         CameraMode: ViewerCamera
+        /// Replaces the selected camera during asset review.
+        Inspection: ViewerCameraFrame option
         Aspect: float32
         /// The caller chooses the clock: the live viewer passes wall time, the harness passes a pinned value.
         TimeSeconds: float
@@ -21,8 +23,8 @@ type SceneInput =
         BallMeshRadius: float32
         Sun: SunState
         LightViewProjection: Matrix4x4
-        ClubPrimary: Vector3
-        ClubSecondary: Vector3
+        BoardPerimeter: Vector4
+        BoardFascia: Vector4
     }
 
 module SceneBuilder =
@@ -141,8 +143,16 @@ module SceneBuilder =
 
         transforms, focus
 
-    let private cameraFor (mode: ViewerCamera) (aspect: float32) (focus: Vector3) : Result<CameraState, SceneError> =
-        let frame = ViewerCamera.frame mode aspect focus
+    let private cameraFor
+        (inspection: ViewerCameraFrame option)
+        (mode: ViewerCamera)
+        (aspect: float32)
+        (focus: Vector3)
+        : Result<CameraState, SceneError> =
+        let frame =
+            inspection
+            |> Option.defaultWith (fun () -> ViewerCamera.frame mode aspect focus)
+
         let viewProjection = ViewerCamera.viewProjection aspect frame
         let mutable inverse = Matrix4x4.Identity
 
@@ -169,7 +179,7 @@ module SceneBuilder =
             |> Result.bind (fun (seats, carrier) ->
                 let rootTransforms, focus = placeActors input seats carrier
 
-                cameraFor input.CameraMode input.Aspect focus
+                cameraFor input.Inspection input.CameraMode input.Aspect focus
                 |> Result.map (fun camera ->
                     let scene: SceneFrame =
                         { Camera = camera
@@ -180,7 +190,7 @@ module SceneBuilder =
                           RootTransforms = rootTransforms
                           JointPalettes = input.JointPalettes
                           ShowGrassDetail = grassDetailVisible camera.Position.Y
-                          ClubPrimary = input.ClubPrimary
-                          ClubSecondary = input.ClubSecondary }
+                          BoardPerimeter = input.BoardPerimeter
+                          BoardFascia = input.BoardFascia }
 
                     scene))

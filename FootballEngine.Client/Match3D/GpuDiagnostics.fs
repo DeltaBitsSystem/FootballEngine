@@ -168,6 +168,13 @@ module ViewerDiagnostics =
 
     let stadiumPin () = Volatile.Read(&pinnedStadium)
 
+    /// Asset review places the lens beside the subject; live play leaves it unset and uses the selected camera.
+    let mutable private pinnedCamera: ViewerCameraFrame option = None
+
+    let pinCamera (camera: ViewerCameraFrame option) = Volatile.Write(&pinnedCamera, camera)
+
+    let cameraPin () = Volatile.Read(&pinnedCamera)
+
     /// Interpolation between published poses follows the wall clock, so a capture taken mid-catch-up shows
     /// whichever pose the scheduler reached. Each pull while pinned moves the sample clock an hour ahead,
     /// which always clamps presentation to the newest pose; the pull count keeps timestamps increasing.

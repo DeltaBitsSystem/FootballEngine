@@ -4,6 +4,7 @@ open System.Diagnostics
 open System.IO
 open System.Numerics
 open System.Threading.Tasks
+open SkiaSharp
 
 /// CPU-side packages the viewer needs before touching the GPU, already validated.
 type ViewerAssets =
@@ -19,6 +20,8 @@ type ViewerAssets =
         Shadow: DirectionalShadowSettings
         Sun: SunState
         LightViewProjection: Matrix4x4
+        Boards: BoardConfig
+        BoardTypefaces: BoardTypefaces
     }
 
 module ViewerAssets =
@@ -63,15 +66,38 @@ module ViewerAssets =
             motion.GetAwaiter().GetResult()
             |> Result.mapError (fun error -> $"Cannot load the motion database: %A{error}")
 
+        let boards =
+            BoardConfig.load (assetFile (Path.Combine("Boards", "boards.json")))
+            |> Result.bind (fun config ->
+                // The boards set their own type so their artwork looks the same whatever fonts the system has.
+                let font name =
+                    let path = Path.Combine(assetDirectory, "..", "Fonts", name)
+
+                    match SKTypeface.FromFile path with
+                    | null -> Error $"The board typeface was not found: {path}"
+                    | face -> Ok face
+
+                match font "BarlowCondensed-ExtraBold.ttf", font "BarlowCondensed-SemiBold.ttf" with
+                | Ok wordmark, Ok label -> Ok(config, { Wordmark = wordmark; Label = label })
+                | Error message, _
+                | _, Error message -> Error message)
+            |> Result.mapError (fun message -> $"Cannot load the stadium boards: {message}")
+
         let shadow = DirectionalShadow.stadium
 
-        match environment, surfaces, characterData, kitData, motionData with
-        | Error message, _, _, _, _
-        | _, Error message, _, _, _
-        | _, _, Error message, _, _
-        | _, _, _, Error message, _
-        | _, _, _, _, Error message -> Error message
-        | Ok package, Ok surfacePack, Ok characterAsset, Ok(kitMesh, kitTextures), Ok motionDatabase ->
+        match environment, surfaces, characterData, kitData, motionData, boards with
+        | Error message, _, _, _, _, _
+        | _, Error message, _, _, _, _
+        | _, _, Error message, _, _, _
+        | _, _, _, Error message, _, _
+        | _, _, _, _, Error message, _
+        | _, _, _, _, _, Error message -> Error message
+        | Ok package,
+          Ok surfacePack,
+          Ok characterAsset,
+          Ok(kitMesh, kitTextures),
+          Ok motionDatabase,
+          Ok(boardConfig, typefaces) ->
             let settings =
                 { package.Settings with
                     ExposureStops = defaultArg exposureStops package.Settings.ExposureStops }
@@ -93,4 +119,6 @@ module ViewerAssets =
                         { Direction = lighting.SunDirection
                           Radiance = lighting.SunRadiance
                           EnvironmentIntensity = lighting.EnvironmentIntensity }
-                      LightViewProjection = lightViewProjection })
+                      LightViewProjection = lightViewProjection
+                      Boards = boardConfig
+                      BoardTypefaces = typefaces })

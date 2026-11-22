@@ -1,0 +1,13 @@
+{
+  "shots": [
+    { "name": "cabinet-eye-level", "second": 95, "eye": [14.0, 1.5, -35.2], "target": [15.2, 0.5, -38.0], "fov": 40 },
+    { "name": "cabinet-diodes", "second": 95, "eye": [16.4, 0.8, -37.0], "target": [16.4, 0.5, -38.0], "fov": 30 },
+    { "name": "cabinet-joint-and-pad", "second": 95, "eye": [17.4, 1.3, -36.8], "target": [16.0, 0.85, -38.0], "fov": 35 },
+    { "name": "cabinet-back-brackets", "second": 95, "eye": [18.5, 1.6, -40.3], "target": [16.5, 0.35, -38.2], "fov": 45 },
+    { "name": "run-grazing", "second": 95, "eye": [-30.0, 1.6, -35.0], "target": [10.0, 0.6, -38.0], "fov": 35 },
+    { "name": "end-boards-behind-goal", "second": 95, "eye": [50.0, 1.7, 14.0], "target": [57.5, 0.6, 6.0], "fov": 45 },
+    { "name": "fascia-straight", "second": 95, "eye": [0.0, 12.0, -22.0], "target": [2.0, 11.0, -52.0], "fov": 32 },
+    { "name": "fascia-corner", "second": 95, "eye": [36.0, 12.0, -18.0], "target": [62.0, 11.0, -46.0], "fov": 40 },
+    { "name": "scoreboard", "second": 95, "eye": [-20.0, 14.0, 14.0], "target": [-74.5, 44.0, 0.0], "fov": 22 }
+  ]
+}

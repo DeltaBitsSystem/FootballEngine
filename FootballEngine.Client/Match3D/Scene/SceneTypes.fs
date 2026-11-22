@@ -42,7 +42,7 @@ type SceneFrame =
         /// within the same call, so a copy here would only add a per-frame allocation of every joint matrix.
         JointPalettes: Matrix4x4[]
         ShowGrassDetail: bool
-        /// Linear home-club colours for LED content; static stadium tints are baked into instance data.
-        ClubPrimary: Vector3
-        ClubSecondary: Vector3
+        /// BoardSchedule.pack: per ring (current layer, next layer, slide, unused).
+        BoardPerimeter: Vector4
+        BoardFascia: Vector4
     }

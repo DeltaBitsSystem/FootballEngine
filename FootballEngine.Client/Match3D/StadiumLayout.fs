@@ -11,10 +11,34 @@ module StadiumLayout =
     let pitchLength = 105.0
     let pitchWidth = 68.0
     let seatPitch = 0.5
+    let aisleWidth = 1.2
+    // A 0.44 m shell and a finger's gap.
+    let seatMinPitch = 0.46
+    /// A shorter block at the end of a run joins its neighbour instead of standing as a strip.
+    let minBlock = 6
+    /// The concrete section is swept between frames this far apart; anything fixed to it shares the chords.
+    let sectionStep = 2.0
+    let railingLength = 2.0
+    /// Portal, walls and handrail, plus elbow room for the seat beside them.
+    let vomitoryClearHalf = 1.8
+    /// Rows the 4 m deep portal reaches into.
+    let vomitoryRows = 5
+    /// The scoreboard case's extent above and below its origin in the kit.
+    let scoreboardTop = 7.3
+    // Spreader beam and posts between that case and the truss.
+    let scoreboardHanger = 0.35
+    let trussChordRadius = 0.18
+    // Module origin ahead of the wall: its body front then stands 20 mm clear of the concrete.
+    let fasciaProud = 0.04
+    let scoreboardSill = 0.3
     let aisleEvery = 14
     let benchInner = 4.0
     let benchLength = 7.0
     let techZoneHalf = benchInner + benchLength + 2.0
+    /// Perimeter LED cabinet width; matches CABINET_W in kit_pieces.py.
+    let boardCabinet = 1.6
+    /// Authored fascia module length; placements stretch it to the chord it covers.
+    let ribbonLength = 10.0
     let roofClearance = 6.5
     let towerHeight = 42.0
     let trussSpacing = 10.0
@@ -318,12 +342,90 @@ module StadiumLayout =
     // Every fourth aisle block hosts a vomitory in the middle rows of the tier.
     let vomitoryBlock (block: int) = block % 4 = 2
 
+    let private hasVomitories (t: Tier) = t.Rows >= 12
+
+    let private inVomitory (t: Tier) (row: int) (fromCentre: float) =
+        let first = t.Rows / 2 - 2
+        // The row below the mouth is the gangway out to both aisles.
+        row = first - 1
+        || (row >= first && row < first + vomitoryRows && fromCentre < vomitoryClearHalf)
+
+    // Wedges are sized at the middle row so corner blocks match the straights'.
+    let private cornerBlocks (st: Stand) (t: Tier) =
+        let middle = st.Radius + t.FrontOffset + float t.Rows * t.RowDepth / 2.0
+        let sweep = toRadians (st.A1 - st.A0)
+
+        let count =
+            max 1 (int (Math.Floor(sweep * middle / (float (aisleEvery + 2) * seatPitch) + 0.5)))
+
+        count, sweep / float count
+
+    /// The front-line frame at the centre of every block that hosts a vomitory.
+    let vomitoryFrames (st: Stand) (t: Tier) : ((float * float) * (float * float))[] =
+        if not st.Seated || not (hasVomitories t) then
+            [||]
+        else
+            match st.Kind with
+            | Corner ->
+                let count, wedge = cornerBlocks st t
+                let cx, cy = st.Centre
+
+                [| for block in 0 .. count - 1 do
+                       if vomitoryBlock block then
+                           let a = toRadians st.A0 + (float block + 0.5) * wedge
+                           (cx + Math.Cos(a) * st.Radius, cy + Math.Sin(a) * st.Radius), (Math.Cos(a), Math.Sin(a)) |]
+            | Straight ->
+                let fr = frontFrames st seatPitch
+
+                [| for block, i in Array.indexed [| aisleEvery / 2 .. aisleEvery + 2 .. fr.Length - 2 |] do
+                       if vomitoryBlock block then
+                           fr.[i] |]
+
+    // Each row holds as many seats as its own arc fits: spacing taken from the front line would fan out.
+    let private cornerSeats (st: Stand) (t: Tier) =
+        let cx, cy = st.Centre
+        let count, wedge = cornerBlocks st t
+
+        [| for row in 0 .. t.Rows - 1 do
+               let o = t.FrontOffset + float row * t.RowDepth + 0.45
+               let r = st.Radius + o
+               let z = t.BaseHeight + float row * t.Riser
+               let usable = wedge * r - aisleWidth
+               // The nearest whole count, unless that would pack seats closer than their shells allow.
+               let nearest = max 0 (int (Math.Floor(usable / seatPitch + 0.5)))
+
+               let seats =
+                   if nearest > 0 && usable / float nearest < seatMinPitch then
+                       nearest - 1
+                   else
+                       nearest
+
+               for block in 0 .. count - 1 do
+                   let centre = toRadians st.A0 + (float block + 0.5) * wedge
+                   let portal = hasVomitories t && vomitoryBlock block
+
+                   for j in 0 .. seats - 1 do
+                       // The row's slack is shared between its seats, so both aisle edges run straight up the block.
+                       let along = (float j + 0.5) * usable / float seats - usable / 2.0
+
+                       if not (portal && inVomitory t row (abs along)) then
+                           let a = centre + along / r
+                           let yaw = toDegrees (Math.Atan2(-Math.Sin(a), -Math.Cos(a))) - 90.0
+
+                           yield
+                               (pyRound (cx + Math.Cos(a) * r) 4,
+                                pyRound (cy + Math.Sin(a) * r) 4,
+                                pyRound z 4,
+                                pyRound yaw 3,
+                                row) |]
+
     let seatPositions (st: Stand) (t: Tier) : (float * float * float * float * int)[] =
         if not st.Seated then
             [||]
+        elif st.Kind = Corner then
+            cornerSeats st t
         else
             let fr = frontFrames st seatPitch
-            let mid = t.Rows / 2
 
             [| for row in 0 .. t.Rows - 1 do
                    let o = t.FrontOffset + float row * t.RowDepth + 0.45
@@ -333,11 +435,17 @@ module StadiumLayout =
                        let k = i % (aisleEvery + 2)
                        let block = i / (aisleEvery + 2)
 
-                       // Aisles fall between the seat blocks; a vomitory replaces the middle rows of its block.
-                       let aisle = k >= aisleEvery
+                       // Aisles fall between the seat blocks; a vomitory replaces only the seats its portal covers.
+                       let aisle =
+                           k >= aisleEvery && (block + 1) * (aisleEvery + 2) + minBlock <= fr.Length - 1
+
+                       let middle = block * (aisleEvery + 2) + aisleEvery / 2
 
                        let vomitory =
-                           t.Rows >= 12 && vomitoryBlock block && row >= mid - 2 && row <= mid + 1
+                           hasVomitories t
+                           && vomitoryBlock block
+                           && middle < fr.Length - 1
+                           && inVomitory t row (abs (float i + 0.5 - float middle) * seatPitch)
 
                        if not aisle && not vomitory then
                            let (px, py), (nx, ny) = fr.[i]
@@ -528,79 +636,85 @@ module StadiumLayout =
         // Boards sit 4 m off the touchlines and 5 m behind the goal lines; the main side leaves the technical zone
         // clear, where the benches and tunnel meet the pitch.
         let boardY = pitchWidth / 2.0 + 4.0
+        // One instance per 1.6 m LED cabinet, laid end to end and centred on each run.
+        let sideCount = int (Math.Floor(pitchLength / boardCabinet))
+        let x0 = -float sideCount * boardCabinet / 2.0
 
         for side in [ -1.0; 1.0 ] do
-            let mutable x = -pitchLength / 2.0
+            for i in 0 .. sideCount - 1 do
+                let x = x0 + float i * boardCabinet
 
-            while x + 6.0 <= pitchLength / 2.0 + 0.01 do
-                if not (side < 0.0 && x + 6.0 > -techZoneHalf && x < techZoneHalf) then
+                if not (side < 0.0 && x + boardCabinet > -techZoneHalf && x < techZoneHalf) then
                     let yaw = if side < 0.0 then 0.0 else 180.0
-                    let px = if side < 0.0 then x else x + 6.0
+                    let px = if side < 0.0 then x else x + boardCabinet
                     put "adboard" px (side * boardY) 0.0 yaw
 
-                x <- x + 6.0
-
         let boardX = pitchLength / 2.0 + 5.0
+        let endCount = int (Math.Floor((pitchWidth - 8.0) / boardCabinet))
+        let y0 = -float endCount * boardCabinet / 2.0
 
         for side in [ -1.0; 1.0 ] do
-            let mutable y = -pitchWidth / 2.0 + 4.0
-
-            while y + 6.0 <= pitchWidth / 2.0 - 4.0 + 0.01 do
+            for i in 0 .. endCount - 1 do
+                let y = y0 + float i * boardCabinet
                 let yaw = if side < 0.0 then -90.0 else 90.0
-                let py = if side < 0.0 then y + 6.0 else y
+                let py = if side < 0.0 then y + boardCabinet else y
                 put "adboard" (side * boardX) py 0.0 yaw
-                y <- y + 6.0
 
         for st in stands do
             for (ti, t) in List.indexed st.Tiers do
                 let fo = t.FrontOffset
                 // Glass balustrades only in premium upper tiers; the lower tiers keep tubular rails.
                 let rail = if ti > 0 && p > 0.55 then "railing_glass" else "railing"
-                let railFrames = frontFrames st 2.0
+                let corner = st.Kind = Corner
 
-                for ((x, y), (nx, ny)) in Array.take (railFrames.Length - 1) railFrames do
-                    put
+                // An arc grows with the tier's offset, so its bays are counted on the rail's own radius.
+                let railStep =
+                    railingLength * (if corner then st.Radius / (st.Radius + fo) else 1.0)
+
+                let posts =
+                    frontFrames st railStep
+                    |> Array.map (fun ((x, y), (nx, ny)) -> x + nx * (fo - 0.05), y + ny * (fo - 0.05))
+
+                for ((ax, ay), (bx, by)) in Array.pairwise posts do
+                    add
                         rail
-                        (x + nx * (fo - 0.05))
-                        (y + ny * (fo - 0.05))
+                        ax
+                        ay
                         (t.BaseHeight + 0.25)
-                        (toDegrees (Math.Atan2(-ny, -nx)) - 90.0)
+                        (toDegrees (Math.Atan2(by - ay, bx - ax)))
+                        "none"
+                        (Double.Hypot(bx - ax, by - ay) / railingLength, 1.0, 1.0)
 
                 if ti > 0 && p > 0.5 then
-                    let ribbonFrames = frontFrames st 10.0
+                    // Each module spans the chord between two frames, so the fascia has no gaps on straights and
+                    // follows the curve in the corners.
+                    let ends =
+                        // In corners a module must share the wall's chords, or the wall bulges through it.
+                        frontFrames st (if corner then sectionStep else ribbonLength)
+                        |> Array.map (fun ((x, y), (nx, ny)) ->
+                            x + nx * (fo - fasciaProud), y + ny * (fo - fasciaProud))
 
-                    for ((x, y), (nx, ny)) in Array.take (ribbonFrames.Length - 1) ribbonFrames do
-                        put
+                    for ((ax, ay), (bx, by)) in Array.pairwise ends do
+                        add
                             "led_ribbon"
-                            (x + nx * (fo - 0.02))
-                            (y + ny * (fo - 0.02))
+                            ax
+                            ay
                             (t.BaseHeight - 1.35)
-                            (toDegrees (Math.Atan2(-ny, -nx)) - 90.0)
+                            (toDegrees (Math.Atan2(by - ay, bx - ax)))
+                            "none"
+                            (Double.Hypot(bx - ax, by - ay) / ribbonLength, 1.0, 1.0)
 
-                if st.Seated && t.Rows >= 12 then
-                    let fr = frontFrames st seatPitch
-                    let gapRow = t.Rows / 2 - 2
-                    let mutable block = 0
-                    let mutable running = true
+                let gapRow = t.Rows / 2 - 2
 
-                    while running do
-                        let i0 = block * (aisleEvery + 2) + aisleEvery / 2
+                for ((x, y), (nx, ny)) in vomitoryFrames st t do
+                    let o = fo + float gapRow * t.RowDepth
 
-                        if i0 + 1 >= fr.Length then
-                            running <- false
-                        else
-                            if vomitoryBlock block then
-                                let (x, y), (nx, ny) = fr.[i0]
-                                let o = fo + float gapRow * t.RowDepth
-
-                                put
-                                    "vomitory"
-                                    (x + nx * o)
-                                    (y + ny * o)
-                                    (t.BaseHeight + float gapRow * t.Riser)
-                                    (toDegrees (Math.Atan2(-ny, -nx)) - 90.0)
-
-                            block <- block + 1
+                    put
+                        "vomitory"
+                        (x + nx * o)
+                        (y + ny * o)
+                        (t.BaseHeight + float gapRow * t.Riser)
+                        (toDegrees (Math.Atan2(-ny, -nx)) - 90.0)
 
             // Cantilever trusses every TRUSS spacing from the back of the top tier; lit roofs carry a lamp gantry.
             if st.Roof <> NoRoof then
@@ -618,17 +732,23 @@ module StadiumLayout =
                         unitScale
 
                 if lighting = RoofLighting then
-                    for (((rx, ry, rz), (ix, iy)), ((qx, qy, _), _)) in Array.pairwise edge do
-                        let len = Double.Hypot(qx - rx, qy - ry)
+                    let tip = span - 0.5
 
-                        add
-                            "roof_light_bar"
-                            (rx + ix * (span - 0.5))
-                            (ry + iy * (span - 0.5))
-                            (rz + 0.02 * span - 0.6)
-                            (toDegrees (Math.Atan2(iy, ix)) - 90.0)
-                            "none"
-                            (len / 10.0, 1.0, 1.0)
+                    for (((rx, ry, rz), (ix, iy)), ((qx, qy, _), (jx, jy))) in Array.pairwise edge do
+                        let ax, ay = rx + ix * tip, ry + iy * tip
+                        let dx, dy = qx + jx * tip - ax, qy + jy * tip - ay
+
+                        // Measured on the bar's own line: a corner's roof edge is far shorter than its root, and a
+                        // roof reaching past the arc's centre has no edge left to carry one.
+                        if dx * iy - dy * ix > 0.0 then
+                            add
+                                "roof_light_bar"
+                                ax
+                                ay
+                                (rz + 0.02 * span - 0.6)
+                                (toDegrees (Math.Atan2(dy, dx)))
+                                "none"
+                                (Double.Hypot(dx, dy) / 10.0, 1.0, 1.0)
 
             // Exterior skin: 10 m facade modules stacked in 5 m levels behind the top tier, facing outwards.
             let top = List.last st.Tiers
@@ -694,10 +814,23 @@ module StadiumLayout =
                 let yaw = yawTowardsPitch st
                 let top = List.last st.Tiers
 
-                let x =
-                    fst st.Start + (if st.Side = "west" then -1.0 else 1.0) * (top.BackOffset + 2.0)
+                let offset, z =
+                    if st.Roof = NoRoof then
+                        // Stands on the back wall.
+                        top.BackOffset + 0.2, top.TopHeight + 1.1 + scoreboardSill
+                    else
+                        // Hangs from the truss tips: behind the stand, the roof hides it from the whole ground.
+                        let span = roofSpan st.Roof
+                        // The chord falls towards the root, so it is taken where the spreader beam crosses it.
+                        let along = span - 0.6 - 0.61
+                        let root, tip = 1.0 + 0.1 * span, 0.6 + 0.02 * span
+                        let chord = -(root + (tip - root) * along / span) - trussChordRadius
 
-                put "scoreboard" x 0.0 (top.TopHeight + 4.0) yaw
+                        top.BackOffset + 0.6 - span + 0.6,
+                        top.TopHeight + roofClearance + chord - scoreboardHanger - scoreboardTop
+
+                let x = fst st.Start + (if st.Side = "west" then -1.0 else 1.0) * offset
+                put "scoreboard" x 0.0 z yaw
 
         List.ofSeq out
 
@@ -829,12 +962,17 @@ module StadiumLayout =
         let mutable capacity = 0
 
         for st in stands do
-            let runLength = length st
+            if st.Seated then
+                // Counted as built: an estimate from the front line misses the seats corner rows gain further back.
+                for t in st.Tiers do
+                    capacity <- capacity + (seatPositions st t).Length
+            else
+                let runLength = length st
 
-            for t in st.Tiers do
-                // Two-metre aisles per AISLE_EVERY seats; a standing terrace holds ~1.8 people per seat footprint.
-                let perRow = int (runLength / seatPitch) * aisleEvery / (aisleEvery + 2)
-                capacity <- capacity + int (float (perRow * t.Rows) * (if st.Seated then 1.0 else 1.8))
+                for t in st.Tiers do
+                    // Two-metre aisles per AISLE_EVERY seats; a standing terrace holds ~1.8 people per seat footprint.
+                    let perRow = int (runLength / seatPitch) * aisleEvery / (aisleEvery + 2)
+                    capacity <- capacity + int (float (perRow * t.Rows) * 1.8)
 
         let stands = List.ofSeq stands
 

@@ -17,7 +17,7 @@ module TargetSpec =
           Height = max 1u height
           Samples = samples
           ColorFormat = TextureFormat.Rgba16float
-          DepthFormat = TextureFormat.Depth24Plus }
+          DepthFormat = ReversedDepth.format }
 
 module private TargetTextures =
     let create (context: GpuContext) (spec: TargetSpec) : Result<GpuTexture * GpuTexture, GpuError> =

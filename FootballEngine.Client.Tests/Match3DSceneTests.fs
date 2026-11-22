@@ -60,6 +60,7 @@ let private sun: SunState =
 
 let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
     { CameraMode = mode
+      Inspection = None
       Aspect = aspect
       TimeSeconds = 12.5
       Frame = frame
@@ -68,8 +69,8 @@ let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
             Matrix4x4.CreateTranslation(float32 index, 0.0f, 0.0f))
       JointCount = jointCount
       BallMeshRadius = 0.11f
-      ClubPrimary = Vector3.One
-      ClubSecondary = Vector3.Zero
+      BoardPerimeter = Vector4.Zero
+      BoardFascia = Vector4.Zero
       Sun = sun
       LightViewProjection = Matrix4x4.CreateScale(2.0f) }
 
@@ -151,8 +152,8 @@ let private layoutOffsets =
       "sunRadiance", UniformLayout.sunRadiance
       "lightViewProjection", UniformLayout.lightViewProjection
       "inverseViewProjection", UniformLayout.inverseViewProjection
-      "clubPrimary", UniformLayout.clubPrimary
-      "clubSecondary", UniformLayout.clubSecondary ]
+      "boardPerimeter", UniformLayout.boardPerimeter
+      "boardFascia", UniformLayout.boardFascia ]
     |> List.map (fun (name, elementIndex) -> name, elementIndex * sizeof<float32>)
 
 let private layoutMismatches (actual: WgslStruct) (claimed: (string * int) list) (claimedSize: int) : string list =
@@ -216,8 +217,8 @@ let tests =
               Expect.equal UniformLayout.sunRadiance 424 "sunRadiance at byte 1696"
               Expect.equal UniformLayout.lightViewProjection 428 "lightViewProjection at byte 1712"
               Expect.equal UniformLayout.inverseViewProjection 444 "inverseViewProjection at byte 1776"
-              Expect.equal UniformLayout.clubPrimary 460 "clubPrimary at byte 1840"
-              Expect.equal UniformLayout.clubSecondary 464 "clubSecondary at byte 1856"
+              Expect.equal UniformLayout.boardPerimeter 460 "boardPerimeter at byte 1840"
+              Expect.equal UniformLayout.boardFascia 464 "boardFascia at byte 1856"
               Expect.equal UniformLayout.elementCount 468 "the struct is 1872 bytes")
 
           testCase "packCamera writes every named field at its layout offset" (fun _ ->
@@ -257,8 +258,8 @@ let tests =
                       Array.init SceneRoot.count (fun root -> Matrix4x4.CreateTranslation(float32 root, 0.0f, 0.0f))
                     JointPalettes = [||]
                     ShowGrassDetail = false
-                    ClubPrimary = Vector3(0.25f, 0.5f, 0.75f)
-                    ClubSecondary = Vector3.One }
+                    BoardPerimeter = Vector4(1.0f, 2.0f, 0.75f, 0.0f)
+                    BoardFascia = Vector4(3.0f, 4.0f, 0.5f, 0.0f) }
 
               let data = UniformLayout.packCamera scene
               Expect.equal data.Length UniformLayout.elementCount "the buffer holds exactly the layout"
@@ -270,8 +271,8 @@ let tests =
               Expect.equal data[UniformLayout.sunRadiance + 3] 0.0f "sunRadiance w is kept zero"
               Expect.equal data[UniformLayout.lightViewProjection] 2.0f "light matrix M11"
               Expect.equal data[UniformLayout.inverseViewProjection + 5] 0.5f "inverse matrix M22"
-              Expect.equal data[UniformLayout.clubPrimary + 2] 0.75f "club primary blue"
-              Expect.equal data[UniformLayout.clubSecondary + 3] 1.0f "club colours are opaque")
+              Expect.equal data[UniformLayout.boardPerimeter + 2] 0.75f "perimeter slide progress"
+              Expect.equal data[UniformLayout.boardFascia + 2] 0.5f "fascia slide progress")
 
           testCase "matrixOfElements keeps the shadow matrix row order and rejects a short array" (fun _ ->
               let elements = Array.init 16 float32

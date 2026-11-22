@@ -7,16 +7,20 @@ open Silk.NET.WebGPU
 
 /// Everything one frame's encoding reads; built by the façade after the pure scene has been uploaded.
 type FrameEncoding =
-    { Api: WebGPU
-      Encoder: nativeptr<CommandEncoder>
-      SurfaceView: nativeptr<TextureView>
-      Scene: SceneResources
-      Targets: RenderTargets
-      Output: HdrOutputPass
-      Hud: HudOverlay
-      Draws: Draw<GpuMesh> list
-      StaticShadowsReady: bool
-      ShowGrassDetail: bool }
+    {
+        Api: WebGPU
+        Encoder: nativeptr<CommandEncoder>
+        SurfaceView: nativeptr<TextureView>
+        Scene: SceneResources
+        Targets: RenderTargets
+        Output: HdrOutputPass
+        Hud: HudOverlay
+        /// Off while inspecting assets, where panels would hide the subject.
+        ShowHud: bool
+        Draws: Draw<GpuMesh> list
+        StaticShadowsReady: bool
+        ShowGrassDetail: bool
+    }
 
 /// Encodes one FramePlan entry. Pass bodies live here so the plan, not the façade, decides the frame's shape.
 module FrameEncoder =
@@ -66,7 +70,7 @@ module FrameEncoder =
             depth.View <- frame.Targets.Depth.View
             depth.DepthLoadOp <- LoadOp.Clear
             depth.DepthStoreOp <- StoreOp.Store
-            depth.DepthClearValue <- 1.0f
+            depth.DepthClearValue <- ReversedDepth.clear
             let mutable descriptor = RenderPassDescriptor()
             descriptor.ColorAttachmentCount <- unativeint 1
             descriptor.ColorAttachments <- &&color
@@ -116,5 +120,8 @@ module FrameEncoder =
             descriptor.ColorAttachments <- &&color
             let renderPass = api.CommandEncoderBeginRenderPass(encoder, &descriptor)
             frame.Output.Draw(renderPass)
-            frame.Hud.Draw(renderPass)
+
+            if frame.ShowHud then
+                frame.Hud.Draw(renderPass)
+
             finish renderPass

@@ -123,6 +123,26 @@ module Shots =
         | "modeditor" -> Some Route.ModEditor
         | _ -> None
 
+    /// A shot list for `--viewer-inspect`: fixed lenses in pitch metres (x along the pitch, y up, z towards the main
+    /// stand), kept in the repository so a before and an after are the same photograph.
+    let private inspectionShots (path: string) =
+        use document = Text.Json.JsonDocument.Parse(File.ReadAllText path)
+
+        document.RootElement.GetProperty("shots").EnumerateArray()
+        |> Seq.mapi (fun index shot ->
+            let point (name: string) =
+                let values =
+                    shot.GetProperty(name).EnumerateArray() |> Seq.map _.GetSingle() |> Array.ofSeq
+
+                Numerics.Vector3(values[0], values[1], values[2])
+
+            index + 1,
+            shot.GetProperty("name").GetString(),
+            shot.GetProperty("second").GetInt32(),
+            ViewerCamera.Broadcast,
+            Some(ViewerCamera.inspection (point "eye") (point "target") (shot.GetProperty("fov").GetSingle())))
+        |> List.ofSeq
+
     let tryParse (args: string[]) : Options option =
         let getValue (flag: string) =
             args
@@ -999,7 +1019,7 @@ module Shots =
                     MatchRuntime.armInitialHold 0<subtick>
                     do! openLiveMatch dispatch
 
-                    let scenes =
+                    let standardScenes =
                         [ 1, "kickoff-tv", 1, ViewerCamera.Broadcast
                           3, "closeup-dribble", 95, ViewerCamera.CloseUp
                           2, "corner-behind-goal", 600, ViewerCamera.BehindGoal
@@ -1007,7 +1027,13 @@ module Shots =
                           4, "goal", ctx.Opts.ViewerGoalSecond, ViewerCamera.Touchline
                           // Minute 30 until pitch wear exists (F6): reaching minute 80 costs minutes per capture run.
                           5, "minute-30-above", 1800, ViewerCamera.Tactical ]
-                        |> List.sortBy (fun (_, _, second, _) -> second)
+                        |> List.map (fun (number, name, second, camera) -> number, name, second, camera, None)
+
+                    let scenes =
+                        match ctx.Opts.Args |> Array.tryFindIndex ((=) "--viewer-inspect") with
+                        | Some index when index + 1 < ctx.Opts.Args.Length -> inspectionShots ctx.Opts.Args[index + 1]
+                        | _ -> standardScenes
+                        |> List.sortBy (fun (_, _, second, _, _) -> second)
 
                     match ctx.Opts.Args |> Array.tryFindIndex ((=) "--viewer-stadium") with
                     | Some index when index + 1 < ctx.Opts.Args.Length ->
@@ -1045,7 +1071,7 @@ module Shots =
 
                     writer.WriteStartArray "scenes"
 
-                    for number, name, second, camera in scenes do
+                    for number, name, second, camera, inspection in scenes do
                         // Grass wind is the renderer's only clock input, so pinning it to the scene second keeps captures reproducible.
                         ViewerDiagnostics.pinWindSeconds (Some(float second))
                         // Holding first makes the worker stop exactly on the scene second instead of overshooting it.
@@ -1055,6 +1081,7 @@ module Shots =
                             do! skipTo dispatch second
 
                         Dispatcher.UIThread.Invoke(fun () -> dispatch (LiveMsg(LiveMsg.SelectViewerCamera camera)))
+                        ViewerDiagnostics.pinCamera inspection
                         do! Async.Sleep 1500
                         ViewerDiagnostics.beginWindow ()
                         let deadline = Stopwatch.StartNew()
@@ -1111,6 +1138,7 @@ module Shots =
                         printfn $"[viewer] scene {number} {name} at {second}s -> {file}"
 
                     writer.WriteEndArray()
+                    ViewerDiagnostics.pinCamera None
                     ViewerDiagnostics.pinWindSeconds None
                     writer.WriteEndObject()
                     writer.Flush()

@@ -73,8 +73,9 @@ module ViewerQuality =
           ShadowConstantBias = 0.00008f
           AoEnabled = true
           AoResolutionScale = 1.0f
-          AoRadiusMetres = 1.2f
-          AoIntensity = 0.9f
+          // Contact shade only: a metre of reach put a halo beside every thin post standing off a panel.
+          AoRadiusMetres = 0.5f
+          AoIntensity = 0.75f
           AoSlices = 4
           AoStepsPerSide = 10
           BloomEnabled = true

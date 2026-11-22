@@ -69,6 +69,9 @@ type WebGpuStadiumRenderer
     let mutable systems: IViewerSystem list = []
     let mutable stadium: StadiumSystem option = None
     let mutable requestedStadium = StadiumIdentity.neutral
+    let boardGoals = BoardGoalTracker()
+    let mutable drawnFixture: BoardFixture option = None
+    let mutable drawnMoment: ScoreboardMoment voption = ValueNone
     let mutable builtStadium: StadiumIdentity option = None
     let mutable staticShadowsReady = false
     let mutable showGrassDetail = false
@@ -109,24 +112,62 @@ type WebGpuStadiumRenderer
             X11ChildWindow.flush display
             lastShape <- Some(bounds, Array.copy cutouts)
 
+    // Board artwork is redrawn on events (fixture, colours, score, minute), never per frame.
+    let updateBoards (frame: RenderFrame) (awayPrimary: uint32) (viewing: float) =
+        let config = assets.Boards
+
+        let fixture =
+            { Home = frame.HomeName
+              Away = frame.AwayName
+              Competition = frame.CompetitionName
+              HomePrimary = requestedStadium.Primary
+              HomeSecondary = requestedStadium.Secondary
+              AwayPrimary = awayPrimary }
+
+        if drawnFixture <> Some fixture then
+            resources.Value.UploadBoardStrips(BoardArt.strips config assets.BoardTypefaces fixture)
+            drawnFixture <- Some fixture
+            drawnMoment <- ValueNone
+
+        let seconds = frame.TimeSeconds
+        boardGoals.Observe(seconds, viewing, frame.HomeScore, frame.AwayScore, $"{frame.HomeName}|{frame.AwayName}")
+        // The scoreboard follows the perimeter, so the two never disagree about a goal.
+        let ring =
+            BoardSchedule.channel config 0 boardGoals.Goals viewing |> BoardSchedule.showing
+
+        let moment =
+            { HomeScore = frame.HomeScore
+              AwayScore = frame.AwayScore
+              Minute = int (seconds / 60.0) + 1
+              GoalHome =
+                if ring = BoardLayers.goalHome config then ValueSome true
+                elif ring = BoardLayers.goalAway config then ValueSome false
+                else ValueNone }
+
+        if drawnMoment <> ValueSome moment then
+            resources.Value.UploadScoreboard(BoardArt.scoreboard config assets.BoardTypefaces fixture moment)
+            drawnMoment <- ValueSome moment
+
     // Composition is pure; this is the one place where a rejected frame becomes an exception for the render worker.
-    let buildScene (frame: RenderFrame) (palettes: Matrix4x4[]) : SceneFrame =
+    let buildScene (frame: RenderFrame) (palettes: Matrix4x4[]) (viewing: float) : SceneFrame =
         let ctx = context ()
+
+        let struct (perimeter, fascia) =
+            BoardSchedule.pack assets.Boards boardGoals.Goals viewing
 
         let input: SceneInput =
             { CameraMode = cameraMode
+              Inspection = ViewerDiagnostics.cameraPin ()
               Aspect = float32 ctx.Width / float32 ctx.Height
-              TimeSeconds =
-                ViewerDiagnostics.windPin ()
-                |> Option.defaultWith (fun () -> startupClock.Elapsed.TotalSeconds)
+              TimeSeconds = viewing
               Frame = frame
               JointPalettes = palettes
               JointCount = character.JointCount
               BallMeshRadius = MatchBallMesh.radius
               Sun = assets.Sun
               LightViewProjection = assets.LightViewProjection
-              ClubPrimary = requestedStadium.Primary
-              ClubSecondary = requestedStadium.Secondary }
+              BoardPerimeter = perimeter
+              BoardFascia = fascia }
 
         match SceneBuilder.build input with
         | Ok built -> built
@@ -240,6 +281,7 @@ type WebGpuStadiumRenderer
               Surfaces = assets.Surfaces
               Character = character
               KitTextures = assets.KitTextures
+              BoardLayerCount = BoardLayers.count assets.Boards
               Shadow = assets.Shadow
               Samples = multisampleCount
               DepthFormat = spec.DepthFormat }
@@ -304,7 +346,13 @@ type WebGpuStadiumRenderer
             updateWindow bounds
             updateWindowShape bounds cutouts
             ensureStadium ()
-            uploadScene (buildScene frame palettes)
+            // Wind and boards run on the viewer's clock, which captures pin.
+            let viewing =
+                ViewerDiagnostics.windPin ()
+                |> Option.defaultWith (fun () -> startupClock.Elapsed.TotalSeconds)
+
+            updateBoards frame stats.AwayColor viewing
+            uploadScene (buildScene frame palettes viewing)
 
             hud.Value.Update(
                 frame,
@@ -339,6 +387,7 @@ type WebGpuStadiumRenderer
                           Targets = targets.Value
                           Output = hdrOutput.Value
                           Hud = hud.Value
+                          ShowHud = ViewerDiagnostics.cameraPin().IsNone
                           Draws = draws ()
                           StaticShadowsReady = staticShadowsReady
                           ShowGrassDetail = showGrassDetail }

@@ -1,0 +1,85 @@
+{
+ "id": "vomitory",
+ "summary": "Stand portal: 2.4 x 2.1 m mouth, side walls, lintel with a coping, end wall with a door, guard on the open edges.",
+ "references": "Stand vomitories: concrete portal at gangway level, about 2.4 m wide, 1.1 m guards above the mouth and sides.",
+ "source": {
+  "kind": "kit-piece",
+  "piece": "vomitory"
+ },
+ "with": [],
+ "placement": {
+  "position": [
+   -3.756,
+   55.548,
+   5.921
+  ],
+  "yawDegrees": -180.0
+ },
+ "materials": [
+  "concrete",
+  "galvanized",
+  "painted_steel:charcoal",
+  "rubber_floor"
+ ],
+ "dimensions": {
+  "min": [
+   -1.51,
+   -4.0,
+   0.0
+  ],
+  "max": [
+   1.51,
+   0.0,
+   3.475
+  ],
+  "tolerance": 0.02
+ },
+ "budget": {
+  "lod0": 150,
+  "lod1": 60,
+  "lod2": 20
+ },
+ "gameViews": [
+  {
+   "camera": "Touchline",
+   "label": "far-stand",
+   "focus": [
+    -4.0,
+    0.0,
+    -22.0
+   ]
+  }
+ ],
+ "details": [
+  {
+   "name": "lintel-corner",
+   "point": [
+    1.4,
+    -0.1,
+    2.3
+   ],
+   "size": 1.4,
+   "direction": [
+    0.7,
+    1.0,
+    0.5
+   ]
+  }
+ ],
+ "eyeViews": [
+  {
+   "name": "mouth",
+   "position": [
+    1.6,
+    6.0,
+    1.7
+   ],
+   "target": [
+    0.0,
+    0.0,
+    1.2
+   ],
+   "lens": 35
+  }
+ ]
+}

@@ -1,0 +1,83 @@
+{
+ "id": "fascia",
+ "summary": "Tier-front LED fascia: a 10 m module, 0.8 m high, 0.75 m of screen inside a bezel drawn by the runtime shader. See boards.features.md.",
+ "references": "Balcony-edge LED ribbons: shallow black cabinets butted into one band along the slab edge.",
+ "source": {
+  "kind": "kit-piece",
+  "piece": "led_ribbon"
+ },
+ "with": [],
+ "placement": {
+  "position": [
+   5.314,
+   64.304,
+   15.657
+  ],
+  "yawDegrees": 180.0
+ },
+ "materials": [
+  "led_screen",
+  "painted_steel:charcoal"
+ ],
+ "dimensions": {
+  "min": [
+   0.0,
+   -0.3,
+   0.0
+  ],
+  "max": [
+   10.0,
+   -0.016,
+   0.8
+  ],
+  "tolerance": 0.02
+ },
+ "budget": {
+  "lod0": 150,
+  "lod1": 60,
+  "lod2": 20
+ },
+ "gameViews": [
+  {
+   "camera": "Touchline",
+   "label": "far-tier",
+   "focus": [
+    5.0,
+    0.0,
+    -22.0
+   ]
+  }
+ ],
+ "details": [
+  {
+   "name": "joint",
+   "point": [
+    9.6,
+    0.0,
+    0.4
+   ],
+   "size": 1.6,
+   "direction": [
+    0.3,
+    1.0,
+    0.2
+   ]
+  }
+ ],
+ "eyeViews": [
+  {
+   "name": "front",
+   "position": [
+    5.0,
+    9.0,
+    1.7
+   ],
+   "target": [
+    5.0,
+    0.0,
+    0.4
+   ],
+   "lens": 35
+  }
+ ]
+}

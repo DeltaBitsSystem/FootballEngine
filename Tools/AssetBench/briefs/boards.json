@@ -1,0 +1,132 @@
+{
+ "id": "boards",
+ "summary": "Perimeter LED cabinet: 1600 x 900 mm screen, soft pad, rear struts and feet, service door. See boards.features.md.",
+ "references": "Manufacturer stadium perimeter cabinets (1600 x 900 mm, 10 mm pitch, 105-125 mm deep, soft cap, adjustable rear bracket).",
+ "source": {
+  "kind": "kit-piece",
+  "piece": "adboard"
+ },
+ "with": [],
+ "placement": {
+  "position": [
+   0.0,
+   38.0,
+   0.0
+  ],
+  "yawDegrees": 180.0
+ },
+ "materials": [
+  "galvanized",
+  "led_screen",
+  "painted_steel:charcoal",
+  "rubber_floor",
+  "shadow_gap"
+ ],
+ "dimensions": {
+  "min": [
+   0.0,
+   -0.7,
+   0.0
+  ],
+  "max": [
+   1.6,
+   0.0,
+   1.0228
+  ],
+  "tolerance": 0.02
+ },
+ "budget": {
+  "lod0": 150,
+  "lod1": 60,
+  "lod2": 20
+ },
+ "gameViews": [
+  {
+   "camera": "CloseUp",
+   "label": "touchline",
+   "focus": [
+    -1.0,
+    34.0,
+    -34.0
+   ]
+  },
+  {
+   "camera": "Broadcast",
+   "label": "far-board",
+   "focus": [
+    0.0,
+    20.0,
+    -20.0
+   ]
+  },
+  {
+   "camera": "Touchline",
+   "label": "run",
+   "focus": [
+    0.0,
+    30.0,
+    -30.0
+   ]
+  }
+ ],
+ "details": [
+  {
+   "name": "rear-door",
+   "point": [
+    0.8,
+    -0.2,
+    0.42
+   ],
+   "size": 0.9,
+   "direction": [
+    0.3,
+    -1.0,
+    0.4
+   ]
+  },
+  {
+   "name": "pad",
+   "point": [
+    1.5,
+    -0.1,
+    0.98
+   ],
+   "size": 0.4,
+   "direction": [
+    0.6,
+    1.0,
+    0.5
+   ]
+  }
+ ],
+ "eyeViews": [
+  {
+   "name": "front",
+   "position": [
+    0.8,
+    3.0,
+    1.7
+   ],
+   "target": [
+    0.8,
+    0.0,
+    0.5
+   ],
+   "lens": 35
+  },
+  {
+   "name": "behind",
+   "position": [
+    2.0,
+    -2.2,
+    1.7
+   ],
+   "target": [
+    0.8,
+    0.0,
+    0.4
+   ],
+   "lens": 35
+  }
+ ]
+}

@@ -5,6 +5,7 @@ struct GrassVertexOutput {
     @location(2) coverage: f32,
     @location(3) bladeNormal: vec3<f32>,
     @location(4) tint: f32,
+    @location(5) @interpolate(flat) root: vec2<f32>,
 }
 
 // 240 x 240 cells of 8 cm, five blades each: ~780 blades per square metre inside a 9 m radius around the play.
@@ -43,6 +44,7 @@ const GRASS_RADIUS: f32 = 9.0;
     output.height = t;
     output.coverage = 1.0 - smoothstep(GRASS_RADIUS * 0.7, GRASS_RADIUS, distance(root, centre));
     output.bladeNormal = normalize(vec3<f32>(-across.y, 0.35, across.x));
+    output.root = root;
     output.tint = materialHash(seed + vec2<i32>(29, 31));
     if abs(root.x) > PITCH_HALF_LENGTH || abs(root.y) > PITCH_HALF_WIDTH || output.coverage <= 0.0 {
         output.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
@@ -59,9 +61,14 @@ const GRASS_RADIUS: f32 = 9.0;
     // Older blades yellow at the tip; young ones stay saturated. Roots sit in the canopy's shade.
     base = mix(base, base * vec3<f32>(1.15, 1.08, 0.70), input.height * input.height * input.tint * 0.6);
     let normal = select(-input.bladeNormal, input.bladeNormal, front);
-    let ao = mix(0.45, 1.0, input.height);
+    // Paint coats the blades too, or they draw green and black specks over every line.
+    if pitchPaintDistance(input.root) < 0.0 {
+        base = vec3<f32>(0.69, 0.70, 0.65);
+    }
+    // A thin blade passes light to its far side, so neither face of it may fall to black.
+    let ao = mix(0.88, 1.0, input.height);
     let visibility = sunlightVisibility(input.world, vec3<f32>(0.0, 1.0, 0.0));
-    let radiance = shadeCanopy(base, normalize(normal + vec3<f32>(0.0, 0.6, 0.0)), input.world, 0.75, ao, visibility, 1.0);
+    let radiance = shadeCanopy(base, normalize(normal * 0.18 + vec3<f32>(0.0, 1.0, 0.0)), input.world, 0.75, ao, visibility, 1.0);
     // Fade by coverage and by sub-pixel size so the field dissolves into the turf texture instead of shimmering.
     let fade = input.coverage * (1.0 - smoothstep(0.012, 0.03, footprint));
     return vec4<f32>(radiance, fade);

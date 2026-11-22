@@ -97,7 +97,10 @@
         <Compile Include="Match3D\Scene\UniformLayout.fs"/>
         <Compile Include="Match3D\Scene\DrawList.fs"/>
         <Compile Include="Match3D\StadiumKit.fs"/>
+        <Compile Include="Match3D\Boards\BoardRuns.fs"/>
+        <Compile Include="Match3D\Boards\BoardContent.fs"/>
         <Compile Include="Match3D\StadiumGeometry.fs"/>
+        <Compile Include="Match3D\Boards\BoardArt.fs"/>
         <Compile Include="Match3D\Frame\FramePlan.fs"/>
         <Compile Include="Match3D\Gpu\GpuError.fs"/>
         <Compile Include="Match3D\Gpu\GpuContext.fs"/>
@@ -167,7 +170,7 @@
         <Content Include="Assets\MatchViewer\Lighting\*.bin;Assets\MatchViewer\Lighting\manifest.json;Match3D\Shaders\*.wgsl">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <Content Include="Assets\MatchViewer\stadium.environment.json;Assets\MatchViewer\StadiumKit\kit.json;Assets\MatchViewer\StadiumKit\stadium-kit.glb;Assets\MatchViewer\StadiumKit\Textures\*.png">
+        <Content Include="Assets\MatchViewer\stadium.environment.json;Assets\MatchViewer\StadiumKit\kit.json;Assets\MatchViewer\StadiumKit\stadium-kit.glb;Assets\MatchViewer\StadiumKit\Textures\*.png;Assets\MatchViewer\Boards\boards.json;Assets\Fonts\BarlowCondensed-ExtraBold.ttf;Assets\Fonts\BarlowCondensed-SemiBold.ttf">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <Content Include="Assets\MatchViewer\player.glb;Assets\MatchViewer\player-motion.json;Assets\MatchViewer\motion-db.bin;Assets\MatchViewer\player-albedo*.png;Assets\MatchViewer\player-normal-roughness*.png">

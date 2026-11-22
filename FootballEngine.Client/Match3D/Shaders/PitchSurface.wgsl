@@ -68,6 +68,25 @@ fn pitchPaintDistance(pointInput: vec2<f32>) -> f32 {
     return max(distanceToPaint, pitchBoxDistance(point, vec2<f32>(PITCH_HALF_LENGTH, PITCH_HALF_WIDTH)));
 }
 
+// A finite step rather than fwidth: the distance folds on each stroke's centre, which a two-pixel difference
+// straddles on thin lines. The sign of the direction is irrelevant to the width measured along it.
+const PAINT_GRADIENT_STEP: f32 = 0.002;
+
+// Half width of the pixel across the stroke. Along a receding line the footprint is metres long and must not blur it.
+fn paintFilterWidth(point: vec2<f32>, paintDistance: f32, dx: vec2<f32>, dy: vec2<f32>, footprint: f32) -> f32 {
+    var width = footprint;
+    if abs(paintDistance) < footprint + 2.0 * PITCH_HALF_STROKE {
+        let gradient = vec2<f32>(pitchPaintDistance(point + vec2<f32>(PAINT_GRADIENT_STEP, 0.0)),
+                                 pitchPaintDistance(point + vec2<f32>(0.0, PAINT_GRADIENT_STEP))) - vec2<f32>(paintDistance);
+        let magnitude = length(gradient);
+        if magnitude > 0.1 * PAINT_GRADIENT_STEP {
+            let across = gradient / magnitude;
+            width = length(vec2<f32>(dot(dx, across), dot(dy, across)));
+        }
+    }
+    return max(width * 0.65, 0.0005);
+}
+
 fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
     let uv = world.xz * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
     let grass = grassSample(uv, dx.xz * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE, dy.xz * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE);
@@ -123,14 +142,15 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     base = mix(base, vec3<f32>(0.11, 0.085, 0.028), wear);
 
     let paintDistance = pitchPaintDistance(world.xz);
-    let filterWidth = max(footprint * 0.65, 0.0005);
+    let filterWidth = paintFilterWidth(world.xz, paintDistance, dx.xz, dy.xz, footprint);
     let edgeVariation = (materialNoise(world.xz * 95.0) - 0.5) * 0.003 * bladeDetail;
     // Integrating the narrow stroke preserves subpixel paint instead of fattening far-away lines.
     let inner = smoothstep(-filterWidth, filterWidth, paintDistance + PITCH_HALF_STROKE + PITCH_HALF_STROKE);
     let outer = smoothstep(-filterWidth, filterWidth, paintDistance + edgeVariation);
     let nearestSpot = vec2<f32>(PITCH_HALF_LENGTH - PITCH_PENALTY_SPOT_DISTANCE, 0.0);
     let spotDistance = min(length(world.xz), distance(vec2<f32>(abs(world.x), world.z), nearestSpot)) - PITCH_SPOT_RADIUS;
-    let spotCoverage = 1.0 - smoothstep(-filterWidth, filterWidth, spotDistance);
+    let spotWidth = max(footprint * 0.65, 0.0005);
+    let spotCoverage = 1.0 - smoothstep(-spotWidth, spotWidth, spotDistance);
     let paint = max(clamp(inner - outer, 0.0, 1.0), spotCoverage);
     let pigment = vec3<f32>(0.72, 0.73, 0.68) * (0.92 + 0.08 * grass.properties.r);
     base = mix(base, pigment, paint * (0.96 + 0.04 * grass.properties.r));

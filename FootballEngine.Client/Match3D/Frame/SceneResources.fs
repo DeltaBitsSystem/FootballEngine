@@ -12,6 +12,7 @@ type SceneResourceInputs =
       Surfaces: SurfaceTexturePack
       Character: CharacterAssetData
       KitTextures: KitTextureData
+      BoardLayerCount: int
       Shadow: DirectionalShadowSettings
       Samples: uint32
       DepthFormat: TextureFormat }
@@ -29,6 +30,8 @@ type SceneResources
         pipeline: nativeptr<RenderPipeline>,
         blendedPipeline: nativeptr<RenderPipeline>,
         kitInstances: GpuBuffer<Vector4>,
+        boardStrips: GpuTexture,
+        scoreboard: GpuTexture,
         shadows: DirectionalShadowPass,
         grass: ProceduralScenePass,
         sky: ProceduralScenePass
@@ -53,6 +56,32 @@ type SceneResources
           MipLevels = uint32 mips
           Samples = 1u
           Usage = TextureUsage.TextureBinding ||| TextureUsage.CopyDst }
+
+    static let boardTexture (context: GpuContext) (owner: GpuOwner) label width height layers =
+        let levels = 1 + int (Math.Floor(Math.Log2(float (max width height))))
+
+        GpuTexture.Create(context, sampled label TextureFormat.Rgba8UnormSrgb width height layers levels)
+        |> Result.map (fun texture -> owner.Own texture)
+
+    static let uploadBoard (texture: GpuTexture) (pixels: BoardPixels) =
+        let mutable offset = 0
+
+        for level in 0 .. pixels.Levels - 1 do
+            let width, height = max 1 (pixels.Width >>> level), max 1 (pixels.Height >>> level)
+            let bytes = width * height * pixels.Layers * 4
+
+            texture.UploadLevel(
+                uint32 level,
+                uint32 width,
+                uint32 height,
+                uint32 pixels.Layers,
+                uint32 (width * 4),
+                pixels.Data,
+                offset,
+                bytes
+            )
+
+            offset <- offset + bytes
 
     static let uploadCharacterLevels (texture: GpuTexture) (data: CharacterTextureData) =
         for level = 0 to data.Levels.Length - 1 do
@@ -312,7 +341,9 @@ type SceneResources
                       BindGroupLayouts.textureArray 13u ShaderStage.Fragment
                       BindGroupLayouts.textureArray 14u ShaderStage.Fragment
                       BindGroupLayouts.textureArray 15u ShaderStage.Fragment
-                      BindGroupLayouts.storage 16u ShaderStage.Vertex true ]
+                      BindGroupLayouts.storage 16u ShaderStage.Vertex true
+                      BindGroupLayouts.textureArray 17u ShaderStage.Fragment
+                      BindGroupLayouts.texture2d 18u ShaderStage.Fragment ]
 
             owner.Release(fun () -> api.BindGroupLayoutRelease(sceneLayout))
 
@@ -348,6 +379,24 @@ type SceneResources
 
             owner.Own jointBuffer |> ignore
 
+            let! boardStrips =
+                boardTexture
+                    context
+                    owner
+                    "the LED board content strips"
+                    BoardConfig.stripWidth
+                    BoardConfig.stripHeight
+                    inputs.BoardLayerCount
+
+            let! scoreboard =
+                boardTexture
+                    context
+                    owner
+                    "the scoreboard content"
+                    BoardConfig.scoreboardWidth
+                    BoardConfig.scoreboardHeight
+                    1
+
             let! cameraGroup =
                 BindGroups.create
                     context
@@ -369,7 +418,9 @@ type SceneResources
                       BindGroups.view 13u kitTextures[0].View
                       BindGroups.view 14u kitTextures[1].View
                       BindGroups.view 15u kitTextures[2].View
-                      BindGroups.buffer 16u kitInstances.Handle (uint64 (kitInstances.Length * sizeof<Vector4>)) ]
+                      BindGroups.buffer 16u kitInstances.Handle (uint64 (kitInstances.Length * sizeof<Vector4>))
+                      BindGroups.view 17u boardStrips.View
+                      BindGroups.view 18u scoreboard.View ]
 
             owner.Release(fun () -> api.BindGroupRelease(cameraGroup))
 
@@ -387,7 +438,7 @@ type SceneResources
                     Some
                         { DepthFormat = inputs.DepthFormat
                           WriteDepth = true
-                          Compare = CompareFunction.Less
+                          Compare = ReversedDepth.nearer
                           Bias = 0
                           SlopeScale = 0.0f }
                   Cull = CullMode.None
@@ -412,7 +463,7 @@ type SceneResources
                         Some
                             { DepthFormat = inputs.DepthFormat
                               WriteDepth = false
-                              Compare = CompareFunction.Less
+                              Compare = ReversedDepth.nearer
                               Bias = 0
                               SlopeScale = 0.0f } }
 
@@ -448,6 +499,8 @@ type SceneResources
                     pipeline,
                     blendedPipeline,
                     kitInstances,
+                    boardStrips,
+                    scoreboard,
                     shadows,
                     grass,
                     sky
@@ -475,6 +528,11 @@ type SceneResources
     member _.Shadows = shadows
     member _.Grass = grass
     member _.Sky = sky
+
+    /// Called when the fixture or club colours change, not per frame.
+    member _.UploadBoardStrips(pixels: BoardPixels) = uploadBoard boardStrips pixels
+    /// Called when the score, the minute or the goal takeover changes.
+    member _.UploadScoreboard(pixels: BoardPixels) = uploadBoard scoreboard pixels
 
     member _.Upload(scene: SceneFrame) =
         jointBuffer.Write(scene.JointPalettes)

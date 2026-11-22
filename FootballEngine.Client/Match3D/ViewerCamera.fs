@@ -2,6 +2,21 @@ namespace FootballEngine.Client.Match3D
 
 open System
 open System.Numerics
+open Silk.NET.WebGPU
+
+/// Reversed depth: the near plane maps to 1 and the far plane to 0 in a float buffer. Float precision is densest
+/// near 0, which cancels the perspective crowding at the lens, so resolution stays near-constant with distance. A
+/// 24-bit buffer resolved 6 mm at 100 m and 2.4 cm at 200 m: board screens and fascias a few millimetres off their
+/// housings flickered through them in the far stands.
+module ReversedDepth =
+    let format = TextureFormat.Depth32float
+    let clear = 0.0f
+    let nearer = CompareFunction.Greater
+    let nearerOrEqual = CompareFunction.GreaterEqual
+
+    /// Clip depth z becomes w - z, so [0, 1] runs far to near.
+    let reverse =
+        Matrix4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f)
 
 type ViewerCamera =
     | Broadcast
@@ -63,6 +78,16 @@ module ViewerCamera =
           NearPlane = 0.1f
           FarPlane = 500.0f }
 
+    /// A free lens for judging assets up close in the real renderer: enlarging a broadcast capture shows its pixels,
+    /// not the asset. Same clip planes as play, so depth precision is judged as it ships.
+    let inspection (position: Vector3) (target: Vector3) (fovDegrees: float32) =
+        { Position = position
+          Target = target
+          FieldOfView = radians fovDegrees
+          NearPlane = 0.1f
+          FarPlane = 500.0f }
+
     let viewProjection aspect frame =
         Matrix4x4.CreateLookAt(frame.Position, frame.Target, Vector3.UnitY)
         * Matrix4x4.CreatePerspectiveFieldOfView(frame.FieldOfView, aspect, frame.NearPlane, frame.FarPlane)
+        * ReversedDepth.reverse

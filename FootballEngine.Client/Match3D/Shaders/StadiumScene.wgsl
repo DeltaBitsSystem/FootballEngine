@@ -14,9 +14,13 @@
 @group(0) @binding(13) var kitAlbedo: texture_2d_array<f32>;
 @group(0) @binding(14) var kitNormalMap: texture_2d_array<f32>;
 @group(0) @binding(15) var kitOrm: texture_2d_array<f32>;
-// Three vec4 per kit instance in layout space: (x, y, z, yaw degrees), (scale, 0), (tint, 1).
+// Three vec4 per kit instance in layout space: (x, y, z, yaw degrees), (scale, board run), (tint, board panel).
 @group(0) @binding(16) var<storage, read> kitInstances: array<vec4<f32>>;
+// LED content: one layer per creative (BoardLayers), and the scoreboard's own screen.
+@group(0) @binding(17) var boardStrips: texture_2d_array<f32>;
+@group(0) @binding(18) var scoreboardContent: texture_2d<f32>;
 const KIT_INSTANCED: u32 = 0xffffffffu;
+const KIT_LED: u32 = 33u;
 const JOINT_COUNT: u32 = CHARACTER_JOINT_COUNT;
 
 struct VertexInput {
@@ -41,6 +45,8 @@ struct VertexOutput {
     // Kit material parameters ride in the joint attribute, which unskinned geometry does not use.
     @location(6) @interpolate(flat) params: vec4<f32>,
     @location(7) @interpolate(flat) tint: vec3<f32>,
+    // Metres along the LED run at this screen's left edge, and that run's panel length (BoardRuns).
+    @location(8) @interpolate(flat) run: vec2<f32>,
 }
 
 // Kit pieces are authored glTF y-up; the layout places them in Blender's z-up frame exactly like the look-dev
@@ -70,6 +76,11 @@ fn kitVertex(input: VertexInput, instance: u32) -> VertexOutput {
     output.surface = input.surface;
     output.params = input.joints;
     output.tint = kitInstances[base + 2u].rgb;
+    output.run = vec2<f32>(kitInstances[base + 1u].w, kitInstances[base + 2u].w);
+    if input.surface == KIT_LED {
+        // A fascia module is stretched to its chord, so its screen is that much longer in metres.
+        output.params.x *= scale.x;
+    }
     return output;
 }
 
@@ -108,6 +119,7 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     output.surface = input.surface;
     output.params = input.joints;
     output.tint = input.color.rgb;
+    output.run = vec2<f32>(0.0);
     return output;
 }
 
@@ -136,20 +148,97 @@ fn materialNoise(p: vec2<f32>) -> f32 {
 
 // Daylight LED radiance relative to the sun's 3.2: bright enough to read as lit panels, not as lamps.
 const LED_RADIANCE: f32 = 1.6;
+// Screen channels, authored per screen in kit.json (BoardChannel).
+const BOARD_FASCIA: f32 = 1.0;
+const BOARD_SCOREBOARD: f32 = 2.0;
+// The fascia's bezel in metres; kit_pieces runs the quad's v this far past the screen.
+const LED_FASCIA_BEZEL: f32 = 0.025;
+// Cabinets butt together; the dark joint is drawn as covered area because 6 mm of geometry shimmers.
+const LED_SEAM_HALF: f32 = 0.003;
+// Gaps between emitters keep some of the mask's scattered light, so a diode never needs over twice the radiance.
+const LED_GAP_LIGHT: f32 = 0.35;
+// Mean of the emitter pattern over one diode cell; dividing by it keeps brightness constant as the grid fades.
+const LED_CELL_MEAN: f32 = 0.64;
 
-// Scrolling club-coloured banners: alternating 6 m panels with a bold centre stripe of dashes. Coarse shapes
-// keep distant boards from aliasing into noise until sponsor content exists.
-fn ledContent(uv: vec2<f32>, size: vec2<f32>, world: vec3<f32>) -> vec3<f32> {
-    let metres = uv * size;
-    let scrolled = metres.x - camera.position.w * 1.2 + world.x * 0.05;
-    let panel = floor(scrolled / 6.0);
-    let local = vec2<f32>(scrolled - panel * 6.0, metres.y / max(size.y, 0.01));
-    let alternate = (i32(panel) & 1) == 0;
-    let ground = select(camera.clubSecondary.rgb, camera.clubPrimary.rgb, alternate);
-    let ink = select(camera.clubPrimary.rgb, camera.clubSecondary.rgb, alternate);
-    let dash = fract(local.x / 1.6) < 0.7;
-    let stripe = local.x > 0.5 && local.x < 5.5 && abs(local.y - 0.5) < 0.18 && dash;
-    return select(ground, ink, stripe) * LED_RADIANCE;
+// Fraction of the pixel footprint covered by a seam of half width `halfWidth` at signed distance `offset`.
+fn seamCoverage(offset: f32, footprint: f32, halfWidth: f32) -> f32 {
+    let width = max(footprint, 0.00001);
+    return max(min(offset + 0.5 * width, halfWidth) - max(offset - 0.5 * width, -halfWidth), 0.0) / width;
+}
+
+// Round emitters in a dark mask, at the coordinate in diodes. `fade` is zero once a pixel spans over half a pitch,
+// where the pattern would moire and only its average (one) is correct.
+fn diodeMask(diodes: vec2<f32>, fade: f32) -> f32 {
+    let cell = fract(diodes) - vec2<f32>(0.5);
+    let emitter = mix(LED_GAP_LIGHT, 1.0, 1.0 - smoothstep(0.275, 0.475, length(cell)));
+    return mix(1.0, emitter / LED_CELL_MEAN, fade);
+}
+
+// Each texel is one diode. Near the lens a pixel shows its diode's single colour; further away the mip chain
+// averages the artwork, so nothing is thresholded per pixel.
+fn ledScreen(input: VertexOutput, normal: vec3<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>) -> vec3<f32> {
+    let size = input.params.xy;
+    let channel = input.params.w;
+    let scoreboard = channel > BOARD_SCOREBOARD - 0.5;
+    // The quad's u runs to the viewer's left, so the screen's own u is flipped.
+    var coord = vec2<f32>(1.0 - input.uv.x, input.uv.y);
+    var dx = vec2<f32>(-duvdx.x, duvdx.y);
+    var dy = vec2<f32>(-duvdy.x, duvdy.y);
+    var dimensions = vec2<f32>(textureDimensions(scoreboardContent));
+    var diodes = coord * dimensions;
+    var layer = 0;
+    var lit = 1.0;
+    if !scoreboard {
+        let perimeterState = camera.boardPerimeter;
+        let state = select(perimeterState, camera.boardFascia, channel > BOARD_FASCIA - 0.5);
+        dimensions = vec2<f32>(textureDimensions(boardStrips));
+        // The screen's height sets the creative's length, so a shallow fascia shows it smaller, never stretched.
+        let creative = size.y * dimensions.x / dimensions.y;
+        let panel = max(input.run.y, 0.001);
+        let metres = input.run.x + coord.x * size.x;
+        dx.x = dx.x * size.x / creative;
+        dy.x = dy.x * size.x / creative;
+        // Each panel's creative slides left and the next one follows it in from the panel's right.
+        let at = fract(metres / panel);
+        let sliding = at >= 1.0 - state.z;
+        layer = i32(select(state.x, state.y, sliding) + 0.5);
+        let centred = 0.5 + (fract(at + state.z) - 0.5) * panel / creative;
+        diodes = vec2<f32>(centred * dimensions.x, coord.y * dimensions.y);
+        // A panel longer than its creative continues that creative's plain edge.
+        coord.x = clamp(centred, 0.5 / dimensions.x, 1.0 - 0.5 / dimensions.x);
+        let footprint = (abs(duvdx.x) + abs(duvdy.x)) * size.x;
+        let edge = min(input.uv.x, 1.0 - input.uv.x) * size.x;
+        lit = 1.0 - clamp(seamCoverage(edge, footprint, LED_SEAM_HALF), 0.0, 1.0);
+        // The fascia's v runs past 0..1 for its bezel, shaded by width: a rail that thin breaks into dashes.
+        // Measured against the pixel's height on the screen, so a screen seen end-on keeps a sharp edge.
+        let rise = max(abs(duvdx.y) + abs(duvdy.y), 0.00001);
+        let inside = min(input.uv.y, 1.0 - input.uv.y);
+        if channel > BOARD_FASCIA - 0.5 {
+            let pixels = LED_FASCIA_BEZEL / size.y / rise;
+            // How dark the band gets follows its projected width alone. Following where a pixel's row falls on it
+            // breaks a band one or two pixels high into dashes.
+            let strength = smoothstep(1.0, 2.5, pixels);
+            // So it runs from past the quad, whose edge MSAA resolves, until it is two pixels high.
+            let reach = max(2.0 - pixels, 0.0);
+            let covered = clamp(reach + 0.5 - inside / rise, 0.0, 1.0);
+            // Light is scaled before the tonemap, so shade that should look linear needs the display's curve.
+            lit *= pow(1.0 - strength * covered, 2.2);
+        }
+        coord.y = clamp(coord.y, 0.5 / dimensions.y, 1.0 - 0.5 / dimensions.y);
+    }
+    let perPixel = (abs(dx) + abs(dy)) * dimensions;
+    let fade = 1.0 - smoothstep(0.25, 0.6, max(perPixel.x, perPixel.y));
+    let at = mix(coord, (floor(coord * dimensions) + vec2<f32>(0.5)) / dimensions, fade);
+    var colour: vec3<f32>;
+    if scoreboard {
+        colour = textureSampleGrad(scoreboardContent, surfaceSampler, at, dx, dy).rgb;
+    } else {
+        colour = textureSampleGrad(boardStrips, surfaceSampler, at, layer, dx, dy).rgb;
+    }
+    // LED packages throw most light forward: panels seen along their face fall to under half brightness.
+    let facing = abs(dot(normal, normalize(camera.position.xyz - input.world)));
+    let angular = mix(0.45, 1.0, smoothstep(0.0, 0.5, facing));
+    return colour * diodeMask(diodes, fade) * lit * angular * LED_RADIANCE;
 }
 
 struct KitShading {
@@ -196,7 +285,7 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         metallic = input.params.y;
     } else {
         roughness = input.params.z;
-        emitted = ledContent(input.uv, input.params.xy, input.world);
+        emitted = ledScreen(input, normal, duvdx, duvdy);
     }
     let lit = shadeMaterial(base, shadingNormal, input.world, roughness, metallic, ao, sunlightVisibility(input.world, normal)) + emitted;
     return KitShading(lit, alpha);
@@ -225,7 +314,8 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
     }
     if input.surface >= 16u {
         let kit = shadeKit(input, normal, dpdxWorld, dpdyWorld, duvdx, duvdy);
-        return vec4<f32>(kit.colour, 1.0);
+        // A lit screen makes its own light. Alpha over one tells the output pass that contact shade cannot dim it.
+        return vec4<f32>(kit.colour, select(1.0, 2.0, input.surface == KIT_LED));
     }
     if input.surface == 7u {
         return vec4<f32>(shadeMatchBall(input.uv, normal, input.world), 1.0);

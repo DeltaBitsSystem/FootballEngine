@@ -23,7 +23,7 @@ module ProceduralScenePassSettings =
           VertexCount = 30u
           InstanceCount = 240u * 240u
           WriteDepth = true
-          DepthCompare = CompareFunction.Less
+          DepthCompare = ReversedDepth.nearer
           AlphaToCoverage = true }
 
     let sky =
@@ -32,7 +32,7 @@ module ProceduralScenePassSettings =
           VertexCount = 3u
           InstanceCount = 1u
           WriteDepth = false
-          DepthCompare = CompareFunction.LessEqual
+          DepthCompare = ReversedDepth.nearerOrEqual
           AlphaToCoverage = false }
 
 /// Vertex-ID passes reuse scene bindings without allocating or uploading generated geometry. The pipeline belongs to

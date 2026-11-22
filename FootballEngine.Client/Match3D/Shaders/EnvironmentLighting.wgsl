@@ -2,6 +2,11 @@ fn environmentUv(direction: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(atan2(direction.z, direction.x) / 6.28318530718 + 0.5, acos(clamp(direction.y, -1.0, 1.0)) / 3.14159265359);
 }
 
+// The environment's ground is all turf; inside a ground, downward faces also see concrete, seats and stands,
+// whose bounce is grey. Without this every soffit and roof underside turns olive.
+const BOUNCE_NEUTRAL: f32 = 0.75;
+const LUMINANCE: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
+
 fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness: f32, metallic: f32, ao: f32, visibility: f32) -> vec3<f32> {
     let light = camera.sunAndEnvironment.xyz;
     let view = normalize(camera.position.xyz - world);
@@ -32,8 +37,13 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let upper = min(lower + 1, 5);
     let radiance = mix(textureSampleLevel(environmentMap, environmentSampler, uv, lower, 0.0).rgb,
                        textureSampleLevel(environmentMap, environmentSampler, uv, upper, 0.0).rgb, fract(level));
-    let irradianceOverPi = textureSampleLevel(environmentMap, environmentSampler, environmentUv(normal), 6, 0.0).rgb;
-    let integratedBrdf = textureSampleLevel(environmentBrdf, environmentSampler, vec2<f32>(nv, filteredRoughness), 0.0).rg;
+    let bounce = textureSampleLevel(environmentMap, environmentSampler, environmentUv(normal), 6, 0.0).rgb;
+    let irradianceOverPi = mix(bounce, vec3<f32>(dot(bounce, LUMINANCE)), BOUNCE_NEUTRAL * clamp(-normal.y, 0.0, 1.0));
+    // The sampler wraps U for the panorama's azimuth. The table must stop at its edge texel centres, or head-on
+    // views blend in the grazing column and shine as a bright disc.
+    let halfTexel = 0.5 / vec2<f32>(textureDimensions(environmentBrdf));
+    let lookup = clamp(vec2<f32>(nv, filteredRoughness), halfTexel, vec2<f32>(1.0) - halfTexel);
+    let integratedBrdf = textureSampleLevel(environmentBrdf, environmentSampler, lookup, 0.0).rg;
     let grazing = max(vec3<f32>(1.0 - filteredRoughness), f0);
     let environmentFresnel = f0 + (grazing - f0) * pow(1.0 - nv, 5.0);
     let diffuseIbl = irradianceOverPi * base * (vec3<f32>(1.0) - environmentFresnel) * (1.0 - metallic);
