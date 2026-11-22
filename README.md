@@ -15,7 +15,7 @@ Most management games ask you to trust a number. FootballEngine plays the match 
 
 ## The match viewer
 
-Every frame comes from the simulation and the viewer only draws what the engine decided. These clips are replays of one seeded match, rendered by the game in 4K and shown at 1080p, with one video frame for each of the engine's 40 steps per second. Click any image to open it at full size.
+Every frame comes from the simulation and the viewer only draws what the engine decided. These clips are replays of one seeded match, rendered by the game in 4K and scaled to 720p so they play at full speed, with one video frame for each of the engine's 40 steps per second. Click a still or a screenshot to open it at full size.
 
 ### An equaliser from the touchline
 
