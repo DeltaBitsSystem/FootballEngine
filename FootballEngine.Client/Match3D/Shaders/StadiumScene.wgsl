@@ -202,7 +202,7 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
     return KitShading(lit, alpha);
 }
 
-@fragment fn fs(input: VertexOutput) -> @location(0) vec4<f32> {
+fn sceneColour(input: VertexOutput) -> vec4<f32> {
     let normal = normalize(input.normal);
     let dpdxWorld = dpdx(input.world);
     let dpdyWorld = dpdy(input.world);
@@ -234,6 +234,31 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         return vec4<f32>(shadePitch(input.world, input.surface, dpdxWorld, dpdyWorld), input.color.a);
     }
     return vec4<f32>(shadeMaterial(input.color.rgb, normal, input.world, 0.85, 0.0, 1.0, sunlightVisibility(input.world, normal)), input.color.a);
+}
+
+struct SceneFragment {
+    @location(0) colour: vec4<f32>,
+    @builtin(sample_mask) coverage: u32,
+}
+
+// Hair alpha becomes MSAA coverage inside the opaque pass: strands and a soft hairline keep correct depth without
+// sorting or a separate blended layer. A 2x2 ordered dither spreads four samples into sixteen levels, and the
+// covered samples rotate per pixel so neighbouring pixels do not drop the same sample positions.
+fn hairCoverage(alpha: f32, pixel: vec2<f32>) -> u32 {
+    let cell = (u32(pixel.x) & 1u) + 2u * (u32(pixel.y) & 1u);
+    var dither = array<f32, 4>(0.125, 0.625, 0.875, 0.375);
+    let samples = u32(clamp(floor(alpha * 4.0 + dither[cell]), 0.0, 4.0));
+    let filled = (1u << samples) - 1u;
+    return ((filled << cell) | (filled >> (4u - cell))) & 15u;
+}
+
+@fragment fn fs(input: VertexOutput) -> SceneFragment {
+    let colour = sceneColour(input);
+    var coverage = 0xffffffffu;
+    if input.textured != 0u && input.surface == ATHLETE_HAIR {
+        coverage = hairCoverage(colour.a, input.clipPosition.xy);
+    }
+    return SceneFragment(colour, coverage);
 }
 
 // Blended kit geometry outputs premultiplied colour so glass keeps its tint while letting the scene through.
