@@ -27,6 +27,8 @@ type HdrEnvironmentData =
 
 type DirectionalShadowSettings =
     { Resolution: uint32
+      SurroundResolution: uint32
+      SurroundScale: float32
       Width: float32
       Height: float32
       LightDistance: float32
@@ -36,6 +38,10 @@ module DirectionalShadow =
     // Coverage includes both goals and the stands that can occlude the pitch, independent of camera cuts.
     let stadium =
         { Resolution = 4096u
+          // The stands never move and need no contact detail, so their wider map is static and coarser; widening
+          // the pitch map instead would soften every player's shadow. Twice the extent holds the largest ground.
+          SurroundResolution = 2048u
+          SurroundScale = 2.0f
           Width = 180.0f
           Height = 160.0f
           LightDistance = 180.0f
@@ -54,6 +60,14 @@ module DirectionalShadow =
 
         view
         * Matrix4x4.CreateOrthographic(settings.Width, settings.Height, 1.0f, settings.FarPlane)
+
+    /// Shares the pitch map's basis and depth range, so one clip position addresses both maps.
+    let surroundViewProjection settings direction =
+        viewProjection
+            { settings with
+                Width = settings.Width * settings.SurroundScale
+                Height = settings.Height * settings.SurroundScale }
+            direction
 
     let matrixData settings direction =
         let matrix = viewProjection settings direction

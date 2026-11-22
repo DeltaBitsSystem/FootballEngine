@@ -284,7 +284,8 @@ def roof_light_bar(lod=0, length=10.0, lamps=8):
     s = _sides(lod, 8, 5, 4)
     b.tube((0, 0, 0), (length, 0, 0), 0.08, "galvanized", sides=s)
     b.tube((0, -0.8, 0), (length, -0.8, 0), 0.06, "galvanized", sides=s)
-    b.box((length / 2, -0.4, -0.05), (length, 0.8, 0.04), "galvanized", tile=1.0)
+    # Grating is matt and dark from below; a solid galvanised plate mirrors the turf as a green stripe.
+    b.box((length / 2, -0.4, -0.05), (length, 0.8, 0.04), DARK, tile=1.0)
     tilt = Matrix.Rotation(math.radians(-35), 3, "X")
     for i in range(lamps):
         _lamp(b, (length * (i + 0.5) / lamps, 0.35, -0.35), tilt, lod)
@@ -463,30 +464,113 @@ def corner_flag(lod=0):
     return b
 
 
+# Dugout bucket, from the front lip to the head roll: y, z, raised side, half-width factor, fall of the corners
+# (which rounds lip and shoulders), padding depth.
+DUGOUT_SHELL = ((0.25, 0.41, 0.00, 0.92, 0.012, 1.0), (0.18, 0.44, 0.03, 1.0, 0.0, 1.0),
+                (-0.09, 0.43, 0.06, 1.0, 0.0, 1.0), (-0.17, 0.52, 0.09, 0.97, 0.0, 1.0),
+                (-0.22, 0.88, 0.07, 0.95, 0.02, 1.0), (-0.185, 1.03, 0.02, 0.82, 0.03, 2.2),
+                (-0.235, 1.16, 0.01, 0.74, 0.07, 1.6))
+DUGOUT_PAD = 0.035
+
+
+def _bucket(b, x, y, half, lod):
+    """One moulded shell: sides curl out of the same surface, so there are no loose bolsters to read as planks."""
+    import bmesh
+
+    stations = ((-1.0, -0.8, -0.35, 0.35, 0.8, 1.0), (-1.0, -0.6, 0.6, 1.0), (-1.0, 1.0))[lod]
+    section = DUGOUT_SHELL if lod == 0 else tuple(DUGOUT_SHELL[k] for k in (0, 2, 3, 5, 6))
+    body = b._mat_index("seat_plastic:charcoal")
+    roll = b._mat_index("seat_plastic:club")
+
+    def surface(inset):
+        rows = []
+        for py, pz, curl, width, fall, pad in section:
+            # The far level merges the row into one strip, which must not inherit one seat's taper.
+            width = width if lod < 2 else 1.0
+            upright = min(max((pz - 0.43) / 0.2, 0.0), 1.0)
+            row = []
+            for t in stations:
+                bend = t * t if lod < 2 else 0.0
+                lift, depth = curl * bend, inset * pad
+                row.append(b.bm.verts.new((x + t * half * width,
+                                           y + py + lift * upright - depth * (0.3 + 0.7 * upright),
+                                           pz + lift * (1.0 - upright) - fall * bend - depth * (1.0 - 0.7 * upright))))
+            rows.append(row)
+        return rows
+
+    def face(verts, material):
+        f = b.bm.faces.new(verts)
+        f.material_index = material
+        f.smooth = True
+        for loop in f.loops:
+            loop[b.uv].uv = (loop.vert.co.x / 0.5, (loop.vert.co.z - loop.vert.co.y) / 0.5)
+        return f
+
+    faces = []
+    sheets = [surface(0.0)] + ([surface(DUGOUT_PAD)] if lod == 0 else [])
+    for rows in sheets:
+        for j in range(len(rows) - 1):
+            # The club colour is stitched into the head roll, where a lens across the pitch still finds it.
+            material = roll if j == len(rows) - 2 else body
+            for i in range(len(stations) - 1):
+                faces.append(face((rows[j][i], rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]), material))
+    if lod == 0:
+        rings = [r[0] + [row[-1] for row in r[1:]] + r[-1][-2::-1] + [row[0] for row in r[-2:0:-1]] for r in sheets]
+        outer, inner = rings
+        for k in range(len(outer)):
+            n = (k + 1) % len(outer)
+            faces.append(face((outer[k], inner[k], inner[n], outer[n]), body))
+    bmesh.ops.recalc_face_normals(b.bm, faces=faces)
+
+
 def dugout(lod=0, length=7.0, seats=12):
-    """Team shelter: curved polycarbonate canopy on a steel frame over a row of padded seats."""
+    """Team shelter, open to the pitch (+Y): framed rear wall bending over into the canopy, bucket seats on a beam."""
     b = MeshBuilder("dugout")
-    s = _sides(lod, 8, 5, 4)
+    back, front, eaves, crown = -1.7, 0.1, 1.45, 2.25
     b.box((length / 2, -0.9, 0.05), (length + 0.2, 2.0, 0.1), "concrete", tile=2.0)
-    segs = 10 if lod == 0 else 4
-    arcs = []
+    segs = (8, 4, 3)[lod]
+    # Upright behind the seats, level over the touchline side: the curve leaves the wall and arrives flat.
+    section = [(back, 0.1)]
     for i in range(segs + 1):
         a = math.pi * 0.5 * i / segs
-        arcs.append((math.cos(a) * 1.8 - 1.8 + 0.1, math.sin(a) * 2.1 + 0.15))
-    for i in range(segs):
-        (y0, z0), (y1, z1) = arcs[i], arcs[i + 1]
+        section.append((back + (front - back) * (1 - math.cos(a)), eaves + (crown - eaves) * math.sin(a)))
+    for (y0, z0), (y1, z1) in zip(section, section[1:]):
         b.quad([(0, y0, z0), (length, y0, z0), (length, y1, z1), (0, y1, z1)], "polycarbonate", double=True, tile=1.0)
-    for x in (0.0, length / 2, length):
-        for i in range(segs):
-            (y0, z0), (y1, z1) = arcs[i], arcs[i + 1]
-            b.tube((x, y0, z0), (x, y1, z1), 0.035, DARK, sides=s, caps=False)
+    # The middle arches may disappear far away, but never move between levels.
+    frames = (4, 4, 2)[lod]
+    member = rounded_rect_profile(0.06, 0.07, 0.008, 0)
+    for i in range(frames):
+        x = length * i / (frames - 1)
+        # Arches die inside the front beam, so their end caps cannot show through its face.
+        b.sweep([(x, min(y, front - 0.01), z) for y, z in section], member, DARK, normal=(1, 0, 0), tile=0.5)
+    # Side screens stop short of the front so players can step out sideways past them.
+    screen_front = -0.62
+    edge = [(y, z) for y, z in section if y < screen_front]
+    (y0, z0), (y1, z1) = next(pair for pair in zip(section, section[1:]) if pair[1][0] >= screen_front)
+    screen_top = z0 + (z1 - z0) * (screen_front - y0) / (y1 - y0)
+    edge += [(screen_front, screen_top), (screen_front, 0.1)]
     for x in (0.0, length):
-        b.quad([(x, 0.1, 0.1), (x, -1.7, 0.1), (x, -1.7, 2.25), (x, 0.1, 0.4)], "polycarbonate", double=True, tile=1.0)
-    for i in range(seats):
-        x = length * (i + 0.5) / seats
-        b.box((x, -1.2, 0.45), (0.46, 0.46, 0.1), "seat_plastic:charcoal", tile=0.5)
-        b.box((x, -1.43, 0.8), (0.46, 0.08, 0.62), "seat_plastic:charcoal", tile=0.5)
-        b.box((x, -1.25, 0.22), (0.06, 0.3, 0.38), DARK, tile=0.5)
+        b.quad([(x, y, z) for y, z in edge], "polycarbonate", double=True, tile=1.0)
+    # The kick panel is what hides ankles and cables from the stand behind.
+    b.box((length / 2, back + 0.045, 0.33), (length - 0.02, 0.03, 0.44), DARK, tile=0.5)
+    if lod < 2:
+        b.box((length / 2, front - 0.005, crown - 0.015), (length + 0.07, 0.05, 0.14), DARK, tile=0.5)
+        b.box((length / 2, -0.66, 0.144), (length - 0.5, 0.26, 0.09), "rubber_floor", tile=1.0)
+    if lod == 0:
+        for side in (0.0, length):
+            b.box((side, screen_front, (0.095 + screen_top) / 2), (0.05, 0.05, screen_top - 0.095), DARK, tile=0.5)
+    b.box((length / 2, -1.2, 0.38), (length - 0.3, 0.12, 0.08), DARK, tile=0.5)
+    if lod < 2:
+        for i in range(4):
+            x = 0.4 + (length - 0.8) * i / 3
+            b.box((x, -1.2, 0.22), (0.08, 0.16, 0.25), DARK, tile=0.5)
+            if lod == 0:
+                # Brackets carry the pans forward of the beam; without them the shells balance on a rail.
+                b.box((x, -1.16, 0.4), (0.05, 0.28, 0.03), DARK, tile=0.5)
+    count = 1 if lod == 2 else seats
+    pitch = (length - 0.2) / count
+    for i in range(count):
+        _bucket(b, 0.1 + pitch * (i + 0.5), -1.2, (pitch - 0.07) / 2, lod)
     return b
 
 
@@ -606,6 +690,9 @@ def vomitory(lod=0, width=2.4, depth=4.0, height=2.1):
     door = -recess + 0.046
     b.quad([(-0.75, door, 0.04), (0.75, door, 0.04), (0.75, door, 1.85), (-0.75, door, 1.85)], DARK)
     if lod == 0:
+        # The floor stands proud of the gangway: without its nosing the mouth floats over a slit of sunlit concrete.
+        b.quad([(-width / 2, 0.0, 0.0), (width / 2, 0.0, 0.0), (width / 2, 0.0, 0.04), (-width / 2, 0.0, 0.04)],
+               "galvanized")
         # A guard on the three open edges: rows behind look down over the lintel.
         z, x1 = height + cap, outer - 0.1
         corners = ((-x1, -depth + 0.1), (-x1, -0.1), (x1, -0.1), (x1, -depth + 0.1))

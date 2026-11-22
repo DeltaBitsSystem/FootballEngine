@@ -235,16 +235,87 @@ let tests =
                   let struct (first, count) =
                       build.PieceInstances[(StadiumKit.pieceIndex kit "seat").Value]
 
-                  let colours =
-                      [ for index in first .. first + count - 1 -> build.Instances[index * 3 + 2] ]
-                      |> List.map (fun colour -> Vector3(colour.X, colour.Y, colour.Z))
-                      |> List.distinct
+                  // Pinned here: reading the implementation's range would let any range pass.
+                  let low, high = 0.76f, 0.90f
+
+                  let seats =
+                      [| for index in first .. first + count - 1 ->
+                             let colour = build.Instances[index * 3 + 2]
+                             Vector3(colour.X, colour.Y, colour.Z) |]
+
+                  // Each seat is exactly one club colour scaled by one tone: the hue may not drift.
+                  let decode (seat: Vector3) =
+                      [ palette.Primary; palette.Secondary ]
+                      |> List.choose (fun club ->
+                          let tone = seat.X / club.X
+
+                          if
+                              tone >= low - 1e-4f
+                              && tone <= high + 1e-4f
+                              && (seat - club * tone).Length() < 1e-4f
+                          then
+                              Some(club, tone)
+                          else
+                              None)
+                      |> function
+                          | [ found ] -> found
+                          | _ -> failtest $"seat colour {seat} is not one toned club colour"
+
+                  let decoded = seats |> Array.map decode
+                  let colours = decoded |> Array.map fst |> Array.distinct |> List.ofArray
+                  let tones = decoded |> Array.map snd
+
+                  let steps =
+                      tones |> Array.pairwise |> Array.map (fun (left, right) -> abs (right - left))
+                  // Independent uniform tones differ by a third of the range on average; a gradient by almost nothing.
+                  Expect.isGreaterThan (Array.average steps) ((high - low) * 0.25f) "neighbouring shells differ"
 
                   match build.Layout.SeatColours with
                   | StadiumLayout.Solid -> Expect.equal colours [ palette.Primary ] "solid uses the primary"
                   | _ ->
                       Expect.equal colours.Length 2 "two-colour schemes"
                       Expect.containsAll colours [ palette.Primary; palette.Secondary ] "both club colours")
+          testCase "a pale club seats its crowd on the darker club colour" (fun _ ->
+              let palette primary secondary =
+                  StadiumGeometry.seatPalette (StadiumIdentity.create 9600 0 7 primary secondary)
+
+              let colour packed =
+                  StadiumIdentity.linearOfPacked packed Vector3.One
+
+              let white, red, sky = 0xFFFFFFFFu, 0xFFE2353Bu, 0xFF6CACE4u
+              Expect.equal (palette white red) (colour red, colour white) "white over red"
+              Expect.equal (palette red white) (colour red, colour white) "red keeps its order"
+
+              Expect.equal
+                  (palette sky 0xFF000000u)
+                  (colour sky, Vector3.Zero)
+                  "a light shirt is still the club colour"
+
+              let yellow, cream = 0xFFFFE000u, 0xFFFFF2C0u
+              Expect.equal (palette yellow 0xFF000000u) (colour yellow, Vector3.Zero) "yellow is not pale"
+              Expect.equal (palette cream red) (colour red, colour cream) "cream is pale"
+              Expect.equal (palette white white) (Vector3.One, Vector3.One) "no dark colour to fall back on")
+          testCase "a built ground paints a white club's seats like the red club with white second"
+          <| fun () ->
+              let kit = kit ()
+              let white, red = 0xFFFFFFFFu, 0xFFE2353Bu
+
+              let seatTints reputation level seed primary secondary =
+                  match StadiumGeometry.build kit (StadiumIdentity.create reputation level seed primary secondary) with
+                  | Error error -> failtest error
+                  | Ok build ->
+                      let struct (first, count) =
+                          build.PieceInstances[(StadiumKit.pieceIndex kit "seat").Value]
+
+                      [| for index in first .. first + count - 1 ->
+                             let tint = build.Instances[index * 3 + 2]
+                             Vector3(tint.X, tint.Y, tint.Z) |]
+
+              for reputation, level, seed in [ 9600, 0, 7; 1200, 2, 41 ] do
+                  let pale = seatTints reputation level seed white red
+                  Expect.equal pale (seatTints reputation level seed red white) "the same seats either way round"
+                  let reddish = pale |> Array.filter (fun tint -> tint.X > tint.Y * 2.0f)
+                  Expect.isGreaterThan reddish.Length (pale.Length / 2) "the mass is the dark colour"
           testCase "generation is reproducible and depends on the identity" (fun _ ->
               let a = built 2800 1 31
               let b = built 2800 1 31
@@ -278,6 +349,38 @@ let tests =
                   (concrete
                    |> Array.exists (fun vertex -> vertex.Normal.Y > 0.99f && vertex.Position.Y > 1.0f))
                   "upward treads")
+          testCase "the surround shadow map holds every caster and receiver of the largest generated grounds" (fun _ ->
+              // The direction authored with the shipped sky; HdrLightingTests pins it to the environment pack.
+              let sun = Vector3.Normalize(Vector3(-0.48f, 0.78f, 0.40f))
+              let settings = DirectionalShadow.stadium
+              let matrix = DirectionalShadow.surroundViewProjection settings sun
+              let halfWidth = settings.Width * settings.SurroundScale / 2.0f
+              let halfHeight = settings.Height * settings.SurroundScale / 2.0f
+              let depth = settings.FarPlane - 1.0f
+
+              // Seeds 2, 9 and 18 gave the widest grounds in a sweep of 24 seeds at maximum reputation.
+              for reputation, level, seed in [ 9999, 0, 2; 9999, 0, 9; 9999, 0, 18; 9600, 0, 7; 1200, 2, 41 ] do
+                  let build = built reputation level seed
+
+                  let inside (point: Vector3) (radius: float32) =
+                      let clip = Vector4.Transform(Vector4(point, 1.0f), matrix)
+
+                      abs clip.X + radius / halfWidth < 1.0f
+                      && abs clip.Y + radius / halfHeight < 1.0f
+                      && clip.Z - radius / depth > 0.0f
+                      && clip.Z + radius / depth < 1.0f
+
+                  let instances =
+                      build.Clusters
+                      |> Array.filter (fun cluster -> not (inside cluster.Centre cluster.Radius))
+
+                  // The turf skirt runs to the far plane on purpose; nothing above it is built out there.
+                  let surfaces =
+                      build.Vertices
+                      |> Array.filter (fun vertex -> vertex.Surface >= 16u && not (inside vertex.Position 0.0f))
+
+                  Expect.equal instances.Length 0 $"clusters outside for {reputation}/{level}/{seed}"
+                  Expect.equal surfaces.Length 0 $"stand vertices outside for {reputation}/{level}/{seed}")
           testCase "packed club colours decode to linear light with an explicit fallback" (fun _ ->
               let fallback = Vector3(0.5f, 0.25f, 0.125f)
               Expect.equal (StadiumIdentity.linearOfPacked 0u fallback) fallback "no kit colour"

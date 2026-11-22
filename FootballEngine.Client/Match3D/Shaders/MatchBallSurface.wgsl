@@ -42,5 +42,5 @@ fn shadeMatchBall(uv: vec2<f32>, normal: vec3<f32>, world: vec3<f32>) -> vec3<f3
     let panelColour = select(vec3<f32>(0.68, 0.69, 0.65), vec3<f32>(0.012, 0.015, 0.018), darkPanel);
     let base = mix(panelColour, vec3<f32>(0.055), seam * 0.75);
     let roughness = mix(select(0.46, 0.58, darkPanel), 0.80, seam);
-    return shadeMaterial(base, normal, world, roughness, 0.0, 1.0, sunlightVisibility(world, normal));
+    return shadeMaterial(base, normal, world, roughness, 0.0, 1.0, sunlightVisibility(world, normal), OPEN_AIR);
 }

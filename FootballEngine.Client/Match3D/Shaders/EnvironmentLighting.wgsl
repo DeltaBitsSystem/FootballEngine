@@ -3,11 +3,21 @@ fn environmentUv(direction: vec3<f32>) -> vec2<f32> {
 }
 
 // The environment's ground is all turf; inside a ground, downward faces also see concrete, seats and stands,
-// whose bounce is grey. Without this every soffit and roof underside turns olive.
-const BOUNCE_NEUTRAL: f32 = 0.75;
+// whose bounce is grey and several times brighter than grass. Without this every soffit and roof underside is a
+// dark olive hole and galvanised steel mirrors a lawn.
+const BOWL_NEUTRAL: f32 = 0.92;
+const BOWL_GAIN: f32 = 2.1;
+// Athletes and the ball stand on sunlit turf in the open: lifting their undersides erases jaw, sole and contact.
+const OPEN_NEUTRAL: f32 = 0.75;
+const OPEN_AIR: f32 = 0.0;
+const IN_BOWL: f32 = 1.0;
 const LUMINANCE: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
 
-fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness: f32, metallic: f32, ao: f32, visibility: f32) -> vec3<f32> {
+fn groundBounce(radiance: vec3<f32>, downward: f32, neutral: f32, gain: f32) -> vec3<f32> {
+    return mix(radiance, vec3<f32>(dot(radiance, LUMINANCE)), neutral * downward) * mix(1.0, gain, downward);
+}
+
+fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness: f32, metallic: f32, ao: f32, visibility: f32, bowl: f32) -> vec3<f32> {
     let light = camera.sunAndEnvironment.xyz;
     let view = normalize(camera.position.xyz - world);
     let halfVector = normalize(light + view);
@@ -35,10 +45,12 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let level = filteredRoughness * 5.0;
     let lower = i32(floor(level));
     let upper = min(lower + 1, 5);
-    let radiance = mix(textureSampleLevel(environmentMap, environmentSampler, uv, lower, 0.0).rgb,
+    let sampled = mix(textureSampleLevel(environmentMap, environmentSampler, uv, lower, 0.0).rgb,
                        textureSampleLevel(environmentMap, environmentSampler, uv, upper, 0.0).rgb, fract(level));
     let bounce = textureSampleLevel(environmentMap, environmentSampler, environmentUv(normal), 6, 0.0).rgb;
-    let irradianceOverPi = mix(bounce, vec3<f32>(dot(bounce, LUMINANCE)), BOUNCE_NEUTRAL * clamp(-normal.y, 0.0, 1.0));
+    let irradianceOverPi = groundBounce(bounce, clamp(-normal.y, 0.0, 1.0), mix(OPEN_NEUTRAL, BOWL_NEUTRAL, bowl), mix(1.0, BOWL_GAIN, bowl));
+    // A polished surface really does mirror the turf; a brushed one gathers the whole bowl.
+    let radiance = groundBounce(sampled, bowl * clamp(-reflection.y, 0.0, 1.0) * smoothstep(0.15, 0.45, filteredRoughness), BOWL_NEUTRAL, BOWL_GAIN);
     // The sampler wraps U for the panorama's azimuth. The table must stop at its edge texel centres, or head-on
     // views blend in the grazing column and shine as a bright disc.
     let halfTexel = 0.5 / vec2<f32>(textureDimensions(environmentBrdf));

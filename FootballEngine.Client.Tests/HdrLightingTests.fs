@@ -190,6 +190,41 @@ let tests =
                       Expect.isLessThan (abs clip.Y) clip.W "vertical shadow coverage"
                       Expect.isGreaterThan clip.Z 0.0f "WebGPU near depth is zero"
                       Expect.isLessThan clip.Z clip.W "WebGPU far depth is one")
+          testCase "caster and receiver use the configured surround extent" (fun _ ->
+              let read name =
+                  File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Match3D", "Shaders", name))
+
+              let scale =
+                  sprintf "const SURROUND_SCALE = %.1f;" DirectionalShadow.stadium.SurroundScale
+
+              Expect.stringContains (read "ShadowLighting.wgsl") scale "receiver extent"
+              Expect.stringContains (read "StadiumScene.wgsl") "clip.xy / SURROUND_SCALE" "caster extent")
+          testCase "the surround matrix is the pitch clip position over the scale the shader divides by" (fun _ ->
+              let settings = DirectionalShadow.stadium
+              let pitch = DirectionalShadow.viewProjection settings daylight.SunDirection
+
+              let surround =
+                  DirectionalShadow.surroundViewProjection settings daylight.SunDirection
+
+              for point in [ Vector3(150.0f, 40.0f, -120.0f); Vector3(-30.0f, 2.0f, 14.0f) ] do
+                  let near = Vector4.Transform(Vector4(point, 1.0f), pitch)
+                  let wide = Vector4.Transform(Vector4(point, 1.0f), surround)
+                  Expect.floatClose Accuracy.medium (float (near.X / settings.SurroundScale)) (float wide.X) "x"
+                  Expect.floatClose Accuracy.medium (float (near.Y / settings.SurroundScale)) (float wide.Y) "y"
+                  Expect.floatClose Accuracy.medium (float near.Z) (float wide.Z) "one depth range")
+          testCase "only the stadium receives the bowl's bounce" (fun _ ->
+              let read name =
+                  File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Match3D", "Shaders", name))
+
+              for name in [ "AthleteSurface.wgsl"; "MatchBallSurface.wgsl"; "PitchSurface.wgsl" ] do
+                  let source = read name
+                  Expect.stringContains source "OPEN_AIR" name
+                  Expect.isFalse (source.Contains "IN_BOWL") name
+
+              Expect.stringContains (read "StadiumScene.wgsl") "IN_BOWL) + emitted" "the kit receives it"
+              let lighting = read "EnvironmentLighting.wgsl"
+              Expect.stringContains lighting "const OPEN_AIR: f32 = 0.0;" "no bounce in the open"
+              Expect.stringContains lighting "const IN_BOWL: f32 = 1.0;" "full bounce in the bowl")
           testCase "shadow depth orders occluders toward the light before their receivers" (fun _ ->
               let direction = daylight.SunDirection
               let matrix = DirectionalShadow.viewProjection DirectionalShadow.stadium direction

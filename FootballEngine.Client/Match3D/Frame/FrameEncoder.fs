@@ -51,12 +51,15 @@ module FrameEncoder =
         | ShadowPass ->
             // Static casters are rendered once; later frames copy the cached depth and add only moving geometry.
             if not frame.StaticShadowsReady then
-                let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, true)
-                drawAll renderPass (DrawList.shadowCasters StaticCaster all)
-                finish renderPass
+                let casters = DrawList.shadowCasters StaticCaster all
+
+                for target in [ PitchStatic; SurroundStatic ] do
+                    let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, target)
+                    drawAll renderPass casters
+                    finish renderPass
 
             scene.Shadows.CopyStatic(encoder)
-            let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, false)
+            let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, PitchDynamic)
             drawAll renderPass (DrawList.shadowCasters DynamicCaster all)
             finish renderPass
         | MainPass ->

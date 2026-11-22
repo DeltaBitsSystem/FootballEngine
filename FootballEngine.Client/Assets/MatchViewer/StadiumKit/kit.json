@@ -922,19 +922,19 @@
     {
      "lod": 0,
      "node": "dugout.lod0",
-     "triangles": 948,
+     "triangles": 2484,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "dugout.lod1",
-     "triangles": 576,
+     "triangles": 590,
      "fromDistance": 40.0
     },
     {
      "lod": 2,
      "node": "dugout.lod2",
-     "triangles": 552,
+     "triangles": 132,
      "fromDistance": 110.0
     }
    ],
@@ -947,14 +947,16 @@
    ],
    "boundsMax": [
     7.1,
-    0.1349,
-    2.2849
+    0.12,
+    2.305
    ],
    "materials": [
     "concrete",
     "painted_steel:charcoal",
     "polycarbonate",
-    "seat_plastic:charcoal"
+    "rubber_floor",
+    "seat_plastic:charcoal",
+    "seat_plastic:club"
    ]
   },
   {
@@ -1167,7 +1169,7 @@
     {
      "lod": 0,
      "node": "vomitory.lod0",
-     "triangles": 132,
+     "triangles": 134,
      "fromDistance": 0.0
     },
     {
@@ -1434,7 +1436,7 @@
   }
  ],
  "files": {
-  "stadium-kit.glb": "a3113e0ad2a17109eb227f629af553b2379247081fe712ce9a01282b1a17db67",
+  "stadium-kit.glb": "1129c9176f44a0992292c619d7569ce29b7ed16bd152126e35a5ea9c897276cd",
   "Textures/concrete_albedo.png": "bdf71f58f1bb609f45dfeeca3421b18fe4479ee218a0a50eba98d6dc555a3c75",
   "Textures/concrete_normal.png": "4df4fc1a563b7e4183c0bb008e6ebaec3457cba7af9588f8e716064150c93769",
   "Textures/concrete_orm.png": "456426e60468964cd735ff9fc0c0177ab750a48b14eb61f151b80474a8491458",

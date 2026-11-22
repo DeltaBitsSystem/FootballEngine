@@ -1,0 +1,101 @@
+{
+ "id": "dugout",
+ "summary": "Team shelter open to the pitch: upright rear screen bending into the canopy, framed bays, kick panel, side screens, twelve bucket seats on a beam, foot rail.",
+ "references": "dugout.features.md",
+ "source": {
+  "kind": "kit-piece",
+  "piece": "dugout"
+ },
+ "with": [],
+ "placement": {
+  "position": [
+   4.0,
+   -37.0,
+   0.0
+  ],
+  "yawDegrees": 0.0
+ },
+ "materials": [
+  "concrete",
+  "painted_steel:charcoal",
+  "polycarbonate",
+  "rubber_floor",
+  "seat_plastic:charcoal",
+  "seat_plastic:club"
+ ],
+ "dimensions": {
+  "min": [
+   -0.1,
+   -1.9,
+   0.0
+  ],
+  "max": [
+   7.1,
+   0.14,
+   2.285
+  ],
+  "tolerance": 0.04
+ },
+ "budget": {
+  "lod0": 2500,
+  "lod1": 900,
+  "lod2": 250
+ },
+ "gameViews": [
+  {
+   "camera": "BehindGoal",
+   "label": "bench",
+   "focus": [
+    7.5,
+    0.0,
+    30.0
+   ]
+  }
+ ],
+ "details": [
+  {
+   "name": "bucket-seats",
+   "point": [
+    1.0,
+    -1.2,
+    0.8
+   ],
+   "size": 1.6,
+   "direction": [
+    0.5,
+    1.0,
+    0.4
+   ]
+  }
+ ],
+ "eyeViews": [
+  {
+   "name": "front",
+   "position": [
+    3.5,
+    5.5,
+    1.7
+   ],
+   "target": [
+    3.5,
+    -1.0,
+    1.1
+   ],
+   "lens": 35
+  },
+  {
+   "name": "three-quarter",
+   "position": [
+    -2.0,
+    3.5,
+    1.7
+   ],
+   "target": [
+    3.0,
+    -1.0,
+    1.1
+   ],
+   "lens": 35
+  }
+ ]
+}

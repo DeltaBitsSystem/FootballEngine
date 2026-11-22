@@ -21,6 +21,8 @@
 @group(0) @binding(18) var scoreboardContent: texture_2d<f32>;
 const KIT_INSTANCED: u32 = 0xffffffffu;
 const KIT_LED: u32 = 33u;
+const RIB_FADE_START = 0.11;
+const RIB_FADE_END = 0.20;
 const JOINT_COUNT: u32 = CHARACTER_JOINT_COUNT;
 
 struct VertexInput {
@@ -126,6 +128,11 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
 @vertex fn shadowVs(input: VertexInput, @builtin(instance_index) instance: u32) -> @builtin(position) vec4<f32> {
     let vertex = transformVertex(input, instance);
     return camera.lightViewProjection * vec4<f32>(vertex.world, 1.0);
+}
+
+@vertex fn shadowSurroundVs(input: VertexInput, @builtin(instance_index) instance: u32) -> @builtin(position) vec4<f32> {
+    let clip = camera.lightViewProjection * vec4<f32>(transformVertex(input, instance).world, 1.0);
+    return vec4<f32>(clip.xy / SURROUND_SCALE, clip.zw);
 }
 
 @vertex fn vs(input: VertexInput, @builtin(instance_index) instance: u32) -> VertexOutput {
@@ -264,12 +271,16 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         let albedo = textureSampleGrad(kitAlbedo, surfaceSampler, input.uv, layer, duvdx, duvdy);
         let detail = textureSampleGrad(kitNormalMap, surfaceSampler, input.uv, layer, duvdx, duvdy).rgb * 2.0 - 1.0;
         let orm = textureSampleGrad(kitOrm, surfaceSampler, input.uv, layer, duvdx, duvdy).rgb;
+        // Mips of a square rib wave still beat against the pixel grid; regular relief has to be flat by the
+        // time a rib is five pixels wide. params.x carries ribs per uv unit and is zero on irregular surfaces.
+        let ribsPerPixel = (abs(duvdx.x) + abs(duvdy.x)) * input.params.x;
+        let relief = mix(detail, vec3<f32>(0.0, 0.0, 1.0), smoothstep(RIB_FADE_START, RIB_FADE_END, ribsPerPixel));
         let perpendicularX = cross(dpdyWorld, normal);
         let perpendicularY = cross(normal, dpdxWorld);
         let tangent = perpendicularX * duvdx.x + perpendicularY * duvdy.x;
         let bitangent = perpendicularX * duvdx.y + perpendicularY * duvdy.y;
         let scale = inverseSqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 0.00000001));
-        shadingNormal = normalize(tangent * scale * detail.x + bitangent * scale * detail.y + normal * detail.z);
+        shadingNormal = normalize(tangent * scale * relief.x + bitangent * scale * relief.y + normal * relief.z);
         if input.params.w > 0.5 {
             // The net texture is a coverage mask in red; mips average it, so distant mesh fades instead of aliasing.
             alpha = albedo.r;
@@ -287,7 +298,7 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         roughness = input.params.z;
         emitted = ledScreen(input, normal, duvdx, duvdy);
     }
-    let lit = shadeMaterial(base, shadingNormal, input.world, roughness, metallic, ao, sunlightVisibility(input.world, normal)) + emitted;
+    let lit = shadeMaterial(base, shadingNormal, input.world, roughness, metallic, ao, sunlightVisibility(input.world, normal), IN_BOWL) + emitted;
     return KitShading(lit, alpha);
 }
 
@@ -323,7 +334,7 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
     if input.surface != 0u {
         return vec4<f32>(shadePitch(input.world, input.surface, dpdxWorld, dpdyWorld), input.color.a);
     }
-    return vec4<f32>(shadeMaterial(input.color.rgb, normal, input.world, 0.85, 0.0, 1.0, sunlightVisibility(input.world, normal)), input.color.a);
+    return vec4<f32>(shadeMaterial(input.color.rgb, normal, input.world, 0.85, 0.0, 1.0, sunlightVisibility(input.world, normal), OPEN_AIR), input.color.a);
 }
 
 struct SceneFragment {

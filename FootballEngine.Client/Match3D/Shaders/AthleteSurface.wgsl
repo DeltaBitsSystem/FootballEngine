@@ -2,7 +2,7 @@ fn shadeAthlete(base: vec3<f32>, normal: vec3<f32>, geometricNormal: vec3<f32>, 
     let visibility = sunlightVisibility(world, geometricNormal);
     let textile = material == ATHLETE_JERSEY || material == ATHLETE_SHORTS || material == ATHLETE_SOCKS;
     let surfaceRoughness = select(roughness, max(roughness, 0.74), textile);
-    var radiance = shadeMaterial(base, normal, world, surfaceRoughness, 0.0, 1.0, visibility);
+    var radiance = shadeMaterial(base, normal, world, surfaceRoughness, 0.0, 1.0, visibility, OPEN_AIR);
     let view = normalize(camera.position.xyz - world);
     let nv = max(dot(normal, view), 0.0);
     let nl = max(dot(normal, camera.sunAndEnvironment.xyz), 0.0);

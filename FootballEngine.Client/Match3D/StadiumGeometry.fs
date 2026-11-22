@@ -78,7 +78,7 @@ type StadiumBuild =
 module StadiumGeometry =
     let instanceVectors = 3
 
-    /// The largest generated ground (a 9999-reputation bowl) places about 70k seats and 2k pieces; the buffer is
+    /// The largest generated ground (a 9999-reputation bowl) places about 114k seats and 2k pieces; the buffer is
     /// sized once so a stadium change never reallocates the scene bind group.
     let instanceCapacity = 131072
 
@@ -98,6 +98,15 @@ module StadiumGeometry =
         member _.Add(material: KitMaterial, position: Vector3, normal: Vector3, uv: Vector2) =
             vertices.Add(StadiumKit.vertex (uint32 SceneRoot.stadium) material Vector3.One position normal uv)
             uint32 (vertices.Count - 1)
+
+        /// Tells the shader how many regular ribs the last quad's texture repeats per uv unit (StadiumScene.wgsl).
+        member _.MarkRibs(perUnit: float32) =
+            for at in vertices.Count - 4 .. vertices.Count - 1 do
+                let vertex = vertices[at]
+
+                vertices[at] <-
+                    { vertex with
+                        Joints = Vector4(perUnit, vertex.Joints.Y, vertex.Joints.Z, vertex.Joints.W) }
 
         member this.Quad(material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal, uvs: Vector2[]) =
             let ia = this.Add(material, a, normal, uvs[0])
@@ -295,31 +304,78 @@ module StadiumGeometry =
                     if z1 > z0 then
                         betweenTiers out stand next.VipBand back z0 z1
 
+    /// The baked sheet tile holds sixteen ribs; stretched over this length they sit at the authored 0.2 m pitch.
+    /// At one metre they are 6 cm apart; the shader fades them once a pixel can no longer separate two.
+    let private roofRibTile = 3.2f
+    let private ribsPerTile = 16.0f
+
+    /// Purlins every five metres give a forty-metre sheet a scale; without them it reads as a paper plane.
+    let private purlinSpacing = 5.0f
+    let private purlinDepth = 0.28f
+    let private purlinFlange = 0.16f
+
+    /// The sheet has no thickness, so both free edges carry a beam: deep at the gutter, slim over the pitch.
+    let private gutterDepth = 1.5f
+    let private edgeBeamDepth = 0.7f
+
     let private roofs (out: MeshOut) (layout: StadiumLayout.Layout) =
         let sheet = out.Material "roof_sheet:white"
+        let steel = out.Material "painted_steel:white"
 
         for stand in layout.Stands do
+            let mutable along = 0.0f
+
             for quad in StadiumLayout.roofSheets stand do
                 if quad.Length = 4 then
                     let corner index =
                         let x, y, z = quad[index]
                         Vector3(float32 x, float32 y, float32 z)
 
-                    let a, b, c = corner 0, corner 1, corner 2
+                    let a, b, c, d = corner 0, corner 1, corner 2, corner 3
                     let raw = Vector3.Cross(b - a, c - a)
                     // Sheets are lit from above; the shader flips the normal for the underside the broadcast sees.
-                    let up = if raw.Z < 0.0f then -raw else raw
-                    let normal = normalToRenderer (Vector3.Normalize up)
+                    let up = Vector3.Normalize(if raw.Z < 0.0f then -raw else raw)
+                    let width, span = Vector3.Distance(a, b), Vector3.Distance(a, d)
+                    let u0, u1 = along, along + width
+                    along <- u1
 
-                    let at index =
-                        let x, y, z = quad[index]
-                        toRenderer x y z
+                    let place (point: Vector3) =
+                        toRenderer (float point.X) (float point.Y) (float point.Z)
 
-                    let uv index =
-                        let x, y, _ = quad[index]
-                        Vector2(float32 x, float32 y)
+                    // Ribs run down the fall of each bay, so a curved roof fans instead of keeping one world axis.
+                    let uvs =
+                        [| Vector2(u0, 0.0f); Vector2(u1, 0.0f); Vector2(u1, span); Vector2(u0, span) |]
+                        |> Array.map (fun uv -> uv / roofRibTile)
 
-                    out.Quad(sheet, at 0, at 1, at 2, at 3, normal, [| uv 0; uv 1; uv 2; uv 3 |])
+                    out.Quad(sheet, place a, place b, place c, place d, normalToRenderer up, uvs)
+                    out.MarkRibs ribsPerTile
+
+                    let outward = Vector3.Normalize(a - d)
+
+                    let strip (p0: Vector3) (p1: Vector3) (across: Vector3) (normal: Vector3) =
+                        let size = across.Length()
+
+                        out.Quad(
+                            steel,
+                            place p0,
+                            place p1,
+                            place (p1 + across),
+                            place (p0 + across),
+                            normalToRenderer normal,
+                            [| Vector2(u0, 0.0f); Vector2(u1, 0.0f); Vector2(u1, size); Vector2(u0, size) |]
+                        )
+
+                    strip a b (Vector3(0.0f, 0.0f, -gutterDepth)) outward
+                    strip d c (Vector3(0.0f, 0.0f, -edgeBeamDepth)) -outward
+
+                    let bays = max 1 (int (MathF.Round(span / purlinSpacing)))
+
+                    for bay in 1 .. bays - 1 do
+                        let t = float32 bay / float32 bays
+                        let p0, p1 = Vector3.Lerp(a, d, t), Vector3.Lerp(b, c, t)
+                        let drop = Vector3(0.0f, 0.0f, -purlinDepth)
+                        strip p0 p1 drop -outward
+                        strip (p0 + drop) (p1 + drop) (outward * purlinFlange) -up
 
     /// Grass to just inside the stand fronts and a concrete apron beyond, so gaps between stands show ground.
     let private ground (out: MeshOut) (layout: StadiumLayout.Layout) =
@@ -391,6 +447,43 @@ module StadiumGeometry =
         rect concrete -horizon -outerY -outerX outerY 1.0 runoff
         rect concrete outerX -outerY horizon outerY 1.0 runoff
 
+    let private luminance (colour: Vector3) =
+        Vector3.Dot(colour, Vector3(0.2126f, 0.7152f, 0.0722f))
+
+    let private paleLuminance = 0.7f
+    /// Above this a light colour is a colour in its own right: a yellow club keeps yellow seats, cream still swaps.
+    let private paleSaturation = 0.55f
+    let private darkLuminance = 0.35f
+
+    let private saturation (colour: Vector3) =
+        let high = max colour.X (max colour.Y colour.Z)
+        let low = min colour.X (min colour.Y colour.Z)
+        if high > 0.0f then (high - low) / high else 0.0f
+
+    /// A club in white does not sit its crowd on fifty thousand white seats: the mass takes the dark colour and the
+    /// pale one becomes the accent. Anything less than a pale shirt over a dark second colour keeps the kit's order.
+    let seatPalette (identity: StadiumIdentity) =
+        if
+            luminance identity.Primary > paleLuminance
+            && saturation identity.Primary < paleSaturation
+            && luminance identity.Secondary < darkLuminance
+        then
+            identity.Secondary, identity.Primary
+        else
+            identity.Primary, identity.Secondary
+
+    /// Moulding batches and years of sun leave neighbours slightly different; one exact value over a whole stand
+    /// reads as a pasted texture. The ceiling keeps white plastic below paper white, so sunlit shells keep their form.
+    let seatToneRange = struct (0.76f, 0.90f)
+
+    let private seatTone (ordinal: int) =
+        // A multiplicative hash of consecutive integers alone draws diagonal stripes along the rows.
+        let first = uint32 ordinal * 2654435761u
+        let second = (first ^^^ (first >>> 15)) * 2246822519u
+        let mixed = (second ^^^ (second >>> 13)) % 1024u
+        let struct (low, high) = seatToneRange
+        low + (high - low) * float32 mixed / 1023.0f
+
     let private seatColour
         (layout: StadiumLayout.Layout)
         (identity: StadiumIdentity)
@@ -398,18 +491,12 @@ module StadiumGeometry =
         (tier: StadiumLayout.Tier)
         (row: int)
         =
+        let field, accent = seatPalette identity
+
         match layout.SeatColours with
-        | StadiumLayout.Solid -> identity.Primary
-        | StadiumLayout.Tiered ->
-            if tierIndex % 2 = 0 then
-                identity.Primary
-            else
-                identity.Secondary
-        | StadiumLayout.Blocks ->
-            if row < 3 || row >= tier.Rows - 2 then
-                identity.Secondary
-            else
-                identity.Primary
+        | StadiumLayout.Solid -> field
+        | StadiumLayout.Tiered -> if tierIndex % 2 = 0 then field else accent
+        | StadiumLayout.Blocks -> if row < 3 || row >= tier.Rows - 2 then accent else field
 
     /// Seat blocks of about 8 x 8 m and four rows: small enough that LOD follows the camera, large enough that
     /// the per-frame selection touches a thousand clusters rather than sixty thousand seats.
@@ -444,6 +531,8 @@ module StadiumGeometry =
                                    si, ti, int (Math.Floor(x / seatBlock)), int (Math.Floor(y / seatBlock)), row / 4
 
                                yield key, (x, y, z, yaw, seatColour layout identity ti tier row) |]
+                |> Array.mapi (fun ordinal (key, (x, y, z, yaw, colour)) ->
+                    key, (x, y, z, yaw, colour * seatTone ordinal))
 
             let seatKit = kit.Pieces[seatPiece]
 

@@ -1,5 +1,14 @@
 @group(1) @binding(0) var sunShadow: texture_depth_2d;
 @group(1) @binding(1) var sunShadowSampler: sampler_comparison;
+@group(1) @binding(2) var surroundShadow: texture_depth_2d;
+
+// Mirrors DirectionalShadow.stadium.SurroundScale; the caster and the receiver must agree on it.
+const SURROUND_SCALE = 2.0;
+// A coarse texel spans a seat's thickness, so its receiver has to step further off the surface than on the pitch.
+const SURROUND_NORMAL_OFFSET = 0.09;
+const SURROUND_DEPTH_BIAS = 0.00025;
+// The last metres of the pitch map fade into the surround map, so the change of resolution has no visible edge.
+const PITCH_MAP_FADE_START = 0.92;
 
 // Poisson disk: evenly spread taps give a round penumbra; the 3x3 box it replaces drew square, stepped edges.
 const POISSON = array<vec2<f32>, 16>(
@@ -15,25 +24,42 @@ const POISSON = array<vec2<f32>, 16>(
 // Penumbra radius in shadow texels: wide enough to soften the stadium's 4096 map, small enough to keep contact.
 const PCF_RADIUS_TEXELS = 1.8;
 
-fn sunlightVisibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
-    // Offset along the receiver normal avoids acne without detaching feet from their shadows.
-    let receiver = world + normal * 0.018;
-    let clip = camera.lightViewProjection * vec4<f32>(receiver, 1.0);
-    let ndc = clip.xyz / clip.w;
-    let uv = ndc.xy * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5);
-    if any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || ndc.z < 0.0 || ndc.z > 1.0 {
-        return 1.0;
-    }
-    let texel = 1.0 / vec2<f32>(textureDimensions(sunShadow));
-    // Per-position rotation turns the fixed tap pattern into fine noise that MSAA and the eye average out.
-    let angle = fract(sin(dot(world.xz, vec2<f32>(12.9898, 78.233))) * 43758.5453) * 6.2831853;
-    let rotation = mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
+fn shadowPcf(map: texture_depth_2d, ndc: vec2<f32>, depth: f32, rotation: mat2x2<f32>) -> f32 {
+    let uv = ndc * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5);
+    let texel = 1.0 / vec2<f32>(textureDimensions(map));
     // A function-local copy: WGSL implementations reject runtime indexing into a module-scope const array.
     var taps = POISSON;
     var visibility = 0.0;
     for (var i = 0; i < 16; i += 1) {
         let offset = rotation * taps[i] * PCF_RADIUS_TEXELS * texel;
-        visibility += textureSampleCompareLevel(sunShadow, sunShadowSampler, uv + offset, ndc.z - 0.000035);
+        visibility += textureSampleCompareLevel(map, sunShadowSampler, uv + offset, depth);
     }
     return visibility / 16.0;
+}
+
+fn sunlightVisibility(world: vec3<f32>, normal: vec3<f32>) -> f32 {
+    // Offset along the receiver normal avoids acne without detaching feet from their shadows.
+    let near = camera.lightViewProjection * vec4<f32>(world + normal * 0.018, 1.0);
+    if near.z < 0.0 || near.z > near.w {
+        return 1.0;
+    }
+    // Per-position rotation turns the fixed tap pattern into fine noise that MSAA and the eye average out.
+    let angle = fract(sin(dot(world.xz, vec2<f32>(12.9898, 78.233))) * 43758.5453) * 6.2831853;
+    let rotation = mat2x2<f32>(cos(angle), sin(angle), -sin(angle), cos(angle));
+    let ndc = near.xyz / near.w;
+    let edge = max(abs(ndc.x), abs(ndc.y));
+    var pitch = 1.0;
+    if edge < 1.0 {
+        pitch = shadowPcf(sunShadow, ndc.xy, ndc.z - 0.000035, rotation);
+        if edge <= PITCH_MAP_FADE_START {
+            return pitch;
+        }
+    }
+    let far = camera.lightViewProjection * vec4<f32>(world + normal * SURROUND_NORMAL_OFFSET, 1.0);
+    let wide = far.xy / far.w / SURROUND_SCALE;
+    var surround = 1.0;
+    if all(abs(wide) < vec2<f32>(1.0)) {
+        surround = shadowPcf(surroundShadow, wide, far.z / far.w - SURROUND_DEPTH_BIAS, rotation);
+    }
+    return mix(pitch, surround, smoothstep(PITCH_MAP_FADE_START, 1.0, edge));
 }

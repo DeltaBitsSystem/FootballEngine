@@ -38,7 +38,8 @@ module FramePlan =
             Writes = [ ShadowMap ] }
           // The MSAA colour resolves into the HDR scene target inside the main pass.
           { Pass = MainPass
-            Reads = [ ShadowMap ]
+            // The surround map is part of the static cache and is sampled directly, without a per-frame copy.
+            Reads = [ ShadowMap; ShadowStaticCache ]
             Writes = [ SceneColor; SceneDepth; HdrScene ] }
           { Pass = BloomPass
             Reads = [ HdrScene ]

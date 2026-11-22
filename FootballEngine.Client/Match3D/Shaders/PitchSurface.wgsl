@@ -173,7 +173,7 @@ fn shadeCanopy(baseIn: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let nv = clamp(dot(normal, view), 0.0, 1.0);
     let sideView = pow(1.0 - nv, 2.0) * canopy;
     let base = mix(baseIn, baseIn * vec3<f32>(1.18, 1.16, 0.92), sideView * 0.55);
-    var radiance = shadeMaterial(base, normal, world, roughness, 0.0, ao, visibility);
+    var radiance = shadeMaterial(base, normal, world, roughness, 0.0, ao, visibility, OPEN_AIR);
     let sun = camera.sunRadiance.rgb * visibility;
     let back = pow(clamp(dot(-view, light), 0.0, 1.0), 4.0);
     let transmitted = base * vec3<f32>(0.85, 1.15, 0.45) * sun * back * (0.10 + 0.25 * sideView) * canopy;
