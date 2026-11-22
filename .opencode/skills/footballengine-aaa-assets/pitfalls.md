@@ -134,3 +134,31 @@ Read once before starting, and append new entries when a session loses time to s
 - Fingers that only flex at the middle joints and keep the modelling spread read as a claw. A resting hand cascades
   (more flexion toward the little finger), holds the fingers together and lays the thumb along the index.
 - Judge posture in close side and front views of the head, neck and hands; a full-body sheet hides all three.
+
+## Stadium and renderer
+
+- Coplanar-looking detail that hatches at distance is a depth problem before it is a texture problem. The viewer uses
+  reversed float depth (`ReversedDepth`); every depth test, clear and sky check follows it.
+- Anything fixed to swept concrete (fascias, mullions) must share the sweep's chords. Pieces on a different
+  subdivision of the same arc sink into the wall and read as gaps.
+- On a curve, count repeated parts (seats, railings, lamps) on the radius where they stand, never on the front line.
+- A lookup table sampled with a wrapping sampler bleeds its opposite edge: the BRDF table drew a bright disc wherever
+  a surface faced the lens. Clamp to the edge texel centres.
+- Antialias analytic lines by the pixel's width across the stroke; its longest axis blurs every receding line.
+- Judge speckle and banding in the PNG's own pixels. Inline previews are recompressed and invent both.
+- Check which way a lean or tilt goes from the side, against the piece's facing. A board leaning at the players reads
+  as fine from the front and is the first thing a side view shows.
+- Screen content needs one aspect everywhere: derive the panel from the screen's height, then fit whole panels to
+  the run. Mapping a fixed length stretches the fascia and cuts creatives at every end.
+- Animation that is not part of the match (boards, flags, screens) runs on viewing seconds. On match seconds it
+  strobes at cruise speed.
+- Hang parts from measured geometry. A truss's two chords need not slope together, so read the builder before
+  deriving a height, and test the clearance.
+- Ambient occlusion is judged by numbers on a flat patch (mean and high-frequency deviation) against the capture
+  without it. It must stay off emissive surfaces and add no grain to grass or concrete.
+- A dark rail under a pixel beside an HDR screen resolves as dashes, whatever the depth buffer does. Draw it in the
+  screen's shader, as dark as its projected width alone allows. Covered area is not enough: a band one or two pixels
+  high still flips between black and grey with the pixel row it falls in. Measure every orientation (straight and
+  curve), not the one that was reported. A narrow gap uses an untextured material and one unbroken quad ring.
+- Run the bench on every piece whose geometry changed, not on the one under discussion.
+- Every LOD keeps the silhouette parts (rails, guards). Look at each piece from both sides of its LOD distance.

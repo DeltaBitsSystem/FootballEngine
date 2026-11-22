@@ -94,7 +94,7 @@ Repeat steps 4 and 5 until no signature detail is missing.
 ### 6. Independent review against the references
 
 Spawn a reviewer that has no access to the author's reasoning. It reads the art direction, the rubric, the feature
-sheet and the compare sheet, and every view at 100 % (crops enlarged). It returns:
+sheet and the compare sheet, and every view at 100 % (native close-up renders, never enlarged crops). It returns:
 
 - each feature-sheet item scored against the references, with the exact location and fix for anything below the
   reference;
@@ -109,7 +109,11 @@ Promote into a scratch run folder if the live assets must stay untouched, and ca
 
 - the fixed scenes: `--viewer-scenes`;
 - a close-up replay clip: `--video-goal-at <sec> --viewer-camera CloseUp --match-seed 7`;
-- a before and after at the same moment.
+- close-ups from a camera placed at the subject: `--viewer-inspect <shots.json>` (see `Tools/AssetBench/shots/`);
+- a before and after at the same moment and camera.
+
+Render every capture, the fixed scenes included, natively at 2560x1440 (`--shots-size 2560x1440`, on headless
+gamescope when the monitor is smaller) and check the PNG's size. Never enlarge a crop or a small window's capture.
 
 The bench light is not the game light. An asset is done only when it holds up in the native capture.
 
