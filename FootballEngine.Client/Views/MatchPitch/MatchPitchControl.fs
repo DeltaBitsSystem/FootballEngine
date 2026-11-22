@@ -104,7 +104,12 @@ type MatchPitchControl() as this =
         Threading.Tasks.TaskCompletionSource<unit>(Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously)
 
     let currentFrame (cache: PitchProjectionCache) state =
-        match state.Stream.Sample(ViewerDiagnostics.presentationTimestamp ()) with
+        let sample =
+            match ViewerDiagnostics.presentationTickPin () with
+            | Some tick -> state.Stream.SampleAt tick
+            | None -> state.Stream.Sample(ViewerDiagnostics.presentationTimestamp ())
+
+        match sample with
         | None -> None
         | Some(Hold pose) ->
             Some(

@@ -194,6 +194,14 @@ module ViewerDiagnostics =
         else
             Diagnostics.Stopwatch.GetTimestamp()
 
+    // A recording faster than the engine needs poses between two steps, as live play shows.
+    let mutable private pinnedPresentationTick: float option = None
+
+    let pinPresentationTick (tick: float option) =
+        Volatile.Write(&pinnedPresentationTick, tick)
+
+    let presentationTickPin () = Volatile.Read(&pinnedPresentationTick)
+
     let beginWindow () = accumulator.Reset()
 
     let windowFrames () = accumulator.Count

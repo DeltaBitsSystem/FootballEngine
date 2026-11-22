@@ -548,6 +548,35 @@ let tests =
                   Expect.floatClose Accuracy.high t 1.0 "recovery does not skip into newly arrived movement"
               | sample -> failtestf "expected continuous recovery, got %A" sample
 
+          testCase "a chosen capture time falls between engine steps but never across a flow boundary"
+          <| fun _ ->
+              let stream = new MatchPresentationStream(MatchRuntimeId 596UL, policy)
+
+              for tick in 0..2 do
+                  let measuredTick: int<subtick> = tick * 1<subtick>
+
+                  stream.Publish(measuredTick, visualSnapshot measuredTick (float32 tick), int64 tick)
+                  |> ignore
+
+              let boundary =
+                  { visualSnapshot 3<subtick> 3.0f with
+                      Flow = 1uy }
+
+              stream.Publish(3<subtick>, boundary, 3L) |> ignore
+
+              // A 60 fps recording of a 40 Hz match advances two thirds of a step per frame.
+              for frame, first, second, fraction in [ 1, 0, 1, 2.0 / 3.0; 2, 1, 2, 1.0 / 3.0 ] do
+                  match stream.SampleAt(float frame * 2.0 / 3.0) with
+                  | Some(Between(before, after, t)) ->
+                      Expect.equal (int before.Tick, int after.Tick) (first, second) "the surrounding steps are used"
+                      Expect.floatClose Accuracy.high t fraction "the pose sits at the chosen match time"
+                  | sample -> failtestf "expected a pose between steps for frame %d, got %A" frame sample
+
+              for time, held in [ 1.0, 1; 2.0, 2; 2.5, 2; 3.0, 3; 9.0, 3 ] do
+                  match stream.SampleAt time with
+                  | Some(Hold pose) -> Expect.equal (int pose.Tick) held "an exact step, boundary or frontier is held"
+                  | sample -> failtestf "expected a held pose at %f, got %A" time sample
+
           testCase "flow changes create typed epochs and never interpolate across the boundary"
           <| fun _ ->
               let stream =

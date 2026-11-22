@@ -369,6 +369,16 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
 
                 result |> Option.orElseWith (fun () -> Some(previous, previous, 1.0)))
 
+    /// Captures choose the match time themselves, so a recording can have more frames than the engine has steps.
+    member this.SampleAt(renderTick: float) : PresentationSample option =
+        this.Bracket renderTick
+        |> Option.map (fun (first, second, t) ->
+            // Interpolation keeps the earlier step's state up to t = 1, so the step itself is held, never blended.
+            if first.Sequence = second.Sequence || t >= 1.0 then
+                Hold second
+            else
+                Between(first, second, t))
+
     member _.Sample(nowTimestamp: int64) : PresentationSample option =
         lock gate (fun () ->
             if closed || count = 0 then

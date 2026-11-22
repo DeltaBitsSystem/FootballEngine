@@ -861,10 +861,9 @@ module Shots =
                     return goalSeconds
                 }
 
-            let ticksPerFrame =
-                max 1 (SimulationClock.defaultClock.SubTicksPerSecond / ctx.Opts.VideoFps)
             // A frame already being encoded when the pose lands still shows the previous one, and Mailbox keeps one more.
-            let framesUntilShown = 3
+            // Between two steps nothing else paces the capture, and a loaded GPU can then be one more frame behind.
+            let framesUntilShown = 5
 
             // Commands carry the revision they expect, so the next one waits until this one was applied.
             let sendAcked dispatch payload =
@@ -974,14 +973,26 @@ module Shots =
 
                             // Each frame releases the match by exactly one frame of match time and grabs it once
                             // the viewer has caught up, so the clip runs at match speed however slow a capture is.
-                            while frame < ctx.Opts.VideoFrames && tick < stopAt && not (ended ()) do
-                                tick <- tick + ticksPerFrame * 1<subtick>
+                            let firstTick = float tick
+
+                            let step =
+                                float SimulationClock.defaultClock.SubTicksPerSecond / float ctx.Opts.VideoFps
+
+                            while frame < ctx.Opts.VideoFrames
+                                  && firstTick + float frame * step < float stopAt - 1e-6
+                                  && not (ended ()) do
+                                let target = firstTick + float (frame + 1) * step
+                                let held = tick
+                                tick <- int (ceil (target - 1e-6)) * 1<subtick>
+                                ViewerDiagnostics.pinPresentationTick (Some target)
 
                                 ViewerDiagnostics.pinWindSeconds (
-                                    Some(float tick / float SimulationClock.defaultClock.SubTicksPerSecond)
+                                    Some(target / float SimulationClock.defaultClock.SubTicksPerSecond)
                                 )
 
-                                do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt tick)
+                                if tick <> held then
+                                    do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt tick)
+
                                 let deadline = Stopwatch.StartNew()
 
                                 while liveTick () < tick
@@ -1016,7 +1027,8 @@ module Shots =
                                 frame <- frame + 1
 
                             do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt MatchSession.maxTicks)
-                            let fps = SimulationClock.defaultClock.SubTicksPerSecond / ticksPerFrame
+                            let fps = ctx.Opts.VideoFps
+                            ViewerDiagnostics.pinPresentationTick None
 
                             let output = $"{stem}-%02d{index + 1}.mp4"
 
