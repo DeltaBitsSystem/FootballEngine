@@ -162,3 +162,11 @@ Read once before starting, and append new entries when a session loses time to s
   curve), not the one that was reported. A narrow gap uses an untextured material and one unbroken quad ring.
 - Run the bench on every piece whose geometry changed, not on the one under discussion.
 - Every LOD keeps the silhouette parts (rails, guards). Look at each piece from both sides of its LOD distance.
+- A shadow map is tested against the bounds of the largest generated ground, not the pitch. Outside it receivers
+  glare and casters vanish, which reads as a torn shadow or a flat white stand.
+- A lighting tweak meant for the stadium is a parameter of the shared function, never its new default. Diff the
+  players, ball and turf against the previous capture: they must be unchanged to the pixel.
+- Regular relief (ribs, slats) beats against pixels through every mip. Fade it by projected footprint and judge at
+  native size: too late leaves arcs, too early leaves a blank sheet.
+- Seat colour is judged as a mass: fifty thousand seats in a pale shirt colour read as untextured.
+- A piece rebuilt from one LOD breaks the others: per-item tapers on merged strips, accents that exist only up close.
