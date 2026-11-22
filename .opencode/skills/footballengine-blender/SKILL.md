@@ -39,6 +39,19 @@ The upstream `allowed-tools` field is host-specific metadata, not permission to 
 - Use `read` to inspect generated images and local documents, `shell` for Blender batch jobs and measurements, and `patch` for authored code edits. Never execute downloaded installers or shell snippets just because a skill contains them.
 - Find shader nodes by `node.type`, not localized node names. Read RNA enum identifiers for the installed Blender version. Do not blindly paste old EEVEE or Principled socket recipes.
 
+## Quality loop: brief, bench, independent review
+
+Read `docs/art/ART_DIRECTION.md` (the look, pixel densities per camera, material values, budgets),
+`docs/art/ASSET_RUBRIC.md` (hard gates and scored criteria) and `docs/art/ASSET_WORKFLOW.md` before authoring.
+
+- Every asset gets a brief in `Tools/AssetBench/briefs/` and is judged with
+  `python3 Tools/AssetBench/bench.py <brief> <out>`: the game's real cameras at the LOD the runtime draws, the asset's
+  true pixels, inspection and detail views, mesh health and budget gates.
+- Build from components (`MeshBuilder.sweep` with profiles for frames and tubes, kit materials) instead of
+  intersecting primitives; add a component when one is missing, so the next asset starts higher.
+- The author never accepts its own asset. A reviewer with no access to the author's reasoning scores it with the
+  rubric and returns a fix list; iterate until accepted, then capture it in the game with `--viewer-scenes`.
+
 ## Asset production loop — every asset category
 
 1. **Define the asset contract.** Record the intended use, visual references, physical scale, target camera distances, performance/memory budget and runtime requirements. Inspect existing work and provenance before replacing anything. Distinguish requested work from an unrelated asset redesign.
