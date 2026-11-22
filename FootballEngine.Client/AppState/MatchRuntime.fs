@@ -708,6 +708,9 @@ type private MatchRuntime
                                             | [] -> target
 
                                         let target = min target holdAt
+                                        // A seek lands on its exact tick; a slice past it would show a paused match
+                                        // one step beyond where it was asked to stop.
+                                        let target = if current < warmUntil then min target warmUntil else target
                                         MatchSession.advanceTo target session)
 
                                 match advanceResult with
@@ -826,7 +829,16 @@ type private MatchRuntime
                                         enqueue dispatch (StatusChanged HalfTime)
                                     | _ -> ()
 
-                                    publishSemantic (flowBoundary || critical) advance.ReachedTick pendingEvents
+                                    // Reaching a hold or a seek target must report the exact tick: the regular cadence could
+                                    // leave the HUD clock, and anything waiting on it, short of where the match stopped.
+                                    let stopped =
+                                        advance.ReachedTick >= holdAt
+                                        || (current < warmUntil && advance.ReachedTick >= warmUntil)
+
+                                    publishSemantic
+                                        (flowBoundary || critical || stopped)
+                                        advance.ReachedTick
+                                        pendingEvents
 
                                     if
                                         flowBoundary

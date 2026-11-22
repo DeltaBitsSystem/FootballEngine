@@ -1620,4 +1620,48 @@ let tests =
                       (poses |> Array.forall (fun pose -> pose.Tick >= 1120<subtick>))
                       "nothing from before the landing survives the restart"
 
-                  Expect.equal (Array.last poses).Tick 1200<subtick> "the poses reach the target") ]
+                  Expect.equal (Array.last poses).Tick 1200<subtick> "the poses reach the target")
+
+          // Regression: a skip shorter than the seek warm-up stopped the match without a semantic, so the HUD clock
+          // (and the capture harness waiting on it) stayed behind the target forever.
+          testCase "a short skip in a paused match reports the exact tick it stops at"
+          <| fun _ ->
+              withRuntime (fun host runtime session _ _ ->
+                  let semantic =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.Semantic value -> Some value
+                          | _ -> None)
+
+                  let pause =
+                      { CommandId = MatchCommandId 1UL
+                        SessionId = session
+                        ExpectedRevision = semantic.Revision
+                        IssuedAt = semantic.Frontier
+                        Payload = PauseMatch }
+
+                  host.Submit(runtime, pause)
+
+                  let revision, pausedAt =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.CommandApplied(id, revision, appliedAt) when id = pause.CommandId ->
+                              Some(revision, appliedAt)
+                          | _ -> None)
+
+                  // Fewer ticks than one semantic interval, so the regular cadence alone would not publish it.
+                  let target = pausedAt + 5<subtick>
+
+                  host.Submit(
+                      runtime,
+                      { pause with
+                          CommandId = MatchCommandId 2UL
+                          ExpectedRevision = revision
+                          Payload = SkipAhead target }
+                  )
+
+                  let arrived =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.Semantic value when value.Frontier >= target -> Some value
+                          | _ -> None)
+
+                  Expect.equal arrived.Frontier target "the skip stops exactly at its target"
+                  Expect.equal arrived.Clock.Elapsed target "the clock the HUD shows is the tick the match stopped at") ]
