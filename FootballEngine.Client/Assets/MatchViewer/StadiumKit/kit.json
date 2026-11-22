@@ -803,19 +803,19 @@
     {
      "lod": 0,
      "node": "goal.lod0",
-     "triangles": 404,
+     "triangles": 820,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "goal.lod1",
-     "triangles": 236,
+     "triangles": 364,
      "fromDistance": 40.0
     },
     {
      "lod": 2,
      "node": "goal.lod2",
-     "triangles": 156,
+     "triangles": 172,
      "fromDistance": 110.0
     }
    ],
@@ -823,12 +823,12 @@
    "emitters": [],
    "boundsMin": [
     -3.78,
-    -2.025,
-    -0.005
+    -2.04,
+    0.0
    ],
    "boundsMax": [
     3.78,
-    0.06,
+    0.05,
     2.56
    ],
    "materials": [
@@ -841,32 +841,32 @@
     {
      "lod": 0,
      "node": "goal_net.lod0",
-     "triangles": 1188,
+     "triangles": 4498,
      "fromDistance": 0.0
     },
     {
      "lod": 1,
      "node": "goal_net.lod1",
-     "triangles": 192,
+     "triangles": 736,
      "fromDistance": 40.0
     },
     {
      "lod": 2,
      "node": "goal_net.lod2",
-     "triangles": 192,
+     "triangles": 176,
      "fromDistance": 110.0
     }
    ],
    "screens": [],
    "emitters": [],
    "boundsMin": [
-    -3.66,
-    -2.0,
-    0.02
+    -3.7181,
+    -2.0051,
+    0.035
    ],
    "boundsMax": [
-    3.66,
-    0.0,
+    3.7235,
+    -0.06,
     2.46
    ],
    "materials": [
@@ -1416,19 +1416,19 @@
   }
  ],
  "files": {
-  "stadium-kit.glb": "7cd7d6b6e7377a5fab4fc87da43ef1e671a8a0b8ef81359b30e28190fdda42d9",
+  "stadium-kit.glb": "a923bfec00c13a9fcec4a054b83e687ef20b1cb1bc1f4290be335835126141e5",
   "Textures/concrete_albedo.png": "bdf71f58f1bb609f45dfeeca3421b18fe4479ee218a0a50eba98d6dc555a3c75",
   "Textures/concrete_normal.png": "4df4fc1a563b7e4183c0bb008e6ebaec3457cba7af9588f8e716064150c93769",
   "Textures/concrete_orm.png": "456426e60468964cd735ff9fc0c0177ab750a48b14eb61f151b80474a8491458",
   "Textures/galvanized_albedo.png": "3e2c5f71f2101b7d009693976a35870fe830ce7907777242fbc690683b93ca57",
   "Textures/galvanized_normal.png": "73bf0884df54d4d051ad3e82b1e19a0203ed1bf44b41ca7734c5ca11b5bfd2aa",
   "Textures/galvanized_orm.png": "71d393677dff0142ffba5def45e9232f9c2834a7992688abb8c829b61cab4e61",
-  "Textures/net_mask_albedo.png": "d348853604e4b41a3a262140cb1a35d8a2a39694bc171a9cefe1fd2f819a0f91",
-  "Textures/net_mask_normal.png": "73bf0884df54d4d051ad3e82b1e19a0203ed1bf44b41ca7734c5ca11b5bfd2aa",
-  "Textures/net_mask_orm.png": "d1576d8884676e7fd55e1c2ccb326b09ab0672d61d640c3c10647067ef3ff6bb",
-  "Textures/painted_steel_albedo.png": "fca84e1782ca29e11cead48841663d731b2fc184d1040edd7020577eccfd99a7",
-  "Textures/painted_steel_normal.png": "f2f88332744fde27ab61dd22d17088cad98e9628876a9bea37c3220423b89249",
-  "Textures/painted_steel_orm.png": "b2310801afd9b8eb54b65cef3f62f33363d5fefcc84748a3107c7c8b775bb516",
+  "Textures/net_mask_albedo.png": "282f87ed16e90c0c617f9e78adb4055e0a57675336e731bc97b8f7acc925b276",
+  "Textures/net_mask_normal.png": "f84e36c9c8daf6c8120e6f116b13ce302a0d7e1f7c046e0c89cbec4cf94a6ad9",
+  "Textures/net_mask_orm.png": "b355eda4a9d142ae52cf5addeb577c2a3369119e7c762e8a407328ef0638a7ed",
+  "Textures/painted_steel_albedo.png": "7f7177ef4f9e7e47e3b0b306eb8c1540bcdbd4d8de9bd4a1b9812bf2179ce7e0",
+  "Textures/painted_steel_normal.png": "71c6d6210ed1720d3c92fd7c16c6552c9f2ba000299f5f46016684495308ea99",
+  "Textures/painted_steel_orm.png": "3a492fa1024f2e8b1bc8d9a57eb9c38c450f01cf0fa3cd3c6d31dbb3f6fc0e12",
   "Textures/roof_sheet_albedo.png": "f0293219aa718f4d5210fd3350c25e64b047932fcd4061b5b7127296f95b1fbe",
   "Textures/roof_sheet_normal.png": "a514d57756f8ea2f47a8d5408a4840edea41446c847a27aefcc0fa4b64fa86a2",
   "Textures/roof_sheet_orm.png": "71ba33abab681f9c9accf8dc1b1a580c5bcb2c770e2585f0bbad5eb4894dac2f",

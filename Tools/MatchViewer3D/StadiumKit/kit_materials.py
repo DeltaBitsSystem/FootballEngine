@@ -116,14 +116,14 @@ def concrete(nt, bsdf, tile):
 
 
 def painted_steel(nt, bsdf, tile):
-    # Neutral near-white base: the runtime tints it with club or architectural colours.
+    # Powder coat: flat albedo inside the art-direction range; maintenance variation lives in roughness only, and the
+    # orange peel stays below one pixel at eye level instead of reading as grain.
     v = _coord(nt, tile)
     peel = _noise(nt, v, 220.0, 2, 0.5)
-    grime = _noise(nt, v, 2.5, 6, 0.6)
-    col = _ramp(nt, grime, [(0.45, (0.80, 0.80, 0.80, 1)), (0.8, (0.86, 0.86, 0.86, 1))])
-    nt.links.new(col, bsdf.inputs["Base Color"])
-    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", grime, 0.15), 0.32), bsdf.inputs["Roughness"])
-    nt.links.new(_bump(nt, peel, 0.35, 0.004), bsdf.inputs["Normal"])
+    wear = _noise(nt, v, 2.5, 6, 0.6)
+    bsdf.inputs["Base Color"].default_value = (0.78, 0.78, 0.78, 1)
+    nt.links.new(_math(nt, "ADD", _math(nt, "MULTIPLY", wear, 0.08), 0.38), bsdf.inputs["Roughness"])
+    nt.links.new(_bump(nt, peel, 0.1, 0.004), bsdf.inputs["Normal"])
 
 
 def galvanized(nt, bsdf, tile):
@@ -200,21 +200,54 @@ def led_grid(nt, bsdf, tile):
 
 
 def net_mask(nt, bsdf, tile):
-    # Knotted square mesh, 120 mm cells and 4 mm twine; alpha is carried in the albedo's red channel.
-    v = _coord(nt, tile)
-    mp = nt.nodes.new("ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (1 / 0.12, 1 / 0.12, 1)
-    nt.links.new(v, mp.inputs["Vector"])
-    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    nt.links.new(mp.outputs[0], sep.inputs[0])
-    fx = _math(nt, "FRACT", sep.outputs[0])
-    fy = _math(nt, "FRACT", sep.outputs[1])
-    w = 0.004 / 0.12
-    lx = _math(nt, "LESS_THAN", _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", fx, 0.5)), w)
-    ly = _math(nt, "LESS_THAN", _math(nt, "ABSOLUTE", _math(nt, "SUBTRACT", fy, 0.5)), w)
-    twine = _math(nt, "MAXIMUM", lx, ly)
-    nt.links.new(twine, bsdf.inputs["Base Color"])
+    # Preview only: the baked maps come from net_mask_maps, which is analytic and exact.
     bsdf.inputs["Roughness"].default_value = 0.8
+
+
+NET_CELL = 0.12  # stadium nets: 120 mm square mesh
+NET_CORD = 0.004  # 4 mm braided cord
+NET_KNOT = 0.0105  # knot diameter where cords cross
+
+
+def net_mask_maps(res, tile):
+    """Knotted square net as coverage, normal and AO, computed per pixel rather than baked from nodes.
+
+    A thresholded node mask gave hard-edged flat ribbons; here the cord is a round, twisted strand with an
+    anti-aliased edge (coverage in red, read by the runtime as alpha), a cylinder normal and a knot dome at each
+    crossing, so it reads as cord at eye level and its mips average to a soft haze at distance.
+    """
+    m = (np.arange(res) + 0.5) / res * tile
+    x, y = np.meshgrid(m, m)
+    px = tile / res
+    dx = np.abs(np.mod(x, NET_CELL) - NET_CELL / 2)
+    dy = np.abs(np.mod(y, NET_CELL) - NET_CELL / 2)
+    r = NET_CORD / 2
+
+    def cover(d, radius):
+        return np.clip((radius - d) / px + 0.5, 0.0, 1.0)
+
+    cx, cy = cover(dx, r), cover(dy, r)
+    # Three-ply twist: a helix every 9 mm along the cord shades the strand like real braid.
+    twist_v = 0.5 + 0.5 * np.cos(2 * np.pi * (y / 0.009 + dx / NET_CORD * 1.5))
+    twist_h = 0.5 + 0.5 * np.cos(2 * np.pi * (x / 0.009 + dy / NET_CORD * 1.5))
+    knot_d = np.hypot(dx, dy)
+    knot_r = NET_KNOT / 2
+    ck = cover(knot_d, knot_r)
+    coverage = np.maximum(np.maximum(cx, cy), ck)
+    nx = np.where(dx < r, np.sign(np.mod(x, NET_CELL) - NET_CELL / 2) * np.clip(dx / r, 0, 1), 0.0)
+    ny = np.where(dy < r, np.sign(np.mod(y, NET_CELL) - NET_CELL / 2) * np.clip(dy / r, 0, 1), 0.0)
+    kx = (np.mod(x, NET_CELL) - NET_CELL / 2) / knot_r
+    ky = (np.mod(y, NET_CELL) - NET_CELL / 2) / knot_r
+    in_knot = ck > 0.5
+    nx = np.where(in_knot, np.clip(kx, -1, 1) * 0.8, np.where(cx >= cy, nx, 0.0))
+    ny = np.where(in_knot, np.clip(ky, -1, 1) * 0.8, np.where(cy > cx, ny, 0.0))
+    nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0.05, 1))
+    normal = np.stack([nx * 0.5 + 0.5, ny * 0.5 + 0.5, nz * 0.5 + 0.5, np.ones_like(nx)], -1)
+    twist = np.where(cx >= cy, twist_v, twist_h)
+    ao = np.clip(0.72 + 0.28 * np.maximum(nz, 0) - 0.12 * twist * (1 - in_knot), 0, 1)
+    albedo = np.stack([coverage, coverage, coverage, np.ones_like(coverage)], -1)
+    # Image rows run bottom-up in Blender's pixel buffer; the pattern is symmetric so no flip is needed.
+    return albedo, normal, ao
 
 
 LIBRARY = {
@@ -291,7 +324,7 @@ def _bake(obj, mat, kind, res):
     return px
 
 
-def bake_library(out_dir, res=RES):
+def bake_library(out_dir, res=RES, only=None):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -301,6 +334,18 @@ def bake_library(out_dir, res=RES):
     os.makedirs(out_dir, exist_ok=True)
     manifest = {}
     for mid, (_r, tile, metal) in LIBRARY.items():
+        if only is not None and mid not in only:
+            continue
+        if mid == "net_mask":
+            albedo, normal, ao = net_mask_maps(res, tile)
+            # The runtime samples every kit albedo as sRGB; encoding coverage the same way keeps the decoded alpha linear.
+            write_png(os.path.join(out_dir, f"{mid}_albedo.png"), albedo, srgb=True)
+            orm = np.stack([ao, np.full((res, res), 0.8), np.zeros((res, res)), np.ones((res, res))], -1)
+            write_png(os.path.join(out_dir, f"{mid}_orm.png"), orm, srgb=False)
+            write_png(os.path.join(out_dir, f"{mid}_normal.png"), normal, srgb=False)
+            manifest[mid] = {"tileMetres": tile, "metallic": metal}
+            print("generated", mid)
+            continue
         mat = build_material(mid)
         plane.data.materials.clear()
         plane.data.materials.append(mat)

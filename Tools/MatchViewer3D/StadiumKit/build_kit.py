@@ -46,7 +46,7 @@ PLAIN = {
 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {"res": 1024, "skip_bake": False, "preview": None, "pieces": None}
+    opts = {"res": 1024, "skip_bake": False, "preview": None, "pieces": None, "rebake": None}
     i = 0
     while i < len(a):
         if a[i] == "--res":
@@ -55,6 +55,8 @@ def args():
             opts["skip_bake"] = True
         elif a[i] == "--preview":
             opts["preview"] = a[i + 1]; i += 1
+        elif a[i] == "--rebake":
+            opts["rebake"] = a[i + 1].split(","); i += 1
         elif a[i] == "--pieces":
             opts["pieces"] = a[i + 1].split(","); i += 1
         i += 1
@@ -162,7 +164,12 @@ def build(opts):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     tex_dir = os.path.join(OUT, "Textures")
     lib_path = os.path.join(OUT, "materials-lib.json")
-    if opts["skip_bake"] and os.path.exists(lib_path):
+    if opts["rebake"] and os.path.exists(lib_path):
+        # Re-baking only the named materials keeps every other texture byte-identical.
+        lib = json.load(open(lib_path))
+        lib.update(km.bake_library(tex_dir, opts["res"], only=set(opts["rebake"])))
+        json.dump(lib, open(lib_path, "w"), indent=1)
+    elif opts["skip_bake"] and os.path.exists(lib_path):
         lib = json.load(open(lib_path))
     else:
         lib = km.bake_library(tex_dir, opts["res"])
