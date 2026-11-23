@@ -63,7 +63,9 @@ module News =
         | NewsKind.FinancialCrisis _
         | NewsKind.ManagerSacked _
         | NewsKind.ManagerAppointed _
-        | NewsKind.FansMood _ -> TranslationKey.CategoryBoard, Theme.Warning
+        | NewsKind.FansMood _
+        | NewsKind.Administration _
+        | NewsKind.Takeover _ -> TranslationKey.CategoryBoard, Theme.Warning
         | NewsKind.TransferDone _
         | NewsKind.Rumour _
         | NewsKind.Outbid _
@@ -78,6 +80,8 @@ module News =
         | NewsKind.Milestone _
         | NewsKind.Breakout _
         | NewsKind.Retirement _ -> TranslationKey.NewsChipPlayer, Theme.Accent
+        | NewsKind.ClubRising _
+        | NewsKind.FallingGiant _
         | NewsKind.Award _
         | NewsKind.Promotion _
         | NewsKind.Relegation _

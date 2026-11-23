@@ -100,7 +100,7 @@ module WorldSoak =
                 if entry.Id >= since then
                     for posting in entry.Credits do
                         match posting.Account with
-                        | RevenueAccount name ->
+                        | RevenueAccount name when name <> Administration.ownerCapitalAccount ->
                             let total =
                                 match income.TryGetValue name with
                                 | true, value -> value
@@ -823,10 +823,16 @@ module WorldSoak =
         let crisis = levels |> List.filter (fun l -> l = Economy.Crisis) |> List.length
         let strained = levels |> List.filter (fun l -> l = Economy.Strained) |> List.length
 
-        let insolvent =
-            WorldInvariants.check config finish
+        let insolventCount (gs: GameState) =
+            WorldInvariants.check config gs
             |> List.filter (fun v -> v.Code = "INSOLVENT")
             |> List.length
+
+        // The season's closing accounts put the insolvent clubs into administration, so the season ends with them settled.
+        let beforeClose = insolventCount finish
+
+        let insolvent =
+            insolventCount (Administration.closeAccounts config WorldPulseConfig.defaultWorldPulse finish)
 
         let youthSignings =
             start.Players
@@ -840,11 +846,12 @@ module WorldSoak =
             |> List.length
 
         printfn
-            "  crisis season=%d: crisis=%d strained=%d insolvent=%d youngFreeSignings=%d"
+            "  crisis season=%d: crisis=%d strained=%d insolvent=%d (before closing %d) youngFreeSignings=%d"
             start.Season
             crisis
             strained
             insolvent
+            beforeClose
             youthSignings
 
     // The free-agent pool by age and by skill against the median contracted skill, plus the mean club cash: where the
@@ -1080,6 +1087,112 @@ module WorldSoak =
                 for v in group |> List.truncate 3 do
                     printfn "      %s %s" v.Entity v.Detail
 
+    /// Average ranks for tied values, so a tie neither favours nor penalises either side.
+    let private averageRanks (values: float list) : float list =
+        let indexed = values |> List.indexed |> List.sortBy snd
+
+        indexed
+        |> List.groupBy snd
+        |> List.collect (fun (value, group) ->
+            let first = indexed |> List.findIndex (fun (_, v) -> v = value)
+            let average = float (first + 1) + float (group.Length - 1) / 2.0
+            group |> List.map (fun (i, _) -> i, average))
+        |> List.sortBy fst
+        |> List.map snd
+
+    /// Spearman rank correlation: the Pearson correlation of the two rankings.
+    let private spearman (pairs: (float * float) list) : float =
+        let xs = pairs |> List.map fst |> averageRanks
+        let ys = pairs |> List.map snd |> averageRanks
+        let mx, my = average xs, average ys
+
+        let cov = List.map2 (fun x y -> (x - mx) * (y - my)) xs ys |> List.sum
+        let vx = xs |> List.sumBy (fun x -> (x - mx) ** 2.0)
+        let vy = ys |> List.sumBy (fun y -> (y - my) ** 2.0)
+
+        if vx = 0.0 || vy = 0.0 then nan else cov / sqrt (vx * vy)
+
+    /// Reputation against the world start, the clubs that changed league level, the administrations of the season that
+    /// just closed, and at the closing season's end, the start second-tier clubs that finished in the top half of the top flight.
+    let private reportReputation
+        (start: GameState)
+        (startLevels: Map<ClubId, int>)
+        (finish: GameState)
+        (rolled: GameState)
+        =
+        let pairs =
+            start.Clubs.Values
+            |> Seq.choose (fun c ->
+                rolled.Clubs
+                |> Map.tryFind c.Id
+                |> Option.map (fun now -> float c.Reputation, float now.Reputation))
+            |> List.ofSeq
+
+        let levelsNow = Economy.leagueIndex rolled |> Map.map (fun _ (level, _) -> level)
+
+        let changed =
+            startLevels
+            |> Map.filter (fun id level ->
+                match Map.tryFind id levelsNow with
+                | Some now -> now <> level
+                | None -> false)
+            |> Map.count
+
+        let closing = rolled.Season - 1
+
+        let administeredClubs =
+            rolled.Clubs.Values
+            |> Seq.filter (fun c ->
+                c.LastAdministration
+                |> Option.exists (fun d -> d >= DateTime(closing, 7, 1) && d < DateTime(closing + 1, 7, 1)))
+            |> Seq.map (fun c -> $"{c.Name}#{c.Id}")
+            |> List.ofSeq
+
+        printfn
+            "  reputation season=%d: spearman=%.3f movedLevel=%d administrations=%d %s"
+            closing
+            (spearman pairs)
+            changed
+            administeredClubs.Length
+            (if administeredClubs.IsEmpty then
+                 ""
+             else
+                 String.concat ", " administeredClubs)
+
+        // The second tier's start clubs in the top flight, judged on the closing table.
+        let topTable =
+            finish.Competitions
+            |> Map.values
+            |> Seq.tryFind (fun c ->
+                match c.Type with
+                | NationalLeague(LeagueLevel 0, _) -> true
+                | _ -> false)
+
+        match topTable with
+        | Some table ->
+            let ranked =
+                Competition.rankedStandings table |> List.mapi (fun i (id, _) -> id, i + 1)
+
+            let half = table.ClubIds.Length / 2
+
+            let risers =
+                ranked
+                |> List.filter (fun (id, rank) -> rank <= half && startLevels |> Map.tryFind id = Some 1)
+
+            printfn
+                "  second-tier-top-half season=%d: %d of %d second-tier start clubs in the top half (%s)"
+                closing
+                risers.Length
+                (startLevels |> Map.filter (fun _ l -> l = 1) |> Map.count)
+                (risers
+                 |> List.map (fun (id, rank) ->
+                     let name =
+                         finish.Clubs |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue "?"
+
+                     $"{name}#{rank}")
+                 |> String.concat ", ")
+        | None -> ()
+
     let run (seasons: int) (seed: uint64) (withUser: bool) : int =
         let config = WorldEngineConfig.defaultWorldEngine
         let modsDir = Path.Combine(Path.GetTempPath(), "fe-soak-nomods")
@@ -1117,6 +1230,7 @@ module WorldSoak =
                 let mutable newsDaysTotal = 0
                 let mutable windowDaysTotal = 0
                 let initialIds = initial.Players.Keys |> Set.ofSeq
+                let startLevels = Economy.leagueIndex initial |> Map.map (fun _ (level, _) -> level)
                 let leagueSizesAtStart = WorldInvariants.leagueSizes initial
 
                 while exitCode = 0 && season <= seasons do
@@ -1155,6 +1269,8 @@ module WorldSoak =
                         reportPopulation startSeason gs
 
                         let rolled = WorldRunner.advanceToNextSeasonWithBalance balance clock gs
+
+                        reportReputation initial startLevels gs rolled.NextSeasonGs
 
                         reportFlows gs rolled.NextSeasonGs
                         reportYouth initialIds startGs gs rolled.NextSeasonGs

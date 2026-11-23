@@ -104,6 +104,7 @@
     <Compile Include="World\PopulationTests.fs"/>
     <Compile Include="World\WorldCostTests.fs"/>
     <Compile Include="World\EconomyTests.fs"/>
+    <Compile Include="World\ReputationTests.fs"/>
      <Compile Include="World\AuthoredPlayersTests.fs"/>
      <Compile Include="World\QuickMatchTests.fs"/>
      <Compile Include="World\RivalManagersTests.fs"/>

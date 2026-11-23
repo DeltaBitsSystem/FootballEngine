@@ -183,6 +183,7 @@ let main argv =
           FootballEngine.Core.Tests.World.WorldCostTests.tests
           FootballEngine.Core.Tests.World.PopulationTests.tests
           FootballEngine.Core.Tests.World.EconomyTests.tests
+          FootballEngine.Core.Tests.World.ReputationTests.tests
           FootballEngine.Core.Tests.World.Pulse.WorldPulseTests.tests
           FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests ]
 

@@ -73,6 +73,36 @@ module ClubGen =
         let baseMorale = 45.0 + float reputation / 9999.0 * 30.0
         normalInt baseMorale 8.0 30 90
 
+    /// A stateless uniform draw in [0, 1) for one club and one salt. Board personality is read from the club's own id
+    /// rather than the generation stream, so adding it leaves every other generated value of a seeded world unchanged.
+    let private clubUniform (clubId: ClubId) (salt: uint64) : float =
+        let mutable z =
+            uint64 clubId * 0x9E3779B97F4A7C15UL
+            + salt * 0xBF58476D1CE4E5B9UL
+            + 0x94D049BB133111EBUL
+
+        z <- (z ^^^ (z >>> 30)) * 0xBF58476D1CE4E5B9UL
+        z <- (z ^^^ (z >>> 27)) * 0x94D049BB133111EBUL
+        z <- z ^^^ (z >>> 31)
+        float (z >>> 11) / 9007199254740992.0
+
+    /// An approximately normal draw (Irwin-Hall of four uniforms, standardised) with the given mean and spread.
+    let private clubNormal (clubId: ClubId) (salt: uint64) (mean: float) (sd: float) : int =
+        let sum =
+            [ 0UL .. 3UL ] |> List.sumBy (fun i -> clubUniform clubId (salt * 4UL + i))
+
+        let standard = (sum - 2.0) / sqrt (1.0 / 3.0)
+        Math.Clamp(int (Math.Round(mean + sd * standard, MidpointRounding.AwayFromZero)), 0, 100)
+
+    /// Patience is centred on the scale whatever the club; ambition rises with reputation, so the big clubs have the
+    /// demanding boards.
+    let private boardFor (clubId: ClubId) (reputation: int) : BoardProfile =
+        let board = WorldEngineConfig.defaultWorldEngine.Board
+        let repShare = float reputation / 9999.0
+
+        { Patience = clubNormal clubId 1UL board.PatienceMean board.PatienceSd
+          Ambition = clubNormal clubId 2UL (board.AmbitionFloor + repShare * board.AmbitionSpan) board.AmbitionSd }
+
     let private boardObjectiveFor (leagueLevel: int) (reputation: int) =
         match leagueLevel, reputation with
         | 0, r when r >= 8000 -> LeagueObjective WinLeague
@@ -142,7 +172,11 @@ module ClubGen =
               FansMood = WorldPulseConfig.defaultWorldPulse.InitialFansMood
               RecentResults = []
               // WorldGen stamps the career start date; ClubGen has no calendar.
-              ManagerSince = None }
+              ManagerSince = None
+              Board = boardFor clubId reputation
+              ObjectiveExpectedRank = 0
+              PendingPointsDeduction = 0
+              LastAdministration = None }
 
 
         let playerMap = players |> List.map (fun p -> p.Id, p) |> Map.ofList

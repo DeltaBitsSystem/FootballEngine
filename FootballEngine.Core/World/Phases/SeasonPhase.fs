@@ -71,30 +71,6 @@ module SeasonPhase =
         |> List.filter (fun (id, _) -> GameState.managedClub gs <> Some id)
         |> List.fold (fun acc (clubId, _) -> LineupOps.ensureForClub clubId acc) gs
 
-    let private applyLeagueConsequences (gs: GameState) : GameState =
-        let objective (rank: int) (total: int) =
-            if rank = 1 then LeagueObjective WinLeague
-            elif rank <= total / 4 then LeagueObjective TopHalf
-            elif rank <= total * 3 / 4 then LeagueObjective MidTable
-            else LeagueObjective Survival
-
-        { gs with
-            Clubs =
-                (gs.Clubs, gs.Competitions)
-                ||> Map.fold (fun clubs _ comp ->
-                    match comp.Type with
-                    | NationalLeague _ ->
-                        let ranked = Competition.rankedStandings comp
-                        let total = ranked.Length
-
-                        ranked
-                        |> List.mapi (fun i (clubId, _) -> i + 1, clubId)
-                        |> List.fold
-                            (fun acc (rank, clubId) ->
-                                acc |> Map.change clubId (Option.map (Club.setObjective (objective rank total))))
-                            clubs
-                    | _ -> clubs) }
-
     let private archiveSeason (gs: GameState) : GameState =
         let winners =
             gs.Competitions
@@ -167,11 +143,16 @@ module SeasonPhase =
                     |> ManagerMind.prune balance.RivalManager state.CurrentDate) }
 
     /// The closing season's half of the roll. The order is fixed, each step with its reason:
-    /// - the closing standings settle first, since the calendar roll replaces them;
+    /// - the closing accounts settle first: a club insolvent at the season's close enters administration before its
+    ///   standing and budget are read, since the last month end may fall after the final fixture;
+    /// - the closing standings settle next, since the calendar roll replaces them;
+    /// - club reputation moves from the closing table, before the objectives are read from it;
     /// - the calendar rolls, so the budgets can read the new season's leagues;
     /// - the budgets are set before renewals, because a renewal checks wage room against the budget;
     /// - renewals come before processContracts, which frees every player whose contract has run out;
     /// - the lineups of the AI clubs are filled only after processContracts has left them their final squads.
+    /// - objectives are set after the regenerated calendar, so each club is judged in the league it will play in, and
+    ///   points held over from an administration that fell after its league ended are applied to that new table.
     /// Renewals and processContracts take the closing season and date, since the calendar has moved on.
     let runEndOfSeason (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) : GameState =
         let totalWeeks = seasonWeeks state
@@ -180,6 +161,8 @@ module SeasonPhase =
         let closingDate = state.CurrentDate
 
         state
+        // The season's last day is not always a month end, so the closing accounts settle insolvency before the roll.
+        |> Administration.closeAccounts config (WorldPulseConfig.defaultWorldPulse)
         |> archiveSeason
         |> fun s ->
             match s.SeasonHistory with
@@ -187,7 +170,10 @@ module SeasonPhase =
             | [] -> s
         |> distributeRevenue
         |> TrainingPhaseEngine.applyBulk balance.Training state.CurrentDate (totalWeeks - state.TrainingWeeksApplied)
-        |> applyLeagueConsequences
+        |> fun s ->
+            match s.SeasonHistory with
+            | record :: _ -> Reputation.applyClubs config.Reputation state record s
+            | [] -> s
         |> resetConditions
         |> fun s ->
             { s with
@@ -195,6 +181,9 @@ module SeasonPhase =
                 CurrentDate = DateTime(s.Season + 1, 7, 1)
                 TrainingWeeksApplied = 0 }
         |> FootballEngine.Generation.SeasonGen.regenerateFixtures
+        // Objectives are read after the regenerated calendar, so each club is judged in the league it will play in.
+        |> Reputation.setObjectives config.Board
+        |> Administration.settlePendingDeductions
         |> Economy.resetBudgets config.Economy
         |> Population.renewExpiring config.Population closingSeason closingDate
         |> processContracts closingSeason

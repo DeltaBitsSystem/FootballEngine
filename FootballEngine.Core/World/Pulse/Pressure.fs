@@ -159,33 +159,48 @@ module Pressure =
 
         kind, importance, NewsDesk.classifyScope gs [ clubId ], [ clubId ], []
 
+    /// Clubs that entered administration on this day, with the news of the sanction and the takeover that came with it.
+    let private administrationNews (date: DateTime) (gs: GameState) : NewsCandidate list =
+        gs.Clubs
+        |> Map.toList
+        |> List.filter (fun (_, club) -> club.LastAdministration |> Option.exists (fun d -> d.Date = date.Date))
+        |> List.collect (fun (clubId, _) ->
+            [ candidate gs (NewsKind.Administration clubId) NewsImportance.Major clubId
+              candidate gs (NewsKind.Takeover clubId) NewsImportance.Major clubId ])
+
     /// A club is in crisis only on the Monday its debt first passes the board's limit, so the news is not repeated weekly.
+    /// Administration news is not weekly: it is raised on the day a club enters administration.
     let financialCrisis (economy: EconomyConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
+        let administered = administrationNews date gs
+
         if date.DayOfWeek <> DayOfWeek.Monday then
-            gs, []
+            gs, administered
         else
-            gs.Clubs
-            |> Map.toList
-            |> List.fold
-                (fun (state: GameState, news: NewsCandidate list) (clubId, club: Club) ->
-                    let limit = -club.Finance.BoardPolicy.MaximumDebt
+            let state, crisis =
+                gs.Clubs
+                |> Map.toList
+                |> List.fold
+                    (fun (state: GameState, news: NewsCandidate list) (clubId, club: Club) ->
+                        let limit = -club.Finance.BoardPolicy.MaximumDebt
 
-                    let wasInCrisis =
-                        FootballEngine.World.Economy.cashBeforeToday date club.Finance < limit
+                        let wasInCrisis =
+                            FootballEngine.World.Economy.cashBeforeToday date club.Finance < limit
 
-                    if not wasInCrisis && Finance.inCrisis club.Finance then
-                        let penalised =
-                            { club with
-                                BoardConfidence =
-                                    Math.Clamp(club.BoardConfidence - economy.CrisisConfidencePenalty, 0, 100) }
+                        if not wasInCrisis && Finance.inCrisis club.Finance then
+                            let penalised =
+                                { club with
+                                    BoardConfidence =
+                                        Math.Clamp(club.BoardConfidence - economy.CrisisConfidencePenalty, 0, 100) }
 
-                        { state with
-                            Clubs = state.Clubs |> Map.add clubId penalised },
-                        news
-                        @ [ candidate state (NewsKind.FinancialCrisis clubId) NewsImportance.Major clubId ]
-                    else
-                        state, news)
-                (gs, [])
+                            { state with
+                                Clubs = state.Clubs |> Map.add clubId penalised },
+                            news
+                            @ [ candidate state (NewsKind.FinancialCrisis clubId) NewsImportance.Major clubId ]
+                        else
+                            state, news)
+                    (gs, [])
+
+            state, crisis @ administered
 
     /// Replaces the head coach of `clubId`. The old coach is removed first so he cannot be re-hired by the club.
     let replaceCoach
@@ -253,6 +268,51 @@ module Pressure =
     let private crossedDown threshold (before: int) (after: int) =
         before >= threshold && after < threshold
 
+    /// Patience swings the board's lines around the middle of its scale: above 50 the board tolerates more, below 50 less.
+    let private patienceSwing (patience: int) : float = float (patience - 50) / 50.0
+
+    /// The confidence below which an AI club's coach is sacked, moved by the board's patience.
+    let sackLine (pulse: WorldPulseConfig) (club: Club) : int =
+        let board = WorldEngineConfig.defaultWorldEngine.Board
+
+        max
+            0
+            (int (
+                Math.Round(
+                    float pulse.SackThreshold
+                    - float board.PatienceSackShift * patienceSwing club.Board.Patience,
+                    MidpointRounding.AwayFromZero
+                )
+            ))
+
+    /// The confidence at which the user's board issues its ultimatum, moved by the same patience as the sacking line.
+    let ultimatumLine (pulse: WorldPulseConfig) (club: Club) : int =
+        let board = WorldEngineConfig.defaultWorldEngine.Board
+
+        max
+            0
+            (int (
+                Math.Round(
+                    float pulse.UltimatumThreshold
+                    - float board.PatienceSackShift * patienceSwing club.Board.Patience,
+                    MidpointRounding.AwayFromZero
+                )
+            ))
+
+    /// The games a board waits before it may sack, moved by patience: a patient board waits longer.
+    let matchesBeforeSack (pulse: WorldPulseConfig) (club: Club) : int =
+        let board = WorldEngineConfig.defaultWorldEngine.Board
+
+        max
+            1
+            (pulse.MinMatchesBeforeSack
+             + int (
+                 Math.Round(
+                     float board.PatienceMatchesShift * patienceSwing club.Board.Patience,
+                     MidpointRounding.AwayFromZero
+                 )
+             ))
+
     let private userEmployed (gs: GameState) =
         GameState.userManager gs
         |> Option.exists (fun s -> Staff.isEmployed s && Staff.clubId s = Some gs.UserClubId)
@@ -316,8 +376,8 @@ module Pressure =
             |> Map.toList
             |> List.filter (fun (id, club) ->
                 id <> gs.UserClubId
-                && club.BoardConfidence < config.SackThreshold
-                && matchesInCharge date club gs >= config.MinMatchesBeforeSack)
+                && club.BoardConfidence < sackLine config club
+                && matchesInCharge date club gs >= matchesBeforeSack config club)
             |> List.fold
                 (fun ((clubs, taken), state, news) (id, _) ->
                     // Coaches hired or fired earlier in this loop are excluded so one man is not hired twice.
@@ -344,12 +404,12 @@ module Pressure =
 
                 if
                     playedToday
-                    && previous.BoardConfidence < config.UltimatumThreshold
-                    && now.BoardConfidence < config.SackThreshold
-                    && matchesInCharge date now gs >= config.MinMatchesBeforeSack
+                    && previous.BoardConfidence < ultimatumLine config previous
+                    && now.BoardConfidence < sackLine config now
+                    && matchesInCharge date now gs >= matchesBeforeSack config now
                 then
                     dismissUser config date taken gs
-                elif crossedDown config.UltimatumThreshold previous.BoardConfidence now.BoardConfidence then
+                elif crossedDown (ultimatumLine config now) previous.BoardConfidence now.BoardConfidence then
                     boardMessage
                         date
                         "Board ultimatum"

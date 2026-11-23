@@ -11,6 +11,7 @@ open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
 open FootballEngine.Domain
 open FootballEngine.Components
+open FootballEngine.World.Pulse
 open FootballEngine.Icons
 
 module Board =
@@ -19,13 +20,22 @@ module Board =
     let private pulse = WorldPulseConfig.defaultWorldPulse
 
     /// Thresholds come from the same config the simulation uses, so the gauge never disagrees with the sacking logic.
-    let confidenceZone (confidence: int) : TranslationKey * string =
-        if confidence < pulse.UltimatumThreshold then
+    let zoneFor (ultimatum: int) (confidence: int) : TranslationKey * string =
+        if confidence < ultimatum then
             TranslationKey.BoardZoneUltimatum, Theme.Danger
         elif confidence < pulse.BoardWarningThreshold then
             TranslationKey.BoardZoneWarning, Theme.Warning
         else
             TranslationKey.BoardZoneSafe, Theme.Success
+
+    let confidenceZone (confidence: int) : TranslationKey * string =
+        zoneFor pulse.UltimatumThreshold confidence
+
+    /// The board's own patience: the line and the verdict word the gauge shows.
+    let patienceKey (patience: int) : TranslationKey =
+        if patience >= 65 then TranslationKey.BoardPatienceHigh
+        elif patience <= 35 then TranslationKey.BoardPatienceLow
+        else TranslationKey.BoardPatienceMid
 
     let fansBand (mood: int) : TranslationKey * string =
         if mood < pulse.FansFuriousBelow then
@@ -131,6 +141,8 @@ module Board =
             && match item.Kind with
                | NewsKind.BoardUnrest(club, _)
                | NewsKind.FinancialCrisis club
+               | NewsKind.Administration club
+               | NewsKind.Takeover club
                | NewsKind.FansMood(club, _)
                | NewsKind.ManagerSacked(club, _, _) -> club = gs.UserClubId
                | _ -> false)
@@ -164,18 +176,38 @@ module Board =
                                                 [ gauge
                                                       TranslationKey.BoardConfidenceTitle
                                                       club.BoardConfidence
-                                                      (confidenceZone club.BoardConfidence)
+                                                      (zoneFor (Pressure.ultimatumLine pulse club) club.BoardConfidence)
                                                   gauge
                                                       TranslationKey.BoardFansTitle
                                                       club.FansMood
                                                       (fansBand club.FansMood) ] ]
                                       panel
                                           (tr TranslationKey.BoardObjectiveTitle)
-                                          (TextBlock.create
-                                              [ TextBlock.text (tr (objectiveKey club.BoardObjective))
-                                                TextBlock.fontSize 20.0
-                                                TextBlock.fontWeight FontWeight.Bold
-                                                TextBlock.foreground Theme.TextMain ])
+                                          (StackPanel.create
+                                              [ StackPanel.spacing 6.0
+                                                StackPanel.children
+                                                    [ TextBlock.create
+                                                          [ TextBlock.text (tr (objectiveKey club.BoardObjective))
+                                                            TextBlock.fontSize 20.0
+                                                            TextBlock.fontWeight FontWeight.Bold
+                                                            TextBlock.foreground Theme.TextMain ]
+                                                      if club.ObjectiveExpectedRank > 0 then
+                                                          TextBlock.create
+                                                              [ TextBlock.text (
+                                                                    Localization.resolve
+                                                                        TranslationKey.BoardExpectedFinish
+                                                                        [ "rank", string club.ObjectiveExpectedRank ]
+                                                                )
+                                                                TextBlock.fontSize 14.0
+                                                                TextBlock.foreground Theme.TextMuted ]
+                                                      TextBlock.create
+                                                          [ TextBlock.text (
+                                                                tr TranslationKey.BoardPatienceTitle
+                                                                + ": "
+                                                                + tr (patienceKey club.Board.Patience)
+                                                            )
+                                                            TextBlock.fontSize 14.0
+                                                            TextBlock.foreground Theme.TextMuted ] ] ])
                                       panel
                                           (tr TranslationKey.BoardRecentForm)
                                           (if recent.IsEmpty then

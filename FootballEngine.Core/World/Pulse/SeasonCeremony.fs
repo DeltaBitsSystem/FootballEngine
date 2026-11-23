@@ -2,6 +2,7 @@ namespace FootballEngine.World.Pulse
 
 open System
 open FootballEngine.Domain
+open FootballEngine.World.Phases
 
 /// Closes a season: champions, promotions, relegations and the yearly awards, read from the finished season
 /// before the roll replaces its fixtures, standings and skill baselines.
@@ -329,6 +330,70 @@ module SeasonCeremony =
                     false
             )
 
+    /// Appearances and goals of every player over the finished season, across all of its competitions.
+    let private seasonTotals (finished: GameState) : Map<PlayerId, int * int> =
+        finished.Competitions
+        |> Map.values
+        |> Seq.fold
+            (fun (acc: Map<PlayerId, int * int>) comp ->
+                tallies comp
+                |> Map.fold
+                    (fun (m: Map<PlayerId, int * int>) id (t: Tally) ->
+                        let appearances, goals = m |> Map.tryFind id |> Option.defaultValue (0, 0)
+                        Map.add id (appearances + t.Appearances, goals + t.Goals) m)
+                    acc)
+            Map.empty
+
+    /// Clubs the season's closing accounts put into administration: the roll stamps them with the closing date.
+    let private administrationAtClose (finished: GameState) (rolled: GameState) : NewsCandidate list =
+        rolled.Clubs
+        |> Map.toList
+        |> List.filter (fun (_, club) -> club.LastAdministration = Some finished.CurrentDate)
+        |> List.collect (fun (clubId, _) ->
+            [ candidate
+                  finished
+                  (NewsKind.Administration clubId)
+                  (NewsImportance.Major, NewsImportance.Major)
+                  [ clubId ]
+                  []
+              candidate finished (NewsKind.Takeover clubId) (NewsImportance.Major, NewsImportance.Major) [ clubId ] [] ])
+
+    /// Clubs whose reputation moved by a title-sized amount over the season, among the clubs the user's league and the
+    /// top three of the top division expect to matter (see Reputation.topGiants).
+    let private reputationNews (finished: GameState) (rolled: GameState) : NewsCandidate list =
+        let config = WorldEngineConfig.defaultWorldEngine.Reputation
+        let giants = Reputation.topGiants finished
+        let userLeague = Reputation.userLeagueClubs finished
+
+        finished.Clubs
+        |> Map.toList
+        |> List.choose (fun (id, before) ->
+            match Map.tryFind id rolled.Clubs with
+            | Some after when giants.Contains id || userLeague.Contains id ->
+                let delta = after.Reputation - before.Reputation
+
+                if delta >= config.RisingNewsDelta then
+                    Some(
+                        candidate
+                            finished
+                            (NewsKind.ClubRising(id, delta))
+                            (NewsImportance.Headline, NewsImportance.Notable)
+                            [ id ]
+                            []
+                    )
+                elif delta <= config.FallingNewsDelta then
+                    Some(
+                        candidate
+                            finished
+                            (NewsKind.FallingGiant(id, delta))
+                            (NewsImportance.Headline, NewsImportance.Notable)
+                            [ id ]
+                            []
+                    )
+                else
+                    None
+            | _ -> None)
+
     /// `finished` is the state before the roll (competitions, squads and staff as the season ended); `rolled` is the
     /// state after it. The record archived by the roll supplies the promoted and relegated clubs.
     let apply (config: WorldPulseConfig) (finished: GameState) (rolled: GameState) : GameState =
@@ -342,7 +407,22 @@ module SeasonCeremony =
             |> Option.defaultValue []
 
         let candidates =
-            champions finished @ movementNews @ awardCandidates finished winners
+            champions finished
+            @ movementNews
+            @ awardCandidates finished winners
+            @ reputationNews finished rolled
+            @ administrationAtClose finished rolled
+
+        // Players move toward their season's target here, after the roll, so the awards they are credited with are the
+        // same ones this ceremony announces.
+        let awardCounts = winners |> List.choose _.Player |> List.countBy id |> Map.ofList
+
+        let rolled =
+            Reputation.applyPlayers
+                WorldEngineConfig.defaultWorldEngine.Reputation
+                (seasonTotals finished)
+                awardCounts
+                rolled
 
         let withInbox =
             (rolled, winners)

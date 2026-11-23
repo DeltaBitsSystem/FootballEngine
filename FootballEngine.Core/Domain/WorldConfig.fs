@@ -833,6 +833,192 @@ module AgendaConfig =
           if config.TitleRaceGapPoints < 0 then
               yield "WorldEngine.Agenda.TitleRaceGapPoints must be >= 0" ]
 
+/// How club and player reputation move at each season roll. Club reputation is the standing a club's sponsors, gates,
+/// rivals and boards read, so it has to move with results or the world never changes.
+[<Struct>]
+type ReputationConfig =
+    { SkillRep: int
+      RepPerRankBeaten: int
+      TitleBonusLeague: int
+      TitleBonusDomesticCup: int
+      TitleBonusContinental: int
+      PromotionBonus: int
+      RelegationPenalty: int
+      MeanReversion: float
+      LevelAnchor: int list
+      MinClubReputation: int
+      MaxClubReputation: int
+      PlayerRepBlend: float
+      AppearanceRep: int
+      GoalRep: int
+      AwardRep: int
+      MinPlayerReputation: int
+      MaxPlayerReputation: int
+      RisingNewsDelta: int
+      FallingNewsDelta: int }
+
+module ReputationConfig =
+
+    let defaults =
+        { // Matches the generated starting reputation (CurrentSkill * 5), so a player's target is his skill's own yardstick.
+          SkillRep = 5
+          // A club that finishes ten places above its reputation rank gains 600, about a fifth of the 500..9999 scale.
+          RepPerRankBeaten = 42
+          // A league title is worth a few seasons of over-performance, so one good year can lift a club a tier's worth.
+          TitleBonusLeague = 400
+          // A domestic cup is a smaller prize than the league and is not contested by every club of the league.
+          TitleBonusDomesticCup = 250
+          // A continental title is the rarest prize in the world, so it outweighs a league championship.
+          TitleBonusContinental = 600
+          // Promotion is the step that changes a club's market, so it is worth most of a title.
+          PromotionBonus = 300
+          // Relegation costs about as much as a title earned, so a relegated giant is not left at the top of its level.
+          RelegationPenalty = 400
+          // Pulls a club toward its level's typical reputation each season; at 0.05 about a tenth of an outlier's gap
+          // remains after 40 seasons without results, which is slow enough that a single bad decade is not erased.
+          MeanReversion = 0.05
+          // Typical reputation of a first, second and third level club, used by mean reversion; deeper levels use the last.
+          LevelAnchor = [ 6000; 2800; 1200 ]
+          // Club reputation spans 500..9999 at generation (ClubGen), so movement stays inside the same scale.
+          MinClubReputation = 500
+          MaxClubReputation = 9999
+          // A player's reputation follows a third of the way to his target each season: visible progress without a
+          // single season's form erasing years of standing.
+          PlayerRepBlend = 0.35
+          // Two points per appearance: a regular season (about 30 matches) adds about 60, the same order as a good season's skill.
+          AppearanceRep = 2
+          // A goal is worth three appearances: it is the scarcest contribution a player makes.
+          GoalRep = 6
+          // An award is the strongest public signal of a season; it outweighs a season's contribution.
+          AwardRep = 300
+          // Player reputation is stored 0..10000, so the target is clamped to the same range.
+          MinPlayerReputation = 0
+          MaxPlayerReputation = 10000
+          // A club's reputation moving by a title-sized amount in one roll is news; smaller drifts are not.
+          RisingNewsDelta = 400
+          FallingNewsDelta = -400 }
+
+    let validate (config: ReputationConfig) : string list =
+        [ if config.SkillRep < 0 then
+              yield "WorldEngine.Reputation.SkillRep must be >= 0"
+          if config.RepPerRankBeaten < 0 then
+              yield "WorldEngine.Reputation.RepPerRankBeaten must be >= 0"
+          if
+              config.TitleBonusLeague < 0
+              || config.TitleBonusDomesticCup < 0
+              || config.TitleBonusContinental < 0
+              || config.PromotionBonus < 0
+              || config.RelegationPenalty < 0
+          then
+              yield "WorldEngine.Reputation bonuses and penalties must be >= 0"
+          if config.MeanReversion < 0.0 || config.MeanReversion > 1.0 then
+              yield "WorldEngine.Reputation.MeanReversion must be in [0, 1]"
+          if config.LevelAnchor.IsEmpty then
+              yield "WorldEngine.Reputation.LevelAnchor must not be empty"
+          if
+              config.MinClubReputation < 0
+              || config.MinClubReputation >= config.MaxClubReputation
+          then
+              yield "WorldEngine.Reputation club bounds must satisfy 0 <= Min < Max"
+          if
+              config.LevelAnchor
+              |> List.exists (fun a -> a < config.MinClubReputation || a > config.MaxClubReputation)
+          then
+              yield "WorldEngine.Reputation.LevelAnchor values must lie within the club bounds"
+          if config.PlayerRepBlend <= 0.0 || config.PlayerRepBlend > 1.0 then
+              yield "WorldEngine.Reputation.PlayerRepBlend must be in (0, 1]"
+          if config.AppearanceRep < 0 || config.GoalRep < 0 || config.AwardRep < 0 then
+              yield "WorldEngine.Reputation player weights must be >= 0"
+          if
+              config.MinPlayerReputation < 0
+              || config.MinPlayerReputation >= config.MaxPlayerReputation
+          then
+              yield "WorldEngine.Reputation player bounds must satisfy 0 <= Min < Max"
+          if config.MaxPlayerReputation > 10000 then
+              yield "WorldEngine.Reputation.MaxPlayerReputation must be <= 10000"
+          if config.RisingNewsDelta < 0 then
+              yield "WorldEngine.Reputation.RisingNewsDelta must be >= 0"
+          if config.FallingNewsDelta > 0 then
+              yield "WorldEngine.Reputation.FallingNewsDelta must be <= 0" ]
+
+/// How boards judge their clubs: patience moves the sacking line, ambition moves the season objective, and administration
+/// is what happens to a club that stays insolvent at a month end.
+[<Struct>]
+type BoardConfig =
+    { PatienceSackShift: int
+      PatienceMatchesShift: int
+      PatienceMean: float
+      PatienceSd: float
+      AmbitionFloor: float
+      AmbitionSpan: float
+      AmbitionSd: float
+      AmbitionWinLeagueMin: int
+      AmbitionLift: int
+      AmbitionLower: int
+      PromotionRankMargin: int
+      AdministrationPointDeduction: int
+      AdministrationCooldownSeasons: int
+      AdministrationWageCeiling: float }
+
+module BoardConfig =
+
+    let defaults =
+        { // A patient board moves the sacking line 10 points lower, a demanding one 10 higher, at the extremes of patience.
+          PatienceSackShift = 10
+          // The matches a board waits before it can sack moves by 4 either way, so patience changes the timing, not just the line.
+          PatienceMatchesShift = 4
+          // Centred on the middle of the scale: most boards are neither patient nor demanding by default.
+          PatienceMean = 50.0
+          PatienceSd = 15.0
+          // A club of the smallest reputation expects roughly 30 ambition, the largest roughly 70, so the big clubs
+          // are the demanding boards without making every giant a fanatic.
+          AmbitionFloor = 30.0
+          AmbitionSpan = 40.0
+          AmbitionSd = 15.0
+          // A title is only the objective of a board ambitious enough to want it; below this a rank-one club aims for the top four.
+          AmbitionWinLeagueMin = 50
+          // At 75 and above a board asks one step more than the table suggests, which is what makes a demanding board different.
+          AmbitionLift = 75
+          // At 25 and below a board accepts one step less, the counterpart of lift.
+          AmbitionLower = 25
+          // A promotion objective is set for a club expected to finish within this many places of the promotion line.
+          PromotionRankMargin = 2
+          // Nine points is the usual sporting penalty for administration: a serious sanction, short of relegation.
+          AdministrationPointDeduction = 9
+          // Administration is a one-off event, so a club cannot be put back in it at the next month end.
+          AdministrationCooldownSeasons = 3
+          // Administration caps a club's wage budget at its expected revenue; the 1.2 ceiling lets a player be paid 20%
+          // above the market reference before his contract is cut.
+          AdministrationWageCeiling = 1.2 }
+
+    let validate (config: BoardConfig) : string list =
+        [ if config.PatienceSackShift < 0 then
+              yield "WorldEngine.Board.PatienceSackShift must be >= 0"
+          if config.PatienceMatchesShift < 0 then
+              yield "WorldEngine.Board.PatienceMatchesShift must be >= 0"
+          if config.PatienceMean < 0.0 || config.PatienceMean > 100.0 then
+              yield "WorldEngine.Board.PatienceMean must be in [0, 100]"
+          if config.PatienceSd < 0.0 || config.AmbitionSd < 0.0 then
+              yield "WorldEngine.Board generation spreads must be >= 0"
+          if config.AmbitionFloor < 0.0 || config.AmbitionFloor + config.AmbitionSpan > 100.0 then
+              yield "WorldEngine.Board ambition range must stay within [0, 100]"
+          if config.AmbitionWinLeagueMin < 0 || config.AmbitionWinLeagueMin > 100 then
+              yield "WorldEngine.Board.AmbitionWinLeagueMin must be in [0, 100]"
+          if
+              config.AmbitionLower < 0
+              || config.AmbitionLift > 100
+              || config.AmbitionLower >= config.AmbitionLift
+          then
+              yield "WorldEngine.Board ambition bands must satisfy 0 <= Lower < Lift <= 100"
+          if config.PromotionRankMargin < 0 then
+              yield "WorldEngine.Board.PromotionRankMargin must be >= 0"
+          if config.AdministrationPointDeduction < 0 then
+              yield "WorldEngine.Board.AdministrationPointDeduction must be >= 0"
+          if config.AdministrationCooldownSeasons < 0 then
+              yield "WorldEngine.Board.AdministrationCooldownSeasons must be >= 0"
+          if config.AdministrationWageCeiling < 1.0 then
+              yield "WorldEngine.Board.AdministrationWageCeiling must be >= 1" ]
+
 /// How the population of the world stays in balance across decades: which contracts clubs renew, how youth enters
 /// and leaves the game, how long the retired remain in the world, and how many coaches stay available to hire.
 type PopulationConfig =
@@ -1007,7 +1193,9 @@ type WorldEngineConfig =
       Economy: EconomyConfig
       Market: MarketConfig
       Population: PopulationConfig
-      Agenda: AgendaConfig }
+      Agenda: AgendaConfig
+      Reputation: ReputationConfig
+      Board: BoardConfig }
 
 module WorldEngineConfig =
 
@@ -1061,7 +1249,9 @@ module WorldEngineConfig =
           Economy = EconomyConfig.defaultEconomy
           Market = MarketConfig.defaults
           Population = PopulationConfig.defaults
-          Agenda = AgendaConfig.defaults }
+          Agenda = AgendaConfig.defaults
+          Reputation = ReputationConfig.defaults
+          Board = BoardConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -1098,6 +1288,8 @@ module WorldEngineConfig =
           yield! MarketConfig.validate config.Market
           yield! PopulationConfig.validate config.Population
           yield! AgendaConfig.validate config.Agenda
+          yield! ReputationConfig.validate config.Reputation
+          yield! BoardConfig.validate config.Board
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then

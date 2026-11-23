@@ -87,6 +87,14 @@ type NewsKind =
     | Promotion of club: ClubId * competition: CompetitionId
     | Relegation of club: ClubId * competition: CompetitionId
     | Champion of club: ClubId * competition: CompetitionId
+    /// A club whose reputation rose by a title-sized amount in one roll; `delta` is the change in reputation points.
+    | ClubRising of club: ClubId * delta: int
+    /// A giant whose reputation fell by a title-sized amount in one roll (a bad season against the expectation it carries).
+    | FallingGiant of club: ClubId * delta: int
+    /// The club is insolvent at a month end and placed in administration.
+    | Administration of club: ClubId
+    /// A takeover that restored the club's cash reserve, the same day it enters administration.
+    | Takeover of club: ClubId
     /// A bid lost to a rival's higher bid for the same player; `winner` is the club that took him on.
     | Outbid of loser: ClubId * winner: ClubId * player: PlayerId
     /// A surplus player released to the free-agent pool at the close of a window.

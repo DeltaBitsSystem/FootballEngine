@@ -124,6 +124,11 @@ type TranslationKey =
     | FansBandContent
     | FansBandEuphoric
     | BoardObjectiveTitle
+    | BoardExpectedFinish
+    | BoardPatienceTitle
+    | BoardPatienceHigh
+    | BoardPatienceMid
+    | BoardPatienceLow
     | BoardRecentForm
     | BoardNoResults
     | BoardPressureNews
@@ -515,6 +520,13 @@ module Localization =
           TranslationKey.FansBandContent, "Conforme", "Content"
           TranslationKey.FansBandEuphoric, "Eufórica", "Euphoric"
           TranslationKey.BoardObjectiveTitle, "Objetivo de la temporada", "Season objective"
+          TranslationKey.BoardExpectedFinish,
+          "Lo que espera la directiva por reputación: puesto {rank}",
+          "What the board expects from reputation: place {rank}"
+          TranslationKey.BoardPatienceTitle, "Paciencia de la directiva", "Board patience"
+          TranslationKey.BoardPatienceHigh, "Paciente: tolera una mala racha", "Patient: tolerates a bad run"
+          TranslationKey.BoardPatienceMid, "Normal", "Standard"
+          TranslationKey.BoardPatienceLow, "Exigente: actúa pronto", "Demanding: acts quickly"
           TranslationKey.BoardRecentForm, "Últimos resultados", "Recent results"
           TranslationKey.BoardNoResults,
           "Todavía no jugaste partidos esta temporada.",

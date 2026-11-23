@@ -110,13 +110,17 @@ module FinancePhase =
 
         let withReceipts = creditMatchdays config.Economy paid
 
+        // Administration reads the month's closing cash, so it runs after the month's postings and before compaction.
+        let settled =
+            Administration.apply config WorldPulseConfig.defaultWorldPulse withReceipts
+
         // Compaction is monthly: detail older than the retention window only needs to be folded once a month.
         if WorldAgenda.contains MonthStarts today then
             let cutoff = gs.CurrentDate.AddDays(float (-config.LedgerRetentionDays))
 
-            { withReceipts with
+            { settled with
                 Clubs =
-                    withReceipts.Clubs
+                    settled.Clubs
                     |> Map.map (fun _ club ->
                         { club with
                             Finance =
@@ -126,7 +130,7 @@ module FinancePhase =
                                     config.FinanceArchiveMonths
                                     club.Finance }) }
         else
-            withReceipts
+            settled
 
     let makeWith (config: WorldEngineConfig) : WorldPhase =
         { Tag = Finance

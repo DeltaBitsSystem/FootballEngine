@@ -647,7 +647,11 @@ let discriminatedUnionRoundtripTests =
               BoardConfidence = 60
               FansMood = 60
               RecentResults = []
-              ManagerSince = None }
+              ManagerSince = None
+              Board = { Patience = 50; Ambition = 50 }
+              ObjectiveExpectedRank = 0
+              PendingPointsDeduction = 0
+              LastAdministration = None }
 
         let game =
             { state date (dataLock None) with
@@ -792,7 +796,11 @@ let fullStateTests =
               BoardConfidence = 37
               FansMood = 81
               RecentResults = [ MatchOutcomeTag.Won; MatchOutcomeTag.Drawn; MatchOutcomeTag.Lost ]
-              ManagerSince = Some date }
+              ManagerSince = Some date
+              Board = { Patience = 50; Ambition = 50 }
+              ObjectiveExpectedRank = 0
+              PendingPointsDeduction = 0
+              LastAdministration = None }
 
         let news =
             [ { Id = 2
@@ -1244,7 +1252,11 @@ let chunkTests =
               BoardConfidence = 60
               FansMood = 60
               RecentResults = []
-              ManagerSince = None }
+              ManagerSince = None
+              Board = { Patience = 50; Ambition = 50 }
+              ObjectiveExpectedRank = 0
+              PendingPointsDeduction = 0
+              LastAdministration = None }
 
         let first =
             { state date (dataLock None) with

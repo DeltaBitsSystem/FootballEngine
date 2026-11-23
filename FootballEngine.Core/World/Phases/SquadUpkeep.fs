@@ -155,6 +155,16 @@ module SquadUpkeep =
             |> List.sortBy (fun p -> Player.playerSalary p.CurrentSkill, p.Id)
             |> List.tryHead)
 
+    /// A club below the squad floor signs the cheapest free agent, wage room or not: a club cannot field a team below
+    /// MinSquad, so the overrun is the price of a playable squad. Cheapest first keeps that overrun as small as the
+    /// market allows.
+    let private squadFloorSigning (gs: GameState) : Player option =
+        gs
+        |> GameState.freeAgents
+        |> Seq.filter (fun p -> p.Status = Available)
+        |> Seq.sortBy (fun p -> Player.playerSalary p.CurrentSkill, p.Id)
+        |> Seq.tryHead
+
     /// On the first Monday of a window a club below its ceiling takes the free youngster with the most potential, as long
     /// as his potential reaches the club's median skill and his wage fits the room. A youngster below the median is left
     /// to the market: the club would have to carry him at a level he would not play at.
@@ -214,6 +224,8 @@ module SquadUpkeep =
 
                     if keepers < keeperFloor then
                         keeperSigning clubId gs
+                    elif squad.Length < FootballEngine.Domain.WorldEngineConfig.defaultWorldEngine.MinSquad then
+                        squadFloorSigning gs
                     elif squad.Length >= market.TargetSquadMax then
                         None
                     else
@@ -282,7 +294,13 @@ module SquadUpkeep =
                 if managed = Some clubId then
                     current
                 else
-                    [ 1 .. market.FreeAgentSigningsPerWeek ]
+                    // A club short of the floor signs as many as the deficit in one Monday: the weekly cap paces
+                    // ordinary signings, but a squad below its floor cannot play a match while it waits.
+                    let deficit =
+                        FootballEngine.Domain.WorldEngineConfig.defaultWorldEngine.MinSquad
+                        - (contracted clubId state |> List.length)
+
+                    [ 1 .. max market.FreeAgentSigningsPerWeek deficit ]
                     |> List.fold
                         (fun gs _ ->
                             match signOne gs with

@@ -85,7 +85,11 @@ module TransferMarketTests =
           BoardConfidence = 60
           FansMood = 60
           RecentResults = []
-          ManagerSince = None }
+          ManagerSince = None
+          Board = { Patience = 50; Ambition = 50 }
+          ObjectiveExpectedRank = 0
+          PendingPointsDeduction = 0
+          LastAdministration = None }
 
     let private state (operation: TransferOperation) (buyer: Club) (seller: Club) =
         { CurrentDate = DateTime(2026, 7, 1)

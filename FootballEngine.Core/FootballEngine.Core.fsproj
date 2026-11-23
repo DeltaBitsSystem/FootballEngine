@@ -164,6 +164,7 @@
     <Compile Include="Match\Stepper\SystemsTable.fs"/>
     <Compile Include="World\Pulse\PulseRandom.fs"/>
     <Compile Include="World\Phases\Economy.fs"/>
+    <Compile Include="World\Phases\Administration.fs"/>
     <Compile Include="WorldGeneration\PlayerGen.fs"/>
     <Compile Include="WorldGeneration\StaffGen.fs"/>
     <Compile Include="WorldGeneration\ClubGen.fs"/>
@@ -188,6 +189,7 @@
     <Compile Include="World\Phases\TrainingPhase.fs"/>
     <Compile Include="World\Phases\FinancePhase.fs"/>
     <Compile Include="World\Phases\Population.fs"/>
+    <Compile Include="World\Phases\Reputation.fs"/>
     <Compile Include="World\Phases\SeasonPhase.fs"/>
     <Compile Include="World\Phases\CompetitionProgress.fs"/>
     <Compile Include="World\Pulse\NewsDesk.fs"/>

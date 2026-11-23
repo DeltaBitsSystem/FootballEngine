@@ -166,6 +166,46 @@ module NewsText =
                "Alarm over the {club} accounts",
                "The board is reviewing every expense after {club}'s balance crossed the red line.") ],
             [ "club", club c ]
+        | NewsKind.ClubRising(c, delta) ->
+            [ ("{club} da un salto de prestigio",
+               "El club sube {delta} puntos de reputación tras una temporada que superó lo esperado.",
+               "{club} gain standing",
+               "The club gains {delta} reputation points after a season that beat expectations.")
+              ("Crece la reputación de {club}",
+               "Con {delta} puntos más de peso, {club} se hace un nombre en el mercado y ante los patrocinadores.",
+               "{club}'s reputation climbs",
+               "{delta} more reputation points put {club} higher in the eyes of sponsors and players.") ],
+            [ "club", club c; "delta", n delta ]
+        | NewsKind.FallingGiant(c, delta) ->
+            [ ("{club} pierde prestigio: {delta} puntos",
+               "Una temporada por debajo de lo que su nombre prometía le cuesta {delta} puntos de reputación.",
+               "{club} lose standing: {delta} points",
+               "A season below what its name promised costs {club} {delta} reputation points.")
+              ("Caída de un gigante: {club}",
+               "{club} ya no tiene la reputación de antes después de este año.",
+               "A giant falls: {club}",
+               "{club} no longer carry the reputation they had before this season.") ],
+            [ "club", club c; "delta", n (-delta) ]
+        | NewsKind.Administration(c) ->
+            [ ("{club} entra en administración concursal",
+               "La deuda de {club} con sus acreedores la pone bajo control judicial: pierde puntos y recorta salarios.",
+               "{club} placed in administration",
+               "{club}'s debts have placed the club under administration: points are docked and wages cut.")
+              ("Administración en {club}: sanción y recorte de salarios",
+               "El club pierde puntos en la liga y debe ajustar la masa salarial hasta recuperar el equilibrio.",
+               "Administration at {club}: points docked and wages cut",
+               "The club loses league points and must bring its wage bill back in line.") ],
+            [ "club", club c ]
+        | NewsKind.Takeover(c) ->
+            [ ("Un inversor rescata a {club}",
+               "Una toma de control inyecta dinero para que {club} vuelva a cubrir sus compromisos.",
+               "Investor rescues {club}",
+               "A takeover injects cash so that {club} can meet its commitments again.")
+              ("{club} tiene nuevo dueño que aporta liquidez",
+               "La directiva cambia de manos en la operación y el club recupera su colchón de caja.",
+               "{club} have new backing",
+               "The takeover changes hands at the board and restores the club's cash reserve.") ],
+            [ "club", club c ]
         | NewsKind.ManagerSacked(c, manager, matches) ->
             [ ("{club} despide a {manager}",
                "El técnico dejó el cargo tras {matches} partidos al frente del equipo.",

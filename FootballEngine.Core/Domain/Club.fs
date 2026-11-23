@@ -34,23 +34,37 @@ type ClubKit =
       Secondary: string
       Pattern: KitPattern }
 
+/// How the board treats its manager, both on a 0..100 scale. Patience moves the sacking line and the games it waits;
+/// ambition moves the season objective the board sets from the club's expected finish.
+type BoardProfile = { Patience: int; Ambition: int }
+
 type Club =
-    { Id: ClubId
-      Name: string
-      Nationality: CountryCode
-      Reputation: int
-      PlayerIds: PlayerId list
-      StaffIds: StaffId list
-      Finance: ClubFinance
-      Morale: int
-      BoardObjective: BoardObjective
-      CoordinationMemory: CoordinationMemory
-      ScoutingMemory: Map<ClubId, OpponentMemory>
-      Kit: ClubKit option
-      BoardConfidence: int
-      FansMood: int
-      RecentResults: MatchOutcomeTag list
-      ManagerSince: DateTime option }
+    {
+        Id: ClubId
+        Name: string
+        Nationality: CountryCode
+        Reputation: int
+        PlayerIds: PlayerId list
+        StaffIds: StaffId list
+        Finance: ClubFinance
+        Morale: int
+        BoardObjective: BoardObjective
+        CoordinationMemory: CoordinationMemory
+        ScoutingMemory: Map<ClubId, OpponentMemory>
+        Kit: ClubKit option
+        BoardConfidence: int
+        FansMood: int
+        RecentResults: MatchOutcomeTag list
+        ManagerSince: DateTime option
+        Board: BoardProfile
+        /// Finish the board expects from the club's reputation in its league, set with the objective; 0 until the first
+        /// season roll judges the club, since generation does not yet know the league table.
+        ObjectiveExpectedRank: int
+        /// Points lost to administration in a league that had already ended; applied to the next season's table.
+        PendingPointsDeduction: int
+        /// The day the club last entered administration, which the cooldown is counted from.
+        LastAdministration: DateTime option
+    }
 
 module Club =
 

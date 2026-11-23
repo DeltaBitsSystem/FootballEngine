@@ -149,7 +149,11 @@ module FinanceTests =
                         BoardConfidence = 60
                         FansMood = 60
                         RecentResults = []
-                        ManagerSince = None }
+                        ManagerSince = None
+                        Board = { Patience = 50; Ambition = 50 }
+                        ObjectiveExpectedRank = 0
+                        PendingPointsDeduction = 0
+                        LastAdministration = None }
 
                   let state =
                       { CurrentDate = DateTime(2026, 9, 1)

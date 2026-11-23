@@ -11,8 +11,16 @@ module PressureTests =
 
     let private config = WorldPulseConfig.defaultWorldPulse
 
+    /// These cases were written against the neutral board (patience 50), where the sacking and ultimatum lines are the
+    /// configured ones. Generated boards differ by patience, so the shared world pins every club to neutral; the
+    /// patience cases set their own boards.
+    let private neutralBoard = { Patience = 50; Ambition = 50 }
+
     let private baseWorld () =
         WorldGenerationTests.generate 0xC02UL []
+        |> fun gs ->
+            { gs with
+                Clubs = gs.Clubs |> Map.map (fun _ c -> { c with Board = neutralBoard }) }
 
     let private firstDay = WorldGenerationTests.startDate.Date
 
