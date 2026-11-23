@@ -1,0 +1,459 @@
+namespace FootballEngine.World.Phases
+
+open System
+open FootballEngine.Domain
+open FootballEngine.Generation
+open FootballEngine.World
+open FootballEngine.World.Pulse
+
+/// What happens to a free agent who is still unsigned at the roll.
+type FreeAgentFate =
+    | Stay
+    | Retire
+    | Leave
+
+/// What the club makes of one of its expiring players at the roll. Only a Wanted player is offered new terms; the
+/// others leave free, and the verdict is what the season's report counts.
+type RenewalVerdict =
+    | Wanted
+    | NotWanted
+    | TooOld
+    | Refuses
+
+/// What keeps the world's population in balance across seasons: clubs renew their own players, unsigned free agents
+/// retire or leave football, retired players are archived and coaches retire, and the pool of coaches a club can hire
+/// is refilled.
+module Population =
+
+    let leagueLevelOf (gs: GameState) (club: ClubId) : int =
+        gs.Competitions.Values
+        |> Seq.tryPick (fun c ->
+            match c.Type with
+            | NationalLeague(LeagueLevel level, _) when List.contains club c.ClubIds -> Some level
+            | _ -> None)
+        |> Option.defaultValue 1
+
+    /// A head coach made by the generator the replacement and pool flows share. The detector and entity keep the
+    /// seed of each draw apart, so two coaches made on one date do not come out identical.
+    let generateHeadCoach
+        (detector: string)
+        (entityId: int)
+        (date: DateTime)
+        (clubId: ClubId)
+        (gs: GameState)
+        : Staff option =
+        gs.Clubs
+        |> Map.tryFind clubId
+        |> Option.bind (fun club -> gs.Countries |> Map.tryFind club.Nationality)
+        |> Option.map (fun countryData ->
+            let nextId =
+                if gs.Staff.IsEmpty then
+                    1
+                else
+                    (gs.Staff |> Map.toSeq |> Seq.map fst |> Seq.max) + 1
+
+            let seed = PulseRandom.seedFor gs.ExecutionSeed date detector entityId
+
+            FootballEngine.RNG.withSeed seed (fun () ->
+                StaffGen.create nextId HeadCoach clubId countryData (leagueLevelOf gs clubId) date.Year))
+
+    /// Coaches a club could hire without taking one away from another club.
+    let private hireableUnemployed (gs: GameState) : Staff list =
+        gs.Staff.Values
+        |> Seq.filter (fun s ->
+            s.Status = StaffStatus.Unemployed
+            && s.Id <> gs.UserStaffId
+            && (s.Role = HeadCoach || Staff.canBecomeHeadCoach s))
+        |> List.ofSeq
+
+    let private contractedSquad (clubId: ClubId) (gs: GameState) : Player list =
+        gs.Players
+        |> Map.values
+        |> Seq.filter (fun p -> Player.clubOf p = Some clubId && (Player.contractOf p).IsSome)
+        |> List.ofSeq
+
+    let private renewalYears (config: PopulationConfig) (age: int) : int =
+        config.RenewYearsByAge
+        |> List.tryFind (fun (maxAge, _) -> age <= maxAge)
+        |> Option.map snd
+        |> Option.defaultValue 1
+
+    /// The one place a club's contract with a player changes outside a transfer: the player's affiliation and any open
+    /// market contract change together. The wage room is the caller's to check, since only the caller knows what the
+    /// club has committed this season; the club's wage commitment is refreshed from the contracts after the renewals.
+    let private applyContract
+        (clubId: ClubId)
+        (playerId: PlayerId)
+        (salary: decimal)
+        (expiry: int)
+        (gs: GameState)
+        : GameState option =
+        if not (gs.Players.ContainsKey playerId) || not (gs.Clubs.ContainsKey clubId) then
+            None
+        else
+            // A contract record that the market holds is renewed through the market's own rules; a player without
+            // one (most of the world, which starts without records) only has his affiliation changed.
+            let record =
+                gs.Market.Contracts
+                |> Map.tryPick (fun cid c ->
+                    if c.Employer = clubId && c.Player = playerId then
+                        Some(cid, c)
+                    else
+                        None)
+
+            let marketed =
+                match record with
+                | Some(cid, c) ->
+                    match
+                        TransferMarket.renewInGame
+                            gs.CurrentDate
+                            cid
+                            (DateTime(expiry, 6, 30))
+                            salary
+                            c.MinutesPromised
+                            gs
+                    with
+                    | Ok renewed -> renewed
+                    | Error _ -> gs
+                | None -> gs
+
+            marketed.Players.TryFind playerId
+            |> Option.map (fun player ->
+                { marketed with
+                    Players =
+                        marketed.Players.Add(
+                            playerId,
+                            { player with
+                                Affiliation = Contracted(clubId, { Salary = salary; ExpiryYear = expiry }) }
+                        ) })
+
+    /// The verdict on every expiring player of an AI club, read from the state before the roll. Renewals and the
+    /// season's report both take it from here, so the report counts the decisions the renewals made. `season` and
+    /// `date` are the closing season's, since the roll has not yet moved the calendar on when the club decides.
+    let renewalVerdicts
+        (config: PopulationConfig)
+        (season: int)
+        (date: DateTime)
+        (gs: GameState)
+        : Map<PlayerId, RenewalVerdict> =
+        let managed = GameState.managedClub gs
+
+        gs.Clubs
+        |> Map.keys
+        |> Seq.filter (fun clubId -> managed <> Some clubId)
+        |> Seq.collect (fun clubId ->
+            let squad = contractedSquad clubId gs
+            let ranks = TransferNegotiation.skillRanks squad
+            let median = Club.medianSkill squad
+
+            squad
+            |> List.filter (fun p -> Player.contractOf p |> Option.exists (fun c -> c.ExpiryYear <= season))
+            |> List.map (fun p ->
+                let age = Player.age date p
+
+                let rank = ranks |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
+
+                let wanted =
+                    rank < config.RenewSquadRank
+                    || (age <= config.RenewPotentialMaxAge && p.PotentialSkill > median)
+
+                // A stalled contract is the very thing a renewal resolves, and a transfer request that came from that stall
+                // is resolved with it, so neither refuses. Any other unrest refuses, and so does a listing the club made
+                // with no unrest behind it: those players want out, not new terms.
+                let refusesTerms =
+                    match p.Unrest with
+                    | Some UnrestReason.ContractStalled -> false
+                    | Some _ -> true
+                    | None -> p.TransferListed
+
+                let verdict =
+                    if age > config.RenewMaxAge then TooOld
+                    elif refusesTerms then Refuses
+                    elif not wanted then NotWanted
+                    else Wanted
+
+                p.Id, verdict))
+        |> Map.ofSeq
+
+    /// A renewal is offered to each Wanted player of an AI club, best first, and fits only inside the club's room: the
+    /// wage budget less the wages of the contracts that run on past this season. A contract ending now is not counted,
+    /// since a player not renewed leaves at processContracts and his wage is no longer owed. Each renewal takes its
+    /// annual wage out of the room, so the room is the real one at every step. The club the user runs is never renewed.
+    let renewExpiring (config: PopulationConfig) (season: int) (date: DateTime) (gs: GameState) : GameState =
+        let wanted =
+            renewalVerdicts config season date gs
+            |> Map.filter (fun _ verdict -> verdict = Wanted)
+            |> Map.keys
+            |> Set.ofSeq
+
+        let endsNow (p: Player) =
+            Player.contractOf p |> Option.exists (fun c -> c.ExpiryYear <= season)
+
+        let renewed =
+            gs.Clubs
+            |> Map.keys
+            |> List.ofSeq
+            |> List.fold
+                (fun (acc: GameState) clubId ->
+                    let squad = contractedSquad clubId acc
+
+                    let runningOn =
+                        squad
+                        |> List.filter (endsNow >> not)
+                        |> List.sumBy (fun p ->
+                            Player.contractOf p
+                            |> Option.map (fun c -> Finance.annualWage c.Salary)
+                            |> Option.defaultValue 0m)
+
+                    let budget =
+                        acc.Clubs
+                        |> Map.tryFind clubId
+                        |> Option.map (fun c -> c.Finance.WageBudget)
+                        |> Option.defaultValue 0m
+
+                    let offered =
+                        squad
+                        |> List.filter (fun p -> wanted.Contains p.Id)
+                        |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+
+                    let state, _ =
+                        offered
+                        |> List.fold
+                            (fun (state: GameState, room: decimal) (p: Player) ->
+                                let age = Player.age date p
+
+                                let current = Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m
+
+                                let salary =
+                                    max (decimal config.RenewRaise * current) (Player.playerSalary p.CurrentSkill)
+
+                                let wage = Finance.annualWage salary
+
+                                if wage > room then
+                                    state, room
+                                else
+                                    match
+                                        applyContract clubId p.Id salary (season + renewalYears config age) state
+                                    with
+                                    | Some signed ->
+                                        // The stall and any request it caused end with the new terms, so the player does not stay unsettled.
+                                        let calm =
+                                            { signed with
+                                                Players =
+                                                    signed.Players
+                                                    |> Map.change
+                                                        p.Id
+                                                        (Option.map (fun q ->
+                                                            { q with
+                                                                Unrest = None
+                                                                UnrestWeeks = 0
+                                                                TransferListed = false })) }
+
+                                        calm, room - wage
+                                    | None -> state, room)
+                            (acc, budget - runningOn)
+
+                    state)
+                gs
+
+        // The commitments follow the contracts that actually exist after the renewals, not the ones the offers assumed.
+        Economy.refreshWageCommitments renewed
+
+    /// What the world keeps of a player once his row leaves the player map: his name, his career totals and the club he
+    /// last played for, so news and history still resolve him. `leftFootball` separates a leaver from a retiree.
+    let private recordOf
+        (gs: GameState)
+        (date: DateTime)
+        (lastClub: ClubId option)
+        (leftFootball: bool)
+        (p: Player)
+        : FormerPlayer =
+        let experience =
+            gs.PlayerExperiences
+            |> Map.tryFind p.Id
+            |> Option.defaultValue PlayerExperience.empty
+
+        { Id = p.Id
+          Name = p.Name
+          Nationality = p.Nationality
+          Birthday = p.Birthday
+          Position = p.Position
+          RetiredOn = date
+          LastClub = lastClub
+          Appearances = experience.TotalMatchesPlayed
+          Goals = experience.GoalsScored
+          LeftFootball = leftFootball }
+
+    /// Removes player rows that have left the world; their archive records are kept by the caller.
+    let private withoutRows (leaving: Set<PlayerId>) (gs: GameState) : GameState =
+        { gs with
+            Players = gs.Players |> Map.filter (fun id _ -> not (leaving.Contains id))
+            PlayerExperiences = gs.PlayerExperiences |> Map.filter (fun id _ -> not (leaving.Contains id))
+            ProfileCache = gs.ProfileCache |> Map.filter (fun id _ -> not (leaving.Contains id)) }
+
+    /// Every retiree gets a record when he retires, and his row leaves the player map once RetiredKeepSeasons have
+    /// passed. The record keeps his name and career totals, so news and history still resolve him after that.
+    let archiveRetired (config: PopulationConfig) (beforeRetirements: GameState) (gs: GameState) : GameState =
+        let date = gs.CurrentDate
+
+        let newRecords =
+            gs.Players
+            |> Map.values
+            |> Seq.filter (fun p -> p.Affiliation = Retired && not (gs.FormerPlayers.ContainsKey p.Id))
+            |> Seq.map (fun p ->
+                let lastClub =
+                    beforeRetirements.Players |> Map.tryFind p.Id |> Option.bind Player.clubOf
+
+                p.Id, recordOf gs date lastClub false p)
+            |> List.ofSeq
+
+        let formerPlayers =
+            newRecords
+            |> List.fold (fun (m: Map<PlayerId, FormerPlayer>) (id, record) -> Map.add id record m) gs.FormerPlayers
+
+        let isRetiredRow (id: PlayerId) =
+            gs.Players |> Map.tryFind id |> Option.exists (fun p -> p.Affiliation = Retired)
+
+        let leaving =
+            formerPlayers
+            |> Map.toList
+            |> List.filter (fun (id, record) ->
+                gs.Season - record.RetiredOn.Year > config.RetiredKeepSeasons && isRetiredRow id)
+            |> List.map fst
+            |> Set.ofList
+
+        { gs with
+            FormerPlayers = formerPlayers }
+        |> withoutRows leaving
+
+    /// A free agent the roll found still unsigned (`stale` holds the players already free before the roll) either retires
+    /// or, if he is below the bottom league's median times LeaveWorldSkillShare, leaves football. Free agents who were
+    /// released this roll are not in `stale`, so they get a full season on the market first. A leaver goes to football
+    /// outside the simulated leagues, which is why no club here will ever sign him: he is archived straight away.
+    let settleStaleFreeAgents (config: PopulationConfig) (stale: Set<PlayerId>) (gs: GameState) : GameState =
+        let date = gs.CurrentDate
+
+        let bottomLevel =
+            gs.Clubs.Keys
+            |> Seq.fold (fun level club -> max level (leagueLevelOf gs club)) 0
+
+        let bottomSquad =
+            gs.Clubs.Keys
+            |> Seq.filter (fun club -> leagueLevelOf gs club = bottomLevel)
+            |> Seq.collect (fun club -> contractedSquad club gs)
+            |> List.ofSeq
+
+        let threshold = float (Club.medianSkill bottomSquad) * config.LeaveWorldSkillShare
+
+        let fate (p: Player) =
+            if Player.age date p >= config.FreeAgentRetireAge then
+                FreeAgentFate.Retire
+            elif float p.CurrentSkill < threshold then
+                FreeAgentFate.Leave
+            else
+                FreeAgentFate.Stay
+
+        let stalePlayers =
+            stale
+            |> Seq.choose (fun id -> gs.Players.TryFind id)
+            |> Seq.filter (fun p -> p.Affiliation = FreeAgent)
+            |> List.ofSeq
+
+        let retirees = stalePlayers |> List.filter (fun p -> fate p = FreeAgentFate.Retire)
+
+        let leavers = stalePlayers |> List.filter (fun p -> fate p = FreeAgentFate.Leave)
+
+        let retiredIds = retirees |> List.map _.Id |> Set.ofList
+        let leavingIds = leavers |> List.map _.Id |> Set.ofList
+
+        let records =
+            leavers
+            |> List.map (fun p -> p.Id, recordOf gs date None true p)
+            |> List.fold (fun (m: Map<PlayerId, FormerPlayer>) (id, record) -> Map.add id record m) gs.FormerPlayers
+
+        let retired =
+            gs.Players
+            |> Map.map (fun id p ->
+                if retiredIds.Contains id then
+                    { p with
+                        Affiliation = Retired
+                        Unrest = None
+                        UnrestWeeks = 0
+                        BenchWeeks = 0
+                        TransferListed = false }
+                else
+                    p)
+
+        { gs with
+            Players = retired
+            FormerPlayers = records
+            PendingNegotiations =
+                gs.PendingNegotiations
+                |> Map.filter (fun _ n -> not (retiredIds.Contains n.PlayerId || leavingIds.Contains n.PlayerId)) }
+        |> withoutRows leavingIds
+
+    /// A coach past the retirement age with no club retires; an employed head coach retires when his contract has run
+    /// out. A club that loses its head coach this way hires a new one at once, since a club without a coach cannot pick a
+    /// lineup. The user's own staff are never retired by the world.
+    let retireStaff (config: PopulationConfig) (gs: GameState) : GameState =
+        let date = gs.CurrentDate
+
+        let retiring (s: Staff) =
+            s.Id <> gs.UserStaffId && Staff.age date s >= config.StaffRetireAge
+
+        let vacated =
+            gs.Staff.Values
+            |> Seq.filter retiring
+            |> Seq.choose (fun s ->
+                match s.Contract with
+                | Some c when s.Role = HeadCoach && s.Status <> StaffRetired && c.ExpiryYear < gs.Season ->
+                    Some c.ClubId
+                | _ -> None)
+            |> List.ofSeq
+
+        let retired =
+            gs.Staff
+            |> Map.map (fun _ (s: Staff) ->
+                if not (retiring s) then
+                    s
+                else
+                    match s.Contract with
+                    | None when s.Status = StaffStatus.Unemployed -> { s with Status = StaffRetired }
+                    | Some c when s.Role = HeadCoach && c.ExpiryYear < gs.Season ->
+                        { s with
+                            Status = StaffRetired
+                            Contract = None }
+                    | _ -> s)
+
+        vacated
+        |> List.fold
+            (fun (acc: GameState) clubId ->
+                match generateHeadCoach "succession-coach" clubId date clubId acc with
+                | Some coach -> GameState.updateStaff coach acc
+                | None -> acc)
+            { gs with Staff = retired }
+
+    /// Keeps at least `StaffPoolMinPerClub` unemployed candidates per club, so a sacked or vacated club can always
+    /// hire. Generated candidates are unemployed and bound to no club until one of them is hired.
+    let refillCoachPool (config: PopulationConfig) (gs: GameState) : GameState =
+        let clubs = gs.Clubs.Keys |> List.ofSeq
+        let target = int (ceil (config.StaffPoolMinPerClub * float clubs.Length))
+        let missing = target - (hireableUnemployed gs).Length
+
+        if missing <= 0 || clubs.IsEmpty then
+            gs
+        else
+            [ 0 .. missing - 1 ]
+            |> List.fold
+                (fun (acc: GameState) i ->
+                    let clubId = clubs[i % clubs.Length]
+
+                    match generateHeadCoach "pool-coach" i gs.CurrentDate clubId acc with
+                    | Some coach ->
+                        GameState.updateStaff
+                            { coach with
+                                Contract = None
+                                Status = StaffStatus.Unemployed }
+                            acc
+                    | None -> acc)
+                gs

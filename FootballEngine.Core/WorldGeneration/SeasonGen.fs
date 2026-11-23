@@ -36,6 +36,18 @@ module SeasonGen =
 
         promoted |> List.distinct, relegated |> List.distinct
 
+    let private promotionSlots (rules: LeagueRules) : int =
+        rules.Promotion
+        |> List.sumBy (function
+            | AutomaticPromotion n
+            | PlayoffPromotion n -> n)
+
+    let private relegationSlots (rules: LeagueRules) : int =
+        rules.Relegation
+        |> List.sumBy (function
+            | AutomaticRelegation n
+            | PlayoffRelegation n -> n)
+
     let private applyPromotionRelegation (comps: Map<CompetitionId, Competition>) : Map<CompetitionId, Competition> =
         let leaguesByCountry =
             comps
@@ -56,10 +68,17 @@ module SeasonGen =
                     if highComp.Standings.IsEmpty || lowComp.Standings.IsEmpty then
                         acc
                     else
-                        let _, relegated = movement highComp highRules
-                        let promoted, _ = movement lowComp lowRules
+                        // Each league keeps its club count, so the clubs leaving the upper league equal the clubs
+                        // arriving from the lower one. The count is the smaller of the two rules' slots, since the
+                        // rules can disagree; a table too short to supply the slots truncates the swap the same way.
+                        let slots = min (relegationSlots highRules) (promotionSlots lowRules)
+                        let _, relegatedAll = movement highComp highRules
+                        let promotedAll, _ = movement lowComp lowRules
+                        let count = min slots (min relegatedAll.Length promotedAll.Length)
+                        let relegated = List.truncate count relegatedAll
+                        let promoted = List.truncate count promotedAll
 
-                        if relegated.IsEmpty || promoted.IsEmpty then
+                        if count = 0 then
                             acc
                         else
                             acc

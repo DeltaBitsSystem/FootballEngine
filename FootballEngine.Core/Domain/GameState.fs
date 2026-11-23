@@ -23,6 +23,23 @@ type UserMatchRecord =
       GoalsFor: int
       GoalsAgainst: int }
 
+/// What the world keeps of a retired player once his row leaves the player map: enough for news, history and career
+/// pages to name him and report his career totals.
+type FormerPlayer =
+    {
+        Id: PlayerId
+        Name: string
+        Nationality: CountryCode
+        Birthday: DateTime
+        Position: Position
+        RetiredOn: DateTime
+        LastClub: ClubId option
+        Appearances: int
+        Goals: int
+        /// True when the player left football outside the simulated leagues instead of retiring from it.
+        LeftFootball: bool
+    }
+
 type GameState =
     {
         ExecutionSeed: uint64
@@ -58,6 +75,8 @@ type GameState =
         NextJobOfferId: int
         /// The user's last engine matches, newest first, capped at the configured study window.
         UserStudy: UserMatchRecord list
+        /// Every retired player, from the season he retired. His player row stays until RetiredKeepSeasons have passed.
+        FormerPlayers: Map<PlayerId, FormerPlayer>
     }
 
 module GameState =
@@ -91,6 +110,13 @@ module GameState =
             ProfileCache =
                 gs.ProfileCache
                 |> Map.add p.Id (Player.profile p ProfileWeightDefaults.defaults) }
+
+    /// The name of a current or retired player; retired players are no longer in the player map once archived.
+    let playerName (gs: GameState) (pid: PlayerId) : string option =
+        gs.Players
+        |> Map.tryFind pid
+        |> Option.map _.Name
+        |> Option.orElseWith (fun () -> gs.FormerPlayers |> Map.tryFind pid |> Option.map _.Name)
 
     let getProfile (pid: PlayerId) (gs: GameState) : BehavioralProfile =
         gs.ProfileCache

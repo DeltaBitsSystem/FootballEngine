@@ -180,6 +180,7 @@ let main argv =
           FootballEngine.Core.Tests.World.WorldInvariantsTests.tests
           FootballEngine.Core.Tests.World.SeasonCalendarTests.tests
           FootballEngine.Core.Tests.World.WorldCostTests.tests
+          FootballEngine.Core.Tests.World.PopulationTests.tests
           FootballEngine.Core.Tests.World.EconomyTests.tests
           FootballEngine.Core.Tests.World.Pulse.WorldPulseTests.tests
           FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests ]

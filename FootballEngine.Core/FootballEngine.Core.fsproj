@@ -187,6 +187,7 @@
     <Compile Include="World\Phases\TransferPhase.fs"/>
     <Compile Include="World\Phases\TrainingPhase.fs"/>
     <Compile Include="World\Phases\FinancePhase.fs"/>
+    <Compile Include="World\Phases\Population.fs"/>
     <Compile Include="World\Phases\SeasonPhase.fs"/>
     <Compile Include="World\Phases\CompetitionProgress.fs"/>
     <Compile Include="World\Pulse\NewsDesk.fs"/>

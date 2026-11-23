@@ -80,14 +80,6 @@ module Pressure =
 
     // ---- replacement coach -------------------------------------------------------------------------------
 
-    let private leagueLevelOf (gs: GameState) (club: ClubId) : int =
-        gs.Competitions.Values
-        |> Seq.tryPick (fun c ->
-            match c.Type with
-            | NationalLeague(LeagueLevel level, _) when List.contains club c.ClubIds -> Some level
-            | _ -> None)
-        |> Option.defaultValue 1
-
     let private bestUnemployed (excluded: Set<StaffId>) (gs: GameState) : Staff option =
         gs.Staff.Values
         |> Seq.filter (fun s ->
@@ -99,22 +91,6 @@ module Pressure =
         |> Seq.sortBy (fun s -> -(Staff.effectiveAbility { s with Role = HeadCoach }), -s.Reputation, s.Id)
         |> Seq.tryHead
 
-    let private generateCoach (date: DateTime) (clubId: ClubId) (gs: GameState) : Staff option =
-        gs.Clubs
-        |> Map.tryFind clubId
-        |> Option.bind (fun club -> gs.Countries |> Map.tryFind club.Nationality)
-        |> Option.map (fun countryData ->
-            let nextId =
-                if gs.Staff.IsEmpty then
-                    1
-                else
-                    (gs.Staff |> Map.toSeq |> Seq.map fst |> Seq.max) + 1
-
-            let seed = PulseRandom.seedFor gs.ExecutionSeed date "replacement-coach" clubId
-
-            FootballEngine.RNG.withSeed seed (fun () ->
-                StaffGen.create nextId HeadCoach clubId countryData (leagueLevelOf gs clubId) date.Year))
-
     /// Pure: contracts the best available coach at `clubId`, or yields nothing when none can be found or made.
     let private appoint
         (config: WorldPulseConfig)
@@ -125,7 +101,10 @@ module Pressure =
         (gs: GameState)
         : (GameState * Staff) option =
         let candidate =
-            bestUnemployed excluded gs |> Option.orElse (generateCoach date clubId gs)
+            bestUnemployed excluded gs
+            |> Option.orElse (
+                FootballEngine.World.Phases.Population.generateHeadCoach "replacement-coach" clubId date clubId gs
+            )
 
         match candidate, Map.tryFind clubId gs.Clubs with
         | Some coach, Some club ->

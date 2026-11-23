@@ -80,14 +80,12 @@ module WorldScheduler =
 
     // The transfer market runs inside ResolveDecisions, in the order a day's deals need: completed operations, the
     // daily advance of open talks, the AI approach pass (which opens new talks after the advance has moved the old
-    // ones), squad upkeep, then money and youth.
+    // ones), squad upkeep, then money. Youth is not here: the academy's intake and life cycle run at the season roll.
     let private runAgents (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) (clock: WorldClock) =
         let market = WorldEngineConfig.defaultWorldEngine.Market
 
         let financeAgents =
             state.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
-
-        let youthAgents = state.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeYouth)
 
         let managerAgents =
             state.Clubs
@@ -103,7 +101,6 @@ module WorldScheduler =
         let approaches =
             AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer Daily
 
-        let youth = AgentTypes.mkPhase youthAgents YouthSupervisor.resolve Youth Seasonal
 
         state
         |> transfer.Run clock
@@ -111,7 +108,6 @@ module WorldScheduler =
         |> approaches.Run clock
         |> SquadUpkeep.run market
         |> finance.Run clock
-        |> youth.Run clock
 
     let executeDayWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig, policy: PausePolicy, clock: WorldClock, state: GameState)

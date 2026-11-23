@@ -183,7 +183,7 @@ module SquadPlannerTests =
                   Expect.equal fee (10_000_000m * (1.0m + defaultTransfer.OverpayTolerance)) "gap signing may overpay"
 
                   let upgrade =
-                      SquadPlanner.cappedFee defaultTransfer (NeedsQualityUpgrade 65) 10_000_000m
+                      SquadPlanner.cappedFee defaultTransfer (NeedsQualityUpgrade ST) 10_000_000m
 
                   Expect.equal upgrade 10_000_000m "upgrade must respect market value"
               } ]

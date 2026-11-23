@@ -265,18 +265,27 @@ module PlayerGen =
           TransferListed = false
           SeasonStartSkill = currentSkill }
 
+    /// A prospect enters at 16 with the skill the club's academy gives him. His potential is drawn by the academy, since
+    /// the generic age table would put every prospect far below the clubs' own level.
     let createYouthProspect
         (id: PlayerId)
         (position: Position)
         (clubId: ClubId)
         (countryData: CountryData)
         (cohort: int)
+        (skill: int)
+        (potential: int)
         : Player =
         let player = create id position clubId countryData 2 cohort
+        let prospectAge = 16
 
         { player with
-            Birthday = DateTime(cohort - 16, 7, 1)
+            Birthday = DateTime(cohort - prospectAge, 7, 1)
+            // The plan a senior player is given would hold a prospect on maintenance; he is on development at his age.
+            TrainingPlan = TrainingPlans.defaultPlanFor position prospectAge
             Affiliation = YouthProspect clubId
+            CurrentSkill = skill
+            PotentialSkill = potential
             Condition = 100
             Fatigue = 0
             MatchFitness = 0

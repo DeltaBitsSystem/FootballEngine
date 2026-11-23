@@ -11,19 +11,24 @@ type ClubFinanceIntent =
     | ForwardOfferToManager of NegotiationId
     | AssignSeasonBudget of ClubId * transferBudget: decimal * wageBudget: decimal
 
-type ClubYouthIntent = GenerateYouthPlayer of ClubId
-
 module ClubAgent =
 
     let private project (clubId: ClubId) (state: GameState) : AgentView =
         let club = state.Clubs[clubId]
         let budget = Finance.availableForTransfers club.Finance
 
+        // Only a player whose affiliation names this club can be in its squad, so the scan skips free agents and
+        // retirees without asking each one for a club.
         let squad =
             state.Players
-            |> Map.toList
-            |> List.map snd
-            |> List.filter (fun p -> Player.clubOf p = Some clubId)
+            |> Map.values
+            |> Seq.filter (fun p ->
+                match p.Affiliation with
+                | Contracted(c, _)
+                | YouthProspect c -> c = clubId
+                | FreeAgent
+                | Retired -> false)
+            |> List.ofSeq
 
         let incomingNegotiations =
             state.PendingNegotiations
@@ -66,25 +71,22 @@ module ClubAgent =
           Project = project clubId
           Decide = decideFinance }
 
-    let private decideYouth (view: AgentView) : Intent<ClubYouthIntent> list =
-        match view with
-        | ClubView(club, _budget, _squad, _) ->
-            [ { AgentId = ClubAgentId club.Id
-                Priority = 1
-                Payload = GenerateYouthPlayer club.Id } ]
-        | _ -> []
-
-    let makeYouth (clubId: ClubId) : Agent<ClubYouthIntent> =
-        { Id = ClubAgentId clubId
-          Trigger = OnSchedule Seasonal
-          Project = project clubId
-          Decide = decideYouth }
-
 module YouthGen =
 
-    let private youthPositions = [| GK; DC; MC; ST; AML; AMR |]
+    /// Academies make a prospect for each thin position of the squad template before they make a second one for a
+    /// deep one; the floor keeps every position possible, so a club is never forced into a single role.
+    let private positionWeight (squad: Player list) (position: Position) : float =
+        let target = ClubGen.minimumSquad |> List.filter ((=) position) |> List.length
 
-    let generateOne (clubId: ClubId) (state: GameState) : GameState =
+        let have = squad |> List.filter (fun p -> p.Position = position) |> List.length
+        float (max 0 (target - have)) + 0.5
+
+    /// Prospects a club takes in at the roll: a base for every club, more for a club with a big reputation.
+    let intakeSize (config: PopulationConfig) (club: Club) : int =
+        config.YouthIntakeBase
+        + int (floor (float club.Reputation / 10000.0 * float config.YouthIntakeReputationBonus))
+
+    let generateOne (config: PopulationConfig) (clubId: ClubId) (state: GameState) : GameState =
         match state.Clubs |> Map.tryFind clubId with
         | None -> state
         | Some club ->
@@ -93,6 +95,14 @@ module YouthGen =
             match countryDataOpt with
             | None -> state
             | Some countryData ->
+                let squad =
+                    state.Players
+                    |> Map.values
+                    |> Seq.filter (fun p -> Player.clubOf p = Some clubId)
+                    |> List.ofSeq
+
+                let senior = squad |> List.filter (fun p -> (Player.contractOf p).IsSome)
+
                 let nextId =
                     state.Players
                     |> Map.toList
@@ -107,14 +117,39 @@ module YouthGen =
 
                 let raw =
                     FootballEngine.RNG.withSeed seed (fun () ->
-                        let roll = uniformSample 0.0 (float youthPositions.Length)
-                        let pos = youthPositions[int roll]
-                        PlayerGen.createYouthProspect nextId pos clubId countryData state.Season)
+                        let pos =
+                            ClubGen.minimumSquad
+                            |> List.distinct
+                            |> List.map (fun p -> positionWeight squad p, p)
+                            |> pickWeighted
 
-                let youth =
-                    { raw with
-                        CurrentSkill = clamp 30 70 raw.CurrentSkill }
+                        // A prospect's quality follows the club's senior level, so a big academy has better youth
+                        // without the youth ever matching the first team.
+                        let median = float (Club.medianSkill senior)
+
+                        let skill =
+                            normalInt
+                                (median * config.YouthSkillShareOfMedian)
+                                config.YouthSkillSd
+                                config.YouthSkillMin
+                                config.YouthSkillMax
+
+                        // The floor keeps a prospect's potential above his skill, so a weak draw still leaves room to grow.
+                        let projected =
+                            normalInt
+                                (median * config.YouthPotentialShareOfMedian)
+                                config.YouthPotentialSd
+                                (skill + 5)
+                                config.WonderkidPotentialCap
+
+                        let potential =
+                            if bernoulli config.WonderkidChance then
+                                min config.WonderkidPotentialCap (projected + config.WonderkidPotentialBonus)
+                            else
+                                projected
+
+                        PlayerGen.createYouthProspect nextId pos clubId countryData state.Season skill potential)
 
                 { state with
-                    Players = state.Players |> Map.add youth.Id youth
-                    Clubs = state.Clubs |> Map.add clubId (Club.addPlayer youth.Id state.Clubs[clubId]) }
+                    Players = state.Players |> Map.add raw.Id raw
+                    Clubs = state.Clubs |> Map.add clubId (Club.addPlayer raw.Id state.Clubs[clubId]) }

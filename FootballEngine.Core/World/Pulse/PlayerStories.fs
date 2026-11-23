@@ -495,6 +495,29 @@ module PlayerStories =
                     (club |> Option.toList)
                     [ p.Id ])
 
+        // The first eleven of a club that refused its new terms (unrest, or a request to leave) is news when he leaves
+        // free: the top three of a club, since their going is what the club's own fans will notice.
+        let leftOnFreeNews =
+            previous.Clubs
+            |> Map.toList
+            |> List.collect (fun (clubId, club) ->
+                club.PlayerIds
+                |> List.choose previous.Players.TryFind
+                |> bySkill
+                |> List.truncate 3
+                |> List.filter (fun p ->
+                    (p.Unrest.IsSome || p.TransferListed)
+                    && (gs.Players
+                        |> Map.tryFind p.Id
+                        |> Option.exists (fun n -> n.Affiliation = FreeAgent)))
+                |> List.map (fun p ->
+                    candidate
+                        announced
+                        (NewsKind.LeftOnFree(p.Id, clubId))
+                        (NewsImportance.Notable, NewsImportance.Minor)
+                        [ clubId ]
+                        [ p.Id ]))
+
         // New season, new baseline: gains are measured within a season.
         let rebased =
             { announced with
@@ -507,4 +530,4 @@ module PlayerStories =
                             { p with
                                 SeasonStartSkill = p.CurrentSkill }) }
 
-        NewsDesk.publishSeason config date (breakoutNews @ retirementNews) rebased
+        NewsDesk.publishSeason config date (breakoutNews @ retirementNews @ leftOnFreeNews) rebased

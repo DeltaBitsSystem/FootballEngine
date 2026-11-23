@@ -4,6 +4,7 @@ open System
 open FootballEngine.Domain
 open FootballEngine.Stats
 open FootballEngine.World
+open FootballEngine.World.Supervisors
 
 module SeasonPhase =
 
@@ -21,13 +22,15 @@ module SeasonPhase =
 
         int (seasonEnd - seasonStart).TotalDays / 7
 
-    let private processContracts (gs: GameState) : GameState =
+    /// Frees every player whose contract ran out in the closing season. The roll has already moved `Season` on, so the
+    /// closing season is passed in rather than read from the state.
+    let private processContracts (closingSeason: int) (gs: GameState) : GameState =
         { gs with
             Players =
                 gs.Players
                 |> Map.map (fun _ p ->
                     match p.Affiliation with
-                    | Contracted(_, c) when c.ExpiryYear <= gs.Season -> { p with Affiliation = FreeAgent }
+                    | Contracted(_, c) when c.ExpiryYear <= closingSeason -> { p with Affiliation = FreeAgent }
                     | _ -> p)
             Clubs =
                 gs.Clubs
@@ -37,7 +40,7 @@ module SeasonPhase =
                         |> Map.toList
                         |> List.choose (fun (_, p) ->
                             match p.Affiliation with
-                            | Contracted(cid, c) when cid = clubId && c.ExpiryYear > gs.Season -> Some p.Id
+                            | Contracted(cid, c) when cid = clubId && c.ExpiryYear > closingSeason -> Some p.Id
                             | _ -> None)
 
                     { club with PlayerIds = active }) }
@@ -163,8 +166,18 @@ module SeasonPhase =
                     |> ManagerMind.developSeason balance.RivalManager state.CurrentDate
                     |> ManagerMind.prune balance.RivalManager state.CurrentDate) }
 
+    /// The closing season's half of the roll. The order is fixed, each step with its reason:
+    /// - the closing standings settle first, since the calendar roll replaces them;
+    /// - the calendar rolls, so the budgets can read the new season's leagues;
+    /// - the budgets are set before renewals, because a renewal checks wage room against the budget;
+    /// - renewals come before processContracts, which frees every player whose contract has run out;
+    /// - the lineups of the AI clubs are filled only after processContracts has left them their final squads.
+    /// Renewals and processContracts take the closing season and date, since the calendar has moved on.
     let runEndOfSeason (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) : GameState =
         let totalWeeks = seasonWeeks state
+        let config = WorldEngineConfig.defaultWorldEngine
+        let closingSeason = state.Season
+        let closingDate = state.CurrentDate
 
         state
         |> archiveSeason
@@ -174,9 +187,17 @@ module SeasonPhase =
             | [] -> s
         |> distributeRevenue
         |> TrainingPhaseEngine.applyBulk balance.Training state.CurrentDate (totalWeeks - state.TrainingWeeksApplied)
-        |> processContracts
         |> applyLeagueConsequences
         |> resetConditions
+        |> fun s ->
+            { s with
+                Season = s.Season + 1
+                CurrentDate = DateTime(s.Season + 1, 7, 1)
+                TrainingWeeksApplied = 0 }
+        |> FootballEngine.Generation.SeasonGen.regenerateFixtures
+        |> Economy.resetBudgets config.Economy
+        |> Population.renewExpiring config.Population closingSeason closingDate
+        |> processContracts closingSeason
         |> refreshAiLineups
         |> developCoaches balance
         |> fun s ->
@@ -191,14 +212,32 @@ module SeasonPhase =
                                         FootballEngine.Core.Match.AttackLearning.retain
                                             balance.CollectiveAttack
                                             club.CoordinationMemory.AttackLearning } }) }
-        |> fun s ->
-            { s with
-                Season = s.Season + 1
-                CurrentDate = DateTime(s.Season + 1, 7, 1)
-                TrainingWeeksApplied = 0 }
-        |> FootballEngine.Generation.SeasonGen.regenerateFixtures
-        // Budgets read the new season's leagues, so they are set after the calendar has rolled.
-        |> Economy.resetBudgets WorldEngineConfig.defaultWorldEngine.Economy
+
+    /// The roll's second half, after the retirements. The order is fixed, each step with its reason:
+    /// - wage commitments are refreshed, since the retirements just ended contracts and a promotion checks wage room
+    ///   against the commitment;
+    /// - promotions and releases settle the academy before the new intake joins it;
+    /// - free agents still unsigned from before the roll retire or leave football, before the new intake and the archive
+    ///   so this roll's retirees are archived with the others;
+    /// - the archive records this roll's retirees; the coaching pool is refilled last, once retirements have emptied the
+    ///   pool of coaches who can no longer work.
+    /// WorldRunner is the one caller, between the retirements and the ceremony, so the order is the same for every way of
+    /// advancing a season. `staleFreeAgents` is the set of players already free before the roll.
+    let runAfterRetirements
+        (staleFreeAgents: Set<PlayerId>)
+        (beforeRetirements: GameState)
+        (state: GameState)
+        : GameState =
+        let config = WorldEngineConfig.defaultWorldEngine
+
+        state
+        |> Economy.refreshWageCommitments
+        |> YouthSupervisor.lifecycle config.Population config.Market (GameState.managedClub state)
+        |> Population.settleStaleFreeAgents config.Population staleFreeAgents
+        |> YouthSupervisor.intake config.Population
+        |> Population.archiveRetired config.Population beforeRetirements
+        |> Population.retireStaff config.Population
+        |> Population.refillCoachPool config.Population
 
     let makeWithBalance (balance: FootballEngine.Core.Match.BalanceConfig) : WorldPhase =
         { Tag = Season

@@ -720,6 +720,10 @@ type TrainingConfig =
       // Coaching staff: best rating per area blends into growth (1.0 = neutral at 10)
       CoachGrowthInfluence: float
       YouthCoachBonus: float
+      // Young players with a wide potential gap grow faster: the bonus scales with the gap up to YoungGapFullGap
+      YoungGapGrowth: float
+      YoungGapMaxAge: int
+      YoungGapFullGap: int
       // Medical staff: injury risk shaved per Physiotherapy point
       PhysioInjuryReduction: float }
 
@@ -1664,6 +1668,13 @@ module BalanceConfig =
           RecoveryConditionGain = 10
           CoachGrowthInfluence = 0.6
           YouthCoachBonus = 0.5
+          // Measured on world 2: a prospect with a 30 to 40 gap gained about gap/6 a season, but most of them fell short
+          // of it. A 0.3 bonus at a full gap lifts a typical gap-40 youth clearly above that pace.
+          YoungGapGrowth = 0.3
+          // The bonus stops at 21, where growth is already the age multiplier's business and not a pace to catch up.
+          YoungGapMaxAge = 21
+          // A gap of 40 is where the bonus reaches its full size; a smaller gap gets a proportional share.
+          YoungGapFullGap = 40
           PhysioInjuryReduction = 0.0015 }
 
     /// Real-league priors until `Training quick-fit` can be trusted: on 2026-11-12 the engine showed no gain

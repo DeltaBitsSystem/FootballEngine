@@ -546,6 +546,7 @@ module WorldGen =
                               JobOffers = []
                               NextJobOfferId = 1
                               UserStudy = []
+                              FormerPlayers = Map.empty
                               ExecutionSeed = seed
                               MatchSeeds = Map.empty }
 

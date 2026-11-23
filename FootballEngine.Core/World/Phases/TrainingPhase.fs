@@ -248,6 +248,13 @@ module TrainingPhaseEngine =
 
         let coach = coachGrowthMult cfg age groupOf ratings
 
+        // Only a young player with room to grow gets the gap bonus; past YoungGapMaxAge the chance is what it was.
+        let youngGap =
+            if age <= cfg.YoungGapMaxAge && gap > 0 then
+                1.0 + cfg.YoungGapGrowth * min 1.0 (float gap / float cfg.YoungGapFullGap)
+            else
+                1.0
+
         match plan with
         | Some(Develop g) when gap > 0 ->
             let tiltBonus =
@@ -257,7 +264,13 @@ module TrainingPhaseEngine =
 
             (cfg.DevelopChance * ageMult cfg age * tiredFactor cfg condition + tiltBonus)
             * coach
-        | Some Perform when gap > 0 -> cfg.MaintainChance * ageMult cfg age * tiredFactor cfg condition * coach
+            * youngGap
+        | Some Perform when gap > 0 ->
+            cfg.MaintainChance
+            * ageMult cfg age
+            * tiredFactor cfg condition
+            * coach
+            * youngGap
         | _ -> 0.0
 
     let growthChance
@@ -482,7 +495,9 @@ module TrainingPhaseEngine =
 
         for KeyValue(_, p) in gs.Players do
             match p.Affiliation with
-            | Contracted(clubId, _) ->
+            // An academy trains its prospects under the club's own coaches, so they grow with the squad's plans.
+            | Contracted(clubId, _)
+            | YouthProspect clubId ->
                 let managed = GameState.managedClub gs = Some clubId
                 let playerTilt = if managed then tilt else None
                 let recovery = recoveryWeek && managed

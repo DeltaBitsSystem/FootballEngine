@@ -588,7 +588,10 @@ type MarketConfig =
       PrimeContractYears: int
       VeteranContractYears: int
       CrisisListCount: int
-      OutbidNewsRank: int }
+      OutbidNewsRank: int
+      QualityGapBelowXi: int
+      QualityUpgradeGap: int
+      MaxQualityNeedsPerWindow: int }
 
 module MarketConfig =
 
@@ -648,7 +651,16 @@ module MarketConfig =
           // A club in crisis lists two of its highest earners outside the regulars to cut its wage bill.
           CrisisListCount = 2
           // Only the three best of a club in the user's league, or of a rival top club, make a story when they are outbid.
-          OutbidNewsRank = 3 }
+          OutbidNewsRank = 3
+          // A position whose best available player trails the mean of the club's best eleven by more than this is a
+          // weak link in the XI. At 8 (two-thirds of the old tier) a club's weakest slot counts as a need often enough
+          // that a club with a real hole in its XI goes to the market; at 12 almost no club had a need once the
+          // academies filled the squads.
+          QualityGapBelowXi = 8
+          // A quality signing must beat the club's current best at the position by this much, or it changes nothing.
+          QualityUpgradeGap = 8
+          // Two quality needs a window is what a club's scouting can chase; more would dilute every approach.
+          MaxQualityNeedsPerWindow = 2 }
 
     /// Window dates are month-day pairs; the comparison uses month*100+day so a window never depends on the year.
     let private key (month: int) (day: int) = month * 100 + day
@@ -760,7 +772,150 @@ module MarketConfig =
           if config.CrisisListCount < 0 then
               yield "WorldEngine.Market.CrisisListCount must be >= 0"
           if config.OutbidNewsRank < 1 then
-              yield "WorldEngine.Market.OutbidNewsRank must be >= 1" ]
+              yield "WorldEngine.Market.OutbidNewsRank must be >= 1"
+          if config.QualityGapBelowXi < 0 then
+              yield "WorldEngine.Market.QualityGapBelowXi must be >= 0"
+          if config.QualityUpgradeGap < 1 then
+              yield "WorldEngine.Market.QualityUpgradeGap must be >= 1"
+          if config.MaxQualityNeedsPerWindow < 0 then
+              yield "WorldEngine.Market.MaxQualityNeedsPerWindow must be >= 0" ]
+
+/// How the population of the world stays in balance across decades: which contracts clubs renew, how youth enters
+/// and leaves the game, how long the retired remain in the world, and how many coaches stay available to hire.
+type PopulationConfig =
+    { RenewMaxAge: int
+      RenewSquadRank: int
+      RenewPotentialMaxAge: int
+      RenewYearsByAge: (int * int) list
+      RenewRaise: float
+      YouthIntakeBase: int
+      YouthIntakeReputationBonus: int
+      YouthPromotionAge: int
+      YouthReleaseAge: int
+      WonderkidChance: float
+      WonderkidPotentialBonus: int
+      WonderkidPotentialCap: int
+      YouthSkillMin: int
+      YouthSkillMax: int
+      YouthSkillShareOfMedian: float
+      YouthSkillSd: float
+      YouthPotentialShareOfMedian: float
+      YouthPotentialSd: float
+      YouthPromotePotentialShare: float
+      YouthPromotionsPerSeason: int
+      FreeAgentRetireAge: int
+      LeaveWorldSkillShare: float
+      RetiredKeepSeasons: int
+      StaffRetireAge: int
+      StaffPoolMinPerClub: float }
+
+module PopulationConfig =
+
+    let defaults =
+        { // Past 33 a club stops offering a new contract; the market, not a renewal, decides what an old player is worth.
+          RenewMaxAge = 33
+          // The best 26 of a squad are the ones a club cannot replace in a window, so it keeps them on new terms.
+          RenewSquadRank = 26
+          // A young player who could still grow past the club's median is kept whatever his rank in the squad.
+          RenewPotentialMaxAge = 23
+          // Younger players take longer deals, which keeps the best prospects from reaching the market in their prime.
+          RenewYearsByAge = [ 24, 4; 29, 3; 32, 2 ]
+          // A renewal pays 10% over the old wage, the usual premium a player expects to stay put.
+          RenewRaise = 1.1
+          // Every club takes in a few prospects a season, which keeps squads from ageing faster than they are replaced.
+          YouthIntakeBase = 3
+          // A club with the full reputation of 10000 gets four more, so big academies produce more players than small ones.
+          YouthIntakeReputationBonus = 4
+          // Eighteen is the first age a club can give a professional contract without a special case.
+          YouthPromotionAge = 18
+          // At nineteen a prospect the club did not promote has no further use to it and goes to the free-agent pool.
+          YouthReleaseAge = 19
+          // Rare enough that a wonderkid is news, common enough that one turns up in most decades of a save.
+          WonderkidChance = 0.03
+          // A wonderkid gains enough potential to become a star, far above the normal spread of prospects.
+          WonderkidPotentialBonus = 30
+          // The game's potential ceiling: no prospect can be projected beyond what any player can reach.
+          WonderkidPotentialCap = 200
+          // Below 40 a prospect is not a player the game can meaningfully develop within a career.
+          YouthSkillMin = 40
+          // Above 95 a prospect would already be a senior starter, which a youth cohort is not meant to produce.
+          YouthSkillMax = 95
+          // A prospect starts near seven-tenths of a club's senior median, a step behind the first team rather than far below it.
+          YouthSkillShareOfMedian = 0.70
+          // Spread of a cohort's starting skill, so a club's intake varies rather than arriving in identical copies.
+          YouthSkillSd = 8.0
+          // A typical prospect projects to his academy's own level, so youth is a pipeline into the first team.
+          YouthPotentialShareOfMedian = 1.0
+          // A cohort spans fringe players to future starters, so one academy yields both promotions and releases.
+          YouthPotentialSd = 14.0
+          // A prospect needs close to the club's median potential for a contract; a lower one would not play for it.
+          YouthPromotePotentialShare = 0.9
+          // Three promotions a season per club keeps the academy's output near its intake, not a swelling squad.
+          YouthPromotionsPerSeason = 3
+          // A player a whole season without a club past 31 has no market left, so his career ends.
+          FreeAgentRetireAge = 31
+          // A free agent below nine-tenths of the bottom league's median has no club in the simulated leagues.
+          LeaveWorldSkillShare = 0.9
+          // A retiree's row stays for one season: the season's ceremony and news still read him from the player map, and
+          // FormerPlayers keeps his name after that.
+          RetiredKeepSeasons = 1
+          // Coaches past 67 are no longer hired; a coach still employed retires only when his contract ends.
+          StaffRetireAge = 67
+          // One unemployed candidate per club keeps a sacked club able to hire without a generation pause.
+          StaffPoolMinPerClub = 1.0 }
+
+    let validate (config: PopulationConfig) : string list =
+        let yearsAscending =
+            config.RenewYearsByAge
+            |> List.pairwise
+            |> List.forall (fun ((a, _), (b, _)) -> a < b)
+
+        [ if config.RenewMaxAge < 16 then
+              yield "WorldEngine.Population.RenewMaxAge must be >= 16"
+          if config.RenewSquadRank < 1 then
+              yield "WorldEngine.Population.RenewSquadRank must be >= 1"
+          if config.RenewPotentialMaxAge < 16 then
+              yield "WorldEngine.Population.RenewPotentialMaxAge must be >= 16"
+          if config.RenewYearsByAge |> List.exists (fun (_, years) -> years < 1) then
+              yield "WorldEngine.Population.RenewYearsByAge must give at least one year"
+          if not yearsAscending then
+              yield "WorldEngine.Population.RenewYearsByAge must list ages in ascending order"
+          if config.RenewRaise < 1.0 then
+              yield "WorldEngine.Population.RenewRaise must be >= 1"
+          if config.YouthIntakeBase < 0 || config.YouthIntakeReputationBonus < 0 then
+              yield "WorldEngine.Population youth intake must be >= 0"
+          if config.YouthPromotionAge >= config.YouthReleaseAge then
+              yield "WorldEngine.Population.YouthPromotionAge must be below YouthReleaseAge"
+          if config.WonderkidChance < 0.0 || config.WonderkidChance > 1.0 then
+              yield "WorldEngine.Population.WonderkidChance must be in [0, 1]"
+          if config.WonderkidPotentialBonus < 0 then
+              yield "WorldEngine.Population.WonderkidPotentialBonus must be >= 0"
+          if config.WonderkidPotentialCap < config.YouthSkillMax then
+              yield "WorldEngine.Population.WonderkidPotentialCap must be >= YouthSkillMax"
+          if config.YouthSkillMin < 1 || config.YouthSkillMin >= config.YouthSkillMax then
+              yield "WorldEngine.Population youth skill range must satisfy 1 <= YouthSkillMin < YouthSkillMax"
+          if config.YouthSkillShareOfMedian <= 0.0 || config.YouthSkillShareOfMedian > 1.0 then
+              yield "WorldEngine.Population.YouthSkillShareOfMedian must be in (0, 1]"
+          if config.YouthSkillSd < 0.0 then
+              yield "WorldEngine.Population.YouthSkillSd must be >= 0"
+          if config.YouthPotentialShareOfMedian <= 0.0 then
+              yield "WorldEngine.Population.YouthPotentialShareOfMedian must be > 0"
+          if config.YouthPotentialSd < 0.0 then
+              yield "WorldEngine.Population.YouthPotentialSd must be >= 0"
+          if config.YouthPromotePotentialShare <= 0.0 then
+              yield "WorldEngine.Population.YouthPromotePotentialShare must be > 0"
+          if config.YouthPromotionsPerSeason < 0 then
+              yield "WorldEngine.Population.YouthPromotionsPerSeason must be >= 0"
+          if config.FreeAgentRetireAge < 16 then
+              yield "WorldEngine.Population.FreeAgentRetireAge must be >= 16"
+          if config.LeaveWorldSkillShare <= 0.0 || config.LeaveWorldSkillShare > 1.0 then
+              yield "WorldEngine.Population.LeaveWorldSkillShare must be in (0, 1]"
+          if config.RetiredKeepSeasons < 0 then
+              yield "WorldEngine.Population.RetiredKeepSeasons must be >= 0"
+          if config.StaffRetireAge < 40 then
+              yield "WorldEngine.Population.StaffRetireAge must be >= 40"
+          if config.StaffPoolMinPerClub < 0.0 then
+              yield "WorldEngine.Population.StaffPoolMinPerClub must be >= 0" ]
 
 /// Shape and calendar limits the world invariants check against; kept apart from WorldConfig so saves and mods are unaffected.
 [<Struct>]
@@ -792,7 +947,8 @@ type WorldEngineConfig =
       ContinentalStartMonth: int
       ContinentalStartDay: int
       Economy: EconomyConfig
-      Market: MarketConfig }
+      Market: MarketConfig
+      Population: PopulationConfig }
 
 module WorldEngineConfig =
 
@@ -844,7 +1000,8 @@ module WorldEngineConfig =
           ContinentalStartMonth = 9
           ContinentalStartDay = 1
           Economy = EconomyConfig.defaultEconomy
-          Market = MarketConfig.defaults }
+          Market = MarketConfig.defaults
+          Population = PopulationConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -879,6 +1036,7 @@ module WorldEngineConfig =
 
         [ yield! EconomyConfig.validate config.Economy
           yield! MarketConfig.validate config.Market
+          yield! PopulationConfig.validate config.Population
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then

@@ -305,6 +305,12 @@ module ConfigValidation =
               yield "Training.CoachGrowthInfluence must be in [0, 1]"
           if c.YouthCoachBonus < 0.0 || c.YouthCoachBonus > 1.0 then
               yield "Training.YouthCoachBonus must be in [0, 1]"
+          if c.YoungGapGrowth < 0.0 then
+              yield "Training.YoungGapGrowth must be >= 0"
+          if c.YoungGapMaxAge < 16 || c.YoungGapMaxAge > 25 then
+              yield "Training.YoungGapMaxAge must be in [16, 25]"
+          if c.YoungGapFullGap < 1 then
+              yield "Training.YoungGapFullGap must be >= 1"
           if c.PhysioInjuryReduction < 0.0 || c.PhysioInjuryReduction > 0.05 then
               yield "Training.PhysioInjuryReduction must be in [0, 0.05]" ]
 

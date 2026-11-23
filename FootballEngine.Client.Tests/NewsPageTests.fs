@@ -40,6 +40,7 @@ let private emptyState: GameState =
       JobOffers = []
       NextJobOfferId = 1
       UserStudy = []
+      FormerPlayers = Map.empty
       Market = MarketState.empty }
 
 /// One sample per NewsKind case; the reflection count below fails the suite when a new case lacks a sample.
@@ -78,7 +79,8 @@ let private sampleKinds: NewsKind list =
       NewsKind.Relegation(1, 1)
       NewsKind.Champion(1, 1)
       NewsKind.Outbid(1, 2, 1)
-      NewsKind.Released(1, 1) ]
+      NewsKind.Released(1, 1)
+      NewsKind.LeftOnFree(1, 1) ]
 
 let private item id kind scope importance : NewsItem =
     { Id = id

@@ -92,8 +92,36 @@ module SquadUpkeep =
                     setListed (surplus @ crisis) current)
             state
 
+    /// A club cannot play without a keeper, so one below the keeper floor signs one before any other rule applies, even
+    /// past the ceiling. The best keeper it can afford goes first; when none fits the wage room, the cheapest keeper
+    /// signs anyway, since a lineup without a keeper is unplayable and that costs more than the wage overrun.
+    let private keeperSigning (clubId: ClubId) (gs: GameState) : Player option =
+        let room =
+            match gs.Clubs |> Map.tryFind clubId with
+            | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
+            | None -> 0m
+
+        let keepers =
+            gs
+            |> GameState.freeAgents
+            |> Seq.filter (fun p -> p.Position = GK && p.Status = Available)
+            |> List.ofSeq
+
+        let affordable (p: Player) =
+            Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room
+
+        keepers
+        |> List.filter affordable
+        |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+        |> List.tryHead
+        |> Option.orElseWith (fun () ->
+            keepers
+            |> List.sortBy (fun p -> Player.playerSalary p.CurrentSkill, p.Id)
+            |> List.tryHead)
+
     /// Weekly on a Monday: an AI club below the squad floor signs free agents for its most urgent position, one a week
-    /// at most, only while the wage budget has room for the salary.
+    /// at most, only while the wage budget has room for the salary. A club between the floor and its ceiling signs a
+    /// free agent only as a quality upgrade, the same test a transfer target must pass.
     let private signFreeAgents (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
         let date = state.CurrentDate
 
@@ -105,38 +133,77 @@ module SquadUpkeep =
                 let signOne (gs: GameState) =
                     let squad = contracted clubId gs
 
-                    if squad.Length >= market.TargetSquadMin then
+                    let keepers = squad |> List.filter (fun p -> p.Position = GK) |> List.length
+
+                    let keeperFloor =
+                        FootballEngine.Generation.ClubGen.minimumSquad
+                        |> List.filter ((=) GK)
+                        |> List.length
+
+                    if keepers < keeperFloor then
+                        keeperSigning clubId gs
+                    elif squad.Length >= market.TargetSquadMax then
                         None
                     else
-                        let needs = SquadAnalysis.assessNeeds date squad
-
-                        let wanted =
-                            needs
-                            |> List.tryPick (function
-                                | NeedsPosition p -> Some(Some p)
-                                | _ -> None)
-                            |> Option.orElseWith (fun () ->
-                                needs
-                                |> List.tryPick (function
-                                    | NeedsDepth p -> Some(Some p)
-                                    | _ -> None))
-                            |> Option.defaultValue None
+                        let needs = SquadAnalysis.assessNeeds market date squad
 
                         let room =
                             match gs.Clubs |> Map.tryFind clubId with
                             | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
                             | None -> 0m
 
-                        gs
-                        |> GameState.freeAgents
-                        |> Seq.filter (fun p ->
+                        let affordable (p: Player) =
                             p.Status = Available
-                            && (match wanted with
-                                | Some pos -> p.Position = pos
-                                | None -> true)
-                            && Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room)
-                        |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
-                        |> Seq.tryHead
+                            && Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room
+
+                        let belowFloor =
+                            if squad.Length >= market.TargetSquadMin then
+                                None
+                            else
+                                let wanted =
+                                    needs
+                                    |> List.tryPick (function
+                                        | NeedsPosition p -> Some(Some p)
+                                        | _ -> None)
+                                    |> Option.orElseWith (fun () ->
+                                        needs
+                                        |> List.tryPick (function
+                                            | NeedsDepth p -> Some(Some p)
+                                            | _ -> None))
+                                    |> Option.defaultValue None
+
+                                gs
+                                |> GameState.freeAgents
+                                |> Seq.filter (fun p ->
+                                    affordable p
+                                    && (match wanted with
+                                        | Some pos -> p.Position = pos
+                                        | None -> true))
+                                |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
+                                |> Seq.tryHead
+
+                        let upgrade () =
+                            let qualityPositions =
+                                needs
+                                |> List.choose (function
+                                    | NeedsQualityUpgrade p -> Some p
+                                    | _ -> None)
+
+                            let bestHere (pos: Position) =
+                                squad
+                                |> List.filter (fun p -> p.Position = pos)
+                                |> List.fold (fun best p -> max best p.CurrentSkill) 0
+
+                            gs
+                            |> GameState.freeAgents
+                            |> Seq.filter (fun p ->
+                                affordable p
+                                && List.contains p.Position qualityPositions
+                                && p.CurrentSkill >= bestHere p.Position + market.QualityUpgradeGap)
+                            |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
+                            |> Seq.tryHead
+
+                        belowFloor |> Option.orElseWith upgrade
 
                 if managed = Some clubId then
                     current

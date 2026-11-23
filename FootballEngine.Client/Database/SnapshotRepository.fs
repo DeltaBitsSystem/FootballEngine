@@ -70,8 +70,9 @@ type private CareerPayload =
       ConfigHash: uint64 }
 
 module Db =
+    // 12 adds GameState.FormerPlayers; an older payload has no archive and would load with a null map.
     [<Literal>]
-    let CurrentSchema = 11
+    let CurrentSchema = 12
 
     [<Literal>]
     let DefaultSlot = "career-1"

@@ -10,6 +10,10 @@ open FootballEngine.Domain
 open FootballEngine.Generation
 open FootballEngine.Core.Match
 open FootballEngine.World
+open FootballEngine.World.Phases
+open FootballEngine.World.Agents
+open FootballEngine.World.Supervisors
+open FootballEngine.World.Pulse
 
 /// Runs the shipped world through the real daily loop and prints what the seasons did to it.
 module WorldSoak =
@@ -338,6 +342,471 @@ module WorldSoak =
                 (median room)
                 (room |> List.filter (fun r -> r < 0.0) |> List.length))
 
+    // The population targets of the world soak: how many players are in the game, how old and how good the employed
+    // ones are, and how much of the best of the world a generation after the start has produced.
+    let private reportPopulation (startSeason: int) (gs: GameState) =
+        let players = gs.Players.Values |> List.ofSeq
+
+        let contracted = players |> List.filter (fun p -> (Player.contractOf p).IsSome)
+
+        let free = players |> List.filter (fun p -> p.Affiliation = FreeAgent)
+
+        let prospects =
+            players
+            |> List.filter (fun p ->
+                match p.Affiliation with
+                | YouthProspect _ -> true
+                | _ -> false)
+
+        let retired = players |> List.filter (fun p -> p.Affiliation = Retired)
+
+        let unemployedCoaches =
+            gs.Staff.Values
+            |> Seq.filter (fun s -> s.Status = StaffStatus.Unemployed && s.Role = HeadCoach)
+            |> Seq.length
+
+        let ages = contracted |> List.map (fun p -> Player.age gs.CurrentDate p)
+        let skills = contracted |> List.map (fun p -> float p.CurrentSkill) |> List.sort
+
+        let p90 =
+            match skills with
+            | [] -> 0.0
+            | _ -> skills[min (skills.Length - 1) (int (ceil (0.9 * float skills.Length)) - 1)]
+
+        let buckets =
+            [ 16, 20; 21, 25; 26, 30; 31, 35; 36, 40; 41, 99 ]
+            |> List.map (fun (lo, hi) ->
+                let n = ages |> List.filter (fun a -> a >= lo && a <= hi) |> List.length
+                sprintf "%d-%s=%d" lo (if hi = 99 then "+" else string hi) n)
+            |> String.concat " "
+
+        let best100 =
+            players
+            |> List.filter (fun p -> p.Affiliation <> Retired)
+            |> List.sortByDescending (fun p -> p.CurrentSkill, p.Id)
+            |> List.truncate 100
+
+        let newBorn =
+            best100
+            |> List.filter (fun p -> p.Birthday.Year > startSeason - 16)
+            |> List.length
+
+        printfn
+            "  population season=%d: contracted=%d free=%d freeShare=%.1f%% prospects=%d former=%d unemployedCoaches=%d"
+            gs.Season
+            contracted.Length
+            free.Length
+            (100.0 * float free.Length / float (max 1 contracted.Length))
+            prospects.Length
+            gs.FormerPlayers.Count
+            unemployedCoaches
+
+        printfn
+            "  population season=%d: meanAge=%.2f ageHist[%s] skill[mean/p90]=%.1f/%.0f top100Generated=%d"
+            gs.Season
+            (average (ages |> List.map float))
+            buckets
+            (average skills)
+            p90
+            newBorn
+
+    // Why the approach pass finds nobody: at the first Monday of a summer window, counts the AI clubs that clear each gate
+    // the pass applies, in its order. Prospects are counted separately, since the squad ceiling is the gate in question.
+    let private reportArrivalGates (balance: BalanceConfig) (gs: GameState) =
+        let market = WorldEngineConfig.defaultWorldEngine.Market
+        let start = DateTime(gs.Season, 7, 1)
+
+        let monday =
+            Seq.initInfinite (fun i -> start.AddDays(float i))
+            |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
+
+        let state = { gs with CurrentDate = monday }
+
+        let aiClubs =
+            state.Clubs.Keys
+            |> Seq.filter (fun c -> GameState.managedClub state <> Some c)
+            |> List.ofSeq
+
+        let contractedOf (clubId: ClubId) =
+            GameState.getSquad clubId state
+            |> List.filter (fun p -> (Player.contractOf p).IsSome)
+
+        let inCrisis =
+            aiClubs
+            |> List.filter (fun c -> Finance.inCrisis state.Clubs[c].Finance)
+            |> List.length
+
+        let belowAll =
+            aiClubs
+            |> List.filter (fun c -> (GameState.getSquad c state).Length < market.TargetSquadMax)
+            |> List.length
+
+        let belowContracted =
+            aiClubs
+            |> List.filter (fun c -> (contractedOf c).Length < market.TargetSquadMax)
+            |> List.length
+
+        let withCoach =
+            aiClubs
+            |> List.filter (fun c -> (GameState.headCoach c state).IsSome)
+            |> List.length
+
+        let passing (clubId: ClubId) =
+            let club = state.Clubs[clubId]
+
+            ManagerAgent.targetsFor market balance clubId state
+            |> List.filter (fun target ->
+                match state.Players.TryFind target.PlayerId with
+                | Some player ->
+                    match Player.clubOf player with
+                    | Some seller when seller <> clubId ->
+                        let sellerSquad = GameState.getSquad seller state
+
+                        not (TransferNegotiation.sellWouldBreakSquad market sellerSquad player.Id)
+                        && TransferNegotiation.canAfford
+                            club
+                            target.MaxFee
+                            (TransferNegotiation.offerSalary market player)
+                    | _ -> false
+                | None -> false)
+            |> List.length
+
+        let withTargets =
+            aiClubs
+            |> List.filter (fun c -> not (ManagerAgent.targetsFor market balance c state).IsEmpty)
+            |> List.length
+
+        let withPassing = aiClubs |> List.filter (fun c -> passing c > 0) |> List.length
+
+        let needsAt (gap: int) =
+            aiClubs
+            |> List.filter (fun c ->
+                let m = { market with QualityGapBelowXi = gap }
+                not (SquadAnalysis.assessNeeds m monday (contractedOf c) |> List.isEmpty))
+            |> List.length
+
+        printfn
+            "  arrivals-needs season=%d: clubsWithNeeds(gap %d)=%d clubsWithNeeds(gap 8)=%d"
+            gs.Season
+            market.QualityGapBelowXi
+            (needsAt market.QualityGapBelowXi)
+            (needsAt 8)
+
+        printfn
+            "  arrivals-gate season=%d (%s): aiClubs=%d withCoach=%d inCrisis=%d belowCeilingAll=%d belowCeilingContracted=%d withTargets=%d withPassingTargets=%d"
+            gs.Season
+            (monday.ToString("yyyy-MM-dd"))
+            aiClubs.Length
+            withCoach
+            inCrisis
+            belowAll
+            belowContracted
+            withTargets
+            withPassing
+
+    // One-off timing of the daily steps that run without fixtures. Each step runs on the same state three times, and
+    // the median is kept; the weekly training step is divided by seven, since it runs once a week.
+    let private median3 (work: unit -> unit) : float =
+        let times =
+            [ 1..3 ]
+            |> List.map (fun _ ->
+                let watch = Stopwatch.StartNew()
+                work ()
+                watch.Elapsed.TotalMilliseconds)
+            |> List.sort
+
+        times[1]
+
+    let private timePhases (balance: BalanceConfig) (gs: GameState) (clock: WorldClock) =
+        let market = WorldEngineConfig.defaultWorldEngine.Market
+        let date = gs.CurrentDate.AddDays(1.0)
+
+        let financeAgents =
+            gs.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
+
+        let managerAgents =
+            gs.Clubs
+            |> Map.keys
+            |> List.ofSeq
+            |> List.map (ManagerAgent.make balance market)
+
+        let finance =
+            AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance Daily
+
+        let approaches =
+            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer Daily
+
+        let steps: (string * (unit -> unit)) list =
+            [ "training", (fun () -> TrainingPhaseEngine.applyWeekly balance.Training date gs |> ignore)
+              "confirm",
+              (fun () ->
+                  CompetitionProgress.advance WorldEngineConfig.defaultWorldEngine date gs
+                  |> ignore)
+              "settle", (fun () -> FinancePhase.make.Run clock gs |> ignore)
+              "transfer", (fun () -> ((TransferPhase.makeWithBalance balance gs).Run clock gs) |> ignore)
+              "advance", (fun () -> TransferSupervisor.advance market balance gs |> ignore)
+              "approaches", (fun () -> approaches.Run clock gs |> ignore)
+              "upkeep", (fun () -> SquadUpkeep.run market gs |> ignore)
+              "finance", (fun () -> finance.Run clock gs |> ignore)
+              "pulse", (fun () -> WorldPulse.runOn false WorldPulseConfig.defaultWorldPulse date gs |> ignore) ]
+
+        let timings =
+            steps
+            |> List.map (fun (name, work) ->
+                let ms = median3 work
+                name, (if name = "training" then ms / 7.0 else ms))
+
+        printfn
+            "  phases season=%d (ms per day, median of 3): %s total=%.2f"
+            gs.Season
+            (timings |> List.map (fun (n, t) -> sprintf "%s=%.2f" n t) |> String.concat " ")
+            (timings |> List.sumBy snd)
+
+    // One pass over the pulse's steps, in the order WorldPulse.runWithCadence runs them, with a stopwatch on each.
+    let private timePulseSteps (gs: GameState) (date: DateTime) =
+        let config = WorldPulseConfig.defaultWorldPulse
+        let econ = WorldEngineConfig.defaultWorldEngine.Economy
+        let times = ResizeArray<string * float>()
+        let watch = Stopwatch.StartNew()
+
+        let mark (name: string) =
+            times.Add((name, watch.Elapsed.TotalMilliseconds))
+            watch.Restart()
+
+        let g1 = ResultsLedger.apply config date gs
+        mark "ledger"
+        let fresh = MatchFacts.newlyPlayed date g1
+        let g2, pressureNews = Pressure.apply config date fresh g1
+        mark "pressure"
+        let g3, crisisNews = Pressure.financialCrisis econ date g2
+        mark "crisis"
+        let g4 = JobMarket.refresh config false date g3
+        mark "jobmarket"
+        let g5, milestoneNews = PlayerStories.milestones config date g4
+        mark "milestones"
+        let g6, marketNews = MarketStories.apply config date g5
+        mark "market"
+
+        let detected =
+            MatchStories.detectors config
+            |> List.collect (fun detect ->
+                let found = detect g6 date
+                mark "detector"
+                found)
+
+        let candidates = pressureNews @ crisisNews @ detected @ milestoneNews @ marketNews
+
+        NewsDesk.publish config date candidates g6
+        |> MatchFacts.markProcessed fresh
+        |> ignore
+
+        mark "newsdesk"
+
+        let fixtures = gs.Competitions.Values |> Seq.sumBy (fun c -> c.Fixtures.Count)
+
+        let played =
+            gs.Competitions.Values
+            |> Seq.sumBy (fun c -> c.Fixtures.Values |> Seq.filter _.Played |> Seq.length)
+
+        printfn
+            "  pulse-steps season=%d (ms, one pass): %s | comps=%d fixtures=%d played=%d news=%d processed=%d"
+            gs.Season
+            (times |> Seq.map (fun (n, t) -> sprintf "%s=%.2f" n t) |> String.concat " ")
+            gs.Competitions.Count
+            fixtures
+            played
+            gs.News.Length
+            gs.PulseProcessed.Count
+
+    // Youth growth over one season, judged on the players the world generated after the start (not in the first state).
+    // A prospect or free agent is trained only if his skill moved, so the gains of those two groups show whether
+    // the training week reaches them at all.
+    let private reportYouth
+        (initialIds: Set<FootballEngine.Domain.PlayerId>)
+        (start: GameState)
+        (finish: GameState)
+        (next: GameState)
+        =
+        let generated (id: FootballEngine.Domain.PlayerId) = not (initialIds.Contains id)
+
+        let pairs =
+            start.Players
+            |> Map.toList
+            |> List.choose (fun (id, p0) ->
+                match finish.Players.TryFind id with
+                | Some p1 when generated id -> Some(p0, p1, Player.age start.CurrentDate p0)
+                | _ -> None)
+
+        let gapOf (p: Player) = p.PotentialSkill - p.CurrentSkill
+
+        let gain (p0: Player, p1: Player, _: int) =
+            float (p1.CurrentSkill - p0.CurrentSkill)
+
+        let young =
+            pairs
+            |> List.filter (fun (p0, _, age) -> age >= 16 && age <= 21 && gapOf p0 >= 30)
+
+        let belowSixth =
+            young
+            |> List.filter (fun (p0, p1, _) -> float (p1.CurrentSkill - p0.CurrentSkill) < float (gapOf p0) / 6.0)
+            |> List.length
+
+        let meanGain (xs: (Player * Player * int) list) =
+            if xs.IsEmpty then 0.0 else xs |> List.averageBy gain
+
+        let meanGapSixth (xs: (Player * Player * int) list) =
+            if xs.IsEmpty then
+                0.0
+            else
+                xs |> List.averageBy (fun (p0, _, _) -> float (gapOf p0) / 6.0)
+
+        let prospects =
+            pairs
+            |> List.filter (fun (p0, _, _) ->
+                match p0.Affiliation with
+                | YouthProspect _ -> true
+                | _ -> false)
+
+        let free = pairs |> List.filter (fun (p0, _, _) -> p0.Affiliation = FreeAgent)
+
+        let trained xs =
+            xs |> List.filter (fun g -> gain g > 0.0) |> List.length
+
+        printfn
+            "  youth season=%d: gap>=30 aged16-21 n=%d belowGapSixth=%.1f%% meanGain=%.2f meanGapSixth=%.2f | prospects n=%d trained=%d meanGain=%.2f | free n=%d trained=%d meanGain=%.2f"
+            start.Season
+            young.Length
+            (100.0 * float belowSixth / float (max 1 young.Length))
+            (meanGain young)
+            (meanGapSixth young)
+            prospects.Length
+            (trained prospects)
+            (meanGain prospects)
+            free.Length
+            (trained free)
+            (meanGain free)
+
+        let ages =
+            next.Players
+            |> Map.values
+            |> Seq.filter (fun p -> generated p.Id)
+            |> Seq.map (fun p -> Player.age next.CurrentDate p, p)
+            |> Seq.filter (fun (age, _) -> age >= 16 && age <= 24)
+            |> List.ofSeq
+
+        let byAge =
+            [ 16..24 ]
+            |> List.map (fun age ->
+                let group = ages |> List.filter (fun (a, _) -> a = age) |> List.map snd
+
+                if group.IsEmpty then
+                    sprintf "%d:-" age
+                else
+                    sprintf
+                        "%d:%.0f/%.0f(%d)"
+                        age
+                        (group |> List.averageBy (fun p -> float p.CurrentSkill))
+                        (group |> List.averageBy (fun p -> float p.PotentialSkill))
+                        group.Length)
+            |> String.concat " "
+
+        printfn "  youth-age season=%d: cur/pot by age %s" next.Season byAge
+
+    // How the roll decided the population: the renewal verdicts are read from the state the roll started from, so the
+    // report counts the decisions the renewals made; the other counts compare the two states the roll bridged.
+    let private reportFlows (before: GameState) (after: GameState) =
+        let config = WorldEngineConfig.defaultWorldEngine.Population
+
+        let verdicts =
+            Population.renewalVerdicts config before.Season before.CurrentDate before
+
+        let count (verdict: RenewalVerdict) =
+            verdicts |> Map.filter (fun _ v -> v = verdict) |> Map.count
+
+        let renewed =
+            verdicts
+            |> Map.filter (fun _ v -> v = RenewalVerdict.Wanted)
+            |> Map.keys
+            |> Seq.filter (fun id ->
+                match after.Players.TryFind id |> Option.bind (fun p -> Player.contractOf p) with
+                | Some c -> c.ExpiryYear > before.Season
+                | None -> false)
+            |> Seq.length
+
+        // Refusals counted by what actually refused them: the unrest kind, and whether the club's listing is on.
+        let refusalCauses =
+            verdicts
+            |> Map.filter (fun _ v -> v = RenewalVerdict.Refuses)
+            |> Map.keys
+            |> Seq.choose (fun id -> before.Players.TryFind id)
+            |> Seq.map (fun p ->
+                let kind =
+                    match p.Unrest with
+                    | Some reason -> sprintf "%A" reason
+                    | None -> "none"
+
+                if p.TransferListed then kind + "+listed" else kind)
+            |> Seq.countBy id
+            |> Seq.sortBy fst
+            |> Seq.map (fun (k, n) -> sprintf "%s=%d" k n)
+            |> String.concat ","
+
+        let prospects =
+            before.Players.Values
+            |> Seq.choose (fun p ->
+                match p.Affiliation with
+                | YouthProspect _ -> Some p.Id
+                | _ -> None)
+            |> List.ofSeq
+
+        let afterAffiliation (id: FootballEngine.Domain.PlayerId) =
+            after.Players.TryFind id |> Option.map _.Affiliation
+
+        let promoted =
+            prospects
+            |> List.filter (fun id ->
+                match afterAffiliation id with
+                | Some(Contracted _) -> true
+                | _ -> false)
+            |> List.length
+
+        let released =
+            prospects
+            |> List.filter (fun id -> afterAffiliation id = Some FreeAgent)
+            |> List.length
+
+        let stale =
+            before.Players
+            |> Map.filter (fun _ p -> p.Affiliation = FreeAgent)
+            |> Map.keys
+            |> List.ofSeq
+
+        let staleRetired =
+            stale
+            |> List.filter (fun id -> afterAffiliation id = Some Retired)
+            |> List.length
+
+        let leftWorld =
+            stale
+            |> List.filter (fun id -> after.FormerPlayers.TryFind id |> Option.exists _.LeftFootball)
+            |> List.length
+
+        printfn
+            "  flows season=%d: expiring=%d renewed=%d notWanted=%d tooOld=%d refused=%d noWageRoom=%d promoted=%d released=%d staleRetired=%d leftWorld=%d"
+            before.Season
+            verdicts.Count
+            renewed
+            (count NotWanted)
+            (count TooOld)
+            (count Refuses)
+            (count RenewalVerdict.Wanted - renewed)
+            promoted
+            released
+            staleRetired
+            leftWorld
+
+        printfn "  flows season=%d: refusalCauses=[%s]" before.Season refusalCauses
+
     // Arrivals per club are the season's transfers in plus free signings; the target band is judged on that count.
     let private reportMarket (gs: GameState) (timing: SeasonTiming) =
         let clubs = gs.Clubs.Count
@@ -397,8 +866,13 @@ module WorldSoak =
 
         printfn "  news kinds: %s" (kinds |> List.map (fun (k, n) -> $"{k}={n}") |> String.concat ", ")
 
-    let private reportViolations (config: WorldEngineConfig) (gs: GameState) =
-        let violations = WorldInvariants.check config gs
+    let private reportViolations
+        (config: WorldEngineConfig)
+        (startedWith: Map<FootballEngine.Domain.CompetitionId, int>)
+        (gs: GameState)
+        =
+        let violations =
+            WorldInvariants.check config gs @ WorldInvariants.leagueSize startedWith gs
 
         if violations.IsEmpty then
             printfn "  invariant violations: none"
@@ -434,17 +908,30 @@ module WorldSoak =
                         { generated with UserClubId = -1 }
 
                 let balance = WeightMergeSettings.mergeWithOverridesSave None
+                let startSeason = initial.Season
                 let mutable gs = initial
                 let mutable clock = WorldClockOps.init gs.Season
                 let mutable exitCode = 0
 
                 printfn "world soak: seasons=%d seed=0x%X userClub=%b" seasons seed withUser
                 report "start" gs clock None
+                reportPopulation startSeason gs
                 reportEconomy config.Economy "start" gs
 
                 let mutable season = 1
+                let initialIds = initial.Players.Keys |> Set.ofSeq
+                let leagueSizesAtStart = WorldInvariants.leagueSizes initial
 
                 while exitCode = 0 && season <= seasons do
+                    if season = 2 || season = 6 then
+                        reportArrivalGates balance gs
+
+                    if season = 1 || season = seasons then
+                        timePhases balance gs clock
+                        timePulseSteps gs (gs.CurrentDate.AddDays(1.0))
+
+                    let startGs = gs
+
                     match playSeason balance config gs clock with
                     | Error message ->
                         printfn "FAIL season %d %s" gs.Season message
@@ -455,10 +942,14 @@ module WorldSoak =
                         report $"end-s{season}" gs clock (Some played.Timing)
                         reportEconomy config.Economy $"end-s{season}" gs
                         reportNews gs
-                        reportViolations config gs
+                        reportViolations config leagueSizesAtStart gs
                         reportMarket gs played.Timing
+                        reportPopulation startSeason gs
 
                         let rolled = WorldRunner.advanceToNextSeasonWithBalance balance clock gs
+
+                        reportFlows gs rolled.NextSeasonGs
+                        reportYouth initialIds startGs gs rolled.NextSeasonGs
 
                         // The season's prize is paid by the roll, so the roll's own postings belong to the season.
                         tallyRevenue played.Income played.Seen rolled.NextSeasonGs
@@ -480,6 +971,7 @@ module WorldSoak =
                         gs <- rolled.NextSeasonGs
                         clock <- rolled.NextSeasonClock
                         report $"roll-s{season}" gs clock None
+                        reportPopulation startSeason gs
                         reportEconomy config.Economy $"roll-s{season}" gs
                         season <- season + 1
 

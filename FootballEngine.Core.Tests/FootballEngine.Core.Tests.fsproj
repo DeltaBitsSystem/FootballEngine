@@ -100,6 +100,7 @@
     <Compile Include="World\WorldInvariantsTests.fs"/>
     <Compile Include="World\SeasonCalendarTests.fs"/>
     <Compile Include="World\WorldAdvanceTests.fs"/>
+    <Compile Include="World\PopulationTests.fs"/>
     <Compile Include="World\WorldCostTests.fs"/>
     <Compile Include="World\EconomyTests.fs"/>
      <Compile Include="World\AuthoredPlayersTests.fs"/>

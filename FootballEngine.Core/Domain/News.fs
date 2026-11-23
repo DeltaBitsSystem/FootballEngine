@@ -85,6 +85,8 @@ type NewsKind =
     | Outbid of loser: ClubId * winner: ClubId * player: PlayerId
     /// A surplus player released to the free-agent pool at the close of a window.
     | Released of player: PlayerId * club: ClubId
+    /// A player of a club's first eleven refused the club's new terms (unrest or a request to leave) and became a free agent.
+    | LeftOnFree of player: PlayerId * club: ClubId
 
 type NewsItem =
     { Id: int

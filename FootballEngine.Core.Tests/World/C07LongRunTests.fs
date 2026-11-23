@@ -112,7 +112,8 @@ module C07LongRunTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           NextJobOfferId = 1
-          UserStudy = [] }
+          UserStudy = []
+          FormerPlayers = Map.empty }
 
     let private finishFixtures (gs: GameState) =
         { gs with

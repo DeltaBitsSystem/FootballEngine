@@ -17,7 +17,7 @@ module NewsText =
         gs.Clubs |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue missing
 
     let private playerName (gs: GameState) (id: PlayerId) =
-        gs.Players |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue missing
+        GameState.playerName gs id |> Option.defaultValue missing
 
     let private staffName (gs: GameState) (id: StaffId) =
         gs.Staff |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue missing
@@ -311,6 +311,16 @@ module NewsText =
                "El jugador sale al mercado libre al cierre de la ventana.",
                "{club} release {player}",
                "The player goes to the free-agent market at the close of the window.") ],
+            [ "player", player p; "club", club c ]
+        | NewsKind.LeftOnFree(p, c) ->
+            [ ("{player} se queda libre: {club} no le renueva",
+               "Rechazó la oferta de {club} y ya no tiene contrato al cierre de temporada.",
+               "{player} leaves {club} as a free agent",
+               "He turned down {club}'s terms and has no contract after the season closed.")
+              ("Sin renovación: {player} abandona {club}",
+               "El jugador de la primera plantilla se marcha sin club al terminar la temporada.",
+               "No renewal: {player} leaves {club}",
+               "A first-team player leaves the club without a contract at the end of the season.") ],
             [ "player", player p; "club", club c ]
         | NewsKind.Award(kind, p, staff, comp) ->
             let winner =

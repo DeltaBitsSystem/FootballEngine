@@ -9,7 +9,8 @@ module ClubGen =
 
     // A matchday needs 11 starters and up to 12 substitutes; 30 covers injuries and rotation without paying for a bench
     // that never plays, since the wage bill scales with squad size.
-    let private minimumSquad =
+    /// The squad template a club is generated to, one entry per player; youth intake reads it to find thin positions.
+    let minimumSquad =
         [ GK, 3
           DC, 4
           DL, 2

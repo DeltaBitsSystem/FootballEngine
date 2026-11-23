@@ -164,7 +164,8 @@ module AiMarketTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           NextJobOfferId = 1
-          UserStudy = [] }
+          UserStudy = []
+          FormerPlayers = Map.empty }
 
     let private negotiation
         (id: int)
@@ -536,14 +537,24 @@ module AiMarketTests =
               <| fun _ ->
                   let keeper = mkPlayer 70 0 GK 66 0m
 
+                  // The seller keeps its own keeper floor, so the only free keeper goes to the short club.
+                  let sellerKeepers = [ for i in 80..82 -> mkPlayer i 1 GK 60 1_000m ]
+
                   let squad =
                       buyerPlayers |> List.filter (fun p -> p.Position <> GK) |> List.truncate 20
 
                   let short = mkClub 2 1000 50_000_000m (squad |> List.map _.Id)
-                  let seller = mkClub 1 1000 50_000_000m (sellerPlayers |> List.map _.Id)
+
+                  let seller =
+                      mkClub 1 1000 50_000_000m ((sellerPlayers @ sellerKeepers) |> List.map _.Id)
 
                   let gs =
-                      mkState openMonday [ seller; short ] (sellerPlayers @ squad @ [ keeper ]) [ coachFor 2 ] []
+                      mkState
+                          openMonday
+                          [ seller; short ]
+                          (sellerPlayers @ sellerKeepers @ squad @ [ keeper ])
+                          [ coachFor 2 ]
+                          []
 
                   let signed = SquadUpkeep.run market gs
 

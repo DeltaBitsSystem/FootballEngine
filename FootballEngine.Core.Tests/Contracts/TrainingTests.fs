@@ -256,7 +256,8 @@ module TrainingTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           NextJobOfferId = 1
-          UserStudy = [] }
+          UserStudy = []
+          FormerPlayers = Map.empty }
 
     let private makeOutcome (homeId: ClubId) (awayId: ClubId) : MatchOutcome.FixtureOutcome =
         let fixture: MatchFixture =
@@ -310,8 +311,50 @@ module TrainingTests =
                   Expect.isTrue (chance > 0.0) "an 18-year-old with headroom must be able to grow"
               }
 
+              test "the young-gap bonus leaves a player past the youth age as he was" {
+                  let withBonus = baseTraining
+
+                  let without =
+                      { baseTraining with
+                          YoungGapGrowth = 0.0 }
+
+                  let at25 (cfg: FootballEngine.Core.Match.TrainingConfig) =
+                      TrainingPhaseEngine.growthChance cfg 25 None (Some(Develop Finishing)) 40 100
+
+                  Expect.equal (at25 withBonus) (at25 without) "a 25-year-old grows the same with or without the bonus"
+              }
+
+              test "the young-gap bonus lifts a youngster with a wide gap, and only up to the full gap" {
+                  let withBonus = baseTraining
+
+                  let without =
+                      { baseTraining with
+                          YoungGapGrowth = 0.0 }
+
+                  let at19 (cfg: FootballEngine.Core.Match.TrainingConfig) (gap: int) =
+                      TrainingPhaseEngine.growthChance cfg 19 None (Some(Develop Finishing)) gap 100
+
+                  Expect.isTrue (at19 withBonus 40 > at19 without 40) "a 19-year-old with a full gap grows faster"
+
+                  Expect.floatClose
+                      Accuracy.medium
+                      (at19 withBonus 40 / at19 without 40)
+                      (1.0 + withBonus.YoungGapGrowth)
+                      "the bonus at a full gap is the configured share"
+
+                  Expect.floatClose
+                      Accuracy.medium
+                      (at19 withBonus 80 / at19 without 80)
+                      (1.0 + withBonus.YoungGapGrowth)
+                      "a gap past the full gap earns no more than the full bonus"
+              }
+
               test "tilt bonus applies only to the matching group" {
-                  let cfg = baseTraining
+                  // The young-gap bonus scales a youngster's whole chance, so the additive tilt is checked without it.
+                  let cfg =
+                      { baseTraining with
+                          YoungGapGrowth = 0.0 }
+
                   let age = 20
                   let gap = 10
                   let cond = 100
@@ -958,21 +1001,4 @@ module TrainingTests =
                   Expect.isGreaterThan trained.LoadDelta 0 "development adds recent load"
                   Expect.isLessThan rested.FatigueDelta 0 "rest recovers fatigue"
                   Expect.isLessThan rested.LoadDelta 0 "rest clears recent load"
-              }
-
-              test "youth supervisor does not duplicate a club cohort" {
-                  let youth =
-                      { contracted 1 ST 16 Rest 100 0 40 70 with
-                          Birthday = DateTime(2010, 7, 1)
-                          Affiliation = YouthProspect 1 }
-
-                  let state = makeGameState [ makeClub 1 [ 1 ] ] [ youth ] []
-
-                  let intent =
-                      { AgentId = ClubAgentId 1
-                        Priority = 1
-                        Payload = GenerateYouthPlayer 1 }
-
-                  let after = YouthSupervisor.resolve state [ intent ]
-                  Expect.equal after.Players.Count state.Players.Count "one annual cohort is idempotent"
               } ]

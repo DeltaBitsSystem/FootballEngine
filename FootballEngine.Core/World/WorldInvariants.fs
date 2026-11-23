@@ -143,6 +143,31 @@ module WorldInvariants =
             else
                 None)
 
+    /// The size each national league has in a state, read as the world starts: a league keeps this many clubs at every
+    /// roll, so a caller keeps this map from the first state and checks later states against it. Nothing is stored.
+    let leagueSizes (gs: GameState) : Map<CompetitionId, int> =
+        gs.Competitions
+        |> Map.filter (fun _ c ->
+            match c.Type with
+            | NationalLeague _ -> true
+            | _ -> false)
+        |> Map.map (fun _ c -> c.ClubIds.Length)
+
+    /// Promotion and relegation move clubs between leagues but never change a league's size.
+    let leagueSize (startedWith: Map<CompetitionId, int>) (gs: GameState) : WorldViolation list =
+        startedWith
+        |> Map.toList
+        |> List.choose (fun (compId, size) ->
+            match gs.Competitions.TryFind compId with
+            | Some c when c.ClubIds.Length <> size ->
+                Some(
+                    violation
+                        "LEAGUE-SIZE"
+                        $"competition:{compId}"
+                        $"has {c.ClubIds.Length} clubs, started with {size}"
+                )
+            | _ -> None)
+
     let check (config: WorldEngineConfig) (gs: GameState) : WorldViolation list =
         [ yield! playerTwoClubs gs
           yield! squadAffiliation gs

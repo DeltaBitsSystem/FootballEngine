@@ -121,7 +121,8 @@ module WorldCostTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           NextJobOfferId = 1
-          UserStudy = [] }
+          UserStudy = []
+          FormerPlayers = Map.empty }
 
     /// Runs the finance phase once per day for `days` days, starting on the current date of `gs`.
     let private runDays (days: int) (gs: GameState) : GameState =

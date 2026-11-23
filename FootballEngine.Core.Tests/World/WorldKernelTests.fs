@@ -42,7 +42,8 @@ module WorldKernelTests =
           PulseQueues = PulseQueues.empty
           JobOffers = []
           NextJobOfferId = 1
-          UserStudy = [] }
+          UserStudy = []
+          FormerPlayers = Map.empty }
 
     let worldKernelTests =
         testList

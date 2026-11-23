@@ -157,6 +157,7 @@ let matchNavigationTests =
                     JobOffers = []
                     NextJobOfferId = 1
                     UserStudy = []
+                    FormerPlayers = Map.empty
                     Market = MarketState.empty }
 
               let initial =

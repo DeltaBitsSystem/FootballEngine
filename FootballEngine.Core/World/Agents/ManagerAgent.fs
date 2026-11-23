@@ -64,7 +64,7 @@ module ManagerAgent =
         match state.Clubs |> Map.tryFind clubId, GameState.headCoach clubId state with
         | Some club, Some coach ->
             let squad = GameState.getSquad clubId state
-            let needs = SquadAnalysis.assessNeeds state.CurrentDate squad
+            let needs = SquadAnalysis.assessNeeds market state.CurrentDate squad
             let isReachable = reachable market balance club state
 
             let candidates =
@@ -81,25 +81,23 @@ module ManagerAgent =
             // SquadPlanner is the "always buy well" gate on every AI signing:
             // refineTargets closes roles already saturated with bench warmers,
             // and cappedFee only tolerates overpay when the gap is real.
-            TargetSelection.selectTargets coach club needs candidates
+            TargetSelection.selectTargets market squad needs candidates
             |> SquadPlanner.refineTargets balance.Transfer state.CurrentDate squad state.PlayerExperiences state.Players
             |> List.map (fun target ->
                 // Matching ladder follows the invariant: a positional gap
                 // outranks a depth gap, and a covered role only signs as a
                 // quality upgrade (no overpay). refineTargets already proved
-                // the target lives in state.Players, so the lookup is total;
-                // cappedFee branches on the case only, so the fallback
-                // aboveSkill payload is irrelevant.
+                // the target lives in state.Players, so the lookup is total.
                 let need =
                     match Map.tryFind target.PlayerId state.Players with
                     | Some player ->
                         needs
                         |> List.tryFind (function
                             | NeedsPosition p
-                            | NeedsDepth p -> p = player.Position
-                            | NeedsQualityUpgrade _ -> false)
-                        |> Option.defaultWith (fun () -> NeedsQualityUpgrade 0)
-                    | None -> NeedsQualityUpgrade 0
+                            | NeedsDepth p
+                            | NeedsQualityUpgrade p -> p = player.Position)
+                        |> Option.defaultWith (fun () -> NeedsQualityUpgrade player.Position)
+                    | None -> NeedsQualityUpgrade GK
 
                 { target with
                     MaxFee = SquadPlanner.cappedFee balance.Transfer need target.MaxFee })
@@ -117,7 +115,9 @@ module ManagerAgent =
         match state.Clubs |> Map.tryFind clubId with
         | None -> ManagerView(clubId, [])
         | Some club ->
-            let squad = GameState.getSquad clubId state
+            // The ceiling counts contracted players only: academy prospects sit in the club's list but are not in its
+            // squad, and counting them shut every club out of the market once the academies had filled up.
+            let squad = contractedSquadOf clubId state
 
             let openAsBuyer =
                 state.PendingNegotiations

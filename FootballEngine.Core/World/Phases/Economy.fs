@@ -235,6 +235,7 @@ module Economy =
         | Some club -> expectedFor config (leagueIndex gs) club
 
     /// Sets the season's spending limits from expected income; run at world generation and at each season start.
+    /// Renewals read the wage budget set here, so the season roll runs it before any contract is offered.
     let resetBudgets (config: EconomyConfig) (gs: GameState) : GameState =
         let leagues = leagueIndex gs
         let bills = weeklyPlayerBills gs

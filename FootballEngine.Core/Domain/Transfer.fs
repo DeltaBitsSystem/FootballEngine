@@ -252,12 +252,19 @@ module Transfer =
             | _, Error reason -> Error reason
         | _ -> Error "a club of the transfer is missing"
 
-    /// A club gives a player up to the free-agent pool: his contract and his wage commitment end with it.
+    /// A club gives a player up to the free-agent pool: his contract and his wage commitment end with it. A youth
+    /// prospect leaves without a wage commitment, so only the club's list changes for him.
     let release (playerId: PlayerId) (gs: GameState) : GameState =
         match gs.Players |> Map.tryFind playerId with
         | Some player ->
-            match Player.contractOf player with
-            | Some contract ->
+            match player.Affiliation with
+            | Contracted _
+            | YouthProspect _ ->
+                let wage =
+                    Player.contractOf player
+                    |> Option.map (fun contract -> Finance.annualWage contract.Salary)
+                    |> Option.defaultValue 0m
+
                 let clubs =
                     match Player.clubOf player with
                     | Some clubId ->
@@ -268,8 +275,7 @@ module Transfer =
                                 { Club.removePlayer playerId club with
                                     Finance =
                                         { club.Finance with
-                                            WageCommitment =
-                                                club.Finance.WageCommitment - Finance.annualWage contract.Salary } }))
+                                            WageCommitment = club.Finance.WageCommitment - wage } }))
                     | None -> gs.Clubs
 
                 { gs with
@@ -281,5 +287,6 @@ module Transfer =
                             { player with
                                 Affiliation = FreeAgent
                                 TransferListed = false } }
-            | None -> gs
+            | FreeAgent
+            | Retired -> gs
         | None -> gs

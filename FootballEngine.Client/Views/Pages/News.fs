@@ -68,6 +68,7 @@ module News =
         | NewsKind.Rumour _
         | NewsKind.Outbid _
         | NewsKind.Released _
+        | NewsKind.LeftOnFree _
         | NewsKind.TransferRequest _
         | NewsKind.ContractRunningOut _ -> TranslationKey.CategoryTransfer, Theme.Success
         | NewsKind.HatTrick _

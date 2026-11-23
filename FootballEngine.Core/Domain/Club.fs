@@ -63,6 +63,12 @@ module Club =
         | [] -> 0
         | s -> List.sum s / s.Length
 
+    /// The middle skill of a squad: the yardstick a club's own players are judged against, so one star cannot move it.
+    let medianSkill (squad: Player list) : int =
+        match squad |> List.map _.CurrentSkill |> List.sort with
+        | [] -> 0
+        | sorted -> sorted[sorted.Length / 2]
+
     let addPlayer (playerId: PlayerId) (club: Club) =
         { club with
             PlayerIds = playerId :: (club.PlayerIds |> List.filter ((<>) playerId)) }

@@ -214,15 +214,27 @@ module WorldRunner =
         (gs: GameState)
         : SeasonResult =
         let summary = SeasonPhase.computeSeasonSummary gs
+
+        // Free agents unsigned before the roll are the ones it judges for retirement or leaving; a player freed by this
+        // roll's processContracts has not yet had a season on the market, so he is not in this set.
+        let staleFreeAgents =
+            gs.Players
+            |> Map.filter (fun _ p -> p.Affiliation = FreeAgent)
+            |> Map.keys
+            |> Set.ofSeq
+
         // A new season issues new fixtures; carried-over ids could make the pulse skip a result.
         let rolled =
             { SeasonPhase.runEndOfSeason balance gs with
                 PulseProcessed = Set.empty }
 
         // The ceremony reads the finished season, so it needs `gs`; it runs after the roll only to publish onto the
-        // new state, whose retirements it must not displace.
-        let nextGs =
+        // new state, whose retirements it must not displace. The population steps follow the retirements they archive.
+        let retired =
             FootballEngine.World.Pulse.PlayerStories.seasonRoll WorldPulseConfig.defaultWorldPulse gs rolled
+
+        let nextGs =
+            SeasonPhase.runAfterRetirements staleFreeAgents rolled retired
             |> FootballEngine.World.Pulse.SeasonCeremony.apply WorldPulseConfig.defaultWorldPulse gs
 
         let nextClock =

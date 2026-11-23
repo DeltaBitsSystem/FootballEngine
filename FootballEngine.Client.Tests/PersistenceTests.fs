@@ -114,6 +114,7 @@ let private state date dataLock =
       JobOffers = []
       NextJobOfferId = 1
       UserStudy = []
+      FormerPlayers = Map.empty
       Market = MarketState.empty }
 
 let private saveSettings = SaveSettings.defaults
@@ -837,6 +838,18 @@ let fullStateTests =
                     Fee = 7250000.5m } ]
               NegotiationsSeen = Set.ofList [ 9; 12 ] }
 
+        let retiree: FormerPlayer =
+            { Id = 40
+              Name = "Former Star"
+              Nationality = handBuiltPlayer.Nationality
+              Birthday = handBuiltPlayer.Birthday
+              Position = handBuiltPlayer.Position
+              RetiredOn = DateTime(2030, 7, 1)
+              LastClub = Some 1
+              Appearances = 312
+              Goals = 118
+              LeftFootball = false }
+
         let first =
             { state date (dataLock None) with
                 Clubs = Map.ofList [ pulseClub.Id, pulseClub ]
@@ -848,6 +861,7 @@ let fullStateTests =
                 PendingNegotiations = Map.ofList [ negotiation.Id, negotiation ]
                 NextNegotiationId = 10
                 PlayerExperiences = Map.ofList [ 3, experience ]
+                FormerPlayers = Map.ofList [ retiree.Id, retiree ]
                 CareerHistory = [ ManagerHired(date, 1) ] }
 
         save root slot first (clock 1UL 1)
@@ -868,6 +882,14 @@ let fullStateTests =
                 "unrest, bench/unrest weeks, listing and season baseline survive"
 
             Expect.equal result.State.PulseQueues queues "unconsumed pulse facts survive"
+
+            Expect.equal result.State.FormerPlayers[40] retiree "the retirement archive survives"
+
+            Expect.equal
+                (GameState.playerName result.State 40)
+                (Some "Former Star")
+                "a retired player still resolves by name after reload"
+
             Expect.equal result.WorldClock (clock 1UL 1) "the world revision is independent of saves"
         | Error error -> failtestf "state round-trip failed: %A" error
 
