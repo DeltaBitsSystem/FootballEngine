@@ -95,8 +95,14 @@ module SeasonGen =
             |> Map.map (fun _ comp ->
                 match comp.Type with
                 | NationalLeague _ ->
+                    let roundDates =
+                        SeasonCalendar.leagueRoundDates
+                            WorldEngineConfig.defaultWorldEngine
+                            state.Season
+                            (FixtureGen.leagueRounds comp.ClubIds.Length)
+
                     let fixtures, next =
-                        FixtureGen.forLeague comp.Id comp.ClubIds (DateTime(state.Season, 8, 1)) nextMatchId
+                        FixtureGen.forLeague comp.Id comp.ClubIds roundDates nextMatchId
 
                     nextMatchId <- next
 

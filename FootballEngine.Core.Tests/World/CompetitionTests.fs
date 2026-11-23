@@ -32,7 +32,15 @@ module CompetitionTests =
             "Competition"
             [ testCase "league schedule has no club collision"
               <| fun _ ->
-                  let fixtures, _ = FixtureGen.forLeague 1 league.ClubIds (DateTime(2026, 8, 1)) 1
+                  let fixtures, _ =
+                      FixtureGen.forLeague
+                          1
+                          league.ClubIds
+                          (SeasonCalendar.leagueRoundDates
+                              WorldEngineConfig.defaultWorldEngine
+                              2026
+                              (FixtureGen.leagueRounds league.ClubIds.Length))
+                          1
 
                   let scheduled =
                       { league with
@@ -56,7 +64,15 @@ module CompetitionTests =
 
               testCase "rescheduling preserves identity and rejects collisions"
               <| fun _ ->
-                  let fixtures, _ = FixtureGen.forLeague 1 league.ClubIds (DateTime(2026, 8, 1)) 1
+                  let fixtures, _ =
+                      FixtureGen.forLeague
+                          1
+                          league.ClubIds
+                          (SeasonCalendar.leagueRoundDates
+                              WorldEngineConfig.defaultWorldEngine
+                              2026
+                              (FixtureGen.leagueRounds league.ClubIds.Length))
+                          1
 
                   let scheduled =
                       { league with

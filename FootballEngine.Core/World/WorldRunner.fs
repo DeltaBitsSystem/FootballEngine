@@ -29,19 +29,6 @@ module WorldRunner =
         { DayResult: DayResult
           MatchReplay: Replay.ReplayData option }
 
-    let private parallelMapLimited (f: 'T -> 'U) (arr: 'T[]) : 'U[] =
-        let maxThreads = max 1 (System.Environment.ProcessorCount - 1)
-
-        let options =
-            System.Threading.Tasks.ParallelOptions(MaxDegreeOfParallelism = maxThreads)
-
-        let results = Array.zeroCreate arr.Length
-
-        System.Threading.Tasks.Parallel.For(0, arr.Length, options, fun i -> results[i] <- f arr[i])
-        |> ignore
-
-        results
-
     let private isSeasonComplete (gs: GameState) =
         let relevant =
             gs.Competitions
@@ -221,100 +208,6 @@ module WorldRunner =
             | ConfirmMatch _
             | ChangeBalance _ -> Error "WorldCommand action requires its owning phase"
 
-    let simulateFullSeasonAndAdvanceWithBalance
-        (balance: FootballEngine.Core.Match.BalanceConfig)
-        (clock: WorldClock)
-        (gs: GameState)
-        : Result<SeasonResult, SeasonError> =
-
-        let fixturesByDate =
-            gs.Competitions
-            |> Map.toSeq
-            |> Seq.collect (fun (_, comp) -> comp.Fixtures |> Map.toSeq |> Seq.filter (fun (_, f) -> not f.Played))
-            |> Seq.groupBy (fun (_, f) -> f.ScheduledDate.Date)
-            |> Seq.map (fun (date, fixtures) -> date, List.ofSeq fixtures)
-            |> Map.ofSeq
-
-        if fixturesByDate.IsEmpty then
-            Error NoFixturesToPlay
-        else
-            let sortedDates = fixturesByDate |> Map.keys |> Seq.sort |> Array.ofSeq
-            let mutable currentGs = gs
-            let mutable executions = clock.MatchExecutions
-            let mutable errors: string list = []
-
-            for date in sortedDates do
-                if errors.IsEmpty then
-                    let dayFixtures = fixturesByDate[date]
-
-                    let gsReady =
-                        currentGs
-                        |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures balance.RivalManager dayFixtures
-                        |> LineupOps.ensureForFixtures dayFixtures
-
-                    let outcomes, errs =
-                        dayFixtures
-                        |> Array.ofList
-                        |> parallelMapLimited (fun (id, fixture) ->
-                            match MatchPhase.simulateFixtureForWorldWithBalance balance id fixture gsReady with
-                            | Some(o, input) -> Some(o, input)
-                            | None -> None)
-                        |> Array.fold
-                            (fun (outs, errs) o ->
-                                match o with
-                                | Some x -> x :: outs, errs
-                                | None -> outs, $"Could not line up fixture for date {date}" :: errs)
-                            ([], [])
-
-                    if errs.IsEmpty then
-                        for outcome, input in outcomes do
-                            if GameState.isUserFixture gs outcome.Fixture then
-                                executions <- executions |> Map.add outcome.FixtureId (MatchInput.snapshot input, [])
-
-                        let outcomes = outcomes |> List.map fst
-
-                        currentGs <-
-                            applyPostMatchLoad balance.Training (Array.ofList outcomes) gsReady
-                            |> applyOutcomes balance.CollectiveAttack (fixtureToCompMap gsReady) (Array.ofList outcomes)
-
-                        currentGs <- { currentGs with CurrentDate = date }
-                    else
-                        errors <- errs
-
-            match errors with
-            | _ :: _ -> Error(SimulationErrors errors)
-            | [] ->
-                let summary = SeasonPhase.computeSeasonSummary currentGs
-                let nextGs = SeasonPhase.runEndOfSeason balance currentGs
-
-                let nextClock =
-                    { WorldClockOps.init nextGs.Season with
-                        MatchExecutions = keepNewestExecutions executions }
-
-                Ok
-                    { Summary = summary
-                      SeasonFinalGs = currentGs
-                      NextSeasonGs =
-                        { nextGs with
-                            Inbox = keepNewestInbox nextGs.Inbox }
-                      NextSeasonClock = nextClock }
-
-    let simulateFullSeasonAndAdvance (clock: WorldClock) (gs: GameState) : Result<SeasonResult, SeasonError> =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
-
-        simulateFullSeasonAndAdvanceWithBalance balance clock gs
-
-    let simulateFullSeasonAndAdvanceWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (clock: WorldClock)
-        (gs: GameState)
-        : Result<SeasonResult, SeasonError> =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        simulateFullSeasonAndAdvanceWithBalance balance clock gs
-
     let advanceToNextSeasonWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig)
         (clock: WorldClock)
@@ -358,6 +251,55 @@ module WorldRunner =
             FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
 
         advanceToNextSeasonWithBalance balance clock gs
+
+    /// The one way to play out a season: every remaining day runs the full world loop, so training, wages, agents and
+    /// the pulse happen exactly as when the player advances by hand. The loop stops at the last fixture, the point
+    /// where the player's own day advance stops (SeasonComplete), so both paths roll over from the same day.
+    let simulateRestOfSeasonWithBalance
+        (balance: FootballEngine.Core.Match.BalanceConfig)
+        (clock: WorldClock)
+        (gs: GameState)
+        : Result<SeasonResult, SeasonError> =
+        let hasUnplayed =
+            gs.Competitions
+            |> Map.exists (fun _ comp -> comp.Fixtures |> Map.exists (fun _ f -> not f.Played))
+
+        if not hasUnplayed then
+            Error NoFixturesToPlay
+        else
+            let config = WorldEngineConfig.defaultWorldEngine
+
+            let nextSeasonStart =
+                System.DateTime(gs.Season + 1, config.SeasonStartMonth, config.SeasonStartDay)
+
+            // The calendar bound is a guard against fixtures that can never be played; the season then rolls anyway.
+            let rec play (clock: WorldClock) (state: GameState) : Result<WorldClock * GameState, SeasonError> =
+                if isSeasonComplete state || state.CurrentDate.Date.AddDays 1.0 >= nextSeasonStart then
+                    Ok(clock, state)
+                else
+                    match WorldScheduler.executeDayWithBalance (balance, RunThroughMatches, clock, state) with
+                    | Error failure -> Error(SimulationErrors [ $"{string failure.Phase}: {failure.Message}" ])
+                    | Ok day -> play day.Clock day.State
+
+            match play clock gs with
+            | Error error -> Error error
+            | Ok(finalClock, finalState) -> Ok(advanceToNextSeasonWithBalance balance finalClock finalState)
+
+    let simulateRestOfSeason (clock: WorldClock) (gs: GameState) : Result<SeasonResult, SeasonError> =
+        let balance =
+            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
+
+        simulateRestOfSeasonWithBalance balance clock gs
+
+    let simulateRestOfSeasonWithSave
+        (saveOpt: FootballEngine.Settings.SaveSettings option)
+        (clock: WorldClock)
+        (gs: GameState)
+        : Result<SeasonResult, SeasonError> =
+        let balance =
+            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
+
+        simulateRestOfSeasonWithBalance balance clock gs
 
     let prepareUserMatchJobWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig)

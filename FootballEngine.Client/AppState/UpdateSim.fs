@@ -524,7 +524,7 @@ module UpdateSim =
                     Cmd.OfTask.either
                         (fun () ->
                             Task.Run(fun () ->
-                                simulateFullSeasonAndAdvanceWithSave (Some state.SaveSettings) state.WorldClock gs))
+                                simulateRestOfSeasonWithSave (Some state.SaveSettings) state.WorldClock gs))
                         ()
                         (SimMsg << SeasonAdvanceDone)
                         (fun ex ->

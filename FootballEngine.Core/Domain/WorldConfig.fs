@@ -463,6 +463,14 @@ type WorldEngineConfig =
       MaxSquad: int
       SeasonStartMonth: int
       SeasonStartDay: int
+      LeagueStartMonth: int
+      LeagueStartDay: int
+      LeagueEndMonth: int
+      LeagueEndDay: int
+      WinterBreakStartMonth: int
+      WinterBreakStartDay: int
+      WinterBreakEndMonth: int
+      WinterBreakEndDay: int
       InsolvencyWageYears: float
       LedgerRetentionDays: int
       FinanceEventsKept: int
@@ -480,6 +488,17 @@ module WorldEngineConfig =
           // Must match SeasonPhase.runEndOfSeason, which rolls the calendar on 1 July.
           SeasonStartMonth = 7
           SeasonStartDay = 1
+          // A month after the roll leaves room for the summer break and preseason before the first round.
+          LeagueStartMonth = 8
+          LeagueStartDay = 1
+          // June stays free, so the season roll never shares a day with a final league round.
+          LeagueEndMonth = 5
+          LeagueEndDay = 31
+          // The Christmas and New Year gap: no league round is scheduled inside it.
+          WinterBreakStartMonth = 12
+          WinterBreakStartDay = 22
+          WinterBreakEndMonth = 1
+          WinterBreakEndDay = 8
           // A club that owes a full year of wages has no realistic path back; flagging earlier would catch normal debt.
           InsolvencyWageYears = 1.0
           // The finance page shows recent detail; three months also covers a dispute about a recent payment.
@@ -493,7 +512,37 @@ module WorldEngineConfig =
           // Read history beyond a season is noise in the inbox; pending actions are kept whatever their age.
           InboxKept = 300 }
 
+    // February is capped at 28 so a calendar date is valid in every year, leap or not.
+    let private isMonthDay (month: int) (day: int) =
+        let longestDay =
+            match month with
+            | 2 -> 28
+            | 4
+            | 6
+            | 9
+            | 11 -> 30
+            | _ -> 31
+
+        month >= 1 && month <= 12 && day >= 1 && day <= longestDay
+
+    // Ordering is taken from the season start, so a window that crosses 1 January still compares correctly.
+    let private position (config: WorldEngineConfig) (month: int) (day: int) =
+        let shifted =
+            if month < config.SeasonStartMonth then
+                month + 12
+            else
+                month
+
+        shifted * 100 + day
+
     let validate (config: WorldEngineConfig) : string list =
+        let calendarValid =
+            isMonthDay config.SeasonStartMonth config.SeasonStartDay
+            && isMonthDay config.LeagueStartMonth config.LeagueStartDay
+            && isMonthDay config.LeagueEndMonth config.LeagueEndDay
+            && isMonthDay config.WinterBreakStartMonth config.WinterBreakStartDay
+            && isMonthDay config.WinterBreakEndMonth config.WinterBreakEndDay
+
         [ if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then
@@ -502,6 +551,29 @@ module WorldEngineConfig =
               yield "WorldEngine.SeasonStartMonth must be in [1, 12]"
           if config.SeasonStartDay < 1 || config.SeasonStartDay > 28 then
               yield "WorldEngine.SeasonStartDay must be in [1, 28]"
+          if not calendarValid then
+              yield "WorldEngine league and winter break dates must be real month and day pairs"
+          if calendarValid then
+              let start = position config config.LeagueStartMonth config.LeagueStartDay
+              let finish = position config config.LeagueEndMonth config.LeagueEndDay
+
+              let breakStart =
+                  position config config.WinterBreakStartMonth config.WinterBreakStartDay
+
+              let breakEnd = position config config.WinterBreakEndMonth config.WinterBreakEndDay
+              let seasonStart = position config config.SeasonStartMonth config.SeasonStartDay
+
+              if start < seasonStart then
+                  yield "WorldEngine.LeagueStart must not precede the season start"
+
+              if finish < start then
+                  yield "WorldEngine.LeagueEnd must not precede WorldEngine.LeagueStart"
+
+              if finish >= seasonStart + 1200 then
+                  yield "WorldEngine.LeagueEnd must fall before the next season start"
+
+              if breakEnd < breakStart || breakStart < start || breakEnd > finish then
+                  yield "WorldEngine winter break must start and end inside the league window"
           if config.InsolvencyWageYears <= 0.0 then
               yield "WorldEngine.InsolvencyWageYears must be > 0"
           if config.LedgerRetentionDays < 1 then

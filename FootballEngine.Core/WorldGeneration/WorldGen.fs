@@ -133,8 +133,14 @@ module WorldGen =
                         Staff = Map.foldBack Map.add staff innerAcc.Staff },
                     ids @ [ clubId ])
 
+            let roundDates =
+                SeasonCalendar.leagueRoundDates
+                    WorldEngineConfig.defaultWorldEngine
+                    year
+                    (FixtureGen.leagueRounds leagueClubIds.Length)
+
             let fixtures, nextMatchId =
-                FixtureGen.forLeague compId leagueClubIds (DateTime(year, 8, 1)) counters.NextId
+                FixtureGen.forLeague compId leagueClubIds roundDates counters.NextId
 
             counters.NextId <- nextMatchId
 

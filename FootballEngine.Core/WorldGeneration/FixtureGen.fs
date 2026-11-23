@@ -66,15 +66,26 @@ module FixtureGen =
               yield round + rounds, a, h ]
         |> List.sortBy (fun (r, _, _) -> r)
 
+    /// Rounds of a double round robin; an odd club count takes a bye in each round, which adds one round.
+    let leagueRounds (clubCount: int) : int =
+        if clubCount < 2 then
+            0
+        else
+            let even = if clubCount % 2 = 0 then clubCount else clubCount + 1
+            2 * (even - 1)
+
+    /// `roundDates` holds one date per round, indexed by round number; the caller decides the calendar.
     let forLeague
         (compId: CompetitionId)
         (clubIds: ClubId list)
-        (startDate: DateTime)
+        (roundDates: DateTime list)
         (firstMatchId: int)
         : MatchFixture list * int =
+        let dates = Array.ofList roundDates
+
         let fixtures =
             roundRobinPairs clubIds
-            |> List.mapi (fun i (roundIdx, h, a) -> makeFixture firstMatchId i compId startDate roundIdx h a)
+            |> List.mapi (fun i (roundIdx, h, a) -> makeFixture firstMatchId i compId dates[roundIdx] 0 h a)
 
         fixtures, firstMatchId + fixtures.Length
 

@@ -36,7 +36,13 @@ module C07LongRunTests =
           ManagerSince = None }
 
     let private competition id name level leagueRules clubs =
-        let fixtures, _ = FixtureGen.forLeague id clubs (DateTime(2026, 8, 1)) (id * 100)
+        let roundDates =
+            SeasonCalendar.leagueRoundDates
+                WorldEngineConfig.defaultWorldEngine
+                2026
+                (FixtureGen.leagueRounds (List.length clubs))
+
+        let fixtures, _ = FixtureGen.forLeague id clubs roundDates (id * 100)
 
         { Id = id
           Name = name
