@@ -60,6 +60,7 @@ module News =
         | NewsKind.NewLeader _
         | NewsKind.Clasico _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
         | NewsKind.BoardUnrest _
+        | NewsKind.FinancialCrisis _
         | NewsKind.ManagerSacked _
         | NewsKind.ManagerAppointed _
         | NewsKind.FansMood _ -> TranslationKey.CategoryBoard, Theme.Warning

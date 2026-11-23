@@ -1,0 +1,285 @@
+namespace FootballEngine.World
+
+open System
+open FootballEngine.Domain
+
+/// What clubs earn and may spend: weekly TV and sponsor money, gate receipts, the prize table, and the budgets built on them.
+module Economy =
+
+    // Clubs outside every league pass Int32.MaxValue and so take the deepest entry.
+    let private atLevel (values: 'T list) (level: int) : 'T = values[min level (values.Length - 1)]
+
+    /// Level and size of the current season's league that lists each club.
+    let leagueIndex (gs: GameState) : Map<ClubId, int * int> =
+        gs.Competitions
+        |> Map.values
+        |> Seq.fold
+            (fun index comp ->
+                match comp.Type with
+                | NationalLeague(LeagueLevel level, _) when comp.Season = gs.Season ->
+                    comp.ClubIds
+                    |> List.fold (fun acc clubId -> Map.add clubId (level, comp.ClubIds.Length) acc) index
+                | _ -> index)
+            Map.empty
+
+    let private levelOf (leagues: Map<ClubId, int * int>) (clubId: ClubId) : int =
+        leagues
+        |> Map.tryFind clubId
+        |> Option.map fst
+        |> Option.defaultValue Int32.MaxValue
+
+    let broadcastPerWeek (config: EconomyConfig) (level: int) : decimal = atLevel config.BroadcastPerWeek level
+
+    let sponsorshipPerWeek (config: EconomyConfig) (club: Club) : decimal =
+        config.SponsorPerReputationPerWeek * decimal club.Reputation
+
+    /// Prize for a finish with `below` clubs under it in a league at `level`.
+    let meritFor (config: EconomyConfig) (level: int) (below: int) : decimal =
+        atLevel config.MeritBase level
+        + decimal below * atLevel config.MeritPerPositionAbove level
+
+    let capacity (config: EconomyConfig) (reputation: int) : float =
+        float config.StadiumBaseCapacity
+        + config.StadiumCapacityPerReputation * float reputation
+
+    // Mood runs 0..100, so (mood - 50) / 50 is the fans' pull from -1 (hostile) to +1 (euphoric).
+    let fillRate
+        (config: EconomyConfig)
+        (homeReputation: int)
+        (awayReputation: int)
+        (fansMood: int)
+        (cupTie: bool)
+        : float =
+        let fansPull = float (fansMood - 50) / 50.0
+        let rivalPull = float (awayReputation - homeReputation) / config.RivalReputationGap
+        let cupPull = if cupTie then config.FillCupBonus else 0.0
+
+        Math.Clamp(
+            config.FillBase
+            + config.FillFansWeight * fansPull
+            + config.FillRivalWeight * rivalPull
+            + cupPull,
+            config.FillMin,
+            1.0
+        )
+
+    let attendance
+        (config: EconomyConfig)
+        (homeReputation: int)
+        (awayReputation: int)
+        (fansMood: int)
+        (cupTie: bool)
+        : int =
+        let fill = fillRate config homeReputation awayReputation fansMood cupTie
+
+        Math.Round(capacity config homeReputation * fill, MidpointRounding.AwayFromZero)
+        |> int
+
+    let ticketPrice (config: EconomyConfig) (reputation: int) : decimal =
+        config.TicketBase + config.TicketPerReputation * decimal reputation
+
+    let private gateAtFill (config: EconomyConfig) (reputation: int) (fill: float) : decimal =
+        let seats =
+            Math.Round(capacity config reputation * fill, MidpointRounding.AwayFromZero)
+
+        decimal seats * ticketPrice config reputation
+
+    let gateReceipts
+        (config: EconomyConfig)
+        (homeReputation: int)
+        (awayReputation: int)
+        (fansMood: int)
+        (cupTie: bool)
+        : decimal =
+        decimal (attendance config homeReputation awayReputation fansMood cupTie)
+        * ticketPrice config homeReputation
+
+    /// The weekly salaries each club's contracts hold, one total per club.
+    let weeklyPlayerBills (gs: GameState) : Map<ClubId, decimal> =
+        gs.Players
+        |> Map.fold
+            (fun bills _ player ->
+                match player.Affiliation with
+                | Contracted(clubId, contract) ->
+                    bills
+                    |> Map.change clubId (fun total -> Some(defaultArg total 0m + contract.Salary))
+                | _ -> bills)
+            Map.empty
+
+    let weeklyStaffBills (gs: GameState) : Map<ClubId, decimal> =
+        gs.Staff
+        |> Map.fold
+            (fun bills _ staff ->
+                match staff.Contract with
+                | Some contract ->
+                    bills
+                    |> Map.change contract.ClubId (fun total -> Some(defaultArg total 0m + contract.Salary))
+                | None -> bills)
+            Map.empty
+
+    /// Cash as it stood before today's postings, rebuilt from today's ledger entries so no state is stored between days.
+    let cashBeforeToday (date: DateTime) (finance: ClubFinance) : decimal =
+        let cashOf (postings: LedgerPosting list) =
+            postings
+            |> List.filter (fun p -> p.Account = CashAccount)
+            |> List.sumBy _.Amount
+
+        let postedToday =
+            finance.Ledger
+            |> List.filter (fun entry -> entry.Date.Date = date.Date)
+            |> List.sumBy (fun entry -> cashOf entry.Debits - cashOf entry.Credits)
+
+        finance.Cash - postedToday
+
+    let private recordIncome
+        (date: DateTime)
+        (operationId: string)
+        (reason: string)
+        (account: string)
+        (amount: decimal)
+        (clubId: ClubId)
+        (gs: GameState)
+        : GameState =
+        // The ledger rejects an empty entry, so a club with nothing to receive has nothing to post.
+        if amount <= 0m then
+            gs
+        else
+            match Map.tryFind clubId gs.Clubs with
+            | None -> gs
+            | Some club ->
+                let finance =
+                    Finance.recordRevenue date operationId reason account amount None club.Finance
+                    |> Result.defaultValue club.Finance
+
+                { gs with
+                    Clubs = gs.Clubs |> Map.add clubId { club with Finance = finance } }
+
+    /// One broadcast and one sponsorship entry per club; called on the Monday that pays the week's wages.
+    let creditWeeklyIncome (config: EconomyConfig) (date: DateTime) (gs: GameState) : GameState =
+        let leagues = leagueIndex gs
+
+        gs.Clubs
+        |> Map.toList
+        |> List.fold
+            (fun state (clubId, club) ->
+                let level = levelOf leagues clubId
+
+                state
+                |> recordIncome
+                    date
+                    $"broadcast:{clubId}:{date:yyyyMMdd}"
+                    "Weekly broadcast"
+                    "Broadcast"
+                    (broadcastPerWeek config level)
+                    clubId
+                |> recordIncome
+                    date
+                    $"sponsor:{clubId}:{date:yyyyMMdd}"
+                    "Weekly sponsorship"
+                    "Sponsorship"
+                    (sponsorshipPerWeek config club)
+                    clubId)
+            gs
+
+    /// The home club takes the gate; the visitors earn nothing from the ticket office.
+    let creditMatchday (config: EconomyConfig) (date: DateTime) (fixture: MatchFixture) (gs: GameState) : GameState =
+        match Map.tryFind fixture.HomeClubId gs.Clubs, Map.tryFind fixture.AwayClubId gs.Clubs with
+        | Some home, Some away ->
+            let receipts =
+                gateReceipts config home.Reputation away.Reputation home.FansMood (MatchFixture.isKnockout fixture)
+
+            recordIncome date $"matchday:{fixture.Id}" "Gate receipts" "Matchday" receipts fixture.HomeClubId gs
+        | _ -> gs
+
+    /// Prize for each league finish, paid when the season closes; the table's bottom club still earns the base merit.
+    let creditCompetitionPrizes (config: EconomyConfig) (gs: GameState) : GameState =
+        (gs, gs.Competitions)
+        ||> Map.fold (fun state _ comp ->
+            match comp.Type with
+            | NationalLeague(LeagueLevel level, _) ->
+                let ranked = Competition.rankedStandings comp
+
+                ranked
+                |> List.mapi (fun index (clubId, _) -> clubId, ranked.Length - 1 - index)
+                |> List.fold
+                    (fun acc (clubId, below) ->
+                        recordIncome
+                            gs.CurrentDate
+                            $"league-revenue:{clubId}:{gs.Season}"
+                            "Competition distribution"
+                            "Competition prize"
+                            (meritFor config level below)
+                            clubId
+                            acc)
+                    state
+            | _ -> state)
+
+    let private expectedFor (config: EconomyConfig) (leagues: Map<ClubId, int * int>) (club: Club) : decimal =
+        let level, size =
+            leagues |> Map.tryFind club.Id |> Option.defaultValue (Int32.MaxValue, 0)
+
+        let weekly = broadcastPerWeek config level + sponsorshipPerWeek config club
+        let gate = gateAtFill config club.Reputation config.FillBase
+
+        // A club outside every league earns no prize, so merit is only counted for a club that has a table to finish in.
+        let merit = if size = 0 then 0m else meritFor config level (size / 2)
+
+        Finance.weeksPerYear * weekly
+        + decimal config.HomeMatchesEstimate * gate
+        + merit
+
+    /// What a club can count on in a season: broadcast, sponsorship, a season's home gates and a mid-table prize.
+    let expectedAnnualRevenue (config: EconomyConfig) (gs: GameState) (clubId: ClubId) : decimal =
+        match Map.tryFind clubId gs.Clubs with
+        | None -> 0m
+        | Some club -> expectedFor config (leagueIndex gs) club
+
+    /// Sets the season's spending limits from expected income; run at world generation and at each season start.
+    let resetBudgets (config: EconomyConfig) (gs: GameState) : GameState =
+        let leagues = leagueIndex gs
+        let bills = weeklyPlayerBills gs
+
+        let budgeted =
+            gs.Clubs
+            |> Map.map (fun clubId club ->
+                let expected = expectedFor config leagues club
+
+                let transferCash =
+                    max
+                        0m
+                        ((club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
+                         * decimal config.TransferCashShare)
+
+                let finance =
+                    club.Finance
+                    |> Finance.approveBudget
+                        gs.CurrentDate
+                        $"budget:{clubId}:{gs.Season}"
+                        "Season budget"
+                        transferCash
+                        (expected * decimal config.WageRevenueRatio)
+                    |> Result.defaultValue club.Finance
+
+                { club with
+                    Finance =
+                        { finance with
+                            WageCommitment = Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue 0m)
+                            BoardPolicy =
+                                { finance.BoardPolicy with
+                                    MaximumDebt = expected * decimal config.DebtLimitRevenueShare } } })
+
+        { gs with Clubs = budgeted }
+
+    /// The annual bill of current contracts is what a new wage must fit beside; it moves with every signing.
+    let refreshWageCommitments (gs: GameState) : GameState =
+        let bills = weeklyPlayerBills gs
+
+        { gs with
+            Clubs =
+                gs.Clubs
+                |> Map.map (fun clubId club ->
+                    { club with
+                        Finance =
+                            { club.Finance with
+                                WageCommitment =
+                                    Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue 0m) } }) }

@@ -2,7 +2,7 @@ namespace FootballEngine.Domain
 
 /// World rules are domain data so the domain never depends on the match engine.
 [<Struct>]
-type EconomyConfig =
+type WorldEconomyConfig =
     { BaseCurrency: string
       WeeklyWageReviewDays: int
       MinimumReserve: decimal }
@@ -39,7 +39,7 @@ type MemoryRetentionConfig =
 
 [<Struct>]
 type WorldConfig =
-    { Economy: EconomyConfig
+    { Economy: WorldEconomyConfig
       Market: MarketConfig
       Development: DevelopmentConfig
       Relationships: RelationshipsConfig
@@ -456,6 +456,118 @@ module WorldPulseConfig =
               yield "WorldPulse.JobContractYears must be >= 1" ]
 
 
+/// Money a club earns and spends on the calendar. Per-level lists are indexed by league level, and the last entry
+/// serves every deeper level and every club outside a league.
+[<Struct>]
+type EconomyConfig =
+    { BroadcastPerWeek: decimal list
+      SponsorPerReputationPerWeek: decimal
+      StadiumBaseCapacity: int
+      StadiumCapacityPerReputation: float
+      RivalReputationGap: float
+      FillMin: float
+      FillBase: float
+      FillFansWeight: float
+      FillRivalWeight: float
+      FillCupBonus: float
+      TicketBase: decimal
+      TicketPerReputation: decimal
+      HomeMatchesEstimate: int
+      MeritBase: decimal list
+      MeritPerPositionAbove: decimal list
+      WageRevenueRatio: float
+      TransferCashShare: float
+      DebtLimitRevenueShare: float
+      CrisisConfidencePenalty: int }
+
+module EconomyConfig =
+
+    let defaultEconomy =
+        { // Weekly TV money by league level, tuned with the world soak (`world 3`): the top flight was 1.3M, which left
+          // the second tier's median club with too little cash; 1.17M and 0.84M keep both medians inside their bands.
+          BroadcastPerWeek = [ 1_170_000m; 840_000m; 150_000m ]
+          // Sponsorship follows standing. Tuned with the soak from 135: at 135 the top flight's median reached 2.04x its
+          // start by season 3; at 67.5 the second tier's median fell to 0.9M and two clubs went insolvent.
+          SponsorPerReputationPerWeek = 115m
+          // Every club has at least this many seats, so a small club's gate is not a rounding error on its budget.
+          StadiumBaseCapacity = 8000
+          // Capacity grows with reputation: a 9999 club fills about 68k seats, a 500 club about 11k.
+          StadiumCapacityPerReputation = 6.0
+          // Reputation spans 500..9999, so this gap is the full scale: the rivalry weight is the crowd effect of that gap.
+          RivalReputationGap = 10000.0
+          // Even a club nobody follows sells a quarter of its seats; below that a fixture would be played to an empty ground.
+          FillMin = 0.25
+          // The fill a club's budget is planned around: most seats go to regular supporters on an ordinary day.
+          FillBase = 0.70
+          // A full swing of mood (0 to 100) moves the crowd by a quarter of the stadium.
+          FillFansWeight = 0.25
+          // A visitor drawn from the whole scale adds a tenth of the stadium.
+          FillRivalWeight = 0.10
+          // Knockout ties and finals sell out faster than league rounds.
+          FillCupBonus = 0.05
+          // A ticket costs a token amount for small clubs and about 80 at the top of the scale.
+          TicketBase = 20m
+          TicketPerReputation = 0.006m
+          // A 38-round league has 19 home matches and cups add a few; the budget plans on 20.
+          HomeMatchesEstimate = 20
+          // Paid to every finisher of a league, so a club that finishes last still earns the base prize of its level.
+          MeritBase = [ 10_000_000m; 3_000_000m; 500_000m ]
+          // Each club finished below adds this to the prize, so the table pays a steady ladder rather than a cliff.
+          MeritPerPositionAbove = [ 500_000m; 150_000m; 30_000m ]
+          // Players are the bulk of a squad's cost, so the wage budget is a fixed share of expected income; staff and
+          // facilities are paid outside it, which is why the share is not 100%.
+          WageRevenueRatio = 0.65
+          // Of the cash above the reserve, the club may spend 60% on transfers, leaving the rest as a buffer.
+          TransferCashShare = 0.6
+          // A club may run into debt worth half a year of its income before it is in crisis.
+          DebtLimitRevenueShare = 0.5
+          // About two bad defeats' worth of confidence (a defeat as an even side costs about 7 in WorldPulseConfig).
+          CrisisConfidencePenalty = 15 }
+
+    let validate (config: EconomyConfig) : string list =
+        [ if
+              config.BroadcastPerWeek.IsEmpty
+              || config.BroadcastPerWeek |> List.exists (fun v -> v < 0m)
+          then
+              yield "WorldEngine.Economy.BroadcastPerWeek must be a non-empty list of amounts >= 0"
+          if config.SponsorPerReputationPerWeek < 0m then
+              yield "WorldEngine.Economy.SponsorPerReputationPerWeek must be >= 0"
+          if config.StadiumBaseCapacity < 1 then
+              yield "WorldEngine.Economy.StadiumBaseCapacity must be >= 1"
+          if config.StadiumCapacityPerReputation < 0.0 then
+              yield "WorldEngine.Economy.StadiumCapacityPerReputation must be >= 0"
+          if config.RivalReputationGap <= 0.0 then
+              yield "WorldEngine.Economy.RivalReputationGap must be > 0"
+          if config.FillMin <= 0.0 || config.FillMin > 1.0 then
+              yield "WorldEngine.Economy.FillMin must be in (0, 1]"
+          if config.FillBase < config.FillMin || config.FillBase > 1.0 then
+              yield "WorldEngine.Economy.FillBase must be in [FillMin, 1]"
+          if
+              config.FillFansWeight < 0.0
+              || config.FillRivalWeight < 0.0
+              || config.FillCupBonus < 0.0
+          then
+              yield "WorldEngine.Economy fill weights must be >= 0"
+          if config.TicketBase < 0m || config.TicketPerReputation < 0m then
+              yield "WorldEngine.Economy ticket prices must be >= 0"
+          if config.HomeMatchesEstimate < 0 then
+              yield "WorldEngine.Economy.HomeMatchesEstimate must be >= 0"
+          if config.MeritBase.IsEmpty || config.MeritBase |> List.exists (fun v -> v < 0m) then
+              yield "WorldEngine.Economy.MeritBase must be a non-empty list of amounts >= 0"
+          if
+              config.MeritPerPositionAbove.IsEmpty
+              || config.MeritPerPositionAbove |> List.exists (fun v -> v < 0m)
+          then
+              yield "WorldEngine.Economy.MeritPerPositionAbove must be a non-empty list of amounts >= 0"
+          if config.WageRevenueRatio <= 0.0 || config.WageRevenueRatio > 1.0 then
+              yield "WorldEngine.Economy.WageRevenueRatio must be in (0, 1]"
+          if config.TransferCashShare < 0.0 || config.TransferCashShare > 1.0 then
+              yield "WorldEngine.Economy.TransferCashShare must be in [0, 1]"
+          if config.DebtLimitRevenueShare < 0.0 then
+              yield "WorldEngine.Economy.DebtLimitRevenueShare must be >= 0"
+          if config.CrisisConfidencePenalty < 0 || config.CrisisConfidencePenalty > 100 then
+              yield "WorldEngine.Economy.CrisisConfidencePenalty must be in [0, 100]" ]
+
 /// Shape and calendar limits the world invariants check against; kept apart from WorldConfig so saves and mods are unaffected.
 [<Struct>]
 type WorldEngineConfig =
@@ -484,7 +596,8 @@ type WorldEngineConfig =
       NationalCupStartMonth: int
       NationalCupStartDay: int
       ContinentalStartMonth: int
-      ContinentalStartDay: int }
+      ContinentalStartDay: int
+      Economy: EconomyConfig }
 
 module WorldEngineConfig =
 
@@ -507,8 +620,9 @@ module WorldEngineConfig =
           WinterBreakStartDay = 22
           WinterBreakEndMonth = 1
           WinterBreakEndDay = 8
-          // A club that owes a full year of wages has no realistic path back; flagging earlier would catch normal debt.
-          InsolvencyWageYears = 1.0
+          // Income now covers wages, so a club half a year of wages in the red has lost the budget it can recover within a
+          // season; a full year would only flag clubs already past any realistic path back.
+          InsolvencyWageYears = 0.5
           // The finance page shows recent detail; three months also covers a dispute about a recent payment.
           LedgerRetentionDays = 90
           // Each weekly wage writes two events, about 104 a season, so this keeps roughly two seasons of them.
@@ -532,7 +646,8 @@ module WorldEngineConfig =
           NationalCupStartDay = 1
           // Continental cups open on the same date as domestic ones so the two draw from the same early weeks.
           ContinentalStartMonth = 9
-          ContinentalStartDay = 1 }
+          ContinentalStartDay = 1
+          Economy = EconomyConfig.defaultEconomy }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -565,7 +680,8 @@ module WorldEngineConfig =
             && isMonthDay config.WinterBreakStartMonth config.WinterBreakStartDay
             && isMonthDay config.WinterBreakEndMonth config.WinterBreakEndDay
 
-        [ if config.MinSquad < 11 then
+        [ yield! EconomyConfig.validate config.Economy
+          if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then
               yield "WorldEngine.MaxSquad must be >= WorldEngine.MinSquad"

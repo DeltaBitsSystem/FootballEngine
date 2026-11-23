@@ -512,7 +512,7 @@ module WorldGen =
                             world.Players
                             |> Map.map (fun _ player -> Player.profile player ProfileWeightDefaults.defaults)
 
-                        Ok
+                        let gs =
                             { CurrentDate = startDate
                               Season = year
                               TrainingWeeksApplied = 0
@@ -547,4 +547,6 @@ module WorldGen =
                               NextJobOfferId = 1
                               UserStudy = []
                               ExecutionSeed = seed
-                              MatchSeeds = Map.empty })
+                              MatchSeeds = Map.empty }
+
+                        Ok(FootballEngine.World.Economy.resetBudgets WorldEngineConfig.defaultWorldEngine.Economy gs))

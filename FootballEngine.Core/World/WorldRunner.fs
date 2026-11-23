@@ -555,6 +555,11 @@ module WorldRunner =
                             |> updateScouting fixture.HomeClubId true
                             |> updateScouting fixture.AwayClubId false
                             |> withStudy
+                            // The day's finance postings ran before a paused user match was played, so its gate is credited here.
+                            |> Economy.creditMatchday
+                                WorldEngineConfig.defaultWorldEngine.Economy
+                                gsReady.CurrentDate
+                                playedFixture
 
                         let clock1 =
                             { WorldClockOps.advance clock with

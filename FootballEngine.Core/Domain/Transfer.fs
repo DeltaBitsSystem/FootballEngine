@@ -72,7 +72,8 @@ module TransferNegotiation =
 
     let canAfford (buyer: Club) (fee: decimal) (salary: decimal) =
         Finance.availableForTransfers buyer.Finance >= fee * clubBudgetSafetyFactor
-        && buyer.Finance.WageBudget - buyer.Finance.WageCommitment >= salary * 12m
+        && buyer.Finance.WageBudget - buyer.Finance.WageCommitment
+           >= Finance.annualWage salary
 
 module Transfer =
 

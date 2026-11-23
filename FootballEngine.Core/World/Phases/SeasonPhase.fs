@@ -43,38 +43,7 @@ module SeasonPhase =
                     { club with PlayerIds = active }) }
 
     let private distributeRevenue (gs: GameState) : GameState =
-        let revenueFor (standing: LeagueStanding) (total: int) =
-            let posBonus = max 0 (total - standing.Played) |> decimal
-            10_000_000m + posBonus * 500_000m
-
-        let updatedClubs =
-            (gs.Clubs, gs.Competitions)
-            ||> Map.fold (fun clubs _ comp ->
-                match comp.Type with
-                | NationalLeague _ ->
-                    let ranked = Competition.rankedStandings comp
-                    let total = ranked.Length
-
-                    (clubs, ranked)
-                    ||> List.fold (fun acc (clubId, standing) ->
-                        acc
-                        |> Map.change
-                            clubId
-                            (Option.map (fun club ->
-                                { club with
-                                    Finance =
-                                        Finance.recordRevenue
-                                            gs.CurrentDate
-                                            $"league-revenue:{clubId}:{gs.Season}"
-                                            "Competition distribution"
-                                            "Competition prize"
-                                            (revenueFor standing total)
-                                            None
-                                            club.Finance
-                                        |> Result.defaultValue club.Finance })))
-                | _ -> clubs)
-
-        { gs with Clubs = updatedClubs }
+        Economy.creditCompetitionPrizes WorldEngineConfig.defaultWorldEngine.Economy gs
 
     let private resetConditions (gs: GameState) : GameState =
         // Healing is judged at the next season's kickoff, not the closing date: an injury that ends during the break
@@ -228,6 +197,8 @@ module SeasonPhase =
                 CurrentDate = DateTime(s.Season + 1, 7, 1)
                 TrainingWeeksApplied = 0 }
         |> FootballEngine.Generation.SeasonGen.regenerateFixtures
+        // Budgets read the new season's leagues, so they are set after the calendar has rolled.
+        |> Economy.resetBudgets WorldEngineConfig.defaultWorldEngine.Economy
 
     let makeWithBalance (balance: FootballEngine.Core.Match.BalanceConfig) : WorldPhase =
         { Tag = Season

@@ -736,7 +736,7 @@ module PlayerStoriesTests =
 
               testCase "the roll retires people without leaving any club with a lineup it did not already lack"
               <| fun _ ->
-                  let gs = world.Value
+                  let gs = WorldGenerationTests.withAgedRetiree world.Value
                   let balance = FootballEngine.Core.Match.BalanceConfig.defaultConfig
 
                   let season =

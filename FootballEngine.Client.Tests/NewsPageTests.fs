@@ -55,6 +55,7 @@ let private sampleKinds: NewsKind list =
       NewsKind.HatTrick(1, 1, 3)
       NewsKind.ScoringRun(1, 4)
       NewsKind.BoardUnrest(1, 27)
+      NewsKind.FinancialCrisis 1
       NewsKind.ManagerSacked(1, 1, 12)
       NewsKind.ManagerAppointed(1, 1)
       NewsKind.FansMood(1, FansMoodBand.Furious)

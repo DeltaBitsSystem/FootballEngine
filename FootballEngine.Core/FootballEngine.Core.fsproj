@@ -163,6 +163,7 @@
     <Compile Include="Match\Systems\Manager\Manager.fs"/>
     <Compile Include="Match\Stepper\SystemsTable.fs"/>
     <Compile Include="World\Pulse\PulseRandom.fs"/>
+    <Compile Include="World\Phases\Economy.fs"/>
     <Compile Include="WorldGeneration\PlayerGen.fs"/>
     <Compile Include="WorldGeneration\StaffGen.fs"/>
     <Compile Include="WorldGeneration\ClubGen.fs"/>

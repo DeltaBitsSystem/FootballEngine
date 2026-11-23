@@ -151,6 +151,16 @@ module NewsText =
                "Unrest in the {club} boardroom",
                "With confidence at {confidence}/100, the manager's job is under scrutiny.") ],
             [ "club", club c; "confidence", n confidence ]
+        | NewsKind.FinancialCrisis c ->
+            [ ("{club} entra en crisis financiera",
+               "Las deudas de {club} superan el límite que fijó la directiva y el club no puede pagar sus compromisos con normalidad.",
+               "{club} enter a financial crisis",
+               "{club}'s debts have passed the limit the board set and the club cannot meet its commitments as normal.")
+              ("Alarma en las cuentas de {club}",
+               "La directiva revisa cada gasto después de que el balance de {club} cruzara la línea roja.",
+               "Alarm over the {club} accounts",
+               "The board is reviewing every expense after {club}'s balance crossed the red line.") ],
+            [ "club", club c ]
         | NewsKind.ManagerSacked(c, manager, matches) ->
             [ ("{club} despide a {manager}",
                "El técnico dejó el cargo tras {matches} partidos al frente del equipo.",

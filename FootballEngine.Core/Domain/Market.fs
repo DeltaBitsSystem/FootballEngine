@@ -57,7 +57,7 @@ module TransferMarket =
             fail PlayerRejectedMinutes
         elif Finance.availableForTransfers buyer.Finance < fee then
             fail InsufficientFunds
-        elif buyer.Finance.WageBudget - buyer.Finance.WageCommitment < salary * 12m then
+        elif buyer.Finance.WageBudget - buyer.Finance.WageCommitment < Finance.annualWage salary then
             fail WageCapacityExceeded
         else
             let id, next = nextOperation state
@@ -355,7 +355,7 @@ module TransferMarket =
             && years > 0
             && minutes >= 0
             ->
-            if club.Finance.WageBudget - club.Finance.WageCommitment < salary * 12m then
+            if club.Finance.WageBudget - club.Finance.WageCommitment < Finance.annualWage salary then
                 fail WageCapacityExceeded
             else
                 let contractId = ContractId game.Market.NextContractId
@@ -508,7 +508,7 @@ module TransferMarket =
         | Some contract ->
             match game.Clubs.TryFind contract.Employer with
             | None -> Error(InvalidOperation "Employer club not found")
-            | Some club when club.Finance.WageBudget - club.Finance.WageCommitment < salary * 12m ->
+            | Some club when club.Finance.WageBudget - club.Finance.WageCommitment < Finance.annualWage salary ->
                 Error WageCapacityExceeded
             | Some _ ->
                 renew now contractId ends salary minutes game.Market
@@ -574,7 +574,7 @@ module MarketManager =
                                     Finance.availableForTransfers club.Finance >= fee
                                     && Finance.availableCash club.Finance >= fee
                                     && club.Finance.WageBudget - club.Finance.WageCommitment
-                                       >= Player.playerSalary player.CurrentSkill * 12m
+                                       >= Finance.annualWage (Player.playerSalary player.CurrentSkill)
                                 then
                                     Some(player, fee, role, minutes)
                                 else

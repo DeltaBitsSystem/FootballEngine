@@ -138,6 +138,11 @@ module WorldCostTests =
 
     let private clubOf (gs: GameState) = gs.Clubs[1].Finance
 
+    // The club is in no league, so it takes the deepest broadcast rate; reputation 100 sets its sponsorship.
+    let private weeklyIncome =
+        let economy = EconomyConfig.defaultEconomy
+        List.last economy.BroadcastPerWeek + economy.SponsorPerReputationPerWeek * 100m
+
     let tests =
         testList
             "FootballEngine.Core.World.Cost"
@@ -148,8 +153,12 @@ module WorldCostTests =
                   let after = world start [ player 1 1 700m; player 2 1 1400m ] |> runDays 14
                   let finance = clubOf after
 
-                  // Two Mondays in the window, each paying 700 + 1400 once.
-                  Expect.equal finance.Cash (100_000m - 2m * 2_100m) "two weekly bills are paid"
+                  // Two Mondays in the window, each paying 700 + 1400 once and crediting one week of income.
+                  Expect.equal
+                      finance.Cash
+                      (100_000m + 2m * weeklyIncome - 2m * 2_100m)
+                      "two weekly bills are paid and two weeks of income are credited"
+
                   Expect.equal finance.Obligations.Length 2 "one obligation per Monday, not one per player per day"
               }
               test "a week without a Monday pays no wages" {
@@ -169,20 +178,26 @@ module WorldCostTests =
 
                   // Compaction runs on the 1st of each month and keeps LedgerRetentionDays before that date. A retained
                   // record is therefore at most retention + 31 days old. A window of L days holds at most
-                  // (L - 1) / 7 + 1 Mondays, and each Monday leaves one obligation plus two ledger entries.
+                  // (L - 1) / 7 + 1 Mondays, and each Monday leaves one obligation plus four ledger entries: the wage's
+                  // accrual and payment, and the week's broadcast and sponsorship credits.
                   let retention = WorldEngineConfig.defaultWorldEngine.LedgerRetentionDays
                   let windowDays = retention + 31
                   let mondays = (windowDays - 1) / 7 + 1
-                  let bound = 3 * mondays
+                  let bound = 5 * mondays
 
                   Expect.isLessThanOrEqual
                       (finance.Ledger.Length + finance.Obligations.Length)
                       bound
                       "records retained after 400 days fit the retention window, not the career length"
 
-                  // Mondays from offset 0 through offset 399 of the run: 58 weekly bills of 2,100.
+                  // Mondays from offset 0 through offset 399 of the run: 58 weekly bills of 2,100 and 58 weeks of income.
                   let paid = 58m * 2_100m
-                  Expect.equal finance.Cash (100_000m - paid) "cash still reflects every weekly bill"
+                  let earned = 58m * weeklyIncome
+
+                  Expect.equal
+                      finance.Cash
+                      (100_000m + earned - paid)
+                      "cash still reflects every weekly bill and every week of income"
 
                   let archivedExpenses = finance.Archive |> List.sumBy _.Expenses
 

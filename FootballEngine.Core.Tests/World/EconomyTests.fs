@@ -1,0 +1,387 @@
+namespace FootballEngine.Core.Tests.World
+
+open System
+open Expecto
+open FootballEngine.Domain
+open FootballEngine.World
+open FootballEngine.World.Phases
+open FootballEngine.World.Pulse
+
+// The reference values restate the formulas from the economy design in their own code, so a faulty helper in Economy
+// cannot agree with itself. Where a value is a default the test reads it from EconomyConfig.defaultEconomy.
+module EconomyTests =
+
+    let private config = EconomyConfig.defaultEconomy
+
+    let private monday =
+        Seq.initInfinite (fun i -> WorldGenerationTests.startDate.Date.AddDays(float i))
+        |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
+
+    let private generated () =
+        WorldGenerationTests.generate 0xEC0UL []
+
+    let private firstClub (gs: GameState) =
+        gs.Clubs |> Map.toSeq |> Seq.head |> snd
+
+    let private levelEntry (values: decimal list) (level: int) = values[min level (values.Length - 1)]
+
+    let private referenceCapacity (reputation: int) = 8000.0 + 6.0 * float reputation
+
+    let private referenceTicket (reputation: int) = 20m + 0.006m * decimal reputation
+
+    let private referenceFill (home: int) (away: int) (mood: int) (cup: bool) =
+        let raw =
+            0.70
+            + 0.25 * float (mood - 50) / 50.0
+            + 0.10 * float (away - home) / 10000.0
+            + (if cup then 0.05 else 0.0)
+
+        Math.Clamp(raw, 0.25, 1.0)
+
+    let private referenceGate (home: int) (away: int) (mood: int) (cup: bool) =
+        let seats =
+            Math.Round(referenceCapacity home * referenceFill home away mood cup, MidpointRounding.AwayFromZero)
+
+        decimal seats * referenceTicket home
+
+    let private levelOf (gs: GameState) (clubId: ClubId) =
+        Economy.leagueIndex gs
+        |> Map.tryFind clubId
+        |> Option.map fst
+        |> Option.defaultValue Int32.MaxValue
+
+    let private entriesFor (account: string) (clubId: ClubId) (gs: GameState) =
+        gs.Clubs[clubId].Finance.Ledger
+        |> List.filter (fun entry -> entry.Credits |> List.exists (fun p -> p.Account = RevenueAccount account))
+
+    let private payFromCash (date: DateTime) (id: string) (amount: decimal) (finance: ClubFinance) : ClubFinance =
+        let obligation =
+            { Id = id
+              Counterparty = "test"
+              Description = "Test expense"
+              DueDate = date
+              Amount = amount
+              Currency = EUR
+              Condition = "test"
+              State = ObligationCommitted
+              AccruedAmount = 0m
+              PaidAmount = 0m }
+
+        Finance.commitObligation date $"{id}-commit" "test commit" obligation finance
+        |> Result.bind (Finance.settleObligation date $"{id}-settle" "test settle" id)
+        |> Result.defaultValue finance
+
+    let private crisisClubs (candidates: NewsCandidate list) =
+        candidates
+        |> List.choose (fun (kind, _, _, _, _) ->
+            match kind with
+            | NewsKind.FinancialCrisis clubId -> Some clubId
+            | _ -> None)
+
+    let gateTests =
+        testList
+            "gate receipts"
+            [ testCase "grow with the home club's reputation"
+              <| fun _ ->
+                  let small = Economy.gateReceipts config 3000 3000 50 false
+                  let large = Economy.gateReceipts config 6000 6000 50 false
+
+                  Expect.isGreaterThan large small "a bigger club sells more seats at a higher price"
+
+              testCase "grow with the fans' mood, all else equal"
+              <| fun _ ->
+                  let sullen = Economy.gateReceipts config 6000 6000 20 false
+                  let euphoric = Economy.gateReceipts config 6000 6000 90 false
+
+                  Expect.isGreaterThan euphoric sullen "a euphoric crowd fills more of the stadium"
+
+              testCase "match the stated formula at the base fill"
+              <| fun _ ->
+                  Expect.equal
+                      (Economy.gateReceipts config 6000 6000 50 false)
+                      (referenceGate 6000 6000 50 false)
+                      "neutral mood and equal sides leave the base fill"
+
+              testCase "never sell more than the stadium holds"
+              <| fun _ ->
+                  let packed =
+                      { config with
+                          FillBase = 0.95
+                          FillFansWeight = 0.5
+                          FillRivalWeight = 0.5 }
+
+                  Expect.equal
+                      (Economy.attendance packed 500 9999 100 true)
+                      (int (Math.Round(referenceCapacity 500, MidpointRounding.AwayFromZero)))
+                      "a full house is the capacity, however strong the fans"
+
+              testCase "never sell fewer than the fill floor"
+              <| fun _ ->
+                  let empty = { config with FillBase = 0.10 }
+
+                  Expect.equal
+                      (Economy.attendance empty 6000 6000 50 false)
+                      (int (Math.Round(referenceCapacity 6000 * config.FillMin, MidpointRounding.AwayFromZero)))
+                      "a club never plays to less than the floor share of its seats" ]
+
+    let private weeklyTests =
+        testList
+            "weekly income"
+            [ testCase "a Monday credits broadcast and sponsorship exactly once, a Tuesday nothing"
+              <| fun _ ->
+                  let start = generated ()
+                  let club = firstClub start
+                  let level = levelOf start club.Id
+                  let clock = WorldClockOps.init start.Season
+
+                  let onMonday = FinancePhase.make.Run clock { start with CurrentDate = monday }
+
+                  let broadcast = entriesFor "Broadcast" club.Id onMonday
+                  let sponsorship = entriesFor "Sponsorship" club.Id onMonday
+
+                  Expect.hasLength broadcast 1 "one broadcast entry is posted on the Monday"
+                  Expect.hasLength sponsorship 1 "one sponsorship entry is posted on the Monday"
+
+                  Expect.equal
+                      broadcast.Head.Amount
+                      (levelEntry config.BroadcastPerWeek level)
+                      "broadcast is the weekly rate of the club's league level"
+
+                  Expect.equal
+                      sponsorship.Head.Amount
+                      (config.SponsorPerReputationPerWeek * decimal club.Reputation)
+                      "sponsorship scales with reputation"
+
+                  let onTuesday =
+                      FinancePhase.make.Run
+                          clock
+                          { onMonday with
+                              CurrentDate = monday.AddDays 1.0 }
+
+                  Expect.hasLength (entriesFor "Broadcast" club.Id onTuesday) 1 "a Tuesday adds no broadcast"
+                  Expect.hasLength (entriesFor "Sponsorship" club.Id onTuesday) 1 "a Tuesday adds no sponsorship"
+
+              testCase "a played home fixture credits the gate to the home club only"
+              <| fun _ ->
+                  let start = generated ()
+
+                  let compId, fixture =
+                      start.Competitions
+                      |> Map.toSeq
+                      |> Seq.collect (fun (cid, comp) -> comp.Fixtures |> Map.toSeq |> Seq.map (fun (_, f) -> cid, f))
+                      |> Seq.find (fun (_, f) -> not f.Played)
+
+                  let played =
+                      { fixture with
+                          Played = true
+                          HomeScore = Some 2
+                          AwayScore = Some 1
+                          ScheduledDate = monday }
+
+                  let comp = start.Competitions[compId]
+
+                  let withResult =
+                      { start with
+                          CurrentDate = monday
+                          Competitions =
+                              start.Competitions
+                              |> Map.add
+                                  compId
+                                  { comp with
+                                      Fixtures = comp.Fixtures |> Map.add fixture.Id played } }
+
+                  let after = FinancePhase.make.Run (WorldClockOps.init start.Season) withResult
+                  let home = withResult.Clubs[fixture.HomeClubId]
+                  let away = withResult.Clubs[fixture.AwayClubId]
+
+                  let gate = entriesFor "Matchday" home.Id after
+
+                  Expect.hasLength gate 1 "the home club receives one gate entry"
+
+                  Expect.equal
+                      gate.Head.Amount
+                      (referenceGate home.Reputation away.Reputation home.FansMood false)
+                      "the gate follows the stated fill and ticket formula"
+
+                  Expect.isEmpty (entriesFor "Matchday" away.Id after) "the visiting club takes nothing at the gate" ]
+
+    let private budgetTests =
+        testList
+            "season budgets"
+            [ testCase "follow the formula on a club with a known league, reputation and cash"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+
+                  let club =
+                      { start.Clubs[clubId] with
+                          Reputation = 6000
+                          Finance =
+                              { start.Clubs[clubId].Finance with
+                                  Cash = 40_000_000m
+                                  BoardPolicy =
+                                      { start.Clubs[clubId].Finance.BoardPolicy with
+                                          MinimumCashReserve = 2_000_000m } } }
+
+                  let gs =
+                      { start with
+                          Clubs = start.Clubs |> Map.add clubId club }
+
+                  let budgeted = (Economy.resetBudgets config gs).Clubs[clubId].Finance
+
+                  let level, size =
+                      gs.Competitions.Values
+                      |> Seq.tryPick (fun comp ->
+                          match comp.Type with
+                          | NationalLeague(LeagueLevel l, _) when
+                              comp.Season = gs.Season && List.contains clubId comp.ClubIds
+                              ->
+                              Some(l, comp.ClubIds.Length)
+                          | _ -> None)
+                      |> Option.defaultValue (Int32.MaxValue, 0)
+
+                  let broadcast = levelEntry config.BroadcastPerWeek level
+                  let sponsor = config.SponsorPerReputationPerWeek * 6000m
+                  let gate = referenceGate 6000 6000 50 false
+
+                  let merit =
+                      levelEntry config.MeritBase level
+                      + decimal (size / 2) * levelEntry config.MeritPerPositionAbove level
+
+                  let expected = 52m * (broadcast + sponsor) + 20m * gate + merit
+
+                  Expect.isTrue
+                      (abs (budgeted.WageBudget - expected * 0.65m) < 0.01m)
+                      $"wage budget is 65 percent of expected income {expected}, was {budgeted.WageBudget}"
+
+                  Expect.isTrue
+                      (abs (budgeted.TransferBudget - (40_000_000m - 2_000_000m) * 0.6m) < 0.01m)
+                      "transfer budget is 60% of the cash above the reserve"
+
+                  Expect.isTrue
+                      (abs (budgeted.BoardPolicy.MaximumDebt - expected * 0.5m) < 1m)
+                      "the debt limit is half of expected income"
+
+                  let weeklyPlayers =
+                      gs.Players.Values
+                      |> Seq.sumBy (fun p ->
+                          match p.Affiliation with
+                          | Contracted(cid, contract) when cid = clubId -> contract.Salary
+                          | _ -> 0m)
+
+                  Expect.equal budgeted.WageCommitment (52m * weeklyPlayers) "commitment is the annual contract bill" ]
+
+    let private crisisTests =
+        testList
+            "financial crisis"
+            [ testCase "is entered only when cash passes the board's debt limit"
+              <| fun _ ->
+                  let finance limit cash =
+                      { Finance.initial 0m with
+                          Cash = cash
+                          BoardPolicy =
+                              { (Finance.initial 0m).BoardPolicy with
+                                  MaximumDebt = limit } }
+
+                  Expect.isFalse
+                      (Finance.inCrisis (finance 50_000_000m -40_000_000m))
+                      "debt inside the limit is not a crisis"
+
+                  Expect.isTrue (Finance.inCrisis (finance 50_000_000m -60_000_000m)) "debt past the limit is a crisis"
+
+              testCase "is announced once, on the Monday it begins"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+                  let limit = 50_000_000m
+
+                  let baseFinance =
+                      { Finance.initial 0m with
+                          BoardPolicy =
+                              { (Finance.initial 0m).BoardPolicy with
+                                  MaximumDebt = limit } }
+
+                  let sunday = monday.AddDays -1.0
+
+                  let finance =
+                      baseFinance
+                      |> payFromCash sunday "sunday-bill" 40_000_000m
+                      |> payFromCash monday "monday-bill" 60_000_000m
+
+                  let club =
+                      { start.Clubs[clubId] with
+                          Finance = finance
+                          BoardConfidence = 60 }
+
+                  let gs =
+                      { start with
+                          CurrentDate = monday
+                          Clubs = start.Clubs |> Map.add clubId club }
+
+                  let afterMonday, candidates = Pressure.financialCrisis config monday gs
+                  Expect.equal (crisisClubs candidates) [ clubId ] "the Monday the debt passes the limit is announced"
+
+                  Expect.equal
+                      afterMonday.Clubs[clubId].BoardConfidence
+                      (60 - config.CrisisConfidencePenalty)
+                      "the board loses confidence when the crisis begins"
+
+                  let nextMonday, repeated =
+                      Pressure.financialCrisis config (monday.AddDays 7.0) afterMonday
+
+                  Expect.isEmpty (crisisClubs repeated) "a club still in crisis a week later is not announced again"
+
+                  Expect.equal
+                      nextMonday.Clubs[clubId].BoardConfidence
+                      (60 - config.CrisisConfidencePenalty)
+                      "confidence is not docked again"
+
+                  let _, tuesday = Pressure.financialCrisis config (monday.AddDays 1.0) gs
+                  Expect.isEmpty (crisisClubs tuesday) "only a Monday starts a crisis announcement" ]
+
+    let private wageRoomTests =
+        testList
+            "wage room"
+            [ testCase "is measured against a year of wages, so twelve weeks of room is not enough"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+
+                  let club =
+                      { start.Clubs[clubId] with
+                          Finance =
+                              { start.Clubs[clubId].Finance with
+                                  TransferBudget = 100_000_000m
+                                  WageBudget = 3_000_000m
+                                  WageCommitment = 0m } }
+
+                  // 52 weeks of 50k is 2.6M, inside the 3M budget; 100k a week needs 5.2M, which twelve weeks of room hides.
+                  Expect.isTrue (TransferNegotiation.canAfford club 0m 50_000m) "a salary that fits a year is accepted"
+
+                  Expect.isFalse
+                      (TransferNegotiation.canAfford club 0m 100_000m)
+                      "a salary that fits twelve weeks but not a year is refused" ]
+
+    let private configTests =
+        testList
+            "economy configuration"
+            [ testCase "the shipped economy passes its own validation"
+              <| fun _ -> Expect.isEmpty (EconomyConfig.validate config) "defaults are valid"
+
+              testCase "a fill base below its floor is rejected"
+              <| fun _ ->
+                  let errors = EconomyConfig.validate { config with FillBase = 0.10 }
+
+                  Expect.exists errors (fun e -> e.Contains "FillBase") "the rule names the field"
+
+              testCase "insolvency is half a year of wages in the red"
+              <| fun _ ->
+                  Expect.equal
+                      WorldEngineConfig.defaultWorldEngine.InsolvencyWageYears
+                      0.5
+                      "a year is too late once income exists" ]
+
+    let tests =
+        testList
+            "FootballEngine.Core.World.Economy"
+            [ gateTests; weeklyTests; budgetTests; crisisTests; wageRoomTests; configTests ]

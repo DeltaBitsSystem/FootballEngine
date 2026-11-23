@@ -419,7 +419,8 @@ module SeasonCeremonyTests =
 
               testCase "retirements are not cut by the daily cap"
               <| fun _ ->
-                  let gs = WorldGenerationTests.generate 0xC02UL []
+                  let gs =
+                      WorldGenerationTests.generate 0xC02UL [] |> WorldGenerationTests.withAgedRetiree
 
                   let nextRolled =
                       { SeasonPhase.runEndOfSeason balance gs with

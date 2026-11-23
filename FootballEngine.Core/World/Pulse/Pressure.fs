@@ -180,6 +180,34 @@ module Pressure =
 
         kind, importance, NewsDesk.classifyScope gs [ clubId ], [ clubId ], []
 
+    /// A club is in crisis only on the Monday its debt first passes the board's limit, so the news is not repeated weekly.
+    let financialCrisis (economy: EconomyConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
+        if date.DayOfWeek <> DayOfWeek.Monday then
+            gs, []
+        else
+            gs.Clubs
+            |> Map.toList
+            |> List.fold
+                (fun (state: GameState, news: NewsCandidate list) (clubId, club: Club) ->
+                    let limit = -club.Finance.BoardPolicy.MaximumDebt
+
+                    let wasInCrisis =
+                        FootballEngine.World.Economy.cashBeforeToday date club.Finance < limit
+
+                    if not wasInCrisis && Finance.inCrisis club.Finance then
+                        let penalised =
+                            { club with
+                                BoardConfidence =
+                                    Math.Clamp(club.BoardConfidence - economy.CrisisConfidencePenalty, 0, 100) }
+
+                        { state with
+                            Clubs = state.Clubs |> Map.add clubId penalised },
+                        news
+                        @ [ candidate state (NewsKind.FinancialCrisis clubId) NewsImportance.Major clubId ]
+                    else
+                        state, news)
+                (gs, [])
+
     /// Replaces the head coach of `clubId`. The old coach is removed first so he cannot be re-hired by the club.
     let replaceCoach
         (config: WorldPulseConfig)

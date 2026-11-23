@@ -143,6 +143,15 @@ module Finance =
     let availableCash finance =
         finance.Cash - finance.BoardPolicy.MinimumCashReserve
 
+    // Contract salaries and wage budgets are compared in one unit: a year of weekly pay.
+    let weeksPerYear = 52m
+
+    let annualWage (weekly: decimal) = weekly * weeksPerYear
+
+    // Debt beyond the board's limit is a crisis; the limit itself is set from expected income at season start.
+    let inCrisis (finance: ClubFinance) =
+        finance.Cash < -finance.BoardPolicy.MaximumDebt
+
     let private total (postings: LedgerPosting list) =
         postings |> List.sumBy _.Amount |> roundMoney
 

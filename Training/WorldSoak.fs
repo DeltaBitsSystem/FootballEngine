@@ -2,6 +2,7 @@ namespace Training
 
 open System
 open System.Diagnostics
+open System.Collections.Generic
 open System.IO
 open Microsoft.FSharp.Reflection
 open FootballEngine.Data
@@ -26,7 +27,9 @@ module WorldSoak =
     type private SeasonPlay =
         { State: GameState
           Clock: WorldClock
-          Timing: SeasonTiming }
+          Timing: SeasonTiming
+          Income: Dictionary<string, decimal>
+          Seen: Dictionary<ClubId, uint64> }
 
     let private findBuiltins () : string =
         let rec walk (dir: DirectoryInfo) =
@@ -71,6 +74,29 @@ module WorldSoak =
         | n when n % 2 = 1 -> sorted[n / 2]
         | n -> (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
 
+    // Ledger entries are counted once, on the day they are posted, because compaction folds old ones away.
+    let private tallyRevenue (income: Dictionary<string, decimal>) (seen: Dictionary<ClubId, uint64>) (gs: GameState) =
+        for clubId, club in Map.toSeq gs.Clubs do
+            let since =
+                match seen.TryGetValue clubId with
+                | true, id -> id
+                | _ -> 0UL
+
+            for entry in club.Finance.Ledger do
+                if entry.Id >= since then
+                    for posting in entry.Credits do
+                        match posting.Account with
+                        | RevenueAccount name ->
+                            let total =
+                                match income.TryGetValue name with
+                                | true, value -> value
+                                | _ -> 0m
+
+                            income[name] <- total + posting.Amount
+                        | _ -> ()
+
+            seen[clubId] <- club.Finance.NextLedgerId
+
     let private playSeason
         (balance: BalanceConfig)
         (config: WorldEngineConfig)
@@ -81,6 +107,12 @@ module WorldSoak =
         let newsStart = start.NextNewsId
         let nextStart = WorldInvariants.seasonStart config (start.Season + 1)
         let dayMs = ResizeArray<float>()
+        let income = Dictionary<string, decimal>()
+        let seen = Dictionary<ClubId, uint64>()
+        // Entries already posted before the season are not its income, so counting starts from the next ledger id.
+        for clubId, club in Map.toSeq start.Clubs do
+            seen[clubId] <- club.Finance.NextLedgerId
+
         let mutable gs = start
         let mutable clock = startClock
         let mutable failure: string option = None
@@ -100,6 +132,7 @@ module WorldSoak =
                 gs <- f.State
                 clock <- f.Clock
 
+            tallyRevenue income seen gs
             dayMs.Add watch.Elapsed.TotalMilliseconds
 
         match failure with
@@ -129,7 +162,9 @@ module WorldSoak =
             Ok
                 { State = gs
                   Clock = clock
-                  Timing = timing }
+                  Timing = timing
+                  Income = income
+                  Seen = seen }
 
     let private report (label: string) (gs: GameState) (clock: WorldClock) (timing: SeasonTiming option) =
         let players = gs.Players |> Map.values |> List.ofSeq
@@ -210,6 +245,40 @@ module WorldSoak =
 
         printfn "%s" (String.concat " | " parts)
 
+    // Clubs outside every league are grouped as "none" so no club drops out of the economy report.
+    let private reportEconomy (label: string) (gs: GameState) =
+        let leagues = Economy.leagueIndex gs
+
+        let levelOf (clubId: ClubId) =
+            match Map.tryFind clubId leagues with
+            | Some(level, _) -> string level
+            | None -> "none"
+
+        gs.Clubs
+        |> Map.toList
+        |> List.groupBy (fun (clubId, _) -> levelOf clubId)
+        |> List.sortBy fst
+        |> List.iter (fun (level, members) ->
+            let cash =
+                members |> List.map (fun (_, c) -> float c.Finance.Cash / 1e6) |> List.sort
+
+            let negative = cash |> List.filter (fun c -> c < 0.0) |> List.length
+
+            let room =
+                members
+                |> List.map (fun (_, c) -> float (c.Finance.WageBudget - c.Finance.WageCommitment) / 1e6)
+                |> List.sort
+
+            printfn
+                "  %s level=%s clubs=%d medianCash=%.1fM negativeShare=%.0f%% medianWageRoom=%.1fM negativeRoom=%d"
+                label
+                level
+                members.Length
+                (median cash)
+                (100.0 * float negative / float members.Length)
+                (median room)
+                (room |> List.filter (fun r -> r < 0.0) |> List.length))
+
     let private reportNews (gs: GameState) =
         let kinds =
             gs.News |> List.countBy (fun n -> caseName n.Kind) |> List.sortByDescending snd
@@ -259,6 +328,7 @@ module WorldSoak =
 
                 printfn "world soak: seasons=%d seed=0x%X userClub=%b" seasons seed withUser
                 report "start" gs clock None
+                reportEconomy "start" gs
 
                 let mutable season = 1
 
@@ -271,13 +341,33 @@ module WorldSoak =
                         gs <- played.State
                         clock <- played.Clock
                         report $"end-s{season}" gs clock (Some played.Timing)
+                        reportEconomy $"end-s{season}" gs
                         reportNews gs
                         reportViolations config gs
 
                         let rolled = WorldRunner.advanceToNextSeasonWithBalance balance clock gs
+
+                        // The season's prize is paid by the roll, so the roll's own postings belong to the season.
+                        tallyRevenue played.Income played.Seen rolled.NextSeasonGs
+
+                        let incomeParts =
+                            played.Income
+                            |> Seq.sortBy _.Key
+                            |> Seq.map (fun kv -> sprintf "%s=%.1fM" kv.Key (float kv.Value / 1e6))
+                            |> List.ofSeq
+
+                        printfn
+                            "  income season=%d: %s"
+                            gs.Season
+                            (if incomeParts.IsEmpty then
+                                 "none"
+                             else
+                                 String.concat " " incomeParts)
+
                         gs <- rolled.NextSeasonGs
                         clock <- rolled.NextSeasonClock
                         report $"roll-s{season}" gs clock None
+                        reportEconomy $"roll-s{season}" gs
                         season <- season + 1
 
                 exitCode

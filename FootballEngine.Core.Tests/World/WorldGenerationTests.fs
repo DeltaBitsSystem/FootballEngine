@@ -49,6 +49,23 @@ module WorldGenerationTests =
         | Ok value -> value
         | Error error -> failtestf "generation failed: %A" error
 
+    /// Ages the first contracted player to 40 so a season roll has a retirement by construction, not by a lucky draw.
+    let withAgedRetiree (gs: GameState) : GameState =
+        let target =
+            gs.Players.Values
+            |> Seq.find (fun p ->
+                match p.Affiliation with
+                | Contracted _ -> true
+                | _ -> false)
+
+        { gs with
+            Players =
+                gs.Players
+                |> Map.add
+                    target.Id
+                    { target with
+                        Birthday = gs.CurrentDate.AddYears -40 } }
+
     let private completedUserJob () =
         let generated = generate 0xC02UL []
 

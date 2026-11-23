@@ -66,6 +66,7 @@ type NewsKind =
     | HatTrick of player: PlayerId * club: ClubId * goals: int
     | ScoringRun of player: PlayerId * matches: int
     | BoardUnrest of club: ClubId * confidence: int
+    | FinancialCrisis of club: ClubId
     | ManagerSacked of club: ClubId * manager: StaffId * matchesInCharge: int
     | ManagerAppointed of club: ClubId * manager: StaffId
     | FansMood of club: ClubId * mood: FansMoodBand

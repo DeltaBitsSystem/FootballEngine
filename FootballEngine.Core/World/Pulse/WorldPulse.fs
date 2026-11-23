@@ -18,6 +18,9 @@ module WorldPulse =
         let fresh = MatchFacts.newlyPlayed date gs
         // Pressure shares the ledger's fresh set, so a fixture moves confidence exactly once.
         let gs, pressureNews = Pressure.apply config date fresh gs
+
+        let gs, crisisNews =
+            Pressure.financialCrisis WorldEngineConfig.defaultWorldEngine.Economy date gs
         // Right after pressure so a manager dismissed today already has offers to read tonight.
         let gs = JobMarket.refresh config weekly date gs
 
@@ -33,6 +36,7 @@ module WorldPulse =
 
         let candidates =
             pressureNews
+            @ crisisNews
             @ (detectors |> List.collect (fun detect -> detect gs date))
             @ milestoneNews
             @ marketNews

@@ -64,21 +64,22 @@ module AuthoredPlayersTests =
 
         club, club.PlayerIds |> List.map (fun id -> state.Players[id])
 
+    // Mirrors ClubGen.minimumSquad (30 players); a change there is a deliberate squad-size decision.
     let private minimumPerPosition =
         [ GK, 3
-          DC, 5
-          DL, 3
-          DR, 3
-          WBL, 2
-          WBR, 2
-          DM, 3
-          MC, 5
-          ML, 2
-          MR, 2
-          AML, 3
-          AMR, 3
-          AMC, 3
-          ST, 5 ]
+          DC, 4
+          DL, 2
+          DR, 2
+          WBL, 1
+          WBR, 1
+          DM, 2
+          MC, 4
+          ML, 1
+          MR, 1
+          AML, 2
+          AMR, 2
+          AMC, 2
+          ST, 3 ]
 
     let private invalidDiagnostics (players: string) =
         let package: ModPackage =
@@ -119,10 +120,11 @@ module AuthoredPlayersTests =
     let private player extra =
         $"""{{"Name":"P","Position":"GK","Age":25,"Rating":50,"Potential":60{extra}}}"""
 
-    /// Golden recorded from the generator before authored players existed; any RNG-order change for Players = [] breaks it.
+    /// Golden recorded from the generator for clubs without authored players. It was re-recorded when ClubGen's squad size
+    /// dropped from ~47 to 30 (a deliberate content change); after that, any RNG-order change for Players = [] breaks it.
     /// Birthdays are hashed as invariant ISO text because %A follows the machine culture and CI runs under C.UTF-8.
     let private noPlayersGoldenHash =
-        "E01B11542E19173E1D9685341182188537D332D209B65DB805619975FF40EA62"
+        "D5D4635C914588C23A24333AB00D0908C7BA439D35C6C4FFC554306CE73FA511"
 
     let authoredPlayersTests =
         testList

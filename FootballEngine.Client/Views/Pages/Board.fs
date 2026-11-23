@@ -130,6 +130,7 @@ module Board =
             item.Scope = NewsScope.UserClub
             && match item.Kind with
                | NewsKind.BoardUnrest(club, _)
+               | NewsKind.FinancialCrisis club
                | NewsKind.FansMood(club, _)
                | NewsKind.ManagerSacked(club, _, _) -> club = gs.UserClubId
                | _ -> false)

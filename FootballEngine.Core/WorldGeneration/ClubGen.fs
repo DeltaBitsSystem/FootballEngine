@@ -7,21 +7,23 @@ open FootballEngine.Stats
 
 module ClubGen =
 
+    // A matchday needs 11 starters and up to 12 substitutes; 30 covers injuries and rotation without paying for a bench
+    // that never plays, since the wage bill scales with squad size.
     let private minimumSquad =
         [ GK, 3
-          DC, 5
-          DL, 3
-          DR, 3
-          WBL, 2
-          WBR, 2
-          DM, 3
-          MC, 5
-          ML, 2
-          MR, 2
-          AML, 3
-          AMR, 3
-          AMC, 3
-          ST, 5 ]
+          DC, 4
+          DL, 2
+          DR, 2
+          WBL, 1
+          WBR, 1
+          DM, 2
+          MC, 4
+          ML, 1
+          MR, 1
+          AML, 2
+          AMR, 2
+          AMC, 2
+          ST, 3 ]
         |> List.collect (fun (position, count) -> List.replicate count position)
 
     let private extraPositionWeights =
@@ -37,7 +39,7 @@ module ClubGen =
           2.0, ST ]
 
     let private generateSquadPositions () =
-        let extraCount = normalInt 3.0 1.5 0 6
+        let extraCount = normalInt 1.5 1.0 0 3
 
         let extraPositions =
             List.init extraCount (fun _ -> pickWeighted extraPositionWeights)

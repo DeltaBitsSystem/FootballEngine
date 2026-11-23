@@ -78,13 +78,13 @@ module WorldInvariants =
         gs.Clubs
         |> Map.toList
         |> List.choose (fun (clubId, club) ->
-            // FinancePhase pays Salary/7 per day, so a weekly salary times 52 is the annual bill.
+            // Contract salaries are weekly, so the annual bill is the weekly total in the same unit as the wage budget.
             let annualBill =
                 GameState.getSquad clubId gs
                 |> List.filter (fun p -> Player.clubOf p = Some clubId)
                 |> List.sumBy (fun p ->
                     match Player.contractOf p with
-                    | Some contract -> contract.Salary * 52m
+                    | Some contract -> Finance.annualWage contract.Salary
                     | None -> 0m)
 
             let limit = -(decimal config.InsolvencyWageYears * annualBill)
