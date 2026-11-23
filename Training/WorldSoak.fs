@@ -712,6 +712,66 @@ module WorldSoak =
 
         printfn "  youth-age season=%d: cur/pot by age %s" next.Season byAge
 
+    // The free-agent pool by age and by skill against the median contracted skill, plus the mean club cash: where the
+    // unsigned players sit, and whether the clubs have the money to sign them.
+    let private reportFreePool (gs: GameState) =
+        let contracted =
+            gs.Players.Values
+            |> Seq.filter (fun p -> (Player.contractOf p).IsSome)
+            |> List.ofSeq
+
+        let free =
+            gs.Players.Values
+            |> Seq.filter (fun p -> p.Affiliation = FreeAgent)
+            |> List.ofSeq
+
+        let median =
+            match contracted |> List.map _.CurrentSkill |> List.sort with
+            | [] -> 1.0
+            | sorted -> float sorted[sorted.Length / 2]
+
+        let age (p: Player) = Player.age gs.CurrentDate p
+        let relative (p: Player) = float p.CurrentSkill / median
+
+        let ageBucket (p: Player) =
+            let a = age p
+
+            if a <= 21 then "<=21"
+            elif a <= 27 then "22-27"
+            elif a <= 31 then "28-31"
+            else ">=32"
+
+        let skillBucket (p: Player) =
+            let r = relative p
+
+            if r < 0.8 then "<0.8"
+            elif r < 1.0 then "0.8-1.0"
+            else ">=1.0"
+
+        let count (key: Player -> string) (keys: string list) =
+            keys
+            |> List.map (fun k -> sprintf "%s=%d" k (free |> List.filter (fun p -> key p = k) |> List.length))
+            |> String.concat " "
+
+        let strongOldish =
+            free |> List.filter (fun p -> relative p >= 0.8 && age p <= 31) |> List.length
+
+        let meanCash =
+            if gs.Clubs.IsEmpty then
+                0.0
+            else
+                gs.Clubs.Values |> Seq.averageBy (fun c -> float c.Finance.Cash / 1e6)
+
+        printfn
+            "  free-pool season=%d: n=%d age[%s] skill[%s] median=%.0f strongAndUnder32=%d meanCashM=%.1f"
+            gs.Season
+            free.Length
+            (count ageBucket [ "<=21"; "22-27"; "28-31"; ">=32" ])
+            (count skillBucket [ "<0.8"; "0.8-1.0"; ">=1.0" ])
+            median
+            strongOldish
+            meanCash
+
     // How the roll decided the population: the renewal verdicts are read from the state the roll started from, so the
     // report counts the decisions the renewals made; the other counts compare the two states the roll bridged.
     let private reportFlows (before: GameState) (after: GameState) =
@@ -972,6 +1032,7 @@ module WorldSoak =
                         clock <- rolled.NextSeasonClock
                         report $"roll-s{season}" gs clock None
                         reportPopulation startSeason gs
+                        reportFreePool gs
                         reportEconomy config.Economy $"roll-s{season}" gs
                         season <- season + 1
 

@@ -258,7 +258,11 @@ module Economy =
                         $"budget:{clubId}:{gs.Season}"
                         "Season budget"
                         transferCash
-                        (expected * decimal config.WageRevenueRatio)
+                        // Surplus cash above the reserve funds part of the wage budget, so a club that has piled up
+                        // profit can afford to renew and sign; a club at or below its reserve gets the revenue-based budget.
+                        (expected * decimal config.WageRevenueRatio
+                         + decimal config.SurplusWageShare
+                           * max 0m (club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve))
                     |> Result.defaultValue club.Finance
 
                 { club with

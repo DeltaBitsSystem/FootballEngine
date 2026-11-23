@@ -253,9 +253,12 @@ module EconomyTests =
                   // The ratio is read from the config, so the test checks the formula and not a number that was retuned.
                   let ratio = decimal config.WageRevenueRatio
 
+                  // Cash above the reserve (40M against 2M) also funds the wage budget, by the surplus share.
+                  let surplusWage = decimal config.SurplusWageShare * (40_000_000m - 2_000_000m)
+
                   Expect.isTrue
-                      (abs (budgeted.WageBudget - expected * ratio) < 0.01m)
-                      $"wage budget is {ratio} of expected income {expected}, was {budgeted.WageBudget}"
+                      (abs (budgeted.WageBudget - (expected * ratio + surplusWage)) < 0.01m)
+                      $"wage budget is {ratio} of expected income plus the surplus share {expected}, was {budgeted.WageBudget}"
 
                   Expect.isTrue
                       (abs (budgeted.TransferBudget - (40_000_000m - 2_000_000m) * 0.6m) < 0.01m)
@@ -272,7 +275,66 @@ module EconomyTests =
                           | Contracted(cid, contract) when cid = clubId -> contract.Salary
                           | _ -> 0m)
 
-                  Expect.equal budgeted.WageCommitment (52m * weeklyPlayers) "commitment is the annual contract bill" ]
+                  Expect.equal budgeted.WageCommitment (52m * weeklyPlayers) "commitment is the annual contract bill"
+
+              testCase "a club with surplus cash gets a higher wage budget than an identical club without it"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+
+                  let withCash (cash: decimal) =
+                      { start with
+                          Clubs =
+                              start.Clubs
+                              |> Map.add
+                                  clubId
+                                  { start.Clubs[clubId] with
+                                      Reputation = 6000
+                                      Finance =
+                                          { start.Clubs[clubId].Finance with
+                                              Cash = cash
+                                              BoardPolicy =
+                                                  { start.Clubs[clubId].Finance.BoardPolicy with
+                                                      MinimumCashReserve = 2_000_000m } } } }
+
+                  let rich =
+                      (Economy.resetBudgets config (withCash 40_000_000m)).Clubs[clubId].Finance.WageBudget
+
+                  let poor =
+                      (Economy.resetBudgets config (withCash 2_000_000m)).Clubs[clubId].Finance.WageBudget
+
+                  Expect.isGreaterThan rich poor "the surplus adds to the wage budget"
+
+                  Expect.isTrue
+                      (abs (rich - poor - decimal config.SurplusWageShare * 38_000_000m) < 0.01m)
+                      "the difference is exactly the surplus share of the cash above the reserve"
+
+              testCase "a club at or below its reserve gets exactly the revenue-based wage budget"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+
+                  let below =
+                      { start with
+                          Clubs =
+                              start.Clubs
+                              |> Map.add
+                                  clubId
+                                  { start.Clubs[clubId] with
+                                      Reputation = 6000
+                                      Finance =
+                                          { start.Clubs[clubId].Finance with
+                                              Cash = 1_000_000m
+                                              BoardPolicy =
+                                                  { start.Clubs[clubId].Finance.BoardPolicy with
+                                                      MinimumCashReserve = 2_000_000m } } } }
+
+                  let budget = (Economy.resetBudgets config below).Clubs[clubId].Finance.WageBudget
+                  let expected = Economy.expectedAnnualRevenue config below clubId
+
+                  Expect.isTrue
+                      (abs (budget - expected * decimal config.WageRevenueRatio) < 0.01m)
+                      "no surplus is drawn when the cash is under the reserve" ]
 
     let private crisisTests =
         testList

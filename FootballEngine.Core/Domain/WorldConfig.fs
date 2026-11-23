@@ -459,6 +459,7 @@ type EconomyConfig =
       MeritBase: decimal list
       MeritPerPositionAbove: decimal list
       WageRevenueRatio: float
+      SurplusWageShare: float
       TransferCashShare: float
       DebtLimitRevenueShare: float
       CrisisConfidencePenalty: int }
@@ -502,6 +503,10 @@ module EconomyConfig =
           // seasons, seed 0x5EED) the median club's annual player wage bill is 0.764 of expected revenue in level 0 and
           // 0.750 in level 1; 0.80 is the smallest step above both, so the median club of every level has room to sign.
           WageRevenueRatio = 0.80
+          // A club commits 15% of its reserves above the board minimum to wages each season. Cash that has piled up over
+          // profitable years is otherwise idle, and a yearly slice of it is a draw the club can keep up.
+          // At 0.10 the free pool stayed above 10% from season 5 (world10_after9), so the share was raised once.
+          SurplusWageShare = 0.15
           // Of the cash above the reserve, the club may spend 60% on transfers, leaving the rest as a buffer.
           TransferCashShare = 0.6
           // A club may run into debt worth half a year of its income before it is in crisis.
@@ -546,6 +551,8 @@ module EconomyConfig =
               yield "WorldEngine.Economy.MeritPerPositionAbove must be a non-empty list of amounts >= 0"
           if config.WageRevenueRatio <= 0.0 || config.WageRevenueRatio > 1.0 then
               yield "WorldEngine.Economy.WageRevenueRatio must be in (0, 1]"
+          if config.SurplusWageShare < 0.0 || config.SurplusWageShare > 0.5 then
+              yield "WorldEngine.Economy.SurplusWageShare must be in [0, 0.5]"
           if config.TransferCashShare < 0.0 || config.TransferCashShare > 1.0 then
               yield "WorldEngine.Economy.TransferCashShare must be in [0, 1]"
           if config.DebtLimitRevenueShare < 0.0 then
@@ -854,8 +861,8 @@ module PopulationConfig =
           YouthPromotionsPerSeason = 3
           // A player a whole season without a club past 31 has no market left, so his career ends.
           FreeAgentRetireAge = 31
-          // A free agent below nine-tenths of the bottom league's median has no club in the simulated leagues.
-          LeaveWorldSkillShare = 0.9
+          // A free agent a full season unsigned and below the bottom league's median would not be signed by a simulated club; he plays on outside it.
+          LeaveWorldSkillShare = 1.0
           // A retiree's row stays for one season: the season's ceremony and news still read him from the player map, and
           // FormerPlayers keeps his name after that.
           RetiredKeepSeasons = 1
