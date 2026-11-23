@@ -153,9 +153,13 @@ module Population =
 
                 let rank = ranks |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
 
+                // A club in crisis offers terms only to its best CrisisRenewRank, potential included: the money for the rest is not there.
                 let wanted =
-                    rank < config.RenewSquadRank
-                    || (age <= config.RenewPotentialMaxAge && p.PotentialSkill > median)
+                    if Finance.inCrisis (gs.Clubs |> Map.find clubId).Finance then
+                        rank < config.CrisisRenewRank
+                    else
+                        rank < config.RenewSquadRank
+                        || (age <= config.RenewPotentialMaxAge && p.PotentialSkill > median)
 
                 // A stalled contract is the very thing a renewal resolves, and a transfer request that came from that stall
                 // is resolved with it, so neither refuses. Any other unrest refuses, and so does a listing the club made

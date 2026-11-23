@@ -1099,4 +1099,226 @@ module PopulationTests =
 
                   Expect.equal (Player.clubOf after.Players[dear]) None "the dearer keeper is left on the market"
 
+              testCase "a club in crisis does not offer terms to a player ranked 20 that a healthy club grants"
+              <| fun _ ->
+                  let gs0 = world.Value
+                  let club = aiClub gs0
+                  let season = gs0.Season
+
+                  let contracted =
+                      GameState.getSquad club gs0
+                      |> List.filter (fun p -> (Player.contractOf p).IsSome)
+                      |> List.sortByDescending _.CurrentSkill
+
+                  let target = contracted[20].Id
+
+                  let prepared (cash: decimal) =
+                      let base' =
+                          contracted
+                          |> List.fold
+                              (fun (acc: GameState) p ->
+                                  setPlayer
+                                      p.Id
+                                      (fun q ->
+                                          match q.Affiliation with
+                                          | Contracted(c, ct) when q.Id = target ->
+                                              { q with
+                                                  Birthday = DateTime(season - 28, 1, 1)
+                                                  Unrest = None
+                                                  Affiliation = Contracted(c, { ct with ExpiryYear = season }) }
+                                          | Contracted(c, ct) ->
+                                              { q with
+                                                  Affiliation = Contracted(c, { ct with ExpiryYear = season + 3 }) }
+                                          | _ -> q)
+                                      acc)
+                              gs0
+
+                      { (richClub club base') with
+                          Clubs =
+                              (richClub club base').Clubs
+                              |> Map.change
+                                  club
+                                  (Option.map (fun c ->
+                                      { c with
+                                          Finance = { c.Finance with Cash = cash } })) }
+
+                  let healthy =
+                      Population.renewExpiring
+                          population
+                          season
+                          (prepared 40_000_000m).CurrentDate
+                          (prepared 40_000_000m)
+
+                  let crisis =
+                      Population.renewExpiring
+                          population
+                          season
+                          (prepared -1_000_000_000m).CurrentDate
+                          (prepared -1_000_000_000m)
+
+                  Expect.equal
+                      (contractOf target healthy |> Option.map _.ExpiryYear)
+                      (Some(season + 3))
+                      "a healthy club renews the player ranked 20"
+
+                  Expect.equal
+                      (contractOf target crisis |> Option.map _.ExpiryYear)
+                      (Some season)
+                      "a club in crisis offers terms only to its best 18"
+
+              testCase "a club in crisis lists its top earners on a Monday; a healthy identical club lists none"
+              <| fun _ ->
+                  let gs0 = world.Value
+                  let club = aiClub gs0
+
+                  let monday =
+                      Seq.initInfinite (fun i -> DateTime(gs0.Season, 10, 1).AddDays(float i))
+                      |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
+
+                  let withCash (cash: decimal) =
+                      { richClub club gs0 with
+                          CurrentDate = monday
+                          Clubs =
+                              (richClub club gs0).Clubs
+                              |> Map.change
+                                  club
+                                  (Option.map (fun c ->
+                                      { c with
+                                          Finance = { c.Finance with Cash = cash } })) }
+
+                  let listedOf (gs: GameState) =
+                      GameState.getSquad club gs |> List.filter (fun p -> p.TransferListed)
+
+                  let crisis = SquadUpkeep.run market (withCash -1_000_000_000m) |> listedOf
+                  let healthy = SquadUpkeep.run market (withCash 40_000_000m) |> listedOf
+
+                  Expect.isNonEmpty crisis "the club in crisis lists players for sale"
+                  Expect.isEmpty healthy "the healthy club lists none on an ordinary Monday"
+
+                  let squad =
+                      GameState.getSquad club (withCash -1_000_000_000m)
+                      |> List.filter (fun p -> (Player.contractOf p).IsSome)
+
+                  let median =
+                      squad
+                      |> List.map (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m)
+                      |> List.sort
+                      |> fun xs -> xs[xs.Length / 2]
+
+                  for p in crisis do
+                      Expect.isGreaterThan
+                          (Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m)
+                          median
+                          "only earners above the median are listed"
+
+              testCase
+                  "on the first Monday of a window a club below its ceiling takes the youngster with the most potential, and not a weak one"
+              <| fun _ ->
+                  let gs0 = world.Value
+                  let club = aiClub gs0
+                  let season = gs0.Season
+                  let template = GameState.getSquad club gs0 |> List.head
+
+                  let windowMonday =
+                      Seq.initInfinite (fun i -> DateTime(season, 7, 1).AddDays(float i))
+                      |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
+
+                  // Four outfield players leave the club for good, so it sits below its ceiling; the squad median is 120. They are
+                  // retired rather than freed, so no senior free agent competes with the youngsters for the week's signing.
+                  let outfield =
+                      GameState.getSquad club gs0
+                      |> List.filter (fun p -> p.Position <> GK && (Player.contractOf p).IsSome)
+                      |> List.truncate 4
+
+                  let gs = setSquadSkill club 120 (richClub club gs0)
+
+                  let gs =
+                      outfield
+                      |> List.fold
+                          (fun (acc: GameState) p -> setPlayer p.Id (fun q -> { q with Affiliation = Retired }) acc)
+                          gs
+
+                  let youth (id: PlayerId) (potential: int) =
+                      { template with
+                          Id = id
+                          Position = ST
+                          Birthday = DateTime(season - 19, 1, 1)
+                          CurrentSkill = 60
+                          PotentialSkill = potential
+                          Status = Available
+                          Affiliation = FreeAgent }
+
+                  let high = nextPlayerId gs
+                  let low = high + 1
+
+                  let gs =
+                      { gs with
+                          CurrentDate = windowMonday
+                          Players = gs.Players |> Map.add high (youth high 150) |> Map.add low (youth low 80) }
+
+                  let squadSize =
+                      GameState.getSquad club gs
+                      |> List.filter (fun p -> (Player.contractOf p).IsSome)
+                      |> List.length
+
+                  Expect.isLessThan squadSize market.TargetSquadMax "the club sits below its ceiling"
+
+                  let after = SquadUpkeep.run market gs
+
+                  Expect.equal
+                      (Player.clubOf after.Players[high])
+                      (Some club)
+                      "the youngster with potential above the median is signed"
+
+                  Expect.equal (Player.clubOf after.Players[low]) None "the weak youngster is left to the market"
+
+              testCase "a keeperless club is served before a club with two keepers when only one free keeper is left"
+              <| fun _ ->
+                  let gs0 = world.Value
+
+                  let aiClubs =
+                      gs0.Clubs.Keys
+                      |> Seq.filter (fun c -> c <> gs0.UserClubId)
+                      |> Seq.sort
+                      |> List.ofSeq
+
+                  // The lower id is served first in id order. The club served late is keeperless; the early one keeps two
+                  // keepers and is below the floor of three, so both want the single free keeper.
+                  let early, late = aiClubs[0], aiClubs[1]
+
+                  let keepersOf (club: ClubId) =
+                      GameState.getSquad club gs0
+                      |> List.filter (fun p -> p.Position = GK)
+                      |> List.map _.Id
+
+                  let lateKeepers = keepersOf late
+                  let earlyKeepers = keepersOf early
+
+                  let gs =
+                      lateKeepers
+                      |> List.fold
+                          (fun (acc: GameState) id -> setPlayer id (fun q -> { q with Affiliation = Retired }) acc)
+                          gs0
+
+                  let gs =
+                      earlyKeepers
+                      |> List.skip 2
+                      |> List.fold
+                          (fun (acc: GameState) id -> setPlayer id (fun q -> { q with Affiliation = FreeAgent }) acc)
+                          gs
+
+                  let freeKeeper = earlyKeepers[2]
+                  let gs = richClub late (richClub early gs)
+
+                  let monday =
+                      Seq.initInfinite (fun i -> DateTime(gs0.Season, 7, 1).AddDays(float i))
+                      |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
+
+                  let after = SquadUpkeep.run market { gs with CurrentDate = monday }
+
+                  Expect.equal
+                      (Player.clubOf after.Players[freeKeeper])
+                      (Some late)
+                      "the keeperless club takes the one free keeper"
+
               ]

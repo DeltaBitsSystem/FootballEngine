@@ -460,6 +460,7 @@ type EconomyConfig =
       MeritPerPositionAbove: decimal list
       WageRevenueRatio: float
       SurplusWageShare: float
+      CrisisWageCut: float
       TransferCashShare: float
       DebtLimitRevenueShare: float
       CrisisConfidencePenalty: int }
@@ -507,6 +508,9 @@ module EconomyConfig =
           // profitable years is otherwise idle, and a yearly slice of it is a draw the club can keep up.
           // At 0.10 the free pool stayed above 10% from season 5 (world10_after9), so the share was raised once.
           SurplusWageShare = 0.15
+          // A club in crisis plans its wage bill 15% lower: its cash is gone, and each renewal or signing it cannot fund
+          // deepens the hole, so the budget stops ahead of the money rather than after it.
+          CrisisWageCut = 0.85
           // Of the cash above the reserve, the club may spend 60% on transfers, leaving the rest as a buffer.
           TransferCashShare = 0.6
           // A club may run into debt worth half a year of its income before it is in crisis.
@@ -551,6 +555,8 @@ module EconomyConfig =
               yield "WorldEngine.Economy.MeritPerPositionAbove must be a non-empty list of amounts >= 0"
           if config.WageRevenueRatio <= 0.0 || config.WageRevenueRatio > 1.0 then
               yield "WorldEngine.Economy.WageRevenueRatio must be in (0, 1]"
+          if config.CrisisWageCut <= 0.0 || config.CrisisWageCut > 1.0 then
+              yield "WorldEngine.Economy.CrisisWageCut must be in (0, 1]"
           if config.SurplusWageShare < 0.0 || config.SurplusWageShare > 0.5 then
               yield "WorldEngine.Economy.SurplusWageShare must be in [0, 0.5]"
           if config.TransferCashShare < 0.0 || config.TransferCashShare > 1.0 then
@@ -594,7 +600,10 @@ type MarketConfig =
       YoungContractYears: int
       PrimeContractYears: int
       VeteranContractYears: int
-      CrisisListCount: int
+      CrisisListWageShare: float
+      CrisisPriceDiscount: float
+      DevelopmentSignsPerWindow: int
+      DevelopmentMaxAge: int
       OutbidNewsRank: int
       QualityGapBelowXi: int
       QualityUpgradeGap: int
@@ -655,8 +664,15 @@ module MarketConfig =
           YoungContractYears = 3
           PrimeContractYears = 2
           VeteranContractYears = 1
-          // A club in crisis lists two of its highest earners outside the regulars to cut its wage bill.
-          CrisisListCount = 2
+          // A club in crisis lists its highest earners above the club's median salary until their wages reach 15% of
+          // its wage bill: a sale is the only lever a club in trouble has on that bill.
+          CrisisListWageShare = 0.15
+          // A club in crisis asks 20% less for a player it sells, since the buyer knows it has to sell.
+          CrisisPriceDiscount = 0.8
+          // A club below its ceiling may take one youngster a window: the academy's own sort of player, signed cheaply.
+          DevelopmentSignsPerWindow = 1
+          // A development signing is a youngster no older than 21, whose potential is at least the club's median skill.
+          DevelopmentMaxAge = 21
           // Only the three best of a club in the user's league, or of a rival top club, make a story when they are outbid.
           OutbidNewsRank = 3
           // A position whose best available player trails the mean of the club's best eleven by more than this is a
@@ -776,8 +792,14 @@ module MarketConfig =
               || config.VeteranContractYears < 1
           then
               yield "WorldEngine.Market contract years must be >= 1"
-          if config.CrisisListCount < 0 then
-              yield "WorldEngine.Market.CrisisListCount must be >= 0"
+          if config.CrisisListWageShare < 0.0 || config.CrisisListWageShare > 1.0 then
+              yield "WorldEngine.Market.CrisisListWageShare must be in [0, 1]"
+          if config.CrisisPriceDiscount <= 0.0 || config.CrisisPriceDiscount > 1.0 then
+              yield "WorldEngine.Market.CrisisPriceDiscount must be in (0, 1]"
+          if config.DevelopmentSignsPerWindow < 0 then
+              yield "WorldEngine.Market.DevelopmentSignsPerWindow must be >= 0"
+          if config.DevelopmentMaxAge < 16 then
+              yield "WorldEngine.Market.DevelopmentMaxAge must be >= 16"
           if config.OutbidNewsRank < 1 then
               yield "WorldEngine.Market.OutbidNewsRank must be >= 1"
           if config.QualityGapBelowXi < 0 then
@@ -792,6 +814,7 @@ module MarketConfig =
 type PopulationConfig =
     { RenewMaxAge: int
       RenewSquadRank: int
+      CrisisRenewRank: int
       RenewPotentialMaxAge: int
       RenewYearsByAge: (int * int) list
       RenewRaise: float
@@ -823,6 +846,8 @@ module PopulationConfig =
           RenewMaxAge = 33
           // The best 26 of a squad are the ones a club cannot replace in a window, so it keeps them on new terms.
           RenewSquadRank = 26
+          // A club in crisis keeps only its best 18: the money for the rest is not there, so their terms are not offered.
+          CrisisRenewRank = 18
           // A young player who could still grow past the club's median is kept whatever his rank in the squad.
           RenewPotentialMaxAge = 23
           // Younger players take longer deals, which keeps the best prospects from reaching the market in their prime.
@@ -879,6 +904,8 @@ module PopulationConfig =
 
         [ if config.RenewMaxAge < 16 then
               yield "WorldEngine.Population.RenewMaxAge must be >= 16"
+          if config.CrisisRenewRank < 1 || config.CrisisRenewRank > config.RenewSquadRank then
+              yield "WorldEngine.Population.CrisisRenewRank must be in [1, RenewSquadRank]"
           if config.RenewSquadRank < 1 then
               yield "WorldEngine.Population.RenewSquadRank must be >= 1"
           if config.RenewPotentialMaxAge < 16 then

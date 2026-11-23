@@ -334,7 +334,49 @@ module EconomyTests =
 
                   Expect.isTrue
                       (abs (budget - expected * decimal config.WageRevenueRatio) < 0.01m)
-                      "no surplus is drawn when the cash is under the reserve" ]
+                      "no surplus is drawn when the cash is under the reserve"
+
+              testCase
+                  "a club in crisis plans its wage bill 15% lower and has no surplus to add; a healthy twin has both"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+
+                  let withCash (cash: decimal) =
+                      { start with
+                          Clubs =
+                              start.Clubs
+                              |> Map.add
+                                  clubId
+                                  { start.Clubs[clubId] with
+                                      Reputation = 6000
+                                      Finance =
+                                          { start.Clubs[clubId].Finance with
+                                              Cash = cash
+                                              BoardPolicy =
+                                                  { start.Clubs[clubId].Finance.BoardPolicy with
+                                                      MinimumCashReserve = 2_000_000m } } } }
+
+                  let healthy = withCash 40_000_000m
+                  let crisis = withCash -1_000_000_000m
+                  let expected = Economy.expectedAnnualRevenue config healthy clubId
+                  let revenueBudget = expected * decimal config.WageRevenueRatio
+
+                  let healthyBudget =
+                      (Economy.resetBudgets config healthy).Clubs[clubId].Finance.WageBudget
+
+                  let crisisBudget =
+                      (Economy.resetBudgets config crisis).Clubs[clubId].Finance.WageBudget
+
+                  Expect.isTrue
+                      (abs (healthyBudget - (revenueBudget + decimal config.SurplusWageShare * 38_000_000m)) < 0.01m)
+                      "the healthy twin gets its revenue budget and its surplus"
+
+                  Expect.isTrue
+                      (abs (crisisBudget - revenueBudget * decimal config.CrisisWageCut) < 0.01m)
+                      "the club in crisis gets the revenue budget, cut, and no surplus"
+
+                  Expect.isLessThan crisisBudget healthyBudget "the crisis budget is below the healthy one" ]
 
     let private crisisTests =
         testList

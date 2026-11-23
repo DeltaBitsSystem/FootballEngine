@@ -47,6 +47,7 @@ module TransferNegotiation =
         |> Map.ofList
 
     /// The price a seller asks: market value scaled by how much the club needs the player, or by a listing or crisis.
+    /// A seller in crisis asks less again, since the buyer knows the club has to sell.
     let askingPrice (config: MarketConfig) (sellerInCrisis: bool) (rank: int) (p: Player) : decimal =
         let multiplier =
             if p.TransferListed || sellerInCrisis then
@@ -57,6 +58,12 @@ module TransferNegotiation =
                 config.RegularSellMultiplier
             else
                 config.SurplusSellMultiplier
+
+        let multiplier =
+            if sellerInCrisis then
+                multiplier * config.CrisisPriceDiscount
+            else
+                multiplier
 
         decimal (float (Player.playerValue p.CurrentSkill) * multiplier)
 

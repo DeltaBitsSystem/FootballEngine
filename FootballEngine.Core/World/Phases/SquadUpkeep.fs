@@ -52,8 +52,7 @@ module SquadUpkeep =
 
         pick sorted keepers []
 
-    /// Window opening: an AI club above the ceiling lists its surplus; a club in crisis lists its two highest earners
-    /// outside the regular XI, since a sale is the only lever it has on its wage bill.
+    /// Window opening: an AI club above the ceiling lists its surplus, the players it can most easily spare.
     let private listAtWindowOpen (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
         let date = state.CurrentDate
 
@@ -73,24 +72,61 @@ module SquadUpkeep =
                         else
                             []
 
-                    let crisis =
-                        match current.Clubs |> Map.tryFind clubId with
-                        | Some club when Finance.inCrisis club.Finance ->
-                            let ranks = TransferNegotiation.skillRanks squad
-
-                            squad
-                            |> List.filter (fun p ->
-                                match ranks |> Map.tryFind p.Id with
-                                | Some rank -> rank >= market.RegularSellRank
-                                | None -> false)
-                            |> List.sortBy (fun p ->
-                                -(Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m), p.Id)
-                            |> List.truncate market.CrisisListCount
-                            |> List.map _.Id
-                        | _ -> []
-
-                    setListed (surplus @ crisis) current)
+                    setListed surplus current)
             state
+
+    let private salaryOf (p: Player) : decimal =
+        Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m
+
+    /// Weekly on a Monday: a club in crisis lists for sale its highest earners above the club's median salary, until
+    /// their wages reach CrisisListWageShare of its annual wage bill. A sale is the only lever a club in trouble has
+    /// on that bill; the asking price is discounted by the seller-in-crisis rule in the market.
+    let private listCrisisEarners (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
+        state.Clubs
+        |> Map.keys
+        |> List.ofSeq
+        |> List.fold
+            (fun current clubId ->
+                match current.Clubs |> Map.tryFind clubId with
+                | Some club when managed <> Some clubId && Finance.inCrisis club.Finance ->
+                    let squad = contracted clubId current
+
+                    let median =
+                        match squad |> List.map salaryOf |> List.sort with
+                        | [] -> 0m
+                        | sorted -> sorted[sorted.Length / 2]
+
+                    let target =
+                        decimal market.CrisisListWageShare
+                        * (squad |> List.sumBy (fun p -> Finance.annualWage (salaryOf p)))
+
+                    let picked =
+                        squad
+                        |> List.filter (fun p -> salaryOf p > median)
+                        |> List.sortBy (fun p -> -(salaryOf p), p.Id)
+                        |> List.fold
+                            (fun (acc: PlayerId list, total: decimal) p ->
+                                if total >= target then
+                                    acc, total
+                                else
+                                    p.Id :: acc, total + Finance.annualWage (salaryOf p))
+                            ([], 0m)
+                        |> fst
+
+                    setListed picked current
+                | _ -> current)
+            state
+
+    /// The first Monday of a transfer window: the one day in each window on which a development signing can be made, so
+    /// a club takes at most DevelopmentSignsPerWindow youngsters a window.
+    let private isWindowFirstMonday (market: MarketConfig) (date: DateTime) : bool =
+        let opens (month: int) (day: int) =
+            let start = DateTime(date.Year, month, day)
+            date >= start && date < start.AddDays(7.0)
+
+        date.DayOfWeek = DayOfWeek.Monday
+        && (opens market.SummerOpenMonth market.SummerOpenDay
+            || opens market.WinterOpenMonth market.WinterOpenDay)
 
     /// A club cannot play without a keeper, so one below the keeper floor signs one before any other rule applies, even
     /// past the ceiling. The best keeper it can afford goes first; when none fits the wage room, the cheapest keeper
@@ -119,15 +155,51 @@ module SquadUpkeep =
             |> List.sortBy (fun p -> Player.playerSalary p.CurrentSkill, p.Id)
             |> List.tryHead)
 
+    /// On the first Monday of a window a club below its ceiling takes the free youngster with the most potential, as long
+    /// as his potential reaches the club's median skill and his wage fits the room. A youngster below the median is left
+    /// to the market: the club would have to carry him at a level he would not play at.
+    let private developmentSigning
+        (market: MarketConfig)
+        (date: DateTime)
+        (clubId: ClubId)
+        (squad: Player list)
+        (gs: GameState)
+        : Player option =
+        if market.DevelopmentSignsPerWindow < 1 || not (isWindowFirstMonday market date) then
+            None
+        else
+            let median = Club.medianSkill squad
+
+            let room =
+                match gs.Clubs |> Map.tryFind clubId with
+                | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
+                | None -> 0m
+
+            gs
+            |> GameState.freeAgents
+            |> Seq.filter (fun p ->
+                p.Status = Available
+                && Player.age date p <= market.DevelopmentMaxAge
+                && p.PotentialSkill >= median
+                && Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room)
+            |> Seq.sortBy (fun p -> -p.PotentialSkill, p.Id)
+            |> Seq.tryHead
+
     /// Weekly on a Monday: an AI club below the squad floor signs free agents for its most urgent position, one a week
     /// at most, only while the wage budget has room for the salary. A club between the floor and its ceiling signs a
     /// free agent only as a quality upgrade, the same test a transfer target must pass.
     let private signFreeAgents (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
         let date = state.CurrentDate
 
+        // Clubs with the fewest keepers choose first. The free keepers are shared, and a club with none cannot play; a
+        // club with two would otherwise take the last free keeper in id order and leave a keeperless club to wait a week.
+        let keepersOf (clubId: ClubId) =
+            contracted clubId state |> List.filter (fun p -> p.Position = GK) |> List.length
+
         state.Clubs
         |> Map.keys
         |> List.ofSeq
+        |> List.sortBy (fun clubId -> keepersOf clubId, clubId)
         |> List.fold
             (fun current clubId ->
                 let signOne (gs: GameState) =
@@ -203,7 +275,9 @@ module SquadUpkeep =
                             |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
                             |> Seq.tryHead
 
-                        belowFloor |> Option.orElseWith upgrade
+                        belowFloor
+                        |> Option.orElseWith upgrade
+                        |> Option.orElseWith (fun () -> developmentSigning market date clubId squad gs)
 
                 if managed = Some clubId then
                     current
@@ -280,7 +354,7 @@ module SquadUpkeep =
 
         let state =
             if date.DayOfWeek = DayOfWeek.Monday then
-                signFreeAgents market managed state
+                listCrisisEarners market managed state |> signFreeAgents market managed
             else
                 state
 

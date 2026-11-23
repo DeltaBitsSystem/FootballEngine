@@ -234,6 +234,17 @@ module Economy =
         | None -> 0m
         | Some club -> expectedFor config (leagueIndex gs) club
 
+    /// How a club stands with its money: Strained is cash under zero, Crisis is debt past the board's limit.
+    type CrisisLevel =
+        | Healthy
+        | Strained
+        | Crisis
+
+    let crisisLevel (club: Club) : CrisisLevel =
+        if Finance.inCrisis club.Finance then Crisis
+        elif club.Finance.Cash < 0m then Strained
+        else Healthy
+
     /// Sets the season's spending limits from expected income; run at world generation and at each season start.
     /// Renewals read the wage budget set here, so the season roll runs it before any contract is offered.
     let resetBudgets (config: EconomyConfig) (gs: GameState) : GameState =
@@ -251,6 +262,23 @@ module Economy =
                         ((club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
                          * decimal config.TransferCashShare)
 
+                let level = crisisLevel club
+
+                // Surplus cash above the reserve funds part of the wage budget, so a club that has piled up profit can
+                // afford to renew and sign. A club that is not healthy has no surplus to spend, and a club in crisis also
+                // plans its bill lower, since each contract it cannot fund deepens the hole.
+                let surplus =
+                    match level with
+                    | Healthy ->
+                        decimal config.SurplusWageShare
+                        * max 0m (club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
+                    | Strained
+                    | Crisis -> 0m
+
+                let wageBudget =
+                    (expected * decimal config.WageRevenueRatio + surplus)
+                    * (if level = Crisis then decimal config.CrisisWageCut else 1m)
+
                 let finance =
                     club.Finance
                     |> Finance.approveBudget
@@ -258,11 +286,7 @@ module Economy =
                         $"budget:{clubId}:{gs.Season}"
                         "Season budget"
                         transferCash
-                        // Surplus cash above the reserve funds part of the wage budget, so a club that has piled up
-                        // profit can afford to renew and sign; a club at or below its reserve gets the revenue-based budget.
-                        (expected * decimal config.WageRevenueRatio
-                         + decimal config.SurplusWageShare
-                           * max 0m (club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve))
+                        wageBudget
                     |> Result.defaultValue club.Finance
 
                 { club with

@@ -712,6 +712,112 @@ module WorldSoak =
 
         printfn "  youth-age season=%d: cur/pot by age %s" next.Season byAge
 
+    // Clubs with no keeper under contract: how many keepers the free pool holds, and what became of the club's own
+    // keepers (contracted elsewhere, retired, free, or still on the club's list).
+    let private reportKeeperGaps (gs: GameState) =
+        let freeKeepers =
+            gs.Players.Values
+            |> Seq.filter (fun p -> p.Position = GK && p.Affiliation = FreeAgent)
+            |> Seq.length
+
+        let freeStatus =
+            gs.Players.Values
+            |> Seq.filter (fun p -> p.Position = GK && p.Affiliation = FreeAgent)
+            |> Seq.countBy (fun p -> sprintf "%A" p.Status)
+            |> Seq.map (fun (k, n) -> sprintf "%s=%d" k n)
+            |> String.concat ","
+
+        for clubId in gs.Clubs.Keys do
+            let contractedKeepers =
+                GameState.getSquad clubId gs
+                |> List.filter (fun p -> p.Position = GK && (Player.contractOf p).IsSome)
+                |> List.length
+
+            if contractedKeepers = 0 then
+                let rows =
+                    gs.Players.Values
+                    |> Seq.filter (fun p -> p.Position = GK && Player.clubOf p = Some clubId)
+                    |> Seq.map (fun p -> sprintf "%d:%A" p.Id p.Affiliation)
+                    |> List.ofSeq
+
+                printfn
+                    "  keeper-gap season=%d club=%d freeKeepers=%d freeStatus=[%s] clubKeeperRows=[%s]"
+                    gs.Season
+                    clubId
+                    freeKeepers
+                    freeStatus
+                    (String.concat "; " rows)
+
+                let monday =
+                    Seq.initInfinite (fun i -> gs.CurrentDate.AddDays(float i))
+                    |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
+
+                let trial =
+                    SquadUpkeep.run WorldEngineConfig.defaultWorldEngine.Market { gs with CurrentDate = monday }
+
+                let trialKeepers =
+                    GameState.getSquad clubId trial
+                    |> List.filter (fun p -> p.Position = GK && (Player.contractOf p).IsSome)
+                    |> List.length
+
+
+                printfn
+                    "  keeper-gap-trial season=%d club=%d monday=%s contractedKeepersAfterUpkeep=%d"
+                    gs.Season
+                    clubId
+                    (monday.ToString("yyyy-MM-dd"))
+                    trialKeepers
+
+                let c = gs.Clubs[clubId]
+                let squadNow = GameState.getSquad clubId gs
+                let contractedNow = squadNow |> List.filter (fun p -> (Player.contractOf p).IsSome)
+
+                printfn
+                    "  keeper-gap-detail season=%d club=%d squad=%d contracted=%d budget=%M commit=%M cash=%M freeGkAvailable=%d"
+                    gs.Season
+                    clubId
+                    squadNow.Length
+                    contractedNow.Length
+                    c.Finance.WageBudget
+                    c.Finance.WageCommitment
+                    c.Finance.Cash
+                    (gs.Players.Values
+                     |> Seq.filter (fun p -> p.Position = GK && p.Affiliation = FreeAgent && p.Status = Available)
+                     |> Seq.length)
+
+
+    // Crisis and youth signings of one season: the clubs in crisis or strained at its end, the insolvency violations
+    // the invariants report, and the free agents aged 21 or under who were contracted over the season (the development
+    // signings, plus any other youngster a club signed).
+    let private reportCrisis (config: WorldEngineConfig) (start: GameState) (finish: GameState) =
+        let levels = finish.Clubs.Values |> Seq.map Economy.crisisLevel |> List.ofSeq
+        let crisis = levels |> List.filter (fun l -> l = Economy.Crisis) |> List.length
+        let strained = levels |> List.filter (fun l -> l = Economy.Strained) |> List.length
+
+        let insolvent =
+            WorldInvariants.check config finish
+            |> List.filter (fun v -> v.Code = "INSOLVENT")
+            |> List.length
+
+        let youthSignings =
+            start.Players
+            |> Map.toList
+            |> List.filter (fun (id, p0) ->
+                p0.Affiliation = FreeAgent
+                && Player.age start.CurrentDate p0 <= 21
+                && (match finish.Players.TryFind id with
+                    | Some p1 -> (Player.contractOf p1).IsSome
+                    | None -> false))
+            |> List.length
+
+        printfn
+            "  crisis season=%d: crisis=%d strained=%d insolvent=%d youngFreeSignings=%d"
+            start.Season
+            crisis
+            strained
+            insolvent
+            youthSignings
+
     // The free-agent pool by age and by skill against the median contracted skill, plus the mean club cash: where the
     // unsigned players sit, and whether the clubs have the money to sign them.
     let private reportFreePool (gs: GameState) =
@@ -1010,6 +1116,7 @@ module WorldSoak =
 
                         reportFlows gs rolled.NextSeasonGs
                         reportYouth initialIds startGs gs rolled.NextSeasonGs
+                        reportCrisis config startGs gs
 
                         // The season's prize is paid by the roll, so the roll's own postings belong to the season.
                         tallyRevenue played.Income played.Seen rolled.NextSeasonGs
@@ -1033,6 +1140,7 @@ module WorldSoak =
                         report $"roll-s{season}" gs clock None
                         reportPopulation startSeason gs
                         reportFreePool gs
+                        reportKeeperGaps gs
                         reportEconomy config.Economy $"roll-s{season}" gs
                         season <- season + 1
 
