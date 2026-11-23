@@ -88,22 +88,27 @@ module UpdateTransfer =
 
                     let newGs = { gs with Market = market }
 
-                    let next =
-                        { state with
-                            Mode = InGame(newGs, managerEmployment newGs)
-                            Transfer =
-                                { t with
-                                    ScoutingPlayerId = None
-                                    ScoutingScoutId = None
-                                    ScoutingCostText = ""
-                                    ScoutingDaysText = "" } }
+                    match TransferMarket.chargeScouting gs.UserClubId assignment newGs with
+                    | Error error -> scoutingError (string error) state
+                    | Ok newGs ->
+                        let next =
+                            { state with
+                                Mode = InGame(newGs, managerEmployment newGs)
+                                Transfer =
+                                    { t with
+                                        ScoutingPlayerId = None
+                                        ScoutingScoutId = None
+                                        ScoutingCostText = ""
+                                        ScoutingDaysText = "" } }
 
-                    next
-                    |> pushNotification
-                        ClubIcon.scouting
-                        (tr "Encargo creado" "Assignment created")
-                        (tr "El encargo quedó confirmado en el mercado." "The assignment is confirmed in the market."),
-                    SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+                        next
+                        |> pushNotification
+                            ClubIcon.scouting
+                            (tr "Encargo creado" "Assignment created")
+                            (tr
+                                "El encargo quedó confirmado en el mercado."
+                                "The assignment is confirmed in the market."),
+                        SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
             | _ ->
                 scoutingError
                     (tr "El jugador o el scout ya no están disponibles." "The player or scout is no longer available.")

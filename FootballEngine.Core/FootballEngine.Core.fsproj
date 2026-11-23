@@ -185,6 +185,7 @@
     <Compile Include="World\Supervisors\TransferSupervisor.fs"/>
     <Compile Include="World\Supervisors\YouthSupervisor.fs"/>
     <Compile Include="World\Supervisors\FinanceSupervisor.fs"/>
+    <Compile Include="World\Supervisors\ScoutingSupervisor.fs"/>
     <Compile Include="World\Phases\MatchContextBuilder.fs"/>
     <Compile Include="World\Phases\QuickMatch.fs"/>
     <Compile Include="World\Phases\MatchPhase.fs"/>

@@ -229,6 +229,60 @@ module Scouting =
                         TextBlock.foreground Theme.Accent ]
               ) ]
 
+    /// The engine words evidence as keys; an academy line is the one piece of text Core still writes in English.
+    let private evidenceText (key: string) =
+        match key with
+        | "form:rising" -> t "Forma en alza desde el inicio de la temporada" "Form rising since the season began"
+        | "form:falling" -> t "Forma a la baja desde el inicio de la temporada" "Form falling since the season began"
+        | "form:steady" -> t "Forma estable en la temporada" "Form steady this season"
+        | "age:young" -> t "Joven: su valoración todavía es una proyección" "Young: the rating is still a projection"
+        | "age:prime" -> t "En plenitud de edad" "In his prime"
+        | "age:veteran" -> t "Veterano: el declive es la pregunta" "Veteran: decline is the question"
+        | "fit:on-target" -> t "Encaja en la posición buscada" "Fits the position sought"
+        | "fit:off-target" -> t "Fuera de la posición buscada" "Out of the position sought"
+        | "This academy produces above-average talent." ->
+            t "Esta academia produce talento por encima del promedio" "This academy produces above-average talent"
+        | "This academy produces below-average talent." ->
+            t "Esta academia produce talento por debajo del promedio" "This academy produces below-average talent"
+        | other -> other
+
+    let private reportDetail (k: PlayerKnowledge) : IView list =
+        let low, high = k.CurrentSkillRange
+        let potentialLow, potentialHigh = k.PotentialRange
+        let wageLow, wageHigh = k.WageRange
+        let confidence = string (int (k.Confidence * 100.0)) + "%"
+
+        let ranges =
+            TextBlock.create
+                [ TextBlock.text (
+                      t
+                          $"Actual {low}–{high} · potencial {potentialLow}–{potentialHigh} · confianza {confidence}"
+                          $"Current {low}–{high} · potential {potentialLow}–{potentialHigh} · confidence {confidence}"
+                  )
+                  TextBlock.fontSize 12.0
+                  TextBlock.fontWeight FontWeight.SemiBold
+                  TextBlock.foreground Theme.TextMain ]
+
+        let wage =
+            TextBlock.create
+                [ TextBlock.text (
+                      t
+                          $"Salario de mercado {Formatters.money wageLow} – {Formatters.money wageHigh}"
+                          $"Market wage {Formatters.money wageLow} – {Formatters.money wageHigh}"
+                  )
+                  TextBlock.fontSize 11.0
+                  TextBlock.foreground Theme.TextSub ]
+
+        let evidence =
+            k.Evidence
+            |> List.map (fun key ->
+                TextBlock.create
+                    [ TextBlock.text (evidenceText key)
+                      TextBlock.fontSize 11.0
+                      TextBlock.foreground Theme.TextSub ])
+
+        (ranges :: wage :: evidence) |> List.map (fun line -> line :> IView)
+
     let private assignmentCard (row: ScoutingSlice.AssignmentRow) (gs: GameState) =
         let playerName =
             row.Player
@@ -241,20 +295,34 @@ module Scouting =
             |> Option.map _.Name
             |> Option.defaultValue (t "Scout no disponible" "Scout unavailable")
 
-        let reportText =
-            row.Knowledge
-            |> Option.map (fun k ->
-                let low, high = k.CurrentSkillRange
-                let confidence = int (k.Confidence * 100.0)
+        let reportLines: IView list =
+            match row.Knowledge with
+            | Some k -> reportDetail k
+            | None ->
+                [ TextBlock.create
+                      [ TextBlock.text (
+                            t "Todavía no hay informe para este encargo." "No report for this assignment yet."
+                        )
+                        TextBlock.fontSize 11.0
+                        TextBlock.foreground Theme.TextSub ] ]
 
-                (t
-                    $"Rango actual {low}–{high} · confianza {confidence}%%"
-                    $"Current range {low}–{high} · confidence {confidence}%%"))
-            |> Option.defaultValue (
-                t
-                    "Todavía no hay conocimiento persistido para este encargo."
-                    "No knowledge stored for this assignment yet."
-            )
+        let header: IView list =
+            [ TextBlock.create
+                  [ TextBlock.text playerName
+                    TextBlock.fontWeight FontWeight.SemiBold
+                    TextBlock.foreground Theme.TextMain ]
+              TextBlock.create
+                  [ TextBlock.text (ScoutingSlice.status row)
+                    TextBlock.fontSize 10.0
+                    TextBlock.foreground Theme.Accent ]
+              TextBlock.create
+                  [ TextBlock.text (
+                        t
+                            $"{scoutName} · vence {row.Assignment.Due.ToShortDateString()} · costo {Formatters.money row.Assignment.Cost}"
+                            $"{scoutName} · due {row.Assignment.Due.ToShortDateString()} · cost {Formatters.money row.Assignment.Cost}"
+                    )
+                    TextBlock.fontSize 11.0
+                    TextBlock.foreground Theme.TextMuted ] ]
 
         Border.create
             [ Border.background Theme.BgCard
@@ -263,31 +331,7 @@ module Scouting =
               Border.cornerRadius 8.0
               Border.padding (14.0, 12.0)
               Border.margin (0.0, 0.0, 0.0, 8.0)
-              Border.child (
-                  StackPanel.create
-                      [ StackPanel.spacing 5.0
-                        StackPanel.children
-                            [ TextBlock.create
-                                  [ TextBlock.text playerName
-                                    TextBlock.fontWeight FontWeight.SemiBold
-                                    TextBlock.foreground Theme.TextMain ]
-                              TextBlock.create
-                                  [ TextBlock.text (ScoutingSlice.status row)
-                                    TextBlock.fontSize 10.0
-                                    TextBlock.foreground Theme.Accent ]
-                              TextBlock.create
-                                  [ TextBlock.text (
-                                        t
-                                            $"{scoutName} · vence {row.Assignment.Due.ToShortDateString()} · costo {Formatters.money row.Assignment.Cost}"
-                                            $"{scoutName} · due {row.Assignment.Due.ToShortDateString()} · cost {Formatters.money row.Assignment.Cost}"
-                                    )
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.foreground Theme.TextMuted ]
-                              TextBlock.create
-                                  [ TextBlock.text reportText
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.foreground Theme.TextSub ] ] ]
-              ) ]
+              Border.child (StackPanel.create [ StackPanel.spacing 5.0; StackPanel.children (header @ reportLines) ]) ]
 
     let private scoutingViewContent (state: State) (gs: GameState) (dispatch: Msg -> unit) =
         let transfer = state.Transfer

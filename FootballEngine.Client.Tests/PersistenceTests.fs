@@ -967,7 +967,8 @@ let activeMarketTests =
               Confidence = 0.75
               ObservedOn = date
               Sources = [ 8 ]
-              ReportKey = "report:5" }
+              ReportKey = "report:5"
+              Evidence = [ "form:rising"; "age:prime" ] }
 
         let market =
             { MarketState.empty with

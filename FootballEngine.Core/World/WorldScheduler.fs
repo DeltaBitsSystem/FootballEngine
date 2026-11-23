@@ -118,6 +118,8 @@ module WorldScheduler =
         |> transfer.Run clock
         |> TransferSupervisor.advance market WorldEngineConfig.defaultWorldEngine.People balance
         |> approaches.Run clock
+        // Scouting reads the day's market after the approaches, so a report never lands on a player already moved this day.
+        |> ScoutingSupervisor.resolve WorldEngineConfig.defaultWorldEngine.Scouting
         |> SquadUpkeep.run market
         |> finance.Run clock
 

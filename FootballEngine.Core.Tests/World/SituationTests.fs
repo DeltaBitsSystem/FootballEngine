@@ -522,7 +522,8 @@ module SituationTests =
                             Confidence = 0.5
                             ObservedOn = gs.CurrentDate
                             Sources = []
-                            ReportKey = "test-report" }
+                            ReportKey = "test-report"
+                            Evidence = [] }
                         Evidence = [] }
 
                   let revealed, enriched = Academy.revealFromReport generated report

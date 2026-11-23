@@ -26,7 +26,11 @@ module ScoutingSlice =
 
             { Assignment = assignment
               Player = playerId |> Option.bind (fun id -> gs.Players |> Map.tryFind id)
-              Knowledge = playerId |> Option.bind (fun id -> gs.Market.Knowledge |> Map.tryFind id) })
+              // A player's knowledge is overwritten by his latest report, so only this assignment's own report is shown here.
+              Knowledge =
+                playerId
+                |> Option.bind (fun id -> gs.Market.Knowledge |> Map.tryFind id)
+                |> Option.filter (fun k -> k.ReportKey = PlayerKnowledge.stableKey assignment) })
 
     let shortlist (gs: GameState) =
         gs.Market.Shortlists |> Map.tryFind gs.UserClubId |> Option.defaultValue []

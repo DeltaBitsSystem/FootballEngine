@@ -16,6 +16,7 @@
     <Compile Include="NewsPageTests.fs" />
     <Compile Include="JobsPageTests.fs" />
     <Compile Include="TransferOffersTests.fs" />
+    <Compile Include="ScoutingAssignmentsTests.fs" />
     <Compile Include="SituationInboxTests.fs" />
     <Compile Include="ViewerQualityTests.fs" />
     <Compile Include="PersistenceTests.fs" />

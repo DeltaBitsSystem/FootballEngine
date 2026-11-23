@@ -1518,6 +1518,58 @@ module NationalTeamConfig =
           if config.NationsCupStartMonth < 1 || config.NationsCupStartMonth > 12 then
               yield "WorldEngine.NationalTeams.NationsCupStartMonth must be in [1, 12]" ]
 
+/// How a scouting assignment becomes a report: how wide the ranges are, how judging and time narrow them, and where the
+/// age and form bands that the evidence lines name fall. The range formula is authored here so one number never hides in code.
+type ScoutingConfig =
+    {
+        /// Half-width, in skill points, of a range from a scout with no judging over a reference-length assignment.
+        BaseHalfWidth: float
+        /// The narrowest a range may get: a rating is a rounded estimate, so no report claims a skill to the exact point.
+        MinHalfWidth: int
+        /// Judging at this value is the ideal: the width factor is 1 - judging / JudgingCeiling.
+        JudgingCeiling: float
+        /// The assignment length, in days, the width is quoted for; a longer one narrows the range by the square root of its length.
+        ReferenceDays: float
+        /// Skill gained or lost since the season started that reads as form rather than rounding.
+        FormSwing: int
+        /// Under this age a rating is still a projection, and the report says so.
+        YoungMaxAge: int
+        /// From this age on, decline is the story a report tells.
+        VeteranMinAge: int
+    }
+
+module ScoutingConfig =
+
+    let defaults =
+        { // Without judging a week-long report spans forty skill points: wide enough to say a player is good or poor, no more.
+          BaseHalfWidth = 20.0
+          // Two points is the smallest honest uncertainty: a rating is a rounded estimate, not an exact reading.
+          MinHalfWidth = 2
+          // Staff judging reads on a 0 to 25 scale. A perfect judge still keeps MinHalfWidth, so the ideal scout is never certain.
+          JudgingCeiling = 25.0
+          // A week is the unit the width is quoted for, so the reference length is the one a user is most likely to commission.
+          ReferenceDays = 7.0
+          // Three points since the season began is the smallest move that a scout would call form rather than noise.
+          FormSwing = 3
+          // Players under 23 are still growing, so a rating for them is a projection rather than a measurement.
+          YoungMaxAge = 23
+          // From 31 a player's decline is the main question a report answers.
+          VeteranMinAge = 31 }
+
+    let validate (config: ScoutingConfig) : string list =
+        [ if config.BaseHalfWidth <= 0.0 then
+              yield "WorldEngine.Scouting.BaseHalfWidth must be > 0"
+          if config.MinHalfWidth < 0 then
+              yield "WorldEngine.Scouting.MinHalfWidth must be >= 0"
+          if config.JudgingCeiling <= 0.0 then
+              yield "WorldEngine.Scouting.JudgingCeiling must be > 0"
+          if config.ReferenceDays <= 0.0 then
+              yield "WorldEngine.Scouting.ReferenceDays must be > 0"
+          if config.FormSwing < 0 then
+              yield "WorldEngine.Scouting.FormSwing must be >= 0"
+          if config.YoungMaxAge < 0 || config.VeteranMinAge <= config.YoungMaxAge then
+              yield "WorldEngine.Scouting age bands must satisfy 0 <= YoungMaxAge < VeteranMinAge" ]
+
 /// Shape and calendar limits the world invariants check against; kept apart from WorldConfig so saves and mods are unaffected.
 [<Struct>]
 type WorldEngineConfig =
@@ -1556,7 +1608,8 @@ type WorldEngineConfig =
       Board: BoardConfig
       People: PeopleConfig
       Rivalry: RivalryConfig
-      Situations: WorldSituationConfig }
+      Situations: WorldSituationConfig
+      Scouting: ScoutingConfig }
 
 module WorldEngineConfig =
 
@@ -1616,7 +1669,8 @@ module WorldEngineConfig =
           Board = BoardConfig.defaults
           People = PeopleConfig.defaults
           Rivalry = RivalryConfig.defaults
-          Situations = WorldSituationConfig.defaults }
+          Situations = WorldSituationConfig.defaults
+          Scouting = ScoutingConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -1658,6 +1712,7 @@ module WorldEngineConfig =
           yield! PeopleConfig.validate config.People
           yield! RivalryConfig.validate config.Rivalry
           yield! WorldSituationConfig.validate config.Situations
+          yield! ScoutingConfig.validate config.Scouting
           yield! NationalTeamConfig.validate config.NationalTeams
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"

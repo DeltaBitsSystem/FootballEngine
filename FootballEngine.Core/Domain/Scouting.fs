@@ -23,14 +23,18 @@ type ScoutingAssignment =
       Status: ScoutingAssignmentStatus }
 
 type PlayerKnowledge =
-    { Player: FootballEngine.Domain.PlayerId
-      CurrentSkillRange: int * int
-      PotentialRange: int * int
-      WageRange: decimal * decimal
-      Confidence: float
-      ObservedOn: DateTime
-      Sources: StaffId list
-      ReportKey: string }
+    {
+        Player: FootballEngine.Domain.PlayerId
+        CurrentSkillRange: int * int
+        PotentialRange: int * int
+        WageRange: decimal * decimal
+        Confidence: float
+        ObservedOn: DateTime
+        Sources: StaffId list
+        ReportKey: string
+        /// Keys the client words (form, age, position fit, academy). Stored with the knowledge so the list can show them later.
+        Evidence: string list
+    }
 
 type RecruitmentNeed =
     { Position: Position

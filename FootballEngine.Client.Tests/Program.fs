@@ -20,6 +20,7 @@ let main argv =
               NewsPageTests.tests
               JobsPageTests.tests
               TransferOffersTests.tests
+              ScoutingAssignmentsTests.tests
               SituationInboxTests.tests
               ViewerQualityTests.tests
               tacticsTests

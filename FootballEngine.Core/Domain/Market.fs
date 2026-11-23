@@ -523,6 +523,56 @@ module TransferMarket =
                     state.Shortlists
                     |> Map.change clubId (fun ids -> Some(ids |> Option.defaultValue [])) }
 
+    /// The fee leaves the club's cash once, when the assignment is commissioned. The obligation is keyed by the
+    /// assignment, so a commission that is repeated finds the charge already there and posts nothing new.
+    let chargeScouting
+        (clubId: ClubId)
+        (assignment: ScoutingAssignment)
+        (game: GameState)
+        : Result<GameState, TransferReason> =
+        match game.Clubs.TryFind clubId with
+        | None -> fail (InvalidOperation "Club not found")
+        | Some _ when assignment.Cost <= 0m -> Ok game
+        | Some club when
+            club.Finance.Obligations
+            |> List.exists (fun o -> o.Id = $"scouting:{assignment.Id}" && o.State <> ObligationCancelled)
+            ->
+            Ok game
+        | Some club when Finance.availableCash club.Finance < assignment.Cost ->
+            fail (InvalidOperation "Cash reserve would be breached")
+        | Some club ->
+            let obligationId = $"scouting:{assignment.Id}"
+
+            let obligation =
+                { Id = obligationId
+                  Counterparty = "Scouting department"
+                  Description = "Scouting assignment"
+                  DueDate = game.CurrentDate
+                  Amount = assignment.Cost
+                  Currency = EUR
+                  Condition = "Commissioned scouting"
+                  State = ObligationCommitted
+                  AccruedAmount = 0m
+                  PaidAmount = 0m }
+
+            club.Finance
+            |> Finance.commitObligation
+                game.CurrentDate
+                ($"scouting-accrual:{obligationId}")
+                "Scouting assignment"
+                obligation
+            |> Result.bind (
+                Finance.settleObligation
+                    game.CurrentDate
+                    ($"scouting-payment:{obligationId}")
+                    "Scouting assignment paid"
+                    obligationId
+            )
+            |> Result.mapError InvalidOperation
+            |> Result.map (fun finance ->
+                { game with
+                    Clubs = game.Clubs.Add(clubId, { club with Finance = finance }) })
+
     let addReport (clubId: ClubId) (report: RecruitmentReport) (state: MarketState) =
         Ok
             { state with
