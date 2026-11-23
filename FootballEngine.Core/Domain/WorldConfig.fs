@@ -476,7 +476,15 @@ type WorldEngineConfig =
       FinanceEventsKept: int
       FinanceArchiveMonths: int
       MatchExecutionsKept: int
-      InboxKept: int }
+      InboxKept: int
+      CupMidweekDay: System.DayOfWeek
+      ContinentalMidweekDay: System.DayOfWeek
+      CupRoundGapDays: int
+      TwoLegGapDays: int
+      NationalCupStartMonth: int
+      NationalCupStartDay: int
+      ContinentalStartMonth: int
+      ContinentalStartDay: int }
 
 module WorldEngineConfig =
 
@@ -510,7 +518,21 @@ module WorldEngineConfig =
           // Three seasons of user matches are enough for replays; older executions are no longer reachable.
           MatchExecutionsKept = 120
           // Read history beyond a season is noise in the inbox; pending actions are kept whatever their age.
-          InboxKept = 300 }
+          InboxKept = 300
+          // Saturdays belong to the league, so domestic cup rounds take the midweek slot.
+          CupMidweekDay = System.DayOfWeek.Wednesday
+          // Tuesday keeps continental ties off the domestic cup's night, so one club rarely has both on the same evening.
+          ContinentalMidweekDay = System.DayOfWeek.Tuesday
+          // Two weeks between rounds of one cup lets a squad recover from the previous round.
+          CupRoundGapDays = 14
+          // A week between legs is the usual rhythm of a two-legged tie.
+          TwoLegGapDays = 7
+          // The cup opens a month into the league, after the opening rounds have settled the calendar.
+          NationalCupStartMonth = 9
+          NationalCupStartDay = 1
+          // Continental cups open on the same date as domestic ones so the two draw from the same early weeks.
+          ContinentalStartMonth = 9
+          ContinentalStartDay = 1 }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -585,4 +607,27 @@ module WorldEngineConfig =
           if config.MatchExecutionsKept < 1 then
               yield "WorldEngine.MatchExecutionsKept must be >= 1"
           if config.InboxKept < 1 then
-              yield "WorldEngine.InboxKept must be >= 1" ]
+              yield "WorldEngine.InboxKept must be >= 1"
+          if config.CupRoundGapDays < 1 then
+              yield "WorldEngine.CupRoundGapDays must be >= 1"
+          if config.TwoLegGapDays < 1 then
+              yield "WorldEngine.TwoLegGapDays must be >= 1"
+          if
+              not (isMonthDay config.NationalCupStartMonth config.NationalCupStartDay)
+              || not (isMonthDay config.ContinentalStartMonth config.ContinentalStartDay)
+          then
+              yield "WorldEngine cup start dates must be real month and day pairs"
+          elif calendarValid then
+              let seasonStart = position config config.SeasonStartMonth config.SeasonStartDay
+
+              let nationalStart =
+                  position config config.NationalCupStartMonth config.NationalCupStartDay
+
+              let continentalStart =
+                  position config config.ContinentalStartMonth config.ContinentalStartDay
+
+              if nationalStart < seasonStart || nationalStart >= seasonStart + 1200 then
+                  yield "WorldEngine.NationalCupStart must fall inside the season"
+
+              if continentalStart < seasonStart || continentalStart >= seasonStart + 1200 then
+                  yield "WorldEngine.ContinentalStart must fall inside the season" ]

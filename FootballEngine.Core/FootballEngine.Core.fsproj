@@ -162,6 +162,7 @@
     <Compile Include="Match\Systems\Manager\ManagerBrain.fs"/>
     <Compile Include="Match\Systems\Manager\Manager.fs"/>
     <Compile Include="Match\Stepper\SystemsTable.fs"/>
+    <Compile Include="World\Pulse\PulseRandom.fs"/>
     <Compile Include="WorldGeneration\PlayerGen.fs"/>
     <Compile Include="WorldGeneration\StaffGen.fs"/>
     <Compile Include="WorldGeneration\ClubGen.fs"/>
@@ -184,10 +185,10 @@
     <Compile Include="World\Phases\QuickMatch.fs"/>
     <Compile Include="World\Phases\MatchPhase.fs"/>
     <Compile Include="World\Phases\TransferPhase.fs"/>
-    <Compile Include="World\Pulse\PulseRandom.fs"/>
     <Compile Include="World\Phases\TrainingPhase.fs"/>
     <Compile Include="World\Phases\FinancePhase.fs"/>
     <Compile Include="World\Phases\SeasonPhase.fs"/>
+    <Compile Include="World\Phases\CompetitionProgress.fs"/>
     <Compile Include="World\Pulse\NewsDesk.fs"/>
     <Compile Include="World\Pulse\MatchStories.fs"/>
     <Compile Include="World\Pulse\Pressure.fs"/>

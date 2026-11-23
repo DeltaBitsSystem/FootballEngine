@@ -144,7 +144,12 @@ module WorldScheduler =
                             (s, c))
                     |> Result.map (fun (s2, c2, t) -> s2, c2, traces @ [ t ], fixtures))
             |> Result.bind (fun (s, c, traces, fixtures) ->
-                run ConfirmResults s c (fun c s -> s, c)
+                run ConfirmResults s c (fun c s ->
+                    FootballEngine.World.Phases.CompetitionProgress.advance
+                        WorldEngineConfig.defaultWorldEngine
+                        date
+                        s,
+                    c)
                 |> Result.bind (fun (s2, c2, t) ->
                     run SettleObligations s2 c2 (fun c s -> FinancePhase.make.Run c s, c)
                     |> Result.bind (fun (s3, c3, t2) ->

@@ -31,6 +31,10 @@ module SeasonCalendar =
         let available = Array.ofList days
         [ for i in 0 .. needed - 1 -> available[i * available.Length / needed] ]
 
+    /// Last day of the league window of a season; cup rounds are dated against the same window.
+    let leagueWindowEnd (config: WorldEngineConfig) (season: int) : DateTime =
+        dateOn config season config.LeagueEndMonth config.LeagueEndDay
+
     /// Round k of a league is played on the k-th returned date. Dates are strictly increasing and never fall in the
     /// winter break. If the window cannot hold every round, all its days are used and the calendar continues day by
     /// day after the window; configuration validation and club counts should keep that from happening.

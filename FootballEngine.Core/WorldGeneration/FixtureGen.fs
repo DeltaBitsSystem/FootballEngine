@@ -2,24 +2,44 @@ namespace FootballEngine.Generation
 
 open System
 open FootballEngine.Domain
+open FootballEngine.World.Pulse
 
 module FixtureGen =
 
+    /// What a cup stage is drawn and dated against: the seed and reputations that decide the draw, and the
+    /// fixtures the new matches must keep clear of.
+    type CupContext =
+        { Config: WorldEngineConfig
+          Cup: CompetitionId
+          Season: int
+          Midweek: DayOfWeek
+          ExecutionSeed: uint64
+          Today: DateTime
+          Reputation: ClubId -> int
+          // (group, finishing place) of each knockout entrant; keeps group rivals and winners apart in the first round.
+          GroupSlot: ClubId -> (int * int) option
+          Busy: MatchFixture list }
+
+    /// The matches a cup stage schedules, the ties it opens, and the next free match id.
+    type CupStage =
+        { Fixtures: MatchFixture list
+          Ties: KnockoutTie list
+          NextMatchId: int }
+
     let private makeFixture
-        (firstMatchId: int)
-        (idx: int)
+        (id: int)
         (compId: CompetitionId)
-        (startDate: DateTime)
-        (roundIdx: int)
+        (date: DateTime)
+        (round: Round option)
         (homeId: ClubId)
         (awayId: ClubId)
         : MatchFixture =
-        { Id = firstMatchId + idx
+        { Id = id
           CompetitionId = compId
-          Round = None
+          Round = round
           HomeClubId = homeId
           AwayClubId = awayId
-          ScheduledDate = startDate.AddDays(float roundIdx * 7.0)
+          ScheduledDate = date
           Played = false
           HomeScore = None
           AwayScore = None
@@ -85,106 +105,259 @@ module FixtureGen =
 
         let fixtures =
             roundRobinPairs clubIds
-            |> List.mapi (fun i (roundIdx, h, a) -> makeFixture firstMatchId i compId dates[roundIdx] 0 h a)
+            |> List.mapi (fun i (roundIdx, h, a) -> makeFixture (firstMatchId + i) compId dates[roundIdx] None h a)
 
         fixtures, firstMatchId + fixtures.Length
 
-    let forGroupStage
-        (compId: CompetitionId)
-        (clubIds: ClubId list)
-        (groupRules: GroupRules)
-        (startDate: DateTime)
-        (firstMatchId: int)
-        : MatchFixture list * int =
-        let groupSize =
-            max 1 (int (ceil (float clubIds.Length / float groupRules.GroupCount)))
+    let legsOf (format: CupFormat) : LegFormat =
+        match format with
+        | StraightKnockout legs -> legs
+        | GroupThenKnockout(_, legs) -> legs
 
-        let groups =
-            clubIds |> List.chunkBySize groupSize |> List.truncate groupRules.GroupCount
+    let toTieMap (ties: KnockoutTie list) : Map<int, KnockoutTie> =
+        ties |> List.map (fun tie -> tie.TieId, tie) |> Map.ofList
 
-        let mutable nextId = firstMatchId
-        let mutable allFixtures = []
+    // Days each club already plays on. A new round keeps a day's distance from every one of them.
+    let private busyDays (fixtures: MatchFixture list) : Map<ClubId, Set<DateTime>> =
+        fixtures
+        |> List.fold
+            (fun (acc: Map<ClubId, Set<DateTime>>) (fixture: MatchFixture) ->
+                let day = fixture.ScheduledDate.Date
 
-        for groupIdx, group in groups |> List.indexed do
-            for roundIdx, h, a in singleRoundRobinPairs group do
-                let f =
-                    { makeFixture nextId 0 compId (startDate.AddDays(float groupIdx)) roundIdx h a with
-                        Round = Some(GroupStage groupIdx) }
+                let mark club (acc: Map<ClubId, Set<DateTime>>) =
+                    acc
+                    |> Map.add club (acc |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add day)
 
-                allFixtures <- f :: allFixtures
-                nextId <- nextId + 1
+                acc |> mark fixture.HomeClubId |> mark fixture.AwayClubId)
+            Map.empty
 
-        List.rev allFixtures, nextId
+    // A club that plays the day before or after cannot also play this one: a round is never a back-to-back squeeze.
+    let private isFree (busy: Map<ClubId, Set<DateTime>>) (clubs: ClubId list) (day: DateTime) =
+        clubs
+        |> List.forall (fun club ->
+            match Map.tryFind club busy with
+            | None -> true
+            | Some days ->
+                [ -1.0; 0.0; 1.0 ]
+                |> List.forall (fun offset -> not (Set.contains (day.AddDays offset) days)))
 
-    let private forKnockout
-        (compId: CompetitionId)
-        (clubIds: ClubId list)
-        (legs: LegFormat)
-        (startDate: DateTime)
-        (firstMatchId: int)
-        : MatchFixture list * int =
-        let rec rounds
-            (remaining: ClubId list)
-            (_roundNumber: int)
-            (date: DateTime)
-            (nextId: int)
-            (acc: MatchFixture list)
-            =
-            if remaining.Length < 2 then
-                List.rev acc, nextId
-            else
-                let pairs =
-                    remaining
-                    |> List.chunkBySize 2
-                    |> List.choose (function
-                        | [ home; away ] -> Some(home, away)
-                        | _ -> None)
+    // Midweek slots are preferred so a cup never takes a Saturday from the league. When the window is full, any free
+    // day of the season is used. If the season is full too, the first slot is kept and the clash is left visible
+    // to WorldInvariants rather than hidden by moving the round out of its season.
+    let private firstFreeDay
+        (ctx: CupContext)
+        (busy: Map<ClubId, Set<DateTime>>)
+        (clubs: ClubId list)
+        (notBefore: DateTime)
+        : DateTime =
+        let start = notBefore.Date
+        let lead = (int ctx.Midweek - int start.DayOfWeek + 7) % 7
+        let firstSlot = start.AddDays(float lead)
+        let windowEnd = SeasonCalendar.leagueWindowEnd ctx.Config ctx.Season
 
-                let legDays =
-                    match legs with
-                    | TwoLegs _ -> 3.0
-                    | SingleLeg _ -> 0.0
+        let seasonEnd =
+            DateTime(ctx.Season + 1, ctx.Config.SeasonStartMonth, ctx.Config.SeasonStartDay)
 
-                let made, next =
-                    pairs
-                    |> List.fold
-                        (fun (fixtures, id) (home, away) ->
-                            let first =
-                                { makeFixture id 0 compId date 0 home away with
-                                    Round = Some(KnockoutRound remaining.Length) }
+        let midweekSlots =
+            Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays 7.0)) firstSlot
+            |> Seq.takeWhile (fun day -> day <= windowEnd)
 
-                            match legs with
-                            | SingleLeg _ -> first :: fixtures, id + 1
-                            | TwoLegs _ ->
-                                let second =
-                                    { makeFixture (id + 1) 0 compId (date.AddDays legDays) 0 away home with
-                                        Round = Some(KnockoutRound remaining.Length) }
+        let afterWindow =
+            Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays 1.0)) (max start (windowEnd.AddDays 1.0))
+            |> Seq.takeWhile (fun day -> day < seasonEnd)
 
-                                second :: first :: fixtures, id + 2)
-                        ([], nextId)
+        match Seq.tryFind (isFree busy clubs) midweekSlots with
+        | Some day -> day
+        | None ->
+            match Seq.tryFind (isFree busy clubs) afterWindow with
+            | Some day -> day
+            | None -> firstSlot
 
-                let winners = pairs |> List.map fst
+    let private powerOfTwoAtMost (n: int) : int =
+        let rec climb (p: int) = if p * 2 <= n then climb (p * 2) else p
+        climb 1
 
-                let nextDate =
-                    date.AddDays(
-                        if legs = SingleLeg ExtraTimeThenPenalties then
-                            7.0
+    /// Clubs that skip the preliminary round. The bracket is the largest power of two that fits the entrants; the
+    /// strongest entrants fill the remaining places, so the weakest 2 * (entrants - bracket) clubs play first.
+    let byesOf (ctx: CupContext) (entrants: ClubId list) : ClubId list =
+        let teams = entrants.Length
+        let bracket = powerOfTwoAtMost teams
+
+        if teams = bracket then
+            []
+        else
+            entrants
+            |> List.sortBy (fun club -> -(ctx.Reputation club), club)
+            |> List.truncate (2 * bracket - teams)
+
+    // Fisher-Yates over PulseRandom rolls: one seed gives one draw, so a replay cannot reorder a round.
+    let private drawOrder (seed: uint64) (clubs: ClubId list) : ClubId list =
+        let items = Array.ofList clubs
+
+        for i in items.Length - 1 .. -1 .. 1 do
+            let j = int (PulseRandom.roll (seed + uint64 i) * float (i + 1))
+            let held = items[i]
+            items[i] <- items[j]
+            items[j] <- held
+
+        List.ofArray items
+
+    // Winners meet a runner-up of another group first, then any club of another group. The draw order alone
+    // decides among equals, so a round is still random.
+    let private pairUp (ctx: CupContext) (order: ClubId list) : (ClubId * ClubId) list =
+        let affinity (a: ClubId) (b: ClubId) =
+            match ctx.GroupSlot a, ctx.GroupSlot b with
+            | Some(groupA, placeA), Some(groupB, placeB) when groupA <> groupB && placeA <> placeB -> 2
+            | Some(groupA, _), Some(groupB, _) when groupA <> groupB -> 1
+            | _ -> 0
+
+        let rec pair (remaining: ClubId list) (acc: (ClubId * ClubId) list) =
+            match remaining with
+            | host :: (_ :: _ as rest) ->
+                let guest =
+                    rest
+                    |> List.reduce (fun best candidate ->
+                        if affinity host candidate > affinity host best then
+                            candidate
                         else
-                            14.0
-                    )
+                            best)
 
-                let generated, finalId = rounds winners 0 nextDate next (made @ acc)
-                generated, finalId
+                pair (rest |> List.filter ((<>) guest)) ((host, guest) :: acc)
+            | _ -> List.rev acc
 
-        rounds clubIds 1 startDate firstMatchId []
+        pair order []
 
+    /// One knockout round: the entrants are drawn into ties and dated. A field that is not a power of two plays its
+    /// preliminary round first, with the byes of `byesOf` joining the next round. Two-leg ties get a second leg
+    /// TwoLegGapDays later, with the sides reversed.
+    let knockoutRound
+        (ctx: CupContext)
+        (legs: LegFormat)
+        (entrants: ClubId list)
+        (notBefore: DateTime)
+        (firstMatchId: int)
+        (firstTieId: int)
+        : CupStage =
+        let teams = entrants.Length
+        let round = if teams = 2 then Final else KnockoutRound teams
+        let byes = byesOf ctx entrants
+        let playing = entrants |> List.filter (fun club -> not (List.contains club byes))
+        let seed = PulseRandom.seedFor ctx.ExecutionSeed ctx.Today "cup-draw" ctx.Cup
+        let pairs = pairUp ctx (drawOrder seed playing)
+        let busy = busyDays ctx.Busy
+        let date = firstFreeDay ctx busy playing notBefore
+
+        let secondLegDate =
+            match legs with
+            | TwoLegs _ -> Some(firstFreeDay ctx busy playing (date.AddDays(float ctx.Config.TwoLegGapDays)))
+            | SingleLeg _ -> None
+
+        let fixtures, ties, nextId =
+            (([], [], firstMatchId), List.indexed pairs)
+            ||> List.fold (fun (fixtures, ties, id) (index, (home, away)) ->
+                let first = makeFixture id ctx.Cup date (Some round) home away
+
+                let second =
+                    secondLegDate
+                    |> Option.map (fun day -> makeFixture (id + 1) ctx.Cup day (Some round) away home)
+
+                let tie: KnockoutTie =
+                    { TieId = firstTieId + index
+                      Round = round
+                      HomeClubId = home
+                      AwayClubId = away
+                      Leg1FixtureId = Some first.Id
+                      Leg2FixtureId = second |> Option.map _.Id
+                      AggregateScore = None
+                      WinnerId = None }
+
+                let created = first :: Option.toList second
+                (List.rev created @ fixtures), tie :: ties, id + created.Length)
+
+        { Fixtures = List.rev fixtures
+          Ties = List.rev ties
+          NextMatchId = nextId }
+
+    /// Group stage: clubs are dealt into groups by reputation, each group plays a round robin (doubled for two legs), and
+    /// the matchdays are dated one after another. Every club of a matchday shares that matchday's free day.
+    let private groupStage
+        (ctx: CupContext)
+        (clubIds: ClubId list)
+        (rules: GroupRules)
+        (legs: LegFormat)
+        (notBefore: DateTime)
+        (firstMatchId: int)
+        : CupStage =
+        let groupCount = max 1 (min rules.GroupCount (clubIds.Length / rules.TeamsPerGroup))
+
+        // Dealing round-robin down the reputation order keeps the strongest clubs in different groups.
+        let groups =
+            clubIds
+            |> List.sortBy (fun club -> -(ctx.Reputation club), club)
+            |> List.indexed
+            |> List.groupBy (fun (index, _) -> index % groupCount)
+            |> List.sortBy fst
+            |> List.map (fun (_, members) -> members |> List.map snd)
+
+        let matches =
+            groups
+            |> List.indexed
+            |> List.collect (fun (groupIndex, members) ->
+                let pairs =
+                    match legs with
+                    | TwoLegs _ -> roundRobinPairs members
+                    | SingleLeg _ -> singleRoundRobinPairs members
+
+                pairs
+                |> List.map (fun (matchday, home, away) -> matchday, groupIndex, home, away))
+
+        let matchdays =
+            matches
+            |> List.map (fun (matchday, _, _, _) -> matchday)
+            |> List.distinct
+            |> List.sort
+
+        let fixtures, nextId =
+            (([], firstMatchId), matchdays)
+            ||> List.fold (fun (fixtures: MatchFixture list, id) matchday ->
+                let today = matches |> List.filter (fun (day, _, _, _) -> day = matchday)
+                let clubs = today |> List.collect (fun (_, _, home, away) -> [ home; away ])
+
+                let earliest =
+                    if fixtures.IsEmpty then
+                        notBefore
+                    else
+                        (fixtures |> List.map _.ScheduledDate |> List.max).AddDays(float ctx.Config.CupRoundGapDays)
+
+                let day = firstFreeDay ctx (busyDays (ctx.Busy @ fixtures)) clubs earliest
+
+                let created =
+                    today
+                    |> List.mapi (fun offset (_, groupIndex, home, away) ->
+                        makeFixture (id + offset) ctx.Cup day (Some(GroupStage groupIndex)) home away)
+
+                fixtures @ created, id + created.Length)
+
+        { Fixtures = fixtures
+          Ties = []
+          NextMatchId = nextId }
+
+    /// The first stage of a cup. A group format opens with its matchdays; with fewer than four clubs, or with no
+    /// groups at all, the knockout opens at once. Later knockout rounds are drawn when the round before is decided.
     let forCupFormat
-        (compId: CompetitionId)
+        (ctx: CupContext)
         (clubIds: ClubId list)
         (format: CupFormat)
-        (startDate: DateTime)
+        (notBefore: DateTime)
         (firstMatchId: int)
-        : MatchFixture list * int =
-        match format with
-        | StraightKnockout legs -> forKnockout compId clubIds legs startDate firstMatchId
-        | GroupThenKnockout(groupRules, _) -> forGroupStage compId clubIds groupRules startDate firstMatchId
+        : CupStage =
+        if clubIds.Length < 2 then
+            { Fixtures = []
+              Ties = []
+              NextMatchId = firstMatchId }
+        else
+            match format with
+            | StraightKnockout legs -> knockoutRound ctx legs clubIds notBefore firstMatchId 1
+            | GroupThenKnockout(_, legs) when clubIds.Length < 4 ->
+                knockoutRound ctx legs clubIds notBefore firstMatchId 1
+            | GroupThenKnockout(rules, legs) -> groupStage ctx clubIds rules legs notBefore firstMatchId

@@ -394,8 +394,14 @@ module SeasonCeremonyTests =
               <| fun _ ->
                   let gs = finished.Value
 
+                  // Every decided cup is crowned as well as every league, so the expectation counts both.
                   let expectedChampions =
-                      gs.Competitions.Values |> Seq.filter MatchFacts.isLeague |> Seq.length
+                      gs.Competitions.Values
+                      |> Seq.filter (fun comp ->
+                          MatchFacts.isLeague comp
+                          || comp.KnockoutTies.Values
+                             |> Seq.exists (fun tie -> tie.Round = Final && tie.WinnerId.IsSome))
+                      |> Seq.length
 
                   let expectedAwards = (SeasonCeremony.awards tinyDaily gs).Length
                   let next = SeasonCeremony.apply tinyDaily gs (rolled gs)

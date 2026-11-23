@@ -55,13 +55,18 @@ module WorldGen =
                 allCountryData
                 |> List.exists (fun c -> c.Country.Code = code && c.Country.Confederation = conf)
 
+        // The Final decides the winner once a cup has been played. Before the first season has a Final, the
+        // cup's first listed club stands in, which is the behaviour the generated first season relies on.
         let cupWinnerIds competitionName =
             competitions
             |> Map.toList
             |> List.choose (fun (_, comp) ->
                 match comp.Type, comp.Country with
                 | NationalCup _, Some code when countryInConf code && comp.Name = competitionName ->
-                    comp.ClubIds |> List.tryHead
+                    comp.KnockoutTies.Values
+                    |> Seq.tryFind (fun tie -> tie.Round = Final)
+                    |> Option.bind _.WinnerId
+                    |> Option.orElse (List.tryHead comp.ClubIds)
                 | _ -> None)
 
         let titleHolderIds =
@@ -161,8 +166,40 @@ module WorldGen =
                             leagueClubIds
                             fixtures) })
 
+    let private reputationOf (acc: WorldAcc) (clubId: ClubId) : int =
+        acc.Clubs
+        |> Map.tryFind clubId
+        |> Option.map _.Reputation
+        |> Option.defaultValue 0
+
+    let private fixturesOf (acc: WorldAcc) : MatchFixture list =
+        acc.Competitions
+        |> Map.values
+        |> Seq.collect (fun comp -> comp.Fixtures |> Map.values)
+        |> List.ofSeq
+
+    let private cupContext
+        (config: WorldEngineConfig)
+        (seed: uint64)
+        (acc: WorldAcc)
+        (compId: CompetitionId)
+        (year: int)
+        (midweek: DayOfWeek)
+        (start: DateTime)
+        : FixtureGen.CupContext =
+        { Config = config
+          Cup = compId
+          Season = year
+          Midweek = midweek
+          ExecutionSeed = seed
+          Today = start
+          Reputation = reputationOf acc
+          GroupSlot = (fun _ -> None)
+          Busy = fixturesOf acc }
+
     let private generateNationalCups
         (year: int)
+        (seed: uint64)
         (countryData: CountryData)
         (counters: Counters)
         (acc: WorldAcc)
@@ -183,33 +220,40 @@ module WorldGen =
                 let compId = nextId counters
 
                 let cupName = countryData.CupNames[cupIdx]
+                let config = WorldEngineConfig.defaultWorldEngine
+                let start = DateTime(year, config.NationalCupStartMonth, config.NationalCupStartDay)
 
-                let fixtures, nextMatchId =
+                let stage =
                     FixtureGen.forCupFormat
-                        compId
+                        (cupContext config seed acc compId year config.CupMidweekDay start)
                         leagueClubIds
                         cupFormat
-                        (DateTime(year, 10, 1).AddDays(float cupIdx * 3.0))
+                        start
                         counters.NextId
 
-                counters.NextId <- nextMatchId
+                counters.NextId <- stage.NextMatchId
+
+                let comp =
+                    emptyComp
+                        compId
+                        cupName
+                        (NationalCup(cupFormat, [ LeaguePosition(LeagueLevel 0, 1, leagueClubIds.Length) ]))
+                        (Some countryData.Country.Code)
+                        year
+                        leagueClubIds
+                        stage.Fixtures
 
                 { acc with
                     Competitions =
                         acc.Competitions
                         |> Map.add
                             compId
-                            (emptyComp
-                                compId
-                                cupName
-                                (NationalCup(cupFormat, [ LeaguePosition(LeagueLevel 0, 1, leagueClubIds.Length) ]))
-                                (Some countryData.Country.Code)
-                                year
-                                leagueClubIds
-                                fixtures) })
+                            { comp with
+                                KnockoutTies = FixtureGen.toTieMap stage.Ties } })
 
     let private generateInternational
         (year: int)
+        (seed: uint64)
         (name: string)
         (compType: CompetitionType)
         (allCountryData: CountryData list)
@@ -226,15 +270,28 @@ module WorldGen =
         if qualifyingClubIds.IsEmpty then
             acc
         else
-            let fixtures, nextMatchId =
-                FixtureGen.forCupFormat compId qualifyingClubIds format (DateTime(year, 9, 1)) counters.NextId
+            let config = WorldEngineConfig.defaultWorldEngine
+            let start = DateTime(year, config.ContinentalStartMonth, config.ContinentalStartDay)
 
-            counters.NextId <- nextMatchId
+            let stage =
+                FixtureGen.forCupFormat
+                    (cupContext config seed acc compId year config.ContinentalMidweekDay start)
+                    qualifyingClubIds
+                    format
+                    start
+                    counters.NextId
+
+            counters.NextId <- stage.NextMatchId
+
+            let comp = emptyComp compId name compType None year qualifyingClubIds stage.Fixtures
 
             { acc with
                 Competitions =
                     acc.Competitions
-                    |> Map.add compId (emptyComp compId name compType None year qualifyingClubIds fixtures) }
+                    |> Map.add
+                        compId
+                        { comp with
+                            KnockoutTies = FixtureGen.toTieMap stage.Ties } }
 
     let private createUserManager
         (staffId: StaffId)
@@ -420,12 +477,12 @@ module WorldGen =
                         ||> List.fold (fun acc country -> generateLeagues year country counters acc)
                         |> fun world ->
                             (world, allCountryData)
-                            ||> List.fold (fun acc country -> generateNationalCups year country counters acc)
+                            ||> List.fold (fun acc country -> generateNationalCups year seed country counters acc)
 
                     let world =
                         (world, materialized.InternationalCompetitions)
                         ||> List.fold (fun acc (name, competitionType) ->
-                            generateInternational year name competitionType allCountryData counters acc)
+                            generateInternational year seed name competitionType allCountryData counters acc)
 
                     let userClubId =
                         world.Competitions

@@ -270,6 +270,27 @@ module MatchContextBuilder =
               Familiarity = 1.0f }
           Manager = manager }
 
+    // A single-leg tie must produce a winner on the day, so it goes to extra time and penalties. Both legs of a two-legged
+    // tie play regular time: whether the second leg needs extra time depends on a first-leg aggregate that is not known yet,
+    // and CompetitionProgress decides a level tie from the aggregate, away goals or the shootout.
+    let private tieResolutionOf (gs: GameState) (fixture: MatchFixture) : MatchTieResolution =
+        if not (MatchFixture.isKnockout fixture) then
+            MatchTieResolution.AllowDraw
+        else
+            let twoLegged =
+                gs.Competitions
+                |> Map.tryFind fixture.CompetitionId
+                |> Option.exists (fun comp ->
+                    comp.KnockoutTies.Values
+                    |> Seq.exists (fun tie ->
+                        (tie.Leg1FixtureId = Some fixture.Id || tie.Leg2FixtureId = Some fixture.Id)
+                        && tie.Leg2FixtureId.IsSome))
+
+            if twoLegged then
+                MatchTieResolution.AllowDraw
+            else
+                MatchTieResolution.ExtraTimeThenPenalties
+
     let build (gs: GameState) (fixture: MatchFixture) (config: BalanceConfig) : MatchContext option =
         option {
             let! hc = GameState.headCoach fixture.HomeClubId gs
@@ -296,11 +317,7 @@ module MatchContextBuilder =
                   AwayParticipants = ap
                   SubstitutionRules = substitutionRules
                   Config = config
-                  TieResolution =
-                    if MatchFixture.isKnockout fixture then
-                        MatchTieResolution.ExtraTimeThenPenalties
-                    else
-                        MatchTieResolution.AllowDraw }
+                  TieResolution = tieResolutionOf gs fixture }
         }
 
     /// Save-aware helper: derives effective BalanceConfig from SaveSettings (Save > default).

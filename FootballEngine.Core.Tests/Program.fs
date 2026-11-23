@@ -173,6 +173,7 @@ let main argv =
           worldKernelTests
           FootballEngine.Core.Tests.World.TransferMarketTests.tests
           competitionTests
+          FootballEngine.Core.Tests.World.CompetitionProgressTests.tests
           c07Tests
           FootballEngine.Core.Tests.World.WorldInvariantsTests.tests
           FootballEngine.Core.Tests.World.SeasonCalendarTests.tests

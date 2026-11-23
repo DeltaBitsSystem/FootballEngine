@@ -49,18 +49,30 @@ module CompetitionTests =
                   Expect.isOk (Competition.validateCalendar scheduled) "round robin is valid"
                   Expect.equal fixtures.Length 12 "double round robin"
 
-              testCase "knockout schedule marks rounds and creates two legs"
+              testCase "knockout opens with its first round only and creates two legs"
               <| fun _ ->
-                  let fixtures, _ =
+                  let ctx: FixtureGen.CupContext =
+                      { Config = WorldEngineConfig.defaultWorldEngine
+                        Cup = 2
+                        Season = 2026
+                        Midweek = DayOfWeek.Wednesday
+                        ExecutionSeed = 1UL
+                        Today = DateTime(2026, 9, 1)
+                        Reputation = fun _ -> 0
+                        GroupSlot = fun _ -> None
+                        Busy = [] }
+
+                  let stage =
                       FixtureGen.forCupFormat
-                          2
+                          ctx
                           [ 1; 2; 3; 4 ]
                           (StraightKnockout(TwoLegs ExtraTimeThenPenalties))
                           (DateTime(2026, 9, 1))
                           1
 
-                  Expect.equal fixtures.Length 6 "scheduled bracket includes the next round"
-                  Expect.all fixtures (fun fixture -> fixture.Round.IsSome) "every tie fixture has a round"
+                  Expect.equal stage.Fixtures.Length 4 "the first round is two ties of two legs; later rounds wait"
+                  Expect.equal stage.Ties.Length 2 "two ties are drawn"
+                  Expect.all stage.Fixtures (fun fixture -> fixture.Round.IsSome) "every tie fixture has a round"
 
               testCase "rescheduling preserves identity and rejects collisions"
               <| fun _ ->

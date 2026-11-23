@@ -80,7 +80,9 @@ module SeasonGen =
                 acc)
 
     let regenerateFixtures (state: GameState) : GameState =
-        let mutable nextMatchId =
+        let config = WorldEngineConfig.defaultWorldEngine
+
+        let firstMatchId =
             state.Competitions
             |> Map.toList
             |> List.collect (fun (_, c) -> c.Fixtures |> Map.toList |> List.map fst)
@@ -90,70 +92,126 @@ module SeasonGen =
 
         let allCountryData = state.Countries |> Map.toList |> List.map snd
 
-        let regenerated =
+        let reputationOf (club: ClubId) =
+            state.Clubs
+            |> Map.tryFind club
+            |> Option.map _.Reputation
+            |> Option.defaultValue 0
+
+        // Leagues are dated first: a cup keeps its clubs clear of their league days, so those days must already exist.
+        let withLeagues, nextAfterLeagues =
             comps
-            |> Map.map (fun _ comp ->
+            |> Map.toList
+            |> List.fold
+                (fun (acc: Map<CompetitionId, Competition>, nextId: int) (compId, comp) ->
+                    match comp.Type with
+                    | NationalLeague _ ->
+                        let roundDates =
+                            SeasonCalendar.leagueRoundDates
+                                config
+                                state.Season
+                                (FixtureGen.leagueRounds comp.ClubIds.Length)
+
+                        let fixtures, next = FixtureGen.forLeague comp.Id comp.ClubIds roundDates nextId
+
+                        let updated =
+                            { comp with
+                                Season = state.Season
+                                Fixtures = toFixtureMap fixtures
+                                Standings = Map.empty
+                                KnockoutTies = Map.empty }
+
+                        Map.add compId updated acc, next
+                    | _ -> acc, nextId)
+                (comps, firstMatchId)
+
+        let leagueFixtures =
+            withLeagues
+            |> Map.values
+            |> Seq.filter (fun comp ->
                 match comp.Type with
-                | NationalLeague _ ->
-                    let roundDates =
-                        SeasonCalendar.leagueRoundDates
-                            WorldEngineConfig.defaultWorldEngine
-                            state.Season
-                            (FixtureGen.leagueRounds comp.ClubIds.Length)
+                | NationalLeague _ -> true
+                | _ -> false)
+            |> Seq.collect (fun comp -> comp.Fixtures |> Map.values)
+            |> List.ofSeq
 
-                    let fixtures, next =
-                        FixtureGen.forLeague comp.Id comp.ClubIds roundDates nextMatchId
+        let regenerated, _, _ =
+            comps
+            |> Map.toList
+            |> List.fold
+                (fun (acc: Map<CompetitionId, Competition>, nextId: int, busy: MatchFixture list) (compId, comp) ->
+                    match comp.Type with
+                    | NationalCup(fmt, _) ->
+                        let allLeagueClubs =
+                            comps
+                            |> Map.toList
+                            |> List.choose (fun (_, c) ->
+                                match c.Type, c.Country with
+                                | NationalLeague _, Some code when Some code = comp.Country -> Some c.ClubIds
+                                | _ -> None)
+                            |> List.concat
+                            |> List.distinct
 
-                    nextMatchId <- next
+                        let start =
+                            DateTime(state.Season, config.NationalCupStartMonth, config.NationalCupStartDay)
 
-                    { comp with
-                        Season = state.Season
-                        Fixtures = toFixtureMap fixtures
-                        Standings = Map.empty }
+                        let ctx: FixtureGen.CupContext =
+                            { Config = config
+                              Cup = compId
+                              Season = state.Season
+                              Midweek = config.CupMidweekDay
+                              ExecutionSeed = state.ExecutionSeed
+                              Today = start
+                              Reputation = reputationOf
+                              GroupSlot = (fun _ -> None)
+                              Busy = busy }
 
-                | NationalCup(fmt, _) ->
-                    let allLeagueClubs =
-                        comps
-                        |> Map.toList
-                        |> List.choose (fun (_, c) ->
-                            match c.Type, c.Country with
-                            | NationalLeague _, Some code when Some code = comp.Country -> Some c.ClubIds
-                            | _ -> None)
-                        |> List.concat
-                        |> List.distinct
+                        let stage = FixtureGen.forCupFormat ctx allLeagueClubs fmt start nextId
 
-                    let fixtures, next =
-                        FixtureGen.forCupFormat comp.Id allLeagueClubs fmt (DateTime(state.Season, 10, 1)) nextMatchId
+                        let updated =
+                            { comp with
+                                Season = state.Season
+                                ClubIds = allLeagueClubs
+                                Fixtures = toFixtureMap stage.Fixtures
+                                KnockoutTies = FixtureGen.toTieMap stage.Ties
+                                Standings = Map.empty }
 
-                    nextMatchId <- next
+                        Map.add compId updated acc, stage.NextMatchId, busy @ stage.Fixtures
 
-                    { comp with
-                        Season = state.Season
-                        ClubIds = allLeagueClubs
-                        Fixtures = toFixtureMap fixtures
-                        Standings = Map.empty }
+                    | InternationalCup(confOpt, fmt, slots) ->
+                        let qualifyingClubIds = WorldGen.resolveSlots slots confOpt allCountryData comps
 
-                | InternationalCup(confOpt, fmt, slots) ->
-                    let qualifyingClubIds = WorldGen.resolveSlots slots confOpt allCountryData comps
+                        if qualifyingClubIds.IsEmpty then
+                            acc, nextId, busy
+                        else
+                            let start =
+                                DateTime(state.Season, config.ContinentalStartMonth, config.ContinentalStartDay)
 
-                    if qualifyingClubIds.IsEmpty then
-                        comp
-                    else
-                        let fixtures, next =
-                            FixtureGen.forCupFormat
-                                comp.Id
-                                qualifyingClubIds
-                                fmt
-                                (DateTime(state.Season, 9, 1))
-                                nextMatchId
+                            let ctx: FixtureGen.CupContext =
+                                { Config = config
+                                  Cup = compId
+                                  Season = state.Season
+                                  Midweek = config.ContinentalMidweekDay
+                                  ExecutionSeed = state.ExecutionSeed
+                                  Today = start
+                                  Reputation = reputationOf
+                                  GroupSlot = (fun _ -> None)
+                                  Busy = busy }
 
-                        nextMatchId <- next
+                            let stage = FixtureGen.forCupFormat ctx qualifyingClubIds fmt start nextId
 
-                        { comp with
-                            Season = state.Season
-                            ClubIds = qualifyingClubIds
-                            Fixtures = toFixtureMap fixtures
-                            Standings = Map.empty })
+                            let updated =
+                                { comp with
+                                    Season = state.Season
+                                    ClubIds = qualifyingClubIds
+                                    Fixtures = toFixtureMap stage.Fixtures
+                                    KnockoutTies = FixtureGen.toTieMap stage.Ties
+                                    Standings = Map.empty }
+
+                            Map.add compId updated acc, stage.NextMatchId, busy @ stage.Fixtures
+
+                    | NationalLeague _ -> acc, nextId, busy)
+                (withLeagues, nextAfterLeagues, leagueFixtures)
 
         { state with
             Competitions = regenerated }
