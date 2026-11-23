@@ -96,6 +96,7 @@
      <Compile Include="World\C07LongRunTests.fs"/>
      <Compile Include="World\WorldGenerationTests.fs"/>
     <Compile Include="World\WorldInvariantsTests.fs"/>
+    <Compile Include="World\WorldCostTests.fs"/>
      <Compile Include="World\AuthoredPlayersTests.fs"/>
      <Compile Include="World\QuickMatchTests.fs"/>
      <Compile Include="World\RivalManagersTests.fs"/>

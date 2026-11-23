@@ -463,7 +463,12 @@ type WorldEngineConfig =
       MaxSquad: int
       SeasonStartMonth: int
       SeasonStartDay: int
-      InsolvencyWageYears: float }
+      InsolvencyWageYears: float
+      LedgerRetentionDays: int
+      FinanceEventsKept: int
+      FinanceArchiveMonths: int
+      MatchExecutionsKept: int
+      InboxKept: int }
 
 module WorldEngineConfig =
 
@@ -476,7 +481,17 @@ module WorldEngineConfig =
           SeasonStartMonth = 7
           SeasonStartDay = 1
           // A club that owes a full year of wages has no realistic path back; flagging earlier would catch normal debt.
-          InsolvencyWageYears = 1.0 }
+          InsolvencyWageYears = 1.0
+          // The finance page shows recent detail; three months also covers a dispute about a recent payment.
+          LedgerRetentionDays = 90
+          // Each weekly wage writes two events, about 104 a season, so this keeps roughly two seasons of them.
+          FinanceEventsKept = 200
+          // Twenty seasons of monthly totals for history screens; older months are no longer shown.
+          FinanceArchiveMonths = 240
+          // Three seasons of user matches are enough for replays; older executions are no longer reachable.
+          MatchExecutionsKept = 120
+          // Read history beyond a season is noise in the inbox; pending actions are kept whatever their age.
+          InboxKept = 300 }
 
     let validate (config: WorldEngineConfig) : string list =
         [ if config.MinSquad < 11 then
@@ -488,4 +503,14 @@ module WorldEngineConfig =
           if config.SeasonStartDay < 1 || config.SeasonStartDay > 28 then
               yield "WorldEngine.SeasonStartDay must be in [1, 28]"
           if config.InsolvencyWageYears <= 0.0 then
-              yield "WorldEngine.InsolvencyWageYears must be > 0" ]
+              yield "WorldEngine.InsolvencyWageYears must be > 0"
+          if config.LedgerRetentionDays < 1 then
+              yield "WorldEngine.LedgerRetentionDays must be >= 1"
+          if config.FinanceEventsKept < 1 then
+              yield "WorldEngine.FinanceEventsKept must be >= 1"
+          if config.FinanceArchiveMonths < 1 then
+              yield "WorldEngine.FinanceArchiveMonths must be >= 1"
+          if config.MatchExecutionsKept < 1 then
+              yield "WorldEngine.MatchExecutionsKept must be >= 1"
+          if config.InboxKept < 1 then
+              yield "WorldEngine.InboxKept must be >= 1" ]

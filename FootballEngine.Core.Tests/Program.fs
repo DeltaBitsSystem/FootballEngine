@@ -174,6 +174,7 @@ let main argv =
           competitionTests
           c07Tests
           FootballEngine.Core.Tests.World.WorldInvariantsTests.tests
+          FootballEngine.Core.Tests.World.WorldCostTests.tests
           FootballEngine.Core.Tests.World.Pulse.WorldPulseTests.tests
           FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests ]
 

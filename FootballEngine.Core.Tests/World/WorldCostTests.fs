@@ -1,0 +1,205 @@
+namespace FootballEngine.Core.Tests.World
+
+open System
+open Expecto
+open FootballEngine.Core.Match
+open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
+open FootballEngine.World
+open FootballEngine.World.Phases
+
+module WorldCostTests =
+
+    let private player id clubId salary =
+        { Id = id
+          Name = $"Player {id}"
+          Birthday = DateTime(2000, 1, 1)
+          Nationality = "ARG"
+          Position = ST
+          PreferredFoot = Right
+          Height = 180
+          Weight = 75
+          Physical =
+            { Acceleration = 70
+              Pace = 70
+              Agility = 70
+              Balance = 70
+              JumpingReach = 70
+              Stamina = 70
+              Strength = 70 }
+          Technical =
+            { Finishing = 70
+              LongShots = 60
+              Dribbling = 60
+              BallControl = 60
+              Passing = 60
+              Crossing = 50
+              Tackling = 30
+              Marking = 30
+              Heading = 60
+              FreeKick = 40
+              Penalty = 50 }
+          Mental =
+            { Aggression = 40
+              Composure = 70
+              Vision = 60
+              Positioning = 60
+              Bravery = 50
+              WorkRate = 60
+              Concentration = 60
+              Leadership = 30 }
+          Goalkeeping =
+            { Reflexes = 1
+              Handling = 1
+              Kicking = 1
+              OneOnOne = 1
+              AerialReach = 1 }
+          Condition = 100
+          Fatigue = 0
+          MatchFitness = 100
+          RecentLoad = 0
+          Morale = 70
+          Status = Available
+          CurrentSkill = 70
+          PotentialSkill = 75
+          Reputation = 1000
+          Affiliation = Contracted(clubId, { Salary = salary; ExpiryYear = 2030 })
+          TrainingPlan = Perform
+          ExperienceModifiers = ExperienceModifiers.defaultModifiers
+          Unrest = None
+          BenchWeeks = 0
+          UnrestWeeks = 0
+          TransferListed = false
+          SeasonStartSkill = 0 }
+
+    let private world (start: DateTime) (players: Player list) : GameState =
+        let club =
+            { Id = 1
+              Name = "Wage Club"
+              Nationality = "ARG"
+              Reputation = 100
+              PlayerIds = players |> List.map _.Id
+              StaffIds = []
+              Finance = Finance.initial 100_000m
+              Morale = 60
+              BoardObjective = LeagueObjective MidTable
+              CoordinationMemory = CoordinationMemory.defaultMemory
+              ScoutingMemory = Map.empty
+              Kit = None
+              BoardConfidence = 60
+              FansMood = 60
+              RecentResults = []
+              ManagerSince = None }
+
+        { CurrentDate = start
+          Season = start.Year
+          TrainingWeeksApplied = 0
+          Clubs = Map [ 1, club ]
+          Players = players |> List.map (fun p -> p.Id, p) |> Map.ofList
+          Staff = Map.empty
+          Competitions = Map.empty
+          Countries = Map.empty
+          DataLock = TestDataLock.valid
+          UserClubId = 1
+          UserStaffId = 0
+          PrimaryCountry = "ARG"
+          Inbox = []
+          NextInboxId = 1
+          PendingNegotiations = Map.empty
+          NextNegotiationId = 1
+          Market = MarketState.empty
+          ProfileCache = Map.empty
+          PlayerExperiences = Map.empty
+          TeamEmphasis = EmPossession
+          SeasonHistory = []
+          CareerHistory = []
+          ExecutionSeed = 1UL
+          MatchSeeds = Map.empty
+          News = []
+          NextNewsId = 1
+          PulseProcessed = Set.empty
+          PulseQueues = PulseQueues.empty
+          JobOffers = []
+          NextJobOfferId = 1
+          UserStudy = [] }
+
+    /// Runs the finance phase once per day for `days` days, starting on the current date of `gs`.
+    let private runDays (days: int) (gs: GameState) : GameState =
+        let clock = WorldClockOps.init gs.Season
+
+        [ 1..days ]
+        |> List.fold
+            (fun (state: GameState) _ ->
+                let settled = FinancePhase.make.Run clock state
+
+                { settled with
+                    CurrentDate = settled.CurrentDate.AddDays 1.0 })
+            gs
+
+    let private clubOf (gs: GameState) = gs.Clubs[1].Finance
+
+    let tests =
+        testList
+            "FootballEngine.Core.World.Cost"
+            [ test "a Monday bills each club one weekly wage for its whole squad" {
+                  let start = DateTime(2026, 11, 23)
+                  Expect.equal start.DayOfWeek DayOfWeek.Monday "the window starts on a Monday"
+
+                  let after = world start [ player 1 1 700m; player 2 1 1400m ] |> runDays 14
+                  let finance = clubOf after
+
+                  // Two Mondays in the window, each paying 700 + 1400 once.
+                  Expect.equal finance.Cash (100_000m - 2m * 2_100m) "two weekly bills are paid"
+                  Expect.equal finance.Obligations.Length 2 "one obligation per Monday, not one per player per day"
+              }
+              test "a week without a Monday pays no wages" {
+                  let start = DateTime(2026, 11, 24)
+                  Expect.equal start.DayOfWeek DayOfWeek.Tuesday "the window starts on a Tuesday"
+
+                  let after = world start [ player 1 1 700m; player 2 1 1400m ] |> runDays 6
+                  let finance = clubOf after
+
+                  Expect.equal finance.Cash 100_000m "no Monday means no wage"
+                  Expect.isEmpty finance.Obligations "nothing is owed"
+              }
+              test "the finance record stays bounded over a long career" {
+                  let start = DateTime(2026, 11, 23)
+                  let after = world start [ player 1 1 700m; player 2 1 1400m ] |> runDays 400
+                  let finance = clubOf after
+
+                  // Compaction runs on the 1st of each month and keeps LedgerRetentionDays before that date. A retained
+                  // record is therefore at most retention + 31 days old. A window of L days holds at most
+                  // (L - 1) / 7 + 1 Mondays, and each Monday leaves one obligation plus two ledger entries.
+                  let retention = WorldEngineConfig.defaultWorldEngine.LedgerRetentionDays
+                  let windowDays = retention + 31
+                  let mondays = (windowDays - 1) / 7 + 1
+                  let bound = 3 * mondays
+
+                  Expect.isLessThanOrEqual
+                      (finance.Ledger.Length + finance.Obligations.Length)
+                      bound
+                      "records retained after 400 days fit the retention window, not the career length"
+
+                  // Mondays from offset 0 through offset 399 of the run: 58 weekly bills of 2,100.
+                  let paid = 58m * 2_100m
+                  Expect.equal finance.Cash (100_000m - paid) "cash still reflects every weekly bill"
+
+                  let archivedExpenses = finance.Archive |> List.sumBy _.Expenses
+
+                  let recentExpenses =
+                      finance.Ledger
+                      |> List.filter (fun e ->
+                          e.Debits
+                          |> List.exists (fun p ->
+                              match p.Account with
+                              | ExpenseAccount _ -> true
+                              | _ -> false))
+                      |> List.sumBy _.Amount
+
+                  Expect.isNonEmpty finance.Archive "old months are folded into totals, not dropped"
+
+                  Expect.equal
+                      (archivedExpenses + recentExpenses)
+                      paid
+                      "compaction keeps every wage in the archive or the recent ledger"
+              } ]

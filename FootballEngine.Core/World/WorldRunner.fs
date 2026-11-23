@@ -51,6 +51,24 @@ module WorldRunner =
 
         not relevant.IsEmpty && relevant |> List.forall Competition.isComplete
 
+    // Each season numbers its fixtures above the highest existing id, so the highest ids are the most recent seasons.
+    let private keepNewestExecutions (executions: Map<MatchId, 'V>) : Map<MatchId, 'V> =
+        executions
+        |> Map.toList
+        |> List.sortByDescending fst
+        |> List.truncate WorldEngineConfig.defaultWorldEngine.MatchExecutionsKept
+        |> Map.ofList
+
+    // Pending actions are kept whatever their age: dropping one would silently remove a decision the user owes.
+    let private keepNewestInbox (messages: InboxMessage list) : InboxMessage list =
+        let config = WorldEngineConfig.defaultWorldEngine
+
+        messages
+        |> List.sortByDescending (fun (m: InboxMessage) -> m.Date, m.Id)
+        |> List.indexed
+        |> List.filter (fun (index, m) -> index < config.InboxKept || (m.RequiresAction && m.ActionTaken.IsNone))
+        |> List.map snd
+
     let advanceDaysWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig)
         (days: int)
@@ -271,12 +289,14 @@ module WorldRunner =
 
                 let nextClock =
                     { WorldClockOps.init nextGs.Season with
-                        MatchExecutions = executions }
+                        MatchExecutions = keepNewestExecutions executions }
 
                 Ok
                     { Summary = summary
                       SeasonFinalGs = currentGs
-                      NextSeasonGs = nextGs
+                      NextSeasonGs =
+                        { nextGs with
+                            Inbox = keepNewestInbox nextGs.Inbox }
                       NextSeasonClock = nextClock }
 
     let simulateFullSeasonAndAdvance (clock: WorldClock) (gs: GameState) : Result<SeasonResult, SeasonError> =
@@ -314,11 +334,13 @@ module WorldRunner =
 
         let nextClock =
             { WorldClockOps.init nextGs.Season with
-                MatchExecutions = clock.MatchExecutions }
+                MatchExecutions = keepNewestExecutions clock.MatchExecutions }
 
         { Summary = summary
           SeasonFinalGs = gs
-          NextSeasonGs = nextGs
+          NextSeasonGs =
+            { nextGs with
+                Inbox = keepNewestInbox nextGs.Inbox }
           NextSeasonClock = nextClock }
 
     let advanceToNextSeason (clock: WorldClock) (gs: GameState) : SeasonResult =

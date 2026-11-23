@@ -20,6 +20,34 @@ module FinanceTests =
           AccruedAmount = 0m
           PaidAmount = 0m }
 
+    // Old and recent operations on both sides of a February 1 cutoff, with one open and one settled bill.
+    let private journal () =
+        Finance.initial 100_000m
+        |> Finance.recordRevenue
+            (DateTime(2026, 1, 10))
+            "gate-jan-1"
+            "Ticket sales"
+            "Tickets"
+            10_000m
+            (Some "supporters")
+        |> Result.bind (
+            Finance.commitObligation
+                (DateTime(2026, 1, 12))
+                "op-paid"
+                "Kit paid"
+                (obligation "paid-jan" 2_000m (DateTime(2026, 1, 12)))
+        )
+        |> Result.bind (Finance.settleObligation (DateTime(2026, 1, 13)) "op-pay" "Kit payment" "paid-jan")
+        |> Result.bind (
+            Finance.commitObligation
+                (DateTime(2026, 1, 15))
+                "op-open"
+                "Facility approved"
+                (obligation "open-jan" 3_000m (DateTime(2026, 1, 31)))
+        )
+        |> Result.bind (Finance.recordRevenue (DateTime(2026, 1, 20)) "gate-jan-2" "Ticket sales" "Tickets" 5_000m None)
+        |> Result.bind (Finance.recordRevenue (DateTime(2026, 3, 5)) "gate-mar" "Ticket sales" "Tickets" 7_000m None)
+
     let tests =
         testList
             "FootballEngine.Core.Contracts.Finance"
@@ -169,4 +197,47 @@ module FinanceTests =
                   | Ok day ->
                       Expect.equal day.State.CurrentDate (DateTime(2026, 9, 2)) "finance runs inside the day kernel"
                       Expect.equal day.Phases.Length 8 "finance remains part of the ordered phases"
+              }
+              test "compaction folds old detail into monthly totals and keeps recent detail" {
+                  match journal () with
+                  | Error error -> failtest error
+                  | Ok finance ->
+                      let compacted = Finance.compact (DateTime(2026, 2, 1)) 200 240 finance
+
+                      Expect.equal compacted.Cash finance.Cash "compaction never moves cash"
+                      Expect.equal compacted.Ledger.Length 1 "only the March receipt is recent"
+                      Expect.equal compacted.Ledger.Head.Amount 7_000m "the recent receipt is untouched"
+
+                      Expect.equal compacted.Archive.Length 1 "January is the only compacted month"
+                      let january = compacted.Archive.Head
+                      Expect.equal january.Month (DateTime(2026, 1, 1)) "the archive is keyed by month"
+                      Expect.equal january.Income 15_000m "income is the two January receipts"
+                      Expect.equal january.Expenses 5_000m "expenses are the two January commitments"
+                      Expect.equal january.Entries 5 "every removed entry is counted, settlements included"
+
+                      Expect.equal
+                          (compacted.Obligations |> List.map _.Id)
+                          [ "open-jan" ]
+                          "a settled bill is dropped but an open bill is kept"
+
+                      Expect.isOk (Finance.validate compacted) "the remaining ledger stays balanced"
+              }
+              test "compaction with a cutoff before every entry changes nothing" {
+                  match journal () with
+                  | Error error -> failtest error
+                  | Ok finance ->
+                      let unchanged = Finance.compact (DateTime(2025, 12, 31)) 200 240 finance
+                      Expect.equal unchanged finance "nothing is older than the cutoff"
+              }
+              test "compaction keeps only the newest events and archived months" {
+                  match journal () with
+                  | Error error -> failtest error
+                  | Ok finance ->
+                      Expect.equal finance.Events.Length 3 "the journal records three financial events"
+                      let compacted = Finance.compact (DateTime(2026, 4, 1)) 2 1 finance
+
+                      Expect.equal compacted.Events.Length 2 "only the two newest events are kept"
+                      Expect.equal compacted.Events.Head finance.Events.Head "the newest event is the one kept"
+                      Expect.equal compacted.Archive.Length 1 "only one archived month is kept"
+                      Expect.equal compacted.Archive.Head.Month (DateTime(2026, 3, 1)) "the newest month survives"
               } ]

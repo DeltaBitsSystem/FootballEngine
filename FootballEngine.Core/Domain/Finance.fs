@@ -82,6 +82,12 @@ type FinancialEvent =
     | PaymentOverdue of obligationId: string * operationId: string * reason: string
     | FacilityCompleted of facilityId: string * operationId: string * reason: string
 
+type FinanceMonth =
+    { Month: DateTime
+      Income: decimal
+      Expenses: decimal
+      Entries: int }
+
 type ClubFinance =
     { Cash: decimal
       TransferBudget: decimal
@@ -92,6 +98,7 @@ type ClubFinance =
       Obligations: FinancialObligation list
       Ledger: LedgerEntry list
       Events: FinancialEvent list
+      Archive: FinanceMonth list
       Facilities: Facility list
       Forecast: CashForecast
       BoardPolicy: BoardPolicy
@@ -115,6 +122,7 @@ module Finance =
           Obligations = []
           Ledger = []
           Events = []
+          Archive = []
           Facilities = []
           Forecast =
             { HorizonDays = 30
@@ -310,6 +318,66 @@ module Finance =
         { finance.Forecast with
             ExpectedCash = roundMoney (finance.Cash - outstanding)
             ExpectedCosts = outstanding }
+
+    let private hasAccount (predicate: FinancialAccount -> bool) (postings: LedgerPosting list) =
+        postings |> List.exists (fun p -> predicate p.Account)
+
+    let private isRevenue account =
+        match account with
+        | RevenueAccount _ -> true
+        | _ -> false
+
+    let private isExpense account =
+        match account with
+        | ExpenseAccount _ -> true
+        | _ -> false
+
+    // Open bills keep their obligation because they can still be settled; only settled ones are compacted.
+    let compact (cutoff: DateTime) (eventsKept: int) (archiveMonths: int) (finance: ClubFinance) : ClubFinance =
+        let cutoffDay = cutoff.Date
+
+        let old, recent =
+            finance.Ledger |> List.partition (fun e -> e.Date.Date < cutoffDay)
+
+        // Settlements move cash between payables and cash, so they count as entries without income or expense.
+        let folded =
+            old
+            |> List.groupBy (fun e -> DateTime(e.Date.Year, e.Date.Month, 1))
+            |> List.map (fun (month, entries) ->
+                { Month = month
+                  Income =
+                    entries
+                    |> List.filter (fun e -> hasAccount isRevenue e.Credits)
+                    |> List.sumBy _.Amount
+                  Expenses =
+                    entries
+                    |> List.filter (fun e -> hasAccount isExpense e.Debits)
+                    |> List.sumBy _.Amount
+                  Entries = entries.Length })
+
+        // Compaction runs monthly, so a month can be folded in several passes; merging by month keeps it one record.
+        let archive =
+            (folded @ finance.Archive)
+            |> List.groupBy _.Month
+            |> List.map (fun (month, rows) ->
+                { Month = month
+                  Income = rows |> List.sumBy _.Income
+                  Expenses = rows |> List.sumBy _.Expenses
+                  Entries = rows |> List.sumBy _.Entries })
+            |> List.sortByDescending _.Month
+            |> List.truncate archiveMonths
+
+        { finance with
+            Ledger = recent
+            Obligations =
+                finance.Obligations
+                |> List.filter (fun o ->
+                    not (
+                        (o.State = ObligationPaid || o.State = ObligationCancelled)
+                        && o.DueDate.Date < cutoffDay
+                    ))
+            Events = List.truncate eventsKept finance.Events
+            Archive = archive }
 
     let validate finance =
         let invalid =

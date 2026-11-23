@@ -292,10 +292,12 @@ module Pressure =
         let updated = fresh |> List.fold (fun clubs m -> applyFixture config m clubs) before
         let gs = { gs with Clubs = updated }
 
+        // applyFixture rebuilds only the two clubs of each fixture and keeps every other instance, so reference
+        // identity finds the changed clubs without comparing their ledgers field by field.
         let touched =
             updated
             |> Map.toList
-            |> List.filter (fun (id, club) -> before[id] <> club)
+            |> List.filter (fun (id, club) -> not (obj.ReferenceEquals(before[id], club)))
             |> List.map fst
 
         // Sacking comes first so a club that just changed coach does not also announce unrest it no longer has.
