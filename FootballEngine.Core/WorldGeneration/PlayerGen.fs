@@ -215,7 +215,14 @@ module PlayerGen =
           BenchWeeks = 0
           UnrestWeeks = 0
           TransferListed = false
-          SeasonStartSkill = currentSkill }
+          SeasonStartSkill = currentSkill
+          History =
+            [ { Club = clubId
+                From = DateTime(year, 7, 1)
+                Until = None
+                Appearances = 0
+                Goals = 0
+                Youth = false } ] }
 
     /// Mod authors rate players 1..100 while the engine scale is 0..200, so ability is doubled.
     let createAuthored
@@ -263,7 +270,14 @@ module PlayerGen =
           BenchWeeks = 0
           UnrestWeeks = 0
           TransferListed = false
-          SeasonStartSkill = currentSkill }
+          SeasonStartSkill = currentSkill
+          History =
+            [ { Club = clubId
+                From = DateTime(year, 7, 1)
+                Until = None
+                Appearances = 0
+                Goals = 0
+                Youth = false } ] }
 
     /// A prospect enters at 16 with the skill the club's academy gives him. His potential is drawn by the academy, since
     /// the generic age table would put every prospect far below the clubs' own level.
@@ -284,6 +298,13 @@ module PlayerGen =
             // The plan a senior player is given would hold a prospect on maintenance; he is on development at his age.
             TrainingPlan = TrainingPlans.defaultPlanFor position prospectAge
             Affiliation = YouthProspect clubId
+            History =
+                [ { Club = clubId
+                    From = DateTime(cohort, 7, 1)
+                    Until = None
+                    Appearances = 0
+                    Goals = 0
+                    Youth = true } ]
             CurrentSkill = skill
             PotentialSkill = potential
             Condition = 100

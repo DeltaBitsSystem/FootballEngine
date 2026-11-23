@@ -333,26 +333,42 @@ module MatchStories =
         meetings.Length >= config.ClasicoMinMeetings
         && abs balance <= config.ClasicoMaxGoalDifference
 
+    /// A league with a rivalry in it is judged by its rivalries alone. The reputation rule (the two biggest clubs, or an
+    /// even history) only stands in while a league has no rivalry at all, as in its first season.
     let clasicoPreviews (config: WorldPulseConfig) : PulseDetector =
         fun gs date ->
             let target = date.Date.AddDays(float config.ClasicoLookaheadDays)
             let top = MatchFacts.topThree gs
+            let rivalry = WorldEngineConfig.defaultWorldEngine.Rivalry
 
             gs.Competitions
             |> Map.toList
             |> List.collect (fun (_, competition) ->
                 let elite = topByReputation gs config.ClasicoTopReputationCount competition
+                let members = Set.ofList competition.ClubIds
+
+                // A pair counts as a rivalry at the clasico threshold; a pair still gathering heat does not yet change the rule.
+                let leagueHasRivalry =
+                    gs.Rivalries.Values
+                    |> Seq.exists (fun r ->
+                        r.Heat >= rivalry.ClasicoHeat
+                        && members.Contains(fst r.Clubs)
+                        && members.Contains(snd r.Clubs))
 
                 competition.Fixtures
                 |> Map.toList
                 |> List.filter (fun (_, f) -> not f.Played && f.ScheduledDate.Date = target)
                 |> List.choose (fun (_, f) ->
-                    let topPair =
-                        MatchFacts.isLeague competition
-                        && elite.Contains f.HomeClubId
-                        && elite.Contains f.AwayClubId
+                    let isClasico =
+                        if leagueHasRivalry then
+                            GameState.isRivalry rivalry f.HomeClubId f.AwayClubId gs
+                        else
+                            MatchFacts.isLeague competition
+                            && elite.Contains f.HomeClubId
+                            && elite.Contains f.AwayClubId
+                            || evenHistory config gs date f.HomeClubId f.AwayClubId
 
-                    if topPair || evenHistory config gs date f.HomeClubId f.AwayClubId then
+                    if isClasico then
                         Some(
                             candidate
                                 gs
@@ -365,10 +381,57 @@ module MatchStories =
                     else
                         None))
 
+    /// A player scores against a club he once called home: a youth spell or a long stay there. It is a story when the
+    /// club is the user's or the match is a knockout; it is a headline when the user's club is knocked out by him.
+    let returnsToHaunt (config: WorldPulseConfig) : PulseDetector =
+        fun gs date ->
+            let top = MatchFacts.topThree gs
+            let people = WorldEngineConfig.defaultWorldEngine.People
+
+            MatchFacts.newlyPlayed date gs
+            |> List.collect (fun m ->
+                let knockout = MatchFixture.isKnockout m.Fixture
+
+                MatchFacts.scorers m.Fixture
+                |> List.distinct
+                |> List.choose (fun (player, scoredFor) ->
+                    let against =
+                        if scoredFor = m.Fixture.HomeClubId then
+                            m.Fixture.AwayClubId
+                        else
+                            m.Fixture.HomeClubId
+
+                    match gs.Players.TryFind player with
+                    | Some p when
+                        PlayerSpells.isFormerHome people against p
+                        && (against = gs.UserClubId || knockout)
+                        ->
+                        let mine, theirs = MatchFacts.goalsOf m against
+
+                        let eliminatesUser = knockout && against = gs.UserClubId && mine < theirs
+
+                        let baseline =
+                            if eliminatesUser then
+                                NewsImportance.Headline
+                            else
+                                NewsImportance.Notable
+
+                        Some(
+                            candidate
+                                gs
+                                top
+                                (NewsKind.ReturnsToHaunt(player, scoredFor, against))
+                                baseline
+                                [ scoredFor; against ]
+                                [ player ]
+                        )
+                    | _ -> None))
+
     let detectors (config: WorldPulseConfig) : PulseDetector list =
         [ scorelines config
           streaks config
           newLeader config
           hatTricks config
           scoringRuns config
-          clasicoPreviews config ]
+          clasicoPreviews config
+          returnsToHaunt config ]

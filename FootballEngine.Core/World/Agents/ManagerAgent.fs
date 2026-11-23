@@ -18,6 +18,7 @@ module ManagerAgent =
     /// a position are picked every time, and their asks are out of reach, so no talk ever ends in a deal.
     let private reachable
         (market: MarketConfig)
+        (people: PeopleConfig)
         (balance: BalanceConfig)
         (buyer: Club)
         (state: GameState)
@@ -43,10 +44,11 @@ module ManagerAgent =
                     && (match
                             TransferNegotiation.playerResponse
                                 market
+                                people
                                 buyer
                                 (Some seller)
                                 p
-                                (TransferNegotiation.offerSalary market p)
+                                (TransferNegotiation.offerSalaryFor market people buyer.Id p)
                         with
                         | ContractOffered _ -> true
                         | _ -> false)
@@ -57,6 +59,7 @@ module ManagerAgent =
     /// Free agents are not targets: a club signs them through SquadUpkeep, not through a negotiation.
     let targetsFor
         (market: MarketConfig)
+        (people: PeopleConfig)
         (balance: BalanceConfig)
         (clubId: ClubId)
         (state: GameState)
@@ -65,7 +68,7 @@ module ManagerAgent =
         | Some club, Some coach ->
             let squad = GameState.getSquad clubId state
             let needs = SquadAnalysis.assessNeeds market state.CurrentDate squad
-            let isReachable = reachable market balance club state
+            let isReachable = reachable market people balance club state
 
             let candidates =
                 state.Players
@@ -108,6 +111,7 @@ module ManagerAgent =
     /// and the buyer can afford the ask.
     let private project
         (market: MarketConfig)
+        (people: PeopleConfig)
         (balance: BalanceConfig)
         (clubId: ClubId)
         (state: GameState)
@@ -143,7 +147,7 @@ module ManagerAgent =
                         n.BuyerClubId = clubId && n.PlayerId = playerId && not (Negotiation.isClosed n))
 
                 let targets =
-                    targetsFor market balance clubId state
+                    targetsFor market people balance clubId state
                     |> List.filter (fun target ->
                         match state.Players |> Map.tryFind target.PlayerId with
                         | Some player ->
@@ -158,7 +162,7 @@ module ManagerAgent =
                                     && TransferNegotiation.canAfford
                                         club
                                         target.MaxFee
-                                        (TransferNegotiation.offerSalary market player)
+                                        (TransferNegotiation.offerSalaryFor market people clubId player)
                                 | None -> false
                             | _ -> false
                         | None -> false)
@@ -180,7 +184,12 @@ module ManagerAgent =
                   Payload = InitiateTransfer(clubId, target.PlayerId, target.MaxFee) })
         | _ -> []
 
-    let make (balance: BalanceConfig) (market: MarketConfig) (clubId: ClubId) : Agent<ManagerIntent> =
+    let make
+        (balance: BalanceConfig)
+        (market: MarketConfig)
+        (people: PeopleConfig)
+        (clubId: ClubId)
+        : Agent<ManagerIntent> =
         { Id = ManagerAgentId clubId
-          Project = project market balance clubId
+          Project = project market people balance clubId
           Decide = decide }

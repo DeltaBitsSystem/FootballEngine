@@ -65,6 +65,19 @@ type GoalkeeperStats =
       OneOnOne: int
       AerialReach: int }
 
+/// One stay at a club: when it began and, once he has left, when it ended. Stats are what he did while he was there.
+type PlayerSpell =
+    {
+        Club: ClubId
+        From: DateTime
+        /// Empty while the spell is open, i.e. while he is still at the club.
+        Until: DateTime option
+        Appearances: int
+        Goals: int
+        /// Opened as a prospect in the academy; such a spell makes the club home to him whatever its length.
+        Youth: bool
+    }
+
 type Player =
     {
         Id: PlayerId
@@ -100,6 +113,8 @@ type Player =
         TransferListed: bool
         /// Skill when the season started; the baseline for breakout detection.
         SeasonStartSkill: int
+        /// Every club he has been affiliated with, newest first. Bounded by PeopleConfig.MaxSpellsKept.
+        History: PlayerSpell list
     }
 
 module PlayerHealth =
@@ -122,6 +137,72 @@ module PlayerHealth =
         { p with
             Fatigue = clamp (p.Fatigue + load)
             RecentLoad = clamp (p.RecentLoad + load) }
+
+/// The player's memory of clubs. Every affiliation change goes through `moveTo`, so the open spell always names the club
+/// he is at, and a closed spell always says when he left it.
+module PlayerSpells =
+
+    /// Days in a season, used to measure how long a spell lasted in seasons.
+    let private daysPerSeason = 365.25
+
+    /// Spells kept per player, newest first. A journeyman changes club about a dozen times in a career; 30 keeps loops
+    /// and loans without letting a long career grow the save without bound.
+    let private maxKept = 30
+
+    let current (p: Player) : PlayerSpell option =
+        p.History |> List.tryFind (fun s -> s.Until.IsNone)
+
+    /// Fits the history to a new affiliation (`club` None when he leaves football, becomes free or retires). Staying at the
+    /// club he is at changes nothing, so a promoted prospect keeps the youth spell he is remembered by.
+    let moveTo (date: DateTime) (club: ClubId option) (youth: bool) (p: Player) : Player =
+        match current p, club with
+        | Some spell, Some c when spell.Club = c -> p
+        | None, None -> p
+        | _ ->
+            let closed =
+                p.History
+                |> List.map (fun s -> if s.Until.IsNone then { s with Until = Some date } else s)
+
+            let history =
+                match club with
+                | Some c ->
+                    { Club = c
+                      From = date
+                      Until = None
+                      Appearances = 0
+                      Goals = 0
+                      Youth = youth }
+                    :: closed
+                | None -> closed
+
+            { p with
+                History = history |> List.truncate maxKept }
+
+    /// A match the player played for `club`, counted on the spell he has there. A player without an open spell at the
+    /// club (a history that was never recorded) keeps his history unchanged.
+    let recordMatch (club: ClubId) (goals: int) (p: Player) : Player =
+        let count (s: PlayerSpell) =
+            if s.Until.IsNone && s.Club = club then
+                { s with
+                    Appearances = s.Appearances + 1
+                    Goals = s.Goals + goals }
+            else
+                s
+
+        { p with
+            History = p.History |> List.map count }
+
+    /// A closed spell that makes the club home to the player: any youth spell, or a senior one of HomeSpellSeasons.
+    let isHomeSpell (config: PeopleConfig) (spell: PlayerSpell) : bool =
+        match spell.Until with
+        | None -> false
+        | Some until ->
+            spell.Youth
+            || (until - spell.From).TotalDays / daysPerSeason >= float config.HomeSpellSeasons
+
+    /// Whether the player once belonged to `club` in a way that makes it home to him (the homecoming and revenge test).
+    let isFormerHome (config: PeopleConfig) (club: ClubId) (p: Player) : bool =
+        p.History |> List.exists (fun s -> s.Club = club && isHomeSpell config s)
 
 module Player =
     let age (currentDate: DateTime) (p: Player) =

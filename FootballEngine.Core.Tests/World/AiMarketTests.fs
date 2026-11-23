@@ -42,6 +42,7 @@ module AiMarketTests =
 
     let private mkPlayer (id: PlayerId) (clubId: ClubId) (position: Position) (skill: int) (salary: decimal) : Player =
         { Id = id
+          History = []
           Name = $"Player {id}"
           Birthday = DateTime(1996, 1, 1)
           Nationality = "ARG"
@@ -139,6 +140,7 @@ module AiMarketTests =
         (negotiations: Negotiation list)
         : GameState =
         { CurrentDate = date
+          Rivalries = Map.empty
           Season = date.Year
           TrainingWeeksApplied = 0
           Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList
@@ -247,7 +249,7 @@ module AiMarketTests =
                     { current with
                         CurrentDate = current.CurrentDate.AddDays 1.0 }
 
-                TransferSupervisor.advance market balance next)
+                TransferSupervisor.advance market PeopleConfig.defaults balance next)
             state
 
     let private moneyOf (clubId: ClubId) (state: GameState) = state.Clubs[clubId].Finance.Cash
@@ -262,7 +264,7 @@ module AiMarketTests =
 
                       let phase =
                           AgentTypes.mkPhase
-                              [ ManagerAgent.make balance market 2 ]
+                              [ ManagerAgent.make balance market PeopleConfig.defaults 2 ]
                               (TransferSupervisor.resolve market)
                               PhaseTag.Transfer
 
@@ -336,7 +338,13 @@ module AiMarketTests =
                               (CounterReceived(Player.playerValue 100, counter))
                               (openMonday.AddDays 21.0)
 
-                      let next = TransferSupervisor.advance market balance (baseState openMonday [ talk ])
+                      let next =
+                          TransferSupervisor.advance
+                              market
+                              PeopleConfig.defaults
+                              balance
+                              (baseState openMonday [ talk ])
+
                       next.PendingNegotiations[1].Stage
 
                   // The striker is a positional gap, so the buyer's ceiling is 1.25 of market value.
@@ -370,7 +378,7 @@ module AiMarketTests =
                       { baseState openMonday [ low; high ] with
                           Clubs = (baseState openMonday []).Clubs.Add(3, rival) }
 
-                  let next = TransferSupervisor.advance market balance state
+                  let next = TransferSupervisor.advance market PeopleConfig.defaults balance state
 
                   match next.PendingNegotiations[1].Stage with
                   | RejectedByClub(_, "outbid") -> ()
@@ -396,7 +404,7 @@ module AiMarketTests =
 
                   let atFloor =
                       mkState openMonday [ seller; buyer ] (trimmed @ buyerPlayers) [ coachFor 2 ] [ bid ]
-                      |> TransferSupervisor.advance market balance
+                      |> TransferSupervisor.advance market PeopleConfig.defaults balance
 
                   match atFloor.PendingNegotiations[1].Stage with
                   | NegotiationStage.RejectedByClub(_, _) -> ()
@@ -408,7 +416,7 @@ module AiMarketTests =
 
                   let atKeepers =
                       mkState openMonday [ seller; buyer ] (sellerPlayers @ buyerPlayers) [ coachFor 2 ] [ keeperBid ]
-                      |> TransferSupervisor.advance market balance
+                      |> TransferSupervisor.advance market PeopleConfig.defaults balance
 
                   match atKeepers.PendingNegotiations[2].Stage with
                   | NegotiationStage.RejectedByClub(_, _) -> ()
@@ -472,7 +480,9 @@ module AiMarketTests =
 
                   Expect.equal pending.Length 1 "one message asks the user for an answer"
 
-                  let accepted = TransferSupervisor.answerOffer market true 1 waiting
+                  let accepted =
+                      TransferSupervisor.answerOffer market PeopleConfig.defaults true 1 waiting
+
                   let moved = runDays 3 accepted
 
                   Expect.isTrue
@@ -525,7 +535,7 @@ module AiMarketTests =
                       { gs with
                           PendingNegotiations = Map.ofList [ talk.Id, talk ] }
 
-                  let after = TransferSupervisor.advance market balance gs
+                  let after = TransferSupervisor.advance market PeopleConfig.defaults balance gs
 
                   match after.PendingNegotiations[1].Stage with
                   | Collapsed "funds" -> ()

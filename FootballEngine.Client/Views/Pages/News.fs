@@ -60,6 +60,7 @@ module News =
         | NewsKind.NewLeader _
         | NewsKind.Clasico _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
         | NewsKind.BoardUnrest _
+        | NewsKind.CoachPoached _
         | NewsKind.FinancialCrisis _
         | NewsKind.ManagerSacked _
         | NewsKind.ManagerAppointed _
@@ -67,6 +68,7 @@ module News =
         | NewsKind.Administration _
         | NewsKind.Takeover _ -> TranslationKey.CategoryBoard, Theme.Warning
         | NewsKind.TransferDone _
+        | NewsKind.Homecoming _
         | NewsKind.Rumour _
         | NewsKind.Outbid _
         | NewsKind.Released _
@@ -79,6 +81,7 @@ module News =
         | NewsKind.ScoringRun _
         | NewsKind.Milestone _
         | NewsKind.Breakout _
+        | NewsKind.ReturnsToHaunt _
         | NewsKind.Retirement _ -> TranslationKey.NewsChipPlayer, Theme.Accent
         | NewsKind.ClubRising _
         | NewsKind.FallingGiant _
@@ -86,7 +89,8 @@ module News =
         | NewsKind.Promotion _
         | NewsKind.Relegation _
         | NewsKind.MatchdayPreview _
-        | NewsKind.RoundReview _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
+        | NewsKind.RoundReview _
+        | NewsKind.RivalryBorn _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
         | NewsKind.Champion _
         | NewsKind.SeasonPreview _
         | NewsKind.LeagueFinale _ -> TranslationKey.NewsChipSeason, Theme.Hot

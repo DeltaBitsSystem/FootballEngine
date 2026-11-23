@@ -58,6 +58,7 @@ module SquadPlannerTests =
     /// id, position, age, skill
     let private makePlayer (id: PlayerId) (pos: Position) (age: int) (skill: int) : Player =
         { Id = id
+          History = []
           Name = sprintf "Player %d" id
           Birthday = now.AddYears(-age)
           Nationality = "ES"

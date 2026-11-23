@@ -272,6 +272,7 @@ module TransferMarket =
                     let moved =
                         { player with
                             Affiliation = Contracted(buyer.Id, contract) }
+                        |> PlayerSpells.moveTo now (Some buyer.Id) false
 
                     let buyer' = { buyer with Finance = bf } |> Club.addPlayer player.Id
                     let clubs = game.Clubs.Add(buyer.Id, buyer')

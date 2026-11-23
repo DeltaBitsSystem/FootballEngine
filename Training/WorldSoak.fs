@@ -484,7 +484,7 @@ module WorldSoak =
         let passing (clubId: ClubId) =
             let club = state.Clubs[clubId]
 
-            ManagerAgent.targetsFor market balance clubId state
+            ManagerAgent.targetsFor market WorldEngineConfig.defaultWorldEngine.People balance clubId state
             |> List.filter (fun target ->
                 match state.Players.TryFind target.PlayerId with
                 | Some player ->
@@ -503,7 +503,10 @@ module WorldSoak =
 
         let withTargets =
             aiClubs
-            |> List.filter (fun c -> not (ManagerAgent.targetsFor market balance c state).IsEmpty)
+            |> List.filter (fun c ->
+                not
+                    (ManagerAgent.targetsFor market WorldEngineConfig.defaultWorldEngine.People balance c state)
+                        .IsEmpty)
             |> List.length
 
         let withPassing = aiClubs |> List.filter (fun c -> passing c > 0) |> List.length
@@ -558,7 +561,7 @@ module WorldSoak =
             gs.Clubs
             |> Map.keys
             |> List.ofSeq
-            |> List.map (ManagerAgent.make balance market)
+            |> List.map (ManagerAgent.make balance market WorldEngineConfig.defaultWorldEngine.People)
 
         let finance = AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance
 
@@ -573,7 +576,10 @@ module WorldSoak =
                   |> ignore)
               "settle", (fun () -> FinancePhase.make.Run clock gs |> ignore)
               "transfer", (fun () -> ((TransferPhase.makeWithBalance balance gs).Run clock gs) |> ignore)
-              "advance", (fun () -> TransferSupervisor.advance market balance gs |> ignore)
+              "advance",
+              (fun () ->
+                  TransferSupervisor.advance market WorldEngineConfig.defaultWorldEngine.People balance gs
+                  |> ignore)
               "approaches", (fun () -> approaches.Run clock gs |> ignore)
               "upkeep", (fun () -> SquadUpkeep.run market gs |> ignore)
               "finance", (fun () -> finance.Run clock gs |> ignore)
@@ -1062,6 +1068,72 @@ module WorldSoak =
             (100.0 * float free / float (max 1 contracted))
             keepers
 
+    /// People and rivalries of one season: the rivalries above the clasico line per league and in all, and the news the
+    /// season made of homecomings, revenge stories and poached coaches. Only news published since the season began counts.
+    let private reportPeople (startGs: GameState) (gs: GameState) =
+        let rivalry = WorldEngineConfig.defaultWorldEngine.Rivalry
+        let fresh = gs.News |> List.filter (fun n -> n.Id >= startGs.NextNewsId)
+
+        let count (pick: NewsKind -> bool) =
+            fresh |> List.filter (fun n -> pick n.Kind) |> List.length
+
+        let hot =
+            gs.Rivalries.Values
+            |> Seq.filter (fun r -> r.Heat >= rivalry.ClasicoHeat)
+            |> List.ofSeq
+
+        let leagues =
+            gs.Competitions.Values
+            |> Seq.filter (fun c ->
+                match c.Type with
+                | NationalLeague _ -> true
+                | _ -> false)
+            |> Seq.sortBy _.Id
+            |> List.ofSeq
+
+        let perLeague =
+            leagues
+            |> List.map (fun c ->
+                let members = Set.ofList c.ClubIds
+
+                let rivals =
+                    hot
+                    |> List.filter (fun r -> members.Contains(fst r.Clubs) && members.Contains(snd r.Clubs))
+                    |> List.length
+
+                rivals, c.ClubIds.Length)
+
+        let clubs = perLeague |> List.sumBy snd
+
+        let homecomings =
+            count (function
+                | NewsKind.Homecoming _ -> true
+                | _ -> false)
+
+        let haunts =
+            count (function
+                | NewsKind.ReturnsToHaunt _ -> true
+                | _ -> false)
+
+        let poached =
+            count (function
+                | NewsKind.CoachPoached _ -> true
+                | _ -> false)
+
+        let leagueCounts =
+            perLeague |> List.map (fun (r, _) -> string r) |> String.concat ","
+
+        printfn
+            "  people season=%d: rivalries>=%.0f=%d perLeague=[%s] clubs=%d homecomings=%d returnsToHaunt=%d coachPoached=%d"
+            gs.Season
+            rivalry.ClasicoHeat
+            hot.Length
+            leagueCounts
+            clubs
+            homecomings
+            haunts
+            poached
+
     let private reportNews (gs: GameState) =
         let kinds =
             gs.News |> List.countBy (fun n -> caseName n.Kind) |> List.sortByDescending snd
@@ -1275,6 +1347,7 @@ module WorldSoak =
                         reportFlows gs rolled.NextSeasonGs
                         reportYouth initialIds startGs gs rolled.NextSeasonGs
                         reportCrisis config startGs gs
+                        reportPeople startGs rolled.NextSeasonGs
 
                         // The season's prize is paid by the roll, so the roll's own postings belong to the season.
                         tallyRevenue played.Income played.Seen rolled.NextSeasonGs

@@ -118,6 +118,14 @@ type NewsKind =
         awayPosition: int
     /// The day after a league round: the club that moved furthest in the table (`places` positive is up), and the leader's lead.
     | RoundReview of competition: CompetitionId * mover: ClubId * places: int * leader: ClubId * leaderGap: int
+    /// A player who had a home spell at a club (a youth spell or a long stay) signs for it again.
+    | Homecoming of player: PlayerId * club: ClubId
+    /// A player scores against a club he once called home; `scoredFor` is the club he scored for.
+    | ReturnsToHaunt of player: PlayerId * scoredFor: ClubId * formerClub: ClubId
+    /// A head coach leaves one club for a bigger one after the sacking of the bigger club's coach.
+    | CoachPoached of fromClub: ClubId * toClub: ClubId * coach: StaffId
+    /// Two clubs' heat has crossed the rivalry threshold: they are now a rivalry, and their meetings are clasicos.
+    | RivalryBorn of club: ClubId * rival: ClubId
 
 type NewsItem =
     { Id: int

@@ -12,6 +12,7 @@ module WorldCostTests =
 
     let private player id clubId salary =
         { Id = id
+          History = []
           Name = $"Player {id}"
           Birthday = DateTime(2000, 1, 1)
           Nationality = "ARG"
@@ -96,6 +97,7 @@ module WorldCostTests =
               LastAdministration = None }
 
         { CurrentDate = start
+          Rivalries = Map.empty
           Season = start.Year
           TrainingWeeksApplied = 0
           Clubs = Map [ 1, club ]

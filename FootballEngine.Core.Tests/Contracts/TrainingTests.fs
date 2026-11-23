@@ -88,6 +88,7 @@ module TrainingTests =
         (affiliation: PlayerAffiliation)
         : Player =
         { Id = id
+          History = []
           Name = sprintf "Player %d" id
           Birthday = date.AddYears(-age)
           Nationality = "ES"
@@ -231,6 +232,7 @@ module TrainingTests =
 
     let private makeGameState (clubs: Club list) (players: Player list) (staff: Staff list) : GameState =
         { CurrentDate = date
+          Rivalries = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList

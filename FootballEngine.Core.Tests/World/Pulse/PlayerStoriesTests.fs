@@ -287,7 +287,13 @@ module PlayerStoriesTests =
                           Unrest = None }
 
                   Expect.equal
-                      (TransferNegotiation.playerResponse market buyer (Some seller) settled demand)
+                      (TransferNegotiation.playerResponse
+                          market
+                          PeopleConfig.defaults
+                          buyer
+                          (Some seller)
+                          settled
+                          demand)
                       OfferStatus.ContractRejectedByPlayer
                       "a settled player stays out of reach"
 
@@ -295,6 +301,7 @@ module PlayerStoriesTests =
                       (match
                           TransferNegotiation.playerResponse
                               market
+                              PeopleConfig.defaults
                               buyer
                               (Some seller)
                               { listed with Unrest = None }

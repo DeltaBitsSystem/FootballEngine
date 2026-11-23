@@ -516,6 +516,7 @@ module WorldGen =
                             { CurrentDate = startDate
                               Season = year
                               TrainingWeeksApplied = 0
+                              Rivalries = Map.empty
                               Clubs =
                                 world.Clubs
                                 |> Map.map (fun _ club ->

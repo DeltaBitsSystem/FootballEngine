@@ -88,6 +88,7 @@ module MatchStoriesTests =
 
     let private worldWith fixtures standings : GameState =
         { CurrentDate = day
+          Rivalries = Map.empty
           Season = 2030
           TrainingWeeksApplied = 0
           Clubs = clubIds |> List.map (fun id -> id, club id) |> Map.ofList

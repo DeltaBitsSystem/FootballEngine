@@ -273,8 +273,18 @@ module MatchOutcome =
                             drew
                             exp
 
+                    let players =
+                        match acc.Players.TryFind playerStats.PlayerId with
+                        | Some p ->
+                            acc.Players.Add(
+                                playerStats.PlayerId,
+                                PlayerSpells.recordMatch clubId playerStats.GoalsScored p
+                            )
+                        | None -> acc.Players
+
                     acc <-
                         { acc with
+                            Players = players
                             PlayerExperiences = acc.PlayerExperiences |> Map.add playerStats.PlayerId newExp
                             PulseQueues =
                                 PulseQueues.recordAppearance

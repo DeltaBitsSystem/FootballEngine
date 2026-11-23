@@ -100,7 +100,7 @@ module WorldScheduler =
             state.Clubs
             |> Map.keys
             |> List.ofSeq
-            |> List.map (ManagerAgent.make balance market)
+            |> List.map (ManagerAgent.make balance market WorldEngineConfig.defaultWorldEngine.People)
 
         let finance = AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance
 
@@ -112,7 +112,7 @@ module WorldScheduler =
 
         state
         |> transfer.Run clock
-        |> TransferSupervisor.advance market balance
+        |> TransferSupervisor.advance market WorldEngineConfig.defaultWorldEngine.People balance
         |> approaches.Run clock
         |> SquadUpkeep.run market
         |> finance.Run clock

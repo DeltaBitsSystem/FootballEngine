@@ -33,6 +33,7 @@ module WorldPulseTests =
 
     let private state: GameState =
         { CurrentDate = date
+          Rivalries = Map.empty
           Season = 2030
           TrainingWeeksApplied = 0
           Clubs = Map.empty

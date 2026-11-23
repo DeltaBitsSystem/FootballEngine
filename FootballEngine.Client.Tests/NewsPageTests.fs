@@ -11,6 +11,7 @@ open FootballEngine.Routing
 
 let private emptyState: GameState =
     { CurrentDate = DateTime(2026, 8, 1)
+      Rivalries = Map.empty
       Season = 2026
       TrainingWeeksApplied = 0
       Clubs = Map.empty
@@ -87,6 +88,10 @@ let private sampleKinds: NewsKind list =
       NewsKind.LeagueFinale(1, 1, 2, true)
       NewsKind.MatchdayPreview(1, 1, 2, 1, 4)
       NewsKind.RoundReview(1, 2, 3, 1, 4)
+      NewsKind.Homecoming(1, 2)
+      NewsKind.ReturnsToHaunt(1, 2, 3)
+      NewsKind.CoachPoached(1, 2, 3)
+      NewsKind.RivalryBorn(1, 2)
       NewsKind.ClubRising(1, 430)
       NewsKind.FallingGiant(1, -410)
       NewsKind.Administration 1

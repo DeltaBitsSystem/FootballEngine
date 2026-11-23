@@ -94,7 +94,24 @@ module MarketStories =
                 else
                     []
 
-            state, news @ items
+            // A player back at a club he once called home is news whatever the fee: it is a story about the people, not the money.
+            let homecomings =
+                if PlayerSpells.isFormerHome WorldEngineConfig.defaultWorldEngine.People transfer.To player then
+                    let importance =
+                        if involvesUser state clubs then
+                            NewsImportance.Major
+                        else
+                            NewsImportance.Notable
+
+                    [ NewsKind.Homecoming(player.Id, transfer.To),
+                      importance,
+                      NewsDesk.classifyScope state clubs,
+                      clubs,
+                      [ player.Id ] ]
+                else
+                    []
+
+            state, news @ items @ homecomings
 
     /// Reputation decides who can credibly be linked with whom; the roll decides whether it leaks.
     let private rumourFor

@@ -195,6 +195,8 @@
     <Compile Include="World\Pulse\NewsDesk.fs"/>
     <Compile Include="World\Phases\SquadUpkeep.fs"/>
     <Compile Include="World\Pulse\MatchStories.fs"/>
+    <Compile Include="World\Pulse\Rivalries.fs"/>
+    <Compile Include="World\Pulse\CoachCareers.fs"/>
     <Compile Include="World\Pulse\Pressure.fs"/>
     <Compile Include="World\Pulse\JobMarket.fs"/>
     <Compile Include="World\Pulse\PlayerStories.fs"/>

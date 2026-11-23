@@ -157,6 +157,7 @@ module FinanceTests =
 
                   let state =
                       { CurrentDate = DateTime(2026, 9, 1)
+                        Rivalries = Map.empty
                         Season = 2026
                         TrainingWeeksApplied = 0
                         Clubs = Map [ 1, club ]

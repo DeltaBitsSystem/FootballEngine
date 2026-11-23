@@ -9,6 +9,7 @@ module TransferMarketTests =
 
     let private player =
         { Id = 1
+          History = []
           Name = "Reserved Player"
           Birthday = DateTime(2000, 1, 1)
           Nationality = "ARG"
@@ -93,6 +94,7 @@ module TransferMarketTests =
 
     let private state (operation: TransferOperation) (buyer: Club) (seller: Club) =
         { CurrentDate = DateTime(2026, 7, 1)
+          Rivalries = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = Map.ofList [ (1, seller); (2, buyer) ]

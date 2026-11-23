@@ -76,6 +76,7 @@ module TacticsTests =
         (gk: GoalkeeperStats)
         : Player =
         { Id = id
+          History = []
           Name = sprintf "Player %d" id
           Birthday = System.DateTime(1998, 1, 1)
           Nationality = "ARG"

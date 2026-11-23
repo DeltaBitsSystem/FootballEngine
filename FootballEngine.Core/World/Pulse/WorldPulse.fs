@@ -21,6 +21,17 @@ module WorldPulse =
         // Pressure shares the ledger's fresh set, so a fixture moves confidence exactly once.
         let gs, pressureNews = Pressure.apply config date fresh gs
 
+        // Sackings of today feed the rivalry heat; the mood of today's derby was already set by the heat before it.
+        let sacked =
+            pressureNews
+            |> List.choose (fun (kind, _, _, _, _) ->
+                match kind with
+                | NewsKind.ManagerSacked(club, _, _) -> Some club
+                | _ -> None)
+
+        let gs, rivalryNews =
+            Rivalries.apply WorldEngineConfig.defaultWorldEngine.Rivalry date fresh sacked gs
+
         let gs, crisisNews =
             Pressure.financialCrisis WorldEngineConfig.defaultWorldEngine.Economy date gs
         // Right after pressure so a manager dismissed today already has offers to read tonight.
@@ -41,6 +52,7 @@ module WorldPulse =
 
         let candidates =
             pressureNews
+            @ rivalryNews
             @ crisisNews
             @ (detectors |> List.collect (fun detect -> detect gs date))
             @ milestoneNews

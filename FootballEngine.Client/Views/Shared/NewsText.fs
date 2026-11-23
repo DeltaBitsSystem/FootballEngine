@@ -503,6 +503,48 @@ module NewsText =
               "away", club away
               "homePos", n homePos
               "awayPos", n awayPos ]
+        | NewsKind.Homecoming(p, c) ->
+            [ ("{player} vuelve a {club}",
+               "Se fue como juvenil o tras años de buen fútbol, y ahora regresa a casa.",
+               "{player} is back at {club}",
+               "He left after years that mattered, and now he is home again.")
+              ("Regreso a {club}: {player} firma otra vez",
+               "El club que lo formó le abre la puerta de nuevo, a un precio que no discute.",
+               "Back where it started: {player} rejoins {club}",
+               "The club that shaped him opens the door again, at a price he does not argue.") ],
+            [ "player", player p; "club", club c ]
+        | NewsKind.ReturnsToHaunt(p, scoredFor, former) ->
+            [ ("{player} le marca a su excasa, {former}",
+               "Tenía a {former} como casa y hoy le hizo daño a su antiguo club con {scoredFor}.",
+               "{player} scores against his old club, {former}",
+               "He once called {former} home, and today he hurt them for {scoredFor}.")
+              ("Ajuste de cuentas: {player} celebra contra {former}",
+               "El gol no tiene perdón para quienes lo vieron crecer.",
+               "Settling scores: {player} celebrates against {former}",
+               "The goal has no mercy for the people who watched him grow up.") ],
+            [ "player", player p; "former", club former; "scoredFor", club scoredFor ]
+        | NewsKind.CoachPoached(fromClub, toClub, coach) ->
+            [ ("{coach} deja {fromClub} y se va a {toClub}",
+               "Un club más grande fue a buscar a su técnico tras una destitución.",
+               "{coach} leaves {fromClub} for {toClub}",
+               "A bigger club reached down the table for its coach after a sacking.")
+              ("Salto de carrera: {coach} llega a {toClub}",
+               "{fromClub} se queda sin entrenador y tendrá que salir a buscar uno nuevo.",
+               "A career step up: {coach} joins {toClub}",
+               "{fromClub} now has to find a coach of its own.") ],
+            [ "coach", staffName gs coach
+              "fromClub", club fromClub
+              "toClub", club toClub ]
+        | NewsKind.RivalryBorn(a, b) ->
+            [ ("Nace una rivalidad: {club} y {rival}",
+               "Partidos que pesaron demasiado han convertido a estos dos clubes en enemigos. Desde hoy, son clásicos.",
+               "A rivalry is born: {club} and {rival}",
+               "Games that mattered too much have made these two enemies. From now on, they are a clásico.")
+              ("{club} contra {rival}: el partido que ya es clásico",
+               "La historia reciente basta para que cada cruce importe más de lo que dice la tabla.",
+               "{club} against {rival}: a derby in the making",
+               "Recent history is enough to make every meeting matter more than the table says.") ],
+            [ "club", club a; "rival", club b ]
         | NewsKind.RoundReview(c, mover, places, leader, gap) ->
             let moveWord =
                 if places > 0 then

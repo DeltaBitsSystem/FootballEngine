@@ -83,22 +83,22 @@ module EconomyTests =
             "gate receipts"
             [ testCase "grow with the home club's reputation"
               <| fun _ ->
-                  let small = Economy.gateReceipts config 3000 3000 50 false
-                  let large = Economy.gateReceipts config 6000 6000 50 false
+                  let small = Economy.gateReceipts config 3000 3000 50 false false
+                  let large = Economy.gateReceipts config 6000 6000 50 false false
 
                   Expect.isGreaterThan large small "a bigger club sells more seats at a higher price"
 
               testCase "grow with the fans' mood, all else equal"
               <| fun _ ->
-                  let sullen = Economy.gateReceipts config 6000 6000 20 false
-                  let euphoric = Economy.gateReceipts config 6000 6000 90 false
+                  let sullen = Economy.gateReceipts config 6000 6000 20 false false
+                  let euphoric = Economy.gateReceipts config 6000 6000 90 false false
 
                   Expect.isGreaterThan euphoric sullen "a euphoric crowd fills more of the stadium"
 
               testCase "match the stated formula at the base fill"
               <| fun _ ->
                   Expect.equal
-                      (Economy.gateReceipts config 6000 6000 50 false)
+                      (Economy.gateReceipts config 6000 6000 50 false false)
                       (referenceGate 6000 6000 50 false)
                       "neutral mood and equal sides leave the base fill"
 
@@ -111,7 +111,7 @@ module EconomyTests =
                           FillRivalWeight = 0.5 }
 
                   Expect.equal
-                      (Economy.attendance packed 500 9999 100 true)
+                      (Economy.attendance packed 500 9999 100 true false)
                       (int (Math.Round(referenceCapacity 500, MidpointRounding.AwayFromZero)))
                       "a full house is the capacity, however strong the fans"
 
@@ -120,7 +120,7 @@ module EconomyTests =
                   let empty = { config with FillBase = 0.10 }
 
                   Expect.equal
-                      (Economy.attendance empty 6000 6000 50 false)
+                      (Economy.attendance empty 6000 6000 50 false false)
                       (int (Math.Round(referenceCapacity 6000 * config.FillMin, MidpointRounding.AwayFromZero)))
                       "a club never plays to less than the floor share of its seats" ]
 

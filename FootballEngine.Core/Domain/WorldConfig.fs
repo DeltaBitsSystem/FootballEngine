@@ -941,6 +941,129 @@ module ReputationConfig =
           if config.FallingNewsDelta > 0 then
               yield "WorldEngine.Reputation.FallingNewsDelta must be <= 0" ]
 
+/// What people remember: a player's spells at clubs (homecomings), and the coach moves a sacking sets off.
+[<Struct>]
+type PeopleConfig =
+    { HomeSpellSeasons: int
+      HomeSalaryDiscount: float
+      CoachStepUpGap: int
+      CoachStepUpFullGap: int
+      CoachAmbitionScale: float
+      CoachChainDepth: int }
+
+module PeopleConfig =
+
+    let defaults =
+        { // Three seasons is long enough that the club is his club, not a stop on the way; a youth spell counts at any length.
+          HomeSpellSeasons = 3
+          // A returning player takes 15% less than he would ask elsewhere: the club is home, the money is not the point.
+          HomeSalaryDiscount = 0.85
+          // A coach is only tempted by a club at least this much bigger; below it a move is a sideways step, not a career step.
+          CoachStepUpGap = 800
+          // A gap this size is a full step up: the chance to move is then only limited by his ambition.
+          CoachStepUpFullGap = 2000
+          // Pride is the ambition trait on ManagerMind; a coach at this value takes any step up he is offered.
+          CoachAmbitionScale = 20.0
+          // Three poaches in one chain: a sacking can ripple through three clubs, not through the whole league.
+          CoachChainDepth = 3 }
+
+    let validate (config: PeopleConfig) : string list =
+        [ if config.HomeSpellSeasons < 1 then
+              yield "WorldEngine.People.HomeSpellSeasons must be >= 1"
+          if config.HomeSalaryDiscount <= 0.0 || config.HomeSalaryDiscount > 1.0 then
+              yield "WorldEngine.People.HomeSalaryDiscount must be in (0, 1]"
+          if config.CoachStepUpGap < 0 then
+              yield "WorldEngine.People.CoachStepUpGap must be >= 0"
+          if config.CoachStepUpFullGap <= 0 then
+              yield "WorldEngine.People.CoachStepUpFullGap must be > 0"
+          if config.CoachAmbitionScale <= 0.0 then
+              yield "WorldEngine.People.CoachAmbitionScale must be > 0"
+          if config.CoachChainDepth < 0 then
+              yield "WorldEngine.People.CoachChainDepth must be >= 0" ]
+
+/// Rivalries grow from what clubs do to each other and fade when they stop meeting; heat at or above ClasicoHeat is a rivalry.
+[<Struct>]
+type RivalryConfig =
+    { ClasicoHeat: float
+      RivalryDecay: float
+      HeatFloor: float
+      LeagueMeetingHeat: float
+      TopPlacesForMeeting: int
+      NearPointsGap: int
+      LateRound: int
+      CupEliminationHeat: float
+      FinalHeat: float
+      StarTransferHeat: float
+      StarTransferRank: int
+      SackedAfterLossHeat: float
+      SackedAfterLossDays: int
+      RedCardHeat: float
+      FillRivalryWeight: float
+      RivalryMoodMultiplier: float }
+
+module RivalryConfig =
+
+    let defaults =
+        { // A single final (10 heat) already clears the line; a league pair needs repeated top-four meetings to get there.
+          ClasicoHeat = 9.0
+          // Each season without meetings keeps nine tenths of the heat: a rivalry under the threshold lingers as a memory for years.
+          RivalryDecay = 0.9
+          // Below one point of heat nobody remembers the pair; the entry is dropped so the save does not grow with every pair.
+          HeatFloor = 1.0
+          // Small on purpose: a rivalry comes from repeated top-four meetings across seasons, not from a single league fixture.
+          LeagueMeetingHeat = 2.0
+          TopPlacesForMeeting = 4
+          // Clubs within three points only contest the same places once the table has settled; before this a gap says nothing.
+          NearPointsGap = 3
+          LateRound = 20
+          // One defeat ends a cup run, so it weighs more than a league meeting even though it happens once.
+          CupEliminationHeat = 5.0
+          // A final is decided on one day and remembered for years, so it outweighs any run of league meetings.
+          FinalHeat = 10.0
+          // A star player leaving for the other club is a grievance both sets of fans will name for seasons.
+          StarTransferHeat = 4.0
+          StarTransferRank = 3
+          // A coach fired right after losing to a club is the board blaming that result; it writes the rival into the story.
+          SackedAfterLossHeat = 6.0
+          SackedAfterLossDays = 7
+          // A red card adds a little heat without deciding a rivalry on its own.
+          RedCardHeat = 1.0
+          // Eight percent of seats: a derby sells out a little more of the ground without changing the normal fill.
+          FillRivalryWeight = 0.08
+          // Fans of a rivalry feel a defeat to the rival, and a win over him, half as much again.
+          RivalryMoodMultiplier = 1.5 }
+
+    let validate (config: RivalryConfig) : string list =
+        [ if config.ClasicoHeat <= config.HeatFloor then
+              yield "WorldEngine.Rivalry.ClasicoHeat must be above HeatFloor"
+          if config.RivalryDecay <= 0.0 || config.RivalryDecay > 1.0 then
+              yield "WorldEngine.Rivalry.RivalryDecay must be in (0, 1]"
+          if config.HeatFloor < 0.0 then
+              yield "WorldEngine.Rivalry.HeatFloor must be >= 0"
+          if
+              config.LeagueMeetingHeat < 0.0
+              || config.CupEliminationHeat < 0.0
+              || config.FinalHeat < 0.0
+              || config.StarTransferHeat < 0.0
+              || config.SackedAfterLossHeat < 0.0
+              || config.RedCardHeat < 0.0
+          then
+              yield "WorldEngine.Rivalry heat values must be >= 0"
+          if config.TopPlacesForMeeting < 1 then
+              yield "WorldEngine.Rivalry.TopPlacesForMeeting must be >= 1"
+          if config.NearPointsGap < 0 then
+              yield "WorldEngine.Rivalry.NearPointsGap must be >= 0"
+          if config.LateRound < 0 then
+              yield "WorldEngine.Rivalry.LateRound must be >= 0"
+          if config.StarTransferRank < 1 then
+              yield "WorldEngine.Rivalry.StarTransferRank must be >= 1"
+          if config.SackedAfterLossDays < 0 then
+              yield "WorldEngine.Rivalry.SackedAfterLossDays must be >= 0"
+          if config.FillRivalryWeight < 0.0 then
+              yield "WorldEngine.Rivalry.FillRivalryWeight must be >= 0"
+          if config.RivalryMoodMultiplier < 1.0 then
+              yield "WorldEngine.Rivalry.RivalryMoodMultiplier must be >= 1" ]
+
 /// How boards judge their clubs: patience moves the sacking line, ambition moves the season objective, and administration
 /// is what happens to a club that stays insolvent at a month end.
 [<Struct>]
@@ -1195,7 +1318,9 @@ type WorldEngineConfig =
       Population: PopulationConfig
       Agenda: AgendaConfig
       Reputation: ReputationConfig
-      Board: BoardConfig }
+      Board: BoardConfig
+      People: PeopleConfig
+      Rivalry: RivalryConfig }
 
 module WorldEngineConfig =
 
@@ -1251,7 +1376,9 @@ module WorldEngineConfig =
           Population = PopulationConfig.defaults
           Agenda = AgendaConfig.defaults
           Reputation = ReputationConfig.defaults
-          Board = BoardConfig.defaults }
+          Board = BoardConfig.defaults
+          People = PeopleConfig.defaults
+          Rivalry = RivalryConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -1290,6 +1417,8 @@ module WorldEngineConfig =
           yield! AgendaConfig.validate config.Agenda
           yield! ReputationConfig.validate config.Reputation
           yield! BoardConfig.validate config.Board
+          yield! PeopleConfig.validate config.People
+          yield! RivalryConfig.validate config.Rivalry
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then

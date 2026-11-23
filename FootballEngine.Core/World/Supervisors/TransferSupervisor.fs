@@ -76,7 +76,15 @@ module TransferSupervisor =
         |> Option.exists (fun club -> Finance.inCrisis club.Finance)
 
     /// The seller's verdict on a bid. Squad floors come first: a fee cannot buy a player the club must keep.
-    let private evaluateBid (market: MarketConfig) (state: GameState) (seller: Club) (player: Player) (fee: decimal) =
+    let private evaluateBid
+        (market: MarketConfig)
+        (people: PeopleConfig)
+        (state: GameState)
+        (buyerId: ClubId)
+        (seller: Club)
+        (player: Player)
+        (fee: decimal)
+        =
         let squad = contractedSquad seller.Id state
 
         if sellWouldBreakSquad market squad player.Id then
@@ -88,7 +96,7 @@ module TransferSupervisor =
             let asking = askingPrice market (inCrisis seller.Id state) rank player
 
             match sellerVerdict market asking fee with
-            | AcceptFee -> AwaitingPlayerResponse(fee, offerSalary market player)
+            | AcceptFee -> AwaitingPlayerResponse(fee, offerSalaryFor market people buyerId player)
             | CounterAt ask -> CounterReceived(fee, ask)
             | RefuseFee reason -> NegotiationStage.RejectedByClub(fee, reason)
 
@@ -128,6 +136,7 @@ module TransferSupervisor =
     /// clubs and players change only when a deal completes.
     let private stepStage
         (market: MarketConfig)
+        (people: PeopleConfig)
         (balance: FootballEngine.Core.Match.BalanceConfig)
         (managed: ClubId option)
         (losers: Set<int>)
@@ -160,7 +169,7 @@ module TransferSupervisor =
                         else
                             let fee = suggestedFee player
 
-                            if canAfford buyer fee (offerSalary market player) then
+                            if canAfford buyer fee (offerSalaryFor market people buyer.Id player) then
                                 let next =
                                     if isUser managed seller.Id then
                                         offerMessage state buyer player fee
@@ -180,7 +189,7 @@ module TransferSupervisor =
                         elif losers.Contains neg.Id then
                             (state, Some(closeAs date (NegotiationStage.RejectedByClub(fee, "outbid")) neg))
                         else
-                            let stage = evaluateBid market state seller player fee
+                            let stage = evaluateBid market people state neg.BuyerClubId seller player fee
 
                             (state,
                              Some
@@ -195,10 +204,10 @@ module TransferSupervisor =
                         if isUser managed buyer.Id then
                             (state, Some neg)
                         else
-                            let salary = offerSalary market player
+                            let salary = offerSalaryFor market people buyer.Id player
 
                             let ceiling =
-                                ManagerAgent.targetsFor market balance buyer.Id state
+                                ManagerAgent.targetsFor market people balance buyer.Id state
                                 |> List.tryFind (fun t -> t.PlayerId = player.Id)
                                 |> Option.map _.MaxFee
 
@@ -215,7 +224,7 @@ module TransferSupervisor =
                                          Stage = AwaitingPlayerResponse(counter, salary) })
 
                     | AwaitingPlayerResponse(fee, salary) ->
-                        match playerResponse market buyer (Some seller) player salary with
+                        match playerResponse market people buyer (Some seller) player salary with
                         | ContractOffered(agreedSalary, years) ->
                             finishDeal market managed state buyer seller player fee agreedSalary years neg
                         | _ ->
@@ -254,6 +263,7 @@ module TransferSupervisor =
     /// The daily advance over every open negotiation, the user's included, in id order.
     let advance
         (market: MarketConfig)
+        (people: PeopleConfig)
         (balance: FootballEngine.Core.Match.BalanceConfig)
         (state: GameState)
         : GameState =
@@ -267,7 +277,7 @@ module TransferSupervisor =
         negotiations
         |> List.fold
             (fun current neg ->
-                let next, updated = stepStage market balance managed losers current neg
+                let next, updated = stepStage market people balance managed losers current neg
 
                 let next =
                     match updated with
@@ -290,7 +300,13 @@ module TransferSupervisor =
             state
 
     /// The user's answer to an offer for one of their players. Accepting hands the bid to the player; rejecting ends it.
-    let answerOffer (market: MarketConfig) (accept: bool) (negotiationId: int) (state: GameState) : GameState =
+    let answerOffer
+        (market: MarketConfig)
+        (people: PeopleConfig)
+        (accept: bool)
+        (negotiationId: int)
+        (state: GameState)
+        : GameState =
         match state.PendingNegotiations |> Map.tryFind negotiationId with
         | Some neg ->
             match neg.Stage, state.Players |> Map.tryFind neg.PlayerId with
@@ -300,7 +316,7 @@ module TransferSupervisor =
                 let updated =
                     if accept then
                         { neg with
-                            Stage = AwaitingPlayerResponse(fee, offerSalary market player) }
+                            Stage = AwaitingPlayerResponse(fee, offerSalaryFor market people neg.BuyerClubId player) }
                     else
                         closeAs state.CurrentDate (NegotiationStage.RejectedByClub(fee, "rejected by the club")) neg
 

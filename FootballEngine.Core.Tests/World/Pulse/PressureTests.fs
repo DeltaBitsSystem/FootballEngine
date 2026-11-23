@@ -345,9 +345,16 @@ module PressureTests =
 
                   let good, poor = free 777_001 20, free 777_002 1
 
+                  // A coach with no ambition takes no step up, so the sacked club picks from the free pool only.
                   let gs0 =
                       { gs0 with
-                          Staff = gs0.Staff |> Map.add good.Id good |> Map.add poor.Id poor }
+                          Staff =
+                              gs0.Staff
+                              |> Map.map (fun _ s ->
+                                  { s with
+                                      Mind = { s.Mind with Pride = 0 } })
+                              |> Map.add good.Id good
+                              |> Map.add poor.Id poor }
 
                   let gs, _ =
                       addFixtures strong.Id weak.Id 0 (losingSeries config.MinMatchesBeforeSack) gs0
@@ -369,6 +376,16 @@ module PressureTests =
                       |> Seq.filter (fun s -> s.Status = StaffStatus.Unemployed && s.Role = HeadCoach)
 
                   Expect.isEmpty free "premise: nobody unemployed"
+
+                  // A sacked club with nobody free would now poach an employed coach; a coach with no ambition takes
+                  // no step up, so the case still reaches the generator it is about.
+                  let gs0 =
+                      { gs0 with
+                          Staff =
+                              gs0.Staff
+                              |> Map.map (fun _ s ->
+                                  { s with
+                                      Mind = { s.Mind with Pride = 0 } }) }
 
                   let gs, _ =
                       addFixtures strong.Id weak.Id 0 (losingSeries config.MinMatchesBeforeSack) gs0

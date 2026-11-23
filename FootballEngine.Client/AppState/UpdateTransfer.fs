@@ -224,7 +224,12 @@ module UpdateTransfer =
         match gs.PendingNegotiations |> Map.tryFind negId with
         | Some neg when Negotiation.isOfferMade neg && neg.SellerClubId = gs.UserClubId ->
             let newGs =
-                TransferSupervisor.answerOffer WorldEngineConfig.defaultWorldEngine.Market accept negId gs
+                TransferSupervisor.answerOffer
+                    WorldEngineConfig.defaultWorldEngine.Market
+                    WorldEngineConfig.defaultWorldEngine.People
+                    accept
+                    negId
+                    gs
 
             let title, body =
                 if accept then

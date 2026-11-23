@@ -13,6 +13,7 @@ module WorldKernelTests =
 
     let private emptyState () : GameState =
         { CurrentDate = DateTime(2026, 7, 1)
+          Rivalries = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = Map.empty

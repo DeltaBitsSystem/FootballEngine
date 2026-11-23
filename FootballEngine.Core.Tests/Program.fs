@@ -185,7 +185,9 @@ let main argv =
           FootballEngine.Core.Tests.World.EconomyTests.tests
           FootballEngine.Core.Tests.World.ReputationTests.tests
           FootballEngine.Core.Tests.World.Pulse.WorldPulseTests.tests
-          FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests ]
+          FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests
+          FootballEngine.Core.Tests.World.PeopleTests.tests
+          FootballEngine.Core.Tests.World.RivalryTests.tests ]
 
     let fast = argv |> Array.contains "--fast"
     let expectoArgs = argv |> Array.filter ((<>) "--fast")

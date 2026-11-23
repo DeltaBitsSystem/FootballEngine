@@ -1,0 +1,167 @@
+namespace FootballEngine.World.Pulse
+
+open System
+open FootballEngine.Domain
+
+/// Rivalries grow from what clubs do to each other: meetings near the top, cup knockouts, finals, star sales and sackings
+/// after a defeat to the other. The pulse reads each day's facts and is the only place heat changes; a pair is announced
+/// on the day its heat first crosses the clasico threshold.
+module Rivalries =
+
+    /// Adds heat to a pair. The announcement is made only when this addition takes the pair over the threshold.
+    let addHeat
+        (config: RivalryConfig)
+        (date: DateTime)
+        (a: ClubId)
+        (b: ClubId)
+        (amount: float)
+        (gs: GameState)
+        : GameState * NewsCandidate list =
+        if a = b || amount <= 0.0 then
+            gs, []
+        else
+            let low, high = min a b, max a b
+            let before = GameState.rivalryHeat low high gs
+            let after = before + amount
+
+            let rivalry: Rivalry =
+                { Clubs = (low, high)
+                  Heat = after
+                  LastFlare = date }
+
+            let state =
+                { gs with
+                    Rivalries = gs.Rivalries |> Map.add (GameState.rivalryKey low high) rivalry }
+
+            let news =
+                if before < config.ClasicoHeat && after >= config.ClasicoHeat then
+                    let clubs = [ low; high ]
+
+                    let importance =
+                        if clubs |> List.contains gs.UserClubId then
+                            NewsImportance.Headline
+                        else
+                            NewsImportance.Notable
+
+                    [ NewsKind.RivalryBorn(low, high), importance, NewsDesk.classifyScope gs clubs, clubs, [] ]
+                else
+                    []
+
+            state, news
+
+    /// A league meeting is a rivalry trigger when both clubs are among the top places, or, once the table has settled,
+    /// when they are close on points.
+    let private leagueHeat (config: RivalryConfig) (m: MatchFacts.PlayedMatch) : (ClubId * ClubId * float) list =
+        if not (MatchFacts.isLeague m.Competition) then
+            []
+        else
+            let table =
+                Competition.rankedStandings m.Competition
+                |> List.mapi (fun index (club, standing) -> club, (index, standing))
+                |> Map.ofList
+
+            match Map.tryFind m.Fixture.HomeClubId table, Map.tryFind m.Fixture.AwayClubId table with
+            | Some(homeIndex, home), Some(awayIndex, away) ->
+                let bothAtTop =
+                    homeIndex < config.TopPlacesForMeeting && awayIndex < config.TopPlacesForMeeting
+
+                let closeAfterSettling =
+                    home.Played >= config.LateRound
+                    && abs (home.Points - away.Points) <= config.NearPointsGap
+
+                if bothAtTop || closeAfterSettling then
+                    [ m.Fixture.HomeClubId, m.Fixture.AwayClubId, config.LeagueMeetingHeat ]
+                else
+                    []
+            | _ -> []
+
+    /// A decided cup tie: the final is a rivalry in itself, any other knockout defeat is a grudge. Draws are left alone,
+    /// since the shootout that decides them is not a result the pulse can attribute.
+    let private cupHeat (config: RivalryConfig) (m: MatchFacts.PlayedMatch) : (ClubId * ClubId * float) list =
+        let amount =
+            match m.Fixture.Round with
+            | Some Final -> Some config.FinalHeat
+            | Some(KnockoutRound _) -> Some config.CupEliminationHeat
+            | _ -> None
+
+        match amount with
+        | Some heat when m.HomeGoals <> m.AwayGoals -> [ m.Fixture.HomeClubId, m.Fixture.AwayClubId, heat ]
+        | _ -> []
+
+    /// Each red card shown to a player of either club in the meeting adds a little heat.
+    let private redCardHeat (config: RivalryConfig) (gs: GameState) (m: MatchFacts.PlayedMatch) =
+        let homeAndAway = [ m.Fixture.HomeClubId; m.Fixture.AwayClubId ]
+
+        m.Fixture.Events
+        |> List.choose (fun event ->
+            match event.Data with
+            | FootballEngine.Core.Match.EventData.RedCardIssued(FootballEngine.Core.Match.PlayerId pid) -> Some pid
+            | _ -> None)
+        |> List.choose (fun pid -> gs.Players.TryFind pid |> Option.bind Player.clubOf)
+        |> List.filter (fun club -> List.contains club homeAndAway)
+        |> List.map (fun _ -> m.Fixture.HomeClubId, m.Fixture.AwayClubId, config.RedCardHeat)
+
+    /// A coach sacked within SackedAfterLossDays of losing to a club: the board blames that defeat, so the rival is written
+    /// into the story. Only the club's most recent match counts.
+    let private sackingHeat (config: RivalryConfig) (date: DateTime) (gs: GameState) (club: ClubId) =
+        match MatchFacts.playedByClubUntil club date gs with
+        | last :: _ when
+            MatchFacts.outcomeFor last club = MatchOutcomeTag.Lost
+            && (date.Date - last.Fixture.ScheduledDate.Date).TotalDays
+               <= float config.SackedAfterLossDays
+            ->
+            let rival =
+                if last.Fixture.HomeClubId = club then
+                    last.Fixture.AwayClubId
+                else
+                    last.Fixture.HomeClubId
+
+            [ club, rival, config.SackedAfterLossHeat ]
+        | _ -> []
+
+    /// A top player sold to a rival is a grievance for both sets of fans. The seller's squad no longer holds him, so his
+    /// rank is the number of better players left there.
+    let private transferHeat (config: RivalryConfig) (gs: GameState) (transfer: CompletedTransfer) =
+        match transfer.From, gs.Players.TryFind transfer.Player with
+        | Some seller, Some player when seller <> transfer.To ->
+            let betterLeft =
+                GameState.getSquad seller gs
+                |> List.filter (fun p ->
+                    p.Id <> player.Id
+                    && (p.CurrentSkill > player.CurrentSkill
+                        || (p.CurrentSkill = player.CurrentSkill && p.Id < player.Id)))
+                |> List.length
+
+            if betterLeft < config.StarTransferRank then
+                [ seller, transfer.To, config.StarTransferHeat ]
+            else
+                []
+        | _ -> []
+
+    /// The day's heat events, in a fixed order, applied one after another so every crossing is announced once.
+    let apply
+        (config: RivalryConfig)
+        (date: DateTime)
+        (fresh: MatchFacts.PlayedMatch list)
+        (sacked: ClubId list)
+        (gs: GameState)
+        : GameState * NewsCandidate list =
+        let events =
+            [ for m in fresh do
+                  yield! leagueHeat config m
+                  yield! cupHeat config m
+                  yield! redCardHeat config gs m
+              for club in sacked do
+                  yield! sackingHeat config date gs club
+              for transfer in gs.PulseQueues.Transfers |> List.rev do
+                  yield! transferHeat config gs transfer ]
+
+        events
+        |> List.fold
+            (fun (state, news) (a, b, amount) ->
+                let next, crossed = addHeat config date a b amount state
+                next, news @ crossed)
+            (gs, [])
+
+    /// Seasonal decay, applied at the roll: a rivalry keeps RivalryDecay of its heat each season.
+    let decay (config: RivalryConfig) (gs: GameState) : GameState = GameState.decayRivalries config gs

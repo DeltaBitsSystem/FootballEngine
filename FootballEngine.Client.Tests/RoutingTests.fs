@@ -128,6 +128,7 @@ let matchNavigationTests =
 
               let gameState =
                   { CurrentDate = date
+                    Rivalries = Map.empty
                     Season = 2026
                     TrainingWeeksApplied = 0
                     Clubs = Map.empty

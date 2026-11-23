@@ -49,16 +49,25 @@ module Economy =
         (awayReputation: int)
         (fansMood: int)
         (cupTie: bool)
+        (rivalry: bool)
         : float =
         let fansPull = float (fansMood - 50) / 50.0
         let rivalPull = float (awayReputation - homeReputation) / config.RivalReputationGap
         let cupPull = if cupTie then config.FillCupBonus else 0.0
 
+        // A derby sells seats to the travelling side and to people who only come to see it; only a rivalry adds this.
+        let rivalryPull =
+            if rivalry then
+                WorldEngineConfig.defaultWorldEngine.Rivalry.FillRivalryWeight
+            else
+                0.0
+
         Math.Clamp(
             config.FillBase
             + config.FillFansWeight * fansPull
             + config.FillRivalWeight * rivalPull
-            + cupPull,
+            + cupPull
+            + rivalryPull,
             config.FillMin,
             1.0
         )
@@ -69,8 +78,9 @@ module Economy =
         (awayReputation: int)
         (fansMood: int)
         (cupTie: bool)
+        (rivalry: bool)
         : int =
-        let fill = fillRate config homeReputation awayReputation fansMood cupTie
+        let fill = fillRate config homeReputation awayReputation fansMood cupTie rivalry
 
         Math.Round(capacity config homeReputation * fill, MidpointRounding.AwayFromZero)
         |> int
@@ -90,8 +100,9 @@ module Economy =
         (awayReputation: int)
         (fansMood: int)
         (cupTie: bool)
+        (rivalry: bool)
         : decimal =
-        decimal (attendance config homeReputation awayReputation fansMood cupTie)
+        decimal (attendance config homeReputation awayReputation fansMood cupTie rivalry)
         * ticketPrice config homeReputation
 
     /// The weekly salaries each club's contracts hold, one total per club.
@@ -185,8 +196,21 @@ module Economy =
     let creditMatchday (config: EconomyConfig) (date: DateTime) (fixture: MatchFixture) (gs: GameState) : GameState =
         match Map.tryFind fixture.HomeClubId gs.Clubs, Map.tryFind fixture.AwayClubId gs.Clubs with
         | Some home, Some away ->
+            let rivalry =
+                GameState.isRivalry
+                    WorldEngineConfig.defaultWorldEngine.Rivalry
+                    fixture.HomeClubId
+                    fixture.AwayClubId
+                    gs
+
             let receipts =
-                gateReceipts config home.Reputation away.Reputation home.FansMood (MatchFixture.isKnockout fixture)
+                gateReceipts
+                    config
+                    home.Reputation
+                    away.Reputation
+                    home.FansMood
+                    (MatchFixture.isKnockout fixture)
+                    rivalry
 
             recordIncome date $"matchday:{fixture.Id}" "Gate receipts" "Matchday" receipts fixture.HomeClubId gs
         | _ -> gs

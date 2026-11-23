@@ -83,28 +83,40 @@ module TransferNegotiation =
 
         remaining.Length < config.TargetSquadMin || keepers < config.MinGoalkeepers
 
+    /// What he asks in wages: a contracted player wants a raise to change clubs, a free agent the market salary for his skill.
+    let demandOf (config: MarketConfig) (p: Player) : decimal =
+        match p.Affiliation with
+        | Contracted(_, contract) -> decimal (float contract.Salary * config.RaiseDemandRatio)
+        | _ -> Player.playerSalary p.CurrentSkill
+
     /// A player accepts when his salary matches his demand. A contracted player wants a raise to change clubs, and
     /// he will not leave a club far above the buyer unless he asked to go or is unhappy. Free agents need only the
-    /// market salary for his skill.
+    /// market salary for his skill. A player returning to a former home takes the homecoming discount and does not
+    /// mind the reputation gap.
     let playerResponse
         (config: MarketConfig)
+        (people: PeopleConfig)
         (buyer: Club)
         (seller: Club option)
         (p: Player)
         (salary: decimal)
         : OfferStatus =
+        let homecoming = PlayerSpells.isFormerHome people buyer.Id p
+
         let salaryAccepted =
-            match p.Affiliation with
-            | Contracted(_, contract) -> salary >= decimal (float contract.Salary * config.RaiseDemandRatio)
-            | _ -> salary >= Player.playerSalary p.CurrentSkill
+            if homecoming then
+                salary >= demandOf config p * decimal people.HomeSalaryDiscount
+            else
+                salary >= demandOf config p
 
         let reputationAccepted =
-            match seller, p.Affiliation with
-            | Some s, Contracted _ ->
-                p.TransferListed
-                || p.Unrest.IsSome
-                || buyer.Reputation >= s.Reputation - config.PlayerReputationGap
-            | _ -> true
+            homecoming
+            || (match seller, p.Affiliation with
+                | Some s, Contracted _ ->
+                    p.TransferListed
+                    || p.Unrest.IsSome
+                    || buyer.Reputation >= s.Reputation - config.PlayerReputationGap
+                | _ -> true)
 
         if salaryAccepted && reputationAccepted then
             ContractOffered(salary, config.TransferContractYears)
@@ -120,6 +132,14 @@ module TransferNegotiation =
         match Player.contractOf p with
         | Some contract -> max (suggestedSalary p) (decimal (float contract.Salary * config.RaiseDemandRatio))
         | None -> suggestedSalary p
+
+    /// The wage a buyer offers. A player returning to a former home is offered his demand less the homecoming discount;
+    /// everyone else gets `offerSalary`.
+    let offerSalaryFor (config: MarketConfig) (people: PeopleConfig) (buyerId: ClubId) (p: Player) : decimal =
+        if PlayerSpells.isFormerHome people buyerId p then
+            demandOf config p * decimal people.HomeSalaryDiscount
+        else
+            offerSalary config p
 
     let canAfford (buyer: Club) (fee: decimal) (salary: decimal) =
         Finance.availableForTransfers buyer.Finance >= fee * clubBudgetSafetyFactor
@@ -147,6 +167,7 @@ module Transfer =
                               ExpiryYear = gs.Season + years }
                         )
                     Morale = min 100 (player.Morale + 10) }
+                |> PlayerSpells.moveTo gs.CurrentDate (Some buyerId) false
 
             let withBuyer =
                 gs.Clubs
@@ -291,9 +312,10 @@ module Transfer =
                         gs.Players
                         |> Map.add
                             playerId
-                            { player with
+                            ({ player with
                                 Affiliation = FreeAgent
-                                TransferListed = false } }
+                                TransferListed = false }
+                             |> PlayerSpells.moveTo gs.CurrentDate None false) }
             | FreeAgent
             | Retired -> gs
         | None -> gs

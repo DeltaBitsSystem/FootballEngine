@@ -40,6 +40,16 @@ type FormerPlayer =
         LeftFootball: bool
     }
 
+/// The grudge between two clubs. Heat builds from meetings, finals, sackings and transfers, and decays each season
+/// without them; a pair at or above RivalryConfig.ClasicoHeat is a rivalry.
+type Rivalry =
+    {
+        /// The lower club id first, so the pair has one spelling.
+        Clubs: ClubId * ClubId
+        Heat: float
+        LastFlare: DateTime
+    }
+
 type GameState =
     {
         ExecutionSeed: uint64
@@ -77,9 +87,42 @@ type GameState =
         UserStudy: UserMatchRecord list
         /// Every retired player, from the season he retired. His player row stays until RetiredKeepSeasons have passed.
         FormerPlayers: Map<PlayerId, FormerPlayer>
+        /// Rivalries by `GameState.rivalryKey` of the pair. Only pairs that have ever had heat are kept.
+        Rivalries: Map<int64, Rivalry>
     }
 
 module GameState =
+
+    /// Packs an unordered club pair into one key: the lower id in the high half, so (a, b) and (b, a) are the same key.
+    let rivalryKey (a: ClubId) (b: ClubId) : int64 =
+        let low, high = min a b, max a b
+        (int64 low <<< 32) ||| int64 (uint32 high)
+
+    /// The heat between two clubs; zero for a pair that has no entry.
+    let rivalryHeat (a: ClubId) (b: ClubId) (gs: GameState) : float =
+        gs.Rivalries.TryFind(rivalryKey a b)
+        |> Option.map _.Heat
+        |> Option.defaultValue 0.0
+
+    /// Two clubs are rivals once their heat reaches the clasico threshold.
+    let isRivalry (config: RivalryConfig) (a: ClubId) (b: ClubId) (gs: GameState) : bool =
+        rivalryHeat a b gs >= config.ClasicoHeat
+
+    /// Each season without meetings keeps RivalryDecay of the heat; a pair that falls below HeatFloor is forgotten.
+    let decayRivalries (config: RivalryConfig) (gs: GameState) : GameState =
+        let decayed =
+            gs.Rivalries
+            |> Map.toList
+            |> List.choose (fun (key, rivalry) ->
+                let heat = rivalry.Heat * config.RivalryDecay
+
+                if heat < config.HeatFloor then
+                    None
+                else
+                    Some(key, { rivalry with Heat = heat }))
+            |> Map.ofList
+
+        { gs with Rivalries = decayed }
 
     let getSquad (clubId: ClubId) (gs: GameState) : Player list =
         gs.Clubs

@@ -85,6 +85,7 @@ let private dataLock packageInfo =
 
 let private state date dataLock =
     { CurrentDate = date
+      Rivalries = Map.empty
       Season = 1
       TrainingWeeksApplied = 0
       Clubs = Map.empty
@@ -699,6 +700,7 @@ let newCareerReplacementTests =
 
 let private handBuiltPlayer =
     { Id = 3
+      History = []
       Name = "Restless Player"
       Birthday = DateTime(2000, 1, 1)
       Nationality = "ARG"

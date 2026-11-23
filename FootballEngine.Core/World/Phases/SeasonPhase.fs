@@ -30,7 +30,9 @@ module SeasonPhase =
                 gs.Players
                 |> Map.map (fun _ p ->
                     match p.Affiliation with
-                    | Contracted(_, c) when c.ExpiryYear <= closingSeason -> { p with Affiliation = FreeAgent }
+                    | Contracted(_, c) when c.ExpiryYear <= closingSeason ->
+                        { p with Affiliation = FreeAgent }
+                        |> PlayerSpells.moveTo gs.CurrentDate None false
                     | _ -> p)
             Clubs =
                 gs.Clubs
@@ -180,6 +182,8 @@ module SeasonPhase =
                 Season = s.Season + 1
                 CurrentDate = DateTime(s.Season + 1, 7, 1)
                 TrainingWeeksApplied = 0 }
+        // Rivalries fade with the calendar: a season without meetings keeps only RivalryDecay of its heat.
+        |> GameState.decayRivalries config.Rivalry
         |> FootballEngine.Generation.SeasonGen.regenerateFixtures
         // Objectives are read after the regenerated calendar, so each club is judged in the league it will play in.
         |> Reputation.setObjectives config.Board

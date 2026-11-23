@@ -84,6 +84,7 @@ module C07LongRunTests =
         let lowerRules = rules [ PlayoffPromotion 1 ] []
 
         { CurrentDate = DateTime(2026, 6, 30)
+          Rivalries = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = [ 1..8 ] |> List.map (fun id -> id, club id) |> Map.ofList
@@ -180,6 +181,7 @@ module C07LongRunTests =
               Leadership = 12 }
 
         { Id = 900
+          History = []
           Name = "Convocable"
           Birthday = DateTime(1998, 1, 1)
           Nationality = "ARG"
