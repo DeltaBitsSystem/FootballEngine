@@ -29,6 +29,16 @@ module AppState =
         { AppTypes.initialState () with
             ResolvedData = resolvedData }
 
+    /// One sentence per notice; the career loads either way.
+    let private loadNoticeText (notice: Db.LoadNotice) : string =
+        match notice with
+        | Db.SchemaMigrated(fromSchema, toSchema) ->
+            $"This save was written in schema {fromSchema} and has been updated to schema {toSchema}."
+        | Db.ConfigChanged(_, _, changedPaths) ->
+            let shown = changedPaths |> List.truncate 3 |> String.concat ", "
+
+            $"Game balance has changed since this career was saved ({changedPaths.Length} values differ, for example {shown}); the career now uses the current values."
+
     let private addLog msg (state: State) =
         { state with
             LogMessages = msg :: state.LogMessages |> List.truncate 30 }
@@ -468,15 +478,27 @@ module AppState =
                             Setup = initSetupState
                             ModLoadErrors = [] }
 
-                    (if loaded.RecoveredFromBackup then
-                         nextState
-                         |> pushNotification
-                             Material.Icons.MaterialIconKind.AlertCircleOutline
-                             "Save recovered"
-                             "The primary save was damaged. The previous backup was restored; the damaged file was kept."
-                     else
-                         nextState),
-                    Cmd.none
+                    let recovered =
+                        if loaded.RecoveredFromBackup then
+                            nextState
+                            |> pushNotification
+                                Material.Icons.MaterialIconKind.AlertCircleOutline
+                                "Save recovered"
+                                "The primary save was damaged. The previous backup was restored; the damaged file was kept."
+                        else
+                            nextState
+
+                    let announced =
+                        match loaded.Notices with
+                        | [] -> recovered
+                        | notices ->
+                            recovered
+                            |> pushNotification
+                                Material.Icons.MaterialIconKind.InformationOutline
+                                "Career updated"
+                                (notices |> List.map loadNoticeText |> String.concat " ")
+
+                    announced, Cmd.none
                 | Error error ->
                     { state with
                         Mode = NoSave

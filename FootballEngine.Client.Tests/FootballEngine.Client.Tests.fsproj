@@ -20,6 +20,7 @@
     <Compile Include="SituationInboxTests.fs" />
     <Compile Include="ViewerQualityTests.fs" />
     <Compile Include="PersistenceTests.fs" />
+    <Compile Include="SaveMigrationTests.fs" />
     <Compile Include="TacticsDraftTests.fs" />
     <Compile Include="ModEditorTests.fs" />
     <Compile Include="ModEditorPackageTests.fs" />

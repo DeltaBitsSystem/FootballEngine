@@ -19,14 +19,14 @@ open FootballEngine.Core.Match
 open FootballEngine.Data
 open FootballEngine.Generation
 
-let private tempRoot () =
+let tempRoot () =
     let path =
         Path.Combine(Path.GetTempPath(), "football-engine-persistence-tests", Guid.NewGuid().ToString("N"))
 
     Directory.CreateDirectory path |> ignore
     path
 
-let private sha256 (value: string) =
+let sha256 (value: string) =
     Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes value)).ToLowerInvariant()
 
 let private dataLock packageInfo =
@@ -83,7 +83,7 @@ let private dataLock packageInfo =
           Assets = emptyAssets }
       RequiredAssets = [] }
 
-let private state date dataLock =
+let state date dataLock =
     { CurrentDate = date
       Rivalries = Map.empty
       InternationalRecords = Map.empty
@@ -122,13 +122,13 @@ let private state date dataLock =
       FormerPlayers = Map.empty
       Market = MarketState.empty }
 
-let private saveSettings = SaveSettings.defaults
+let saveSettings = SaveSettings.defaults
 
-let private clock revision =
+let clock revision =
     { WorldClockOps.init () with
         Revision = revision }
 
-let private save root slot gs c =
+let save root slot gs c =
     Db.configureStorageDirectoryForTests root
     Db.initTablesForSlot slot |> Async.AwaitTask |> Async.RunSynchronously
 
@@ -136,7 +136,7 @@ let private save root slot gs c =
     |> Async.AwaitTask
     |> Async.RunSynchronously
 
-let private load root slot =
+let load root slot =
     Db.configureStorageDirectoryForTests root
     Db.loadEnvelope slot |> Async.AwaitTask |> Async.RunSynchronously
 
@@ -1574,7 +1574,7 @@ let damagedStartupTests =
         | Error error -> failtestf "corrupt save could not be replaced: %A" error
 
 /// A small generated career with real players, clubs, fixtures and staff.
-let private generatedWorld () : GameState =
+let generatedWorld () : GameState =
     let country =
         """{"id":"test.save:country/tst","kind":"country","schema":1,"code":"TST","confederation":"UEFA","nameKey":"test.save:country/tst.name","domain":{"Country":{"Code":"TST","Name":"Testland","Confederation":"UEFA"},"Names":{"FirstNames":["Alex","Sam"],"LastNames":["Stone","River"]},"LeagueNames":["Test League"],"LeagueRules":[{"PointsForWin":3,"PointsForDraw":1,"Tiebreakers":["GD","GS"],"Promotion":[],"Relegation":[]}],"Clubs":[{"Name":"North FC","LeagueLevel":0,"Reputation":7000},{"Name":"South FC","LeagueLevel":0,"Reputation":6500},{"Name":"East FC","LeagueLevel":0,"Reputation":6000},{"Name":"West FC","LeagueLevel":0,"Reputation":6000}],"Cups":[]}}"""
 
@@ -2107,23 +2107,20 @@ let rivalManagerTests =
                  |> Map.forall (fun _ staff -> staff.Mind = original.Staff[staff.Id].Mind))
                 "every other staff member keeps his mind too"
 
-        // A save written under the previous schema never saw a Mind: it is refused, not filled with defaults.
+        // Schemas before the released 11 have no migration: they are refused, not filled with defaults.
         use db = new SQLiteConnection(Path.Combine(root, "career-rivals.db3"), true)
 
-        db.Execute("UPDATE CareerSnapshot SET SchemaVersion = ? WHERE Id = 1", Db.CurrentSchema - 1)
+        db.Execute("UPDATE CareerSnapshot SET SchemaVersion = ? WHERE Id = 1", 10)
         |> ignore
 
         match load root "rivals" with
         | Error(Incompatible(_, expected, actual)) ->
-            Expect.equal
-                (expected, actual)
-                (Db.CurrentSchema, Db.CurrentSchema - 1)
-                "the older schema is named in the refusal"
+            Expect.equal (expected, actual) (Db.CurrentSchema, 10) "the older schema is named in the refusal"
         | other -> failtestf "the older save was not refused: %A" other
 
         Expect.equal
             (db.ExecuteScalar<int>("SELECT SchemaVersion FROM CareerSnapshot WHERE Id = 1"))
-            (Db.CurrentSchema - 1)
+            10
             "and the file is left as it was"
 
 let tests =

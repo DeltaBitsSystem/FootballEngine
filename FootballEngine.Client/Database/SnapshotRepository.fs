@@ -5,6 +5,7 @@ open System.IO
 open System.IO.Compression
 open System.Security.Cryptography
 open System.Text
+open System.Text.Json.Nodes
 open System.Threading
 open System.Threading.Tasks
 open System.Collections.Concurrent
@@ -70,12 +71,18 @@ type private CareerPayload =
       ConfigHash: uint64 }
 
 module Db =
-    // 12 adds GameState.FormerPlayers; an older payload has no archive and would load with a null map.
     [<Literal>]
-    let CurrentSchema = 12
+    let CurrentSchema = SaveMigrations.CurrentSchema
 
     [<Literal>]
     let DefaultSlot = "career-1"
+
+    /// Things the player is told about when a career loads. Neither one blocks the load.
+    type LoadNotice =
+        /// The file was written under an older schema; it is migrated in memory and the next save writes CurrentSchema.
+        | SchemaMigrated of fromSchema: int * toSchema: int
+        /// The saved balance differs from the running engine's; the career continues on the running values.
+        | ConfigChanged of savedHash: uint64 * currentHash: uint64 * changedPaths: string list
 
     type LoadedCareer =
         { Envelope: SaveEnvelope
@@ -83,7 +90,8 @@ module Db =
           WorldClock: WorldClock
           SaveSettings: SaveSettings
           ResolvedData: ResolvedDataSet
-          RecoveredFromBackup: bool }
+          RecoveredFromBackup: bool
+          Notices: LoadNotice list }
 
     let private databaseDirectory = new AsyncLocal<string>()
     let private commitFailure = new AsyncLocal<bool>()
@@ -180,7 +188,7 @@ module Db =
         else
             None
 
-    let private incompatibleSchema path =
+    let private incompatibleSchemaWith (migrations: SaveMigration list) path =
         match legacySchema path with
         | Some version -> Some version
         | None ->
@@ -206,7 +214,13 @@ module Db =
                 let version =
                     db.ExecuteScalar<int>("SELECT SchemaVersion FROM CareerSnapshot WHERE Id = 1")
 
-                if version = CurrentSchema then None else Some version
+                if SaveMigrations.supports migrations version then
+                    None
+                else
+                    Some version
+
+    let private incompatibleSchema path =
+        incompatibleSchemaWith SaveMigrations.steps path
 
     let private hash (bytes: byte[]) =
         Convert.ToHexString(SHA256.HashData bytes).ToLowerInvariant()
@@ -219,8 +233,7 @@ module Db =
 
         hash (Encoding.UTF8.GetBytes(digest.ToString()))
 
-    let private encode payload =
-        let json = JsonCodec.serialize payload
+    let private compressText (json: string) =
         use output = new MemoryStream()
 
         do
@@ -230,12 +243,49 @@ module Db =
 
         output.ToArray()
 
-    let private decodeValue<'T> (bytes: byte[]) =
+    let private decompressText (bytes: byte[]) =
         use input = new MemoryStream(bytes)
         use zip = new GZipStream(input, CompressionMode.Decompress)
         use output = new MemoryStream()
         zip.CopyTo output
-        JsonCodec.deserialize<'T> (Encoding.UTF8.GetString(output.ToArray()))
+        Encoding.UTF8.GetString(output.ToArray())
+
+    let private encode payload =
+        compressText (JsonCodec.serialize payload)
+
+    let private decodeValue<'T> (bytes: byte[]) =
+        JsonCodec.deserialize<'T> (decompressText bytes)
+
+    /// Migrates the stored bytes of a payload and its chunks. The caller has already verified the stored hashes; the
+    /// returned bytes are new, so their chunk hashes are recomputed here and written only by the next save.
+    let private migrateStored
+        (migrations: SaveMigration list)
+        (schema: int)
+        (payloadBytes: byte[])
+        (chunks: CareerChunk list)
+        : Result<byte[] * CareerChunk list, string> =
+        try
+            let parse (bytes: byte[]) = JsonNode.Parse(decompressText bytes)
+
+            let stored =
+                { Snapshot = parse payloadBytes
+                  Chunks = chunks |> List.map (fun chunk -> chunk.Key, parse chunk.Payload) |> Map.ofList }
+
+            SaveMigrations.migrate migrations schema stored
+            |> Result.map (fun migrated ->
+                let rechunked =
+                    migrated.Chunks
+                    |> Map.toList
+                    |> List.map (fun (key, node) ->
+                        let bytes = compressText (node.ToJsonString())
+
+                        { Key = key
+                          Hash = hash bytes
+                          Payload = bytes })
+
+                compressText (migrated.Snapshot.ToJsonString()), rechunked)
+        with error ->
+            Error error.Message
 
     let private chunkCache = ConditionalWeakTable<obj, CareerChunk>()
 
@@ -725,9 +775,112 @@ module Db =
 
     exception private UnsupportedSave of int
 
-    let private loadFile slot path : Result<LoadedCareer, LoadError> =
+    let private effectiveFor (settings: SaveSettings) : Result<EffectiveConfig, string> =
+        BalanceResolver.effectiveBalance (Some settings)
+        |> EffectiveConfig.fromBalance
+        |> Result.mapError (fun error -> $"Effective configuration cannot be derived from the career settings: {error}")
+
+    /// A stored configuration must be intact (it parses and matches its own hash). Differing from the running engine is
+    /// not damage: it becomes a notice, and the career continues on the running configuration.
+    let private configCheck (saved: CareerPayload) (running: EffectiveConfig) : Result<LoadNotice option, string> =
+        if SaveMigrations.configHash saved.ConfigContent <> saved.ConfigHash then
+            Error "Saved effective configuration does not match its stored hash"
+        else
+            let savedJson =
+                try
+                    Ok(JsonNode.Parse saved.ConfigContent)
+                with _ ->
+                    Error "Saved effective configuration is not valid JSON"
+
+            savedJson
+            |> Result.map (fun savedNode ->
+                if running.Content = saved.ConfigContent && running.Hash = saved.ConfigHash then
+                    None
+                else
+                    let currentNode = JsonNode.Parse running.Content
+
+                    Some(
+                        ConfigChanged(
+                            saved.ConfigHash,
+                            running.Hash,
+                            SaveMigrations.changedPaths savedNode currentNode
+                        )
+                    ))
+
+    /// Decodes a verified (or migrated) payload into a career. Runs under loadFile's error boundary.
+    let private restoreCareer
+        (slot: string)
+        (schema: int)
+        (gameDate: DateTime)
+        (worldRevision: int64)
+        (chunks: CareerChunk list)
+        (payloadBytes: byte[])
+        : Result<LoadedCareer, LoadError> =
+        let payload = decodeValue<CareerPayload> payloadBytes
+
+        if isNull (box payload) || isNull (box payload.State) || isNull (box payload.Clock) then
+            Error(Corrupt(slot, "Snapshot is incomplete"))
+        elif
+            payload.Clock.Revision <> uint64 worldRevision
+            || payload.State.CurrentDate <> gameDate
+        then
+            Error(Corrupt(slot, "Snapshot clock and metadata disagree"))
+        else
+            let checkedConfig =
+                effectiveFor payload.Settings
+                |> Result.bind (fun running ->
+                    configCheck payload running |> Result.map (fun notice -> running, notice))
+
+            match checkedConfig with
+            | Error error -> Error(Corrupt(slot, error))
+            | Ok(running, configNotice) ->
+                let state = restoreChunks payload.State chunks
+                let dataLock = state.DataLock
+
+                let envelope: SaveEnvelope =
+                    { SchemaVersion = CurrentSchema
+                      EngineVersion = dataLock.EngineVersion
+                      CareerId = slot
+                      ConfirmedRevision = payload.Clock.Revision
+                      ConfirmedState = state
+                      ConfirmedDate = state.CurrentDate
+                      ConfigContent = running.Content
+                      ConfigHash = running.Hash
+                      DataManifest = manifest dataLock
+                      DataLock = dataLock
+                      ResolvedDataHash = hash (Encoding.UTF8.GetBytes(JsonCodec.serialize dataLock.Snapshot))
+                      ResolvedDataContent = JsonCodec.serialize dataLock.Snapshot }
+
+                let notices =
+                    [ if schema <> CurrentSchema then
+                          SchemaMigrated(schema, CurrentSchema)
+                      yield! Option.toList configNotice ]
+
+                match SaveEnvelope.validate envelope, SaveSettings.validate payload.Settings with
+                | Error error, _ -> Error(Corrupt(slot, error))
+                | _, Error errors -> Error(Corrupt(slot, String.concat "; " errors))
+                | Ok(), Ok settings ->
+                    match ModResolution.restoreDataSet dataLock with
+                    | Error error -> Error(Corrupt(slot, error.Diagnostics |> List.map _.Message |> String.concat "; "))
+                    | Ok resolved ->
+                        match ResolvedWorldData.materialize resolved with
+                        | Error error ->
+                            Error(Corrupt(slot, error.Diagnostics |> List.map _.Message |> String.concat "; "))
+                        | Ok _ ->
+                            Ok
+                                { Envelope = envelope
+                                  State = state
+                                  WorldClock =
+                                    { payload.Clock with
+                                        MatchExecutions = restoreMatchExecutions chunks }
+                                  SaveSettings = settings
+                                  ResolvedData = resolved
+                                  RecoveredFromBackup = false
+                                  Notices = notices }
+
+    let private loadFile (migrations: SaveMigration list) slot path : Result<LoadedCareer, LoadError> =
         try
-            match incompatibleSchema path with
+            match incompatibleSchemaWith migrations path with
             | Some version -> raise (UnsupportedSave version)
             | None -> ()
 
@@ -736,7 +889,7 @@ module Db =
 
             if isNull (box entry) then
                 Error(Missing slot)
-            elif entry.SchemaVersion <> CurrentSchema then
+            elif not (SaveMigrations.supports migrations entry.SchemaVersion) then
                 Error(Incompatible(slot, CurrentSchema, entry.SchemaVersion))
             elif entry.SlotId <> slot || entry.SaveSequence < 1L || entry.WorldRevision < 0L then
                 Error(Corrupt(slot, "Invalid snapshot identity or sequence"))
@@ -758,63 +911,17 @@ module Db =
                 then
                     invalidOp "Snapshot checksum mismatch"
 
-                let payload = decodeValue<CareerPayload> entry.Payload
+                // Stored bytes were verified above; a migration only ever changes the decoded copy.
+                let stored =
+                    if entry.SchemaVersion = CurrentSchema then
+                        Ok(entry.Payload, chunks)
+                    else
+                        migrateStored migrations entry.SchemaVersion entry.Payload chunks
 
-                if isNull (box payload) || isNull (box payload.State) || isNull (box payload.Clock) then
-                    Error(Corrupt(slot, "Snapshot is incomplete"))
-                elif
-                    payload.Clock.Revision <> uint64 entry.WorldRevision
-                    || payload.State.CurrentDate <> entry.GameDate
-                then
-                    Error(Corrupt(slot, "Snapshot clock and metadata disagree"))
-                else
-                    let state = restoreChunks payload.State chunks
-                    let dataLock = state.DataLock
-
-                    let envelope: SaveEnvelope =
-                        { SchemaVersion = entry.SchemaVersion
-                          EngineVersion = dataLock.EngineVersion
-                          CareerId = slot
-                          ConfirmedRevision = payload.Clock.Revision
-                          ConfirmedState = state
-                          ConfirmedDate = state.CurrentDate
-                          ConfigContent = payload.ConfigContent
-                          ConfigHash = payload.ConfigHash
-                          DataManifest = manifest dataLock
-                          DataLock = dataLock
-                          ResolvedDataHash = hash (Encoding.UTF8.GetBytes(JsonCodec.serialize dataLock.Snapshot))
-                          ResolvedDataContent = JsonCodec.serialize dataLock.Snapshot }
-
-                    let configCheck =
-                        match
-                            EffectiveConfig.fromBalance (BalanceResolver.effectiveBalance (Some payload.Settings))
-                        with
-                        | Ok config when config.Content = payload.ConfigContent && config.Hash = payload.ConfigHash ->
-                            Ok()
-                        | _ -> Error "Saved effective configuration does not match the career settings"
-
-                    match SaveEnvelope.validate envelope, SaveSettings.validate payload.Settings, configCheck with
-                    | Error error, _, _ -> Error(Corrupt(slot, error))
-                    | _, Error errors, _ -> Error(Corrupt(slot, String.concat "; " errors))
-                    | _, _, Error error -> Error(Corrupt(slot, error))
-                    | Ok(), Ok settings, Ok() ->
-                        match ModResolution.restoreDataSet dataLock with
-                        | Error error ->
-                            Error(Corrupt(slot, error.Diagnostics |> List.map _.Message |> String.concat "; "))
-                        | Ok resolved ->
-                            match ResolvedWorldData.materialize resolved with
-                            | Error error ->
-                                Error(Corrupt(slot, error.Diagnostics |> List.map _.Message |> String.concat "; "))
-                            | Ok _ ->
-                                Ok
-                                    { Envelope = envelope
-                                      State = state
-                                      WorldClock =
-                                        { payload.Clock with
-                                            MatchExecutions = restoreMatchExecutions chunks }
-                                      SaveSettings = settings
-                                      ResolvedData = resolved
-                                      RecoveredFromBackup = false }
+                match stored with
+                | Error message -> Error(Corrupt(slot, "Save migration failed: " + message))
+                | Ok(payloadBytes, chunks) ->
+                    restoreCareer slot entry.SchemaVersion entry.GameDate entry.WorldRevision chunks payloadBytes
         with
         | UnsupportedSave version -> Error(Incompatible(slot, CurrentSchema, version))
         | error -> Error(Corrupt(slot, error.Message))
@@ -847,7 +954,9 @@ module Db =
 
             Error(Corrupt(slot, "Backup is valid but cannot restore the primary: " + error.Message))
 
-    let loadEnvelope slot : Task<Result<LoadedCareer, LoadError>> =
+    /// Loads a slot, migrating older schemas with `migrations`. Production uses SaveMigrations.steps; the explicit
+    /// list lets tests prove that each step is needed by removing it.
+    let loadEnvelopeWithMigrations (migrations: SaveMigration list) slot : Task<Result<LoadedCareer, LoadError>> =
         task {
             let path = slotPath slot
 
@@ -862,7 +971,7 @@ module Db =
                         Task.Run(fun () ->
                             let primary =
                                 if File.Exists path then
-                                    loadFile slot path
+                                    loadFile migrations slot path
                                 else
                                     Error(Missing slot)
 
@@ -871,7 +980,7 @@ module Db =
                             | Error(Incompatible _ as error) -> Error error
                             | Error error ->
                                 if File.Exists(path + ".bak") then
-                                    match loadFile slot (path + ".bak") with
+                                    match loadFile migrations slot (path + ".bak") with
                                     | Ok result ->
                                         restorePrimary slot path
                                         |> Result.map (fun () ->
@@ -883,6 +992,9 @@ module Db =
                 finally
                     gate.Release() |> ignore
         }
+
+    let loadEnvelope slot : Task<Result<LoadedCareer, LoadError>> =
+        loadEnvelopeWithMigrations SaveMigrations.steps slot
 
     let loadEnvelopeWithManifest slot expectedManifest =
         task {
@@ -976,7 +1088,7 @@ module Db =
                                           GameDate = Some entry.GameDate
                                           LastWrittenUtc = entry.UpdatedAtUtc
                                           Status =
-                                            if entry.SchemaVersion = CurrentSchema then
+                                            if SaveMigrations.supports SaveMigrations.steps entry.SchemaVersion then
                                                 CompatibleSlot
                                             else
                                                 IncompatibleSlot(CurrentSchema, entry.SchemaVersion) }

@@ -9,6 +9,7 @@
     <ItemGroup>
 
         <Compile Include="Database\JsonCodec.fs"/>
+        <Compile Include="Database\SaveMigrations.fs"/>
         <Compile Include="Database\SnapshotRepository.fs"/>
         <Compile Include="Settings\SettingsStorage.fs"/>
         <Compile Include="AppState\Icons.fs"/>

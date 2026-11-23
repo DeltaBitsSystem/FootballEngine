@@ -1,0 +1,266 @@
+namespace FootballEngine.Database
+
+open System
+open System.Security.Cryptography
+open System.Collections.Generic
+open System.Text
+open System.Text.Json.Nodes
+open FsToolkit.ErrorHandling
+open FootballEngine.Domain
+
+/// One stored career before typed decoding: the snapshot payload and every chunk as JSON trees, keyed as CareerChunk.
+/// Migrations edit these trees in place and return the same record.
+type SavePayloadJson =
+    { Snapshot: JsonNode
+      Chunks: Map<string, JsonNode> }
+
+/// A schema step: `fst` is the schema it reads and the step leaves the JSON in the schema `fst + 1`.
+type SaveMigration = int * (SavePayloadJson -> Result<SavePayloadJson, string>)
+
+/// Save format migrations. Field names are the PascalCase names the snapshot codec writes.
+module SaveMigrations =
+
+    /// The schema this build writes. 11 is the released format, 12 the population development format.
+    [<Literal>]
+    let CurrentSchema = 13
+
+    let private attempt (f: unit -> 'T) : Result<'T, string> =
+        try
+            Ok(f ())
+        with error ->
+            Error error.Message
+
+    let private collect (items: Result<'T, string> list) : Result<'T list, string> =
+        List.foldBack
+            (fun item rest ->
+                match item, rest with
+                | Ok value, Ok values -> Ok(value :: values)
+                | Error error, _ -> Error error
+                | _, Error error -> Error error)
+            items
+            (Ok [])
+
+    /// Values are written with the same codec a new career uses, so a migrated field is exactly a fresh one.
+    let private toNode<'T> (value: 'T) : JsonNode =
+        JsonNode.Parse(JsonCodec.serialize value)
+
+    let private tryProperty (owner: JsonObject) (name: string) : JsonNode option =
+        let mutable node: JsonNode = null
+
+        if owner.TryGetPropertyValue(name, &node) then
+            Some node
+        else
+            None
+
+    let private objectOf (name: string) (node: JsonNode) : Result<JsonObject, string> =
+        match node with
+        | :? JsonObject as owner -> Ok owner
+        | _ -> Error $"{name} is not a JSON object"
+
+    let private child (owner: JsonObject) (name: string) : Result<JsonObject, string> =
+        match tryProperty owner name with
+        | Some node -> objectOf name node
+        | None -> Error $"missing object '{name}'"
+
+    let private field (owner: JsonObject) (name: string) : Result<JsonNode, string> =
+        match tryProperty owner name with
+        | Some node -> Ok node
+        | None -> Error $"missing field '{name}'"
+
+    // Refusing to overwrite is what keeps a migration from running twice over the same field.
+    let private addField (owner: JsonObject) (name: string) (value: JsonNode) : Result<unit, string> =
+        if owner.ContainsKey(name) then
+            Error $"field '{name}' already exists, so the save is not in the schema its version claims"
+        else
+            owner.Add(name, value)
+            Ok()
+
+    let private removeField (owner: JsonObject) (name: string) : Result<unit, string> =
+        if owner.Remove(name) then
+            Ok()
+        else
+            Error $"missing field '{name}'"
+
+    let private editChunks
+        (prefix: string)
+        (edit: string -> JsonObject -> Result<unit, string>)
+        (save: SavePayloadJson)
+        : Result<SavePayloadJson, string> =
+        save.Chunks
+        |> Map.toList
+        |> List.filter (fun (key, _) -> key.StartsWith(prefix + ":", StringComparison.Ordinal))
+        |> List.fold
+            (fun outcome (key, node) -> outcome |> Result.bind (fun () -> objectOf key node |> Result.bind (edit key)))
+            (Ok())
+        |> Result.map (fun () -> save)
+
+    /// A map is stored as a JSON object when its keys are strings and as [key, value] pairs otherwise.
+    let private mapValues (name: string) (node: JsonNode) : Result<JsonNode list, string> =
+        match node with
+        | :? JsonObject as entries -> Ok [ for entry in entries -> entry.Value ]
+        | :? JsonArray as pairs ->
+            [ for pair in pairs ->
+                  match pair with
+                  | :? JsonArray as keyed when keyed.Count = 2 -> Ok(keyed[1])
+                  | _ -> Error $"{name} has an entry that is not a [key, value] pair" ]
+            |> collect
+        | _ -> Error $"{name} is not a map"
+
+    // Schema 11 -> 12: the population unit (c7e4926). Archived finance months (c5a8d77) and retired players (c7e4926).
+    let private migrate11To12 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        result {
+            let! root = objectOf "snapshot" save.Snapshot
+            let! state = child root "State"
+            do! addField state "FormerPlayers" (toNode (Map.empty<PlayerId, FormerPlayer>))
+
+            return!
+                save
+                |> editChunks "club" (fun _ club ->
+                    result {
+                        let! finance = child club "Finance"
+                        return! addField finance "Archive" (toNode (List.empty<FinanceMonth>))
+                    })
+        }
+
+    let private addClubFields (club: JsonObject) : Result<unit, string> =
+        result {
+            // Ordinary clubs of a released save: the professional kind, neutral board, no pending administration,
+            // and an ordinary academy the user already knows about (62fa860, a3f8338, 23f9b33).
+            do! addField club "Kind" (toNode ClubKind.Professional)
+            do! addField club "Board" (toNode ({ Patience = 50; Ambition = 50 }: BoardProfile))
+            do! addField club "ObjectiveExpectedRank" (toNode 0)
+            do! addField club "PendingPointsDeduction" (toNode 0)
+            do! addField club "LastAdministration" (toNode (None: DateTime option))
+            do! addField club "AcademyQuality" (toNode 1.0)
+            do! addField club "AcademyRevealed" (toNode false)
+        }
+
+    // A player's history starts with the club he is at, as if his move had been recorded (f1d2eac). Free agents and
+    // retired players have no club, so they start with no history.
+    let private addPlayerHistory (date: DateTime) (player: JsonObject) : Result<unit, string> =
+        result {
+            // The typed decoder needs the field, so an empty history is added first and replaced once it is known.
+            do! addField player "History" (toNode (List.empty<PlayerSpell>))
+            let! decoded = attempt (fun () -> JsonCodec.deserialize<Player> (player.ToJsonString()))
+
+            let openSpell (club: ClubId) (youth: bool) : PlayerSpell =
+                { Club = club
+                  From = date
+                  Until = None
+                  Appearances = 0
+                  Goals = 0
+                  Youth = youth
+                  SkillAtJoin = decoded.CurrentSkill }
+
+            let spells =
+                match decoded.Affiliation with
+                | Contracted(club, _) -> [ openSpell club false ]
+                | YouthProspect club -> [ openSpell club true ]
+                | FreeAgent
+                | Retired -> []
+
+            player["History"] <- toNode spells
+        }
+
+    // Schema 12 -> 13: the agenda clock (ab45b72), board and expectations (62fa860), rivalries (f1d2eac),
+    // national teams (a3f8338), situations and manager growth (23f9b33), and scouting evidence (60b2c8f).
+    let private migrate12To13 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        result {
+            let! root = objectOf "snapshot" save.Snapshot
+            let! clock = child root "Clock"
+            do! removeField clock "Current"
+            do! removeField clock "PendingEvents"
+
+            let! state = child root "State"
+            let! dateNode = field state "CurrentDate"
+            let! date = attempt (fun () -> JsonCodec.deserialize<DateTime> (dateNode.ToJsonString()))
+
+            do! addField state "Rivalries" (toNode (Map.empty<int64, Rivalry>))
+            do! addField state "InternationalRecords" (toNode (Map.empty<PlayerId, InternationalRecord>))
+            do! addField state "Situations" (toNode (List.empty<Situation>))
+            do! addField state "NextSituationId" (toNode 1)
+            do! addField state "ManagerMilestones" (toNode (Map.empty<ManagerAbility, int>))
+
+            let! market = child state "Market"
+            let! knowledgeNode = field market "Knowledge"
+            let! knowledge = mapValues "Knowledge" knowledgeNode
+
+            do!
+                knowledge
+                |> List.map (fun entry ->
+                    objectOf "PlayerKnowledge" entry
+                    |> Result.bind (fun record -> addField record "Evidence" (toNode (List.empty<string>))))
+                |> collect
+                |> Result.map ignore
+
+            let! withClubs = save |> editChunks "club" (fun _ club -> addClubFields club)
+
+            return! withClubs |> editChunks "player" (fun _ player -> addPlayerHistory date player)
+        }
+
+    /// Released saves are schema 11. Schema 12 exists only in development builds; both load.
+    let steps: SaveMigration list = [ 11, migrate11To12; 12, migrate12To13 ]
+
+    /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
+    let supports (migrations: SaveMigration list) (schema: int) : bool =
+        let rec reachable version =
+            version = CurrentSchema
+            || (migrations |> List.exists (fun (from, _) -> from = version)
+                && reachable (version + 1))
+
+        reachable schema
+
+    /// Applies the steps in order from `schema` up to CurrentSchema. A missing step is an error, never a guess.
+    let migrate
+        (migrations: SaveMigration list)
+        (schema: int)
+        (save: SavePayloadJson)
+        : Result<SavePayloadJson, string> =
+        let rec run version current =
+            if version = CurrentSchema then
+                Ok current
+            else
+                match migrations |> List.tryFind (fun (from, _) -> from = version) with
+                | Some(_, step) -> step current |> Result.bind (run (version + 1))
+                | None -> Error $"no migration from schema {version}"
+
+        run schema save
+
+    /// The effective configuration hash: the first eight SHA-256 bytes, little-endian. Same derivation as
+    /// EffectiveConfig, so a stored hash can be checked without deriving the configuration.
+    let configHash (content: string) : uint64 =
+        let bytes = SHA256.HashData(Encoding.UTF8.GetBytes content)
+        let mutable result = 0UL
+
+        for i in 0..7 do
+            result <- result ||| (uint64 bytes[i] <<< (i * 8))
+
+        result
+
+    /// Dotted paths of the leaves that differ, in key order. Arrays use [index]; a key present on one side only counts.
+    /// Capped at 20 so a whole-file change stays readable.
+    let changedPaths (saved: JsonNode) (current: JsonNode) : string list =
+        let rec diff (path: string) (left: JsonNode) (right: JsonNode) : string list =
+            match left, right with
+            | (:? JsonObject as l), (:? JsonObject as r) ->
+                let keysOf (node: JsonObject) =
+                    node |> Seq.map (fun (entry: KeyValuePair<string, JsonNode>) -> entry.Key)
+
+                let keys =
+                    Seq.append (keysOf l) (keysOf r) |> Seq.distinct |> Seq.sort |> List.ofSeq
+
+                [ for key in keys do
+                      let childPath = if path = "" then key else path + "." + key
+
+                      match tryProperty l key, tryProperty r key with
+                      | Some a, Some b -> yield! diff childPath a b
+                      | _ -> yield childPath ]
+            | (:? JsonArray as l), (:? JsonArray as r) ->
+                [ for i in 0 .. (max l.Count r.Count) - 1 do
+                      if i >= l.Count || i >= r.Count then
+                          yield $"{path}[{i}]"
+                      else
+                          yield! diff $"{path}[{i}]" (l[i]) (r[i]) ]
+            | _ -> if JsonNode.DeepEquals(left, right) then [] else [ path ]
+
+        diff "" saved current |> List.truncate 20

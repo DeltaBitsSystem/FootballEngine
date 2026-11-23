@@ -10,11 +10,14 @@ resolved mod `DataLock.Snapshot` as `datalock:snapshot`. The
 snapshot's SHA-256 covers its compressed payload **and** the sorted keys/hashes
 of every chunk. Every chunk's SHA-256 is checked before deserialization. These
 checks detect accidental corruption; they are not an authentication scheme.
-At load, the stored effective config content/hash must match the balance derived
-from saved `SaveSettings` under the running engine. Changed engine defaults that
-alter this balance cannot silently change an existing career: loading fails
-until an explicit schema/config migration is provided. The saved config is not
-currently an independent runtime override.
+At load, the stored effective configuration must parse and match its own stored
+hash; otherwise the save is `Corrupt`. Its content is then compared with the
+balance derived from the saved `SaveSettings` under the running engine. When they
+differ, the career loads on the running configuration, `LoadedCareer.Notices`
+carries `ConfigChanged` with the changed dotted paths (at most 20), and the next
+save writes the running configuration. A balance change therefore never fails a
+load and never damages a career, but it is reported. The saved configuration is
+not an independent runtime override.
 
 The other `GameState` fields, including market, negotiations, histories,
 experiences, inbox and cached profiles, remain in the snapshot payload. The
@@ -38,8 +41,19 @@ contains the prior confirmed revision; replacements back up the new career.
 A failed transaction leaves the previous confirmed snapshot intact. A corrupted
 primary can be loaded from its previous full backup; replacing a slot also
 replaces its backup, so an old career cannot reappear as a new career. No
-old save formats are migrated: schema mismatch is incompatible. Startup does
-not modify existing files. Explicitly replacing an incompatible or unreadable
+Schema migrations are applied in memory. `SaveMigrations.steps` holds one step per
+schema, each leaving the JSON in the next schema; the steps run in order from the
+stored schema up to `CurrentSchema` (13) before typed decoding. Released schema
+11 and development schema 12 load. Schemas below 11 are incompatible because no
+migration exists for them. A schema newer than `CurrentSchema` is incompatible
+and is never migrated downwards. Stored bytes are hash-checked before any step
+runs, so corruption detection is unchanged; migrated bytes get new chunk hashes,
+written only by the next save. Loading never writes the file. The first ordinary
+save after a migration copies the unmigrated primary to `.bak` before it writes,
+so the recovery copy keeps the released or development bytes and migrates again
+when restored. `LoadedCareer.Notices` reports `SchemaMigrated` and `ConfigChanged`;
+the client shows one notification for them. Startup does not modify existing
+files. Explicitly replacing an incompatible or unreadable
 slot archives its previous database as `*.db3.legacy-<id>` before creating the
 new career; failed replacements attempt to restore the original path and never
 delete the archived file.
@@ -83,6 +97,23 @@ player can retry; forced process termination or power loss cannot run this
 graceful-shutdown path. Each command captures its slot file path before the
 background task starts, rather than depending on later ambient directory state.
 
+## Schema history
+
+| Schema | Source | What the step adds (or removes) |
+| --- | --- | --- |
+| 11 | Released | Baseline. |
+| 12 | Development, c7e4926 | `11 -> 12`: `Club.Finance.Archive` (c5a8d77) defaults to `[]`; `GameState.FormerPlayers` (c7e4926) defaults to `{}`. |
+| 13 | Current | `12 -> 13`: the payload clock loses `Current` and `PendingEvents` (ab45b72). `Club.Kind` defaults to `Professional` (a3f8338). `Club.Board` defaults to `{ Patience = 50; Ambition = 50 }`, `ObjectiveExpectedRank` and `PendingPointsDeduction` to `0`, `LastAdministration` to `null` (62fa860). `Club.AcademyQuality` defaults to `1.0` and `Club.AcademyRevealed` to `false` (23f9b33). `Player.History` gets one open spell per contracted or youth-prospect player at his club, dated from the save's current date, with `SkillAtJoin` set to his current skill; free agents and retired players get `[]` (f1d2eac). `GameState.Rivalries` (f1d2eac), `GameState.InternationalRecords` (a3f8338), `GameState.ManagerMilestones` (23f9b33) default to `{}`; `GameState.Situations` defaults to `[]` and `GameState.NextSituationId` to `1` (23f9b33). `PlayerKnowledge.Evidence` defaults to `[]` (60b2c8f). |
+
+A migrated career has no national squads: `NationalTeamGen.ensureTeams` creates
+them at the next season roll, as it does for any country that becomes eligible.
+Balance changes (for example `WorldConfig` and `TrainingConfig` fields) are not
+schema changes; they surface as `ConfigChanged`.
+
+Schema 13 in this table is `CurrentSchema`; the fixture tests in
+`FootballEngine.Client.Tests/SaveMigrationTests.fs` build schema 11 and 12 saves
+by removing exactly these fields.
+
 ## Verification
 
 ```bash
@@ -121,9 +152,11 @@ would make early-career saves invalid at the load boundary.
 - `SaveEnvelope` has no invented world RNG, command queue, IDs or phase: all
   active saved state comes from `GameState` and `WorldClock`. A future world
   feature must add real persisted fields before exposing them in this contract.
-- Bump `CurrentSchema` when the stored shape or codec changes. Before the first
-  public release, replace the current hard incompatibility with explicit,
-  version-by-version migration tests if old public saves must remain loadable.
+- Bump `CurrentSchema` when the stored shape or codec changes, and add one step
+  to `SaveMigrations.steps` that adds each new field with the default a fresh
+  career gets. A step needs a fixture test that loads the previous schema and a
+  negative control that removes the step and expects the fixture to be refused.
+  Changes to balance defaults need no step: they are configuration drift.
 - Incremental writes use stable domain IDs and immutable records. Never mutate
   cached entity instances in place: doing so invalidates the identity cache.
 - SQLite backup copies the whole database on each commit. For very large worlds
