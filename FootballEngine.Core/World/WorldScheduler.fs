@@ -81,11 +81,20 @@ module WorldScheduler =
     // The transfer market runs inside ResolveDecisions, in the order a day's deals need: completed operations, the
     // daily advance of open talks, the AI approach pass (which opens new talks after the advance has moved the old
     // ones), squad upkeep, then money. Youth is not here: the academy's intake and life cycle run at the season roll.
-    let private runAgents (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) (clock: WorldClock) =
+    // Club finance settles the season's incoming bids once, on the preseason day the agenda announces.
+    let private runAgents
+        (balance: FootballEngine.Core.Match.BalanceConfig)
+        (today: AgendaEvent list)
+        (state: GameState)
+        (clock: WorldClock)
+        =
         let market = WorldEngineConfig.defaultWorldEngine.Market
 
         let financeAgents =
-            state.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
+            if WorldAgenda.contains PreseasonStarts today then
+                state.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
+            else
+                []
 
         let managerAgents =
             state.Clubs
@@ -93,13 +102,12 @@ module WorldScheduler =
             |> List.ofSeq
             |> List.map (ManagerAgent.make balance market)
 
-        let finance =
-            AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance Daily
+        let finance = AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance
 
         let transfer = TransferPhase.makeWithBalance balance state
 
         let approaches =
-            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer Daily
+            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer
 
 
         state
@@ -113,6 +121,7 @@ module WorldScheduler =
         (balance: FootballEngine.Core.Match.BalanceConfig, policy: PausePolicy, clock: WorldClock, state: GameState)
         : Result<DayExecution, DayFailure> =
         let date: DateTime = state.CurrentDate.AddDays(1.0)
+        let today = WorldAgenda.eventsOn WorldEngineConfig.defaultWorldEngine state date
         let candidate = { state with CurrentDate = date }
         let initial = { clock with PhaseHistory = [] }
         let run phase s c f = runPhase phase date c s f
@@ -128,7 +137,7 @@ module WorldScheduler =
                 |> Result.map (fun (s2, c2, t2) -> s2, c2, [ t1; t2 ]))
             |> Result.bind (fun (s, c, traces) ->
                 run PrepareDay s c (fun c s ->
-                    if c.Current.Day % 7 = 0 then
+                    if WorldAgenda.contains WeekStarts today then
                         TrainingPhase.makeWithBalance balance |> fun p -> p.Run c s, c
                     else
                         s, c)
@@ -173,15 +182,15 @@ module WorldScheduler =
                         // Pulse runs after the agents so it sees the day's transfers; no config carrier exists
                         // for it yet, so the scheduler is the single place that supplies the defaults.
                         run ResolveDecisions s3 c3 (fun c s ->
-                            runAgents balance s c
-                            |> FootballEngine.World.Pulse.WorldPulse.runOn
-                                (c.Current.Day % 7 = 0)
+                            runAgents balance today s c
+                            |> FootballEngine.World.Pulse.WorldPulse.runOnAgenda
+                                today
                                 WorldPulseConfig.defaultWorldPulse
                                 date,
                             c)
                         |> Result.bind (fun (s4, c4, t3) ->
                             run CloseDay s4 c4 (fun c s ->
-                                let nextClock = WorldClockOps.advance c
+                                let nextClock = WorldClockOps.endDay c
                                 s, nextClock)
                             |> Result.map (fun (s5, c5, t4) -> s5, c5, traces @ [ t; t2; t3; t4 ], fixtures)))))
 

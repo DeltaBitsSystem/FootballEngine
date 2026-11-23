@@ -1,0 +1,101 @@
+namespace FootballEngine.World
+
+open System
+open FootballEngine.Domain
+
+/// Dated events the calendar raises each day. Systems wake on these rather than on a count of days, so a week is a
+/// Monday in every season, and a window or a league's first round is announced on its real date.
+type AgendaEvent =
+    | WeekStarts
+    | MonthStarts
+    | WindowOpens of WindowKind
+    | DeadlineDay of WindowKind
+    | WindowCloses of WindowKind
+    | PreseasonStarts
+    | LeagueKickoff of CompetitionId
+    | LeagueFinale of CompetitionId
+    /// The day before a league round, and the day after it.
+    | RoundEve of CompetitionId
+    | RoundAfter of CompetitionId
+
+module WorldAgenda =
+
+    let private onMonthDay (month: int, day: int) (date: DateTime) = date.Month = month && date.Day = day
+
+    let private windowEvents (market: MarketConfig) (day: DateTime) : AgendaEvent list =
+        let windowOn kind (opens: int * int) (closes: int * int) =
+            [ if onMonthDay opens day then
+                  yield WindowOpens kind
+              if onMonthDay closes day then
+                  yield DeadlineDay kind
+              // The day after the last day: a window that has shut is summarised once, on the first day it is shut.
+              if onMonthDay closes (day.AddDays -1.0) then
+                  yield WindowCloses kind ]
+
+        windowOn
+            WindowKind.Summer
+            (market.SummerOpenMonth, market.SummerOpenDay)
+            (market.SummerCloseMonth, market.SummerCloseDay)
+        @ windowOn
+            WindowKind.Winter
+            (market.WinterOpenMonth, market.WinterOpenDay)
+            (market.WinterCloseMonth, market.WinterCloseDay)
+
+    // Only the current season's leagues count: a finished season's fixtures can never fall on a day of this one.
+    // Round days are the distinct fixture dates of a league's season; the eve and the aftermath are the days either side.
+    let private roundDays (gs: GameState) : (CompetitionId * Set<DateTime>) list =
+        gs.Competitions
+        |> Map.toList
+        |> List.choose (fun (id, comp) ->
+            match comp.Type with
+            | NationalLeague _ when comp.Season = gs.Season && not comp.Fixtures.IsEmpty ->
+                let days =
+                    comp.Fixtures.Values |> Seq.map (fun f -> f.ScheduledDate.Date) |> Set.ofSeq
+
+                Some(id, days)
+            | _ -> None)
+
+    let private leagueSpans (gs: GameState) : (CompetitionId * DateTime * DateTime) list =
+        gs.Competitions
+        |> Map.toList
+        |> List.choose (fun (id, comp) ->
+            match comp.Type with
+            | NationalLeague _ when comp.Season = gs.Season && not comp.Fixtures.IsEmpty ->
+                let dates =
+                    comp.Fixtures.Values |> Seq.map (fun f -> f.ScheduledDate.Date) |> List.ofSeq
+
+                Some(id, List.min dates, List.max dates)
+            | _ -> None)
+
+    /// The first day of the season, which the roll sets as the current date. The roll lands on this day, so the
+    /// season is announced on the first day played after it: the previous state still sits on or before this date.
+    let seasonStartOf (config: WorldEngineConfig) (season: int) : DateTime =
+        DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
+
+    /// Every event that falls on `date`, in a fixed order. `gs` is the state before that day is played, so its
+    /// `CurrentDate` is the day before `date`; the preseason is the first day after the roll.
+    let eventsOn (config: WorldEngineConfig) (gs: GameState) (date: DateTime) : AgendaEvent list =
+        let day = date.Date
+        let seasonStart = seasonStartOf config gs.Season
+
+        [ if day.DayOfWeek = DayOfWeek.Monday then
+              yield WeekStarts
+          if day.Day = 1 then
+              yield MonthStarts
+          yield! windowEvents config.Market day
+          if day > seasonStart && gs.CurrentDate.Date <= seasonStart then
+              yield PreseasonStarts
+          for id, first, last in leagueSpans gs do
+              if first = day then
+                  yield LeagueKickoff id
+
+              if last = day then
+                  yield LeagueFinale id
+          for id, days in roundDays gs do
+              if days.Contains(day.AddDays 1.0) then
+                  yield RoundEve id
+
+              if days.Contains(day.AddDays -1.0) then
+                  yield RoundAfter id ]
+
+    let contains (event: AgendaEvent) (events: AgendaEvent list) : bool = List.contains event events

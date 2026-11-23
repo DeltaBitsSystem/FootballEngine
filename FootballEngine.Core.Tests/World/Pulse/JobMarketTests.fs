@@ -364,12 +364,12 @@ module JobMarketTests =
                           | Ok day when day.PausedMatch.IsSome -> day.State, day.PausedMatch
                           | Ok day -> go day.Clock day.State paused
 
-                  let _, employedPause = go (WorldClockOps.init world.Season) world None
+                  let _, employedPause = go (WorldClockOps.init ()) world None
                   Expect.equal employedPause (Some firstMatch) "an employed manager is waited for"
 
                   let unemployed = Career.dismiss world.CurrentDate "test" world.UserStaffId world
                   Expect.isNone (GameState.managedClub unemployed) "dismissed"
-                  let finished, pause = go (WorldClockOps.init world.Season) unemployed None
+                  let finished, pause = go (WorldClockOps.init ()) unemployed None
                   Expect.isNone pause "nobody waits for an unemployed manager"
 
                   let played =

@@ -51,6 +51,11 @@ module NewsText =
         | UnrestReason.ContractStalled -> es' "el contrato que no avanza" "his stalled contract talks"
         | UnrestReason.BiggerClubInterest -> es' "el interés de un club más grande" "interest from a bigger club"
 
+    let private windowWord (window: WindowKind) =
+        match window with
+        | WindowKind.Summer -> es' "de verano" "summer"
+        | WindowKind.Winter -> es' "de invierno" "winter"
+
     let private awardWord (kind: AwardKind) =
         match kind with
         | AwardKind.TopScorer -> es' "Goleador de la temporada" "Top scorer of the season"
@@ -370,6 +375,114 @@ module NewsText =
                "{club} crowned {competition} champions!",
                "A season to remember ends with the title.") ],
             [ "club", club c; "competition", competitionName gs comp ]
+        | NewsKind.WindowOpened window ->
+            [ ("Se abre el mercado {window}",
+               "Desde hoy los clubes pueden iniciar conversaciones y cerrar fichajes.",
+               "The {window} transfer window opens",
+               "From today clubs can start talks and close deals.")
+              ("La ventana {window} ya está abierta",
+               "Los equipos tienen hasta el cierre para completar sus plantillas.",
+               "The {window} window is open",
+               "Clubs have until it shuts to complete their squads.") ],
+            [ "window", windowWord window ]
+        | NewsKind.DeadlineSummary(window, deals, fee, buyer) ->
+            let feeText =
+                if fee <= 0m then
+                    es' "sin coste" "at no cost"
+                else
+                    Formatters.money fee
+
+            [ ("Cierra la ventana {window}: {deals} operaciones",
+               "La mayor cifra la pagó {buyer}: {fee}.",
+               "The {window} window shuts: {deals} deals",
+               "The biggest fee was {fee}, paid by {buyer}.")
+              ("Balance de la ventana {window}: {deals} movimientos",
+               "{buyer} fue el club que más gastó, con {fee} por su principal fichaje.",
+               "Window review: {deals} moves in the {window}",
+               "{buyer} spent the most, {fee} on their main signing.") ],
+            [ "window", windowWord window
+              "deals", n deals
+              "fee", feeText
+              "buyer", club buyer ]
+        | NewsKind.SeasonPreview(c, favourites, userRank) ->
+            let names = favourites |> List.map club |> String.concat ", "
+
+            let rank =
+                match userRank with
+                | Some place ->
+                    es' $"Tu club se ubica {place}.º en la previa." $"Your club ranks {place} in the preview."
+                | None -> ""
+
+            [ ("Arranca {competition}: los favoritos son {favourites}",
+               "La temporada empieza y la previa ya tiene nombres. {rank}",
+               "{competition} kicks off: the favourites are {favourites}",
+               "The season starts and the preview already has its names. {rank}")
+              ("Previa de {competition}: {favourites} parten como favoritos",
+               "Con la plantilla que tiene cada club, esta es la lista de candidatos. {rank}",
+               "Preview: {favourites} start as favourites in {competition}",
+               "On squad strength alone, this is the list of contenders. {rank}") ],
+            [ "competition", competitionName gs c; "favourites", names; "rank", rank ]
+        | NewsKind.LeagueFinale(c, leader, runnerUp, titleRace) ->
+            let names =
+                [ "leader", club leader
+                  "runnerUp", club runnerUp
+                  "competition", competitionName gs c ]
+
+            if titleRace then
+                [ ("El título de {competition} se decide en la última fecha",
+                   "{leader} y {runnerUp} llegan separados por pocos puntos.",
+                   "The {competition} title is decided on the last day",
+                   "{leader} and {runnerUp} go into the final round separated by only a few points.")
+                  ("Carrera por el título: {leader} y {runnerUp} en la última fecha",
+                   "Una sola jornada puede cambiar la historia de {competition}.",
+                   "Title race: {leader} and {runnerUp} on the last day",
+                   "A single round can still change the story of {competition}.") ],
+                names
+            else
+                [ ("{leader} se encamina al título de {competition}",
+                   "La ventaja es tan grande que la última fecha ya no cambia el desenlace.",
+                   "{leader} are on course for the {competition} title",
+                   "The lead is too big for the final round to change the outcome.")
+                  ("{leader} ya tiene el título de {competition} en la mano",
+                   "{runnerUp} llega a la última fecha sin poder alcanzarlo.",
+                   "{leader} hold the {competition} title in hand",
+                   "{runnerUp} go into the final round with no way to catch them.") ],
+                names
+
+        | NewsKind.MatchdayPreview(c, home, away, homePos, awayPos) ->
+            [ ("Mañana: {home} ({homePos}.º) recibe a {away} ({awayPos}.º)",
+               "El partido destacado de la fecha en {competition}: dos equipos con mucho en juego.",
+               "Tomorrow: {home} ({homePos}) host {away} ({awayPos})",
+               "The headline fixture of the {competition} round, with a lot at stake for both.")
+              ("Fecha en {competition}: {home} contra {away}",
+               "{home} marcha {homePos}.º y {away} {awayPos}.º antes de la jornada.",
+               "Round preview: {home} against {away}",
+               "{home} sit {homePos} and {away} {awayPos} going into the round.") ],
+            [ "competition", competitionName gs c
+              "home", club home
+              "away", club away
+              "homePos", n homePos
+              "awayPos", n awayPos ]
+        | NewsKind.RoundReview(c, mover, places, leader, gap) ->
+            let moveWord =
+                if places > 0 then
+                    es' $"sube {places} puestos" $"climbs {places} places"
+                else
+                    es' $"baja {-places} puestos" $"drops {-places} places"
+
+            [ ("Tras la fecha en {competition}: {mover} {move}",
+               "{leader} sigue arriba con {gap} puntos de ventaja sobre el segundo.",
+               "After the round in {competition}: {mover} {move}",
+               "{leader} stay on top, {gap} points clear of second.")
+              ("Movimientos en {competition}: {mover} se mueve con fuerza",
+               "En la cima, {leader} aventaja por {gap} puntos.",
+               "Movers in {competition}: {mover} on the move",
+               "At the top, {leader} lead by {gap} points.") ],
+            [ "competition", competitionName gs c
+              "mover", club mover
+              "move", moveWord
+              "leader", club leader
+              "gap", n gap ]
 
     /// Headline and body in the active language.
     let render (gs: GameState) (item: NewsItem) : string * string =

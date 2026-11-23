@@ -759,7 +759,7 @@ module PlayerStoriesTests =
                   let balance = FootballEngine.Core.Match.BalanceConfig.defaultConfig
 
                   let season =
-                      WorldRunner.advanceToNextSeasonWithBalance balance (WorldClockOps.init gs.Season) gs
+                      WorldRunner.advanceToNextSeasonWithBalance balance (WorldClockOps.init ()) gs
 
                   let next = season.NextSeasonGs
 

@@ -189,7 +189,7 @@ module FinanceTests =
                       WorldScheduler.executeDayWithBalance (
                           BalanceConfig.defaultConfig,
                           RunThroughMatches,
-                          WorldClockOps.init 2026,
+                          WorldClockOps.init (),
                           state
                       )
 

@@ -126,7 +126,7 @@ module WorldCostTests =
 
     /// Runs the finance phase once per day for `days` days, starting on the current date of `gs`.
     let private runDays (days: int) (gs: GameState) : GameState =
-        let clock = WorldClockOps.init gs.Season
+        let clock = WorldClockOps.init ()
 
         [ 1..days ]
         |> List.fold

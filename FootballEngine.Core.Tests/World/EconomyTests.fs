@@ -132,7 +132,7 @@ module EconomyTests =
                   let start = generated ()
                   let club = firstClub start
                   let level = levelOf start club.Id
-                  let clock = WorldClockOps.init start.Season
+                  let clock = WorldClockOps.init ()
 
                   let onMonday = FinancePhase.make.Run clock { start with CurrentDate = monday }
 
@@ -190,7 +190,7 @@ module EconomyTests =
                                   { comp with
                                       Fixtures = comp.Fixtures |> Map.add fixture.Id played } }
 
-                  let after = FinancePhase.make.Run (WorldClockOps.init start.Season) withResult
+                  let after = FinancePhase.make.Run (WorldClockOps.init ()) withResult
                   let home = withResult.Clubs[fixture.HomeClubId]
                   let away = withResult.Clubs[fixture.AwayClubId]
 

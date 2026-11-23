@@ -22,16 +22,21 @@ module WorldSoak =
     let private maxDaysPerSeason = 400
 
     type private SeasonTiming =
-        { Days: int
-          Seconds: float
-          DayMs: float list
-          CoachChanges: int
-          Transfers: int
-          FreeSignings: int
-          InvolvingUser: int
-          Releases: int
-          Fees: decimal
-          ArrivalsPerClub: Map<ClubId, int> }
+        {
+            Days: int
+            Seconds: float
+            DayMs: float list
+            CoachChanges: int
+            Transfers: int
+            FreeSignings: int
+            InvolvingUser: int
+            Releases: int
+            Fees: decimal
+            ArrivalsPerClub: Map<ClubId, int>
+            /// Days in the August-to-May window that carry a story about the user-league proxy.
+            LeagueNewsDays: int
+            WindowDays: int
+        }
 
     type private SeasonPlay =
         { State: GameState
@@ -149,6 +154,19 @@ module WorldSoak =
         let mutable involvingUser = 0
         let mutable releases = 0
         let arrivals = Dictionary<ClubId, int>()
+        // No user club exists in the soak, so the user league is the top flight: the story share is measured on it.
+        let userLeague =
+            start.Competitions
+            |> Map.values
+            |> Seq.tryPick (fun comp ->
+                match comp.Type with
+                | NationalLeague(LeagueLevel 0, _) -> Some(Set.ofList comp.ClubIds)
+                | _ -> None)
+            |> Option.defaultValue Set.empty
+
+        let inSeasonWindow (date: DateTime) = date.Month >= 8 || date.Month <= 5
+        let mutable leagueNewsDays = 0
+        let mutable windowDays = 0
 
         while failure.IsNone
               && not (seasonComplete gs)
@@ -184,6 +202,16 @@ module WorldSoak =
             tallyRevenue income seen gs
             dayMs.Add watch.Elapsed.TotalMilliseconds
 
+            if inSeasonWindow gs.CurrentDate then
+                windowDays <- windowDays + 1
+
+                if
+                    gs.News
+                    |> List.exists (fun n ->
+                        n.Date.Date = gs.CurrentDate.Date && n.Clubs |> List.exists userLeague.Contains)
+                then
+                    leagueNewsDays <- leagueNewsDays + 1
+
         match failure with
         | Some message -> Error message
         | None ->
@@ -207,7 +235,9 @@ module WorldSoak =
                   InvolvingUser = involvingUser
                   Releases = releases
                   Fees = fees
-                  ArrivalsPerClub = arrivals |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq }
+                  ArrivalsPerClub = arrivals |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
+                  LeagueNewsDays = leagueNewsDays
+                  WindowDays = windowDays }
 
             Ok
                 { State = gs
@@ -530,11 +560,10 @@ module WorldSoak =
             |> List.ofSeq
             |> List.map (ManagerAgent.make balance market)
 
-        let finance =
-            AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance Daily
+        let finance = AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance
 
         let approaches =
-            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer Daily
+            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer
 
         let steps: (string * (unit -> unit)) list =
             [ "training", (fun () -> TrainingPhaseEngine.applyWeekly balance.Training date gs |> ignore)
@@ -1076,7 +1105,7 @@ module WorldSoak =
                 let balance = WeightMergeSettings.mergeWithOverridesSave None
                 let startSeason = initial.Season
                 let mutable gs = initial
-                let mutable clock = WorldClockOps.init gs.Season
+                let mutable clock = WorldClockOps.init ()
                 let mutable exitCode = 0
 
                 printfn "world soak: seasons=%d seed=0x%X userClub=%b" seasons seed withUser
@@ -1085,6 +1114,8 @@ module WorldSoak =
                 reportEconomy config.Economy "start" gs
 
                 let mutable season = 1
+                let mutable newsDaysTotal = 0
+                let mutable windowDaysTotal = 0
                 let initialIds = initial.Players.Keys |> Set.ofSeq
                 let leagueSizesAtStart = WorldInvariants.leagueSizes initial
 
@@ -1106,6 +1137,17 @@ module WorldSoak =
                         gs <- played.State
                         clock <- played.Clock
                         report $"end-s{season}" gs clock (Some played.Timing)
+
+                        printfn
+                            "  league-news season=%d: %d/%d days (%.1f%%)"
+                            gs.Season
+                            played.Timing.LeagueNewsDays
+                            played.Timing.WindowDays
+                            (100.0 * float played.Timing.LeagueNewsDays
+                             / float (max 1 played.Timing.WindowDays))
+
+                        newsDaysTotal <- newsDaysTotal + played.Timing.LeagueNewsDays
+                        windowDaysTotal <- windowDaysTotal + played.Timing.WindowDays
                         reportEconomy config.Economy $"end-s{season}" gs
                         reportNews gs
                         reportViolations config leagueSizesAtStart gs
@@ -1143,5 +1185,12 @@ module WorldSoak =
                         reportKeeperGaps gs
                         reportEconomy config.Economy $"roll-s{season}" gs
                         season <- season + 1
+
+                printfn
+                    "league-news total: %d/%d days (%.1f%%) over %d seasons"
+                    newsDaysTotal
+                    windowDaysTotal
+                    (100.0 * float newsDaysTotal / float (max 1 windowDaysTotal))
+                    (season - 1)
 
                 exitCode

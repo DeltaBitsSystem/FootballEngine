@@ -557,5 +557,4 @@ module TrainingPhase =
 
     let makeWithBalance (balance: BalanceConfig) : WorldPhase =
         { Tag = Development
-          Frequency = Weekly
           Run = fun _clock state -> TrainingPhaseEngine.applyWeekly balance.Training state.CurrentDate state }

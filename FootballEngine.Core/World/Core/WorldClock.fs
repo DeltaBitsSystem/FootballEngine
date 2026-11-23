@@ -4,34 +4,16 @@ open System
 
 module WorldClockOps =
 
-    let init (season: int) : WorldClock =
-        { Current =
-            { Day = 1
-              Week = 1
-              Month = 1
-              Season = season }
-          PendingEvents = []
-          Revision = 0UL
+    /// The clock holds no date: the calendar is the game state's `CurrentDate`, and the day's events come from the agenda.
+    let init () : WorldClock =
+        { Revision = 0UL
           ScheduledWork = []
           ConsumedWork = Set.empty
           PhaseHistory = []
           MatchExecutions = Map.empty }
 
-    let advance (clock: WorldClock) : WorldClock =
-        let d = clock.Current.Day + 1
-
-        { clock with
-            Current =
-                { clock.Current with
-                    Day = d
-                    Week = (d - 1) / 7 + 1
-                    Month = (d - 1) / 30 + 1 }
-            PendingEvents = clock.PendingEvents |> List.filter (fun e -> e.At.Day > clock.Current.Day)
-            PhaseHistory = [] }
-
-    let schedule (ev: PendingEvent) (clock: WorldClock) : WorldClock =
-        { clock with
-            PendingEvents = ev :: clock.PendingEvents |> List.sortBy (fun e -> e.At.Day) }
+    /// Closes a day: the phase trace is per day, so it is cleared once the day's last phase has run.
+    let endDay (clock: WorldClock) : WorldClock = { clock with PhaseHistory = [] }
 
     let scheduleWork (work: ScheduledWork) (clock: WorldClock) : WorldClock =
         { clock with
@@ -54,16 +36,3 @@ module WorldClockOps =
     let appendTrace (trace: WorldPhaseTrace) (clock: WorldClock) =
         { clock with
             PhaseHistory = clock.PhaseHistory @ [ trace ] }
-
-    let currentEvents (clock: WorldClock) : WorldEventType list =
-        clock.PendingEvents
-        |> List.filter (fun e -> e.At.Day = clock.Current.Day)
-        |> List.map (fun e -> e.Type)
-
-    let shouldWake (trigger: Trigger) (clock: WorldClock) : bool =
-        match trigger with
-        | OnSchedule freq -> WorldTime.shouldRun freq clock.Current
-        | OnEvent evType -> currentEvents clock |> List.contains evType
-        | Both(freq, evType) ->
-            WorldTime.shouldRun freq clock.Current
-            || currentEvents clock |> List.contains evType

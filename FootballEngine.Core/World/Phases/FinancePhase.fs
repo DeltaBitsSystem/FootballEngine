@@ -100,9 +100,10 @@ module FinancePhase =
 
     let private settle (config: WorldEngineConfig) (gs: GameState) : GameState =
         let marked = markAllOverdue gs
+        let today = WorldAgenda.eventsOn config gs gs.CurrentDate
 
         let paid =
-            if gs.CurrentDate.DayOfWeek = DayOfWeek.Monday then
+            if WorldAgenda.contains WeekStarts today then
                 mondayPostings config.Economy marked
             else
                 marked
@@ -110,7 +111,7 @@ module FinancePhase =
         let withReceipts = creditMatchdays config.Economy paid
 
         // Compaction is monthly: detail older than the retention window only needs to be folded once a month.
-        if gs.CurrentDate.Day = 1 then
+        if WorldAgenda.contains MonthStarts today then
             let cutoff = gs.CurrentDate.AddDays(float (-config.LedgerRetentionDays))
 
             { withReceipts with
@@ -129,7 +130,6 @@ module FinancePhase =
 
     let makeWith (config: WorldEngineConfig) : WorldPhase =
         { Tag = Finance
-          Frequency = Daily
           Run = fun _clock state -> settle config state }
 
     let make: WorldPhase = makeWith WorldEngineConfig.defaultWorldEngine

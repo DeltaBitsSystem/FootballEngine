@@ -182,6 +182,5 @@ module ManagerAgent =
 
     let make (balance: BalanceConfig) (market: MarketConfig) (clubId: ClubId) : Agent<ManagerIntent> =
         { Id = ManagerAgentId clubId
-          Trigger = OnSchedule Daily
           Project = project market balance clubId
           Decide = decide }

@@ -49,6 +49,12 @@ type AwardKind =
     | YoungPlayer
     | ManagerOfSeason
 
+/// A transfer window; the calendar names windows by these, and the market dates them.
+[<RequireQualifiedAccess>]
+type WindowKind =
+    | Summer
+    | Winter
+
 [<RequireQualifiedAccess>]
 type MatchOutcomeTag =
     | Won
@@ -87,6 +93,23 @@ type NewsKind =
     | Released of player: PlayerId * club: ClubId
     /// A player of a club's first eleven refused the club's new terms (unrest or a request to leave) and became a free agent.
     | LeftOnFree of player: PlayerId * club: ClubId
+    /// The window opens today; a story for the user's league, since every window is the league's business.
+    | WindowOpened of window: WindowKind
+    /// The day after a window shuts: its completed deals, and the biggest fee with the club that paid it.
+    | DeadlineSummary of window: WindowKind * deals: int * biggestFee: decimal * biggestBuyer: ClubId
+    /// The league's first round: the favourites by strength, and where the user's club is expected to finish if it is in the league.
+    | SeasonPreview of competition: CompetitionId * favourites: ClubId list * userRank: int option
+    /// The last round of a league. `titleRace` is true when the top two were within the race margin before that round.
+    | LeagueFinale of competition: CompetitionId * leader: ClubId * runnerUp: ClubId * titleRace: bool
+    /// The day before a league round: its headline fixture (the highest combined reputation) with both clubs' table positions.
+    | MatchdayPreview of
+        competition: CompetitionId *
+        home: ClubId *
+        away: ClubId *
+        homePosition: int *
+        awayPosition: int
+    /// The day after a league round: the club that moved furthest in the table (`places` positive is up), and the leader's lead.
+    | RoundReview of competition: CompetitionId * mover: ClubId * places: int * leader: ClubId * leaderGap: int
 
 type NewsItem =
     { Id: int

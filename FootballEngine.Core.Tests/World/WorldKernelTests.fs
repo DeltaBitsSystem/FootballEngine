@@ -60,7 +60,7 @@ module WorldKernelTests =
                   let second = { first with Id = ScheduledWorkId 1UL }
 
                   let clock =
-                      WorldClockOps.init 2026
+                      WorldClockOps.init ()
                       |> WorldClockOps.scheduleWork first
                       |> WorldClockOps.scheduleWork second
 
@@ -76,7 +76,7 @@ module WorldKernelTests =
               testCase "one advance records the eight phases and one revision per phase"
               <| fun _ ->
                   let state = emptyState ()
-                  let clock = WorldClockOps.init state.Season
+                  let clock = WorldClockOps.init ()
 
                   let result =
                       WorldScheduler.executeDayWithBalance (balance, RunThroughMatches, clock, state)
@@ -102,7 +102,7 @@ module WorldKernelTests =
               testCase "a day without fixtures advances exactly once and keeps phase dates aligned"
               <| fun _ ->
                   let state = emptyState ()
-                  let clock = WorldClockOps.init state.Season
+                  let clock = WorldClockOps.init ()
 
                   match WorldScheduler.executeDayWithBalance (balance, RunThroughMatches, clock, state) with
                   | Error failure -> failtest failure.Message
@@ -119,7 +119,7 @@ module WorldKernelTests =
               testCase "advanceDaysWithBalance delegates date advancement to the scheduler once"
               <| fun _ ->
                   let state = emptyState ()
-                  let clock = WorldClockOps.init state.Season
+                  let clock = WorldClockOps.init ()
                   let result = WorldRunner.advanceDaysWithBalance balance 1 clock state
 
                   Expect.equal
@@ -132,7 +132,7 @@ module WorldKernelTests =
               testCase "cancellation returns the last confirmed state at the phase boundary"
               <| fun _ ->
                   let state = emptyState ()
-                  let clock = WorldClockOps.init state.Season
+                  let clock = WorldClockOps.init ()
 
                   let request =
                       { FromDate = state.CurrentDate
@@ -150,7 +150,7 @@ module WorldKernelTests =
               testCase "stale revisions are rejected without changing state"
               <| fun _ ->
                   let state = emptyState ()
-                  let clock = WorldClockOps.init state.Season
+                  let clock = WorldClockOps.init ()
 
                   let request =
                       { FromDate = state.CurrentDate

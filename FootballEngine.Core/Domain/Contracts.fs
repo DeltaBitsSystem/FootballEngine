@@ -109,10 +109,6 @@ type SaveEnvelope =
       ConfirmedRevision: uint64
       ConfirmedState: WorldState
       ConfirmedDate: DateTime
-      ClockDay: int
-      ClockWeek: int
-      ClockMonth: int
-      ClockSeason: int
       ConfigContent: string
       ConfigHash: uint64
       DataManifest: SaveManifestEntry list
@@ -132,10 +128,6 @@ module SaveEnvelope =
         addIf (String.IsNullOrWhiteSpace envelope.EngineVersion) "SaveEnvelope.EngineVersion must be non-empty"
         addIf (envelope.SchemaVersion < 1) "SaveEnvelope.SchemaVersion must be >= 1"
         addIf (String.IsNullOrWhiteSpace envelope.CareerId) "SaveEnvelope.CareerId must be non-empty"
-
-        addIf
-            (envelope.ClockDay < 1 || envelope.ClockWeek < 1 || envelope.ClockMonth < 1)
-            "SaveEnvelope clock must be positive"
 
         addIf (String.IsNullOrWhiteSpace envelope.ConfigContent) "SaveEnvelope.ConfigContent must be non-empty"
         addIf (envelope.ConfigHash = 0UL) "SaveEnvelope.ConfigHash must be non-zero"

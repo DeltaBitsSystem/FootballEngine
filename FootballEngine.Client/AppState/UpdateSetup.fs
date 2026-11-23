@@ -126,7 +126,7 @@ module UpdateSetup =
                                             state.Setup.ManagementStyle |> Option.defaultValue assigned.TeamEmphasis }
 
                                 let saveSettings = saveSettingsForSetup state
-                                let clock = WorldClockOps.init gameState.Season
+                                let clock = WorldClockOps.init ()
                                 let requestId = state.PersistenceRequestId + 1UL
 
                                 let nextState =

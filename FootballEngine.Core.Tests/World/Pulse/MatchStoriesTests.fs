@@ -561,7 +561,7 @@ module MatchStoriesTests =
 
                               loop exec.State exec.Clock (remaining - 1)
 
-                  let final = loop start (WorldClockOps.init start.Season) 35
+                  let final = loop start (WorldClockOps.init ()) 35
                   Expect.isNonEmpty final.News "five weeks of league football produce news" ]
 
     let tests =

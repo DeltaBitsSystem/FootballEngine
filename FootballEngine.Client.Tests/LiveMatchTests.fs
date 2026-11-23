@@ -159,7 +159,7 @@ let private withRuntime test =
     let host = MatchRuntimeHost()
 
     let runtime =
-        host.CreateUserMatch(matchId, gs, WorldClockOps.init gs.Season, None, MatchRunMode.Live policy)
+        host.CreateUserMatch(matchId, gs, WorldClockOps.init (), None, MatchRunMode.Live policy)
 
     host.Start(runtime, ignore)
 
@@ -217,7 +217,7 @@ let tests =
                   | Error error -> failtestf "Unexpected error: %A" error
 
               let id, gs = scheduledCareer ()
-              let clock = WorldClockOps.init gs.Season
+              let clock = WorldClockOps.init ()
 
               let balance =
                   WeightMergeSettings.mergeWithOverridesSave (Some SaveSettings.defaults)
@@ -1000,7 +1000,7 @@ let tests =
               let host = MatchRuntimeHost()
 
               let runtime =
-                  host.CreateUserMatch(matchId, gs, WorldClockOps.init gs.Season, None, MatchRunMode.Live policy)
+                  host.CreateUserMatch(matchId, gs, WorldClockOps.init (), None, MatchRunMode.Live policy)
 
               host.Start(runtime, ignore)
 
@@ -1082,7 +1082,7 @@ let tests =
               let host = MatchRuntimeHost()
 
               let runtime =
-                  host.CreateUserMatch(matchId, gs, WorldClockOps.init gs.Season, None, MatchRunMode.Live policy)
+                  host.CreateUserMatch(matchId, gs, WorldClockOps.init (), None, MatchRunMode.Live policy)
 
               let mutable wakes = 0
 
@@ -1167,7 +1167,7 @@ let tests =
               let host = MatchRuntimeHost()
 
               let first =
-                  host.CreateUserMatch(matchId, gs, WorldClockOps.init gs.Season, None, MatchRunMode.Live policy)
+                  host.CreateUserMatch(matchId, gs, WorldClockOps.init (), None, MatchRunMode.Live policy)
 
               let firstStream = host.PresentationStream first |> Option.get
               host.Close first
@@ -1175,7 +1175,7 @@ let tests =
               Expect.isTrue firstStream.IsClosed "closed stream rejects stale renderer access"
 
               let second =
-                  host.CreateUserMatch(matchId, gs, WorldClockOps.init gs.Season, None, MatchRunMode.Live policy)
+                  host.CreateUserMatch(matchId, gs, WorldClockOps.init (), None, MatchRunMode.Live policy)
 
               Expect.notEqual first second "a new session receives a distinct stable handle"
               host.Close second
@@ -1239,7 +1239,7 @@ let tests =
           testCase "diagnostic archive reconstructs sporting frontier and pending commands"
           <| fun _ ->
               let matchId, gs = scheduledCareer ()
-              let clock = WorldClockOps.init gs.Season
+              let clock = WorldClockOps.init ()
 
               let unwrap =
                   function
@@ -1295,7 +1295,7 @@ let tests =
               let host = MatchRuntimeHost()
 
               let runtime =
-                  host.CreateUserMatch(matchId, gs, WorldClockOps.init gs.Season, None, MatchRunMode.Live policy)
+                  host.CreateUserMatch(matchId, gs, WorldClockOps.init (), None, MatchRunMode.Live policy)
 
               let retained = [| for _ in 1..4 -> host.CaptureObservation runtime |]
               let overflow = host.CaptureObservation runtime
@@ -1314,7 +1314,7 @@ let tests =
               let host = MatchRuntimeHost()
 
               let runtime =
-                  host.CreateUserMatch(matchId, gs, WorldClockOps.init gs.Season, None, MatchRunMode.Live policy)
+                  host.CreateUserMatch(matchId, gs, WorldClockOps.init (), None, MatchRunMode.Live policy)
 
               let pending = host.CaptureObservation runtime
               host.Close runtime
@@ -1325,7 +1325,7 @@ let tests =
           testCase "full-time confirmation commits exactly once"
           <| fun _ ->
               let matchId, gs = scheduledCareer ()
-              let clock = WorldClockOps.init gs.Season
+              let clock = WorldClockOps.init ()
 
               let job =
                   WorldRunner.prepareUserMatchJobWithBalance BalanceConfig.defaultConfig clock gs matchId
@@ -1515,7 +1515,7 @@ let tests =
           testCase "a recording opens two seconds before its tick and publishes its way to it"
           <| fun _ ->
               let matchId, gs = scheduledCareer ()
-              let clock = WorldClockOps.init gs.Season
+              let clock = WorldClockOps.init ()
 
               let job =
                   WorldRunner.prepareUserMatchJobWithBalance BalanceConfig.defaultConfig clock gs matchId

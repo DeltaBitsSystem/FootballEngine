@@ -119,14 +119,9 @@ let private state date dataLock =
 
 let private saveSettings = SaveSettings.defaults
 
-let private clock revision day =
-    { WorldClockOps.init 1 with
-        Revision = revision
-        Current =
-            { Day = day
-              Week = 1
-              Month = 1
-              Season = 1 } }
+let private clock revision =
+    { WorldClockOps.init () with
+        Revision = revision }
 
 let private save root slot gs c =
     Db.configureStorageDirectoryForTests root
@@ -152,8 +147,8 @@ let isolationTests =
         let root = tempRoot ()
         let first = state (DateTime(2027, 1, 1)) (dataLock None)
         let second = state (DateTime(2027, 2, 1)) (dataLock (Some("mod-b", "2")))
-        save root "slot-a" first (clock 1UL 1)
-        save root "slot-b" second (clock 1UL 1)
+        save root "slot-a" first (clock 1UL)
+        save root "slot-b" second (clock 1UL)
 
         match load root "slot-a", load root "slot-b" with
         | Ok a, Ok b ->
@@ -178,7 +173,7 @@ let shutdownWriteTests =
 
         try
             Db.configureStorageDirectoryForTests root
-            let writing = Db.saveGameInSlotAsync "closing" game (clock 1UL 1) saveSettings
+            let writing = Db.saveGameInSlotAsync "closing" game (clock 1UL) saveSettings
 
             Db.waitForSlotWrites "closing"
             |> fun pending -> pending.WaitAsync(TimeSpan.FromSeconds 15.0).GetAwaiter().GetResult()
@@ -198,7 +193,7 @@ let capturedSlotPathTests =
         let otherRoot = tempRoot ()
         let game = state (DateTime(2027, 1, 1)) (dataLock None)
         Db.configureStorageDirectoryForTests originalRoot
-        let save = Db.prepareSaveInSlot "captured" game (clock 1UL 1) saveSettings false
+        let save = Db.prepareSaveInSlot "captured" game (clock 1UL) saveSettings false
         Db.configureStorageDirectoryForTests otherRoot
         save () |> Async.AwaitTask |> Async.RunSynchronously
 
@@ -219,7 +214,7 @@ let foreignSlotWriteTests =
     <| fun _ ->
         let root = tempRoot ()
         let game = state (DateTime(2027, 1, 1)) (dataLock None)
-        save root "origin" game (clock 1UL 1)
+        save root "origin" game (clock 1UL)
         let copied = Path.Combine(root, "career-copied.db3")
         File.Copy(Path.Combine(root, "career-origin.db3"), copied)
         let original = File.ReadAllBytes copied
@@ -228,9 +223,9 @@ let foreignSlotWriteTests =
             try
                 let action =
                     if replace then
-                        Db.replaceGameInSlotAsync "copied" game (clock 1UL 1) saveSettings
+                        Db.replaceGameInSlotAsync "copied" game (clock 1UL) saveSettings
                     else
-                        Db.saveGameInSlotAsync "copied" game (clock 1UL 1) saveSettings
+                        Db.saveGameInSlotAsync "copied" game (clock 1UL) saveSettings
 
                 action |> Async.AwaitTask |> Async.RunSynchronously
                 false
@@ -261,7 +256,7 @@ let unknownSchemaWriteTests =
 
         Expect.throws
             (fun () ->
-                Db.saveGameInSlotAsync slot game (clock 1UL 1) saveSettings
+                Db.saveGameInSlotAsync slot game (clock 1UL) saveSettings
                 |> Async.AwaitTask
                 |> Async.RunSynchronously)
             "regular save refuses an unknown format"
@@ -275,7 +270,7 @@ let unknownSchemaWriteTests =
                 0
                 "foreign file was not modified even by table initialization"
 
-        Db.replaceGameInSlotAsync slot game (clock 0UL 1) saveSettings
+        Db.replaceGameInSlotAsync slot game (clock 0UL) saveSettings
         |> Async.AwaitTask
         |> Async.RunSynchronously
 
@@ -300,7 +295,7 @@ let incompleteSchemaWriteTests =
         let root = tempRoot ()
         let slot = "incomplete-schema"
         let game = state (DateTime(2027, 1, 1)) (dataLock None)
-        save root slot game (clock 1UL 1)
+        save root slot game (clock 1UL)
         let path = Path.Combine(root, "career-incomplete-schema.db3")
 
         do
@@ -308,7 +303,7 @@ let incompleteSchemaWriteTests =
             db.Execute("DROP TABLE CareerChunk") |> ignore
 
         Expect.throws
-            (fun () -> save root slot game (clock 2UL 2))
+            (fun () -> save root slot game (clock 2UL))
             "a regular save must not re-create a missing aggregate table"
 
         use db = new SQLiteConnection(path, true)
@@ -323,8 +318,8 @@ let backupTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "backup"
-        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL 1)
-        save root slot (state (DateTime(2027, 1, 2)) (dataLock None)) (clock 2UL 2)
+        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL)
+        save root slot (state (DateTime(2027, 1, 2)) (dataLock None)) (clock 2UL)
         let path = Path.Combine(root, "career-backup.db3")
         use db = new SQLiteConnection(path, true)
 
@@ -357,7 +352,7 @@ let backupTests =
                 "the damaged primary remains available for inspection"
 
             let next = state (DateTime(2027, 1, 3)) (dataLock None)
-            save root slot next (clock 3UL 3)
+            save root slot next (clock 3UL)
 
             match load root slot with
             | Ok resumed ->
@@ -372,8 +367,8 @@ let unrecoverableFilesTests =
         let root = tempRoot ()
         let slot = "double-corrupt"
         let game = state (DateTime(2027, 1, 1)) (dataLock None)
-        save root slot game (clock 1UL 1)
-        save root slot game (clock 2UL 2)
+        save root slot game (clock 1UL)
+        save root slot game (clock 2UL)
         let path = Path.Combine(root, "career-double-corrupt.db3")
         let damaged = [| 1uy; 2uy; 3uy; 4uy |]
         File.WriteAllBytes(path, damaged)
@@ -392,14 +387,14 @@ let walRecoveryTests =
         let root = tempRoot ()
         let slot = "wal-recovery"
         let first = state (DateTime(2027, 1, 1)) (dataLock None)
-        save root slot first (clock 1UL 1)
+        save root slot first (clock 1UL)
 
         save
             root
             slot
             { first with
                 CurrentDate = first.CurrentDate.AddDays 1.0 }
-            (clock 2UL 2)
+            (clock 2UL)
 
         let path = Path.Combine(root, "career-wal-recovery.db3")
 
@@ -426,12 +421,12 @@ let commitFailureTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "commit"
-        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL 1)
+        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL)
         Db.injectCommitFailureForTests true
 
         let failed =
             try
-                save root slot (state (DateTime(2027, 1, 2)) (dataLock None)) (clock 2UL 2)
+                save root slot (state (DateTime(2027, 1, 2)) (dataLock None)) (clock 2UL)
                 false
             with _ ->
                 true
@@ -450,18 +445,18 @@ let replacementBackupFailureTests =
         let slot = "post-commit-backup"
         let old = state (DateTime(2028, 1, 1)) (dataLock None)
         let fresh = state (DateTime(2026, 7, 1)) (dataLock None)
-        save root slot old (clock 1UL 1)
-        save root slot old (clock 2UL 2)
+        save root slot old (clock 1UL)
+        save root slot old (clock 2UL)
         let path = Path.Combine(root, "career-post-commit-backup.db3")
 
         let staleOldCareerSave =
-            Db.prepareSaveInSlot slot old (clock 3UL 3) saveSettings false
+            Db.prepareSaveInSlot slot old (clock 3UL) saveSettings false
 
         Db.injectReplacementBackupFailureForTests true
 
         let failed =
             try
-                Db.replaceGameInSlotAsync slot fresh (clock 0UL 1) saveSettings
+                Db.replaceGameInSlotAsync slot fresh (clock 0UL) saveSettings
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -503,14 +498,14 @@ let replacementCommitRollbackTests =
         let root = tempRoot ()
         let slot = "rollback-backup"
         let old = state (DateTime(2028, 1, 1)) (dataLock None)
-        save root slot old (clock 1UL 1)
-        save root slot old (clock 2UL 2)
+        save root slot old (clock 1UL)
+        save root slot old (clock 2UL)
         let path = Path.Combine(root, "career-rollback-backup.db3")
         Db.injectCommitFailureForTests true
 
         let failed =
             try
-                Db.replaceGameInSlotAsync slot (state (DateTime(2026, 7, 1)) (dataLock None)) (clock 0UL 1) saveSettings
+                Db.replaceGameInSlotAsync slot (state (DateTime(2026, 7, 1)) (dataLock None)) (clock 0UL) saveSettings
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -531,7 +526,7 @@ let manifestTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "manifest"
-        save root slot (state (DateTime(2027, 1, 1)) (dataLock (Some("demo", "1")))) (clock 1UL 1)
+        save root slot (state (DateTime(2027, 1, 1)) (dataLock (Some("demo", "1")))) (clock 1UL)
 
         let expected =
             [ { Id = "demo"
@@ -554,7 +549,7 @@ let effectiveConfigTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "balance"
-        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL 1)
+        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL)
         let path = Path.Combine(root, "career-balance.db3")
         use db = new SQLiteConnection(path, true)
         let entry = db.Find<CareerSnapshot>(1)
@@ -599,7 +594,7 @@ let equivalenceTests =
     <| fun _ ->
         let root = tempRoot ()
         let initial = state (DateTime(2027, 1, 1)) (dataLock None)
-        let initialClock = clock 0UL 1
+        let initialClock = clock 0UL
 
         let direct =
             WorldRunner.advanceDaysWithBalance BalanceConfig.defaultConfig 1 initialClock initial
@@ -659,7 +654,7 @@ let discriminatedUnionRoundtripTests =
                 Clubs = Map.ofList [ club.Id, club ] }
 
         let savedClock =
-            { clock 1UL 1 with
+            { clock 1UL with
                 PhaseHistory =
                     [ { Phase = ResolveFixtures
                         Date = date
@@ -681,9 +676,9 @@ let newCareerReplacementTests =
         let slot = "new-career"
         let oldState = state (DateTime(2027, 1, 1)) (dataLock None)
         let newState = state (DateTime(2026, 7, 1)) (dataLock None)
-        save root slot oldState (clock 271UL 271)
+        save root slot oldState (clock 271UL)
 
-        Db.replaceGameInSlotAsync slot newState (clock 0UL 1) saveSettings
+        Db.replaceGameInSlotAsync slot newState (clock 0UL) saveSettings
         |> Async.AwaitTask
         |> Async.RunSynchronously
 
@@ -864,13 +859,13 @@ let fullStateTests =
                 FormerPlayers = Map.ofList [ retiree.Id, retiree ]
                 CareerHistory = [ ManagerHired(date, 1) ] }
 
-        save root slot first (clock 1UL 1)
+        save root slot first (clock 1UL)
 
         let second =
             { first with
                 TeamEmphasis = EmHighPress }
 
-        save root slot second (clock 1UL 1)
+        save root slot second (clock 1UL)
 
         match load root slot with
         | Ok result ->
@@ -890,7 +885,7 @@ let fullStateTests =
                 (Some "Former Star")
                 "a retired player still resolves by name after reload"
 
-            Expect.equal result.WorldClock (clock 1UL 1) "the world revision is independent of saves"
+            Expect.equal result.WorldClock (clock 1UL) "the world revision is independent of saves"
         | Error error -> failtestf "state round-trip failed: %A" error
 
 let activeMarketTests =
@@ -973,7 +968,7 @@ let activeMarketTests =
             { state date (dataLock None) with
                 Market = market }
 
-        save root "active-market" game (clock 2UL 2)
+        save root "active-market" game (clock 2UL)
 
         match load root "active-market" with
         | Ok loaded -> Expect.equal loaded.State game "the complete market graph survives"
@@ -1044,7 +1039,7 @@ let playedMatchHistoryTests =
             { state date (dataLock None) with
                 Competitions = Map.ofList [ competition.Id, competition ] }
 
-        save root "played" game (clock 1UL 1)
+        save root "played" game (clock 1UL)
 
         match load root "played" with
         | Ok loaded -> Expect.equal loaded.State.Competitions game.Competitions "match history is preserved"
@@ -1064,8 +1059,8 @@ let outOfOrderWriteTests =
         Db.configureStorageDirectoryForTests root
         Db.initTablesForSlot slot |> Async.AwaitTask |> Async.RunSynchronously
 
-        let stale = Db.prepareSaveInSlot slot first (clock 1UL 1) saveSettings false
-        let latest = Db.prepareSaveInSlot slot later (clock 1UL 1) saveSettings false
+        let stale = Db.prepareSaveInSlot slot first (clock 1UL) saveSettings false
+        let latest = Db.prepareSaveInSlot slot later (clock 1UL) saveSettings false
         latest () |> Async.AwaitTask |> Async.RunSynchronously
         stale () |> Async.AwaitTask |> Async.RunSynchronously
 
@@ -1073,9 +1068,9 @@ let outOfOrderWriteTests =
         | Ok loaded -> Expect.equal loaded.State later "the later command wins even at the same world revision"
         | Error error -> failtestf "latest command was not saved: %A" error
 
-        let oldCareer = Db.prepareSaveInSlot slot first (clock 2UL 2) saveSettings false
+        let oldCareer = Db.prepareSaveInSlot slot first (clock 2UL) saveSettings false
         let newCareer = state (DateTime(2026, 7, 1)) (dataLock None)
-        let replace = Db.prepareSaveInSlot slot newCareer (clock 0UL 1) saveSettings true
+        let replace = Db.prepareSaveInSlot slot newCareer (clock 0UL) saveSettings true
         replace () |> Async.AwaitTask |> Async.RunSynchronously
         oldCareer () |> Async.AwaitTask |> Async.RunSynchronously
 
@@ -1089,7 +1084,7 @@ let replacementWriteOrderTests =
         let root = tempRoot ()
         let slot = "replacement-order"
         let previous = state (DateTime(2028, 1, 1)) (dataLock None)
-        save root slot previous (clock 365UL 365)
+        save root slot previous (clock 365UL)
 
         let fresh = state (DateTime(2026, 7, 1)) (dataLock None)
 
@@ -1097,8 +1092,8 @@ let replacementWriteOrderTests =
             { fresh with
                 TeamEmphasis = EmHighPress }
 
-        let replace = Db.prepareSaveInSlot slot fresh (clock 0UL 1) saveSettings true
-        let edit = Db.prepareSaveInSlot slot edited (clock 0UL 1) saveSettings false
+        let replace = Db.prepareSaveInSlot slot fresh (clock 0UL) saveSettings true
+        let edit = Db.prepareSaveInSlot slot edited (clock 0UL) saveSettings false
 
         // Elmish commands are asynchronous; creation order need not equal execution order.
         edit () |> Async.AwaitTask |> Async.RunSynchronously
@@ -1125,17 +1120,17 @@ let failedReplacementEditTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "replacement-failure"
-        save root slot (state (DateTime(2028, 1, 1)) (dataLock None)) (clock 365UL 365)
+        save root slot (state (DateTime(2028, 1, 1)) (dataLock None)) (clock 365UL)
 
         let fresh = state (DateTime(2026, 7, 1)) (dataLock None)
-        let replace = Db.prepareSaveInSlot slot fresh (clock 0UL 1) saveSettings true
+        let replace = Db.prepareSaveInSlot slot fresh (clock 0UL) saveSettings true
 
         let edit =
             Db.prepareSaveInSlot
                 slot
                 { fresh with
                     TeamEmphasis = EmHighPress }
-                (clock 0UL 1)
+                (clock 0UL)
                 saveSettings
                 false
 
@@ -1193,7 +1188,7 @@ let longCareerTests =
                 Inbox = inbox
                 NextInboxId = inbox.Length + 1 }
 
-        let worldClock = WorldClockOps.init career.Season
+        let worldClock = WorldClockOps.init ()
         save root "long-career" career worldClock
         save root "long-career" career worldClock
 
@@ -1208,7 +1203,7 @@ let metadataTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "metadata"
-        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL 1)
+        save root slot (state (DateTime(2027, 1, 1)) (dataLock None)) (clock 1UL)
         use db = new SQLiteConnection(Path.Combine(root, "career-metadata.db3"), true)
 
         db.Execute("UPDATE CareerSnapshot SET Payload = ? WHERE Id = 1", [| 1uy |])
@@ -1255,7 +1250,7 @@ let chunkTests =
             { state date (dataLock None) with
                 Clubs = Map.ofList [ 1, firstClub ] }
 
-        save root slot first (clock 1UL 1)
+        save root slot first (clock 1UL)
 
         let secondClub = { firstClub with Name = "Renamed FC" }
 
@@ -1263,7 +1258,7 @@ let chunkTests =
             { first with
                 Clubs = Map.ofList [ 1, secondClub ] }
 
-        save root slot second (clock 1UL 1)
+        save root slot second (clock 1UL)
 
         match load root slot with
         | Ok loaded -> Expect.equal loaded.State.Clubs second.Clubs "changed aggregate replaces prior row"
@@ -1279,9 +1274,9 @@ let chunkTests =
         | Error error -> failtestf "corrupt chunk was not recovered: %A" error
 
         // A new slot exercises deletion without carrying corrupt primary data forward.
-        save root "deleted" first (clock 1UL 1)
+        save root "deleted" first (clock 1UL)
         let removed = { first with Clubs = Map.empty }
-        save root "deleted" removed (clock 1UL 1)
+        save root "deleted" removed (clock 1UL)
 
         match load root "deleted" with
         | Ok loaded -> Expect.equal loaded.State.Clubs Map.empty "removed aggregates do not reappear"
@@ -1293,7 +1288,7 @@ let dataSnapshotChunkTests =
         let root = tempRoot ()
         let slot = "resolved-chunk"
         let first = state (DateTime(2027, 1, 1)) (dataLock (Some("mod-a", "1")))
-        save root slot first (clock 1UL 1)
+        save root slot first (clock 1UL)
         let path = Path.Combine(root, "career-resolved-chunk.db3")
 
         use db = new SQLiteConnection(path, true)
@@ -1315,7 +1310,7 @@ let dataSnapshotChunkTests =
             { first with
                 CurrentDate = first.CurrentDate.AddDays 1.0 }
 
-        save root slot second (clock 2UL 2)
+        save root slot second (clock 2UL)
         Expect.equal (rowId ()) originalRowId "unchanged snapshot is not rewritten"
 
         match load root slot with
@@ -1337,8 +1332,8 @@ let missingPrimaryTests =
         let root = tempRoot ()
         let slot = "recover-missing"
         let first = state (DateTime(2027, 1, 1)) (dataLock None)
-        save root slot first (clock 1UL 1)
-        save root slot (state (DateTime(2027, 1, 2)) (dataLock None)) (clock 2UL 2)
+        save root slot first (clock 1UL)
+        save root slot (state (DateTime(2027, 1, 2)) (dataLock None)) (clock 2UL)
         let path = Path.Combine(root, "career-recover-missing.db3")
         File.Move(path, path + ".lost")
 
@@ -1359,14 +1354,14 @@ let orphanBackupWriteTests =
         let slot = "orphan-write"
         let first = state (DateTime(2027, 1, 1)) (dataLock None)
         let later = state (DateTime(2027, 1, 2)) (dataLock None)
-        save root slot first (clock 1UL 1)
-        save root slot later (clock 2UL 2)
+        save root slot first (clock 1UL)
+        save root slot later (clock 2UL)
         let path = Path.Combine(root, "career-orphan-write.db3")
         File.Move(path, path + ".lost")
 
         let blocked =
             try
-                save root slot later (clock 3UL 3)
+                save root slot later (clock 3UL)
                 false
             with _ ->
                 true
@@ -1378,7 +1373,7 @@ let orphanBackupWriteTests =
         | Ok recovered -> Expect.equal recovered.State first "the backup can still be recovered"
         | Error error -> failtestf "orphan backup was lost: %A" error
 
-        save root slot later (clock 3UL 3)
+        save root slot later (clock 3UL)
 
         match load root slot with
         | Ok resumed -> Expect.equal resumed.State later "saving works after recovery"
@@ -1452,7 +1447,7 @@ let legacyReplacementTests =
 
         let failed =
             try
-                Db.replaceGameInSlotAsync slot replacement (clock 0UL 1) saveSettings
+                Db.replaceGameInSlotAsync slot replacement (clock 0UL) saveSettings
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -1471,7 +1466,7 @@ let legacyReplacementTests =
 
         let failedBackup =
             try
-                Db.replaceGameInSlotAsync slot replacement (clock 0UL 1) saveSettings
+                Db.replaceGameInSlotAsync slot replacement (clock 0UL) saveSettings
                 |> Async.AwaitTask
                 |> Async.RunSynchronously
 
@@ -1486,7 +1481,7 @@ let legacyReplacementTests =
         | Error(Incompatible _) -> ()
         | other -> failtestf "failed backup removed the old incompatible save: %A" other
 
-        Db.replaceGameInSlotAsync slot replacement (clock 0UL 1) saveSettings
+        Db.replaceGameInSlotAsync slot replacement (clock 0UL) saveSettings
         |> Async.AwaitTask
         |> Async.RunSynchronously
 
@@ -1507,7 +1502,7 @@ let unsupportedSnapshotTests =
         let root = tempRoot ()
         let slot = "future"
         let first = state (DateTime(2027, 1, 1)) (dataLock None)
-        save root slot first (clock 1UL 1)
+        save root slot first (clock 1UL)
 
         do
             use db = new SQLiteConnection(Path.Combine(root, "career-future.db3"), true)
@@ -1523,7 +1518,7 @@ let unsupportedSnapshotTests =
 
         let next = state (DateTime(2028, 1, 1)) (dataLock None)
 
-        Db.replaceGameInSlotAsync slot next (clock 0UL 1) saveSettings
+        Db.replaceGameInSlotAsync slot next (clock 0UL) saveSettings
         |> Async.AwaitTask
         |> Async.RunSynchronously
 
@@ -1542,7 +1537,7 @@ let damagedStartupTests =
 
         let next = state (DateTime(2027, 1, 1)) (dataLock None)
 
-        Db.replaceGameInSlotAsync Db.DefaultSlot next (clock 0UL 1) saveSettings
+        Db.replaceGameInSlotAsync Db.DefaultSlot next (clock 0UL) saveSettings
         |> Async.AwaitTask
         |> Async.RunSynchronously
 
@@ -1625,7 +1620,7 @@ let generatedCareerTests =
         let job =
             WorldRunner.prepareUserMatchJobWithBalance
                 BalanceConfig.defaultConfig
-                (WorldClockOps.init gs.Season)
+                (WorldClockOps.init ())
                 { gs with
                     CurrentDate = fixture.ScheduledDate }
                 matchId
@@ -1644,7 +1639,7 @@ let generatedCareerTests =
                         Tempo = 0.8f } }
 
         let worldClock =
-            { WorldClockOps.init gs.Season with
+            { WorldClockOps.init () with
                 MatchExecutions = Map.ofList [ matchId, (job.Input, [ command ]) ] }
 
         save root "generated" gs worldClock
@@ -1881,7 +1876,7 @@ let executionRandomnessTests =
     <| fun _ ->
         let root = tempRoot ()
         let gs = state (DateTime(2026, 8, 1)) (dataLock None)
-        let clock = WorldClockOps.init gs.Season
+        let clock = WorldClockOps.init ()
         save root "reroll" gs clock
 
         let loaded =
@@ -1951,7 +1946,7 @@ let executionSchemaTests =
     <| fun _ ->
         let root = tempRoot ()
         let gs = state (DateTime(2026, 8, 1)) (dataLock None)
-        save root "before-execution" gs (WorldClockOps.init gs.Season)
+        save root "before-execution" gs (WorldClockOps.init ())
 
         use db =
             new SQLiteConnection(Path.Combine(root, "career-before-execution.db3"), true)
@@ -1973,7 +1968,7 @@ let collectiveSchemaTests =
     <| fun _ ->
         let root = tempRoot ()
         let gs = state (DateTime(2026, 8, 1)) (dataLock None)
-        save root "before-collective" gs (WorldClockOps.init gs.Season)
+        save root "before-collective" gs (WorldClockOps.init ())
 
         use db =
             new SQLiteConnection(Path.Combine(root, "career-before-collective.db3"), true)
@@ -2067,7 +2062,7 @@ let rivalManagerTests =
                 UserStudy = study }
 
         let root = tempRoot ()
-        save root "rivals" original (WorldClockOps.init original.Season)
+        save root "rivals" original (WorldClockOps.init ())
 
         match load root "rivals" with
         | Error error -> failtestf "the save did not load: %A" error

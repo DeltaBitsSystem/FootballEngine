@@ -150,7 +150,7 @@ module PopulationTests =
                   let rolled =
                       WorldRunner.advanceToNextSeasonWithBalance
                           (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None)
-                          (WorldClockOps.init gs.Season)
+                          (WorldClockOps.init ())
                           gs
 
                   Expect.equal

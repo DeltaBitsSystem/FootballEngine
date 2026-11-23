@@ -23,7 +23,7 @@ module SeasonCeremonyTests =
         lazy
             (let gs = WorldGenerationTests.generate 0xC02UL []
 
-             match WorldRunner.simulateRestOfSeasonWithBalance balance (WorldClockOps.init gs.Season) gs with
+             match WorldRunner.simulateRestOfSeasonWithBalance balance (WorldClockOps.init ()) gs with
              | Ok season -> season.SeasonFinalGs
              | Error error -> failtestf "season did not simulate: %A" error)
 

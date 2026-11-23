@@ -809,6 +809,30 @@ module MarketConfig =
           if config.MaxQualityNeedsPerWindow < 0 then
               yield "WorldEngine.Market.MaxQualityNeedsPerWindow must be >= 0" ]
 
+/// What the calendar announces: the strength ranking that names favourites, and the margin that keeps a title a race.
+type AgendaConfig =
+    { PreviewFavourites: int
+      StrengthSquadSize: int
+      TitleRaceGapPoints: int }
+
+module AgendaConfig =
+
+    let defaults =
+        { // Three favourites is what a preview can name without reading like a full table.
+          PreviewFavourites = 3
+          // Strength is the mean of a club's best eighteen, the same group the squad rules call the regulars.
+          StrengthSquadSize = 18
+          // Three points is one win's margin in the league's rules: a closer top two is still a race on the last day.
+          TitleRaceGapPoints = 3 }
+
+    let validate (config: AgendaConfig) : string list =
+        [ if config.PreviewFavourites < 1 then
+              yield "WorldEngine.Agenda.PreviewFavourites must be >= 1"
+          if config.StrengthSquadSize < 1 then
+              yield "WorldEngine.Agenda.StrengthSquadSize must be >= 1"
+          if config.TitleRaceGapPoints < 0 then
+              yield "WorldEngine.Agenda.TitleRaceGapPoints must be >= 0" ]
+
 /// How the population of the world stays in balance across decades: which contracts clubs renew, how youth enters
 /// and leaves the game, how long the retired remain in the world, and how many coaches stay available to hire.
 type PopulationConfig =
@@ -982,7 +1006,8 @@ type WorldEngineConfig =
       ContinentalStartDay: int
       Economy: EconomyConfig
       Market: MarketConfig
-      Population: PopulationConfig }
+      Population: PopulationConfig
+      Agenda: AgendaConfig }
 
 module WorldEngineConfig =
 
@@ -1035,7 +1060,8 @@ module WorldEngineConfig =
           ContinentalStartDay = 1
           Economy = EconomyConfig.defaultEconomy
           Market = MarketConfig.defaults
-          Population = PopulationConfig.defaults }
+          Population = PopulationConfig.defaults
+          Agenda = AgendaConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -1071,6 +1097,7 @@ module WorldEngineConfig =
         [ yield! EconomyConfig.validate config.Economy
           yield! MarketConfig.validate config.Market
           yield! PopulationConfig.validate config.Population
+          yield! AgendaConfig.validate config.Agenda
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then

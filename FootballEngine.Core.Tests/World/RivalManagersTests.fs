@@ -1201,7 +1201,7 @@ module RivalManagersTests =
                   "the user's match is studied, remembered and planned against, and what the preview showed is what was played"
                   (fun _ ->
                       let s = scenario () |> withStudy (winning 4)
-                      let clock = WorldClockOps.init s.State.Season
+                      let clock = WorldClockOps.init ()
                       let preview = GamePlanner.preview cfg s.State s.Fixture
 
                       let job =

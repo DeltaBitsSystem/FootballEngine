@@ -52,7 +52,6 @@ module TransferPhase =
                 completed
 
         { Tag = Transfer
-          Frequency = Weekly
           Run = fun _ state -> completeAgreedOperations state }
 
     let makeFromSave (saveOpt: FootballEngine.Settings.SaveSettings option) (state: GameState) : WorldPhase =

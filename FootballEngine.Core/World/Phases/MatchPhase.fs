@@ -975,7 +975,6 @@ module MatchPhase =
 
     let makeWithBalance (balance: BalanceConfig) : WorldPhase =
         { Tag = Match
-          Frequency = OnDemand
           Run =
             fun _clock state ->
                 match getAiFixturesToday state with
@@ -988,7 +987,6 @@ module MatchPhase =
 
     let make: WorldPhase =
         { Tag = Match
-          Frequency = OnDemand
           Run =
             fun _clock state ->
                 match getAiFixturesToday state with

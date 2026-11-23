@@ -333,7 +333,7 @@ module Shots =
             if opts.WorldDays = 0 then
                 gs
             else
-                (WorldRunner.advanceDays opts.WorldDays (WorldClockOps.init gs.Season) gs).GameState
+                (WorldRunner.advanceDays opts.WorldDays (WorldClockOps.init ()) gs).GameState
 
         let gs =
             if opts.Unemployed then
@@ -405,7 +405,7 @@ module Shots =
                       Forward = [] }
                 IsProcessing = false
                 SelectedLeagueId = SimHelpers.primaryLeagueId gs
-                WorldClock = WorldClockOps.init gs.Season
+                WorldClock = WorldClockOps.init ()
                 Transfer = transfer
                 Inbox = inbox
                 Tactics =

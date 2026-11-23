@@ -241,5 +241,4 @@ module SeasonPhase =
 
     let makeWithBalance (balance: FootballEngine.Core.Match.BalanceConfig) : WorldPhase =
         { Tag = Season
-          Frequency = Seasonal
           Run = fun _clock state -> runEndOfSeason balance state }

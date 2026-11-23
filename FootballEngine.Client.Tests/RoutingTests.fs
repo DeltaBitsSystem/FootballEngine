@@ -171,7 +171,7 @@ let matchNavigationTests =
 
               let result: DayResult =
                   { GameState = gameState
-                    WorldClock = WorldClockOps.init gameState.Season
+                    WorldClock = WorldClockOps.init ()
                     PlayedMatches = []
                     Logs = []
                     SeasonComplete = false }

@@ -69,6 +69,8 @@ module News =
         | NewsKind.Outbid _
         | NewsKind.Released _
         | NewsKind.LeftOnFree _
+        | NewsKind.WindowOpened _
+        | NewsKind.DeadlineSummary _
         | NewsKind.TransferRequest _
         | NewsKind.ContractRunningOut _ -> TranslationKey.CategoryTransfer, Theme.Success
         | NewsKind.HatTrick _
@@ -79,7 +81,11 @@ module News =
         | NewsKind.Award _
         | NewsKind.Promotion _
         | NewsKind.Relegation _
-        | NewsKind.Champion _ -> TranslationKey.NewsChipSeason, Theme.Hot
+        | NewsKind.MatchdayPreview _
+        | NewsKind.RoundReview _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
+        | NewsKind.Champion _
+        | NewsKind.SeasonPreview _
+        | NewsKind.LeagueFinale _ -> TranslationKey.NewsChipSeason, Theme.Hot
 
     let private crests (gs: GameState) (item: NewsItem) : IView =
         StackPanel.create

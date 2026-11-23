@@ -171,7 +171,7 @@
     <Compile Include="WorldGeneration\FixtureGen.fs"/>
     <Compile Include="WorldGeneration\WorldGen.fs"/>
     <Compile Include="WorldGeneration\SeasonGen.fs"/>
-    <Compile Include="World\Core\WorldTick.fs"/>
+    <Compile Include="World\Core\WorldAgenda.fs"/>
     <Compile Include="World\Core\AgentTypes.fs"/>
     <Compile Include="World\Core\WorldClock.fs"/>
     <Compile Include="World\Core\ConflictTypes.fs"/>
@@ -198,6 +198,7 @@
     <Compile Include="World\Pulse\PlayerStories.fs"/>
     <Compile Include="World\Pulse\MarketStories.fs"/>
     <Compile Include="World\Pulse\SeasonCeremony.fs"/>
+    <Compile Include="World\Pulse\AgendaStories.fs"/>
     <Compile Include="World\Pulse\WorldPulse.fs"/>
     <Compile Include="World\WorldScheduler.fs"/>
     <Compile Include="World\WorldRunner.fs"/>

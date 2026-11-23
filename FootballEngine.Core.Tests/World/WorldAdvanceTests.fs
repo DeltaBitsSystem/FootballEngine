@@ -41,11 +41,11 @@ module WorldAdvanceTests =
                 | Ok day -> playDays day.Clock day.State
                 | Error failure -> failtestf "day failed in %A: %s" failure.Phase failure.Message
 
-        let clock, state = playDays (WorldClockOps.init gs.Season) gs
+        let clock, state = playDays (WorldClockOps.init ()) gs
         WorldRunner.advanceToNextSeasonWithBalance balance clock state
 
     let private advanceOneWay (gs: GameState) : WorldRunner.SeasonResult =
-        match WorldRunner.simulateRestOfSeasonWithBalance balance (WorldClockOps.init gs.Season) gs with
+        match WorldRunner.simulateRestOfSeasonWithBalance balance (WorldClockOps.init ()) gs with
         | Ok result -> result
         | Error error -> failtestf "one-way season did not simulate: %A" error
 

@@ -559,10 +559,7 @@ module CompetitionProgressTests =
                   let gs: GameState = baseState.Value
 
                   match
-                      WorldRunner.simulateRestOfSeasonWithBalance
-                          BalanceConfig.defaultConfig
-                          (WorldClockOps.init gs.Season)
-                          gs
+                      WorldRunner.simulateRestOfSeasonWithBalance BalanceConfig.defaultConfig (WorldClockOps.init ()) gs
                   with
                   | Error error -> failtestf "season did not simulate: %A" error
                   | Ok result ->

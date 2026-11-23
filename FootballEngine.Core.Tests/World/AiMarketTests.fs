@@ -261,9 +261,8 @@ module AiMarketTests =
                               [ ManagerAgent.make balance market 2 ]
                               (TransferSupervisor.resolve market)
                               PhaseTag.Transfer
-                              Daily
 
-                      phase.Run (WorldClockOps.init date.Year) state
+                      phase.Run (WorldClockOps.init ()) state
 
                   Expect.equal openMonday.DayOfWeek DayOfWeek.Monday "the fixture day is a Monday"
                   Expect.equal closedMonday.DayOfWeek DayOfWeek.Monday "the closed fixture day is a Monday"

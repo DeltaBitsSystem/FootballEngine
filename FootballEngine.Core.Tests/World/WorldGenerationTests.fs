@@ -81,7 +81,7 @@ module WorldGenerationTests =
             { generated with
                 CurrentDate = fixture.ScheduledDate.Date }
 
-        let clock = WorldClockOps.init state.Season
+        let clock = WorldClockOps.init ()
 
         let job =
             match WorldRunner.prepareUserMatchJobWithBalance BalanceConfig.defaultConfig clock state matchId with
@@ -151,7 +151,7 @@ module WorldGenerationTests =
 
                   Expect.hasLength fixtures 6 "six consecutive pending fixtures, never selected by their outcomes"
                   let mutable state = populated
-                  let mutable clock = WorldClockOps.init state.Season
+                  let mutable clock = WorldClockOps.init ()
                   let mutable samples = Map.empty
 
                   let unwrap =
@@ -300,7 +300,7 @@ module WorldGenerationTests =
                       { generated with
                           CurrentDate = fixture.ScheduledDate.Date }
 
-                  let clock = WorldClockOps.init state.Season
+                  let clock = WorldClockOps.init ()
 
                   let prepare state =
                       WorldRunner.prepareUserMatchJobWithBalance BalanceConfig.defaultConfig clock state matchId
@@ -713,7 +713,7 @@ module WorldGenerationTests =
                   let state = generate 0xC02UL []
 
                   Expect.isError
-                      (WorldRunner.prepareReplayJob (WorldClockOps.init state.Season) state 1)
+                      (WorldRunner.prepareReplayJob (WorldClockOps.init ()) state 1)
                       "replays must not invent a new simulation"
 
               testCase "a user job rejects stale revisions, unknown fixtures and invalid hashes"
@@ -779,7 +779,7 @@ module WorldGenerationTests =
                       WorldScheduler.executeDayWithBalance (
                           BalanceConfig.defaultConfig,
                           RunThroughMatches,
-                          WorldClockOps.init world.Season,
+                          WorldClockOps.init (),
                           world
                       )
                   with

@@ -238,7 +238,7 @@ module WorldRunner =
             |> FootballEngine.World.Pulse.SeasonCeremony.apply WorldPulseConfig.defaultWorldPulse gs
 
         let nextClock =
-            { WorldClockOps.init nextGs.Season with
+            { WorldClockOps.init () with
                 MatchExecutions = keepNewestExecutions clock.MatchExecutions }
 
         { Summary = summary
@@ -574,7 +574,7 @@ module WorldRunner =
                                 playedFixture
 
                         let clock1 =
-                            { WorldClockOps.advance clock with
+                            { WorldClockOps.endDay clock with
                                 MatchExecutions =
                                     clock.MatchExecutions
                                     |> Map.add fixtureId (MatchInput.snapshot result.Input, result.Commands) }
@@ -671,7 +671,7 @@ module WorldRunner =
             |> List.ofSeq
 
         { GameState = nextGs
-          WorldClock = WorldClockOps.advance clock
+          WorldClock = WorldClockOps.endDay clock
           PlayedMatches = todayPlayed
           Logs = []
           SeasonComplete = isSeasonComplete nextGs }

@@ -359,7 +359,7 @@ type private Run =
 let private job () =
     let matchId, gs = LiveMatchTests.scheduledCareer ()
     let balance = WeightMergeSettings.mergeWithOverridesSave None
-    let clock = FootballEngine.World.WorldClockOps.init gs.Season
+    let clock = FootballEngine.World.WorldClockOps.init ()
 
     match prepareUserMatchJobWithBalance balance clock gs matchId with
     | Ok job -> job, gs

@@ -6,19 +6,6 @@ type AgentId =
     | ClubAgentId of ClubId
     | ManagerAgentId of ClubId
 
-type WorldEventType =
-    | OfferReceived of PlayerId * ClubId
-    | OfferExceedsThreshold of PlayerId * decimal
-    | SeasonStarted
-    | SeasonEnded
-    | MatchDayArrived
-    | FullSeasonRequested
-
-type Trigger =
-    | OnSchedule of WorldTick
-    | OnEvent of WorldEventType
-    | Both of WorldTick * WorldEventType
-
 type AgentView =
     | ClubView of club: Club * budget: decimal * squad: Player list * incomingNegotiations: (Negotiation * Player) list
     | ManagerView of clubId: ClubId * targets: TransferTarget list
@@ -30,7 +17,6 @@ type Intent<'T> =
 
 type Agent<'Intent> =
     { Id: AgentId
-      Trigger: Trigger
       Project: GameState -> AgentView
       Decide: AgentView -> Intent<'Intent> list }
 
@@ -76,47 +62,26 @@ type WorldPhaseTrace =
 
 type WorldPhase =
     { Tag: PhaseTag
-      Frequency: WorldTick
       Run: WorldClock -> GameState -> GameState }
 
 and WorldClock =
-    { Current: WorldTime
-      PendingEvents: PendingEvent list
-      Revision: uint64
+    { Revision: uint64
       ScheduledWork: ScheduledWork list
       ConsumedWork: Set<ScheduledWorkId>
       PhaseHistory: WorldPhaseTrace list
       MatchExecutions: Map<MatchId, FootballEngine.Core.Match.MatchInput * FootballEngine.Core.Match.MatchCommand list> }
 
-and PendingEvent =
-    { At: WorldTime
-      Type: WorldEventType
-      TargetId: AgentId option }
-
 module AgentTypes =
+    /// Every agent of the phase decides on the state the phase starts from; the supervisor then settles their intents.
     let mkPhase
         (agents: Agent<'Intent> list)
         (supervisor: GameState -> Intent<'Intent> list -> GameState)
         (tag: PhaseTag)
-        (frequency: WorldTick)
         : WorldPhase =
         { Tag = tag
-          Frequency = frequency
           Run =
-            fun clock state ->
+            fun _clock state ->
                 agents
-                |> List.filter (fun a ->
-                    match a.Trigger with
-                    | OnSchedule freq -> WorldTime.shouldRun freq clock.Current
-                    | OnEvent evType ->
-                        clock.PendingEvents
-                        |> List.filter (fun e -> e.At.Day = clock.Current.Day)
-                        |> List.exists (fun e -> e.Type = evType)
-                    | Both(freq, evType) ->
-                        WorldTime.shouldRun freq clock.Current
-                        || clock.PendingEvents
-                           |> List.filter (fun e -> e.At.Day = clock.Current.Day)
-                           |> List.exists (fun e -> e.Type = evType))
                 |> Array.ofList
                 |> Array.Parallel.map (fun agent -> agent.Project state |> agent.Decide)
                 |> Array.toList

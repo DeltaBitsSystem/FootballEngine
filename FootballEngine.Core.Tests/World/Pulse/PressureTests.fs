@@ -526,7 +526,7 @@ module PressureTests =
                           | Error failure -> failtest failure.Message
                           | Ok day -> go day.Clock day.State (days + 1)
 
-                  let finished = go (WorldClockOps.init world.Season) world 0
+                  let finished = go (WorldClockOps.init ()) world 0
                   Expect.isEmpty (WorldPulseConfig.validate config) "defaults valid"
 
                   // The shipped thresholds guard a 30-round league; the 4-club test league has 6 rounds per club, so the

@@ -382,9 +382,6 @@ module Db =
         if clock.Revision > uint64 Int64.MaxValue then
             invalidArg (nameof clock) "World revision exceeds the SQLite integer range."
 
-        if clock.Current.Season <> state.Season then
-            invalidArg (nameof clock) "World clock season does not match the confirmed career."
-
         let config =
             EffectiveConfig.fromBalance (BalanceResolver.effectiveBalance (Some settings))
             |> function
@@ -768,7 +765,6 @@ module Db =
                 elif
                     payload.Clock.Revision <> uint64 entry.WorldRevision
                     || payload.State.CurrentDate <> entry.GameDate
-                    || payload.Clock.Current.Season <> payload.State.Season
                 then
                     Error(Corrupt(slot, "Snapshot clock and metadata disagree"))
                 else
@@ -782,10 +778,6 @@ module Db =
                           ConfirmedRevision = payload.Clock.Revision
                           ConfirmedState = state
                           ConfirmedDate = state.CurrentDate
-                          ClockDay = payload.Clock.Current.Day
-                          ClockWeek = payload.Clock.Current.Week
-                          ClockMonth = payload.Clock.Current.Month
-                          ClockSeason = payload.Clock.Current.Season
                           ConfigContent = payload.ConfigContent
                           ConfigHash = payload.ConfigHash
                           DataManifest = manifest dataLock

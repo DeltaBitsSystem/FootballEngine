@@ -67,7 +67,6 @@ module ClubAgent =
 
     let makeFinance (clubId: ClubId) : Agent<ClubFinanceIntent> =
         { Id = ClubAgentId clubId
-          Trigger = Both(Seasonal, OfferExceedsThreshold(0, 0m))
           Project = project clubId
           Decide = decideFinance }
 

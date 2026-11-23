@@ -80,7 +80,13 @@ let private sampleKinds: NewsKind list =
       NewsKind.Champion(1, 1)
       NewsKind.Outbid(1, 2, 1)
       NewsKind.Released(1, 1)
-      NewsKind.LeftOnFree(1, 1) ]
+      NewsKind.LeftOnFree(1, 1)
+      NewsKind.WindowOpened WindowKind.Summer
+      NewsKind.DeadlineSummary(WindowKind.Winter, 4, 12_000_000m, 1)
+      NewsKind.SeasonPreview(1, [ 1; 2; 3 ], Some 5)
+      NewsKind.LeagueFinale(1, 1, 2, true)
+      NewsKind.MatchdayPreview(1, 1, 2, 1, 4)
+      NewsKind.RoundReview(1, 2, 3, 1, 4) ]
 
 let private item id kind scope importance : NewsItem =
     { Id = id

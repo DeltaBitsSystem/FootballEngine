@@ -2,17 +2,19 @@ namespace FootballEngine.World.Pulse
 
 open System
 open FootballEngine.Domain
+open FootballEngine.World
 
 module WorldPulse =
 
-    /// `weekly` is supplied by the scheduler's own weekly cadence so the pulse never second-guesses it.
-    let runWithCadence
+    /// The pulse runs on the day's agenda: weekly stories come with WeekStarts and the calendar's own stories with their dates.
+    let runWithAgenda
         (detectors: PulseDetector list)
-        (weekly: bool)
+        (today: AgendaEvent list)
         (config: WorldPulseConfig)
         (date: DateTime)
         (gs: GameState)
         : GameState =
+        let weekly = WorldAgenda.contains WeekStarts today
         // The ledger runs first so streak detectors read the result of the very match they report.
         let gs = ResultsLedger.apply config date gs
         let fresh = MatchFacts.newlyPlayed date gs
@@ -34,6 +36,9 @@ module WorldPulse =
             else
                 gs, []
 
+        let agendaNews =
+            AgendaStories.detect WorldEngineConfig.defaultWorldEngine today date gs
+
         let candidates =
             pressureNews
             @ crisisNews
@@ -41,13 +46,19 @@ module WorldPulse =
             @ milestoneNews
             @ marketNews
             @ weeklyNews
+            @ agendaNews
 
         NewsDesk.publish config date candidates gs |> MatchFacts.markProcessed fresh
 
     let runWith (detectors: PulseDetector list) (config: WorldPulseConfig) (date: DateTime) (gs: GameState) =
-        runWithCadence detectors false config date gs
+        runWithAgenda detectors [] config date gs
+
+    /// The full pulse for a day whose agenda is `today`.
+    let runOnAgenda (today: AgendaEvent list) (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState =
+        runWithAgenda (MatchStories.detectors config) today config date gs
 
     let runOn (weekly: bool) (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState =
-        runWithCadence (MatchStories.detectors config) weekly config date gs
+        let today = if weekly then [ WeekStarts ] else []
+        runOnAgenda today config date gs
 
     let run (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState = runOn false config date gs
