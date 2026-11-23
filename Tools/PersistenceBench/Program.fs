@@ -68,7 +68,7 @@ let main args =
         |> Map.ofSeq
 
     let world = { baseWorld with Players = players }
-    let clock = WorldClockOps.init world.Season
+    let clock = WorldClockOps.init ()
     let settings = SaveSettings.defaults
     (Db.initTablesForSlot "bench").GetAwaiter().GetResult()
 
