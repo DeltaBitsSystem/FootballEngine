@@ -1,0 +1,154 @@
+namespace FootballEngine.World
+
+open System
+open FootballEngine.Domain
+
+type WorldViolation =
+    { Code: string
+      Entity: string
+      Detail: string }
+
+/// Laws a settled world must keep at any day; the observatory reports breaches instead of letting them pass silently.
+module WorldInvariants =
+
+    let seasonStart (config: WorldEngineConfig) (season: int) =
+        DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
+
+    let private violation code entity detail =
+        { Code = code
+          Entity = entity
+          Detail = detail }
+
+    let private playerTwoClubs (gs: GameState) =
+        gs.Clubs
+        |> Map.toList
+        |> List.collect (fun (clubId, club) -> club.PlayerIds |> List.map (fun pid -> pid, clubId))
+        |> List.groupBy fst
+        |> List.sortBy fst
+        |> List.choose (fun (pid, entries) ->
+            let clubs = entries |> List.map snd |> List.distinct |> List.sort
+
+            if clubs.Length >= 2 then
+                Some(violation "PLAYER-TWO-CLUBS" $"player:{pid}" $"listed in clubs {clubs}")
+            else
+                None)
+
+    let private squadAffiliation (gs: GameState) =
+        [ for clubId, club in Map.toList gs.Clubs do
+              for pid in club.PlayerIds do
+                  match Map.tryFind pid gs.Players with
+                  | None -> yield violation "SQUAD-AFFILIATION" $"club:{clubId}" $"player {pid} is not in the world"
+                  | Some player when Player.clubOf player <> Some clubId ->
+                      yield
+                          violation
+                              "SQUAD-AFFILIATION"
+                              $"club:{clubId}"
+                              $"player {pid} is affiliated to {Player.clubOf player}"
+                  | Some _ -> () ]
+
+    let private squadSize (config: WorldEngineConfig) (gs: GameState) =
+        gs.Clubs
+        |> Map.toList
+        |> List.choose (fun (clubId, club) ->
+            let count = club.PlayerIds.Length
+
+            if count < config.MinSquad || count > config.MaxSquad then
+                Some(
+                    violation
+                        "SQUAD-SIZE"
+                        $"club:{clubId}"
+                        $"{count} players, expected {config.MinSquad}..{config.MaxSquad}"
+                )
+            else
+                None)
+
+    let private noGoalkeeper (gs: GameState) =
+        gs.Clubs
+        |> Map.toList
+        |> List.choose (fun (clubId, _) ->
+            let hasKeeper =
+                GameState.getSquad clubId gs |> List.exists (fun p -> p.Position = GK)
+
+            if hasKeeper then
+                None
+            else
+                Some(violation "NO-GOALKEEPER" $"club:{clubId}" "no goalkeeper in the squad"))
+
+    let private insolvent (config: WorldEngineConfig) (gs: GameState) =
+        gs.Clubs
+        |> Map.toList
+        |> List.choose (fun (clubId, club) ->
+            // FinancePhase pays Salary/7 per day, so a weekly salary times 52 is the annual bill.
+            let annualBill =
+                GameState.getSquad clubId gs
+                |> List.filter (fun p -> Player.clubOf p = Some clubId)
+                |> List.sumBy (fun p ->
+                    match Player.contractOf p with
+                    | Some contract -> contract.Salary * 52m
+                    | None -> 0m)
+
+            let limit = -(decimal config.InsolvencyWageYears * annualBill)
+
+            if annualBill > 0m && club.Finance.Cash < limit then
+                Some(
+                    violation
+                        "INSOLVENT"
+                        $"club:{clubId}"
+                        $"cash {club.Finance.Cash} below {limit} ({config.InsolvencyWageYears} years of wages)"
+                )
+            else
+                None)
+
+    let private fixtureOutsideSeason (config: WorldEngineConfig) (gs: GameState) =
+        [ for _, comp in Map.toList gs.Competitions do
+              let first = seasonStart config comp.Season
+              let next = seasonStart config (comp.Season + 1)
+
+              for _, fixture in Map.toList comp.Fixtures do
+                  let day = fixture.ScheduledDate.Date
+
+                  if day < first || day >= next then
+                      let text = day.ToString "yyyy-MM-dd"
+
+                      yield
+                          violation
+                              "FIXTURE-OUTSIDE-SEASON"
+                              $"fixture:{fixture.Id}"
+                              $"{text} is outside season {comp.Season} of competition {comp.Id}" ]
+
+    let private fixtureClash (gs: GameState) =
+        gs.Competitions
+        |> Map.toList
+        |> List.collect (fun (_, comp) -> comp.Fixtures |> Map.toList |> List.map snd)
+        |> List.collect (fun fixture ->
+            [ (fixture.ScheduledDate.Date, fixture.HomeClubId), fixture.Id
+              (fixture.ScheduledDate.Date, fixture.AwayClubId), fixture.Id ])
+        |> List.groupBy fst
+        |> List.sortBy fst
+        |> List.choose (fun ((day, clubId), entries) ->
+            let fixtures = entries |> List.map snd |> List.distinct |> List.sort
+
+            if fixtures.Length >= 2 then
+                let text = day.ToString "yyyy-MM-dd"
+                Some(violation "FIXTURE-CLASH" $"club:{clubId}" $"{text} has fixtures {fixtures}")
+            else
+                None)
+
+    let private emptyCompetition (gs: GameState) =
+        gs.Competitions
+        |> Map.toList
+        |> List.choose (fun (compId, comp) ->
+            if not comp.ClubIds.IsEmpty && comp.Fixtures.IsEmpty then
+                Some(violation "EMPTY-COMPETITION" $"competition:{compId}" "has clubs but no fixtures")
+            else
+                None)
+
+    let check (config: WorldEngineConfig) (gs: GameState) : WorldViolation list =
+        [ yield! playerTwoClubs gs
+          yield! squadAffiliation gs
+          yield! squadSize config gs
+          yield! noGoalkeeper gs
+          yield! insolvent config gs
+          yield! fixtureOutsideSeason config gs
+          yield! fixtureClash gs
+          yield! emptyCompetition gs ]

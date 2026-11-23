@@ -554,6 +554,10 @@ module Program =
         printfn "  hash [n=4]                           event hash per seed; optimisations must keep it"
         printfn "  profile [--gate budget.txt]          time and allocation per system; --gate fails over budget"
         printfn "  diagnose [n=4]"
+
+        printfn
+            "  world [seasons=3] [seed=0x5EED] [--with-user]  run the shipped world through the daily loop, print metrics"
+
         1
 
     [<EntryPoint>]
@@ -642,4 +646,14 @@ module Program =
                 let n = defaultArgs rest [ "4" ] |> List.head |> int
                 diagnoseCmd n cfg
                 0
+            | "world" :: rest ->
+                let withUser = List.contains "--with-user" rest
+                let rest = rest |> List.filter ((<>) "--with-user")
+
+                let seasons = rest |> List.tryItem 0 |> Option.map int |> Option.defaultValue 3
+
+                let seed =
+                    rest |> List.tryItem 1 |> Option.map uint64 |> Option.defaultValue 0x5EEDUL
+
+                WorldSoak.run seasons seed withUser
             | _ -> usage ()

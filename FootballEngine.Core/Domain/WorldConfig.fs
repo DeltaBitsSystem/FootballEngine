@@ -454,3 +454,38 @@ module WorldPulseConfig =
               yield "WorldPulse.JobOfferDays must be >= 1"
           if config.JobContractYears < 1 then
               yield "WorldPulse.JobContractYears must be >= 1" ]
+
+
+/// Shape and calendar limits the world invariants check against; kept apart from WorldConfig so saves and mods are unaffected.
+[<Struct>]
+type WorldEngineConfig =
+    { MinSquad: int
+      MaxSquad: int
+      SeasonStartMonth: int
+      SeasonStartDay: int
+      InsolvencyWageYears: float }
+
+module WorldEngineConfig =
+
+    let defaultWorldEngine =
+        { // Below 18 a club cannot cover injuries and suspensions with a full matchday squad.
+          MinSquad = 18
+          // Above 60 a squad is no longer a playing group, so a club hoarding players is a defect.
+          MaxSquad = 60
+          // Must match SeasonPhase.runEndOfSeason, which rolls the calendar on 1 July.
+          SeasonStartMonth = 7
+          SeasonStartDay = 1
+          // A club that owes a full year of wages has no realistic path back; flagging earlier would catch normal debt.
+          InsolvencyWageYears = 1.0 }
+
+    let validate (config: WorldEngineConfig) : string list =
+        [ if config.MinSquad < 11 then
+              yield "WorldEngine.MinSquad must be >= 11"
+          if config.MaxSquad < config.MinSquad then
+              yield "WorldEngine.MaxSquad must be >= WorldEngine.MinSquad"
+          if config.SeasonStartMonth < 1 || config.SeasonStartMonth > 12 then
+              yield "WorldEngine.SeasonStartMonth must be in [1, 12]"
+          if config.SeasonStartDay < 1 || config.SeasonStartDay > 28 then
+              yield "WorldEngine.SeasonStartDay must be in [1, 28]"
+          if config.InsolvencyWageYears <= 0.0 then
+              yield "WorldEngine.InsolvencyWageYears must be > 0" ]
