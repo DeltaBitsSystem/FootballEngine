@@ -70,7 +70,7 @@ module SeasonPhase =
     let private refreshAiLineups (gs: GameState) : GameState =
         gs.Clubs
         |> Map.toList
-        |> List.filter (fun (id, _) -> GameState.managedClub gs <> Some id)
+        |> List.filter (fun (id, club) -> GameState.managedClub gs <> Some id && club.Kind = ClubKind.Professional)
         |> List.fold (fun acc (clubId, _) -> LineupOps.ensureForClub clubId acc) gs
 
     let private archiveSeason (gs: GameState) : GameState =
@@ -184,6 +184,8 @@ module SeasonPhase =
                 TrainingWeeksApplied = 0 }
         // Rivalries fade with the calendar: a season without meetings keeps only RivalryDecay of its heat.
         |> GameState.decayRivalries config.Rivalry
+        // A national squad founded by the roll (its country reached the squad size) is in the calendar from this roll on.
+        |> FootballEngine.Generation.NationalTeamGen.ensureTeams config
         |> FootballEngine.Generation.SeasonGen.regenerateFixtures
         // Objectives are read after the regenerated calendar, so each club is judged in the league it will play in.
         |> Reputation.setObjectives config.Board

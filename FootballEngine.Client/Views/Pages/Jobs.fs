@@ -56,6 +56,11 @@ module Jobs =
 
         let daysLeft = max 0 (int (offer.Expires.Date - gs.CurrentDate.Date).TotalDays)
 
+        let isNational =
+            gs.Clubs
+            |> Map.tryFind offer.ClubId
+            |> Option.exists (fun club -> club.Kind <> ClubKind.Professional)
+
         card (
             DockPanel.create
                 [ DockPanel.lastChildFill true
@@ -97,6 +102,8 @@ module Jobs =
                                                         TranslationKey.JobsBoardMood
                                                         [ "value", string confidence ]
                                                 )
+                                                if isNational then
+                                                    muted (tr TranslationKey.JobsNationalSquad)
                                                 TextBlock.create
                                                     [ TextBlock.text (
                                                           Localization.resolve

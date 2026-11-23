@@ -126,6 +126,10 @@ type NewsKind =
     | CoachPoached of fromClub: ClubId * toClub: ClubId * coach: StaffId
     /// Two clubs' heat has crossed the rivalry threshold: they are now a rivalry, and their meetings are clasicos.
     | RivalryBorn of club: ClubId * rival: ClubId
+    /// A player of the user's club is named to a national squad for an international window.
+    | CallUp of player: PlayerId * team: ClubId
+    /// A player wins his first cap for a national team.
+    | FirstCap of player: PlayerId * team: ClubId
 
 type NewsItem =
     { Id: int

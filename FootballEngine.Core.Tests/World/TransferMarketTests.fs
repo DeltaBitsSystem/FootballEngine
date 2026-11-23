@@ -89,12 +89,14 @@ module TransferMarketTests =
           ManagerSince = None
           Board = { Patience = 50; Ambition = 50 }
           ObjectiveExpectedRank = 0
+          Kind = Professional
           PendingPointsDeduction = 0
           LastAdministration = None }
 
     let private state (operation: TransferOperation) (buyer: Club) (seller: Club) =
         { CurrentDate = DateTime(2026, 7, 1)
           Rivalries = Map.empty
+          InternationalRecords = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = Map.ofList [ (1, seller); (2, buyer) ]

@@ -213,6 +213,8 @@ module WorldRunner =
         (clock: WorldClock)
         (gs: GameState)
         : SeasonResult =
+        // Tournament caps and the champion are settled before the roll replaces the tournament's fixtures.
+        let gs = FootballEngine.World.Phases.NationalTeams.settleTournament gs
         let summary = SeasonPhase.computeSeasonSummary gs
 
         // Free agents unsigned before the roll are the ones it judges for retirement or leaving; a player freed by this

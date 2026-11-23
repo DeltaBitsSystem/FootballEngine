@@ -175,6 +175,7 @@ module ClubGen =
               ManagerSince = None
               Board = boardFor clubId reputation
               ObjectiveExpectedRank = 0
+              Kind = Professional
               PendingPointsDeduction = 0
               LastAdministration = None }
 

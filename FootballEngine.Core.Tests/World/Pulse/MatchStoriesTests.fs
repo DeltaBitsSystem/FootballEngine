@@ -33,6 +33,7 @@ module MatchStoriesTests =
           ManagerSince = None
           Board = { Patience = 50; Ambition = 50 }
           ObjectiveExpectedRank = 0
+          Kind = Professional
           PendingPointsDeduction = 0
           LastAdministration = None }
 
@@ -89,6 +90,7 @@ module MatchStoriesTests =
     let private worldWith fixtures standings : GameState =
         { CurrentDate = day
           Rivalries = Map.empty
+          InternationalRecords = Map.empty
           Season = 2030
           TrainingWeeksApplied = 0
           Clubs = clubIds |> List.map (fun id -> id, club id) |> Map.ofList

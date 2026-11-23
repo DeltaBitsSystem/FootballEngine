@@ -36,6 +36,12 @@ module WorldSoak =
             /// Days in the August-to-May window that carry a story about the user-league proxy.
             LeagueNewsDays: int
             WindowDays: int
+            /// Series and tournament matches played this season.
+            NationalMatches: int
+            /// Call-ups: each window in which some national squad was named.
+            CallUpWindows: int
+            /// Distinct players named to a national squad this season.
+            CalledUp: int
         }
 
     type private SeasonPlay =
@@ -167,6 +173,23 @@ module WorldSoak =
         let inSeasonWindow (date: DateTime) = date.Month >= 8 || date.Month <= 5
         let mutable leagueNewsDays = 0
         let mutable windowDays = 0
+        let mutable nationalMatches = 0
+        let mutable callUpWindows = 0
+        let calledUp = HashSet<FootballEngine.Domain.PlayerId>()
+
+        let nationalPlayed (state: GameState) =
+            state.Competitions.Values
+            |> Seq.filter (fun comp ->
+                match comp.Type with
+                | NationalTeamSeries _
+                | NationsCup _ -> true
+                | _ -> false)
+            |> Seq.sumBy (fun comp -> comp.Fixtures.Values |> Seq.filter _.Played |> Seq.length)
+
+        let squadsCalled (state: GameState) =
+            state.Clubs.Values
+            |> Seq.filter (fun club -> club.Kind <> ClubKind.Professional && not club.PlayerIds.IsEmpty)
+            |> Seq.length
 
         while failure.IsNone
               && not (seasonComplete gs)
@@ -174,6 +197,8 @@ module WorldSoak =
               && gs.CurrentDate.AddDays 1.0 < nextStart do
             let watch = Stopwatch.StartNew()
             let before = gs.Players
+            let playedBefore = nationalPlayed gs
+            let squadsBefore = squadsCalled gs
 
             match WorldScheduler.executeDayWithBalance (balance, RunThroughMatches, clock, gs) with
             | Ok day ->
@@ -201,6 +226,15 @@ module WorldSoak =
 
             tallyRevenue income seen gs
             dayMs.Add watch.Elapsed.TotalMilliseconds
+            nationalMatches <- nationalMatches + (nationalPlayed gs - playedBefore)
+
+            if squadsBefore = 0 && squadsCalled gs > 0 then
+                callUpWindows <- callUpWindows + 1
+
+            for club in gs.Clubs.Values do
+                if club.Kind <> ClubKind.Professional then
+                    for pid in club.PlayerIds do
+                        calledUp.Add pid |> ignore
 
             if inSeasonWindow gs.CurrentDate then
                 windowDays <- windowDays + 1
@@ -237,7 +271,10 @@ module WorldSoak =
                   Fees = fees
                   ArrivalsPerClub = arrivals |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq
                   LeagueNewsDays = leagueNewsDays
-                  WindowDays = windowDays }
+                  WindowDays = windowDays
+                  NationalMatches = nationalMatches
+                  CallUpWindows = callUpWindows
+                  CalledUp = calledUp.Count }
 
             Ok
                 { State = gs
@@ -1265,7 +1302,7 @@ module WorldSoak =
                  |> String.concat ", ")
         | None -> ()
 
-    let run (seasons: int) (seed: uint64) (withUser: bool) : int =
+    let run (seasons: int) (seed: uint64) (withUser: bool) (countries: string list) : int =
         let config = WorldEngineConfig.defaultWorldEngine
         let modsDir = Path.Combine(Path.GetTempPath(), "fe-soak-nomods")
         Directory.CreateDirectory modsDir |> ignore
@@ -1275,7 +1312,12 @@ module WorldSoak =
             eprintfn "could not load the shipped data: %A" error.Diagnostics
             1
         | Ok resolved ->
-            match WorldGen.generateNewGame resolved seed (DateTime(2026, 7, 1)) "ARG" "Soak" [] with
+            let primary, secondary =
+                match countries with
+                | head :: tail -> head, tail
+                | [] -> "ARG", []
+
+            match WorldGen.generateNewGame resolved seed (DateTime(2026, 7, 1)) primary "Soak" secondary with
             | Error error ->
                 eprintfn "could not generate the world: %A" error.Diagnostics
                 1
@@ -1293,7 +1335,13 @@ module WorldSoak =
                 let mutable clock = WorldClockOps.init ()
                 let mutable exitCode = 0
 
-                printfn "world soak: seasons=%d seed=0x%X userClub=%b" seasons seed withUser
+                printfn
+                    "world soak: seasons=%d seed=0x%X userClub=%b countries=%s"
+                    seasons
+                    seed
+                    withUser
+                    (String.concat "," countries)
+
                 report "start" gs clock None
                 reportPopulation startSeason gs
                 reportEconomy config.Economy "start" gs
@@ -1337,6 +1385,19 @@ module WorldSoak =
                         reportEconomy config.Economy $"end-s{season}" gs
                         reportNews gs
                         reportViolations config leagueSizesAtStart gs
+
+                        printfn
+                            "  national season=%d: teams=%d matches=%d callUpWindows=%d calledUp=%d caps=%d goals=%d"
+                            gs.Season
+                            (gs.Clubs.Values
+                             |> Seq.filter (fun club -> club.Kind <> ClubKind.Professional)
+                             |> Seq.length)
+                            played.Timing.NationalMatches
+                            played.Timing.CallUpWindows
+                            played.Timing.CalledUp
+                            (gs.InternationalRecords.Values |> Seq.sumBy _.InternationalCaps)
+                            (gs.InternationalRecords.Values |> Seq.sumBy _.InternationalGoals)
+
                         reportMarket gs played.Timing
                         reportPopulation startSeason gs
 

@@ -1348,7 +1348,9 @@ module ResolvedWorldData =
         match competitionType with
         | InternationalCup(_, _, slots) -> slots
         | NationalCup(_, slots) -> slots
-        | NationalLeague _ -> []
+        | NationalLeague _
+        | NationalTeamSeries _
+        | NationsCup _ -> []
 
     let private validateCompetitionReferences
         (ctx: Context)

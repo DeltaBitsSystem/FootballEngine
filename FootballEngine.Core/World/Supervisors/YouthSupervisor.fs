@@ -65,6 +65,7 @@ module YouthSupervisor =
     /// Runs on AI clubs only: promotions first, so a prospect given a contract is not released in the same roll.
     let lifecycle (config: PopulationConfig) (market: MarketConfig) (managed: ClubId option) (state: GameState) =
         state.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.keys
         |> List.ofSeq
         |> List.fold
@@ -78,6 +79,7 @@ module YouthSupervisor =
     /// Every club takes its intake at the roll, whoever runs it: the academy's output is a club's own, not a choice.
     let intake (config: PopulationConfig) (state: GameState) : GameState =
         state.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.values
         |> List.ofSeq
         |> List.fold

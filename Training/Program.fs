@@ -556,7 +556,7 @@ module Program =
         printfn "  diagnose [n=4]"
 
         printfn
-            "  world [seasons=3] [seed=0x5EED] [--with-user]  run the shipped world through the daily loop, print metrics"
+            "  world [seasons=3] [seed=0x5EED] [--with-user] [--countries ARG,BRA]  run the shipped world through the daily loop, print metrics"
 
         1
 
@@ -648,12 +648,38 @@ module Program =
                 0
             | "world" :: rest ->
                 let withUser = List.contains "--with-user" rest
-                let rest = rest |> List.filter ((<>) "--with-user")
+
+                // The first country is the primary one (the user's league); the rest are generated alongside it.
+                let countryList =
+                    match rest |> List.tryFindIndex ((=) "--countries") with
+                    | Some index -> rest |> List.tryItem (index + 1)
+                    | None ->
+                        rest
+                        |> List.tryPick (fun arg ->
+                            if arg.StartsWith "--countries=" then
+                                Some(arg.Substring 12)
+                            else
+                                None)
+
+                let countries =
+                    countryList
+                    |> Option.map (fun list -> list.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
+                    |> Option.defaultValue [ "ARG" ]
+
+                // The value after a bare --countries flag is consumed with it, so it is not read as a season count.
+                let rest =
+                    rest
+                    |> List.indexed
+                    |> List.filter (fun (index, arg) ->
+                        arg <> "--with-user"
+                        && not (arg.StartsWith "--countries")
+                        && not (index > 0 && rest[index - 1] = "--countries"))
+                    |> List.map snd
 
                 let seasons = rest |> List.tryItem 0 |> Option.map int |> Option.defaultValue 3
 
                 let seed =
                     rest |> List.tryItem 1 |> Option.map uint64 |> Option.defaultValue 0x5EEDUL
 
-                WorldSoak.run seasons seed withUser
+                WorldSoak.run seasons seed withUser countries
             | _ -> usage ()

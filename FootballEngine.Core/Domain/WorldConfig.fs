@@ -1284,6 +1284,102 @@ module PopulationConfig =
           if config.StaffPoolMinPerClub < 0.0 then
               yield "WorldEngine.Population.StaffPoolMinPerClub must be >= 0" ]
 
+/// A stretch of the calendar in which national squads are called up and play. Dates are month and day pairs read against
+/// the season, like the league window.
+[<Struct>]
+type InternationalWindow =
+    { FromMonth: int
+      FromDay: int
+      ToMonth: int
+      ToDay: int }
+
+/// National teams: who a squad is drawn from, when squads are called up, and the summer tournament they take part in.
+[<Struct>]
+type NationalTeamConfig =
+    {
+        /// Players in a national squad; a country gets a national team once it has this many players of its nationality.
+        SquadSize: int
+        /// Goalkeepers a call-up list must carry, so a squad can always field a keeper through injuries.
+        MinGoalkeepers: int
+        /// Windows in which squads play. Clubs do not play inside them, so called-up players miss no club fixture.
+        Windows: InternationalWindow list
+        /// Days after each window's first day on which the window's matches fall. Each offset is one match per squad.
+        MatchDayOffsets: int list
+        /// The tournament comes round every this many seasons, so an international summer is an event rather than routine.
+        NationsCupEveryYears: int
+        /// Best national teams of the season that play the tournament, ranked by the series table.
+        NationsCupTeams: int
+        /// The tournament is played in June, inside the season, so its rounds cannot spill into the next one.
+        NationsCupStartMonth: int
+        NationsCupStartDay: int
+    }
+
+module NationalTeamConfig =
+
+    let defaults =
+        { // The usual senior squad for a tournament; fewer players cannot cover the rotation a squad needs.
+          SquadSize = 23
+          // Three keepers are the usual minimum: one starts, one covers injury, one is a spare on the bench.
+          MinGoalkeepers = 3
+          // Four windows match the FIFA-style international dates of a European and South American season.
+          Windows =
+            [ { FromMonth = 9
+                FromDay = 1
+                ToMonth = 9
+                ToDay = 9 }
+              { FromMonth = 10
+                FromDay = 6
+                ToMonth = 10
+                ToDay = 14 }
+              { FromMonth = 11
+                FromDay = 10
+                ToMonth = 11
+                ToDay = 18 }
+              { FromMonth = 3
+                FromDay = 16
+                ToMonth = 3
+                ToDay = 24 } ]
+          // Two matches per window: the first a few days in, so the squad has time to gather before it plays.
+          MatchDayOffsets = [ 2; 6 ]
+          NationsCupEveryYears = 4
+          // Eight teams make a tournament of three rounds, which fits in June.
+          NationsCupTeams = 8
+          NationsCupStartMonth = 6
+          NationsCupStartDay = 1 }
+
+    let validate (config: NationalTeamConfig) : string list =
+        let longest m =
+            match m with
+            | 2 -> 28
+            | 4
+            | 6
+            | 9
+            | 11 -> 30
+            | _ -> 31
+
+        [ if config.SquadSize < 11 then
+              yield "WorldEngine.NationalTeams.SquadSize must be >= 11"
+          if config.MinGoalkeepers < 1 || config.MinGoalkeepers > config.SquadSize then
+              yield "WorldEngine.NationalTeams.MinGoalkeepers must be in [1, SquadSize]"
+          if config.Windows.IsEmpty then
+              yield "WorldEngine.NationalTeams.Windows must not be empty"
+          for window in config.Windows do
+              let validDay month day =
+                  month >= 1 && month <= 12 && day >= 1 && day <= longest month
+
+              if not (validDay window.FromMonth window.FromDay && validDay window.ToMonth window.ToDay) then
+                  yield "WorldEngine.NationalTeams.Windows holds a date that does not exist"
+          if config.MatchDayOffsets.IsEmpty then
+              yield "WorldEngine.NationalTeams.MatchDayOffsets must not be empty"
+          if config.MatchDayOffsets |> List.exists (fun offset -> offset < 0 || offset > 6) then
+              yield "WorldEngine.NationalTeams.MatchDayOffsets must be within the first week of a window"
+          if config.NationsCupEveryYears < 1 then
+              yield "WorldEngine.NationalTeams.NationsCupEveryYears must be >= 1"
+          if config.NationsCupTeams < 2 then
+              yield "WorldEngine.NationalTeams.NationsCupTeams must be >= 2"
+          if config.NationsCupStartMonth < 1 || config.NationsCupStartMonth > 12 then
+              yield "WorldEngine.NationalTeams.NationsCupStartMonth must be in [1, 12]" ]
+
 /// Shape and calendar limits the world invariants check against; kept apart from WorldConfig so saves and mods are unaffected.
 [<Struct>]
 type WorldEngineConfig =
@@ -1313,6 +1409,7 @@ type WorldEngineConfig =
       NationalCupStartDay: int
       ContinentalStartMonth: int
       ContinentalStartDay: int
+      NationalTeams: NationalTeamConfig
       Economy: EconomyConfig
       Market: MarketConfig
       Population: PopulationConfig
@@ -1371,6 +1468,7 @@ module WorldEngineConfig =
           // Continental cups open on the same date as domestic ones so the two draw from the same early weeks.
           ContinentalStartMonth = 9
           ContinentalStartDay = 1
+          NationalTeams = NationalTeamConfig.defaults
           Economy = EconomyConfig.defaultEconomy
           Market = MarketConfig.defaults
           Population = PopulationConfig.defaults
@@ -1419,6 +1517,7 @@ module WorldEngineConfig =
           yield! BoardConfig.validate config.Board
           yield! PeopleConfig.validate config.People
           yield! RivalryConfig.validate config.Rivalry
+          yield! NationalTeamConfig.validate config.NationalTeams
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then

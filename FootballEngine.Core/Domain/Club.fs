@@ -38,10 +38,17 @@ type ClubKit =
 /// ambition moves the season objective the board sets from the club's expected finish.
 type BoardProfile = { Patience: int; Ambition: int }
 
+/// A professional club plays in a league. A national team has no contracts: its squad is the call-up list of the
+/// window in progress, and it plays only inside the international windows.
+type ClubKind =
+    | Professional
+    | NationalTeam of CountryCode
+
 type Club =
     {
         Id: ClubId
         Name: string
+        Kind: ClubKind
         Nationality: CountryCode
         Reputation: int
         PlayerIds: PlayerId list
@@ -93,3 +100,8 @@ module Club =
 
     let setObjective (objective: BoardObjective) (club: Club) =
         { club with BoardObjective = objective }
+
+    let isNationalTeam (club: Club) =
+        match club.Kind with
+        | NationalTeam _ -> true
+        | Professional -> false

@@ -152,12 +152,14 @@ module FinanceTests =
                         ManagerSince = None
                         Board = { Patience = 50; Ambition = 50 }
                         ObjectiveExpectedRank = 0
+                        Kind = Professional
                         PendingPointsDeduction = 0
                         LastAdministration = None }
 
                   let state =
                       { CurrentDate = DateTime(2026, 9, 1)
                         Rivalries = Map.empty
+                        InternationalRecords = Map.empty
                         Season = 2026
                         TrainingWeeksApplied = 0
                         Clubs = Map [ 1, club ]

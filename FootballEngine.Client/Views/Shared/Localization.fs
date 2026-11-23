@@ -154,6 +154,7 @@ type TranslationKey =
     | JobsBoardMood
     | JobsTerms
     | JobsExpires
+    | JobsNationalSquad
     | JobsAccept
     | JobsDecline
     | JobsCareerTitle
@@ -564,6 +565,9 @@ module Localization =
           "{salary} por año · contrato de {years} años",
           "{salary} a year · {years}-year contract"
           TranslationKey.JobsExpires, "La oferta vence en {days} días", "The offer expires in {days} days"
+          TranslationKey.JobsNationalSquad,
+          "Selección nacional · solo juega en las ventanas internacionales",
+          "National squad · plays only in the international windows"
           TranslationKey.JobsAccept, "Aceptar", "Accept"
           TranslationKey.JobsDecline, "Rechazar", "Decline"
           TranslationKey.JobsCareerTitle, "Tu carrera", "Your career"

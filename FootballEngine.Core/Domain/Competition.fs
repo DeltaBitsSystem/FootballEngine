@@ -61,6 +61,10 @@ type CompetitionType =
         confederation: Confederation option *
         format: CupFormat *
         qualification: QualificationSlot list
+    /// The national teams of one confederation playing their international windows against each other.
+    | NationalTeamSeries of confederation: Confederation
+    /// The summer tournament of the best national teams, a knockout that the cups machinery dates and advances.
+    | NationsCup of format: CupFormat
 
 type ScoreboardComposition =
     | Ribbon

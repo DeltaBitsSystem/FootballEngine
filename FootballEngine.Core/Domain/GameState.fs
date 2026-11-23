@@ -40,6 +40,11 @@ type FormerPlayer =
         LeftFootball: bool
     }
 
+/// A player's international record: caps won and goals scored for a national team.
+type InternationalRecord =
+    { InternationalCaps: int
+      InternationalGoals: int }
+
 /// The grudge between two clubs. Heat builds from meetings, finals, sackings and transfers, and decays each season
 /// without them; a pair at or above RivalryConfig.ClasicoHeat is a rivalry.
 type Rivalry =
@@ -89,6 +94,8 @@ type GameState =
         FormerPlayers: Map<PlayerId, FormerPlayer>
         /// Rivalries by `GameState.rivalryKey` of the pair. Only pairs that have ever had heat are kept.
         Rivalries: Map<int64, Rivalry>
+        /// Caps and goals by player. Only players who have represented a national team are kept.
+        InternationalRecords: Map<PlayerId, InternationalRecord>
     }
 
 module GameState =

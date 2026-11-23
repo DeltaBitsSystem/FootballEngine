@@ -268,7 +268,11 @@ module PlayerStories =
         let interest = liveInterest date gs
 
         let reviewed, unrestNews =
-            ((gs, []), gs.Clubs |> Map.toList |> List.map fst)
+            ((gs, []),
+             gs.Clubs
+             |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
+             |> Map.toList
+             |> List.map fst)
             ||> List.fold (fun acc clubId -> reviewClub config date interest clubId acc)
 
         let reviewed, breakoutNews = reviewed |> clearStale |> breakouts config date

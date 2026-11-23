@@ -12,18 +12,23 @@ module CompetitionProgress =
     let private isCup (comp: Competition) =
         match comp.Type with
         | NationalCup _
-        | InternationalCup _ -> true
-        | NationalLeague _ -> false
+        | InternationalCup _
+        | NationsCup _ -> true
+        | NationalLeague _
+        | NationalTeamSeries _ -> false
 
     let private formatOf (comp: Competition) : CupFormat option =
         match comp.Type with
         | NationalCup(format, _)
-        | InternationalCup(_, format, _) -> Some format
-        | NationalLeague _ -> None
+        | InternationalCup(_, format, _)
+        | NationsCup format -> Some format
+        | NationalLeague _
+        | NationalTeamSeries _ -> None
 
     let private midweekOf (config: WorldEngineConfig) (comp: Competition) : DayOfWeek =
         match comp.Type with
-        | InternationalCup _ -> config.ContinentalMidweekDay
+        | InternationalCup _
+        | NationsCup _ -> config.ContinentalMidweekDay
         | _ -> config.CupMidweekDay
 
     let private reputationOf (gs: GameState) (club: ClubId) : int =

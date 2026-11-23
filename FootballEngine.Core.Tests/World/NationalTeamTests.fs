@@ -1,0 +1,402 @@
+namespace FootballEngine.Core.Tests.World
+
+open System
+open Expecto
+open FootballEngine.Data
+open FootballEngine.Domain
+open FootballEngine.Generation
+open FootballEngine.World
+open FootballEngine.World.Phases
+open FootballEngine.World.Pulse
+
+module NationalTeamTests =
+
+    let private config = WorldEngineConfig.defaultWorldEngine
+
+    // ── Two generated countries with one confederation, so they form a series ─────────────────────────────────────
+
+    let private countryJson (code: string) (name: string) =
+        """{"id":"test.world:country/LOWER","kind":"country","schema":1,"code":"CODE","confederation":"UEFA","nameKey":"test.world:country/LOWER.name","domain":{"Country":{"Code":"CODE","Name":"NAME","Confederation":"UEFA"},"Names":{"FirstNames":["Alex","Sam"],"LastNames":["Stone","River"]},"LeagueNames":["Test League"],"LeagueRules":[{"PointsForWin":3,"PointsForDraw":1,"Tiebreakers":["GD","GS"],"Promotion":[],"Relegation":[]}],"Clubs":[{"Name":"CODE North FC","LeagueLevel":0,"Reputation":7000},{"Name":"CODE South FC","LeagueLevel":0,"Reputation":6500},{"Name":"CODE East FC","LeagueLevel":0,"Reputation":null},{"Name":"CODE West FC","LeagueLevel":0,"Reputation":null}],"Cups":[{"Name":"Test Cup","Format":"SK:SingleLeg:ExtraTimeThenPenalties"}]}}"""
+            .Replace("LOWER", code.ToLowerInvariant())
+            .Replace("CODE", code)
+            .Replace("NAME", name)
+
+    let private competitionJson =
+        """{"id":"test.world:competition/test-cup","kind":"competition","schema":1,"nameKey":"test.world:competition/test-cup.name","domain":{"Name":"Test International","Confederation":"UEFA","Format":"GTK:2;2;1;3;1;GD,GS,H2H~TwoLegs:ExtraTimeThenPenalties","Qualification":[{"Kind":"LeaguePosition","Level":0,"FromPos":1,"ToPos":2,"CompetitionName":null,"Slots":null},{"Kind":"CupWinner","Level":null,"FromPos":null,"ToPos":null,"CompetitionName":"Test Cup","Slots":null}]}}"""
+
+    let private package: ModPackage =
+        { Manifest =
+            { Id = ModId "test.world"
+              Version = "1.0.0"
+              Dependencies = []
+              Priority = 0
+              Before = []
+              After = [] }
+          PackageSha256 = "sha-test-national-world"
+          SportsContent =
+            Map.ofList
+                [ ContentId "test.world:country/tst", countryJson "TST" "Testland"
+                  ContentId "test.world:country/tsv", countryJson "TSV" "Vestland"
+                  ContentId "test.world:competition/test-cup", competitionJson ]
+          Translations = Map.empty
+          Assets = Map.empty
+          Patches = [] }
+
+    let private resolved: ResolvedDataSet =
+        match
+            ModResolution.resolve
+                [ { RelativePath = "test-national-world.femod"
+                    Package = package } ]
+        with
+        | Ok value -> value
+        | Error error -> failwithf "test dataset did not resolve: %A" error
+
+    /// A season 2028 world: a Nations Cup year, since the tournament comes round every fourth season.
+    let private generated: Lazy<GameState> =
+        lazy
+            (match WorldGen.generateNewGame resolved 0xA7E5UL (DateTime(2028, 7, 1)) "TST" "Test Manager" [ "TSV" ] with
+             | Ok value -> value
+             | Error error -> failtestf "generation failed: %A" error)
+
+    let private nationalClub (code: string) (gs: GameState) : Club option =
+        gs.Clubs.Values
+        |> Seq.tryFind (fun club -> club.Kind = ClubKind.NationalTeam code)
+
+    let private isNational (club: Club) = Club.isNationalTeam club
+
+    let private dayText (day: DateTime) = day.ToString "yyyy-MM-dd"
+
+    // ── Continental places read the last table ───────────────────────────────────────────────────────────────────
+
+    let private rules =
+        { PointsForWin = 3
+          PointsForDraw = 1
+          Tiebreakers = [ TiebreakerRule.GoalDifference ]
+          Promotion = []
+          Relegation = [] }
+
+    let private league (id: int) (clubIds: ClubId list) (points: (ClubId * int) list) : Competition =
+        { Id = id
+          Name = "Test League"
+          BroadcastIdentity = BroadcastIdentity.generated "test/league"
+          Type = NationalLeague(LeagueLevel 0, rules)
+          Country = Some "TST"
+          Season = 2026
+          ClubIds = clubIds
+          Fixtures = Map.empty
+          Standings =
+            points
+            |> List.map (fun (club, pts) ->
+                club,
+                { ClubId = club
+                  Played = 10
+                  Won = 0
+                  Drawn = 0
+                  Lost = 0
+                  GoalsFor = 0
+                  GoalsAgainst = 0
+                  Points = pts })
+            |> Map.ofList
+          KnockoutTies = Map.empty }
+
+    // ── Calendar: a cup round never leaves its season ────────────────────────────────────────────────────────────
+
+    let private lastWeekOfSeason (clubs: ClubId list) : MatchFixture list =
+        [ for club in clubs do
+              for day in 1..30 -> FixtureGen.makeFixture (club * 100 + day) 0 (DateTime(2027, 6, day)) None club club ]
+
+    let tests =
+        testList
+            "NationalTeams"
+            [ testCase "continental places go to the top of the last table, not to the first listed clubs"
+              <| fun _ ->
+                  // Clubs are listed in id order, so the old index rule would pick 10 and 11.
+                  let comps =
+                      Map.ofList [ 1, league 1 [ 10; 11; 12; 13 ] [ 12, 40; 11, 33; 10, 20; 13, 5 ] ]
+
+                  let qualified =
+                      WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 2) ] None [] (fun _ -> 0) comps
+
+                  Expect.equal qualified [ 12; 11 ] "the two places follow the table"
+
+              testCase "a world's first season has no table, so its places follow reputation"
+              <| fun _ ->
+                  let comps = Map.ofList [ 1, league 1 [ 10; 11; 12; 13 ] [] ]
+
+                  let reputation club =
+                      match club with
+                      | 13 -> 9000
+                      | 12 -> 8000
+                      | _ -> 1000
+
+                  let qualified =
+                      WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 1) ] None [] reputation comps
+
+                  Expect.equal qualified [ 13 ] "the strongest club by reputation takes the place"
+
+              testCase "a late cup round stays inside its season: no fixture is dated past the season's last day"
+              <| fun _ ->
+                  // Every club is busy on every day of June, so the round has no free slot and must fall back.
+                  let clubs = [ 1..8 ]
+
+                  let ctx: FixtureGen.CupContext =
+                      { Config = config
+                        Cup = 99
+                        Season = 2026
+                        Midweek = DayOfWeek.Tuesday
+                        ExecutionSeed = 0xC0FFEEUL
+                        Today = DateTime(2027, 6, 30)
+                        Reputation = fun _ -> 0
+                        GroupSlot = fun _ -> None
+                        Busy = lastWeekOfSeason clubs }
+
+                  let knockout =
+                      FixtureGen.forCupFormat
+                          ctx
+                          clubs
+                          (StraightKnockout(SingleLeg ExtraTimeThenPenalties))
+                          (DateTime(2027, 6, 30))
+                          1
+
+                  let groups =
+                      FixtureGen.forCupFormat
+                          ctx
+                          clubs
+                          (GroupThenKnockout(
+                              { GroupCount = 2
+                                TeamsPerGroup = 4
+                                QualifyPerGroup = 2
+                                PointsForWin = 3
+                                PointsForDraw = 1
+                                Tiebreakers = [ TiebreakerRule.GoalDifference ] },
+                              SingleLeg ExtraTimeThenPenalties
+                          ))
+                          (DateTime(2027, 6, 30))
+                          1
+
+                  let seasonStart = DateTime(2026, 7, 1)
+                  let seasonEnd = DateTime(2027, 7, 1)
+
+                  for stage in [ knockout; groups ] do
+                      Expect.isNonEmpty stage.Fixtures "the cup has fixtures"
+
+                      for fixture in stage.Fixtures do
+                          Expect.isTrue
+                              (fixture.ScheduledDate >= seasonStart && fixture.ScheduledDate < seasonEnd)
+                              $"fixture {fixture.Id} is dated {dayText (fixture.ScheduledDate)}, outside the season"
+
+              testCase "no league round falls inside an international window"
+              <| fun _ ->
+                  let windows = SeasonCalendar.internationalWindows config 2026
+                  Expect.hasLength windows 4 "four windows are configured"
+
+                  for clubs in [ 10; 20; 28; 40 ] do
+                      let rounds = FixtureGen.leagueRounds clubs
+                      let dates = SeasonCalendar.leagueRoundDates config 2026 rounds
+                      Expect.equal dates.Length rounds "every round gets a date"
+
+                      for date in dates do
+                          Expect.isFalse
+                              (SeasonCalendar.isInternationalDay config 2026 date)
+                              $"{clubs} clubs: a round is dated {dayText (date)} inside a window"
+
+              testCase "each country with a full squad has a national team, and the squads start empty"
+              <| fun _ ->
+                  let gs = generated.Force()
+
+                  let codes =
+                      gs.Clubs.Values
+                      |> Seq.choose (fun club ->
+                          match club.Kind with
+                          | ClubKind.NationalTeam code -> Some code
+                          | ClubKind.Professional -> None)
+                      |> Set.ofSeq
+
+                  Expect.equal codes (Set.ofList [ "TST"; "TSV" ]) "both countries field a squad"
+
+                  for club in gs.Clubs.Values |> Seq.filter isNational do
+                      Expect.isEmpty club.PlayerIds "a squad holds only the current call-up list"
+
+                  let tooMany =
+                      NationalTeamGen.eligibleCountries
+                          { config.NationalTeams with
+                              SquadSize = 100_000 }
+                          gs.Players.Values
+                          gs.Countries.Values
+
+                  Expect.isEmpty tooMany "no country reaches an impossible squad size"
+
+              testCase "a call-up picks a squad of 23 with three keepers, the best fit players of the nationality"
+              <| fun _ ->
+                  let gs = generated.Force()
+                  let squadConfig = config.NationalTeams
+                  let chosen = NationalTeams.selectSquad squadConfig "TST" gs |> Set.ofList
+
+                  Expect.equal chosen.Count squadConfig.SquadSize "a full squad is named"
+
+                  let picked =
+                      chosen |> Seq.choose (fun pid -> gs.Players |> Map.tryFind pid) |> List.ofSeq
+
+                  Expect.isTrue
+                      (picked
+                       |> List.forall (fun p -> p.Nationality = "TST" && p.Affiliation <> Retired))
+                      "every called-up player is of the nationality and not retired"
+
+                  let keepers =
+                      picked |> List.filter (fun p -> p.Position = Position.GK) |> List.length
+
+                  Expect.isGreaterThanOrEqual keepers squadConfig.MinGoalkeepers "the squad carries its keepers"
+
+                  let score (p: Player) =
+                      float p.CurrentSkill * float p.Condition / 100.0
+
+                  let eligibleOutfield =
+                      gs.Players.Values
+                      |> Seq.filter (fun p ->
+                          p.Nationality = "TST"
+                          && p.Affiliation <> Retired
+                          && p.Position <> Position.GK
+                          && (match p.Status with
+                              | PlayerStatus.Injured _ -> false
+                              | _ -> true))
+                      |> List.ofSeq
+
+                  let outfieldChosen = picked |> List.filter (fun p -> p.Position <> Position.GK)
+
+                  let unchosen = eligibleOutfield |> List.filter (fun p -> not (chosen.Contains p.Id))
+
+                  if not outfieldChosen.IsEmpty && not unchosen.IsEmpty then
+                      let weakestChosen = outfieldChosen |> List.map score |> List.min
+                      let strongestLeft = unchosen |> List.map score |> List.max
+
+                      Expect.isGreaterThanOrEqual
+                          weakestChosen
+                          strongestLeft
+                          "no player left out scores above a player who was named"
+
+              testCase "no club fixture of a generated season falls inside an international window"
+              <| fun _ ->
+                  let gs = generated.Force()
+
+                  let clubFixtures =
+                      gs.Competitions.Values
+                      |> Seq.filter (fun comp ->
+                          match comp.Type with
+                          | NationalTeamSeries _
+                          | NationsCup _ -> false
+                          | _ -> true)
+                      |> Seq.collect (fun comp -> comp.Fixtures.Values)
+                      |> List.ofSeq
+
+                  Expect.isNonEmpty clubFixtures "the season has club fixtures"
+
+                  for fixture in clubFixtures do
+                      Expect.isFalse
+                          (SeasonCalendar.isInternationalDay config gs.Season fixture.ScheduledDate)
+                          $"club fixture {fixture.Id} is dated {dayText (fixture.ScheduledDate)} inside a window"
+
+              testCase "a generated season plays the series, crowns a Nations Cup champion and counts caps"
+              <| fun _ ->
+                  let gs = generated.Force()
+                  let balance = FootballEngine.Core.Match.BalanceConfig.defaultConfig
+
+                  let result =
+                      match WorldRunner.simulateRestOfSeasonWithBalance balance (WorldClockOps.init ()) gs with
+                      | Ok value -> value
+                      | Error error -> failtestf "season did not simulate: %A" error
+
+                  let finished = result.SeasonFinalGs
+
+                  let seriesMatches =
+                      finished.Competitions.Values
+                      |> Seq.filter (fun comp ->
+                          match comp.Type with
+                          | NationalTeamSeries _ -> true
+                          | _ -> false)
+                      |> Seq.sumBy (fun comp -> comp.Fixtures.Values |> Seq.filter _.Played |> Seq.length)
+
+                  // Two squads, four windows, two matches per window: eight matches in all.
+                  Expect.equal seriesMatches 8 "every window's two matches are played"
+
+                  let champion =
+                      finished.Competitions.Values
+                      |> Seq.tryFind (fun comp ->
+                          match comp.Type with
+                          | NationsCup _ -> true
+                          | _ -> false)
+                      |> Option.bind (fun comp ->
+                          comp.KnockoutTies.Values
+                          |> Seq.tryFind (fun tie -> tie.Round = Final)
+                          |> Option.bind _.WinnerId)
+
+                  Expect.isSome champion "the Nations Cup has a champion"
+
+                  let caps = finished.InternationalRecords.Values |> Seq.sumBy _.InternationalCaps
+
+                  Expect.isGreaterThan caps 0 "players earn caps for their national teams"
+
+              testCase "a national team is in no league table and pays no wages"
+              <| fun _ ->
+                  let gs = generated.Force()
+                  let balance = FootballEngine.Core.Match.BalanceConfig.defaultConfig
+                  let before = nationalClub "TST" gs |> Option.get
+
+                  let result =
+                      match WorldRunner.simulateRestOfSeasonWithBalance balance (WorldClockOps.init ()) gs with
+                      | Ok value -> value
+                      | Error error -> failtestf "season did not simulate: %A" error
+
+                  let finished = result.SeasonFinalGs
+
+                  for comp in finished.Competitions.Values do
+                      match comp.Type with
+                      | NationalLeague _ ->
+                          for club in comp.ClubIds do
+                              let isSquad = finished.Clubs |> Map.tryFind club |> Option.exists isNational
+
+                              Expect.isFalse isSquad "a league table holds no national squad"
+                      | _ -> ()
+
+                  // A squad's wage bill is an obligation; a squad with no contracts books none.
+                  let after = nationalClub "TST" finished |> Option.get
+                  Expect.isEmpty before.Finance.Obligations "no obligation before the season"
+                  Expect.isEmpty after.Finance.Obligations "no wage obligation after the season"
+
+              testCase "accepting a national team's offer makes that squad the managed club"
+              <| fun _ ->
+                  let gs = generated.Force()
+                  let squad = nationalClub "TST" gs |> Option.get
+
+                  // The user is unemployed: his contract is gone, and a squad's offer is open to him.
+                  let manager = gs.Staff[gs.UserStaffId]
+
+                  let unemployed =
+                      { gs with
+                          Staff =
+                              gs.Staff
+                              |> Map.add
+                                  gs.UserStaffId
+                                  { manager with
+                                      Contract = None
+                                      Status = StaffStatus.Unemployed } }
+
+                  let offer: JobOffer =
+                      { Id = 1
+                        ClubId = squad.Id
+                        Offered = gs.CurrentDate
+                        Expires = gs.CurrentDate.AddDays 30.0
+                        Salary = 60_000m
+                        ContractYears = 2 }
+
+                  let state =
+                      { unemployed with
+                          JobOffers = [ offer ]
+                          NextJobOfferId = 2 }
+
+                  Expect.isNone (GameState.managedClub state) "the user has no club before the offer"
+
+                  match JobMarket.accept WorldPulseConfig.defaultWorldPulse gs.CurrentDate 1 state with
+                  | Error error -> failtestf "the offer was not accepted: %s" error
+                  | Ok after ->
+                      Expect.equal (GameState.managedClub after) (Some squad.Id) "the squad is now managed"
+                      Expect.equal after.UserClubId squad.Id "the squad is the user's club" ]

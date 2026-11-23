@@ -93,11 +93,13 @@ module WorldCostTests =
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
               ObjectiveExpectedRank = 0
+              Kind = Professional
               PendingPointsDeduction = 0
               LastAdministration = None }
 
         { CurrentDate = start
           Rivalries = Map.empty
+          InternationalRecords = Map.empty
           Season = start.Year
           TrainingWeeksApplied = 0
           Clubs = Map [ 1, club ]

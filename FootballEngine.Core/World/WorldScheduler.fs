@@ -90,14 +90,18 @@ module WorldScheduler =
         =
         let market = WorldEngineConfig.defaultWorldEngine.Market
 
+        // National squads have no finances and no transfer market of their own: they are not agents of either.
+        let professionalClubs =
+            state.Clubs |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
+
         let financeAgents =
             if WorldAgenda.contains PreseasonStarts today then
-                state.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
+                professionalClubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
             else
                 []
 
         let managerAgents =
-            state.Clubs
+            professionalClubs
             |> Map.keys
             |> List.ofSeq
             |> List.map (ManagerAgent.make balance market WorldEngineConfig.defaultWorldEngine.People)
@@ -137,6 +141,9 @@ module WorldScheduler =
                 |> Result.map (fun (s2, c2, t2) -> s2, c2, [ t1; t2 ]))
             |> Result.bind (fun (s, c, traces) ->
                 run PrepareDay s c (fun c s ->
+                    // Call-ups come before the day's matches, so a squad called up today can play on it.
+                    let s = NationalTeams.onAgenda WorldEngineConfig.defaultWorldEngine today s
+
                     if WorldAgenda.contains WeekStarts today then
                         TrainingPhase.makeWithBalance balance |> fun p -> p.Run c s, c
                     else

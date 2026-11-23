@@ -7,7 +7,8 @@ open FootballEngine.Domain
 module SeasonCalendar =
 
     // Month and day pairs belong to the season's calendar year when they fall after the season start, else to the next.
-    let private dateOn (config: WorldEngineConfig) (season: int) (month: int) (day: int) =
+    /// A month and day read against a season: months from the season start on belong to its year, the rest to the next.
+    let dateOn (config: WorldEngineConfig) (season: int) (month: int) (day: int) =
         let year =
             if month < config.SeasonStartMonth then
                 season + 1
@@ -35,6 +36,25 @@ module SeasonCalendar =
     let leagueWindowEnd (config: WorldEngineConfig) (season: int) : DateTime =
         dateOn config season config.LeagueEndMonth config.LeagueEndDay
 
+    /// The first and last day of each international window of a season, in calendar order.
+    let internationalWindows (config: WorldEngineConfig) (season: int) : (DateTime * DateTime) list =
+        config.NationalTeams.Windows
+        |> List.map (fun window ->
+            dateOn config season window.FromMonth window.FromDay, dateOn config season window.ToMonth window.ToDay)
+        |> List.sortBy fst
+
+    /// The days national squads are called up for: each window's start plus the configured match offsets.
+    let internationalMatchDays (config: WorldEngineConfig) (season: int) : DateTime list =
+        internationalWindows config season
+        |> List.collect (fun (start, _) ->
+            config.NationalTeams.MatchDayOffsets
+            |> List.map (fun offset -> start.AddDays(float offset)))
+
+    /// True on any day a national window covers. Club fixtures never fall inside one: the squads are away.
+    let isInternationalDay (config: WorldEngineConfig) (season: int) (day: DateTime) : bool =
+        internationalWindows config season
+        |> List.exists (fun (start, finish) -> day >= start && day <= finish)
+
     /// Round k of a league is played on the k-th returned date. Dates are strictly increasing and never fall in the
     /// winter break. If the window cannot hold every round, all its days are used and the calendar continues day by
     /// day after the window; configuration validation and club counts should keep that from happening.
@@ -52,7 +72,9 @@ module SeasonCalendar =
             let breakEnd =
                 dateOn config season config.WinterBreakEndMonth config.WinterBreakEndDay
 
-            let inBreak (day: DateTime) = day >= breakStart && day <= breakEnd
+            // Club rounds keep out of the national windows, so a called-up player never misses a club fixture.
+            let inBreak (day: DateTime) =
+                (day >= breakStart && day <= breakEnd) || isInternationalDay config season day
 
             let windowDays =
                 Seq.unfold

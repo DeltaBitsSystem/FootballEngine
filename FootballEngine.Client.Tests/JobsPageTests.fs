@@ -92,7 +92,10 @@ let tests =
               | InGame(hired, Employed club) ->
                   Expect.equal club offer.ClubId "employed by the offering club"
                   Expect.equal hired.UserClubId offer.ClubId "user club follows"
-                  Expect.equal (Some next.SelectedLeagueId) (SimHelpers.leagueOf hired offer.ClubId) "its league"
+                  // A national squad belongs to no league, so the league the user was watching stays as it was.
+                  match SimHelpers.leagueOf hired offer.ClubId with
+                  | Some league -> Expect.equal next.SelectedLeagueId league "its league"
+                  | None -> Expect.isTrue (Club.isNationalTeam hired.Clubs[offer.ClubId]) "only a squad has no league"
               | other -> failtestf "expected Employed, got %A" other
 
               Expect.equal next.Navigation.Current Route.Home "home"

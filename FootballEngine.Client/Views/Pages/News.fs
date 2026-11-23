@@ -78,6 +78,8 @@ module News =
         | NewsKind.TransferRequest _
         | NewsKind.ContractRunningOut _ -> TranslationKey.CategoryTransfer, Theme.Success
         | NewsKind.HatTrick _
+        | NewsKind.CallUp _
+        | NewsKind.FirstCap _
         | NewsKind.ScoringRun _
         | NewsKind.Milestone _
         | NewsKind.Breakout _

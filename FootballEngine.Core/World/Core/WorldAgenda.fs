@@ -2,6 +2,7 @@ namespace FootballEngine.World
 
 open System
 open FootballEngine.Domain
+open FootballEngine.Generation
 
 /// Dated events the calendar raises each day. Systems wake on these rather than on a count of days, so a week is a
 /// Monday in every season, and a window or a league's first round is announced on its real date.
@@ -17,6 +18,10 @@ type AgendaEvent =
     /// The day before a league round, and the day after it.
     | RoundEve of CompetitionId
     | RoundAfter of CompetitionId
+    /// The first day of an international window: national squads are called up before the day's matches.
+    | InternationalCallUp
+    /// The day after an international window's last day: squads are released and the window's caps are counted.
+    | InternationalRelease
 
 module WorldAgenda =
 
@@ -96,6 +101,12 @@ module WorldAgenda =
                   yield RoundEve id
 
               if days.Contains(day.AddDays -1.0) then
-                  yield RoundAfter id ]
+                  yield RoundAfter id
+          for first, last in SeasonCalendar.internationalWindows config gs.Season do
+              if first = day then
+                  yield InternationalCallUp
+
+              if last.AddDays 1.0 = day then
+                  yield InternationalRelease ]
 
     let contains (event: AgendaEvent) (events: AgendaEvent list) : bool = List.contains event events

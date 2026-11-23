@@ -21,6 +21,7 @@ module WorldInvariants =
 
     let private playerTwoClubs (gs: GameState) =
         gs.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.toList
         |> List.collect (fun (clubId, club) -> club.PlayerIds |> List.map (fun pid -> pid, clubId))
         |> List.groupBy fst
@@ -34,7 +35,10 @@ module WorldInvariants =
                 None)
 
     let private squadAffiliation (gs: GameState) =
-        [ for clubId, club in Map.toList gs.Clubs do
+        // A national squad's list is its call-up, not a contract list, so the affiliation law does not read it.
+        [ for clubId, club in
+              Map.toList gs.Clubs
+              |> List.filter (fun (_, c) -> c.Kind = ClubKind.Professional) do
               for pid in club.PlayerIds do
                   match Map.tryFind pid gs.Players with
                   | None -> yield violation "SQUAD-AFFILIATION" $"club:{clubId}" $"player {pid} is not in the world"
@@ -48,6 +52,7 @@ module WorldInvariants =
 
     let private squadSize (config: WorldEngineConfig) (gs: GameState) =
         gs.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.toList
         |> List.choose (fun (clubId, club) ->
             let count = club.PlayerIds.Length
@@ -64,6 +69,7 @@ module WorldInvariants =
 
     let private noGoalkeeper (gs: GameState) =
         gs.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.toList
         |> List.choose (fun (clubId, _) ->
             let hasKeeper =
@@ -76,6 +82,7 @@ module WorldInvariants =
 
     let private insolvent (config: WorldEngineConfig) (gs: GameState) =
         gs.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.toList
         |> List.choose (fun (clubId, club) ->
             // Contract salaries are weekly, so the annual bill is the weekly total in the same unit as the wage budget.

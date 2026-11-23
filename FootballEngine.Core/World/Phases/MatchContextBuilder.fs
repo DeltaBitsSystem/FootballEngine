@@ -51,8 +51,15 @@ module MatchContextBuilder =
         | Position.AMR -> SlotRole.Winger
         | Position.ST -> SlotRole.Striker
 
-    let private eligibleForMatch (clubId: ClubId) (player: Player) : bool =
-        Player.clubOf player = Some clubId && player.Status = Available
+    // A club's players are the ones under contract to it. A national squad has no contracts: its players are the call-up
+    // list of the window in progress, whatever club they are contracted to.
+    let private eligibleForMatch (club: Club) (player: Player) : bool =
+        let squadMember =
+            match club.Kind with
+            | ClubKind.NationalTeam _ -> List.contains player.Id club.PlayerIds
+            | ClubKind.Professional -> Player.clubOf player = Some club.Id
+
+        squadMember && player.Status = Available
 
     let private lineupOf
         (gs: GameState)
@@ -78,7 +85,7 @@ module MatchContextBuilder =
                 let validStarters =
                     starterData.Length = 11
                     && starterIds |> List.distinct |> List.length = starterIds.Length
-                    && starterData |> List.forall (snd >> eligibleForMatch clubId)
+                    && starterData |> List.forall (snd >> eligibleForMatch club)
 
                 if not validStarters then
                     None
@@ -90,7 +97,7 @@ module MatchContextBuilder =
                         |> List.distinct
                         |> List.choose (fun playerId -> gs.Players |> Map.tryFind playerId)
                         |> List.filter (fun player ->
-                            not (Set.contains player.Id starterSet) && eligibleForMatch clubId player)
+                            not (Set.contains player.Id starterSet) && eligibleForMatch club player)
 
                     let starterProfiles =
                         starterData
@@ -150,7 +157,7 @@ module MatchContextBuilder =
                     let eligibility =
                         roster
                         |> List.map (fun player ->
-                            FootballEngine.Core.Match.PlayerId player.Id, eligibleForMatch clubId player)
+                            FootballEngine.Core.Match.PlayerId player.Id, eligibleForMatch club player)
                         |> Map.ofList
 
                     let participantOf (profile: PlayerProfile) (condition: float32) =

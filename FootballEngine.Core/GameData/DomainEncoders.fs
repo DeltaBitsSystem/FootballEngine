@@ -292,6 +292,8 @@ module DomainEncoders =
             let confStr = confOpt |> Option.map confederationToString |> Option.defaultValue ""
             let slotStr = slots |> List.map qualificationSlotToString |> String.concat ","
             "InternationalCup", $"{cupFormatToString format}~{confStr}", slotStr
+        | NationalTeamSeries confederation -> "NationalTeamSeries", confederationToString confederation, ""
+        | NationsCup format -> "NationsCup", cupFormatToString format, ""
 
     let parseCompetitionType (tag: string) (param1: string) (param2: string) : Result<CompetitionType, string> =
         match tag with
@@ -344,4 +346,6 @@ module DomainEncoders =
                             |> sequenceList
 
                     Result.map (fun slots -> InternationalCup(confOpt, fmt, slots)) slots
+        | "NationalTeamSeries" -> parseConfederation param1 |> Result.map NationalTeamSeries
+        | "NationsCup" -> parseCupFormat param1 |> Result.map NationsCup
         | _ -> Error $"Unknown competition type: '{tag}'"

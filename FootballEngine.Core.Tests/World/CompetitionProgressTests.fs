@@ -568,8 +568,10 @@ module CompetitionProgressTests =
                       let isCup (comp: Competition) : bool =
                           match comp.Type with
                           | NationalCup _
-                          | InternationalCup _ -> true
-                          | NationalLeague _ -> false
+                          | InternationalCup _
+                          | NationsCup _ -> true
+                          | NationalLeague _
+                          | NationalTeamSeries _ -> false
 
                       let cups =
                           finished.Competitions

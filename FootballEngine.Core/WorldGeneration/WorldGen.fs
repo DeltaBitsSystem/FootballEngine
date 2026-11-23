@@ -42,10 +42,21 @@ module WorldGen =
           Standings = Map.empty
           KnockoutTies = Map.empty }
 
+    /// The order a league's places are read in: its final table when it has one. A world's first season has no table,
+    /// so its clubs are ordered by reputation, which is the only evidence of strength there is.
+    let finalOrder (reputationOf: ClubId -> int) (comp: Competition) : ClubId list =
+        if comp.Standings.IsEmpty then
+            comp.ClubIds |> List.sortBy (fun clubId -> -(reputationOf clubId), clubId)
+        else
+            Competition.rankedStandings comp |> List.map fst
+
+    /// Clubs that qualify for a continental cup, read from the league tables in `competitions`. Pass the tables of the
+    /// season just finished: a roll reorders club lists before it regenerates fixtures, and those lists do not rank.
     let resolveSlots
         (slots: QualificationSlot list)
         (confOpt: Confederation option)
         (allCountryData: CountryData list)
+        (reputationOf: ClubId -> int)
         (competitions: Map<CompetitionId, Competition>)
         : ClubId list =
         let countryInConf (code: CountryCode) =
@@ -74,7 +85,8 @@ module WorldGen =
             |> Map.toList
             |> List.choose (fun (_, comp) ->
                 match comp.Type, comp.Country with
-                | NationalLeague(LeagueLevel 0, _), Some code when countryInConf code -> comp.ClubIds |> List.tryHead
+                | NationalLeague(LeagueLevel 0, _), Some code when countryInConf code ->
+                    finalOrder reputationOf comp |> List.tryHead
                 | _ -> None)
 
         slots
@@ -86,7 +98,7 @@ module WorldGen =
                 |> List.choose (fun (_, comp) ->
                     match comp.Type, comp.Country with
                     | NationalLeague(LeagueLevel l, _), Some code when l = lvl && countryInConf code ->
-                        comp.ClubIds
+                        finalOrder reputationOf comp
                         |> List.mapi (fun index clubId -> index, clubId)
                         |> List.choose (fun (index, clubId) ->
                             if index >= fromPos - 1 && index < toPos then
@@ -264,7 +276,8 @@ module WorldGen =
 
         let qualifyingClubIds, format =
             match compType with
-            | InternationalCup(confOpt, fmt, slots) -> resolveSlots slots confOpt allCountryData acc.Competitions, fmt
+            | InternationalCup(confOpt, fmt, slots) ->
+                resolveSlots slots confOpt allCountryData (reputationOf acc) acc.Competitions, fmt
             | _ -> [], StraightKnockout(SingleLeg ExtraTimeThenPenalties)
 
         if qualifyingClubIds.IsEmpty then
@@ -517,6 +530,7 @@ module WorldGen =
                               Season = year
                               TrainingWeeksApplied = 0
                               Rivalries = Map.empty
+                              InternationalRecords = Map.empty
                               Clubs =
                                 world.Clubs
                                 |> Map.map (fun _ club ->
@@ -551,4 +565,11 @@ module WorldGen =
                               ExecutionSeed = seed
                               MatchSeeds = Map.empty }
 
-                        Ok(FootballEngine.World.Economy.resetBudgets WorldEngineConfig.defaultWorldEngine.Economy gs))
+                        let config = WorldEngineConfig.defaultWorldEngine
+
+                        // The national squads and their series are dated from the world's first season, and the
+                        // roll rebuilds them after it.
+                        let gs =
+                            gs |> NationalTeamGen.ensureTeams config |> NationalTeamGen.regenerate config
+
+                        Ok(FootballEngine.World.Economy.resetBudgets config.Economy gs))

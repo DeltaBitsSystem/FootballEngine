@@ -129,6 +129,7 @@ module AiMarketTests =
           ManagerSince = None
           Board = { Patience = 50; Ambition = 50 }
           ObjectiveExpectedRank = 0
+          Kind = Professional
           PendingPointsDeduction = 0
           LastAdministration = None }
 
@@ -141,6 +142,7 @@ module AiMarketTests =
         : GameState =
         { CurrentDate = date
           Rivalries = Map.empty
+          InternationalRecords = Map.empty
           Season = date.Year
           TrainingWeeksApplied = 0
           Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList

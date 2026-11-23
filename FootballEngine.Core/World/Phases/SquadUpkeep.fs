@@ -57,6 +57,7 @@ module SquadUpkeep =
         let date = state.CurrentDate
 
         state.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.keys
         |> List.ofSeq
         |> List.fold
@@ -83,6 +84,7 @@ module SquadUpkeep =
     /// on that bill; the asking price is discounted by the seller-in-crisis rule in the market.
     let private listCrisisEarners (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
         state.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.keys
         |> List.ofSeq
         |> List.fold
@@ -207,6 +209,7 @@ module SquadUpkeep =
             contracted clubId state |> List.filter (fun p -> p.Position = GK) |> List.length
 
         state.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.keys
         |> List.ofSeq
         |> List.sortBy (fun clubId -> keepersOf clubId, clubId)
@@ -321,6 +324,7 @@ module SquadUpkeep =
         let date = state.CurrentDate
 
         state.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.keys
         |> List.ofSeq
         |> List.fold

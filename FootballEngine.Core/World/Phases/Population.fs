@@ -337,12 +337,18 @@ module Population =
     let settleStaleFreeAgents (config: PopulationConfig) (stale: Set<PlayerId>) (gs: GameState) : GameState =
         let date = gs.CurrentDate
 
+        // A national squad belongs to no league, so it must not set the bottom level the threshold is read from.
+        let professionalClubs =
+            gs.Clubs
+            |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
+            |> Map.keys
+
         let bottomLevel =
-            gs.Clubs.Keys
+            professionalClubs
             |> Seq.fold (fun level club -> max level (leagueLevelOf gs club)) 0
 
         let bottomSquad =
-            gs.Clubs.Keys
+            professionalClubs
             |> Seq.filter (fun club -> leagueLevelOf gs club = bottomLevel)
             |> Seq.collect (fun club -> contractedSquad club gs)
             |> List.ofSeq

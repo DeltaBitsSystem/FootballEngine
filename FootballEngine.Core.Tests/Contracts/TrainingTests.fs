@@ -205,6 +205,7 @@ module TrainingTests =
           ManagerSince = None
           Board = { Patience = 50; Ambition = 50 }
           ObjectiveExpectedRank = 0
+          Kind = Professional
           PendingPointsDeduction = 0
           LastAdministration = None }
 
@@ -233,6 +234,7 @@ module TrainingTests =
     let private makeGameState (clubs: Club list) (players: Player list) (staff: Staff list) : GameState =
         { CurrentDate = date
           Rivalries = Map.empty
+          InternationalRecords = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList

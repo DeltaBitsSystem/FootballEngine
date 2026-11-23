@@ -117,15 +117,20 @@ module Economy =
                 | _ -> bills)
             Map.empty
 
+    // A national squad's coach is paid by the federation, not by a club's ledger, so national squads book no staff bills.
     let weeklyStaffBills (gs: GameState) : Map<ClubId, decimal> =
         gs.Staff
         |> Map.fold
             (fun bills _ staff ->
                 match staff.Contract with
-                | Some contract ->
+                | Some contract when
+                    gs.Clubs
+                    |> Map.tryFind contract.ClubId
+                    |> Option.exists (fun club -> club.Kind = ClubKind.Professional)
+                    ->
                     bills
                     |> Map.change contract.ClubId (fun total -> Some(defaultArg total 0m + contract.Salary))
-                | None -> bills)
+                | _ -> bills)
             Map.empty
 
     /// Cash as it stood before today's postings, rebuilt from today's ledger entries so no state is stored between days.
@@ -171,6 +176,7 @@ module Economy =
 
         gs.Clubs
         |> Map.toList
+        |> List.filter (fun (_, club) -> club.Kind = ClubKind.Professional)
         |> List.fold
             (fun state (clubId, club) ->
                 let level = levelOf leagues clubId
@@ -195,7 +201,8 @@ module Economy =
     /// The home club takes the gate; the visitors earn nothing from the ticket office.
     let creditMatchday (config: EconomyConfig) (date: DateTime) (fixture: MatchFixture) (gs: GameState) : GameState =
         match Map.tryFind fixture.HomeClubId gs.Clubs, Map.tryFind fixture.AwayClubId gs.Clubs with
-        | Some home, Some away ->
+        // A national match has no gate: its squads book no receipts.
+        | Some home, Some away when home.Kind = ClubKind.Professional && away.Kind = ClubKind.Professional ->
             let rivalry =
                 GameState.isRivalry
                     WorldEngineConfig.defaultWorldEngine.Rivalry

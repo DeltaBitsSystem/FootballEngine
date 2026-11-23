@@ -36,6 +36,7 @@ module C07LongRunTests =
           ManagerSince = None
           Board = { Patience = 50; Ambition = 50 }
           ObjectiveExpectedRank = 0
+          Kind = Professional
           PendingPointsDeduction = 0
           LastAdministration = None }
 
@@ -85,6 +86,7 @@ module C07LongRunTests =
 
         { CurrentDate = DateTime(2026, 6, 30)
           Rivalries = Map.empty
+          InternationalRecords = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = [ 1..8 ] |> List.map (fun id -> id, club id) |> Map.ofList

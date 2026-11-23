@@ -545,6 +545,26 @@ module NewsText =
                "{club} against {rival}: a derby in the making",
                "Recent history is enough to make every meeting matter more than the table says.") ],
             [ "club", club a; "rival", club b ]
+        | NewsKind.CallUp(pid, team) ->
+            [ ("{player} es convocado a {club}",
+               "Para la ventana internacional, {club} lo llama. Sus partidos con la selección no se juegan con el club.",
+               "{player} called up to {club}",
+               "For the international window, {club} calls him up. His national matches are played apart from his club's.")
+              ("{player} convocado con {club}",
+               "La ventana internacional empieza y {player} viaja con la selección. Su club lo espera al volver.",
+               "{player} named in the {club} squad",
+               "The international window opens and {player} travels with the squad. His club expects him back afterwards.") ],
+            [ "player", player pid; "club", club team ]
+        | NewsKind.FirstCap(pid, team) ->
+            [ ("{player} debuta con {club}",
+               "Su primera convocatoria con la selección termina en el campo: ya tiene su primera internacionalidad.",
+               "{player} wins his first cap for {club}",
+               "His first call-up ends on the pitch: the first cap is his.")
+              ("{player} suma su primera internacionalidad",
+               "Entró al campo con la camiseta de {club} por primera vez y ya figura en la lista histórica.",
+               "{player} earns his first cap",
+               "He pulled on the {club} shirt for the first time, and his name is in the squad's history now.") ],
+            [ "player", player pid; "club", club team ]
         | NewsKind.RoundReview(c, mover, places, leader, gap) ->
             let moveWord =
                 if places > 0 then

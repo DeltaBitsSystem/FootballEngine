@@ -68,6 +68,7 @@ module BoundaryTests =
                   let state: WorldState =
                       { CurrentDate = DateTime(2026, 9, 1)
                         Rivalries = Map.empty
+                        InternationalRecords = Map.empty
                         Season = 2026
                         TrainingWeeksApplied = 0
                         Clubs = Map.empty

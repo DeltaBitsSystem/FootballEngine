@@ -45,9 +45,12 @@ module JobMarket =
             recentlyDismissedBy date gs
             |> Set.union (gs.JobOffers |> List.map _.ClubId |> Set.ofList)
 
+        // National squads take offers on the same reputation rule as clubs; their reputation is the mean of their best players.
+        let nationalSquads =
+            gs.Clubs.Values |> Seq.filter (fun club -> club.Kind <> ClubKind.Professional)
+
         let open' =
-            leagueClubs gs
-            |> Seq.choose gs.Clubs.TryFind
+            Seq.append (leagueClubs gs |> Seq.choose gs.Clubs.TryFind) nationalSquads
             |> Seq.filter (fun club -> not (excluded.Contains club.Id) && (GameState.headCoach club.Id gs).IsSome)
             |> List.ofSeq
 
@@ -182,6 +185,21 @@ module JobMarket =
                             Clubs = hired.Clubs |> Map.add club.Id club
                             UserClubId = club.Id
                             JobOffers = [] }
+
+                    // A squad plays only inside the windows, so the new coach is told when his matches fall.
+                    let state =
+                        if club.Kind = ClubKind.Professional then
+                            state
+                        else
+                            GameState.addInboxMessage
+                                (Inbox.create
+                                    date
+                                    club.Name
+                                    $"Appointed: {club.Name}"
+                                    "A national squad plays only in the international windows. Between them there are no matches, and the squad is called up when a window opens."
+                                    InboxMessageCategory.BoardUpdate
+                                    false)
+                                state
 
                     let scope = NewsDesk.classifyScope state [ club.Id ]
 

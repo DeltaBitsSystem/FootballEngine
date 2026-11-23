@@ -98,8 +98,11 @@ module SeasonGen =
                                         |> fun ids -> ids @ relegated })
                 acc)
 
-    let regenerateFixtures (state: GameState) : GameState =
+    let regenerateFixtures (input: GameState) : GameState =
         let config = WorldEngineConfig.defaultWorldEngine
+
+        // The national series and tournament are rebuilt first, so the match ids of every league and cup follow theirs.
+        let state = NationalTeamGen.regenerate config input
 
         let firstMatchId =
             state.Competitions
@@ -198,7 +201,9 @@ module SeasonGen =
                         Map.add compId updated acc, stage.NextMatchId, busy @ stage.Fixtures
 
                     | InternationalCup(confOpt, fmt, slots) ->
-                        let qualifyingClubIds = WorldGen.resolveSlots slots confOpt allCountryData comps
+                        // The finished season's tables decide the places, so the tables are read before the roll reorders the clubs.
+                        let qualifyingClubIds =
+                            WorldGen.resolveSlots slots confOpt allCountryData reputationOf state.Competitions
 
                         if qualifyingClubIds.IsEmpty then
                             acc, nextId, busy
@@ -229,7 +234,9 @@ module SeasonGen =
 
                             Map.add compId updated acc, stage.NextMatchId, busy @ stage.Fixtures
 
-                    | NationalLeague _ -> acc, nextId, busy)
+                    | NationalLeague _
+                    | NationalTeamSeries _ -> acc, nextId, busy
+                    | NationsCup _ -> acc, nextId, busy)
                 (withLeagues, nextAfterLeagues, leagueFixtures)
 
         { state with

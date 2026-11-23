@@ -20,9 +20,10 @@ module JobMarketTests =
         { gs with
             Clubs = gs.Clubs |> Map.add id (f gs.Clubs[id]) }
 
+    // The league clubs the offers are drawn from; a national squad is a club too, but no league holds it.
     let private aiClubs (gs: GameState) =
         gs.Clubs.Values
-        |> Seq.filter (fun c -> c.Id <> gs.UserClubId)
+        |> Seq.filter (fun c -> c.Id <> gs.UserClubId && not (Club.isNationalTeam c))
         |> Seq.sortBy _.Id
         |> List.ofSeq
 

@@ -86,6 +86,7 @@ let private dataLock packageInfo =
 let private state date dataLock =
     { CurrentDate = date
       Rivalries = Map.empty
+      InternationalRecords = Map.empty
       Season = 1
       TrainingWeeksApplied = 0
       Clubs = Map.empty
@@ -651,6 +652,7 @@ let discriminatedUnionRoundtripTests =
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
               ObjectiveExpectedRank = 0
+              Kind = Professional
               PendingPointsDeduction = 0
               LastAdministration = None }
 
@@ -801,6 +803,7 @@ let fullStateTests =
               ManagerSince = Some date
               Board = { Patience = 50; Ambition = 50 }
               ObjectiveExpectedRank = 0
+              Kind = Professional
               PendingPointsDeduction = 0
               LastAdministration = None }
 
@@ -1257,6 +1260,7 @@ let chunkTests =
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
               ObjectiveExpectedRank = 0
+              Kind = Professional
               PendingPointsDeduction = 0
               LastAdministration = None }
 

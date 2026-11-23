@@ -26,7 +26,7 @@ module FixtureGen =
           Ties: KnockoutTie list
           NextMatchId: int }
 
-    let private makeFixture
+    let makeFixture
         (id: int)
         (compId: CompetitionId)
         (date: DateTime)
@@ -71,7 +71,8 @@ module FixtureGen =
 
         result
 
-    let private roundRobinPairs (clubIds: ClubId list) : (int * ClubId * ClubId) list =
+    /// Every pairing of a double round robin, by round: each round lists the clubs that meet in it, rounds in order.
+    let roundRobinPairs (clubIds: ClubId list) : (int * ClubId * ClubId) list =
         let firstLeg = singleRoundRobinPairs clubIds
 
         let rounds =
@@ -142,8 +143,9 @@ module FixtureGen =
                 |> List.forall (fun offset -> not (Set.contains (day.AddDays offset) days)))
 
     // Midweek slots are preferred so a cup never takes a Saturday from the league. When the window is full, any free
-    // day of the season is used. If the season is full too, the first slot is kept and the clash is left visible
-    // to WorldInvariants rather than hidden by moving the round out of its season.
+    // day of the season is used. Club rounds never fall inside an international window. If the season is full too, the
+    // round keeps its first slot and the clash is left visible to WorldInvariants. A round is never dated past the
+    // season: a slot after 30 June gives way to the season's last playable day, so the round stays inside its season.
     let private firstFreeDay
         (ctx: CupContext)
         (busy: Map<ClubId, Set<DateTime>>)
@@ -158,20 +160,44 @@ module FixtureGen =
         let seasonEnd =
             DateTime(ctx.Season + 1, ctx.Config.SeasonStartMonth, ctx.Config.SeasonStartDay)
 
+        let lastDay = seasonEnd.AddDays -1.0
+
+        let playable (day: DateTime) =
+            not (SeasonCalendar.isInternationalDay ctx.Config ctx.Season day)
+
         let midweekSlots =
             Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays 7.0)) firstSlot
             |> Seq.takeWhile (fun day -> day <= windowEnd)
+            |> Seq.filter playable
 
         let afterWindow =
             Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays 1.0)) (max start (windowEnd.AddDays 1.0))
             |> Seq.takeWhile (fun day -> day < seasonEnd)
+            |> Seq.filter playable
 
-        match Seq.tryFind (isFree busy clubs) midweekSlots with
+        // Days between the round's own date and the season end, used once the calendar's preferred slots are full.
+        let remaining =
+            Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays 1.0)) start
+            |> Seq.takeWhile (fun day -> day < seasonEnd)
+            |> Seq.filter playable
+
+        let free = isFree busy clubs
+
+        match Seq.tryFind free midweekSlots with
         | Some day -> day
         | None ->
-            match Seq.tryFind (isFree busy clubs) afterWindow with
+            match Seq.tryFind free afterWindow with
             | Some day -> day
-            | None -> firstSlot
+            | None ->
+                match Seq.tryFind free remaining with
+                | Some day -> day
+                | None ->
+                    if firstSlot < seasonEnd && playable firstSlot then
+                        firstSlot
+                    else
+                        match Seq.tryHead (Seq.rev remaining) with
+                        | Some day -> day
+                        | None -> lastDay
 
     let private powerOfTwoAtMost (n: int) : int =
         let rec climb (p: int) = if p * 2 <= n then climb (p * 2) else p

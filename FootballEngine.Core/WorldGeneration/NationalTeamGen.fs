@@ -1,0 +1,341 @@
+namespace FootballEngine.Generation
+
+open System
+open FootballEngine.Domain
+
+/// National teams: a squad for each country with enough players of its nationality, the series its confederation plays
+/// in the international windows, and the tournament the best of those teams contest every few seasons.
+module NationalTeamGen =
+
+    let seriesName = "International Series"
+
+    let tournamentName = "Nations Cup"
+
+    let private isRetired (player: Player) = player.Affiliation = Retired
+
+    let private eligiblePlayers (players: Player seq) =
+        players |> Seq.filter (isRetired >> not)
+
+    let private isSeries (comp: Competition) =
+        match comp.Type with
+        | NationalTeamSeries _ -> true
+        | _ -> false
+
+    let private isTournament (comp: Competition) =
+        match comp.Type with
+        | NationsCup _ -> true
+        | _ -> false
+
+    /// The first id no entity of the state uses, so generated clubs, staff, competitions and matches never collide.
+    let freeId (gs: GameState) : int =
+        let fixtureIds =
+            gs.Competitions.Values |> Seq.collect (fun comp -> comp.Fixtures.Keys)
+
+        seq {
+            yield! gs.Clubs.Keys
+            yield! gs.Staff.Keys
+            yield! gs.Players.Keys
+            yield! gs.Competitions.Keys
+            yield! fixtureIds
+        }
+        |> Seq.fold max 0
+        |> fun highest -> highest + 1
+
+    /// Countries that can field a squad: enough players of their nationality who have not retired.
+    let eligibleCountries
+        (config: NationalTeamConfig)
+        (players: Player seq)
+        (countries: CountryData seq)
+        : CountryData list =
+        let counts = eligiblePlayers players |> Seq.countBy _.Nationality |> Map.ofSeq
+
+        countries
+        |> Seq.filter (fun country ->
+            Map.tryFind country.Country.Code counts |> Option.defaultValue 0
+            >= config.SquadSize)
+        |> List.ofSeq
+
+    /// The mean reputation of the best players of the nationality. The squad is judged by its stars, not by its depth.
+    let reputationOf (config: NationalTeamConfig) (code: CountryCode) (players: Player seq) : int =
+        let best =
+            eligiblePlayers players
+            |> Seq.filter (fun player -> player.Nationality = code)
+            |> Seq.map _.Reputation
+            |> Seq.sortDescending
+            |> Seq.truncate config.SquadSize
+            |> List.ofSeq
+
+        if best.IsEmpty then 0 else List.sum best / best.Length
+
+    /// A squad with a head coach and no players yet: the call-up list fills it in each window.
+    let create
+        (config: NationalTeamConfig)
+        (clubId: ClubId)
+        (staffId: StaffId)
+        (country: CountryData)
+        (players: Player seq)
+        (year: int)
+        : Club * Staff =
+        let code = country.Country.Code
+        let coach = StaffGen.create staffId HeadCoach clubId country 0 year
+
+        let club =
+            { Id = clubId
+              Name = $"{country.Country.Name} National Team"
+              Kind = ClubKind.NationalTeam code
+              Nationality = code
+              Reputation = reputationOf config code players
+              PlayerIds = []
+              StaffIds = [ staffId ]
+              // A squad has no contracts and no gate, so its finance is never read; the empty ledger says so.
+              Finance = Finance.initial 0m
+              Morale = 60
+              BoardObjective = BoardObjective.LeagueObjective LeagueObjective.MidTable
+              CoordinationMemory = CoordinationMemory.defaultMemory
+              ScoutingMemory = Map.empty
+              Kit = None
+              BoardConfidence = WorldPulseConfig.defaultWorldPulse.InitialBoardConfidence
+              FansMood = WorldPulseConfig.defaultWorldPulse.InitialFansMood
+              RecentResults = []
+              ManagerSince = None
+              Board = { Patience = 50; Ambition = 50 }
+              ObjectiveExpectedRank = 0
+              PendingPointsDeduction = 0
+              LastAdministration = None }
+
+        club, coach
+
+    /// Gives every eligible country a squad it does not have yet. Clubs and coaches take fresh ids, so existing
+    /// entities keep theirs.
+    let ensureTeams (config: WorldEngineConfig) (gs: GameState) : GameState =
+        let existing =
+            gs.Clubs.Values
+            |> Seq.choose (fun club ->
+                match club.Kind with
+                | ClubKind.NationalTeam code -> Some code
+                | ClubKind.Professional -> None)
+            |> Set.ofSeq
+
+        let missing =
+            eligibleCountries config.NationalTeams gs.Players.Values gs.Countries.Values
+            |> List.filter (fun country -> not (existing.Contains country.Country.Code))
+
+        let cursor = ref (freeId gs)
+
+        let take () =
+            let id = cursor.Value
+            cursor.Value <- id + 1
+            id
+
+        missing
+        |> List.fold
+            (fun (state: GameState) country ->
+                let clubId = take ()
+                let staffId = take ()
+
+                let club, coach =
+                    create config.NationalTeams clubId staffId country gs.Players.Values gs.Season
+
+                { state with
+                    // The coach is in post from the day the squad is founded, as every club's coach is.
+                    Clubs =
+                        state.Clubs
+                        |> Map.add
+                            clubId
+                            { club with
+                                ManagerSince = Some gs.CurrentDate }
+                    Staff = state.Staff |> Map.add staffId coach })
+            gs
+
+    /// Teams of each confederation, in club id order: a series needs at least two of them.
+    let private teamsByConfederation (gs: GameState) : (Confederation * ClubId list) list =
+        gs.Clubs.Values
+        |> Seq.choose (fun club ->
+            match club.Kind with
+            | ClubKind.NationalTeam code ->
+                gs.Countries
+                |> Map.tryFind code
+                |> Option.map (fun country -> country.Country.Confederation, club.Id)
+            | ClubKind.Professional -> None)
+        |> Seq.groupBy fst
+        |> Seq.map (fun (confederation, members) -> confederation, members |> Seq.map snd |> Seq.sort |> List.ofSeq)
+        |> Seq.sortBy fst
+        |> List.ofSeq
+
+    /// Each match day of a season is one round of the confederation's double round robin. The cycle carries on from
+    /// the season before, so teams meet different opponents from one season to the next.
+    let seriesFixtures
+        (config: WorldEngineConfig)
+        (season: int)
+        (compId: CompetitionId)
+        (teams: ClubId list)
+        (firstMatchId: int)
+        : MatchFixture list * int =
+        let rounds = FixtureGen.leagueRounds teams.Length
+
+        if teams.Length < 2 then
+            [], firstMatchId
+        else
+            let schedule = FixtureGen.roundRobinPairs teams
+            let days = SeasonCalendar.internationalMatchDays config season
+
+            let fixtures =
+                days
+                |> List.mapi (fun index day ->
+                    let round = (season * days.Length + index) % rounds
+
+                    schedule
+                    |> List.filter (fun (r, _, _) -> r = round)
+                    |> List.map (fun (_, home, away) -> day, home, away))
+                |> List.concat
+                |> List.mapi (fun offset (day, home, away) ->
+                    FixtureGen.makeFixture (firstMatchId + offset) compId day None home away)
+
+            fixtures, firstMatchId + fixtures.Length
+
+    let private competition
+        (id: CompetitionId)
+        (name: string)
+        (compType: CompetitionType)
+        (season: int)
+        (clubIds: ClubId list)
+        (fixtures: MatchFixture list)
+        (knockoutTies: Map<int, KnockoutTie>)
+        : Competition =
+        { Id = id
+          Name = name
+          BroadcastIdentity = BroadcastIdentity.generated ($"national/competition/{id}")
+          Type = compType
+          Country = None
+          Season = season
+          ClubIds = clubIds
+          Fixtures = fixtures |> List.map (fun f -> f.Id, f) |> Map.ofList
+          Standings = Map.empty
+          KnockoutTies = knockoutTies }
+
+    /// Points per match each national team took in the series of the finished season, from the table it played.
+    let private pointsPerMatch (finished: Map<CompetitionId, Competition>) : Map<ClubId, float> =
+        finished.Values
+        |> Seq.filter isSeries
+        |> Seq.collect (fun comp -> comp.Standings.Values)
+        |> Seq.groupBy _.ClubId
+        |> Seq.map (fun (club, rows) ->
+            let points = rows |> Seq.sumBy _.Points
+            let played = rows |> Seq.sumBy _.Played
+            club, float points / float (max 1 played))
+        |> Map.ofSeq
+
+    /// The national teams ranked for the tournament: points per series match of the finished season, then reputation.
+    /// A world's first season has no table, so reputation alone orders the teams.
+    let rankedTeams (gs: GameState) : ClubId list =
+        let perMatch = pointsPerMatch gs.Competitions
+
+        gs.Clubs.Values
+        |> Seq.filter (fun club -> club.Kind <> ClubKind.Professional)
+        |> Seq.map (fun club -> club.Id, club.Reputation)
+        |> List.ofSeq
+        |> List.sortBy (fun (id, reputation) ->
+            let ppm = perMatch |> Map.tryFind id |> Option.defaultValue 0.0
+            -ppm, -reputation, id)
+        |> List.map fst
+
+    let nationsCupSeason (config: NationalTeamConfig) (season: int) : bool =
+        season % config.NationsCupEveryYears = 0
+
+    /// Rebuilds the season's series and tournament from the national teams that exist now. The series table of the
+    /// finished season is read before it is replaced, so the tournament ranks the teams by the season just played.
+    /// Ids are taken from the free id, so these competitions never collide with the fixtures regenerated after them.
+    let regenerate (config: WorldEngineConfig) (gs: GameState) : GameState =
+        let cursor = ref (freeId gs)
+
+        // Each id is taken once, so a competition or match created here never reuses an id of another.
+        let take () =
+            let id = cursor.Value
+            cursor.Value <- id + 1
+            id
+
+        let existingOf (predicate: Competition -> bool) =
+            gs.Competitions
+            |> Map.toList
+            |> List.tryPick (fun (id, comp) -> if predicate comp then Some id else None)
+
+        let ranking = rankedTeams gs
+
+        let series =
+            teamsByConfederation gs
+            |> List.filter (fun (_, teams) -> teams.Length >= 2)
+            |> List.map (fun (confederation, teams) ->
+                let compId =
+                    gs.Competitions
+                    |> Map.toList
+                    |> List.tryPick (fun (id, comp) ->
+                        match comp.Type with
+                        | NationalTeamSeries c when c = confederation -> Some id
+                        | _ -> None)
+                    |> Option.defaultWith take
+
+                let fixtures, next = seriesFixtures config gs.Season compId teams cursor.Value
+                cursor.Value <- next
+
+                compId,
+                competition compId seriesName (NationalTeamSeries confederation) gs.Season teams fixtures Map.empty)
+
+        let withoutNational =
+            gs.Competitions
+            |> Map.filter (fun _ comp -> not (isSeries comp) && not (isTournament comp))
+
+        let withSeries =
+            series
+            |> List.fold (fun (acc: Map<CompetitionId, Competition>) (id, comp) -> Map.add id comp acc) withoutNational
+
+        let tournamentConfig = config.NationalTeams
+
+        let withTournament =
+            if not (nationsCupSeason tournamentConfig gs.Season) || ranking.Length < 2 then
+                withSeries
+            else
+                let teams = ranking |> List.truncate tournamentConfig.NationsCupTeams
+
+                if teams.Length < 2 then
+                    withSeries
+                else
+                    let compId = existingOf isTournament |> Option.defaultWith take
+
+                    let start =
+                        SeasonCalendar.dateOn
+                            config
+                            gs.Season
+                            tournamentConfig.NationsCupStartMonth
+                            tournamentConfig.NationsCupStartDay
+
+                    let format = StraightKnockout(SingleLeg ExtraTimeThenPenalties)
+
+                    let ctx: FixtureGen.CupContext =
+                        { Config = config
+                          Cup = compId
+                          Season = gs.Season
+                          Midweek = config.ContinentalMidweekDay
+                          ExecutionSeed = gs.ExecutionSeed
+                          Today = start
+                          Reputation =
+                            fun club -> gs.Clubs |> Map.tryFind club |> Option.map _.Reputation |> Option.defaultValue 0
+                          GroupSlot = (fun _ -> None)
+                          Busy = [] }
+
+                    let stage = FixtureGen.forCupFormat ctx teams format start cursor.Value
+                    cursor.Value <- stage.NextMatchId
+
+                    let comp =
+                        competition
+                            compId
+                            tournamentName
+                            (NationsCup format)
+                            gs.Season
+                            teams
+                            stage.Fixtures
+                            (FixtureGen.toTieMap stage.Ties)
+
+                    withSeries |> Map.add compId comp
+
+        { gs with
+            Competitions = withTournament }

@@ -77,7 +77,9 @@ module Reputation =
                     | NationalLeague _ when hasResults comp -> (Competition.leader comp, config.TitleBonusLeague)
                     | NationalLeague _ -> (None, 0)
                     | NationalCup _ -> (finalWinner (), config.TitleBonusDomesticCup)
-                    | InternationalCup _ -> (finalWinner (), config.TitleBonusContinental)
+                    | InternationalCup _
+                    | NationsCup _ -> (finalWinner (), config.TitleBonusContinental)
+                    | NationalTeamSeries _ -> (None, 0)
 
                 match winner with
                 | Some club -> Map.change club (fun total -> Some(defaultArg total 0 + bonus)) acc
