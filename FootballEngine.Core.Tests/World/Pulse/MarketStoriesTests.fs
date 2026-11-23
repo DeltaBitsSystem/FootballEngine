@@ -153,7 +153,10 @@ module MarketStoriesTests =
                   let seller, buyer = List.item 0 (aiClubs gs), List.item 1 (aiClubs gs)
                   let player = ranked seller.Id gs |> List.item 4
 
-                  let done' = Transfer.completeUserTransfer buyer seller player 1000m 500m 3 gs
+                  let done' =
+                      match Transfer.complete buyer seller player 1000m 500m 3 gs with
+                      | Ok state -> state
+                      | Error reason -> failtestf "the transfer should complete: %s" reason
 
                   Expect.equal
                       done'.PulseQueues.Transfers

@@ -273,16 +273,35 @@ module PlayerStoriesTests =
                           Id = 9999
                           Reputation = 1000 }
 
-                  let fee = Player.playerValue listed.CurrentSkill
+                  // The player's own answer decides: a salary that meets his demand is not enough to leave a club far above.
+                  let market = WorldEngineConfig.defaultWorldEngine.Market
+
+                  let demand =
+                      match Player.contractOf listed with
+                      | Some contract -> contract.Salary * 2m
+                      | None -> 0m
+
+                  let settled =
+                      { listed with
+                          TransferListed = false
+                          Unrest = None }
 
                   Expect.equal
-                      (TransferNegotiation.clubResponse buyer seller { listed with TransferListed = false } fee)
-                      OfferStatus.RejectedByClub
+                      (TransferNegotiation.playerResponse market buyer (Some seller) settled demand)
+                      OfferStatus.ContractRejectedByPlayer
                       "a settled player stays out of reach"
 
-                  Expect.equal
-                      (TransferNegotiation.clubResponse buyer seller listed fee)
-                      OfferStatus.AcceptedByClub
+                  Expect.isTrue
+                      (match
+                          TransferNegotiation.playerResponse
+                              market
+                              buyer
+                              (Some seller)
+                              { listed with Unrest = None }
+                              demand
+                       with
+                       | ContractOffered _ -> true
+                       | _ -> false)
                       "a player who asked to leave is a sale candidate"
 
               testCase "unrest, listing and counters clear when the cause disappears"

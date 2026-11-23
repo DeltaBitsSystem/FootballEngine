@@ -66,6 +66,8 @@ module News =
         | NewsKind.FansMood _ -> TranslationKey.CategoryBoard, Theme.Warning
         | NewsKind.TransferDone _
         | NewsKind.Rumour _
+        | NewsKind.Outbid _
+        | NewsKind.Released _
         | NewsKind.TransferRequest _
         | NewsKind.ContractRunningOut _ -> TranslationKey.CategoryTransfer, Theme.Success
         | NewsKind.HatTrick _

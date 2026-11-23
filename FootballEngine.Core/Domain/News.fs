@@ -81,6 +81,10 @@ type NewsKind =
     | Promotion of club: ClubId * competition: CompetitionId
     | Relegation of club: ClubId * competition: CompetitionId
     | Champion of club: ClubId * competition: CompetitionId
+    /// A bid lost to a rival's higher bid for the same player; `winner` is the club that took him on.
+    | Outbid of loser: ClubId * winner: ClubId * player: PlayerId
+    /// A surplus player released to the free-agent pool at the close of a window.
+    | Released of player: PlayerId * club: ClubId
 
 type NewsItem =
     { Id: int

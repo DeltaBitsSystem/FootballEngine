@@ -5,7 +5,6 @@ open FootballEngine.Domain
 type AgentId =
     | ClubAgentId of ClubId
     | ManagerAgentId of ClubId
-    | PlayerAgentId of PlayerId
 
 type WorldEventType =
     | OfferReceived of PlayerId * ClubId
@@ -22,8 +21,7 @@ type Trigger =
 
 type AgentView =
     | ClubView of club: Club * budget: decimal * squad: Player list * incomingNegotiations: (Negotiation * Player) list
-    | ManagerView of club: Club * targets: TransferTarget list
-    | PlayerView of player: Player * offers: TransferOffer list
+    | ManagerView of clubId: ClubId * targets: TransferTarget list
 
 type Intent<'T> =
     { AgentId: AgentId

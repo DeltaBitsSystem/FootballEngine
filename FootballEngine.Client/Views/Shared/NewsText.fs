@@ -292,6 +292,26 @@ module NewsText =
                "{to} land {player}",
                "The deal with {from} was agreed at {fee} and the player is officially {to}'s.") ],
             [ "player", player p; "from", fromName; "to", club toClub; "fee", feeText ]
+        | NewsKind.Outbid(loser, winner, p) ->
+            [ ("{winner} se queda con {player}",
+               "{loser} se quedó sin el jugador: otra oferta fue superior.",
+               "{winner} win the race for {player}",
+               "{loser} were outbid for the player.")
+              ("{loser} pierde a {player} ante {winner}",
+               "La oferta de {winner} fue la más alta y la negociación queda cerrada para {loser}.",
+               "{loser} lose {player} to {winner}",
+               "{winner} offered more, and the talks are closed for {loser}.") ],
+            [ "player", player p; "loser", club loser; "winner", club winner ]
+        | NewsKind.Released(p, c) ->
+            [ ("{player} queda libre tras dejar {club}",
+               "{club} cierra la ventana con el plantel recortado; el jugador queda sin club.",
+               "{player} becomes a free agent after leaving {club}",
+               "{club} closed the window with a smaller squad, and the player is now without a club.")
+              ("{club} libera a {player}",
+               "El jugador sale al mercado libre al cierre de la ventana.",
+               "{club} release {player}",
+               "The player goes to the free-agent market at the close of the window.") ],
+            [ "player", player p; "club", club c ]
         | NewsKind.Award(kind, p, staff, comp) ->
             let winner =
                 match p, staff with

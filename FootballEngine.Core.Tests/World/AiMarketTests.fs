@@ -1,0 +1,609 @@
+namespace FootballEngine.Core.Tests.World
+
+open System
+open Expecto
+open FootballEngine.Domain
+open FootballEngine.World
+open FootballEngine.World.Agents
+open FootballEngine.World.Phases
+open FootballEngine.World.Supervisors
+open FootballEngine.Core.Tests.Infrastructure
+open FootballEngine.Core.Tests.World.WorldGenerationTests
+
+/// The AI transfer market on small hand-built states: who opens talks, how a talk moves a day at a time, and what a
+/// completed or failed deal leaves behind.
+module AiMarketTests =
+
+    let private market = WorldEngineConfig.defaultWorldEngine.Market
+
+    let private balance =
+        FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
+
+    // A Monday inside the summer window, and a Monday in March when no window is open.
+    let private openMonday = DateTime(2026, 7, 6)
+    let private closedMonday = DateTime(2026, 3, 2)
+
+    // A head coach is a generated record; the market only needs one to exist, so one is borrowed and re-contracted.
+    let private coachTemplate =
+        lazy
+            ((WorldGenerationTests.generate 0xC02UL []).Staff
+             |> Map.values
+             |> Seq.find (fun s -> s.Role = HeadCoach))
+
+    let private coachFor (clubId: ClubId) : Staff =
+        { coachTemplate.Value with
+            Id = 900 + clubId
+            Contract =
+                Some
+                    { ClubId = clubId
+                      Salary = 100_000m
+                      ExpiryYear = 2030 }
+            Status = Active }
+
+    let private mkPlayer (id: PlayerId) (clubId: ClubId) (position: Position) (skill: int) (salary: decimal) : Player =
+        { Id = id
+          Name = $"Player {id}"
+          Birthday = DateTime(1996, 1, 1)
+          Nationality = "ARG"
+          Position = position
+          PreferredFoot = Right
+          Height = 180
+          Weight = 75
+          Physical =
+            { Acceleration = 70
+              Pace = 70
+              Agility = 70
+              Balance = 70
+              JumpingReach = 70
+              Stamina = 70
+              Strength = 70 }
+          Technical =
+            { Finishing = 70
+              LongShots = 60
+              Dribbling = 60
+              BallControl = 60
+              Passing = 60
+              Crossing = 50
+              Tackling = 30
+              Marking = 30
+              Heading = 60
+              FreeKick = 40
+              Penalty = 50 }
+          Mental =
+            { Aggression = 40
+              Composure = 70
+              Vision = 60
+              Positioning = 60
+              Bravery = 50
+              WorkRate = 60
+              Concentration = 60
+              Leadership = 30 }
+          Goalkeeping =
+            { Reflexes = 1
+              Handling = 1
+              Kicking = 1
+              OneOnOne = 1
+              AerialReach = 1 }
+          Condition = 100
+          Fatigue = 0
+          MatchFitness = 100
+          RecentLoad = 0
+          Morale = 70
+          Status = Available
+          CurrentSkill = skill
+          PotentialSkill = skill
+          Reputation = 1000
+          Affiliation =
+            (if clubId = 0 then
+                 FreeAgent
+             else
+                 Contracted(clubId, { Salary = salary; ExpiryYear = 2028 }))
+          TrainingPlan = Perform
+          ExperienceModifiers = ExperienceModifiers.defaultModifiers
+          Unrest = None
+          BenchWeeks = 0
+          UnrestWeeks = 0
+          TransferListed = false
+          SeasonStartSkill = skill }
+
+    let private mkClub (id: ClubId) (reputation: int) (cash: decimal) (players: PlayerId list) : Club =
+        { Id = id
+          Name = $"Club {id}"
+          Nationality = "ARG"
+          Reputation = reputation
+          PlayerIds = players
+          StaffIds = []
+          Finance =
+            { Finance.initial cash with
+                TransferBudget = 30_000_000m
+                WageBudget = 1_000_000_000m }
+          Morale = 70
+          BoardObjective = LeagueObjective MidTable
+          CoordinationMemory = CoordinationMemory.defaultMemory
+          ScoutingMemory = Map.empty
+          Kit = None
+          BoardConfidence = 60
+          FansMood = 60
+          RecentResults = []
+          ManagerSince = None }
+
+    let private mkState
+        (date: DateTime)
+        (clubs: Club list)
+        (players: Player list)
+        (staff: Staff list)
+        (negotiations: Negotiation list)
+        : GameState =
+        { CurrentDate = date
+          Season = date.Year
+          TrainingWeeksApplied = 0
+          Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList
+          Players = players |> List.map (fun p -> p.Id, p) |> Map.ofList
+          Staff = staff |> List.map (fun s -> s.Id, s) |> Map.ofList
+          Competitions = Map.empty
+          Countries = Map.empty
+          DataLock = TestDataLock.valid
+          UserClubId = -1
+          UserStaffId = 0
+          PrimaryCountry = "ARG"
+          Inbox = []
+          NextInboxId = 1
+          PendingNegotiations = negotiations |> List.map (fun n -> n.Id, n) |> Map.ofList
+          NextNegotiationId = 100
+          Market = MarketState.empty
+          ProfileCache = Map.empty
+          PlayerExperiences = Map.empty
+          TeamEmphasis = EmPossession
+          SeasonHistory = []
+          CareerHistory = []
+          ExecutionSeed = 1UL
+          MatchSeeds = Map.empty
+          News = []
+          NextNewsId = 1
+          PulseProcessed = Set.empty
+          PulseQueues = PulseQueues.empty
+          JobOffers = []
+          NextJobOfferId = 1
+          UserStudy = [] }
+
+    let private negotiation
+        (id: int)
+        (buyer: ClubId)
+        (seller: ClubId)
+        (pid: PlayerId)
+        (stage: NegotiationStage)
+        (deadline: DateTime)
+        =
+        { Id = id
+          BuyerClubId = buyer
+          SellerClubId = seller
+          PlayerId = pid
+          Stage = stage
+          Deadline = deadline }
+
+    // Seller (club 1): three stars rank 0..2, the target striker ranks 3 (a regular: asks 1.1 of market value), a second
+    // striker, and enough depth to stay above the squad floor. Two goalkeepers, so one sale never breaks the minimum.
+    let private targetId = 4
+    let private secondStrikerId = 5
+
+    let private sellerPlayers =
+        [ mkPlayer 1 1 MC 150 1_000m
+          mkPlayer 2 1 DC 150 1_000m
+          mkPlayer 3 1 AMC 150 1_000m
+          mkPlayer targetId 1 ST 100 1_000m
+          mkPlayer secondStrikerId 1 ST 90 1_000m
+          mkPlayer 6 1 GK 80 1_000m
+          mkPlayer 7 1 GK 78 1_000m ]
+        @ [ for i in 8..30 ->
+                let position =
+                    match i % 7 with
+                    | 0 -> DC
+                    | 1 -> DL
+                    | 2 -> DR
+                    | 3 -> MC
+                    | 4 -> ML
+                    | 5 -> MR
+                    | _ -> DM
+
+                mkPlayer i 1 position (60 + (i % 9)) 1_000m ]
+
+    // The buyer (club 2) has no striker: a positional gap the AI pass must answer on a Monday.
+    let private buyerPlayers =
+        [ mkPlayer 40 2 GK 70 1_000m
+          mkPlayer 41 2 GK 70 1_000m
+          mkPlayer 42 2 DC 70 1_000m
+          mkPlayer 43 2 DC 70 1_000m
+          mkPlayer 44 2 DC 70 1_000m
+          mkPlayer 45 2 DL 70 1_000m
+          mkPlayer 46 2 DR 70 1_000m
+          mkPlayer 47 2 MC 70 1_000m
+          mkPlayer 48 2 MC 70 1_000m
+          mkPlayer 49 2 MC 70 1_000m
+          mkPlayer 50 2 ML 70 1_000m
+          mkPlayer 51 2 MR 70 1_000m
+          mkPlayer 52 2 AML 70 1_000m
+          mkPlayer 53 2 AMR 70 1_000m
+          mkPlayer 54 2 DM 70 1_000m
+          mkPlayer 55 2 DM 70 1_000m ]
+
+    let private clubsOf (seller: Club) (buyer: Club) = [ seller; buyer ]
+
+    let private baseState (date: DateTime) (negotiations: Negotiation list) =
+        let seller = mkClub 1 1000 50_000_000m (sellerPlayers |> List.map _.Id)
+        let buyer = mkClub 2 1000 50_000_000m (buyerPlayers |> List.map _.Id)
+
+        mkState date (clubsOf seller buyer) (sellerPlayers @ buyerPlayers) [ coachFor 1; coachFor 2 ] negotiations
+
+    let private runDays (days: int) (state: GameState) : GameState =
+        [ 1..days ]
+        |> List.fold
+            (fun (current: GameState) _ ->
+                let next =
+                    { current with
+                        CurrentDate = current.CurrentDate.AddDays 1.0 }
+
+                TransferSupervisor.advance market balance next)
+            state
+
+    let private moneyOf (clubId: ClubId) (state: GameState) = state.Clubs[clubId].Finance.Cash
+
+    let tests =
+        testList
+            "AI transfer market"
+            [ testCase "a positional gap opens a talk on a Monday in a window, and none in a closed window"
+              <| fun _ ->
+                  let pass (date: DateTime) =
+                      let state = baseState date []
+
+                      let phase =
+                          AgentTypes.mkPhase
+                              [ ManagerAgent.make balance market 2 ]
+                              (TransferSupervisor.resolve market)
+                              PhaseTag.Transfer
+                              Daily
+
+                      phase.Run (WorldClockOps.init date.Year) state
+
+                  Expect.equal openMonday.DayOfWeek DayOfWeek.Monday "the fixture day is a Monday"
+                  Expect.equal closedMonday.DayOfWeek DayOfWeek.Monday "the closed fixture day is a Monday"
+
+                  let opened = pass openMonday
+                  let talks = opened.PendingNegotiations |> Map.values |> List.ofSeq
+
+                  Expect.isNonEmpty talks "a striker is wanted in the window"
+
+                  for talk in talks do
+                      Expect.equal talk.BuyerClubId 2 "the club with the gap is the buyer"
+                      Expect.equal talk.Stage Approaching "a new talk starts by approaching"
+                      Expect.equal (Player.clubOf opened.Players[talk.PlayerId]) (Some 1) "from the seller"
+
+                  Expect.isEmpty (pass closedMonday).PendingNegotiations "no talks are opened outside a window"
+
+              testCase "a regular is bought within four daily advances, and the player and the money move together"
+              <| fun _ ->
+                  // The striker asks 1.1 of market value, so the bid is countered: bid, counter, accept the counter,
+                  // and then the player answers and the deal completes. Four advances in all.
+                  let talk = negotiation 1 2 1 targetId Approaching (openMonday.AddDays 21.0)
+                  let start = baseState openMonday [ talk ]
+
+                  let done' = runDays 4 start
+                  Expect.isEmpty done'.PendingNegotiations "the talk closed within four days"
+                  Expect.equal (Player.clubOf done'.Players[targetId]) (Some 2) "the player is now the buyer's"
+
+                  let fee = Player.playerValue 100
+                  let feeAsk = decimal (float fee * 1.1)
+
+                  let buyerPaid = moneyOf 2 start - moneyOf 2 done'
+                  let sellerReceived = moneyOf 1 done' - moneyOf 1 start
+
+                  Expect.equal buyerPaid feeAsk "the buyer pays the ask"
+                  Expect.equal sellerReceived feeAsk "the seller receives the same amount"
+                  Expect.isFalse (done'.Clubs[1].PlayerIds |> List.contains targetId) "the seller's list lost him"
+                  Expect.isTrue (done'.Clubs[2].PlayerIds |> List.contains targetId) "the buyer's list has him"
+
+                  let wage =
+                      Finance.annualWage (done'.Players[targetId] |> Player.contractOf |> Option.get).Salary
+
+                  Expect.isGreaterThan
+                      (done'.Clubs[2].Finance.WageCommitment)
+                      (start.Clubs[2].Finance.WageCommitment)
+                      "the buyer's wage commitment rises with the contract"
+
+                  Expect.isTrue (wage > 0m) "the new contract carries a salary"
+
+                  // The pulse reads this queue to write transfer news, so an AI-to-AI deal must land in it too.
+                  Expect.equal
+                      done'.PulseQueues.Transfers
+                      [ { Player = targetId
+                          From = Some 1
+                          To = 2
+                          Fee = feeAsk } ]
+                      "the completed AI deal is recorded for the pulse"
+
+              testCase "a counter is accepted when it is within the buyer's ceiling and refused when it is not"
+              <| fun _ ->
+                  let counterAt (counter: decimal) =
+                      let talk =
+                          negotiation
+                              1
+                              2
+                              1
+                              targetId
+                              (CounterReceived(Player.playerValue 100, counter))
+                              (openMonday.AddDays 21.0)
+
+                      let next = TransferSupervisor.advance market balance (baseState openMonday [ talk ])
+                      next.PendingNegotiations[1].Stage
+
+                  // The striker is a positional gap, so the buyer's ceiling is 1.25 of market value.
+                  let ceiling = decimal (float (Player.playerValue 100) * 1.25)
+
+                  match counterAt (decimal (float (Player.playerValue 100) * 1.1)) with
+                  | AwaitingPlayerResponse(_, _) -> ()
+                  | other -> failtestf "a counter under the ceiling should be accepted, got %A" other
+
+                  match counterAt (ceiling + 1m) with
+                  | Collapsed "too expensive" -> ()
+                  | other -> failtestf "a counter over the ceiling should be refused, got %A" other
+
+              testCase "two bids for one player: the higher bid is weighed, the other is outbid"
+              <| fun _ ->
+                  let low =
+                      negotiation 1 2 1 targetId (OfferMade(Player.playerValue 100)) (openMonday.AddDays 21.0)
+
+                  let high =
+                      negotiation
+                          2
+                          3
+                          1
+                          targetId
+                          (OfferMade(decimal (float (Player.playerValue 100) * 1.05)))
+                          (openMonday.AddDays 21.0)
+
+                  let rival = mkClub 3 1000 50_000_000m []
+
+                  let state =
+                      { baseState openMonday [ low; high ] with
+                          Clubs = (baseState openMonday []).Clubs.Add(3, rival) }
+
+                  let next = TransferSupervisor.advance market balance state
+
+                  match next.PendingNegotiations[1].Stage with
+                  | RejectedByClub(_, "outbid") -> ()
+                  | other -> failtestf "the lower bid should be outbid, got %A" other
+
+                  match next.PendingNegotiations[2].Stage with
+                  | CounterReceived(_, _) -> ()
+                  | other -> failtestf "the higher bid should be weighed, got %A" other
+
+              testCase "a seller never drops below the squad floor or two goalkeepers"
+              <| fun _ ->
+                  let bid =
+                      negotiation 1 2 1 targetId (OfferMade(Player.playerValue 100 * 2m)) (openMonday.AddDays 21.0)
+
+                  // Only the striker's sale is tested here, so the seller is shrunk to exactly the floor.
+                  let trimmed =
+                      sellerPlayers
+                      |> List.filter (fun p -> p.Id = targetId || p.Position <> ST)
+                      |> List.truncate market.TargetSquadMin
+
+                  let seller = mkClub 1 1000 50_000_000m (trimmed |> List.map _.Id)
+                  let buyer = mkClub 2 1000 50_000_000m (buyerPlayers |> List.map _.Id)
+
+                  let atFloor =
+                      mkState openMonday [ seller; buyer ] (trimmed @ buyerPlayers) [ coachFor 2 ] [ bid ]
+                      |> TransferSupervisor.advance market balance
+
+                  match atFloor.PendingNegotiations[1].Stage with
+                  | NegotiationStage.RejectedByClub(_, _) -> ()
+                  | other -> failtestf "a sale at the squad floor should be refused, got %A" other
+
+                  // The seller has exactly two keepers, so selling either would leave it one short of the minimum.
+                  let keeperBid =
+                      negotiation 2 2 1 6 (OfferMade(Player.playerValue 80 * 2m)) (openMonday.AddDays 21.0)
+
+                  let atKeepers =
+                      mkState openMonday [ seller; buyer ] (sellerPlayers @ buyerPlayers) [ coachFor 2 ] [ keeperBid ]
+                      |> TransferSupervisor.advance market balance
+
+                  match atKeepers.PendingNegotiations[2].Stage with
+                  | NegotiationStage.RejectedByClub(_, _) -> ()
+                  | other -> failtestf "a sale that leaves one keeper should be refused, got %A" other
+
+              testCase
+                  "a bid for the user's own player gets an answer within four days, and nothing answers it without the daily advance"
+              <| fun _ ->
+                  // The user is the buyer: the bid waits as OfferMade until the daily advance evaluates it.
+                  let bid =
+                      negotiation 1 2 1 targetId (OfferMade(Player.playerValue 100)) (openMonday.AddDays 21.0)
+
+                  let state =
+                      { baseState openMonday [ bid ] with
+                          UserClubId = 2
+                          UserStaffId = 902 }
+
+                  match state.PendingNegotiations[1].Stage with
+                  | OfferMade _ -> ()
+                  | other -> failtestf "the control starts at the offer, got %A" other
+
+                  let answered = runDays 1 state
+
+                  Expect.notEqual
+                      answered.PendingNegotiations[1].Stage
+                      (OfferMade(Player.playerValue 100))
+                      "answered within a day"
+
+                  // Control: nothing but the advance moves an offer, so without it the bid would sit forever.
+                  Expect.equal
+                      state.PendingNegotiations[1].Stage
+                      (OfferMade(Player.playerValue 100))
+                      "an untouched offer keeps waiting"
+
+              testCase "an AI bid for the user's player waits until the user accepts it, and the inbox says so"
+              <| fun _ ->
+                  let talk = negotiation 1 2 1 targetId Approaching (openMonday.AddDays 21.0)
+
+                  let state =
+                      { baseState openMonday [ talk ] with
+                          UserClubId = 1
+                          UserStaffId = 901 }
+
+                  let offered = runDays 1 state
+
+                  Expect.equal
+                      offered.PendingNegotiations[1].Stage
+                      (OfferMade(Player.playerValue 100))
+                      "the bid is made"
+
+                  let waiting = runDays 3 offered
+
+                  Expect.equal
+                      waiting.PendingNegotiations[1].Stage
+                      (OfferMade(Player.playerValue 100))
+                      "it waits for the user"
+
+                  let pending =
+                      waiting.Inbox
+                      |> List.filter (fun m -> m.Category = InboxMessageCategory.Transfer && m.RequiresAction)
+
+                  Expect.equal pending.Length 1 "one message asks the user for an answer"
+
+                  let accepted = TransferSupervisor.answerOffer market true 1 waiting
+                  let moved = runDays 3 accepted
+
+                  Expect.isTrue
+                      (moved.Inbox
+                       |> List.exists (fun m -> m.Category = InboxMessageCategory.Transfer && m.ActionTaken = Some true))
+                      "answering settles the message"
+
+                  Expect.equal (Player.clubOf moved.Players[targetId]) (Some 2) "the accepted bid moves the player"
+
+              testCase "a failed finance step leaves the state exactly as it was"
+              <| fun _ ->
+                  let fee = Player.playerValue 100
+                  let salary = TransferNegotiation.offerSalary market sellerPlayers[3]
+                  let reservation = $"transfer:{targetId}:2:{fee}"
+
+                  let blocked =
+                      { Id = reservation
+                        Counterparty = "Club 1"
+                        Description = "Transfer fee"
+                        DueDate = openMonday
+                        Amount = fee
+                        Currency = EUR
+                        Condition = "Blocked"
+                        State = ObligationCommitted
+                        AccruedAmount = fee
+                        PaidAmount = 0m }
+
+                  let buyer = mkClub 2 1000 50_000_000m (buyerPlayers |> List.map _.Id)
+
+                  let buyerWithBlock =
+                      { buyer with
+                          Finance =
+                              { buyer.Finance with
+                                  Obligations = [ blocked ] } }
+
+                  let seller = mkClub 1 1000 50_000_000m (sellerPlayers |> List.map _.Id)
+                  let player = sellerPlayers[3]
+
+                  let gs =
+                      mkState openMonday [ seller; buyerWithBlock ] (sellerPlayers @ buyerPlayers) [ coachFor 2 ] []
+
+                  match Transfer.complete buyerWithBlock seller player fee salary 3 gs with
+                  | Error _ -> ()
+                  | Ok _ -> failtest "a blocked commitment must fail the transfer"
+
+                  let talk =
+                      negotiation 1 2 1 targetId (AwaitingPlayerResponse(fee, salary)) (openMonday.AddDays 21.0)
+
+                  let gs =
+                      { gs with
+                          PendingNegotiations = Map.ofList [ talk.Id, talk ] }
+
+                  let after = TransferSupervisor.advance market balance gs
+
+                  match after.PendingNegotiations[1].Stage with
+                  | Collapsed "funds" -> ()
+                  | other -> failtestf "the failed deal collapses, got %A" other
+
+                  Expect.equal (Player.clubOf after.Players[targetId]) (Some 1) "the player never moved"
+                  Expect.equal after.Clubs[1].PlayerIds seller.PlayerIds "the seller's list is unchanged"
+                  Expect.equal after.Clubs[2].PlayerIds buyer.PlayerIds "the buyer's list is unchanged"
+                  Expect.equal after.Clubs[2].Finance.Cash buyer.Finance.Cash "no money moved"
+
+              testCase "a short club signs a free agent for its most urgent position on a Monday"
+              <| fun _ ->
+                  let keeper = mkPlayer 70 0 GK 66 0m
+
+                  let squad =
+                      buyerPlayers |> List.filter (fun p -> p.Position <> GK) |> List.truncate 20
+
+                  let short = mkClub 2 1000 50_000_000m (squad |> List.map _.Id)
+                  let seller = mkClub 1 1000 50_000_000m (sellerPlayers |> List.map _.Id)
+
+                  let gs =
+                      mkState openMonday [ seller; short ] (sellerPlayers @ squad @ [ keeper ]) [ coachFor 2 ] []
+
+                  let signed = SquadUpkeep.run market gs
+
+                  Expect.equal (Player.clubOf signed.Players[70]) (Some 2) "the keeper joins the short club"
+                  Expect.isTrue (signed.Clubs[2].PlayerIds |> List.contains 70) "and is on its list"
+
+              testCase "surplus is listed when a window opens and released when it closes"
+              <| fun _ ->
+                  let extra = [ for i in 100..105 -> mkPlayer i 1 DC (60 + (i % 5)) 1_000m ]
+                  let big = sellerPlayers @ extra
+
+                  // The buyer has enough players that no short-club signing takes a released player on the closing day.
+                  let depth = [ for i in 200..209 -> mkPlayer i 2 DM 70 1_000m ]
+                  let squadOfBuyer = buyerPlayers @ depth
+
+                  let seller = mkClub 1 1000 50_000_000m (big |> List.map _.Id)
+                  let buyer = mkClub 2 1000 50_000_000m (squadOfBuyer |> List.map _.Id)
+
+                  let windowDay = DateTime(2026, 7, 1)
+
+                  let opened =
+                      SquadUpkeep.run
+                          market
+                          (mkState windowDay [ seller; buyer ] (big @ squadOfBuyer) [ coachFor 2 ] [])
+
+                  let listed =
+                      opened.Players.Values
+                      |> Seq.filter (fun p -> p.TransferListed && Player.clubOf p = Some 1)
+                      |> Seq.length
+
+                  Expect.equal listed (big.Length - market.TargetSquadMax) "the surplus is listed"
+
+                  let closeDay = DateTime(2026, 8, 31)
+                  let closing = { opened with CurrentDate = closeDay }
+                  let released = SquadUpkeep.run market closing
+
+                  Expect.equal
+                      released.Clubs[1].PlayerIds.Length
+                      market.TargetSquadMax
+                      "the club is back at its ceiling"
+
+                  let freed =
+                      released.Players.Values
+                      |> Seq.filter (fun p -> p.Affiliation = FreeAgent)
+                      |> Seq.length
+
+                  Expect.equal
+                      freed
+                      (big.Length - market.TargetSquadMax)
+                      "the surplus is released to the free-agent pool"
+
+              testCase "the window dates decide when the market is open"
+              <| fun _ ->
+                  Expect.isTrue
+                      (MarketConfig.windowOpen market (DateTime(2026, 7, 1)))
+                      "summer opens on the first of July"
+
+                  Expect.isTrue
+                      (MarketConfig.windowOpen market (DateTime(2026, 1, 31)))
+                      "winter closes on the last of January"
+
+                  Expect.isFalse (MarketConfig.windowOpen market (DateTime(2026, 3, 2))) "closed in March"
+                  Expect.isFalse (MarketConfig.windowOpen market (DateTime(2026, 9, 1))) "closed in September" ]

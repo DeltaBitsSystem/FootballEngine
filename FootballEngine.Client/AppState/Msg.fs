@@ -62,6 +62,8 @@ module AppMsgs =
         | MakeOffer of playerId: PlayerId * fee: decimal * salary: decimal
         | SubmitOffer
         | WithdrawOffer of negotiationId: int
+        | AcceptIncomingOffer of negotiationId: int
+        | RejectIncomingOffer of negotiationId: int
         | ClearNegotiation of negotiationId: int
         | CounterOffer of negotiationId: int * newFee: decimal * newSalary: decimal option
         | SelectScoutingPlayer of PlayerId option

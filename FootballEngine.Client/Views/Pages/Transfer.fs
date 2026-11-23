@@ -879,6 +879,141 @@ module Transfers =
                                     TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
               ) ]
 
+    /// Bids other clubs have made for the user's players. A bid waiting for the user carries Accept and Reject; the
+    /// rest only show how far the talks have come.
+    let private incomingOffersView (gs: GameState) (dispatch: Msg -> unit) : IView =
+        let tr (es: string) (en: string) =
+            if Localization.active () = Locale.Es then es else en
+
+        let incoming =
+            gs.PendingNegotiations
+            |> Map.values
+            |> Seq.filter (fun n -> n.SellerClubId = gs.UserClubId && not (Negotiation.isClosed n))
+            |> Seq.sortBy _.Id
+            |> List.ofSeq
+
+        let statusOf (stage: NegotiationStage) : decimal * string * string =
+            match stage with
+            | NegotiationStage.OfferMade fee -> fee, tr "Espera tu respuesta" "Awaiting your answer", Theme.Warning
+            | NegotiationStage.AwaitingPlayerResponse(fee, _) ->
+                fee, tr "Espera al jugador" "Waiting player", Theme.Accent
+            | NegotiationStage.Agreed(fee, _, _) -> fee, tr "Acordado" "Agreed", Theme.Accent
+            | NegotiationStage.CounterReceived(fee, _) -> fee, tr "Contraoferta" "Counter received", Theme.AccentAlt
+            | _ -> 0m, tr "Aproximación" "Approaching", Theme.TextMuted
+
+        if incoming.IsEmpty then
+            UI.emptyState
+                IconName.add
+                (tr "Sin ofertas recibidas" "No incoming offers")
+                (tr
+                    "Otros clubes todavía no han ofrecido por tus jugadores"
+                    "Other clubs haven't made any offers for your players yet")
+        else
+            StackPanel.create
+                [ StackPanel.children
+                      [ for neg in incoming do
+                            let playerName =
+                                gs.Players
+                                |> Map.tryFind neg.PlayerId
+                                |> Option.map _.Name
+                                |> Option.defaultValue "Unknown"
+
+                            let buyerName =
+                                gs.Clubs
+                                |> Map.tryFind neg.BuyerClubId
+                                |> Option.map _.Name
+                                |> Option.defaultValue "Unknown"
+
+                            let fee, label, color = statusOf neg.Stage
+
+                            Border.create
+                                [ Border.padding (16.0, 12.0)
+                                  Border.borderBrush Theme.Border
+                                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
+                                  Border.child (
+                                      Grid.create
+                                          [ Grid.columnDefinitions "*, Auto, Auto, Auto"
+                                            Grid.children
+                                                [ StackPanel.create
+                                                      [ Grid.column 0
+                                                        StackPanel.children
+                                                            [ TextBlock.create
+                                                                  [ TextBlock.text playerName
+                                                                    TextBlock.fontSize 13.0
+                                                                    TextBlock.fontWeight FontWeight.SemiBold
+                                                                    TextBlock.foreground Theme.TextMain ]
+                                                              TextBlock.create
+                                                                  [ TextBlock.text (tr "de " "from " + buyerName)
+                                                                    TextBlock.fontSize 11.0
+                                                                    TextBlock.foreground Theme.TextMuted ] ] ]
+                                                  TextBlock.create
+                                                      [ Grid.column 1
+                                                        TextBlock.text (Formatters.money fee)
+                                                        TextBlock.fontSize 12.0
+                                                        TextBlock.fontWeight FontWeight.SemiBold
+                                                        TextBlock.foreground Theme.TextSub
+                                                        TextBlock.margin (12.0, 0.0)
+                                                        TextBlock.verticalAlignment VerticalAlignment.Center ]
+                                                  Border.create
+                                                      [ Grid.column 2
+                                                        Border.background (Theme.withAlpha "18" color)
+                                                        Border.borderBrush (Theme.withAlpha "55" color)
+                                                        Border.borderThickness 1.0
+                                                        Border.cornerRadius 4.0
+                                                        Border.padding (6.0, 3.0)
+                                                        Border.verticalAlignment VerticalAlignment.Center
+                                                        Border.child (
+                                                            TextBlock.create
+                                                                [ TextBlock.text label
+                                                                  TextBlock.fontSize 10.0
+                                                                  TextBlock.fontWeight FontWeight.Bold
+                                                                  TextBlock.foreground color ]
+                                                        ) ]
+                                                  if
+                                                      (match neg.Stage with
+                                                       | NegotiationStage.OfferMade _ -> true
+                                                       | _ -> false)
+                                                  then
+                                                      StackPanel.create
+                                                          [ Grid.column 3
+                                                            StackPanel.orientation Orientation.Horizontal
+                                                            StackPanel.spacing 6.0
+                                                            StackPanel.children
+                                                                [ Button.create
+                                                                      [ Button.padding (8.0, 4.0)
+                                                                        Button.background Theme.Accent
+                                                                        Button.cornerRadius 6.0
+                                                                        Button.onClick (fun _ ->
+                                                                            dispatch (
+                                                                                TransferMsg(AcceptIncomingOffer neg.Id)
+                                                                            ))
+                                                                        Button.content (
+                                                                            TextBlock.create
+                                                                                [ TextBlock.text (tr "Aceptar" "Accept")
+                                                                                  TextBlock.fontSize 11.0
+                                                                                  TextBlock.fontWeight FontWeight.Bold ]
+                                                                        ) ]
+                                                                  Button.create
+                                                                      [ Button.padding (8.0, 4.0)
+                                                                        Button.background "Transparent"
+                                                                        Button.borderBrush Theme.Danger
+                                                                        Button.borderThickness 1.0
+                                                                        Button.cornerRadius 6.0
+                                                                        Button.onClick (fun _ ->
+                                                                            dispatch (
+                                                                                TransferMsg(RejectIncomingOffer neg.Id)
+                                                                            ))
+                                                                        Button.content (
+                                                                            TextBlock.create
+                                                                                [ TextBlock.text (
+                                                                                      tr "Rechazar" "Reject"
+                                                                                  )
+                                                                                  TextBlock.fontSize 11.0
+                                                                                  TextBlock.foreground Theme.Danger ]
+                                                                        ) ] ] ] ] ]
+                                  ) ] ] ]
+            :> IView
+
     let transfersView (state: State) (dispatch: Msg -> unit) =
         match state.Mode with
         | InGame(gs, _) ->
@@ -1370,8 +1505,7 @@ module Transfers =
                 match ts.ActiveTab with
                 | MarketSearch -> marketContent :> IView
                 | MyWatchlist -> watchlistContent
-                | IncomingOffers ->
-                    UI.emptyState IconName.add "No incoming offers" "Other clubs haven't made any offers yet"
+                | IncomingOffers -> incomingOffersView gs dispatch
                 | OutgoingOffers -> outgoingContent
                 | TransferHistory -> historyContent
 

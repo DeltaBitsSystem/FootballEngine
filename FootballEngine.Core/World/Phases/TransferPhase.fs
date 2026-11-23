@@ -9,11 +9,14 @@ module TransferPhase =
 
     let makeWithBalance (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) : WorldPhase =
         let marketConfig (now: DateTime) : TransferMarketConfig =
+            let opens, closes =
+                MarketConfig.windowAround WorldEngineConfig.defaultWorldEngine.Market now
+
             { Window =
                 { TransferWindow.summer now.Year with
-                    Opens = DateTime(now.Year, 1, 1)
-                    Closes = DateTime(now.Year, 12, 31) }
-              RegistrationCloses = DateTime(now.Year, 12, 31)
+                    Opens = opens
+                    Closes = closes }
+              RegistrationCloses = closes
               AllowPreContracts = true }
 
         let completeAgreedOperations state =

@@ -24,10 +24,11 @@ module FinanceSupervisor =
 
                     match state.Clubs |> Map.tryFind neg.BuyerClubId, state.Clubs |> Map.tryFind neg.SellerClubId with
                     | Some buyer, Some seller ->
-                        Transfer.completeUserTransfer buyer seller player fee newSalary 3 state
-                        |> fun gs ->
+                        match Transfer.complete buyer seller player fee newSalary 3 state with
+                        | Ok gs ->
                             { gs with
                                 PendingNegotiations = gs.PendingNegotiations |> Map.remove negId }
+                        | Error _ -> state
                     | _ -> state
                 | None -> state
             | None -> state

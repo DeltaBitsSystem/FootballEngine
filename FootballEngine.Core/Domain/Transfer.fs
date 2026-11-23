@@ -29,46 +29,90 @@ type TransferRecord =
       Fee: decimal
       Season: int }
 
-module TransferNegotiation =
+/// What a selling club answers to a fee that is on the table.
+type SellerVerdict =
+    | AcceptFee
+    | CounterAt of asking: decimal
+    | RefuseFee of reason: string
 
-    let private minAcceptableMultiplier = 0.85m
+module TransferNegotiation =
 
     let private clubBudgetSafetyFactor = 1.2m
 
-    let private reputationGapThreshold = 2000
+    /// Skill ranks inside a squad, best first; ties go to the lower id so the ranking is the same on every run.
+    let skillRanks (squad: Player list) : Map<PlayerId, int> =
+        squad
+        |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+        |> List.mapi (fun rank p -> p.Id, rank)
+        |> Map.ofList
 
-    let private playerWillAccept (club: Club) (p: Player) (salary: decimal) =
-        let isBetterClub = club.Reputation >= p.Reputation - 500
+    /// The price a seller asks: market value scaled by how much the club needs the player, or by a listing or crisis.
+    let askingPrice (config: MarketConfig) (sellerInCrisis: bool) (rank: int) (p: Player) : decimal =
+        let multiplier =
+            if p.TransferListed || sellerInCrisis then
+                config.ListedSellMultiplier
+            elif rank < config.ImportantSellRank then
+                config.ImportantSellMultiplier
+            elif rank < config.RegularSellRank then
+                config.RegularSellMultiplier
+            else
+                config.SurplusSellMultiplier
 
-        let currentSalary =
-            match p.Affiliation with
-            | Contracted(_, c) -> c.Salary
-            | _ -> 0m
+        decimal (float (Player.playerValue p.CurrentSkill) * multiplier)
 
-        let isFairSalary = salary >= currentSalary * 0.9m
-        isBetterClub && isFairSalary
-
-    let clubResponse (buyer: Club) (seller: Club) (p: Player) (fee: decimal) : OfferStatus =
-        let isEnoughFee = fee >= Player.playerValue p.CurrentSkill * minAcceptableMultiplier
-
-        // A player who asked to leave is on the market for anyone: the seller no longer shields him from smaller clubs.
-        let buyerReputationOk =
-            p.TransferListed
-            || buyer.Reputation >= seller.Reputation - reputationGapThreshold
-
-        if isEnoughFee && buyerReputationOk then
-            AcceptedByClub
+    /// A bid at or above the ask is taken; one within the floor earns a counter at the ask; anything lower is refused.
+    let sellerVerdict (config: MarketConfig) (asking: decimal) (fee: decimal) : SellerVerdict =
+        if fee >= asking then
+            AcceptFee
+        elif fee >= decimal config.CounterFloor * asking then
+            CounterAt asking
         else
-            RejectedByClub
+            RefuseFee "fee below market value"
 
-    let playerResponse (buyer: Club) (p: Player) (salary: decimal) : OfferStatus =
-        if playerWillAccept buyer p salary then
-            ContractOffered(salary, 3)
+    /// A selling club may not drop below the squad floor or its goalkeeper minimum, whatever the fee.
+    let sellWouldBreakSquad (config: MarketConfig) (squad: Player list) (playerId: PlayerId) : bool =
+        let remaining = squad |> List.filter (fun p -> p.Id <> playerId)
+        let keepers = remaining |> List.filter (fun p -> p.Position = GK) |> List.length
+
+        remaining.Length < config.TargetSquadMin || keepers < config.MinGoalkeepers
+
+    /// A player accepts when his salary matches his demand. A contracted player wants a raise to change clubs, and
+    /// he will not leave a club far above the buyer unless he asked to go or is unhappy. Free agents need only the
+    /// market salary for his skill.
+    let playerResponse
+        (config: MarketConfig)
+        (buyer: Club)
+        (seller: Club option)
+        (p: Player)
+        (salary: decimal)
+        : OfferStatus =
+        let salaryAccepted =
+            match p.Affiliation with
+            | Contracted(_, contract) -> salary >= decimal (float contract.Salary * config.RaiseDemandRatio)
+            | _ -> salary >= Player.playerSalary p.CurrentSkill
+
+        let reputationAccepted =
+            match seller, p.Affiliation with
+            | Some s, Contracted _ ->
+                p.TransferListed
+                || p.Unrest.IsSome
+                || buyer.Reputation >= s.Reputation - config.PlayerReputationGap
+            | _ -> true
+
+        if salaryAccepted && reputationAccepted then
+            ContractOffered(salary, config.TransferContractYears)
         else
             ContractRejectedByPlayer
 
     let suggestedFee (p: Player) = Player.playerValue p.CurrentSkill
     let suggestedSalary (p: Player) = Player.playerSalary p.CurrentSkill
+
+    /// The wage a buyer offers: the market salary for the skill, raised to the demand of a contracted player, since
+    /// a player who is not offered his demand never answers yes.
+    let offerSalary (config: MarketConfig) (p: Player) : decimal =
+        match Player.contractOf p with
+        | Some contract -> max (suggestedSalary p) (decimal (float contract.Salary * config.RaiseDemandRatio))
+        | None -> suggestedSalary p
 
     let canAfford (buyer: Club) (fee: decimal) (salary: decimal) =
         Finance.availableForTransfers buyer.Finance >= fee * clubBudgetSafetyFactor
@@ -77,23 +121,58 @@ module TransferNegotiation =
 
 module Transfer =
 
-    let transferPlayer
-        (playerId: PlayerId)
-        (fromClubId: ClubId)
-        (toClubId: ClubId)
-        (fee: decimal)
-        (gs: GameState)
-        : GameState =
-        match gs.Clubs |> Map.tryFind toClubId, gs.Clubs |> Map.tryFind fromClubId with
-        | Some buyer, Some seller ->
-            let updatedBuyer = buyer |> Club.addPlayer playerId
-            let updatedSeller = seller |> Club.removePlayer playerId
+    /// The one place a player's contract and the club lists change together. Transfers and free-agent signings both
+    /// go through it, so a player can never be listed by one club and contracted to another.
+    let signPlayer (buyerId: ClubId) (salary: decimal) (years: int) (playerId: PlayerId) (gs: GameState) : GameState =
+        match gs.Players |> Map.tryFind playerId, gs.Clubs |> Map.containsKey buyerId with
+        | Some player, true ->
+            let previousClub = Player.clubOf player
+
+            let previousSalary =
+                Player.contractOf player |> Option.map _.Salary |> Option.defaultValue 0m
+
+            let updatedPlayer =
+                { player with
+                    Affiliation =
+                        Contracted(
+                            buyerId,
+                            { Salary = salary
+                              ExpiryYear = gs.Season + years }
+                        )
+                    Morale = min 100 (player.Morale + 10) }
+
+            let withBuyer =
+                gs.Clubs
+                |> Map.change
+                    buyerId
+                    (Option.map (fun club ->
+                        { Club.addPlayer playerId club with
+                            Finance =
+                                { club.Finance with
+                                    WageCommitment = club.Finance.WageCommitment + Finance.annualWage salary } }))
+
+            let withSeller =
+                match previousClub with
+                | Some sellerId when sellerId <> buyerId ->
+                    withBuyer
+                    |> Map.change
+                        sellerId
+                        (Option.map (fun club ->
+                            { Club.removePlayer playerId club with
+                                Finance =
+                                    { club.Finance with
+                                        WageCommitment =
+                                            club.Finance.WageCommitment - Finance.annualWage previousSalary } }))
+                | _ -> withBuyer
 
             { gs with
-                Clubs = gs.Clubs |> Map.add toClubId updatedBuyer |> Map.add fromClubId updatedSeller }
+                Clubs = withSeller
+                Players = gs.Players |> Map.add playerId updatedPlayer }
         | _ -> gs
 
-    let completeUserTransfer
+    /// Moves a player for a fee that is paid in full or not at all: any finance step that fails returns the state
+    /// exactly as it was, so money and affiliation can never disagree.
+    let complete
         (buyer: Club)
         (seller: Club)
         (player: Player)
@@ -101,73 +180,106 @@ module Transfer =
         (salary: decimal)
         (years: int)
         (gs: GameState)
-        : GameState =
-        let updatedPlayer =
-            { player with
-                Affiliation =
-                    Contracted(
-                        buyer.Id,
-                        { Salary = salary
-                          ExpiryYear = gs.Season + years }
-                    )
-                Morale = min 100 (player.Morale + 10) }
+        : Result<GameState, string> =
+        match gs.Clubs |> Map.tryFind buyer.Id, gs.Clubs |> Map.tryFind seller.Id with
+        | Some currentBuyer, Some currentSeller ->
+            let reservationId = $"transfer:{player.Id}:{buyer.Id}:{fee}"
 
-        let reservationId = $"transfer:{player.Id}:{buyer.Id}:{fee}"
+            let obligation =
+                { Id = reservationId
+                  Counterparty = currentSeller.Name
+                  Description = "Transfer fee"
+                  DueDate = gs.CurrentDate
+                  Amount = fee
+                  Currency = EUR
+                  Condition = "Confirmed transfer"
+                  State = ObligationCommitted
+                  AccruedAmount = 0m
+                  PaidAmount = 0m }
 
-        let obligation =
-            { Id = reservationId
-              Counterparty = seller.Name
-              Description = "Transfer fee"
-              DueDate = gs.CurrentDate
-              Amount = fee
-              Currency = EUR
-              Condition = "Confirmed transfer"
-              State = ObligationCommitted
-              AccruedAmount = 0m
-              PaidAmount = 0m }
-
-        let buyerFinance =
-            buyer.Finance
-            |> Finance.releaseReservation reservationId
-            |> Finance.commitObligation
-                gs.CurrentDate
-                ("transfer-commit:" + reservationId)
-                "Confirmed transfer"
-                obligation
-            |> Result.bind (
-                Finance.settleObligation
+            let buyerFinance =
+                currentBuyer.Finance
+                |> Finance.releaseReservation reservationId
+                |> Finance.commitObligation
                     gs.CurrentDate
-                    ("transfer-payment:" + reservationId)
+                    ("transfer-commit:" + reservationId)
+                    "Confirmed transfer"
+                    obligation
+                |> Result.bind (
+                    Finance.settleObligation
+                        gs.CurrentDate
+                        ("transfer-payment:" + reservationId)
+                        "Transfer completed"
+                        reservationId
+                )
+
+            let sellerFinance =
+                Finance.recordRevenue
+                    gs.CurrentDate
+                    ("transfer-receipt:" + reservationId)
                     "Transfer completed"
-                    reservationId
-            )
+                    "Transfer fee"
+                    fee
+                    (Some currentBuyer.Name)
+                    currentSeller.Finance
 
-        let sellerFinance =
-            Finance.recordRevenue
-                gs.CurrentDate
-                ("transfer-receipt:" + reservationId)
-                "Transfer completed"
-                "Transfer fee"
-                fee
-                (Some buyer.Name)
-                seller.Finance
-
-        let gs2 =
             match buyerFinance, sellerFinance with
             | Ok bf, Ok sf ->
-                let updatedBuyer = { buyer with Finance = bf } |> Club.addPlayer player.Id
-                let updatedSeller = { seller with Finance = sf } |> Club.removePlayer player.Id
+                // A completed fee is spent from the season's authorization, so later bids see only what remains.
+                let spentBudget =
+                    { bf with
+                        TransferBudget = max 0m (bf.TransferBudget - fee) }
+
+                let withFinance =
+                    { gs with
+                        Clubs =
+                            gs.Clubs
+                            |> Map.add
+                                buyer.Id
+                                { currentBuyer with
+                                    Finance = spentBudget }
+                            |> Map.add seller.Id { currentSeller with Finance = sf }
+                        PulseQueues =
+                            PulseQueues.recordTransfer
+                                { Player = player.Id
+                                  From = Some seller.Id
+                                  To = buyer.Id
+                                  Fee = fee }
+                                gs.PulseQueues }
+
+                Ok(signPlayer buyer.Id salary years player.Id withFinance)
+            | Error reason, _
+            | _, Error reason -> Error reason
+        | _ -> Error "a club of the transfer is missing"
+
+    /// A club gives a player up to the free-agent pool: his contract and his wage commitment end with it.
+    let release (playerId: PlayerId) (gs: GameState) : GameState =
+        match gs.Players |> Map.tryFind playerId with
+        | Some player ->
+            match Player.contractOf player with
+            | Some contract ->
+                let clubs =
+                    match Player.clubOf player with
+                    | Some clubId ->
+                        gs.Clubs
+                        |> Map.change
+                            clubId
+                            (Option.map (fun club ->
+                                { Club.removePlayer playerId club with
+                                    Finance =
+                                        { club.Finance with
+                                            WageCommitment =
+                                                club.Finance.WageCommitment - Finance.annualWage contract.Salary } }))
+                    | None -> gs.Clubs
 
                 { gs with
-                    Clubs = gs.Clubs |> Map.add buyer.Id updatedBuyer |> Map.add seller.Id updatedSeller
-                    PulseQueues =
-                        PulseQueues.recordTransfer
-                            { Player = player.Id
-                              From = Some seller.Id
-                              To = buyer.Id
-                              Fee = fee }
-                            gs.PulseQueues }
-            | _ -> gs
-
-        { gs2 with
-            Players = gs2.Players |> Map.add player.Id updatedPlayer }
+                    Clubs = clubs
+                    Players =
+                        gs.Players
+                        |> Map.add
+                            playerId
+                            { player with
+                                Affiliation = FreeAgent
+                                TransferListed = false } }
+            | None -> gs
+        | None -> gs

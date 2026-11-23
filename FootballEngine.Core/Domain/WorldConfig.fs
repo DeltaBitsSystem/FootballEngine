@@ -8,12 +8,6 @@ type WorldEconomyConfig =
       MinimumReserve: decimal }
 
 [<Struct>]
-type MarketConfig =
-    { NegotiationWindowDays: int
-      OfferExpiryDays: int
-      ScoutRefreshDays: int }
-
-[<Struct>]
 type DevelopmentConfig =
     { WeeklyTrainingDays: int
       MaximumPotential: int
@@ -40,7 +34,6 @@ type MemoryRetentionConfig =
 [<Struct>]
 type WorldConfig =
     { Economy: WorldEconomyConfig
-      Market: MarketConfig
       Development: DevelopmentConfig
       Relationships: RelationshipsConfig
       Ai: AiConfig
@@ -53,10 +46,6 @@ module WorldConfig =
             { BaseCurrency = "EUR"
               WeeklyWageReviewDays = 7
               MinimumReserve = 0m }
-          Market =
-            { NegotiationWindowDays = 14
-              OfferExpiryDays = 7
-              ScoutRefreshDays = 30 }
           Development =
             { WeeklyTrainingDays = 7
               MaximumPotential = 200
@@ -81,12 +70,6 @@ module WorldConfig =
               yield "World.Economy.WeeklyWageReviewDays must be >= 1"
           if config.Economy.MinimumReserve < 0m then
               yield "World.Economy.MinimumReserve must be >= 0"
-          if config.Market.NegotiationWindowDays < 1 then
-              yield "World.Market.NegotiationWindowDays must be >= 1"
-          if config.Market.OfferExpiryDays < 1 then
-              yield "World.Market.OfferExpiryDays must be >= 1"
-          if config.Market.ScoutRefreshDays < 1 then
-              yield "World.Market.ScoutRefreshDays must be >= 1"
           if
               config.Development.WeeklyTrainingDays < 1
               || config.Development.WeeklyTrainingDays > 7
@@ -515,8 +498,10 @@ module EconomyConfig =
           // Each club finished below adds this to the prize, so the table pays a steady ladder rather than a cliff.
           MeritPerPositionAbove = [ 500_000m; 150_000m; 30_000m ]
           // Players are the bulk of a squad's cost, so the wage budget is a fixed share of expected income; staff and
-          // facilities are paid outside it, which is why the share is not 100%.
-          WageRevenueRatio = 0.65
+          // facilities are paid outside it, which is why the share is not 100%. Measured at world start (soak, 3
+          // seasons, seed 0x5EED) the median club's annual player wage bill is 0.764 of expected revenue in level 0 and
+          // 0.750 in level 1; 0.80 is the smallest step above both, so the median club of every level has room to sign.
+          WageRevenueRatio = 0.80
           // Of the cash above the reserve, the club may spend 60% on transfers, leaving the rest as a buffer.
           TransferCashShare = 0.6
           // A club may run into debt worth half a year of its income before it is in crisis.
@@ -568,6 +553,215 @@ module EconomyConfig =
           if config.CrisisConfidencePenalty < 0 || config.CrisisConfidencePenalty > 100 then
               yield "WorldEngine.Economy.CrisisConfidencePenalty must be in [0, 100]" ]
 
+/// How the transfer market between managers behaves: windows, negotiation pacing, squad floors and ceilings, and the
+/// prices clubs ask. Read by the AI pass, the daily negotiation advance and the squad upkeep phase.
+[<Struct>]
+type MarketConfig =
+    { SummerOpenMonth: int
+      SummerOpenDay: int
+      SummerCloseMonth: int
+      SummerCloseDay: int
+      WinterOpenMonth: int
+      WinterOpenDay: int
+      WinterCloseMonth: int
+      WinterCloseDay: int
+      MaxOpenNegotiationsPerClub: int
+      NegotiationDays: int
+      StaleNegotiationDays: int
+      TargetSquadMin: int
+      TargetSquadMax: int
+      MinGoalkeepers: int
+      ImportantSellRank: int
+      ImportantSellMultiplier: float
+      RegularSellRank: int
+      RegularSellMultiplier: float
+      SurplusSellMultiplier: float
+      ListedSellMultiplier: float
+      CounterFloor: float
+      PlayerReputationGap: int
+      RaiseDemandRatio: float
+      TransferContractYears: int
+      FreeAgentSigningsPerWeek: int
+      YoungMaxAge: int
+      PrimeMaxAge: int
+      YoungContractYears: int
+      PrimeContractYears: int
+      VeteranContractYears: int
+      CrisisListCount: int
+      OutbidNewsRank: int }
+
+module MarketConfig =
+
+    let defaults =
+        { // Clubs spend the summer window on their squads; the football calendar's first month is the usual peak.
+          SummerOpenMonth = 7
+          SummerOpenDay = 1
+          // Two months after opening covers the pre-season, then the window closes before the league starts.
+          SummerCloseMonth = 8
+          SummerCloseDay = 31
+          // A month in midwinter, when injuries and form have shown which positions need cover.
+          WinterOpenMonth = 1
+          WinterOpenDay = 1
+          WinterCloseMonth = 1
+          WinterCloseDay = 31
+          // Two talks at once is what a scouting department can run; a third would just be a backlog of approaches.
+          MaxOpenNegotiationsPerClub = 2
+          // Three weeks is long enough for a counter and a player's answer, short enough that a stalled talk ends
+          // before the next window.
+          NegotiationDays = 21
+          // A closed negotiation stays visible in the transfer pages for a month, then is dropped from the world.
+          StaleNegotiationDays = 30
+          // Below 24 a squad cannot cover a season's injuries and suspensions, so no club sells into that.
+          TargetSquadMin = 24
+          // Above 32 a club is hoarding; the window trims it, and the buyer side stops signing at this size.
+          TargetSquadMax = 32
+          // A squad with one keeper cannot start a match if he is injured; two keeps a cover keeper available.
+          MinGoalkeepers = 2
+          // The three best players by skill are the ones a club will not sell cheaply.
+          ImportantSellRank = 3
+          // A star is priced at 1.5 of market value so an approach must be serious to get a yes.
+          ImportantSellMultiplier = 1.5
+          // The first eighteen are the regular starters and the rotation; they ask a modest premium.
+          RegularSellRank = 18
+          RegularSellMultiplier = 1.1
+          // A squad player beyond the regulars is worth market value less a discount, so he is cheap to move.
+          SurplusSellMultiplier = 0.8
+          // A player who asked to leave, or a club in financial crisis, sells at a discount to reach a deal.
+          ListedSellMultiplier = 0.7
+          // An offer below 80% of the ask is not worth a counter; the seller just refuses it.
+          CounterFloor = 0.8
+          // Players will not drop 1500 reputation points to a smaller club unless they asked to leave or are unhappy.
+          PlayerReputationGap = 1500
+          // A player on a contract wants a 10% raise to change clubs, so a bench player does not move for the same money.
+          RaiseDemandRatio = 1.1
+          // Three years is the contract a club offers a transfer target; signings keep the same term.
+          TransferContractYears = 3
+          // Clubs below the squad floor sign at most one free agent a week, so the floor is restored over weeks, not days.
+          FreeAgentSigningsPerWeek = 1
+          // Under 24 a free agent is on a long deal: the club is buying development time.
+          YoungMaxAge = 24
+          // Players up to 30 get a two-year deal; older players do not get a longer contract than a year.
+          PrimeMaxAge = 30
+          YoungContractYears = 3
+          PrimeContractYears = 2
+          VeteranContractYears = 1
+          // A club in crisis lists two of its highest earners outside the regulars to cut its wage bill.
+          CrisisListCount = 2
+          // Only the three best of a club in the user's league, or of a rival top club, make a story when they are outbid.
+          OutbidNewsRank = 3 }
+
+    /// Window dates are month-day pairs; the comparison uses month*100+day so a window never depends on the year.
+    let private key (month: int) (day: int) = month * 100 + day
+
+    let private inWindow (openMonth: int, openDay: int) (closeMonth: int, closeDay: int) (date: System.DateTime) =
+        let today = key date.Month date.Day
+        today >= key openMonth openDay && today <= key closeMonth closeDay
+
+    /// Whether either transfer window is open on `date`.
+    let windowOpen (config: MarketConfig) (date: System.DateTime) : bool =
+        inWindow (config.SummerOpenMonth, config.SummerOpenDay) (config.SummerCloseMonth, config.SummerCloseDay) date
+        || inWindow (config.WinterOpenMonth, config.WinterOpenDay) (config.WinterCloseMonth, config.WinterCloseDay) date
+
+    /// The day a window starts; squads are trimmed and crisis clubs list players on it.
+    let windowOpensOn (config: MarketConfig) (date: System.DateTime) : bool =
+        (date.Month = config.SummerOpenMonth && date.Day = config.SummerOpenDay)
+        || (date.Month = config.WinterOpenMonth && date.Day = config.WinterOpenDay)
+
+    /// The last day of a window; surplus players still on a club's books are released on it.
+    let windowClosesOn (config: MarketConfig) (date: System.DateTime) : bool =
+        (date.Month = config.SummerCloseMonth && date.Day = config.SummerCloseDay)
+        || (date.Month = config.WinterCloseMonth && date.Day = config.WinterCloseDay)
+
+    /// The window that contains `date`, or the summer window of its year when none is open, as calendar dates.
+    let windowAround (config: MarketConfig) (date: System.DateTime) : System.DateTime * System.DateTime =
+        if
+            inWindow
+                (config.WinterOpenMonth, config.WinterOpenDay)
+                (config.WinterCloseMonth, config.WinterCloseDay)
+                date
+        then
+            System.DateTime(date.Year, config.WinterOpenMonth, config.WinterOpenDay),
+            System.DateTime(date.Year, config.WinterCloseMonth, config.WinterCloseDay)
+        else
+            System.DateTime(date.Year, config.SummerOpenMonth, config.SummerOpenDay),
+            System.DateTime(date.Year, config.SummerCloseMonth, config.SummerCloseDay)
+
+    let private daysIn (month: int) =
+        match month with
+        | 2 -> 28
+        | 4
+        | 6
+        | 9
+        | 11 -> 30
+        | _ -> 31
+
+    let private isMonthDay (month: int) (day: int) =
+        month >= 1 && month <= 12 && day >= 1 && day <= daysIn month
+
+    let validate (config: MarketConfig) : string list =
+        let summerValid =
+            isMonthDay config.SummerOpenMonth config.SummerOpenDay
+            && isMonthDay config.SummerCloseMonth config.SummerCloseDay
+
+        let winterValid =
+            isMonthDay config.WinterOpenMonth config.WinterOpenDay
+            && isMonthDay config.WinterCloseMonth config.WinterCloseDay
+
+        [ if not summerValid then
+              yield "WorldEngine.Market summer window dates must be real month and day pairs"
+          elif key config.SummerOpenMonth config.SummerOpenDay > key config.SummerCloseMonth config.SummerCloseDay then
+              yield "WorldEngine.Market summer window must not close before it opens"
+          if not winterValid then
+              yield "WorldEngine.Market winter window dates must be real month and day pairs"
+          elif key config.WinterOpenMonth config.WinterOpenDay > key config.WinterCloseMonth config.WinterCloseDay then
+              yield "WorldEngine.Market winter window must not close before it opens"
+          if config.MaxOpenNegotiationsPerClub < 1 then
+              yield "WorldEngine.Market.MaxOpenNegotiationsPerClub must be >= 1"
+          if config.NegotiationDays < 1 then
+              yield "WorldEngine.Market.NegotiationDays must be >= 1"
+          if config.StaleNegotiationDays < 0 then
+              yield "WorldEngine.Market.StaleNegotiationDays must be >= 0"
+          if config.MinGoalkeepers < 1 then
+              yield "WorldEngine.Market.MinGoalkeepers must be >= 1"
+          if config.TargetSquadMin < 1 then
+              yield "WorldEngine.Market.TargetSquadMin must be >= 1"
+          if config.TargetSquadMax < config.TargetSquadMin then
+              yield "WorldEngine.Market.TargetSquadMax must be >= TargetSquadMin"
+          if
+              config.ImportantSellRank < 1
+              || config.RegularSellRank < config.ImportantSellRank
+          then
+              yield "WorldEngine.Market sell ranks must satisfy 1 <= ImportantSellRank <= RegularSellRank"
+          if
+              config.ImportantSellMultiplier < config.RegularSellMultiplier
+              || config.RegularSellMultiplier < config.SurplusSellMultiplier
+              || config.SurplusSellMultiplier <= 0.0
+              || config.ListedSellMultiplier <= 0.0
+          then
+              yield "WorldEngine.Market sell multipliers must be positive and descend from important to surplus"
+          if config.CounterFloor <= 0.0 || config.CounterFloor > 1.0 then
+              yield "WorldEngine.Market.CounterFloor must be in (0, 1]"
+          if config.PlayerReputationGap < 0 then
+              yield "WorldEngine.Market.PlayerReputationGap must be >= 0"
+          if config.RaiseDemandRatio < 1.0 then
+              yield "WorldEngine.Market.RaiseDemandRatio must be >= 1"
+          if config.TransferContractYears < 1 then
+              yield "WorldEngine.Market.TransferContractYears must be >= 1"
+          if config.FreeAgentSigningsPerWeek < 0 then
+              yield "WorldEngine.Market.FreeAgentSigningsPerWeek must be >= 0"
+          if config.YoungMaxAge >= config.PrimeMaxAge then
+              yield "WorldEngine.Market age bands must satisfy YoungMaxAge < PrimeMaxAge"
+          if
+              config.YoungContractYears < 1
+              || config.PrimeContractYears < 1
+              || config.VeteranContractYears < 1
+          then
+              yield "WorldEngine.Market contract years must be >= 1"
+          if config.CrisisListCount < 0 then
+              yield "WorldEngine.Market.CrisisListCount must be >= 0"
+          if config.OutbidNewsRank < 1 then
+              yield "WorldEngine.Market.OutbidNewsRank must be >= 1" ]
+
 /// Shape and calendar limits the world invariants check against; kept apart from WorldConfig so saves and mods are unaffected.
 [<Struct>]
 type WorldEngineConfig =
@@ -597,15 +791,17 @@ type WorldEngineConfig =
       NationalCupStartDay: int
       ContinentalStartMonth: int
       ContinentalStartDay: int
-      Economy: EconomyConfig }
+      Economy: EconomyConfig
+      Market: MarketConfig }
 
 module WorldEngineConfig =
 
     let defaultWorldEngine =
         { // Below 18 a club cannot cover injuries and suspensions with a full matchday squad.
           MinSquad = 18
-          // Above 60 a squad is no longer a playing group, so a club hoarding players is a defect.
-          MaxSquad = 60
+          // Above 40 a squad is no longer a playing group. The transfer market now trims clubs to TargetSquadMax (32)
+          // at each window, so a squad past 40 is a defect rather than a normal market outcome.
+          MaxSquad = 40
           // Must match SeasonPhase.runEndOfSeason, which rolls the calendar on 1 July.
           SeasonStartMonth = 7
           SeasonStartDay = 1
@@ -647,7 +843,8 @@ module WorldEngineConfig =
           // Continental cups open on the same date as domestic ones so the two draw from the same early weeks.
           ContinentalStartMonth = 9
           ContinentalStartDay = 1
-          Economy = EconomyConfig.defaultEconomy }
+          Economy = EconomyConfig.defaultEconomy
+          Market = MarketConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -681,6 +878,7 @@ module WorldEngineConfig =
             && isMonthDay config.WinterBreakEndMonth config.WinterBreakEndDay
 
         [ yield! EconomyConfig.validate config.Economy
+          yield! MarketConfig.validate config.Market
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then

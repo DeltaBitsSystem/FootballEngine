@@ -76,7 +76,9 @@ let private sampleKinds: NewsKind list =
       NewsKind.Award(AwardKind.ManagerOfSeason, None, Some 1, 1)
       NewsKind.Promotion(1, 1)
       NewsKind.Relegation(1, 1)
-      NewsKind.Champion(1, 1) ]
+      NewsKind.Champion(1, 1)
+      NewsKind.Outbid(1, 2, 1)
+      NewsKind.Released(1, 1) ]
 
 let private item id kind scope importance : NewsItem =
     { Id = id

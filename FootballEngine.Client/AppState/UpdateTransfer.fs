@@ -6,6 +6,7 @@ open FootballEngine.Domain
 open FootballEngine.Domain.TransferNegotiation
 open FootballEngine.Icons
 open FootballEngine.Routing
+open FootballEngine.World.Supervisors
 open AppTypes
 open AppMsgs
 
@@ -218,6 +219,29 @@ module UpdateTransfer =
             $"{p.Name} signed for {buyer.Name} — fee: ${fee:N0}",
         SimHelpers.saveCmdForState state gs state.WorldClock state.SaveSettings
 
+    /// The user answers a rival's bid for one of their players; the player's own answer follows on a later day.
+    let private answerIncomingOffer (accept: bool) (negId: int) (state: State) (gs: GameState) : State * Cmd<Msg> =
+        match gs.PendingNegotiations |> Map.tryFind negId with
+        | Some neg when Negotiation.isOfferMade neg && neg.SellerClubId = gs.UserClubId ->
+            let newGs =
+                TransferSupervisor.answerOffer WorldEngineConfig.defaultWorldEngine.Market accept negId gs
+
+            let title, body =
+                if accept then
+                    (tr "Oferta aceptada" "Offer accepted",
+                     tr
+                         "El jugador decide ahora si acepta el contrato."
+                         "The player now decides whether to accept the terms.")
+                else
+                    (tr "Oferta rechazada" "Offer rejected",
+                     tr "El club rival queda fuera de la negociación." "The rival club is out of the talks.")
+
+            { state with
+                Mode = InGame(newGs, managerEmployment newGs) }
+            |> pushNotification NotificationIcons.win title body,
+            SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+        | _ -> state, Cmd.none
+
     let handle (msg: TransferMsg) (state: State) : State * Cmd<Msg> =
         let t = state.Transfer
 
@@ -332,7 +356,16 @@ module UpdateTransfer =
                         match Player.clubOf p |> Option.bind (fun id -> gs.Clubs |> Map.tryFind id) with
                         | None -> state, Cmd.none
                         | Some seller ->
-                            if not (canAfford buyer draft.Fee (suggestedSalary p)) then
+                            let market = WorldEngineConfig.defaultWorldEngine.Market
+
+                            if not (MarketConfig.windowOpen market gs.CurrentDate) then
+                                state
+                                |> pushNotification
+                                    NotificationIcons.error
+                                    (tr "Mercado cerrado" "Market closed")
+                                    (tr "La ventana de fichajes está cerrada." "The transfer window is closed."),
+                                Cmd.none
+                            elif not (canAfford buyer draft.Fee (suggestedSalary p)) then
                                 { state with
                                     State.Transfer.PendingOffer = Some { draft with Fee = draft.Fee } },
                                 Cmd.none
@@ -343,7 +376,7 @@ module UpdateTransfer =
                                       SellerClubId = seller.Id
                                       PlayerId = p.Id
                                       Stage = NegotiationStage.OfferMade draft.Fee
-                                      Deadline = gs.CurrentDate.AddDays(30.0) }
+                                      Deadline = gs.CurrentDate.AddDays(float market.NegotiationDays) }
 
                                 let newGs =
                                     { gs with
@@ -368,7 +401,8 @@ module UpdateTransfer =
                 | Some neg ->
                     let updatedNeg =
                         { neg with
-                            Stage = NegotiationStage.Collapsed "withdrawn" }
+                            Stage = NegotiationStage.Collapsed "withdrawn"
+                            Deadline = gs.CurrentDate }
 
                     let newGs =
                         { gs with
@@ -465,6 +499,10 @@ module UpdateTransfer =
             Cmd.none
 
         | CreateScoutingAssignment -> withGame (createScoutingAssignment state)
+
+        | AcceptIncomingOffer negId -> withGame (answerIncomingOffer true negId state)
+
+        | RejectIncomingOffer negId -> withGame (answerIncomingOffer false negId state)
 
         | ToggleShortlist playerId ->
             withGame (fun gs ->

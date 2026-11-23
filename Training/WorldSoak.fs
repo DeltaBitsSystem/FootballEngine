@@ -22,7 +22,12 @@ module WorldSoak =
           Seconds: float
           DayMs: float list
           CoachChanges: int
-          Transfers: int }
+          Transfers: int
+          FreeSignings: int
+          InvolvingUser: int
+          Releases: int
+          Fees: decimal
+          ArrivalsPerClub: Map<ClubId, int> }
 
     type private SeasonPlay =
         { State: GameState
@@ -97,6 +102,26 @@ module WorldSoak =
 
             seen[clubId] <- club.Finance.NextLedgerId
 
+    // A player whose club changed during the day is an arrival for the new club; from a club it is a transfer, from
+    // the free-agent pool it is a free signing. Retirements and youth promotions are not moves between clubs.
+    let private movesOf
+        (before: Map<FootballEngine.Domain.PlayerId, Player>)
+        (after: Map<FootballEngine.Domain.PlayerId, Player>)
+        : (ClubId option * ClubId option) list =
+        after
+        |> Map.toList
+        |> List.choose (fun (pid, player) ->
+            match before |> Map.tryFind pid with
+            | Some old when Player.clubOf old <> Player.clubOf player -> Some(Player.clubOf old, Player.clubOf player)
+            | _ -> None)
+
+    let private bump (counts: Dictionary<ClubId, int>) (clubId: ClubId) =
+        counts[clubId] <-
+            (match counts.TryGetValue clubId with
+             | true, n -> n
+             | _ -> 0)
+            + 1
+
     let private playSeason
         (balance: BalanceConfig)
         (config: WorldEngineConfig)
@@ -104,7 +129,6 @@ module WorldSoak =
         (startClock: WorldClock)
         : Result<SeasonPlay, string> =
         let coachesBefore = headCoaches start
-        let newsStart = start.NextNewsId
         let nextStart = WorldInvariants.seasonStart config (start.Season + 1)
         let dayMs = ResizeArray<float>()
         let income = Dictionary<string, decimal>()
@@ -116,12 +140,18 @@ module WorldSoak =
         let mutable gs = start
         let mutable clock = startClock
         let mutable failure: string option = None
+        let mutable transfers = 0
+        let mutable freeSignings = 0
+        let mutable involvingUser = 0
+        let mutable releases = 0
+        let arrivals = Dictionary<ClubId, int>()
 
         while failure.IsNone
               && not (seasonComplete gs)
               && dayMs.Count < maxDaysPerSeason
               && gs.CurrentDate.AddDays 1.0 < nextStart do
             let watch = Stopwatch.StartNew()
+            let before = gs.Players
 
             match WorldScheduler.executeDayWithBalance (balance, RunThroughMatches, clock, gs) with
             | Ok day ->
@@ -131,6 +161,21 @@ module WorldSoak =
                 failure <- Some(sprintf "phase %A: %s" f.Phase f.Message)
                 gs <- f.State
                 clock <- f.Clock
+
+            for from, toClub in movesOf before gs.Players do
+                match from, toClub with
+                | Some fromClub, Some newClub ->
+                    transfers <- transfers + 1
+
+                    if fromClub = start.UserClubId || newClub = start.UserClubId then
+                        involvingUser <- involvingUser + 1
+
+                    bump arrivals newClub
+                | None, Some newClub ->
+                    freeSignings <- freeSignings + 1
+                    bump arrivals newClub
+                | Some fromClub, None -> releases <- releases + 1
+                | None, None -> ()
 
             tallyRevenue income seen gs
             dayMs.Add watch.Elapsed.TotalMilliseconds
@@ -143,21 +188,22 @@ module WorldSoak =
                 |> Map.filter (fun clubId coach -> coachesBefore.TryFind clubId |> Option.flatten <> coach)
                 |> Map.count
 
-            let transfers =
-                gs.News
-                |> List.filter (fun n -> n.Id >= newsStart)
-                |> List.filter (fun n ->
-                    match n.Kind with
-                    | NewsKind.TransferDone _ -> true
-                    | _ -> false)
-                |> List.length
+            let fees =
+                match income.TryGetValue "Transfer fee" with
+                | true, value -> value
+                | _ -> 0m
 
             let timing =
                 { Days = dayMs.Count
                   Seconds = (dayMs |> Seq.sum) / 1000.0
                   DayMs = List.ofSeq dayMs
                   CoachChanges = coachChanges
-                  Transfers = transfers }
+                  Transfers = transfers
+                  FreeSignings = freeSignings
+                  InvolvingUser = involvingUser
+                  Releases = releases
+                  Fees = fees
+                  ArrivalsPerClub = arrivals |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq }
 
             Ok
                 { State = gs
@@ -246,8 +292,9 @@ module WorldSoak =
         printfn "%s" (String.concat " | " parts)
 
     // Clubs outside every league are grouped as "none" so no club drops out of the economy report.
-    let private reportEconomy (label: string) (gs: GameState) =
+    let private reportEconomy (config: EconomyConfig) (label: string) (gs: GameState) =
         let leagues = Economy.leagueIndex gs
+        let bills = Economy.weeklyPlayerBills gs
 
         let levelOf (clubId: ClubId) =
             match Map.tryFind clubId leagues with
@@ -269,15 +316,80 @@ module WorldSoak =
                 |> List.map (fun (_, c) -> float (c.Finance.WageBudget - c.Finance.WageCommitment) / 1e6)
                 |> List.sort
 
+            // Wage bill over expected revenue is the ratio WageRevenueRatio has to exceed for a club to have room.
+            let wageRatio =
+                members
+                |> List.map (fun (clubId, _) ->
+                    let bill =
+                        Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue 0m)
+
+                    let expected = Economy.expectedAnnualRevenue config gs clubId
+                    if expected <= 0m then 0.0 else float (bill / expected))
+                |> List.sort
+
             printfn
-                "  %s level=%s clubs=%d medianCash=%.1fM negativeShare=%.0f%% medianWageRoom=%.1fM negativeRoom=%d"
+                "  %s level=%s clubs=%d medianCash=%.1fM negativeShare=%.0f%% medianWageRatio=%.3f medianWageRoom=%.1fM negativeRoom=%d"
                 label
                 level
                 members.Length
                 (median cash)
                 (100.0 * float negative / float members.Length)
+                (median wageRatio)
                 (median room)
                 (room |> List.filter (fun r -> r < 0.0) |> List.length))
+
+    // Arrivals per club are the season's transfers in plus free signings; the target band is judged on that count.
+    let private reportMarket (gs: GameState) (timing: SeasonTiming) =
+        let clubs = gs.Clubs.Count
+
+        let arrivalCounts =
+            gs.Clubs.Keys
+            |> Seq.map (fun id -> defaultArg (timing.ArrivalsPerClub.TryFind id) 0)
+            |> List.ofSeq
+
+        let perClub = float (timing.Transfers + timing.FreeSignings) / float (max 1 clubs)
+
+        let contracted =
+            gs.Players.Values
+            |> Seq.filter (fun p -> (Player.contractOf p).IsSome)
+            |> Seq.length
+
+        let free =
+            gs.Players.Values
+            |> Seq.filter (fun p -> p.Affiliation = FreeAgent)
+            |> Seq.length
+
+        let keepers =
+            gs.Clubs.Keys
+            |> Seq.filter (fun id ->
+                GameState.getSquad id gs
+                |> List.filter (fun p -> p.Position = GK)
+                |> List.length < 2)
+            |> Seq.length
+
+        printfn
+            "  market season=%d: transfers=%d (aiToAi=%d involvingUser=%d) fees=%.1fM freeSignings=%d releases=%d arrivals/club=%.2f arrivals/club[min/max]=%d/%d"
+            gs.Season
+            timing.Transfers
+            (timing.Transfers - timing.InvolvingUser)
+            timing.InvolvingUser
+            (float timing.Fees / 1e6)
+            timing.FreeSignings
+            timing.Releases
+            perClub
+            (if arrivalCounts.IsEmpty then 0 else List.min arrivalCounts)
+            (if arrivalCounts.IsEmpty then 0 else List.max arrivalCounts)
+
+        printfn
+            "  market season=%d: openNegotiations=%d freeAgents=%d contracted=%d freeShare=%.1f%% clubsUnderTwoKeepers=%d"
+            gs.Season
+            (gs.PendingNegotiations.Values
+             |> Seq.filter (fun n -> not (Negotiation.isClosed n))
+             |> Seq.length)
+            free
+            contracted
+            (100.0 * float free / float (max 1 contracted))
+            keepers
 
     let private reportNews (gs: GameState) =
         let kinds =
@@ -328,7 +440,7 @@ module WorldSoak =
 
                 printfn "world soak: seasons=%d seed=0x%X userClub=%b" seasons seed withUser
                 report "start" gs clock None
-                reportEconomy "start" gs
+                reportEconomy config.Economy "start" gs
 
                 let mutable season = 1
 
@@ -341,9 +453,10 @@ module WorldSoak =
                         gs <- played.State
                         clock <- played.Clock
                         report $"end-s{season}" gs clock (Some played.Timing)
-                        reportEconomy $"end-s{season}" gs
+                        reportEconomy config.Economy $"end-s{season}" gs
                         reportNews gs
                         reportViolations config gs
+                        reportMarket gs played.Timing
 
                         let rolled = WorldRunner.advanceToNextSeasonWithBalance balance clock gs
 
@@ -367,7 +480,7 @@ module WorldSoak =
                         gs <- rolled.NextSeasonGs
                         clock <- rolled.NextSeasonClock
                         report $"roll-s{season}" gs clock None
-                        reportEconomy $"roll-s{season}" gs
+                        reportEconomy config.Economy $"roll-s{season}" gs
                         season <- season + 1
 
                 exitCode

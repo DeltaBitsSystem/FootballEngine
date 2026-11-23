@@ -1,99 +1,187 @@
 namespace FootballEngine.World.Agents
 
+open System
 open FootballEngine.Core.Match
 open FootballEngine.Domain
 open FootballEngine.World
 
-type ManagerIntent =
-    | InitiateTransfer of buyerClubId: ClubId * PlayerId * maxFee: decimal
-    | ApproveIncomingOffer of NegotiationId
-    | RejectIncomingOffer of NegotiationId * reason: string
+type ManagerIntent = InitiateTransfer of buyerClubId: ClubId * PlayerId * maxFee: decimal
 
 module ManagerAgent =
 
-    let private transferCandidates (clubId: ClubId) (state: GameState) : Player list =
-        state.Players
-        |> Map.values
-        |> Seq.filter (fun p ->
-            p.Status = Available
-            && match p.Affiliation with
-               | FreeAgent -> true
-               | Contracted(cid, _) -> cid <> clubId
-               | _ -> false)
-        |> List.ofSeq
+    let private contractedSquadOf (clubId: ClubId) (state: GameState) : Player list =
+        GameState.getSquad clubId state
+        |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
-    let private project (balance: BalanceConfig) (clubId: ClubId) (state: GameState) : AgentView =
-        let club = state.Clubs[clubId]
+    /// A player is only a candidate a club could actually sign: its asking price sits within the overpay tolerance of
+    /// market value, and he would accept the club's standard salary. Without this, the best players of the world at
+    /// a position are picked every time, and their asks are out of reach, so no talk ever ends in a deal.
+    let private reachable
+        (market: MarketConfig)
+        (balance: BalanceConfig)
+        (buyer: Club)
+        (state: GameState)
+        : Player -> bool =
+        let ranks =
+            state.Clubs
+            |> Map.map (fun clubId _ -> TransferNegotiation.skillRanks (contractedSquadOf clubId state))
 
-        let squad =
-            state.Players
-            |> Map.toList
-            |> List.map snd
-            |> List.filter (fun p -> Player.clubOf p = Some clubId)
+        fun (p: Player) ->
+            match p.Affiliation with
+            | Contracted(sellerId, _) when sellerId <> buyer.Id ->
+                match state.Clubs |> Map.tryFind sellerId with
+                | Some seller ->
+                    let rank = ranks[sellerId] |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
 
-        match GameState.headCoach clubId state with
-        | None -> ManagerView(club, [])
-        | Some coach ->
+                    let ask =
+                        TransferNegotiation.askingPrice market (Finance.inCrisis seller.Finance) rank p
+
+                    let ceiling =
+                        Player.playerValue p.CurrentSkill * (1m + balance.Transfer.OverpayTolerance)
+
+                    ask <= ceiling
+                    && (match
+                            TransferNegotiation.playerResponse
+                                market
+                                buyer
+                                (Some seller)
+                                p
+                                (TransferNegotiation.offerSalary market p)
+                        with
+                        | ContractOffered _ -> true
+                        | _ -> false)
+                | None -> false
+            | _ -> false
+
+    /// Contracted players of other clubs that the club's needs point at, ranked by SquadAnalysis and TargetSelection.
+    /// Free agents are not targets: a club signs them through SquadUpkeep, not through a negotiation.
+    let targetsFor
+        (market: MarketConfig)
+        (balance: BalanceConfig)
+        (clubId: ClubId)
+        (state: GameState)
+        : TransferTarget list =
+        match state.Clubs |> Map.tryFind clubId, GameState.headCoach clubId state with
+        | Some club, Some coach ->
+            let squad = GameState.getSquad clubId state
             let needs = SquadAnalysis.assessNeeds state.CurrentDate squad
-            let candidates = transferCandidates clubId state
+            let isReachable = reachable market balance club state
+
+            let candidates =
+                state.Players
+                |> Map.values
+                |> Seq.filter (fun p ->
+                    p.Status = Available
+                    && (match p.Affiliation with
+                        | Contracted(cid, _) -> cid <> clubId
+                        | _ -> false)
+                    && isReachable p)
+                |> List.ofSeq
 
             // SquadPlanner is the "always buy well" gate on every AI signing:
             // refineTargets closes roles already saturated with bench warmers,
             // and cappedFee only tolerates overpay when the gap is real.
-            let config = balance
+            TargetSelection.selectTargets coach club needs candidates
+            |> SquadPlanner.refineTargets balance.Transfer state.CurrentDate squad state.PlayerExperiences state.Players
+            |> List.map (fun target ->
+                // Matching ladder follows the invariant: a positional gap
+                // outranks a depth gap, and a covered role only signs as a
+                // quality upgrade (no overpay). refineTargets already proved
+                // the target lives in state.Players, so the lookup is total;
+                // cappedFee branches on the case only, so the fallback
+                // aboveSkill payload is irrelevant.
+                let need =
+                    match Map.tryFind target.PlayerId state.Players with
+                    | Some player ->
+                        needs
+                        |> List.tryFind (function
+                            | NeedsPosition p
+                            | NeedsDepth p -> p = player.Position
+                            | NeedsQualityUpgrade _ -> false)
+                        |> Option.defaultWith (fun () -> NeedsQualityUpgrade 0)
+                    | None -> NeedsQualityUpgrade 0
 
-            let targets =
-                TargetSelection.selectTargets coach club needs candidates
-                |> SquadPlanner.refineTargets
-                    config.Transfer
-                    state.CurrentDate
-                    squad
-                    state.PlayerExperiences
-                    state.Players
-                |> List.map (fun target ->
-                    // Matching ladder follows the invariant: a positional gap
-                    // outranks a depth gap, and a covered role only signs as a
-                    // quality upgrade (no overpay). refineTargets already proved
-                    // the target lives in state.Players, so the lookup is total;
-                    // cappedFee branches on the case only, so the fallback
-                    // aboveSkill payload is irrelevant.
-                    let need =
-                        match Map.tryFind target.PlayerId state.Players with
+                { target with
+                    MaxFee = SquadPlanner.cappedFee balance.Transfer need target.MaxFee })
+        | _ -> []
+
+    /// The weekly approach pass: only on a Monday inside a window, for a club that is AI-run, solvent, below its
+    /// squad ceiling and with a free slot for a new talk. Targets are kept only if the seller can spare the player
+    /// and the buyer can afford the ask.
+    let private project
+        (market: MarketConfig)
+        (balance: BalanceConfig)
+        (clubId: ClubId)
+        (state: GameState)
+        : AgentView =
+        match state.Clubs |> Map.tryFind clubId with
+        | None -> ManagerView(clubId, [])
+        | Some club ->
+            let squad = GameState.getSquad clubId state
+
+            let openAsBuyer =
+                state.PendingNegotiations
+                |> Map.values
+                |> Seq.filter (fun n -> n.BuyerClubId = clubId && not (Negotiation.isClosed n))
+                |> Seq.length
+
+            let eligible =
+                state.CurrentDate.DayOfWeek = DayOfWeek.Monday
+                && MarketConfig.windowOpen market state.CurrentDate
+                && GameState.managedClub state <> Some clubId
+                && not (Finance.inCrisis club.Finance)
+                && squad.Length < market.TargetSquadMax
+                && openAsBuyer < market.MaxOpenNegotiationsPerClub
+
+            if not eligible then
+                ManagerView(clubId, [])
+            else
+                let alreadyTalking (playerId: PlayerId) =
+                    state.PendingNegotiations
+                    |> Map.values
+                    |> Seq.exists (fun n ->
+                        n.BuyerClubId = clubId && n.PlayerId = playerId && not (Negotiation.isClosed n))
+
+                let targets =
+                    targetsFor market balance clubId state
+                    |> List.filter (fun target ->
+                        match state.Players |> Map.tryFind target.PlayerId with
                         | Some player ->
-                            needs
-                            |> List.tryFind (function
-                                | NeedsPosition p
-                                | NeedsDepth p -> p = player.Position
-                                | NeedsQualityUpgrade _ -> false)
-                            |> Option.defaultWith (fun () -> NeedsQualityUpgrade 0)
-                        | None -> NeedsQualityUpgrade 0
+                            match Player.clubOf player with
+                            | Some sellerId when sellerId <> clubId ->
+                                match state.Clubs |> Map.tryFind sellerId with
+                                | Some _ ->
+                                    let sellerSquad = GameState.getSquad sellerId state
 
-                    { target with
-                        MaxFee = SquadPlanner.cappedFee config.Transfer need target.MaxFee })
+                                    not (TransferNegotiation.sellWouldBreakSquad market sellerSquad player.Id)
+                                    && not (alreadyTalking player.Id)
+                                    && TransferNegotiation.canAfford
+                                        club
+                                        target.MaxFee
+                                        (TransferNegotiation.offerSalary market player)
+                                | None -> false
+                            | _ -> false
+                        | None -> false)
+                    |> List.sortWith (fun a b ->
+                        match compare b.Priority a.Priority with
+                        | 0 -> compare a.PlayerId b.PlayerId
+                        | c -> c)
+                    |> List.truncate (market.MaxOpenNegotiationsPerClub - openAsBuyer)
 
-            ManagerView(club, targets)
+                ManagerView(clubId, targets)
 
     let private decide (view: AgentView) : Intent<ManagerIntent> list =
         match view with
-        | ManagerView(club, targets) ->
+        | ManagerView(clubId, targets) ->
             targets
             |> List.map (fun target ->
-                { AgentId = ManagerAgentId club.Id
+                { AgentId = ManagerAgentId clubId
                   Priority = int target.Priority
-                  Payload = InitiateTransfer(club.Id, target.PlayerId, target.MaxFee) })
+                  Payload = InitiateTransfer(clubId, target.PlayerId, target.MaxFee) })
         | _ -> []
 
-    let make (balance: BalanceConfig) (clubId: ClubId) : Agent<ManagerIntent> =
+    let make (balance: BalanceConfig) (market: MarketConfig) (clubId: ClubId) : Agent<ManagerIntent> =
         { Id = ManagerAgentId clubId
-          Trigger = Both(Weekly, OfferReceived(0, clubId))
-          Project = project balance clubId
+          Trigger = OnSchedule Daily
+          Project = project market balance clubId
           Decide = decide }
-
-    /// Convenience: derive effective BalanceConfig from SaveSettings (Save > default).
-    let makeFromSave (saveOpt: FootballEngine.Settings.SaveSettings option) (clubId: ClubId) : Agent<ManagerIntent> =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        make balance clubId
-
-    /// Backward compat for tests — uses effective default (no override).
-    let makeDefault (clubId: ClubId) : Agent<ManagerIntent> =
-        make (WeightMergeSettings.mergeWithOverridesSave None) clubId

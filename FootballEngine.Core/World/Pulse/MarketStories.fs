@@ -146,6 +146,81 @@ module MarketStories =
                 state, news
         | _ -> state, news
 
+    let private feeOf (stage: NegotiationStage) : decimal option =
+        match stage with
+        | NegotiationStage.OfferMade fee
+        | NegotiationStage.CounterReceived(fee, _)
+        | NegotiationStage.AwaitingPlayerResponse(fee, _)
+        | NegotiationStage.Agreed(fee, _, _) -> Some fee
+        | _ -> None
+
+    /// Clubs of the league that lists `clubId`, or none when the club is outside every league.
+    let private leagueMates (gs: GameState) (clubId: ClubId) : ClubId list =
+        gs.Competitions
+        |> Map.values
+        |> Seq.tryPick (fun comp ->
+            match comp.Type with
+            | NationalLeague(_, _) when List.contains clubId comp.ClubIds -> Some comp.ClubIds
+            | _ -> None)
+        |> Option.defaultValue []
+
+    /// A loss is a story for the user's club and for the top of each league, where a rival outbidding them matters.
+    /// The winner is the live bid for the same player that the seller weighed above it, ties to the lower buyer id.
+    let private outbidNews (market: MarketConfig) (date: DateTime) (gs: GameState) =
+        let closedToday =
+            gs.PendingNegotiations
+            |> Map.values
+            |> Seq.filter (fun n ->
+                match n.Stage with
+                | NegotiationStage.RejectedByClub(_, "outbid") -> n.Deadline.Date = date.Date
+                | _ -> false)
+            |> Seq.sortBy _.Id
+            |> List.ofSeq
+
+        let live =
+            gs.PendingNegotiations
+            |> Map.values
+            |> Seq.filter (fun n -> not (Negotiation.isClosed n))
+            |> List.ofSeq
+
+        closedToday
+        |> List.choose (fun loser ->
+            let winner =
+                live
+                |> List.filter (fun n -> n.PlayerId = loser.PlayerId && n.BuyerClubId <> loser.BuyerClubId)
+                |> List.choose (fun n -> feeOf n.Stage |> Option.map (fun fee -> fee, n))
+                |> List.sortBy (fun (fee, n) -> -fee, n.BuyerClubId)
+                |> List.tryHead
+                |> Option.map snd
+
+            let topOfLeague =
+                let mates = leagueMates gs loser.BuyerClubId
+
+                mates
+                |> List.sortBy (fun c ->
+                    -(gs.Clubs |> Map.tryFind c |> Option.map _.Reputation |> Option.defaultValue 0), c)
+                |> List.truncate market.OutbidNewsRank
+                |> List.contains loser.BuyerClubId
+
+            match winner with
+            | Some w when loser.BuyerClubId = gs.UserClubId || topOfLeague ->
+                let clubs = [ loser.BuyerClubId; w.BuyerClubId ]
+
+                let importance =
+                    if List.contains gs.UserClubId clubs then
+                        NewsImportance.Major
+                    else
+                        NewsImportance.Notable
+
+                Some(
+                    NewsKind.Outbid(loser.BuyerClubId, w.BuyerClubId, loser.PlayerId),
+                    importance,
+                    NewsDesk.classifyScope gs clubs,
+                    clubs,
+                    [ loser.PlayerId ]
+                )
+            | _ -> None)
+
     let apply (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
         let transfers = gs.PulseQueues.Transfers |> List.rev
 
@@ -173,4 +248,6 @@ module MarketStories =
                     (Set.intersect settled.PulseQueues.NegotiationsSeen alive)
                     (fresh |> List.map _.Id |> Set.ofList) }
 
-        { whispered with PulseQueues = queues }, transferNews @ rumourNews
+        let market = WorldEngineConfig.defaultWorldEngine.Market
+
+        { whispered with PulseQueues = queues }, transferNews @ outbidNews market date whispered @ rumourNews

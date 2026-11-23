@@ -175,7 +175,6 @@
     <Compile Include="World\Core\AgentTypes.fs"/>
     <Compile Include="World\Core\WorldClock.fs"/>
     <Compile Include="World\Core\ConflictTypes.fs"/>
-    <Compile Include="World\Agents\PlayerAgent.fs"/>
     <Compile Include="World\Agents\ManagerAgent.fs"/>
     <Compile Include="World\Agents\GamePlanner.fs"/>
     <Compile Include="World\Agents\ClubAgent.fs"/>
@@ -191,6 +190,7 @@
     <Compile Include="World\Phases\SeasonPhase.fs"/>
     <Compile Include="World\Phases\CompetitionProgress.fs"/>
     <Compile Include="World\Pulse\NewsDesk.fs"/>
+    <Compile Include="World\Phases\SquadUpkeep.fs"/>
     <Compile Include="World\Pulse\MatchStories.fs"/>
     <Compile Include="World\Pulse\Pressure.fs"/>
     <Compile Include="World\Pulse\JobMarket.fs"/>

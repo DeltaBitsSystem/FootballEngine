@@ -250,9 +250,12 @@ module EconomyTests =
 
                   let expected = 52m * (broadcast + sponsor) + 20m * gate + merit
 
+                  // The ratio is read from the config, so the test checks the formula and not a number that was retuned.
+                  let ratio = decimal config.WageRevenueRatio
+
                   Expect.isTrue
-                      (abs (budgeted.WageBudget - expected * 0.65m) < 0.01m)
-                      $"wage budget is 65 percent of expected income {expected}, was {budgeted.WageBudget}"
+                      (abs (budgeted.WageBudget - expected * ratio) < 0.01m)
+                      $"wage budget is {ratio} of expected income {expected}, was {budgeted.WageBudget}"
 
                   Expect.isTrue
                       (abs (budgeted.TransferBudget - (40_000_000m - 2_000_000m) * 0.6m) < 0.01m)

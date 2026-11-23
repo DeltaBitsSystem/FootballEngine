@@ -14,6 +14,8 @@ type NegotiationStage =
     | Agreed of fee: decimal * salary: decimal * years: int
     | Collapsed of reason: string
 
+/// `Deadline` is the day a live negotiation lapses; once it closes (rejected, collapsed) it holds the day it closed,
+/// which is what the stale-negotiation pruning measures from.
 type Negotiation =
     { Id: int
       BuyerClubId: ClubId
@@ -21,6 +23,20 @@ type Negotiation =
       PlayerId: PlayerId
       Stage: NegotiationStage
       Deadline: DateTime }
+
+module Negotiation =
+
+    let isClosed (negotiation: Negotiation) =
+        match negotiation.Stage with
+        | RejectedByClub _
+        | RejectedByPlayer _
+        | Collapsed _ -> true
+        | _ -> false
+
+    let isOfferMade (negotiation: Negotiation) =
+        match negotiation.Stage with
+        | OfferMade _ -> true
+        | _ -> false
 
 type TransferWindow =
     { Opens: DateTime
