@@ -222,7 +222,8 @@ module PlayerGen =
                 Until = None
                 Appearances = 0
                 Goals = 0
-                Youth = false } ] }
+                Youth = false
+                SkillAtJoin = currentSkill } ] }
 
     /// Mod authors rate players 1..100 while the engine scale is 0..200, so ability is doubled.
     let createAuthored
@@ -277,7 +278,8 @@ module PlayerGen =
                 Until = None
                 Appearances = 0
                 Goals = 0
-                Youth = false } ] }
+                Youth = false
+                SkillAtJoin = currentSkill } ] }
 
     /// A prospect enters at 16 with the skill the club's academy gives him. His potential is drawn by the academy, since
     /// the generic age table would put every prospect far below the clubs' own level.
@@ -304,7 +306,8 @@ module PlayerGen =
                     Until = None
                     Appearances = 0
                     Goals = 0
-                    Youth = true } ]
+                    Youth = true
+                    SkillAtJoin = skill } ]
             CurrentSkill = skill
             PotentialSkill = potential
             Condition = 100

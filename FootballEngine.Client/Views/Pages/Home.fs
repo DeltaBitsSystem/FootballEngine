@@ -235,6 +235,7 @@ module Home =
                 | BoardUpdate -> 3
                 | Development -> 4
                 | MatchReport -> 5
+                | Situation -> 6
 
             pending + category
 
@@ -254,6 +255,7 @@ module Home =
                 | BoardUpdate -> Localization.resolve TranslationKey.CategoryBoard [], Theme.Warning
                 | Development -> Localization.resolve TranslationKey.CategoryDevelopment [], Theme.Success
                 | MatchReport -> Localization.resolve TranslationKey.CategoryMatch [], Theme.TextMuted
+                | Situation -> Localization.resolve TranslationKey.InboxCategorySituation [], Theme.Hot
             |> fun f -> (fun c -> fst (f c)), (fun c -> snd (f c))
 
         let row (message: InboxMessage) : IView =

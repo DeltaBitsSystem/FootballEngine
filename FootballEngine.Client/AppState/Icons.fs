@@ -92,6 +92,7 @@ module IconName =
     let mailOpen = MaterialIconKind.MailOutline
     let school = MaterialIconKind.School
     let bullhorn = MaterialIconKind.Bullhorn
+    let decision = MaterialIconKind.HelpCircleOutline
     let fileDocumentEdit = MaterialIconKind.FileDocumentEditOutline
     let ambulance = MaterialIconKind.Ambulance
     let hourglass = MaterialIconKind.Hourglass

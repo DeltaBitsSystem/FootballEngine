@@ -9,6 +9,8 @@ type InboxMessageCategory =
     | MatchReport
     | InjuryMessage
     | Contract
+    /// A decision the user is asked to make; the situation it carries holds the options.
+    | Situation
 
 type InboxMessage =
     { Id: int

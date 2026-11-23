@@ -163,6 +163,8 @@ module SeasonPhase =
         let closingDate = state.CurrentDate
 
         state
+        // The manager is judged on the standings the roll is about to replace, so he goes first.
+        |> ManagerGrowth.closeSeason config.Reputation WorldEngineConfig.defaultWorldEngine.Situations
         // The season's last day is not always a month end, so the closing accounts settle insolvency before the roll.
         |> Administration.closeAccounts config (WorldPulseConfig.defaultWorldPulse)
         |> archiveSeason

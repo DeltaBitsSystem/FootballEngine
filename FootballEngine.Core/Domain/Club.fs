@@ -71,6 +71,11 @@ type Club =
         PendingPointsDeduction: int
         /// The day the club last entered administration, which the cooldown is counted from.
         LastAdministration: DateTime option
+        /// Hidden multiplier on the academy's prospect potential; 1.0 for an ordinary academy. Never shown to the user
+        /// until a scouting report reveals it (see Academy.view).
+        AcademyQuality: float
+        /// Set once a scouting report has revealed a hidden academy.
+        AcademyRevealed: bool
     }
 
 module Club =

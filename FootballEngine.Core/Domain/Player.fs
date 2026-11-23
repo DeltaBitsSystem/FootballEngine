@@ -76,6 +76,8 @@ type PlayerSpell =
         Goals: int
         /// Opened as a prospect in the academy; such a spell makes the club home to him whatever its length.
         Youth: bool
+        /// His skill when the spell opened: the baseline a wage grievance measures growth from.
+        SkillAtJoin: int
     }
 
 type Player =
@@ -171,7 +173,8 @@ module PlayerSpells =
                       Until = None
                       Appearances = 0
                       Goals = 0
-                      Youth = youth }
+                      Youth = youth
+                      SkillAtJoin = p.CurrentSkill }
                     :: closed
                 | None -> closed
 

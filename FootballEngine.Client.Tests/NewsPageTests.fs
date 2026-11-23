@@ -13,6 +13,9 @@ let private emptyState: GameState =
     { CurrentDate = DateTime(2026, 8, 1)
       Rivalries = Map.empty
       InternationalRecords = Map.empty
+      Situations = []
+      NextSituationId = 1
+      ManagerMilestones = Map.empty
       Season = 2026
       TrainingWeeksApplied = 0
       Clubs = Map.empty
@@ -95,6 +98,7 @@ let private sampleKinds: NewsKind list =
       NewsKind.RivalryBorn(1, 2)
       NewsKind.CallUp(1, 2)
       NewsKind.FirstCap(1, 2)
+      NewsKind.HiddenGem(1, 2)
       NewsKind.ClubRising(1, 430)
       NewsKind.FallingGiant(1, -410)
       NewsKind.Administration 1

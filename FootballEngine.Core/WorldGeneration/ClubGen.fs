@@ -177,7 +177,9 @@ module ClubGen =
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
-              LastAdministration = None }
+              LastAdministration = None
+              AcademyQuality = 1.0
+              AcademyRevealed = false }
 
 
         let playerMap = players |> List.map (fun p -> p.Id, p) |> Map.ofList

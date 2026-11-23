@@ -95,11 +95,16 @@ module WorldCostTests =
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
-              LastAdministration = None }
+              LastAdministration = None
+              AcademyQuality = 1.0
+              AcademyRevealed = false }
 
         { CurrentDate = start
           Rivalries = Map.empty
           InternationalRecords = Map.empty
+          Situations = []
+          NextSituationId = 1
+          ManagerMilestones = Map.empty
           Season = start.Year
           TrainingWeeksApplied = 0
           Clubs = Map [ 1, club ]

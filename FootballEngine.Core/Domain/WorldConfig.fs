@@ -1142,6 +1142,131 @@ module BoardConfig =
           if config.AdministrationWageCeiling < 1.0 then
               yield "WorldEngine.Board.AdministrationWageCeiling must be >= 1" ]
 
+/// Tuning for the decisions the world puts to the user: when they arise, what each one asks, and what an answer costs.
+/// Morale losses are shielded by the manager's people management, so one number here is never the whole story.
+type WorldSituationConfig =
+    {
+        /// At most this many new situations in a week, so the inbox never becomes a queue of decisions.
+        SituationsPerWeek: int
+        /// Days an unanswered situation stays open before its default applies.
+        ExpiryDays: int
+        /// Days a resolved situation stays in the save; older ones are dropped with their messages' context.
+        KeptDays: int
+        /// Skill gained since the player joined the club before he asks for more money.
+        WageSkillRise: int
+        /// A wage below this share of his market salary for his skill is a grievance.
+        WageSalaryShare: float
+        WageRaiseMorale: int
+        WagePromiseMorale: int
+        WageRefuseMorale: int
+        /// Morale lost when a promise is broken because the contract was not renewed.
+        StallMorale: int
+        /// A player under this morale asks for leave.
+        LeaveMoraleBelow: int
+        LeaveDays: int
+        LeaveRecoveryMorale: int
+        LeaveRefuseMorale: int
+        /// The senior players who feel a refused leave, by age.
+        SeniorTeamMorale: int
+        SeniorTeamCount: int
+        /// A tip concerns a fixture this many days ahead.
+        TipWindowDays: int
+        /// A coach who took over this recently is the one the press wants to talk about.
+        TipCoachRecentDays: int
+        TipLeakChance: float
+        TipLeakFansMood: int
+        /// The board offers money only to a manager it is confident in.
+        BoardConfidenceMin: int
+        /// Share of the club's expected annual revenue the board adds to the transfer budget.
+        BoardBudgetShare: float
+        /// A prospect is in the window when he turns this age within the week.
+        YouthPleaAge: int
+        YouthPleaWindowDays: int
+        /// Morale a player gains from being promoted, when the user gives him the chance.
+        PromoteMorale: int
+        /// Losses shrink by this share for each point of people management above 10.
+        ShieldPerPoint: float
+        /// Milestones an ability needs in a season before it levels.
+        MilestonesPerLevel: int
+        /// Highest value a coaching or mental attribute reaches through the manager's growth.
+        AbilityCap: int
+        /// Highest reputation a manager can reach through results.
+        ManagerReputationMax: int
+    }
+
+module WorldSituationConfig =
+
+    let defaults =
+        { // One a week is enough to keep the user deciding without flooding the inbox.
+          SituationsPerWeek = 1
+          // Two weeks to answer is the usual length of a lull; the decision stops mattering after that.
+          ExpiryDays = 14
+          // A season of history keeps the save small and still shows what the user decided last year.
+          KeptDays = 365
+          // Eight points of growth means a player has outgrown the deal he signed, not just had a good month.
+          WageSkillRise = 8
+          // Below four fifths of his market value the grievance is real; above it the wage is fair.
+          WageSalaryShare = 0.8
+          WageRaiseMorale = 6
+          WagePromiseMorale = 3
+          WageRefuseMorale = -8
+          StallMorale = -5
+          // Forty is the morale a player falls to after a run of bad weeks.
+          LeaveMoraleBelow = 40
+          // A week is the usual family leave.
+          LeaveDays = 7
+          LeaveRecoveryMorale = 8
+          LeaveRefuseMorale = -6
+          SeniorTeamMorale = -2
+          // The three oldest teammates feel a refused leave; more would make it a team crisis rather than a single case.
+          SeniorTeamCount = 3
+          // Two weeks ahead is when a journalist's tip still matters for the fixture.
+          TipWindowDays = 14
+          // A month after a new coach arrives he is still news.
+          TipCoachRecentDays = 30
+          // A leak is possible but not the norm; the tip is worth more than the risk.
+          TipLeakChance = 0.3
+          TipLeakFansMood = -3
+          // Seventy is the board's level of confidence in a manager it wants to back with money.
+          BoardConfidenceMin = 70
+          // A fifth of expected revenue is a real boost to the budget without breaking the club's finances.
+          BoardBudgetShare = 0.2
+          // Eighteen is the age a prospect can sign his first professional contract.
+          YouthPleaAge = 18
+          // A week is the window in which the academy has to decide.
+          YouthPleaWindowDays = 7
+          PromoteMorale = 5
+          // Five points of loss saved per point of people management above 10 keeps the skill meaningful without making it a shield.
+          ShieldPerPoint = 0.05
+          // Two milestones in a season are enough to show a habit; one could be luck.
+          MilestonesPerLevel = 2
+          // Twenty is the top of the attribute scale, so growth cannot push an attribute past the game's own range.
+          AbilityCap = 20
+          // Ten thousand is the top of the club reputation scale, shared by managers.
+          ManagerReputationMax = 10000 }
+
+    let validate (config: WorldSituationConfig) : string list =
+        [ if config.SituationsPerWeek < 1 then
+              yield "WorldEngine.Situations.SituationsPerWeek must be >= 1"
+          if config.ExpiryDays < 1 then
+              yield "WorldEngine.Situations.ExpiryDays must be >= 1"
+          if config.KeptDays < config.ExpiryDays then
+              yield "WorldEngine.Situations.KeptDays must be >= ExpiryDays"
+          if config.WageSalaryShare <= 0.0 || config.WageSalaryShare > 1.0 then
+              yield "WorldEngine.Situations.WageSalaryShare must be in (0, 1]"
+          if config.TipLeakChance < 0.0 || config.TipLeakChance > 1.0 then
+              yield "WorldEngine.Situations.TipLeakChance must be in [0, 1]"
+          if config.BoardBudgetShare < 0.0 then
+              yield "WorldEngine.Situations.BoardBudgetShare must be >= 0"
+          if config.ShieldPerPoint < 0.0 || config.ShieldPerPoint * 10.0 > 1.0 then
+              yield "WorldEngine.Situations.ShieldPerPoint must be in [0, 0.1]"
+          if config.MilestonesPerLevel < 1 then
+              yield "WorldEngine.Situations.MilestonesPerLevel must be >= 1"
+          if config.AbilityCap < 10 then
+              yield "WorldEngine.Situations.AbilityCap must be >= 10"
+          if config.ManagerReputationMax < 1 then
+              yield "WorldEngine.Situations.ManagerReputationMax must be >= 1" ]
+
 /// How the population of the world stays in balance across decades: which contracts clubs renew, how youth enters
 /// and leaves the game, how long the retired remain in the world, and how many coaches stay available to hire.
 type PopulationConfig =
@@ -1170,7 +1295,9 @@ type PopulationConfig =
       LeaveWorldSkillShare: float
       RetiredKeepSeasons: int
       StaffRetireAge: int
-      StaffPoolMinPerClub: float }
+      StaffPoolMinPerClub: float
+      AcademyQualityMin: float
+      AcademyQualityMax: float }
 
 module PopulationConfig =
 
@@ -1227,7 +1354,11 @@ module PopulationConfig =
           // Coaches past 67 are no longer hired; a coach still employed retires only when his contract ends.
           StaffRetireAge = 67
           // One unemployed candidate per club keeps a sacked club able to hire without a generation pause.
-          StaffPoolMinPerClub = 1.0 }
+          StaffPoolMinPerClub = 1.0
+          // Below 0.9 a hidden academy would be a weak one; a secret is only worth finding if it is a real edge either way.
+          AcademyQualityMin = 0.9
+          // Up to 1.25 a hidden academy turns out a clearly better intake, without making a small club rival the giants.
+          AcademyQualityMax = 1.25 }
 
     let validate (config: PopulationConfig) : string list =
         let yearsAscending =
@@ -1282,7 +1413,14 @@ module PopulationConfig =
           if config.StaffRetireAge < 40 then
               yield "WorldEngine.Population.StaffRetireAge must be >= 40"
           if config.StaffPoolMinPerClub < 0.0 then
-              yield "WorldEngine.Population.StaffPoolMinPerClub must be >= 0" ]
+              yield "WorldEngine.Population.StaffPoolMinPerClub must be >= 0"
+          if config.AcademyQualityMin <= 0.0 || config.AcademyQualityMin > 1.0 then
+              yield "WorldEngine.Population.AcademyQualityMin must be in (0, 1]"
+          if
+              config.AcademyQualityMax < 1.0
+              || config.AcademyQualityMax < config.AcademyQualityMin
+          then
+              yield "WorldEngine.Population.AcademyQualityMax must be >= 1 and >= AcademyQualityMin" ]
 
 /// A stretch of the calendar in which national squads are called up and play. Dates are month and day pairs read against
 /// the season, like the league window.
@@ -1417,7 +1555,8 @@ type WorldEngineConfig =
       Reputation: ReputationConfig
       Board: BoardConfig
       People: PeopleConfig
-      Rivalry: RivalryConfig }
+      Rivalry: RivalryConfig
+      Situations: WorldSituationConfig }
 
 module WorldEngineConfig =
 
@@ -1476,7 +1615,8 @@ module WorldEngineConfig =
           Reputation = ReputationConfig.defaults
           Board = BoardConfig.defaults
           People = PeopleConfig.defaults
-          Rivalry = RivalryConfig.defaults }
+          Rivalry = RivalryConfig.defaults
+          Situations = WorldSituationConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -1517,6 +1657,7 @@ module WorldEngineConfig =
           yield! BoardConfig.validate config.Board
           yield! PeopleConfig.validate config.People
           yield! RivalryConfig.validate config.Rivalry
+          yield! WorldSituationConfig.validate config.Situations
           yield! NationalTeamConfig.validate config.NationalTeams
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"

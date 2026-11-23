@@ -32,7 +32,8 @@ module PeopleTests =
           Until = until
           Appearances = 0
           Goals = 0
-          Youth = youth }
+          Youth = youth
+          SkillAtJoin = 0 }
 
     /// A contracted player of `club` with the given history, newest first.
     let private playerAt (club: ClubId) (history: PlayerSpell list) (gs: GameState) : Player =

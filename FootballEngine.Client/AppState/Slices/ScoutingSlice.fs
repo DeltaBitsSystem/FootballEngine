@@ -101,10 +101,19 @@ module ScoutingSlice =
             | Some mem ->
                 let cfg = balance.Scout
 
+                // A journalist's tip about this fixture makes the preview exact; the distortion is for guesses only.
+                let tipped =
+                    GameState.getUserNextFixture gs
+                    |> Option.exists (fun (_, fixture) ->
+                        FootballEngine.World.Pulse.Situations.tipCovers gs rivalId fixture.ScheduledDate)
+
                 let noise =
-                    match scoutingStaff gs with
-                    | Some s -> cfg.NoiseByAbility * (1.0 - float s.Knowledge.JudgingPlayerAbility / 100.0)
-                    | None -> cfg.NoiseByAbility
+                    if tipped then
+                        0.0
+                    else
+                        match scoutingStaff gs with
+                        | Some s -> cfg.NoiseByAbility * (1.0 - float s.Knowledge.JudgingPlayerAbility / 100.0)
+                        | None -> cfg.NoiseByAbility
 
                 // Same day, same report: mixing both club ids with the day keeps
                 // the distortion stable within a day yet shifts it with the

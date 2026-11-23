@@ -80,6 +80,7 @@ module News =
         | NewsKind.HatTrick _
         | NewsKind.CallUp _
         | NewsKind.FirstCap _
+        | NewsKind.HiddenGem _
         | NewsKind.ScoringRun _
         | NewsKind.Milestone _
         | NewsKind.Breakout _

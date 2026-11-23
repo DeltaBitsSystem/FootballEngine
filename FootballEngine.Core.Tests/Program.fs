@@ -188,6 +188,7 @@ let main argv =
           FootballEngine.Core.Tests.World.Pulse.WorldPulseTests.tests
           FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests
           FootballEngine.Core.Tests.World.PeopleTests.tests
+          FootballEngine.Core.Tests.World.SituationTests.tests
           FootballEngine.Core.Tests.World.RivalryTests.tests ]
 
     let fast = argv |> Array.contains "--fast"

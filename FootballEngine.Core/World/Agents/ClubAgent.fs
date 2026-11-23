@@ -147,7 +147,15 @@ module YouthGen =
                             else
                                 projected
 
-                        PlayerGen.createYouthProspect nextId pos clubId countryData state.Season skill potential)
+                        // A hidden academy multiplies the potential it projects; an ordinary one (1.0) leaves it as drawn.
+                        let academied =
+                            float potential * club.AcademyQuality
+                            |> round
+                            |> int
+                            |> min config.WonderkidPotentialCap
+                            |> max (skill + 1)
+
+                        PlayerGen.createYouthProspect nextId pos clubId countryData state.Season skill academied)
 
                 { state with
                     Players = state.Players |> Map.add raw.Id raw

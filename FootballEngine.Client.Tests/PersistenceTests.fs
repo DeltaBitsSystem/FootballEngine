@@ -87,6 +87,9 @@ let private state date dataLock =
     { CurrentDate = date
       Rivalries = Map.empty
       InternationalRecords = Map.empty
+      Situations = []
+      NextSituationId = 1
+      ManagerMilestones = Map.empty
       Season = 1
       TrainingWeeksApplied = 0
       Clubs = Map.empty
@@ -654,7 +657,9 @@ let discriminatedUnionRoundtripTests =
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
-              LastAdministration = None }
+              LastAdministration = None
+              AcademyQuality = 1.0
+              AcademyRevealed = false }
 
         let game =
             { state date (dataLock None) with
@@ -805,7 +810,9 @@ let fullStateTests =
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
-              LastAdministration = None }
+              LastAdministration = None
+              AcademyQuality = 1.0
+              AcademyRevealed = false }
 
         let news =
             [ { Id = 2
@@ -1262,7 +1269,9 @@ let chunkTests =
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
-              LastAdministration = None }
+              LastAdministration = None
+              AcademyQuality = 1.0
+              AcademyRevealed = false }
 
         let first =
             { state date (dataLock None) with

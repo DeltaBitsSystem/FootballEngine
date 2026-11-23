@@ -37,6 +37,10 @@ module WorldPulse =
         // Right after pressure so a manager dismissed today already has offers to read tonight.
         let gs = JobMarket.refresh config weekly date gs
 
+        // Situations read the day's debuts before PlayerStories drains the appearance queue.
+        let gs, situationNews =
+            Situations.apply WorldEngineConfig.defaultWorldEngine.Situations config today fresh date gs
+
         let gs, milestoneNews = PlayerStories.milestones config date gs
         // Transfers settle before the weekly pass so a player who just moved is not judged on his old club.
         let gs, marketNews = MarketStories.apply config date gs
@@ -55,6 +59,7 @@ module WorldPulse =
             @ rivalryNews
             @ crisisNews
             @ (detectors |> List.collect (fun detect -> detect gs date))
+            @ situationNews
             @ milestoneNews
             @ marketNews
             @ weeklyNews

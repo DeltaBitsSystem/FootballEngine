@@ -24,6 +24,7 @@ module InboxPresenter =
         | MatchReport -> MatchEvent.goal
         | InjuryMessage -> PlayerIcon.injured
         | Contract -> IconName.fileDocumentEdit
+        | Situation -> IconName.decision
 
     let categoryColor (category: InboxMessageCategory) =
         match category with
@@ -33,6 +34,7 @@ module InboxPresenter =
         | MatchReport -> Theme.AccentAlt
         | InjuryMessage -> Theme.Danger
         | Contract -> Theme.TextMuted
+        | Situation -> Theme.Hot
 
     let categoryLabel (category: InboxMessageCategory) =
         match category with
@@ -42,6 +44,47 @@ module InboxPresenter =
         | MatchReport -> "MATCH"
         | InjuryMessage -> "INJURY"
         | Contract -> "CONTRACT"
+        | Situation -> "DECISION"
+
+    let situationOf (gs: GameState) (message: InboxMessage) : Situation option =
+        gs.Situations |> List.tryFind (fun s -> s.MessageId = message.Id)
+
+    /// The subject and body a situation is written with; names come from the world, the words are the client's.
+    let situationText (gs: GameState) (situation: Situation) : string * string =
+        let subject, body =
+            match situation.Kind with
+            | SituationKind.WageDemand _ -> TranslationKey.SituationWageSubject, TranslationKey.SituationWageBody
+            | SituationKind.FamilyLeave _ -> TranslationKey.SituationLeaveSubject, TranslationKey.SituationLeaveBody
+            | SituationKind.JournalistTip _ -> TranslationKey.SituationTipSubject, TranslationKey.SituationTipBody
+            | SituationKind.BoardOffer _ -> TranslationKey.SituationBoardSubject, TranslationKey.SituationBoardBody
+            | SituationKind.YouthPlea _ -> TranslationKey.SituationYouthSubject, TranslationKey.SituationYouthBody
+
+        let parameters =
+            match SituationRules.kindPlayer situation.Kind, situation.Kind with
+            | Some pid, _ -> [ "player", GameState.playerName gs pid |> Option.defaultValue "" ]
+            | None, SituationKind.JournalistTip(opponent, _) ->
+                [ "club", gs.Clubs.TryFind opponent |> Option.map _.Name |> Option.defaultValue "" ]
+            | None, _ -> []
+
+        Localization.resolve subject parameters, Localization.resolve body parameters
+
+    let choiceLabel (choice: SituationChoice) : string =
+        let key =
+            match choice with
+            | SituationChoice.RaiseSalary -> TranslationKey.ChoiceRaiseSalary
+            | SituationChoice.PromiseNextSummer -> TranslationKey.ChoicePromiseNextSummer
+            | SituationChoice.RefuseDemand -> TranslationKey.ChoiceRefuseDemand
+            | SituationChoice.GrantLeave -> TranslationKey.ChoiceGrantLeave
+            | SituationChoice.RefuseLeave -> TranslationKey.ChoiceRefuseLeave
+            | SituationChoice.AcceptTip -> TranslationKey.ChoiceAcceptTip
+            | SituationChoice.DeclineTip -> TranslationKey.ChoiceDeclineTip
+            | SituationChoice.AcceptBoardTerms -> TranslationKey.ChoiceAcceptBoardTerms
+            | SituationChoice.KeepObjective -> TranslationKey.ChoiceKeepObjective
+            | SituationChoice.PromoteNow -> TranslationKey.ChoicePromoteNow
+            | SituationChoice.KeepInAcademy -> TranslationKey.ChoiceKeepInAcademy
+            | SituationChoice.LetGo -> TranslationKey.ChoiceLetGo
+
+        Localization.resolve key []
 
     let getMessageList (state: State) =
         match state.Mode with
@@ -243,7 +286,7 @@ module Inbox =
 
         UI.panelCard header body
 
-    let private messageDetail (message: InboxMessage option) (currentDate: DateTime) dispatch =
+    let private messageDetail (game: GameState option) (message: InboxMessage option) (currentDate: DateTime) dispatch =
         match message with
         | None ->
             Border.create
@@ -281,6 +324,15 @@ module Inbox =
             let hasAction =
                 msg.RequiresAction && (msg.ActionTaken.IsNone || msg.ActionTaken = Some false)
 
+            let found = game |> Option.bind (fun gs -> InboxPresenter.situationOf gs msg)
+
+            let situation = found |> Option.filter SituationRules.isOpen
+
+            let subject, body =
+                match game, found with
+                | Some gs, Some situationFound -> InboxPresenter.situationText gs situationFound
+                | _ -> msg.Subject, msg.Body
+
             let area, route =
                 match msg.Category with
                 | Transfer -> TranslationKey.TransferMarket, Route.Transfers TransferRoute.Market
@@ -289,6 +341,30 @@ module Inbox =
                 | Development -> TranslationKey.Training, Route.Training TrainingRoute.Overview
                 | MatchReport -> TranslationKey.Calendar, Route.Calendar
                 | BoardUpdate -> TranslationKey.Today, Route.Home
+                | Situation -> TranslationKey.Today, Route.Home
+
+            let choiceBar: IView =
+                match situation with
+                | Some open' ->
+                    Border.create
+                        [ DockPanel.dock Dock.Bottom
+                          Border.padding (20.0, 12.0)
+                          Border.borderBrush Theme.Border
+                          Border.borderThickness (0.0, 1.0, 0.0, 0.0)
+                          Border.child (
+                              StackPanel.create
+                                  [ StackPanel.orientation Orientation.Horizontal
+                                    StackPanel.spacing 8.0
+                                    StackPanel.children
+                                        [ for choice in open'.Options do
+                                              UI.secondaryButton
+                                                  (InboxPresenter.choiceLabel choice)
+                                                  None
+                                                  UI.ControlState.Default
+                                                  (fun _ -> dispatch (InboxMsg(AnswerSituation(open'.Id, choice)))) ] ]
+                          ) ]
+                    :> IView
+                | None -> TextBlock.create [ TextBlock.text "" ] :> IView
 
             Border.create
                 [ Border.background Theme.BgCard
@@ -322,7 +398,7 @@ module Inbox =
                                                                         TextBlock.foreground categoryColor ]
                                                               ) ]
                                                         TextBlock.create
-                                                            [ TextBlock.text msg.Subject
+                                                            [ TextBlock.text subject
                                                               TextBlock.fontSize 16.0
                                                               TextBlock.fontWeight FontWeight.Bold
                                                               TextBlock.foreground Theme.TextMain
@@ -353,7 +429,7 @@ module Inbox =
                                                                                       TextBlock.fontSize 11.0
                                                                                       TextBlock.foreground
                                                                                           Theme.TextMuted ] ] ]
-                                                                    if hasAction then
+                                                                    if hasAction && situation.IsNone then
                                                                         Button.create
                                                                             [ Grid.column 1
                                                                               Button.background Theme.Success
@@ -396,6 +472,8 @@ module Inbox =
                                                 UI.ControlState.Default
                                                 (fun _ -> dispatch (Navigate route))
                                         ) ]
+
+                                  choiceBar
                                   ScrollViewer.create
                                       [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
                                         ScrollViewer.content (
@@ -403,7 +481,7 @@ module Inbox =
                                                 [ Border.padding (20.0, 16.0)
                                                   Border.child (
                                                       TextBlock.create
-                                                          [ TextBlock.text msg.Body
+                                                          [ TextBlock.text body
                                                             TextBlock.fontSize 12.0
                                                             TextBlock.lineHeight 20.0
                                                             TextBlock.foreground Theme.TextMain
@@ -416,6 +494,11 @@ module Inbox =
     let inboxView (state: State) dispatch : IView =
         let messages = InboxPresenter.getMessageList state
         let selectedMessage = InboxPresenter.getSelectedMessage state
+
+        let game =
+            match state.Mode with
+            | InGame(gs, _) -> Some gs
+            | _ -> None
 
         let currentDate =
             match state.Mode with
@@ -443,7 +526,7 @@ module Inbox =
                             Border.create
                                 [ Grid.column 1
                                   Border.padding (16.0, 16.0)
-                                  Border.child (messageDetail selectedMessage currentDate dispatch) ] ] ]
+                                  Border.child (messageDetail game selectedMessage currentDate dispatch) ] ] ]
                 :> IView
 
         let filter label selected action =

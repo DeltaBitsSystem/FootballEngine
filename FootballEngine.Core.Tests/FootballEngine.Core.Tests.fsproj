@@ -117,6 +117,7 @@
      <Compile Include="World\Pulse\MarketStoriesTests.fs"/>
     <Compile Include="World\Pulse\SeasonCeremonyTests.fs"/>
      <Compile Include="World\PeopleTests.fs"/>
+    <Compile Include="World\SituationTests.fs"/>
      <Compile Include="World\RivalryTests.fs"/>
     <Compile Include="Program.fs"/>
   </ItemGroup>

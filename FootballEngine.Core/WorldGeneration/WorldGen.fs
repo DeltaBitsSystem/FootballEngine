@@ -531,8 +531,11 @@ module WorldGen =
                               TrainingWeeksApplied = 0
                               Rivalries = Map.empty
                               InternationalRecords = Map.empty
+                              Situations = []
+                              NextSituationId = 1
+                              ManagerMilestones = Map.empty
                               Clubs =
-                                world.Clubs
+                                Academy.hide WorldEngineConfig.defaultWorldEngine.Population seed world.Clubs
                                 |> Map.map (fun _ club ->
                                     { club with
                                         ManagerSince = Some startDate })

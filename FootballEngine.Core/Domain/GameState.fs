@@ -96,6 +96,11 @@ type GameState =
         Rivalries: Map<int64, Rivalry>
         /// Caps and goals by player. Only players who have represented a national team are kept.
         InternationalRecords: Map<PlayerId, InternationalRecord>
+        /// Decisions put to the user, newest first. Resolved ones are kept for a season, then dropped.
+        Situations: Situation list
+        NextSituationId: int
+        /// Milestones the user's manager earned this season, by the ability each one trains. Levelled at the season roll.
+        ManagerMilestones: Map<ManagerAbility, int>
     }
 
 module GameState =

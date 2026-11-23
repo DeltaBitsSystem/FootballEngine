@@ -555,6 +555,16 @@ module NewsText =
                "{player} named in the {club} squad",
                "The international window opens and {player} travels with the squad. His club expects him back afterwards.") ],
             [ "player", player pid; "club", club team ]
+        | NewsKind.HiddenGem(pid, academy) ->
+            [ ("{player} debuta en primera desde una cantera escondida",
+               "{club} guardaba un secreto entre sus juveniles, y su debut lo confirma.",
+               "{player} debuts in the top flight from a hidden academy",
+               "{club} kept a secret in its youth ranks, and his debut confirms it.")
+              ("{player} sorprende como joya escondida de {club}",
+               "Nadie lo esperaba en primera, pero su cantera ya lo tenía marcado desde antes.",
+               "{player} is a hidden gem from {club}",
+               "Nobody expected him in the top flight, but his academy had marked him long before.") ],
+            [ "player", player pid; "club", club academy ]
         | NewsKind.FirstCap(pid, team) ->
             [ ("{player} debuta con {club}",
                "Su primera convocatoria con la selección termina en el campo: ya tiene su primera internacionalidad.",

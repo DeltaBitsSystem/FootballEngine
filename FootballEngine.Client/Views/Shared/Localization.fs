@@ -382,6 +382,29 @@ type TranslationKey =
     | InboxUnread
     | NoMessagesInFilter
     | ClearFilters
+    | InboxCategorySituation
+    | SituationWageSubject
+    | SituationWageBody
+    | SituationLeaveSubject
+    | SituationLeaveBody
+    | SituationTipSubject
+    | SituationTipBody
+    | SituationBoardSubject
+    | SituationBoardBody
+    | SituationYouthSubject
+    | SituationYouthBody
+    | ChoiceRaiseSalary
+    | ChoicePromiseNextSummer
+    | ChoiceRefuseDemand
+    | ChoiceGrantLeave
+    | ChoiceRefuseLeave
+    | ChoiceAcceptTip
+    | ChoiceDeclineTip
+    | ChoiceAcceptBoardTerms
+    | ChoiceKeepObjective
+    | ChoicePromoteNow
+    | ChoiceKeepInAcademy
+    | ChoiceLetGo
     | ReviewArea
     | AdvanceAttention
     | DraftNotSaved
@@ -829,6 +852,49 @@ module Localization =
           TranslationKey.InboxUnread, "No leídos", "Unread"
           TranslationKey.NoMessagesInFilter, "No hay mensajes en este filtro.", "No messages match this filter."
           TranslationKey.ClearFilters, "Mostrar todos", "Show all"
+          TranslationKey.InboxCategorySituation, "DECISIÓN", "DECISION"
+          TranslationKey.SituationWageSubject,
+          "{player} pide un salario acorde a su nivel",
+          "{player} wants a wage that matches his level"
+          TranslationKey.SituationWageBody,
+          "Ha crecido mucho desde que firmó y siente que su contrato ya no refleja su valor. Tu respuesta marca cómo lo vive el vestuario.",
+          "He has grown a lot since he signed and feels his contract no longer reflects his value. Your answer sets how the dressing room takes it."
+          TranslationKey.SituationLeaveSubject,
+          "{player} pide unos días por motivos familiares",
+          "{player} asks for time off for family reasons"
+          TranslationKey.SituationLeaveBody,
+          "Anda bajo de ánimo y quiere una semana con su familia. Concederla lo deja fuera del próximo partido.",
+          "His morale has dropped and he wants a week with his family. Granting it keeps him out of the next match."
+          TranslationKey.SituationTipSubject,
+          "Un periodista ofrece información sobre {club}",
+          "A journalist offers a tip on {club}"
+          TranslationKey.SituationTipBody,
+          "El técnico nuevo de {club} ya tiene un plan. Aceptar la información tiene un costo si se filtra.",
+          "{club}'s new coach already has a plan. Taking the tip carries a cost if it leaks."
+          TranslationKey.SituationBoardSubject,
+          "La directiva ofrece dinero por un objetivo mayor",
+          "The board offers money for a higher target"
+          TranslationKey.SituationBoardBody,
+          "Confían en ti. Aceptar sube el objetivo un escalón y suma presupuesto de fichajes.",
+          "They trust you. Accepting raises the target one step and adds to the transfer budget."
+          TranslationKey.SituationYouthSubject, "{player} cumple 18 años", "{player} turns eighteen"
+          TranslationKey.SituationYouthBody,
+          "La cantera tiene que decidir su futuro: ascenderlo, mantenerlo un año más o dejarlo ir.",
+          "The academy has to decide his future: promote him, keep him one more year, or let him go."
+          TranslationKey.ChoiceRaiseSalary, "Subirle el salario", "Raise his wage"
+          TranslationKey.ChoicePromiseNextSummer, "Prometer revisarlo en verano", "Promise to review it next summer"
+          TranslationKey.ChoiceRefuseDemand, "Negarse", "Refuse"
+          TranslationKey.ChoiceGrantLeave, "Concederle la semana", "Grant the week"
+          TranslationKey.ChoiceRefuseLeave, "Negarle el permiso", "Refuse the leave"
+          TranslationKey.ChoiceAcceptTip, "Aceptar la información", "Take the tip"
+          TranslationKey.ChoiceDeclineTip, "Rechazarla", "Decline it"
+          TranslationKey.ChoiceAcceptBoardTerms,
+          "Aceptar más presupuesto y objetivo",
+          "Accept the budget and higher target"
+          TranslationKey.ChoiceKeepObjective, "Mantener el objetivo", "Keep the target"
+          TranslationKey.ChoicePromoteNow, "Ascenderlo ya", "Promote him now"
+          TranslationKey.ChoiceKeepInAcademy, "Mantenerlo un año más", "Keep him one more year"
+          TranslationKey.ChoiceLetGo, "Dejarlo ir", "Let him go"
           TranslationKey.ReviewArea, "Abrir {area}", "Open {area}"
           TranslationKey.AdvanceAttention,
           "Avance detenido: hay novedades que revisar en tu equipo o en la bandeja.",

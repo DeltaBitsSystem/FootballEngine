@@ -13,7 +13,9 @@ module InboxSlice =
             { state with
                 SelectedMessageId = Some id }
         | InboxMsg.MarkAsRead _
-        | InboxMsg.MarkActionTaken _ -> state
+        | InboxMsg.MarkActionTaken _
+        // Answering a situation changes the world, so it is applied in AppState, not in the page's own state.
+        | InboxMsg.AnswerSituation _ -> state
         | InboxMsg.SetRequiresActionOnly value ->
             { state with
                 RequiresActionOnly = value }

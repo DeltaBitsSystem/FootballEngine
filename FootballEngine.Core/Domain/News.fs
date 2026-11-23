@@ -130,6 +130,8 @@ type NewsKind =
     | CallUp of player: PlayerId * team: ClubId
     /// A player wins his first cap for a national team.
     | FirstCap of player: PlayerId * team: ClubId
+    /// A prospect from a hidden academy, revealed by a scouting report, makes his debut in a top-division league.
+    | HiddenGem of player: PlayerId * club: ClubId
 
 type NewsItem =
     { Id: int

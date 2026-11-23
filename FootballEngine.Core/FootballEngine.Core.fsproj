@@ -46,8 +46,10 @@
     <Compile Include="Domain\CountryData.fs"/>
     <Compile Include="Domain\Negotiation.fs"/>
     <Compile Include="Domain\Inbox.fs"/>
+    <Compile Include="Domain\Situation.fs"/>
     <Compile Include="Domain\DataLock.fs"/>
     <Compile Include="Domain\GameState.fs"/>
+    <Compile Include="Domain\Academy.fs"/>
     <Compile Include="Domain\Career.fs"/>
     <Compile Include="Domain\Market.fs"/>
     <Compile Include="Domain\Contracts.fs"/>
@@ -191,6 +193,7 @@
     <Compile Include="World\Phases\FinancePhase.fs"/>
     <Compile Include="World\Phases\Population.fs"/>
     <Compile Include="World\Phases\Reputation.fs"/>
+    <Compile Include="World\Phases\ManagerGrowth.fs"/>
     <Compile Include="World\Phases\SeasonPhase.fs"/>
     <Compile Include="World\Phases\CompetitionProgress.fs"/>
     <Compile Include="World\Pulse\NewsDesk.fs"/>
@@ -204,6 +207,7 @@
     <Compile Include="World\Pulse\MarketStories.fs"/>
     <Compile Include="World\Pulse\SeasonCeremony.fs"/>
     <Compile Include="World\Pulse\AgendaStories.fs"/>
+    <Compile Include="World\Pulse\Situations.fs"/>
     <Compile Include="World\Pulse\WorldPulse.fs"/>
     <Compile Include="World\Phases\NationalTeams.fs"/>
     <Compile Include="World\WorldScheduler.fs"/>

@@ -932,6 +932,19 @@ module AppState =
                     Mode = InGame(newGs, managerEmployment newGs) },
                 SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings)
 
+        | InboxMsg(InboxMsg.AnswerSituation(situationId, choice)) ->
+            withGame (fun gs ->
+                let newGs =
+                    FootballEngine.World.Pulse.Situations.answer
+                        FootballEngine.Domain.WorldEngineConfig.defaultWorldEngine.Situations
+                        situationId
+                        choice
+                        gs
+
+                { state with
+                    Mode = InGame(newGs, managerEmployment newGs) },
+                SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings)
+
         | InboxMsg(InboxMsg.SetRequiresActionOnly value) ->
             { state with
                 Inbox = InboxSlice.update (InboxMsg.SetRequiresActionOnly value) state.Inbox },

@@ -131,7 +131,9 @@ module AiMarketTests =
           ObjectiveExpectedRank = 0
           Kind = Professional
           PendingPointsDeduction = 0
-          LastAdministration = None }
+          LastAdministration = None
+          AcademyQuality = 1.0
+          AcademyRevealed = false }
 
     let private mkState
         (date: DateTime)
@@ -143,6 +145,9 @@ module AiMarketTests =
         { CurrentDate = date
           Rivalries = Map.empty
           InternationalRecords = Map.empty
+          Situations = []
+          NextSituationId = 1
+          ManagerMilestones = Map.empty
           Season = date.Year
           TrainingWeeksApplied = 0
           Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList

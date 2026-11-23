@@ -131,6 +131,8 @@ module AppMsgs =
         | SetRequiresActionOnly of bool
         | SetUnreadOnly of bool
         | SetCategoryFilter of InboxCategoryFilter
+        /// The user's answer to the situation a message carries; the option must be one the situation offers.
+        | AnswerSituation of situationId: int * choice: SituationChoice
         | ClearSelection
 
     type LiveMsg =

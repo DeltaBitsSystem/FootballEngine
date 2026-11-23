@@ -101,7 +101,9 @@ module NationalTeamGen =
               Board = { Patience = 50; Ambition = 50 }
               ObjectiveExpectedRank = 0
               PendingPointsDeduction = 0
-              LastAdministration = None }
+              LastAdministration = None
+              AcademyQuality = 1.0
+              AcademyRevealed = false }
 
         club, coach
 
