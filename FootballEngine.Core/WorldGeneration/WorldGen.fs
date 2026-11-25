@@ -575,4 +575,8 @@ module WorldGen =
                         let gs =
                             gs |> NationalTeamGen.ensureTeams config |> NationalTeamGen.regenerate config
 
+                        // The pool is drawn last so that every club, staff member, contracted player and competition
+                        // is generated from the same random stream as before the pool existed.
+                        let gs = gs |> FreeAgentPoolGen.seed config.Population year
+
                         Ok(FootballEngine.World.Economy.resetBudgets config.Economy gs))

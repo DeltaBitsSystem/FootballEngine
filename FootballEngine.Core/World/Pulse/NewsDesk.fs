@@ -57,14 +57,28 @@ module NewsDesk =
         | [], c :: _ -> Some(false, c)
         | [], [] -> None
 
+    // The weekly build-up stories are raised once per round by the calendar and always open on the user's club, so the
+    // case-and-club check would keep one a fortnight. They repeat only when nothing changed since the last one.
+    let private weeklyStory (kind: NewsKind) =
+        match kind with
+        | NewsKind.TableWatch _
+        | NewsKind.OpponentFocus _ -> true
+        | _ -> false
+
     let private isDuplicate window (date: DateTime) (existing: NewsItem list) (kind, clubs, players) =
         let tag = kindCase kind
         let key = primary clubs players
 
+        let sameStory (item: NewsItem) =
+            if weeklyStory kind then
+                item.Kind = kind
+            else
+                kindCase item.Kind = tag && primary item.Clubs item.Players = key
+
         // Stored news is newest first, so the scan stops at the first item older than the window.
         existing
         |> Seq.takeWhile (fun item -> (date.Date - item.Date.Date).TotalDays <= float window)
-        |> Seq.exists (fun item -> kindCase item.Kind = tag && primary item.Clubs item.Players = key)
+        |> Seq.exists sameStory
 
     let private publishWith
         (budgetOf: NewsScope -> int)

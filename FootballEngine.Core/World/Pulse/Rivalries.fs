@@ -3,7 +3,7 @@ namespace FootballEngine.World.Pulse
 open System
 open FootballEngine.Domain
 
-/// Rivalries grow from what clubs do to each other: meetings near the top, cup knockouts, finals, star sales and sackings
+/// Rivalries grow from what clubs do to each other: meetings near the top or around the drop, cup knockouts, finals, star sales and sackings
 /// after a defeat to the other. The pulse reads each day's facts and is the only place heat changes; a pair is announced
 /// on the day its heat first crosses the clasico threshold.
 module Rivalries =
@@ -11,6 +11,7 @@ module Rivalries =
     /// What added heat to a pair. The soak tallies heat by source to find which story drives a league's rivalries.
     type HeatSource =
         | LeagueRace
+        | RelegationBattle
         | CupElimination
         | CupFinal
         | RedCard
@@ -101,8 +102,32 @@ module Rivalries =
                     && home.Played >= lateRound
                     && abs (home.Points - away.Points) <= config.NearPointsGap
 
+                let relegationSlots =
+                    match m.Competition.Type with
+                    | NationalLeague(_, rules) ->
+                        rules.Relegation
+                        |> List.sumBy (function
+                            | AutomaticRelegation slots
+                            | PlayoffRelegation slots -> slots)
+                    | _ -> 0
+
+                // The drop is a race as decisive as the title: a late meeting between two clubs near it, a few points
+                // apart, is a six-pointer. A league nobody leaves has no such race at its foot.
+                let fightingTheDrop (index: int) =
+                    index
+                    >= m.Competition.ClubIds.Length - relegationSlots - config.RelegationRaceMargin
+
+                let relegationBattle =
+                    relegationSlots > 0
+                    && fightingTheDrop homeIndex
+                    && fightingTheDrop awayIndex
+                    && home.Played >= lateRound
+                    && abs (home.Points - away.Points) <= config.NearPointsGap
+
                 if bothAtTop || closeAfterSettling then
                     [ LeagueRace, m.Fixture.HomeClubId, m.Fixture.AwayClubId, config.LeagueMeetingHeat ]
+                elif relegationBattle then
+                    [ RelegationBattle, m.Fixture.HomeClubId, m.Fixture.AwayClubId, config.LeagueMeetingHeat ]
                 else
                     []
             | _ -> []

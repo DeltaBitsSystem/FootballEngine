@@ -135,6 +135,22 @@ module WorldPulseTests =
 
                   Expect.equal outside.News.Length 2 "outside the window it is published again"
 
+              testCase "a weekly table story repeats a week later when the table moved, and not when it stood still"
+              <| fun _ ->
+                  let watch gap =
+                      NewsKind.TableWatch(1, 10, 11, 4, gap),
+                      NewsImportance.Notable,
+                      NewsScope.UserLeague,
+                      [ 10; 11 ],
+                      []
+
+                  let first = NewsDesk.publish config date [ watch 2 ] state
+                  let moved = NewsDesk.publish config (date.AddDays 7.0) [ watch 1 ] first
+                  Expect.equal moved.News.Length 2 "a changed gap a week later is a new story"
+
+                  let still = NewsDesk.publish config (date.AddDays 7.0) [ watch 2 ] first
+                  Expect.equal still.News.Length 1 "the same table a week later is not published again"
+
               testCase "ids increase across publications and newest items come first"
               <| fun _ ->
                   let a = NewsDesk.publish config date [ streak 10 3; streak 11 3 ] state

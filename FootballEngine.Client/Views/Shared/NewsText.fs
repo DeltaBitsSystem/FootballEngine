@@ -68,6 +68,24 @@ module NewsText =
         let player = playerName gs
         let n (value: int) = string value
 
+        // English places read as ordinals (1st, 2nd, 11th), with 11 to 13 taking "th" whatever their last digit.
+        let placeEn (value: int) =
+            let suffix =
+                match value % 100, value % 10 with
+                | (11 | 12 | 13), _ -> "th"
+                | _, 1 -> "st"
+                | _, 2 -> "nd"
+                | _, 3 -> "rd"
+                | _ -> "th"
+
+            $"{value}{suffix}"
+
+        let count (value: int) (oneEs: string) (manyEs: string) (oneEn: string) (manyEn: string) =
+            if value = 1 then
+                es' $"1 {oneEs}" $"1 {oneEn}"
+            else
+                es' $"{value} {manyEs}" $"{value} {manyEn}"
+
         match kind with
         | NewsKind.BigWin(winner, loser, gf, ga) ->
             [ ("{winner} golea {gf}-{ga} a {loser}",
@@ -630,9 +648,11 @@ module NewsText =
                 if gap = 0 then
                     es' "empatado en puntos con" "level on points with"
                 elif place = 1 then
-                    es' $"con {n (-gap)} puntos de ventaja sobre" $"{n (-gap)} points clear of"
+                    let lead = count (-gap) "punto" "puntos" "point" "points"
+                    es' $"con {lead} de ventaja sobre" $"{lead} clear of"
                 else
-                    es' $"a {n gap} puntos de" $"{n gap} points behind"
+                    let behind = count gap "punto" "puntos" "point" "points"
+                    es' $"a {behind} de" $"{behind} behind"
 
             if place = 1 then
                 [ ("{club} encabeza {competition}",
@@ -651,7 +671,7 @@ module NewsText =
                 [ ("{club} persigue a {rival} en {competition}",
                    "Antes de la próxima fecha, {club} marcha {place}.º y {standing} {rival}.",
                    "{club} chase {rival} in {competition}",
-                   "Before the next round, {club} sit {place} and {standing} {rival}.")
+                   "Before the next round, {club} sit {placeEn} and {standing} {rival}.")
                   ("Mitad de semana en {competition}: {rival} es el rival directo",
                    "{standing} {rival}: la fecha decide quién sube en la tabla.",
                    "Midweek in {competition}: {rival} is the rival to watch",
@@ -660,27 +680,34 @@ module NewsText =
                   "club", club me
                   "rival", club rival
                   "place", n place
+                  "placeEn", placeEn place
                   "standing", standing ]
         | NewsKind.OpponentFocus(me, opponent, opponentPlace, formPoints, formMatches) ->
             let form =
                 if formMatches = 0 then
                     es' "aún no ha jugado en liga" "has not played a league match yet"
                 else
-                    es'
-                        $"llega con {n formPoints} puntos en sus últimos {n formMatches} partidos"
-                        $"arrives with {n formPoints} points from its last {n formMatches} matches"
+                    let points = count formPoints "punto" "puntos" "point" "points"
+
+                    if formMatches = 1 then
+                        es' $"llega con {points} en su único partido" $"arrives with {points} from its only match"
+                    else
+                        es'
+                            $"llega con {points} en sus últimos {n formMatches} partidos"
+                            $"arrives with {points} from its last {n formMatches} matches"
 
             [ ("Rival de la semana: {opponent} ({place}.º)",
                "{opponent} {form}.",
-               "This week's opponent: {opponent} ({place})",
+               "This week's opponent: {opponent} ({placeEn})",
                "{opponent} {form}.")
               ("La previa de {club}: {opponent} ({place}.º en la tabla)",
                "{opponent} {form}.",
-               "The build-up for {club}: {opponent} ({place} in the table)",
+               "The build-up for {club}: {opponent} ({placeEn} in the table)",
                "{opponent} {form}.") ],
             [ "club", club me
               "opponent", club opponent
               "place", n opponentPlace
+              "placeEn", placeEn opponentPlace
               "form", form ]
 
     /// Headline and body in the active language.

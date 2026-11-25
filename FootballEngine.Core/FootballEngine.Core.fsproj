@@ -173,6 +173,7 @@
     <Compile Include="WorldGeneration\SeasonCalendar.fs"/>
     <Compile Include="WorldGeneration\FixtureGen.fs"/>
     <Compile Include="WorldGeneration\NationalTeamGen.fs"/>
+    <Compile Include="WorldGeneration\FreeAgentPoolGen.fs"/>
     <Compile Include="WorldGeneration\WorldGen.fs"/>
     <Compile Include="WorldGeneration\SeasonGen.fs"/>
     <Compile Include="World\Core\WorldAgenda.fs"/>

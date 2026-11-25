@@ -197,6 +197,23 @@ let tests =
               let headline, body = withLocale Locale.En (fun () -> NewsText.render emptyState it)
               Expect.isTrue ((headline + body).Contains(Formatters.money 12_500_000m)) "fee shown"
 
+          testCase "the weekly stories read places as English ordinals and a single point in the singular"
+          <| fun _ ->
+              let text kind =
+                  withLocale Locale.En (fun () ->
+                      let headline, body =
+                          NewsText.render emptyState (item 0 kind NewsScope.UserLeague NewsImportance.Notable)
+
+                      headline + " " + body)
+
+              let chase = text (NewsKind.TableWatch(1, 2, 3, 11, 1))
+              Expect.stringContains chase "11th" "eleventh, not 11st"
+              Expect.stringContains chase "1 point behind" "one point is singular"
+
+              let focus = text (NewsKind.OpponentFocus(1, 2, 22, 1, 1))
+              Expect.stringContains focus "22nd" "twenty-second"
+              Expect.stringContains focus "1 point from its only match" "one match is singular"
+
           testCase "news filters select by scope"
           <| fun _ ->
               let items =

@@ -1044,6 +1044,7 @@ type RivalryConfig =
       NearPointsGap: int
       LateRoundShare: float
       RacePlaces: int
+      RelegationRaceMargin: int
       CupEliminationHeat: float
       CupStoryMaxEntrants: int
       FinalHeat: float
@@ -1076,6 +1077,9 @@ module RivalryConfig =
           // A close gap only matters between clubs racing for the same prizes; in mid-table two clubs a few points apart
           // are not rivals, and counting them gave most pairs of a balanced league a rivalry.
           RacePlaces = 6
+          // The relegated places and the three just above them are the clubs still fighting the drop late in a season;
+          // higher up a club a few points clear has stopped looking down.
+          RelegationRaceMargin = 3
           // One defeat ends a cup run, so it weighs more than a league meeting even though it happens once.
           CupEliminationHeat = 5.0
           // Only the quarter-finals and later are a story: an early-round defeat between two strangers across forty clubs'
@@ -1120,6 +1124,8 @@ module RivalryConfig =
               yield "WorldEngine.Rivalry.NearPointsGap must be >= 0"
           if config.LateRoundShare < 0.0 || config.LateRoundShare > 1.0 then
               yield "WorldEngine.Rivalry.LateRoundShare must be in [0, 1]"
+          if config.RelegationRaceMargin < 0 then
+              yield "WorldEngine.Rivalry.RelegationRaceMargin must be >= 0"
           if config.RacePlaces < config.TopPlacesForMeeting then
               yield "WorldEngine.Rivalry.RacePlaces must be >= TopPlacesForMeeting"
           if config.StarTransferRank < 1 then
@@ -1365,7 +1371,8 @@ type PopulationConfig =
       StaffRetireAge: int
       StaffPoolMinPerClub: float
       AcademyQualityMin: float
-      AcademyQualityMax: float }
+      AcademyQualityMax: float
+      InitialFreeAgentShare: float }
 
 module PopulationConfig =
 
@@ -1429,7 +1436,10 @@ module PopulationConfig =
           // Below 0.9 a hidden academy would be a weak one; a secret is only worth finding if it is a real edge either way.
           AcademyQualityMin = 0.9
           // Up to 1.25 a hidden academy turns out a clearly better intake, without making a small club rival the giants.
-          AcademyQualityMax = 1.25 }
+          AcademyQualityMax = 1.25
+          // A summer window in the long-run soak opens with about 15% of contracted players free, the contracts that ended
+          // the day before. A world born on 1 July holds that same pool, or its first windows have nobody to sign.
+          InitialFreeAgentShare = 0.15 }
 
     let validate (config: PopulationConfig) : string list =
         let yearsAscending =
@@ -1493,7 +1503,9 @@ module PopulationConfig =
               config.AcademyQualityMax < 1.0
               || config.AcademyQualityMax < config.AcademyQualityMin
           then
-              yield "WorldEngine.Population.AcademyQualityMax must be >= 1 and >= AcademyQualityMin" ]
+              yield "WorldEngine.Population.AcademyQualityMax must be >= 1 and >= AcademyQualityMin"
+          if config.InitialFreeAgentShare < 0.0 || config.InitialFreeAgentShare > 1.0 then
+              yield "WorldEngine.Population.InitialFreeAgentShare must be in [0, 1]" ]
 
 /// A stretch of the calendar in which national squads are called up and play. Dates are month and day pairs read against
 /// the season, like the league window.

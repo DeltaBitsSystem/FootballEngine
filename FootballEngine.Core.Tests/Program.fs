@@ -68,6 +68,7 @@ open FootballEngine.Core.Tests.World.CompetitionTests
 open FootballEngine.Core.Tests.World.C07LongRunTests
 open FootballEngine.Core.Tests.World.WorldGenerationTests
 open FootballEngine.Core.Tests.World.AuthoredPlayersTests
+open FootballEngine.Core.Tests.World.FreeAgentPoolTests
 
 [<EntryPoint>]
 let main argv =
@@ -92,6 +93,7 @@ let main argv =
           FootballEngine.Core.Tests.Contracts.LivePresentationTests.tests
           worldGenerationTests
           authoredPlayersTests
+          freeAgentPoolTests
           FootballEngine.Core.Tests.World.RivalManagersTests.integration
           FootballEngine.Core.Tests.Systems.Manager.ManagerBrainTests.matchTests
           FootballEngine.Core.Tests.World.Pulse.MatchStoriesTests.tests

@@ -224,9 +224,15 @@ module AuthoredPlayersTests =
               <| fun _ ->
                   let state = generate ""
 
+                  // The guard is about the players of clubs; the free-agent pool is generated after them and covered by its own tests.
                   let text =
                       state.Players
                       |> Map.toList
+                      |> List.filter (fun (_, p) ->
+                          match p.Affiliation with
+                          | Contracted _
+                          | YouthProspect _ -> true
+                          | _ -> false)
                       |> List.map (fun (id, p) ->
                           sprintf
                               "%A|%s|%s|%d|%d|%A|%A|%A"

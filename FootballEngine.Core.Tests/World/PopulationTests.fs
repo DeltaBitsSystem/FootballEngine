@@ -30,6 +30,17 @@ module PopulationTests =
         { gs with
             Players = Map.add id (f gs.Players[id]) gs.Players }
 
+    // A generated world opens with a pool of free agents. Scenarios that place their own free players retire that pool
+    // first, so the only candidates in the market are the ones the scenario names.
+    let private withoutFreeAgents (gs: GameState) : GameState =
+        { gs with
+            Players =
+                gs.Players
+                |> Map.map (fun _ p ->
+                    match p.Affiliation with
+                    | FreeAgent -> { p with Affiliation = Retired }
+                    | _ -> p) }
+
     let private nextPlayerId (gs: GameState) : PlayerId =
         if gs.Players.IsEmpty then
             1
@@ -1222,7 +1233,7 @@ module PopulationTests =
               testCase
                   "on the first Monday of a window a club below its ceiling takes the youngster with the most potential, and not a weak one"
               <| fun _ ->
-                  let gs0 = world.Value
+                  let gs0 = withoutFreeAgents world.Value
                   let club = aiClub gs0
                   let season = gs0.Season
                   let template = GameState.getSquad club gs0 |> List.head
@@ -1282,7 +1293,7 @@ module PopulationTests =
 
               testCase "a keeperless club is served before a club with two keepers when only one free keeper is left"
               <| fun _ ->
-                  let gs0 = world.Value
+                  let gs0 = withoutFreeAgents world.Value
 
                   let aiClubs =
                       gs0.Clubs.Keys
