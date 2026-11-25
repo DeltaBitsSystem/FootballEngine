@@ -652,6 +652,54 @@ module WorldSoak =
             (needsAt market.QualityGapBelowXi)
             (needsAt 8)
 
+        // The free fill, gate by gate: the clubs in the fill band, those with a free agent above their floor and young
+        // enough, and those that can also pay him.
+        let fillBand =
+            aiClubs
+            |> List.filter (fun c ->
+                state.Clubs[c].Kind = ClubKind.Professional
+                && (let size = (contractedOf c).Length
+                    size >= market.TargetSquadMin && size < market.FreeAgentFillSize))
+
+        let free = GameState.freeAgents state |> List.ofSeq
+
+        let candidatesFor (c: ClubId) =
+            let floor = float (Club.medianSkill (contractedOf c)) * market.FillMinShareOfMedian
+
+            free
+            |> List.filter (fun p ->
+                p.Status = Available
+                && float p.CurrentSkill >= floor
+                && Player.age monday p <= market.FreeAgentFillMaxAge)
+
+        let room (c: ClubId) =
+            state.Clubs[c].Finance.WageBudget - state.Clubs[c].Finance.WageCommitment
+
+        let withCandidate = fillBand |> List.filter (fun c -> not (candidatesFor c).IsEmpty)
+
+        let withAffordable =
+            withCandidate
+            |> List.filter (fun c ->
+                candidatesFor c
+                |> List.exists (fun p -> Finance.annualWage (Player.playerSalary p.CurrentSkill) <= room c))
+
+        let sizes =
+            aiClubs
+            |> List.filter (fun c -> state.Clubs[c].Kind = ClubKind.Professional)
+            |> List.map (fun c -> (contractedOf c).Length)
+
+        printfn
+            "  fill-gate season=%d: free=%d sizes[min/avg/max]=%d/%.1f/%d inFillBand=%d withCandidate=%d withAffordable=%d negativeRoom=%d"
+            gs.Season
+            free.Length
+            (List.min sizes)
+            (List.averageBy float sizes)
+            (List.max sizes)
+            fillBand.Length
+            withCandidate.Length
+            withAffordable.Length
+            (aiClubs |> List.filter (fun c -> room c < 0m) |> List.length)
+
         printfn
             "  arrivals-gate season=%d (%s): aiClubs=%d withCoach=%d inCrisis=%d belowCeilingAll=%d belowCeilingContracted=%d withTargets=%d withPassingTargets=%d"
             gs.Season
@@ -1499,7 +1547,7 @@ module WorldSoak =
                 let leagueSizesAtStart = WorldInvariants.leagueSizes initial
 
                 while exitCode = 0 && season <= seasons do
-                    if season = 2 || season = 6 then
+                    if season <= 6 then
                         reportArrivalGates balance gs
 
                     if season = 2 || season = seasons then
