@@ -94,6 +94,8 @@ module News =
         | NewsKind.Relegation _
         | NewsKind.MatchdayPreview _
         | NewsKind.RoundReview _
+        | NewsKind.TableWatch _
+        | NewsKind.OpponentFocus _
         | NewsKind.RivalryBorn _
         | NewsKind.PlayerOfMonth _
         | NewsKind.ManagerOfMonth _ -> TranslationKey.CategoryMatch, Theme.AccentAlt

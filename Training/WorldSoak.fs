@@ -50,6 +50,7 @@ module WorldSoak =
             HauntStories: int
             /// Stories about the user-league proxy per kind over the window, to see what fills the days with news.
             NewsKinds: (string * int) list
+            QuietByGap: (int * int) list
         }
 
     type private SeasonPlay =
@@ -175,6 +176,15 @@ module WorldSoak =
             |> Option.map (fun comp -> Set.ofList comp.ClubIds)
             |> Option.defaultValue Set.empty
 
+        // Days the followed league plays on, so a quiet day can be told apart by its distance from the nearest round.
+        let leagueRoundDays =
+            FootballEngine.World.Pulse.AgendaStories.followedLeague start
+            |> Option.bind start.Competitions.TryFind
+            |> Option.map (fun comp -> comp.Fixtures.Values |> Seq.map _.ScheduledDate.Date |> Set.ofSeq)
+            |> Option.defaultValue Set.empty
+
+        let quietByGap = Dictionary<int, int>()
+
         let inSeasonWindow (date: DateTime) = date.Month >= 8 || date.Month <= 5
         let mutable leagueNewsDays = 0
         let newsKinds = Dictionary<string, int>()
@@ -297,6 +307,20 @@ module WorldSoak =
 
                 if not todays.IsEmpty then
                     leagueNewsDays <- leagueNewsDays + 1
+                else
+                    let gap =
+                        if leagueRoundDays.IsEmpty then
+                            7
+                        else
+                            leagueRoundDays
+                            |> Seq.map (fun d -> abs (int (d - gs.CurrentDate.Date).TotalDays))
+                            |> Seq.min
+                            |> min 7
+
+                    quietByGap[gap] <-
+                        (match quietByGap.TryGetValue gap with
+                         | true, count -> count + 1
+                         | _ -> 1)
 
                 for n in todays do
                     let tag = (sprintf "%A" n.Kind).Split('(').[0].Trim()
@@ -339,7 +363,8 @@ module WorldSoak =
                   HauntFormer = hauntFormer
                   HauntHome = hauntHome
                   HauntStories = hauntStories
-                  NewsKinds = newsKinds |> Seq.map (fun kv -> kv.Key, kv.Value) |> List.ofSeq }
+                  NewsKinds = newsKinds |> Seq.map (fun kv -> kv.Key, kv.Value) |> List.ofSeq
+                  QuietByGap = quietByGap |> Seq.map (fun kv -> kv.Key, kv.Value) |> List.ofSeq |> List.sort }
 
             Ok
                 { State = gs
@@ -1273,6 +1298,24 @@ module WorldSoak =
             haunts
             poached
 
+        // The hottest pairs inside each league, whether or not they crossed the clasico line: shows how close a league
+        // comes to a rivalry when it has none.
+        let topHeat =
+            leagues
+            |> List.map (fun c ->
+                let members = Set.ofList c.ClubIds
+
+                gs.Rivalries.Values
+                |> Seq.filter (fun r -> members.Contains(fst r.Clubs) && members.Contains(snd r.Clubs))
+                |> Seq.map _.Heat
+                |> Seq.sortDescending
+                |> Seq.truncate 3
+                |> Seq.map (sprintf "%.1f")
+                |> String.concat "/")
+            |> String.concat " | "
+
+        printfn "  rivalry-top-heat season=%d: %s" gs.Season topHeat
+
     let private reportNews (gs: GameState) =
         let kinds =
             gs.News |> List.countBy (fun n -> caseName n.Kind) |> List.sortByDescending snd
@@ -1504,6 +1547,13 @@ module WorldSoak =
                             (played.Timing.NewsKinds
                              |> List.sortByDescending snd
                              |> List.map (fun (tag, count) -> sprintf "%s=%d" tag count)
+                             |> String.concat " ")
+
+                        printfn
+                            "  league-news-quiet season=%d (days from the nearest round, 7 = a week or more): %s"
+                            gs.Season
+                            (played.Timing.QuietByGap
+                             |> List.map (fun (gap, count) -> sprintf "%d=%d" gap count)
                              |> String.concat " ")
 
                         let heat = FootballEngine.World.Pulse.Rivalries.heatTally ()

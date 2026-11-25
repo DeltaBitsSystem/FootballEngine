@@ -845,7 +845,10 @@ type AgendaConfig =
     { PreviewFavourites: int
       StrengthSquadSize: int
       TitleRaceGapPoints: int
-      MonthAwardsMinRounds: int }
+      MonthAwardsMinRounds: int
+      TableWatchDaysBefore: int
+      OpponentFocusDaysBefore: int
+      OpponentFormMatches: int }
 
 module AgendaConfig =
 
@@ -857,7 +860,13 @@ module AgendaConfig =
           // Three points is one win's margin in the league's rules: a closer top two is still a race on the last day.
           TitleRaceGapPoints = 3
           // Three rounds is the least a month can say about form; a month with fewer is left without its awards.
-          MonthAwardsMinRounds = 3 }
+          MonthAwardsMinRounds = 3
+          // Midweek of a Saturday round: the table has settled from the last round and the next is still ahead.
+          TableWatchDaysBefore = 3
+          // Two days out, one before the eve's preview, so the club's own build-up does not collide with the round's.
+          OpponentFocusDaysBefore = 2
+          // Five league matches is the form window a preview quotes.
+          OpponentFormMatches = 5 }
 
     let validate (config: AgendaConfig) : string list =
         [ if config.PreviewFavourites < 1 then
@@ -867,7 +876,14 @@ module AgendaConfig =
           if config.TitleRaceGapPoints < 0 then
               yield "WorldEngine.Agenda.TitleRaceGapPoints must be >= 0"
           if config.MonthAwardsMinRounds < 1 then
-              yield "WorldEngine.Agenda.MonthAwardsMinRounds must be >= 1" ]
+              yield "WorldEngine.Agenda.MonthAwardsMinRounds must be >= 1"
+          // The eve is the day before a round, so a focus two days out is the earliest that is not already the eve.
+          if config.OpponentFocusDaysBefore < 2 then
+              yield "WorldEngine.Agenda.OpponentFocusDaysBefore must be >= 2"
+          if config.TableWatchDaysBefore <= config.OpponentFocusDaysBefore then
+              yield "WorldEngine.Agenda.TableWatchDaysBefore must be > OpponentFocusDaysBefore"
+          if config.OpponentFormMatches < 1 then
+              yield "WorldEngine.Agenda.OpponentFormMatches must be >= 1" ]
 
 /// How club and player reputation move at each season roll. Club reputation is the standing a club's sponsors, gates,
 /// rivals and boards read, so it has to move with results or the world never changes.
@@ -1026,7 +1042,7 @@ type RivalryConfig =
       LeagueMeetingHeat: float
       TopPlacesForMeeting: int
       NearPointsGap: int
-      LateRound: int
+      LateRoundShare: float
       RacePlaces: int
       CupEliminationHeat: float
       CupStoryMaxEntrants: int
@@ -1053,7 +1069,10 @@ module RivalryConfig =
           TopPlacesForMeeting = 4
           // Clubs within three points only contest the same places once the table has settled; before this a gap says nothing.
           NearPointsGap = 3
-          LateRound = 20
+          // The table has settled once a league is past about three eighths of its rounds: round 20 of the top flight's
+          // 54. A share rather than a round number, so an 18-club league of 34 rounds is read at the same stage of its
+          // season instead of only in its last third.
+          LateRoundShare = 0.37
           // A close gap only matters between clubs racing for the same prizes; in mid-table two clubs a few points apart
           // are not rivals, and counting them gave most pairs of a balanced league a rivalry.
           RacePlaces = 6
@@ -1099,8 +1118,8 @@ module RivalryConfig =
               yield "WorldEngine.Rivalry.CupStoryMaxEntrants must be >= 2 (the final)"
           if config.NearPointsGap < 0 then
               yield "WorldEngine.Rivalry.NearPointsGap must be >= 0"
-          if config.LateRound < 0 then
-              yield "WorldEngine.Rivalry.LateRound must be >= 0"
+          if config.LateRoundShare < 0.0 || config.LateRoundShare > 1.0 then
+              yield "WorldEngine.Rivalry.LateRoundShare must be in [0, 1]"
           if config.RacePlaces < config.TopPlacesForMeeting then
               yield "WorldEngine.Rivalry.RacePlaces must be >= TopPlacesForMeeting"
           if config.StarTransferRank < 1 then

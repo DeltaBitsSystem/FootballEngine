@@ -121,6 +121,23 @@ module WorldAgendaTests =
             | RoundAfter c -> c = id
             | _ -> false)
 
+    /// The offsets from `saturday` of the days in a fortnight's window on which `event` fires for `id`.
+    let private eventOffsets
+        (state: GameState)
+        (saturday: DateTime)
+        (id: CompetitionId)
+        (event: CompetitionId -> AgendaEvent)
+        =
+        [ -7 .. 7 ]
+        |> List.filter (fun offset ->
+            WorldAgenda.eventsOn engine state (saturday.AddDays(float offset))
+            |> WorldAgenda.contains (event id))
+
+    /// The league stories raised on `day`, as their kind with the clubs each one names.
+    let private storiesOf (state: GameState) (events: AgendaEvent list) (day: DateTime) =
+        AgendaStories.detect engine events day state
+        |> List.map (fun (kind, _, _, clubs, _) -> kind, clubs)
+
     let tests =
         testList
             "WorldAgenda"
@@ -357,4 +374,153 @@ module WorldAgendaTests =
                             result 3 0 b c (0, 0) last ]
                           baseline
 
-                  Expect.equal (finaleOf gs id last) [ false ] "six points clear before the last round" ]
+                  Expect.equal (finaleOf gs id last) [ false ] "six points clear before the last round"
+
+              testCase
+                  "a quiet week raises the table watch three days before its round and the opponent focus two days before"
+              <| fun _ ->
+                  let saturday = roundSaturday world.Value.Season
+                  let baseline = withLeagues saturday
+
+                  let clubs =
+                      baseline.Competitions[(AgendaStories.followedLeague baseline).Value].ClubIds
+
+                  let home, away = clubs[0], clubs[1]
+
+                  let gs, id =
+                      withLeagueFixtures
+                          [ unplayed 1 home away saturday; unplayed 2 home away (saturday.AddDays 7.0) ]
+                          baseline
+
+                  Expect.equal
+                      (eventOffsets gs saturday id TableWatchDay)
+                      [ -3; 4 ]
+                      "the Wednesday before each round, which has no round within a day"
+
+                  Expect.equal
+                      (eventOffsets gs saturday id OpponentFocusDay)
+                      [ -2; 5 ]
+                      "the Thursday before each round, which has no round within a day"
+
+              testCase "a midweek round within a day of the focus dates takes both events from its week"
+              <| fun _ ->
+                  let saturday = roundSaturday world.Value.Season
+                  let baseline = withLeagues saturday
+
+                  let clubs =
+                      baseline.Competitions[(AgendaStories.followedLeague baseline).Value].ClubIds
+
+                  let home, away = clubs[0], clubs[1]
+
+                  // The Wednesday round sits on the table watch day and one day before the focus day, so Saturday's week is quiet of both.
+                  let gs, id =
+                      withLeagueFixtures
+                          [ unplayed 1 home away (saturday.AddDays -3.0)
+                            unplayed 2 home away saturday
+                            unplayed 3 home away (saturday.AddDays 7.0) ]
+                          baseline
+
+                  Expect.equal
+                      (eventOffsets gs saturday id TableWatchDay)
+                      [ -6; 4 ]
+                      "no table watch on the midweek round's own week"
+
+                  Expect.equal
+                      (eventOffsets gs saturday id OpponentFocusDay)
+                      [ -5; 5 ]
+                      "no opponent focus on the midweek round's own week"
+
+              testCase
+                  "the table watch names the user's club, the club above it and the exact points gap, and a leader's rival below"
+              <| fun _ ->
+                  let saturday = roundSaturday world.Value.Season
+                  let wednesday = saturday.AddDays -3.0
+                  let baseline = withLeagues wednesday
+                  let id = (AgendaStories.followedLeague baseline).Value
+                  let clubs = baseline.Competitions[id].ClubIds
+                  let a, b, c, d = clubs[0], clubs[1], clubs[2], clubs[3]
+
+                  // Points: a 7 (won d, won c, drew b), b 4 (drew a, won c), c 3 (won d, lost to a and b), d 0.
+                  let gs, _ =
+                      withLeagueFixtures
+                          [ result 1 id a d (1, 0) (wednesday.AddDays -6.0)
+                            result 2 id a c (1, 0) (wednesday.AddDays -5.0)
+                            result 3 id a b (1, 1) (wednesday.AddDays -4.0)
+                            result 4 id b c (1, 0) (wednesday.AddDays -3.0)
+                            result 5 id c d (1, 0) (wednesday.AddDays -2.0) ]
+                          baseline
+
+                  Expect.equal
+                      (storiesOf { gs with UserClubId = c } [ TableWatchDay id ] wednesday)
+                      [ NewsKind.TableWatch(id, c, b, 3, 1), [ c; b ] ]
+                      "third place, one point behind the club above"
+
+                  Expect.equal
+                      (storiesOf { gs with UserClubId = a } [ TableWatchDay id ] wednesday)
+                      [ NewsKind.TableWatch(id, a, b, 1, -3), [ a; b ] ]
+                      "the leader, three points clear of the club below"
+
+              testCase "the opponent focus names the next opponent, its place and its points over the last five matches"
+              <| fun _ ->
+                  let saturday = roundSaturday world.Value.Season
+                  let baseline = withLeagues saturday
+                  let id = (AgendaStories.followedLeague baseline).Value
+                  let clubs = baseline.Competitions[id].ClubIds
+
+                  Expect.isGreaterThanOrEqual
+                      clubs.Length
+                      4
+                      "the followed league holds the four clubs of the fixtures below"
+
+                  let user, opponent, x, y = clubs[0], clubs[1], clubs[2], clubs[3]
+                  let day (k: int) = saturday.AddDays(float (k - 20))
+
+                  // The opponent's seven matches, oldest first, take 11 points and its last five take 5, so a
+                  // window that ignored the limit would read 11. Club y beats x three times for 12 points,
+                  // which sits above the opponent and makes it second rather than first.
+                  let played =
+                      [ result 1 id opponent x (2, 0) (day 0)
+                        result 2 id opponent y (1, 0) (day 1)
+                        result 3 id x opponent (1, 0) (day 2)
+                        result 4 id opponent x (0, 0) (day 3)
+                        result 5 id opponent y (2, 1) (day 4)
+                        result 6 id y opponent (2, 0) (day 5)
+                        result 7 id opponent x (1, 1) (day 6)
+                        result 8 id y x (1, 0) (day 7)
+                        result 9 id y x (1, 0) (day 8)
+                        result 10 id y x (1, 0) (day 9) ]
+
+                  let gs, _ =
+                      withLeagueFixtures (played @ [ unplayed 100 user opponent saturday ]) baseline
+
+                  Expect.equal
+                      (storiesOf { gs with UserClubId = user } [ OpponentFocusDay id ] (saturday.AddDays -2.0))
+                      [ NewsKind.OpponentFocus(user, opponent, 2, 5, 5), [ user; opponent ] ]
+                      "second place, five matches of form worth five points out of the eleven it took"
+
+              testCase "no league story is raised when the user's club is outside the followed league"
+              <| fun _ ->
+                  let saturday = roundSaturday world.Value.Season
+
+                  let baseline =
+                      { (withLeagues saturday) with
+                          UserClubId = 999_999 }
+
+                  let id = (AgendaStories.followedLeague baseline).Value
+                  let clubs = baseline.Competitions[id].ClubIds
+
+                  let gs, _ =
+                      withLeagueFixtures
+                          [ result 1 id clubs[0] clubs[1] (1, 0) (saturday.AddDays -6.0)
+                            unplayed 2 clubs[0] clubs[1] saturday ]
+                          baseline
+
+                  Expect.equal
+                      (storiesOf gs [ TableWatchDay id ] (saturday.AddDays -3.0))
+                      []
+                      "no table watch for a club outside the league"
+
+                  Expect.equal
+                      (storiesOf gs [ OpponentFocusDay id ] (saturday.AddDays -2.0))
+                      []
+                      "no opponent focus for a club outside the league" ]

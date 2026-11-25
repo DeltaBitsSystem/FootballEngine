@@ -91,10 +91,14 @@ module Rivalries =
                 let bothAtTop =
                     homeIndex < config.TopPlacesForMeeting && awayIndex < config.TopPlacesForMeeting
 
+                // A double round robin: each club plays every other twice.
+                let rounds = 2 * (List.length m.Competition.ClubIds - 1)
+                let lateRound = int (ceil (config.LateRoundShare * float rounds))
+
                 let closeAfterSettling =
                     homeIndex < config.RacePlaces
                     && awayIndex < config.RacePlaces
-                    && home.Played >= config.LateRound
+                    && home.Played >= lateRound
                     && abs (home.Points - away.Points) <= config.NearPointsGap
 
                 if bothAtTop || closeAfterSettling then

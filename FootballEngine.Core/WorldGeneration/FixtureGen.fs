@@ -285,12 +285,32 @@ module FixtureGen =
         let seed = PulseRandom.seedFor ctx.ExecutionSeed ctx.Today "cup-draw" ctx.Cup
         let pairs = pairUp ctx (drawOrder seed playing)
         let busy = busyDays ctx.Busy
-        let date = firstFreeDay ctx busy playing notBefore
+        let firstPick = firstFreeDay ctx busy playing notBefore
 
-        let secondLegDate =
+        let secondPick =
             match legs with
-            | TwoLegs _ -> Some(firstFreeDay ctx busy playing (date.AddDays(float ctx.Config.TwoLegGapDays)))
+            | TwoLegs _ ->
+                // The first leg counts as busy: at the end of a full season both legs fall back to the same last free
+                // day otherwise, and the tie's two matches clash.
+                let withFirstLeg =
+                    playing
+                    |> List.fold
+                        (fun (acc: Map<ClubId, Set<DateTime>>) club ->
+                            acc
+                            |> Map.add
+                                club
+                                (acc |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add firstPick))
+                        busy
+
+                Some(firstFreeDay ctx withFirstLeg playing (firstPick.AddDays(float ctx.Config.TwoLegGapDays)))
             | SingleLeg _ -> None
+
+        // The fallback searches backwards from the season end, so the second pick can come before the first; the
+        // earlier day is always the first leg.
+        let date, secondLegDate =
+            match secondPick with
+            | Some second when second < firstPick -> second, Some firstPick
+            | other -> firstPick, other
 
         let fixtures, ties, nextId =
             (([], [], firstMatchId), List.indexed pairs)

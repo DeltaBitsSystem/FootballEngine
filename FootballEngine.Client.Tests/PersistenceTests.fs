@@ -1885,9 +1885,16 @@ let generatedCareerTests =
                         |> Seq.map snd
                         |> Seq.find MatchFixture.isPending
 
+                    // The roll frees expired contracts and leaves the user's lineup to the user; every real kickoff
+                    // rebuilds both lineups first (WorldRunner), so the context is built from that same state.
+                    let kickoff =
+                        loadedSeason.State
+                        |> LineupOps.ensureForClub fixture.HomeClubId
+                        |> LineupOps.ensureForClub fixture.AwayClubId
+
                     let next =
                         FootballEngine.World.Phases.MatchContextBuilder.build
-                            loadedSeason.State
+                            kickoff
                             fixture
                             BalanceConfig.defaultConfig
                         |> Option.get

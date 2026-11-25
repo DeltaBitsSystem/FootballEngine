@@ -18,6 +18,10 @@ type AgendaEvent =
     /// The day before a league round, and the day after it.
     | RoundEve of CompetitionId
     | RoundAfter of CompetitionId
+    /// A quiet week's midweek: the table is read against the round still ahead.
+    | TableWatchDay of CompetitionId
+    /// A quiet week's build-up: the club's next opponent is previewed before its own round's eve.
+    | OpponentFocusDay of CompetitionId
     /// The first day of an international window: national squads are called up before the day's matches.
     | InternationalCallUp
     /// The day after an international window's last day: squads are released and the window's caps are counted.
@@ -102,6 +106,20 @@ module WorldAgenda =
 
               if days.Contains(day.AddDays -1.0) then
                   yield RoundAfter id
+
+              // A round within a day of either date already gets its eve or aftermath, so the quiet check keeps these to weeks without one.
+              let quiet =
+                  not (
+                      days.Contains(day.AddDays -1.0)
+                      || days.Contains(day)
+                      || days.Contains(day.AddDays 1.0)
+                  )
+
+              if quiet && days.Contains(day.AddDays(float config.Agenda.TableWatchDaysBefore)) then
+                  yield TableWatchDay id
+
+              if quiet && days.Contains(day.AddDays(float config.Agenda.OpponentFocusDaysBefore)) then
+                  yield OpponentFocusDay id
           for first, last in SeasonCalendar.internationalWindows config gs.Season do
               if first = day then
                   yield InternationalCallUp

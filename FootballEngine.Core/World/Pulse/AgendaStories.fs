@@ -216,6 +216,97 @@ module AgendaStories =
                 | _ -> []
         | _ -> []
 
+    /// The user's place on the midweek table, with the rival it is chasing: the club directly above it, or the club below
+    /// when it leads. The gap is the rival's points minus its own, from results played before `date`, so the story reads
+    /// the race the next round can still change rather than the whole table.
+    let private tableWatch (competition: CompetitionId) (date: DateTime) (gs: GameState) : NewsCandidate list =
+        match gs.Competitions |> Map.tryFind competition with
+        | Some({ Type = NationalLeague(_, rules) } as comp) when List.contains gs.UserClubId comp.ClubIds ->
+            let table = tableBefore rules date comp
+
+            match table |> List.tryFindIndex (fun (clubId, _) -> clubId = gs.UserClubId) with
+            | None -> []
+            | Some index ->
+                let userPoints = snd table[index]
+                let rivalIndex = if index = 0 then 1 else index - 1
+
+                match List.tryItem rivalIndex table with
+                | None -> []
+                | Some(rival, rivalPoints) ->
+                    [ NewsKind.TableWatch(competition, gs.UserClubId, rival, index + 1, rivalPoints - userPoints),
+                      NewsImportance.Notable,
+                      NewsScope.UserLeague,
+                      [ gs.UserClubId; rival ],
+                      [] ]
+        | _ -> []
+
+    let private pointsIn (rules: LeagueRules) (clubId: ClubId) (fixture: MatchFixture) : int =
+        match fixture.HomeScore, fixture.AwayScore with
+        | Some home, Some away when home = away -> rules.PointsForDraw
+        | Some home, Some away ->
+            let winner =
+                if home > away then
+                    fixture.HomeClubId
+                else
+                    fixture.AwayClubId
+
+            if winner = clubId then rules.PointsForWin else 0
+        | _ -> 0
+
+    /// The user's next opponent in the league round two days out (the round's fixture for the user's club), with its
+    /// place before that round and its points over its last matches, the window set by OpponentFormMatches. The
+    /// window is the last matches rather than the season so a preview reads the opponent's current form.
+    let private opponentFocus
+        (engine: WorldEngineConfig)
+        (competition: CompetitionId)
+        (date: DateTime)
+        (gs: GameState)
+        : NewsCandidate list =
+        match gs.Competitions |> Map.tryFind competition with
+        | Some({ Type = NationalLeague(_, rules) } as comp) when List.contains gs.UserClubId comp.ClubIds ->
+            let round = date.AddDays(float engine.Agenda.OpponentFocusDaysBefore)
+
+            let next =
+                comp.Fixtures.Values
+                |> Seq.filter (fun f ->
+                    not f.Played
+                    && f.ScheduledDate.Date = round.Date
+                    && (f.HomeClubId = gs.UserClubId || f.AwayClubId = gs.UserClubId))
+                |> List.ofSeq
+                |> List.sortBy _.Id
+                |> List.tryHead
+
+            match next with
+            | None -> []
+            | Some fixture ->
+                let opponent =
+                    if fixture.HomeClubId = gs.UserClubId then
+                        fixture.AwayClubId
+                    else
+                        fixture.HomeClubId
+
+                let positions = tableBefore rules round comp |> positionsOf
+
+                let form =
+                    comp.Fixtures.Values
+                    |> Seq.filter (fun f ->
+                        f.Played
+                        && f.ScheduledDate.Date < round.Date
+                        && (f.HomeClubId = opponent || f.AwayClubId = opponent))
+                    |> Seq.sortBy (fun f -> f.ScheduledDate, f.Id)
+                    |> Seq.toList
+                    |> List.rev
+                    |> List.truncate engine.Agenda.OpponentFormMatches
+
+                let formPoints = form |> List.sumBy (pointsIn rules opponent)
+
+                [ NewsKind.OpponentFocus(gs.UserClubId, opponent, positions[opponent], formPoints, form.Length),
+                  NewsImportance.Notable,
+                  NewsScope.UserClub,
+                  [ gs.UserClubId; opponent ],
+                  [] ]
+        | _ -> []
+
     /// The month that ended the day before `date` (`date` is its first day): the user's league's awards for it. The
     /// player with most goals plus assists is named, skill breaking ties; the club with most points is named with its
     /// head coach. A month with fewer rounds than MonthAwardsMinRounds is too short to judge, so it gets no awards.
@@ -342,6 +433,8 @@ module AgendaStories =
             | RoundEve competition when Some competition = followed ->
                 matchdayPreview engine competition (date.AddDays 1.0) gs
             | RoundAfter competition when Some competition = followed -> roundReview engine competition date gs
+            | TableWatchDay competition when Some competition = followed -> tableWatch competition date gs
+            | OpponentFocusDay competition when Some competition = followed -> opponentFocus engine competition date gs
             | _ -> []
 
         today |> List.collect fromAgenda

@@ -532,12 +532,13 @@ module PopulationTests =
                   let club = aiClub gs0
                   let pid, gs = expiringStar club 28 200 gs0
 
-                  // Last season's budget: the club's commitments already fill it, so the renewal has no room.
+                  // Last season's budget: the contracts that run on past this season already fill it, so the renewal has
+                  // no room. Contracts ending now are left out because the renewal never counts them against the budget.
                   let carried =
-                      Economy.weeklyPlayerBills gs
-                      |> Map.tryFind club
-                      |> Option.defaultValue 0m
-                      |> Finance.annualWage
+                      GameState.getSquad club gs
+                      |> List.choose Player.contractOf
+                      |> List.filter (fun c -> c.ExpiryYear > gs.Season)
+                      |> List.sumBy (fun c -> Finance.annualWage c.Salary)
 
                   let gs =
                       { gs with

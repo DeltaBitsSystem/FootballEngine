@@ -625,6 +625,63 @@ module NewsText =
               "move", moveWord
               "leader", club leader
               "gap", n gap ]
+        | NewsKind.TableWatch(c, me, rival, place, gap) ->
+            let standing =
+                if gap = 0 then
+                    es' "empatado en puntos con" "level on points with"
+                elif place = 1 then
+                    es' $"con {n (-gap)} puntos de ventaja sobre" $"{n (-gap)} points clear of"
+                else
+                    es' $"a {n gap} puntos de" $"{n gap} points behind"
+
+            if place = 1 then
+                [ ("{club} encabeza {competition}",
+                   "Tras la última fecha, {standing} {rival}.",
+                   "{club} top {competition}",
+                   "After the last round, {standing} {rival}.")
+                  ("Mitad de semana en {competition}: {club} manda",
+                   "{standing} {rival}: la próxima fecha puede cambiarlo todo.",
+                   "Midweek in {competition}: {club} on top",
+                   "{standing} {rival}: the next round can still change that.") ],
+                [ "competition", competitionName gs c
+                  "club", club me
+                  "rival", club rival
+                  "standing", standing ]
+            else
+                [ ("{club} persigue a {rival} en {competition}",
+                   "Antes de la próxima fecha, {club} marcha {place}.º y {standing} {rival}.",
+                   "{club} chase {rival} in {competition}",
+                   "Before the next round, {club} sit {place} and {standing} {rival}.")
+                  ("Mitad de semana en {competition}: {rival} es el rival directo",
+                   "{standing} {rival}: la fecha decide quién sube en la tabla.",
+                   "Midweek in {competition}: {rival} is the rival to watch",
+                   "{standing} {rival}: the next round decides who moves up.") ],
+                [ "competition", competitionName gs c
+                  "club", club me
+                  "rival", club rival
+                  "place", n place
+                  "standing", standing ]
+        | NewsKind.OpponentFocus(me, opponent, opponentPlace, formPoints, formMatches) ->
+            let form =
+                if formMatches = 0 then
+                    es' "aún no ha jugado en liga" "has not played a league match yet"
+                else
+                    es'
+                        $"llega con {n formPoints} puntos en sus últimos {n formMatches} partidos"
+                        $"arrives with {n formPoints} points from its last {n formMatches} matches"
+
+            [ ("Rival de la semana: {opponent} ({place}.º)",
+               "{opponent} {form}.",
+               "This week's opponent: {opponent} ({place})",
+               "{opponent} {form}.")
+              ("La previa de {club}: {opponent} ({place}.º en la tabla)",
+               "{opponent} {form}.",
+               "The build-up for {club}: {opponent} ({place} in the table)",
+               "{opponent} {form}.") ],
+            [ "club", club me
+              "opponent", club opponent
+              "place", n opponentPlace
+              "form", form ]
 
     /// Headline and body in the active language.
     let render (gs: GameState) (item: NewsItem) : string * string =

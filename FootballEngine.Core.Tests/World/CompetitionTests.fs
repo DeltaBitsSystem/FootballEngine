@@ -114,6 +114,53 @@ module CompetitionTests =
                       freeDay
                       "the round takes the latest day neither club plays"
 
+              testCase "the two legs of a late tie never share a day, and the earlier one is the first leg"
+              <| fun _ ->
+                  let config = WorldEngineConfig.defaultWorldEngine
+                  let season = 2026
+                  let seasonStart = DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
+
+                  let lastDay =
+                      DateTime(season + 1, config.SeasonStartMonth, config.SeasonStartDay).AddDays -1.0
+
+                  let lateFree = lastDay.AddDays -10.0
+                  let earlyFree = lastDay.AddDays -30.0
+
+                  // Only the three-day gaps around lateFree and earlyFree are open, so the full-season fallback picks
+                  // the tie's days; before the fix both legs took lateFree.
+                  let open' (day: DateTime) =
+                      [ lateFree; earlyFree ]
+                      |> List.exists (fun free -> day >= free.AddDays -1.0 && day <= free.AddDays 1.0)
+
+                  let busy =
+                      [ for offset in 0 .. int (lastDay - seasonStart).TotalDays do
+                            let day = seasonStart.AddDays(float offset)
+
+                            if not (open' day) then
+                                FixtureGen.makeFixture (10_000 + offset) 1 day None 1 2 ]
+
+                  let ctx: FixtureGen.CupContext =
+                      { Config = config
+                        Cup = 2
+                        Season = season
+                        Midweek = (lastDay.AddDays 1.0).DayOfWeek
+                        ExecutionSeed = 1UL
+                        Today = lastDay
+                        Reputation = fun _ -> 0
+                        GroupSlot = fun _ -> None
+                        Busy = busy }
+
+                  let stage =
+                      FixtureGen.knockoutRound ctx (TwoLegs ExtraTimeThenPenalties) [ 1; 2 ] lastDay 1 1
+
+                  let tie = stage.Ties.Head
+
+                  let dateOf id =
+                      (stage.Fixtures |> List.find (fun f -> Some f.Id = id)).ScheduledDate.Date
+
+                  Expect.equal (dateOf tie.Leg1FixtureId) earlyFree "the first leg takes the earlier free day"
+                  Expect.equal (dateOf tie.Leg2FixtureId) lateFree "the second leg takes the later free day"
+
               testCase "rescheduling preserves identity and rejects collisions"
               <| fun _ ->
                   let fixtures, _ =

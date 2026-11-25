@@ -63,9 +63,30 @@ module PlayerGen =
         | MC
         | AMC -> normalInt 25.0 4.0 16 35
 
+    // A generated world is a snapshot of contracts signed in past years, so the years left are spread evenly up to the
+    // longest a player of that age signs for. ExpiryYear = year lapses at the first season roll. The old distribution
+    // started at year + 2, which left the first two windows without a single expiring contract and froze the market.
+    // The even share comes from a standard normal draw passed through its own distribution function, which is uniform:
+    // the generator keeps the draw the old formula consumed, so every other attribute of the world stays as it was.
+    let private standardNormalCdf (z: float) =
+        // Abramowitz and Stegun 7.1.26: erf within 1.5e-7, far finer than the whole years it is cut into.
+        let x = abs z / sqrt 2.0
+        let t = 1.0 / (1.0 + 0.3275911 * x)
+
+        let erf =
+            1.0
+            - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t
+               + 0.254829592)
+              * t
+              * exp (-x * x)
+
+        if z >= 0.0 then 0.5 * (1.0 + erf) else 0.5 * (1.0 - erf)
+
     let private contractExpiryFor (year: int) (age: int) =
         let maxYears = max 1 (min 5 (38 - age))
-        year + 1 + normalInt (float maxYears / 2.0) 1.0 1 maxYears
+        let share = standardNormalCdf (normalSample 0.0 1.0)
+        let yearsLeft = clamp 1 maxYears (1 + int (share * float maxYears))
+        year + yearsLeft - 1
 
     let private preferredFootFor (position: Position) =
         match position with

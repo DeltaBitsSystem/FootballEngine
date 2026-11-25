@@ -118,6 +118,12 @@ type NewsKind =
         awayPosition: int
     /// The day after a league round: the club that moved furthest in the table (`places` positive is up), and the leader's lead.
     | RoundReview of competition: CompetitionId * mover: ClubId * places: int * leader: ClubId * leaderGap: int
+    /// The midweek look at the table: the club's place and the rival it chases, the club directly above it or, when it leads,
+    /// the club below. `gap` is the rival's points minus the club's, so a leader's gap is zero or negative.
+    | TableWatch of competition: CompetitionId * club: ClubId * rival: ClubId * place: int * gap: int
+    /// The build-up to a club's next round: its opponent with that opponent's place, and the points it took over its last
+    /// `formMatches` league matches (zero matches when it has not played yet).
+    | OpponentFocus of club: ClubId * opponent: ClubId * opponentPlace: int * formPoints: int * formMatches: int
     /// A player who had a home spell at a club (a youth spell or a long stay) signs for it again.
     | Homecoming of player: PlayerId * club: ClubId
     /// A player scores against a club he once called home; `scoredFor` is the club he scored for.
