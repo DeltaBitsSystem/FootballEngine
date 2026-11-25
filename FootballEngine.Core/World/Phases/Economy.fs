@@ -265,6 +265,21 @@ module Economy =
         | None -> 0m
         | Some club -> expectedFor config (leagueIndex gs) club
 
+    /// The weekly upkeep of each professional club's ground, training centre and academy: a share of its expected
+    /// income, so a bigger club runs bigger facilities. A national squad has no facilities of its own.
+    let weeklyFacilitiesBills (config: EconomyConfig) (gs: GameState) : Map<ClubId, decimal> =
+        let leagues = leagueIndex gs
+
+        gs.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
+        |> Map.map (fun _ club ->
+            Decimal.Round(
+                expectedFor config leagues club * decimal config.FacilitiesRevenueShare
+                / Finance.weeksPerYear,
+                2
+            ))
+        |> Map.filter (fun _ amount -> amount > 0m)
+
     /// How a club stands with its money: Strained is cash under zero, Crisis is debt past the board's limit.
     type CrisisLevel =
         | Healthy
@@ -306,8 +321,19 @@ module Economy =
                     | Strained
                     | Crisis -> 0m
 
+                // The board's risk policy: an ambitious board budgets above its plan, betting on the results the money
+                // buys, and a cautious one below it. A board in crisis has no appetite left, so its policy can only cut.
+                let risk = 1.0 + config.AmbitionWageSpan * (float club.Board.Ambition - 50.0) / 50.0
+
+                let policy =
+                    match level with
+                    | Crisis -> min 1.0 risk
+                    | Healthy
+                    | Strained -> risk
+
                 let wageBudget =
                     (expected * decimal config.WageRevenueRatio + surplus)
+                    * decimal policy
                     * (if level = Crisis then decimal config.CrisisWageCut else 1m)
 
                 let finance =

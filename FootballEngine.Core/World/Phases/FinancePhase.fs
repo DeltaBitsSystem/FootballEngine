@@ -82,11 +82,18 @@ module FinancePhase =
                     payWeeklyBill "wages" "Player wage" "squad" "Active player contract" amount clubId state)
                 (gs |> Economy.creditWeeklyIncome config gs.CurrentDate)
 
-        staff
+        let paidStaff =
+            staff
+            |> Map.fold
+                (fun state clubId amount ->
+                    payWeeklyBill "staff-wages" "Staff wage" "staff" "Active staff contract" amount clubId state)
+                paidPlayers
+
+        Economy.weeklyFacilitiesBills config gs
         |> Map.fold
             (fun state clubId amount ->
-                payWeeklyBill "staff-wages" "Staff wage" "staff" "Active staff contract" amount clubId state)
-            paidPlayers
+                payWeeklyBill "facilities" "Facilities" "facilities" "Ground and training upkeep" amount clubId state)
+            paidStaff
         |> Economy.refreshWageCommitments
 
     // Gate receipts follow the fixture's day, not the Monday: a home match credits the home club on the day it is played.

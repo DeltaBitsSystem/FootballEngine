@@ -40,6 +40,8 @@ module WorldSoak =
             NationalMatches: int
             /// Call-ups: each window in which some national squad was named.
             CallUpWindows: int
+            // Clubs in crisis at any month end of the season: a crisis that resolves before the last day still counts.
+            CrisisClubs: int
             /// Distinct players named to a national squad this season.
             CalledUp: int
             /// Goals against the user's club this season, and how many were scored by a player with any spell there, or
@@ -195,6 +197,7 @@ module WorldSoak =
         let mutable hauntHome = 0
         let mutable hauntStories = 0
         let mutable callUpWindows = 0
+        let crisisClubs = HashSet<ClubId>()
         let calledUp = HashSet<FootballEngine.Domain.PlayerId>()
 
         let nationalPlayed (state: GameState) =
@@ -292,6 +295,11 @@ module WorldSoak =
             if squadsBefore = 0 && squadsCalled gs > 0 then
                 callUpWindows <- callUpWindows + 1
 
+            if gs.CurrentDate.Day = 1 then
+                for KeyValue(id, club) in gs.Clubs do
+                    if Finance.inCrisis club.Finance then
+                        crisisClubs.Add id |> ignore
+
             for club in gs.Clubs.Values do
                 if club.Kind <> ClubKind.Professional then
                     for pid in club.PlayerIds do
@@ -358,6 +366,7 @@ module WorldSoak =
                   WindowDays = windowDays
                   NationalMatches = nationalMatches
                   CallUpWindows = callUpWindows
+                  CrisisClubs = crisisClubs.Count
                   CalledUp = calledUp.Count
                   HauntGoals = hauntGoals
                   HauntFormer = hauntFormer
@@ -1375,8 +1384,14 @@ module WorldSoak =
         (startedWith: Map<FootballEngine.Domain.CompetitionId, int>)
         (gs: GameState)
         =
+        // The roll closes the season's accounts before anything else, so a club made insolvent by a payment after the
+        // last day's month-end close is in administration before the next season starts; the check reads that state.
+        let closed =
+            Administration.closeAccounts config WorldPulseConfig.defaultWorldPulse gs
+
         let violations =
-            WorldInvariants.check config gs @ WorldInvariants.leagueSize startedWith gs
+            WorldInvariants.check config closed
+            @ WorldInvariants.leagueSize startedWith closed
 
         if violations.IsEmpty then
             printfn "  invariant violations: none"
@@ -1580,6 +1595,18 @@ module WorldSoak =
                         gs <- played.State
                         clock <- played.Clock
                         report $"end-s{season}" gs clock (Some played.Timing)
+
+                        let professional =
+                            gs.Clubs.Values
+                            |> Seq.filter (fun c -> c.Kind = ClubKind.Professional)
+                            |> Seq.length
+
+                        printfn
+                            "  crisis-any season=%d: clubs=%d of %d (%.1f%%)"
+                            gs.Season
+                            played.Timing.CrisisClubs
+                            professional
+                            (100.0 * float played.Timing.CrisisClubs / float (max 1 professional))
 
                         printfn
                             "  league-news season=%d: %d/%d days (%.1f%%)"

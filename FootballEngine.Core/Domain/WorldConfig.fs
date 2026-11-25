@@ -468,6 +468,8 @@ type EconomyConfig =
       CrisisWageCut: float
       TransferCashShare: float
       DebtLimitRevenueShare: float
+      AmbitionWageSpan: float
+      FacilitiesRevenueShare: float
       CrisisConfidencePenalty: int }
 
 module EconomyConfig =
@@ -505,21 +507,30 @@ module EconomyConfig =
           // Each club finished below adds this to the prize, so the table pays a steady ladder rather than a cliff.
           MeritPerPositionAbove = [ 500_000m; 150_000m; 30_000m ]
           // Players are the bulk of a squad's cost, so the wage budget is a fixed share of expected income; staff and
-          // facilities are paid outside it, which is why the share is not 100%. Measured at world start (soak, 3
-          // seasons, seed 0x5EED) the median club's annual player wage bill is 0.764 of expected revenue in level 0 and
-          // 0.750 in level 1; 0.80 is the smallest step above both, so the median club of every level has room to sign.
-          WageRevenueRatio = 0.80
-          // A club commits 15% of its reserves above the board minimum to wages each season. Cash that has piled up over
-          // profitable years is otherwise idle, and a yearly slice of it is a draw the club can keep up.
-          // At 0.10 the free pool stayed above 10% from season 5 (world10_after9), so the share was raised once.
-          SurplusWageShare = 0.15
+          // facilities (FacilitiesRevenueShare) are paid outside it, which is why the share is not 100%. At world start
+          // the median club's player wage bill is about 0.76 of expected revenue; at 0.80 the free-agent pool filled
+          // too slowly in seasons 2 to 4 (20-season soak, seed 0x5EED), so the share leaves a signing's room above it.
+          WageRevenueRatio = 0.85
+          // A club commits half of its reserves above the board minimum to wages each season. Cash that has piled up
+          // over profitable years is otherwise idle; at 0.15 median cash kept climbing for twenty seasons,
+          // so half of it goes back into the squad, the most the validation allows.
+          SurplusWageShare = 0.5
           // A club in crisis plans its wage bill 15% lower: its cash is gone, and each renewal or signing it cannot fund
           // deepens the hole, so the budget stops ahead of the money rather than after it.
           CrisisWageCut = 0.85
           // Of the cash above the reserve, the club may spend 60% on transfers, leaving the rest as a buffer.
           TransferCashShare = 0.6
-          // A club may run into debt worth half a year of its income before it is in crisis.
-          DebtLimitRevenueShare = 0.5
+          // Crisis is the warning stage before insolvency: a quarter of a year's income in debt. Insolvency, and with it
+          // administration, comes at half a year of wages (InsolvencyWageYears), about 0.42 of income at the usual wage
+          // ratio; at half a year of income the crisis line sat past it and no club was ever in crisis.
+          DebtLimitRevenueShare = 0.25
+          // A board at ambition 100 budgets wages this share above its plan and one at 0 this share below. Without a
+          // board that bets beyond its income no club ever reached its debt limit, so the economy had no crises.
+          AmbitionWageSpan = 0.3
+          // Ground, training centre and academy cost a twentieth of a club's expected income a year. They are the
+          // spending the wage share leaves room for; with no such bill unspent income piled up season after season,
+          // and at a tenth 13 to 28% of the clubs were in crisis each season, above the plan's 5 to 15%.
+          FacilitiesRevenueShare = 0.05
           // About two bad defeats' worth of confidence (a defeat as an even side costs about 7 in WorldPulseConfig).
           CrisisConfidencePenalty = 15 }
 
@@ -568,6 +579,10 @@ module EconomyConfig =
               yield "WorldEngine.Economy.TransferCashShare must be in [0, 1]"
           if config.DebtLimitRevenueShare < 0.0 then
               yield "WorldEngine.Economy.DebtLimitRevenueShare must be >= 0"
+          if config.FacilitiesRevenueShare < 0.0 || config.FacilitiesRevenueShare > 0.5 then
+              yield "WorldEngine.Economy.FacilitiesRevenueShare must be in [0, 0.5]"
+          if config.AmbitionWageSpan < 0.0 || config.AmbitionWageSpan >= 1.0 then
+              yield "WorldEngine.Economy.AmbitionWageSpan must be in [0, 1)"
           if config.CrisisConfidencePenalty < 0 || config.CrisisConfidencePenalty > 100 then
               yield "WorldEngine.Economy.CrisisConfidencePenalty must be in [0, 100]" ]
 
@@ -1832,6 +1847,14 @@ module WorldEngineConfig =
                   yield "WorldEngine winter break must start and end inside the league window"
           if config.InsolvencyWageYears <= 0.0 then
               yield "WorldEngine.InsolvencyWageYears must be > 0"
+          // Crisis must come before insolvency: the crisis debt line, in income, has to sit above the insolvency line
+          // reached by a club that spends its full wage share of income.
+          if
+              config.Economy.DebtLimitRevenueShare
+              >= config.InsolvencyWageYears * config.Economy.WageRevenueRatio
+          then
+              yield
+                  "WorldEngine.Economy.DebtLimitRevenueShare must be below InsolvencyWageYears * WageRevenueRatio, so crisis comes before insolvency"
           if config.LedgerRetentionDays < 1 then
               yield "WorldEngine.LedgerRetentionDays must be >= 1"
           if config.FinanceEventsKept < 1 then

@@ -141,10 +141,21 @@ module WorldCostTests =
     let private runDays (days: int) (gs: GameState) : GameState =
         let clock = WorldClockOps.init ()
 
+        // These cases count the wage bill and the records it leaves; the facilities upkeep is another weekly bill with
+        // its own tests in EconomyTests, so it is switched off here to keep the arithmetic about wages alone.
+        let engine = WorldEngineConfig.defaultWorldEngine
+
+        let phase =
+            FinancePhase.makeWith
+                { engine with
+                    Economy =
+                        { engine.Economy with
+                            FacilitiesRevenueShare = 0.0 } }
+
         [ 1..days ]
         |> List.fold
             (fun (state: GameState) _ ->
-                let settled = FinancePhase.make.Run clock state
+                let settled = phase.Run clock state
 
                 { settled with
                     CurrentDate = settled.CurrentDate.AddDays 1.0 })

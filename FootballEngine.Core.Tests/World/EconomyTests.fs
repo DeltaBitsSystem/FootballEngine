@@ -203,7 +203,49 @@ module EconomyTests =
                       (referenceGate home.Reputation away.Reputation home.FansMood false)
                       "the gate follows the stated fill and ticket formula"
 
-                  Expect.isEmpty (entriesFor "Matchday" away.Id after) "the visiting club takes nothing at the gate" ]
+                  Expect.isEmpty (entriesFor "Matchday" away.Id after) "the visiting club takes nothing at the gate"
+
+              testCase "a Monday bills each professional club a fifty-second of its facilities share, a Tuesday nothing"
+              <| fun _ ->
+                  let start = generated ()
+                  let club = firstClub start
+                  let clock = WorldClockOps.init ()
+
+                  let facilitiesDebits (gs: GameState) =
+                      gs.Clubs[club.Id].Finance.Ledger
+                      |> List.collect _.Debits
+                      |> List.filter (fun p -> p.Account = ExpenseAccount "Facilities")
+                      |> List.sumBy _.Amount
+
+                  let reference =
+                      Decimal.Round(
+                          Economy.expectedAnnualRevenue config start club.Id
+                          * decimal config.FacilitiesRevenueShare
+                          / 52m,
+                          2
+                      )
+
+                  let onMonday = FinancePhase.make.Run clock { start with CurrentDate = monday }
+
+                  let onTuesday =
+                      FinancePhase.make.Run
+                          clock
+                          { onMonday with
+                              CurrentDate = monday.AddDays 1.0 }
+
+                  Expect.isGreaterThan reference 0m "the club has facilities to pay for"
+                  Expect.equal (facilitiesDebits onMonday) reference "the Monday posts one week of upkeep"
+                  Expect.equal (facilitiesDebits onTuesday) reference "a Tuesday posts no upkeep"
+
+              testCase "only professional clubs have a facilities bill"
+              <| fun _ ->
+                  let start = generated ()
+                  let bills = Economy.weeklyFacilitiesBills config start
+
+                  Expect.isNonEmpty bills "the generated world bills its clubs"
+
+                  for clubId in bills.Keys do
+                      Expect.equal start.Clubs[clubId].Kind ClubKind.Professional "a billed club is professional" ]
 
     let private budgetTests =
         testList
@@ -216,6 +258,10 @@ module EconomyTests =
                   let club =
                       { start.Clubs[clubId] with
                           Reputation = 6000
+                          // A neutral board: ambition 50 budgets exactly the plan, so the formula is read without the risk policy.
+                          Board =
+                              { start.Clubs[clubId].Board with
+                                  Ambition = 50 }
                           Finance =
                               { start.Clubs[clubId].Finance with
                                   Cash = 40_000_000m
@@ -265,8 +311,11 @@ module EconomyTests =
                       "transfer budget is 60% of the cash above the reserve"
 
                   Expect.isTrue
-                      (abs (budgeted.BoardPolicy.MaximumDebt - expected * 0.5m) < 1m)
-                      "the debt limit is half of expected income"
+                      (abs (
+                          budgeted.BoardPolicy.MaximumDebt
+                          - expected * decimal config.DebtLimitRevenueShare
+                      ) < 1m)
+                      "the debt limit is the configured share of expected income"
 
                   let weeklyPlayers =
                       gs.Players.Values
@@ -290,6 +339,10 @@ module EconomyTests =
                                   clubId
                                   { start.Clubs[clubId] with
                                       Reputation = 6000
+                                      // A neutral board: ambition 50 budgets exactly the plan, so the formula is read without the risk policy.
+                                      Board =
+                                          { start.Clubs[clubId].Board with
+                                              Ambition = 50 }
                                       Finance =
                                           { start.Clubs[clubId].Finance with
                                               Cash = cash
@@ -322,6 +375,10 @@ module EconomyTests =
                                   clubId
                                   { start.Clubs[clubId] with
                                       Reputation = 6000
+                                      // A neutral board: ambition 50 budgets exactly the plan, so the formula is read without the risk policy.
+                                      Board =
+                                          { start.Clubs[clubId].Board with
+                                              Ambition = 50 }
                                       Finance =
                                           { start.Clubs[clubId].Finance with
                                               Cash = 1_000_000m
@@ -350,6 +407,10 @@ module EconomyTests =
                                   clubId
                                   { start.Clubs[clubId] with
                                       Reputation = 6000
+                                      // A neutral board: ambition 50 budgets exactly the plan, so the formula is read without the risk policy.
+                                      Board =
+                                          { start.Clubs[clubId].Board with
+                                              Ambition = 50 }
                                       Finance =
                                           { start.Clubs[clubId].Finance with
                                               Cash = cash
@@ -376,7 +437,61 @@ module EconomyTests =
                       (abs (crisisBudget - revenueBudget * decimal config.CrisisWageCut) < 0.01m)
                       "the club in crisis gets the revenue budget, cut, and no surplus"
 
-                  Expect.isLessThan crisisBudget healthyBudget "the crisis budget is below the healthy one" ]
+                  Expect.isLessThan crisisBudget healthyBudget "the crisis budget is below the healthy one"
+
+              testCase
+                  "an ambitious board budgets above its plan and a cautious one below; a board in crisis never above"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+
+                  let budgetWith (ambition: int) (cash: decimal) =
+                      let gs =
+                          { start with
+                              Clubs =
+                                  start.Clubs
+                                  |> Map.add
+                                      clubId
+                                      { start.Clubs[clubId] with
+                                          Board =
+                                              { start.Clubs[clubId].Board with
+                                                  Ambition = ambition }
+                                          Finance =
+                                              { start.Clubs[clubId].Finance with
+                                                  Cash = cash
+                                                  BoardPolicy =
+                                                      { start.Clubs[clubId].Finance.BoardPolicy with
+                                                          MinimumCashReserve = cash } } } }
+
+                      (Economy.resetBudgets config gs).Clubs[clubId].Finance.WageBudget
+
+                  let plan =
+                      Economy.expectedAnnualRevenue config start clubId
+                      * decimal config.WageRevenueRatio
+
+                  let near (expected: decimal) (actual: decimal) = abs (actual - expected) < 0.01m
+
+                  Expect.isTrue
+                      (near (plan * decimal (1.0 + config.AmbitionWageSpan)) (budgetWith 100 0m))
+                      "ambition 100 budgets the span above the plan"
+
+                  Expect.isTrue
+                      (near (plan * decimal (1.0 - config.AmbitionWageSpan)) (budgetWith 0 0m))
+                      "ambition 0 budgets the span below the plan"
+
+                  Expect.isTrue (near plan (budgetWith 50 0m)) "ambition 50 budgets the plan"
+
+                  let crisisCash = -1_000_000_000m
+
+                  Expect.isTrue
+                      (near (plan * decimal config.CrisisWageCut) (budgetWith 100 crisisCash))
+                      "an ambitious board in crisis gets no more than the cut plan"
+
+                  Expect.isTrue
+                      (near
+                          (plan * decimal config.CrisisWageCut * decimal (1.0 - config.AmbitionWageSpan))
+                          (budgetWith 0 crisisCash))
+                      "a cautious board in crisis cuts below the cut plan" ]
 
     let private crisisTests =
         testList
@@ -486,7 +601,22 @@ module EconomyTests =
                   Expect.equal
                       WorldEngineConfig.defaultWorldEngine.InsolvencyWageYears
                       0.5
-                      "a year is too late once income exists" ]
+                      "a year is too late once income exists"
+
+              testCase "a crisis line at or past insolvency is rejected"
+              <| fun _ ->
+                  let engine = WorldEngineConfig.defaultWorldEngine
+                  let insolvencyShare = engine.InsolvencyWageYears * engine.Economy.WageRevenueRatio
+
+                  let errors =
+                      WorldEngineConfig.validate
+                          { engine with
+                              Economy =
+                                  { engine.Economy with
+                                      DebtLimitRevenueShare = insolvencyShare } }
+
+                  Expect.isEmpty (WorldEngineConfig.validate engine) "the shipped crisis line comes before insolvency"
+                  Expect.exists errors (fun e -> e.Contains "DebtLimitRevenueShare") "the rule names the field" ]
 
     let tests =
         testList
