@@ -42,6 +42,7 @@ module WorldPulse =
             Situations.apply WorldEngineConfig.defaultWorldEngine.Situations config today fresh date gs
 
         let gs, milestoneNews = PlayerStories.milestones config date gs
+        let gs, injuryNews = PlayerStories.injuryReturns config date gs
         // Transfers settle before the weekly pass so a player who just moved is not judged on his old club.
         let gs, marketNews = MarketStories.apply config date gs
 
@@ -61,6 +62,7 @@ module WorldPulse =
             @ (detectors |> List.collect (fun detect -> detect gs date))
             @ situationNews
             @ milestoneNews
+            @ injuryNews
             @ marketNews
             @ weeklyNews
             @ agendaNews

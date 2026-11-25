@@ -99,6 +99,9 @@ let private sampleKinds: NewsKind list =
       NewsKind.CallUp(1, 2)
       NewsKind.FirstCap(1, 2)
       NewsKind.HiddenGem(1, 2)
+      NewsKind.InjuryReturn(1, 2)
+      NewsKind.PlayerOfMonth(1, 2, 3, 1)
+      NewsKind.ManagerOfMonth(2, 3, 21)
       NewsKind.ClubRising(1, 430)
       NewsKind.FallingGiant(1, -410)
       NewsKind.Administration 1

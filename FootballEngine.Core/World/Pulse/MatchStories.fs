@@ -85,6 +85,23 @@ module MatchFacts =
                 Some(pid, club)
             | _ -> None)
 
+    /// Each goal of a fixture as (scorer, club, assister): the month's player awards count goals and assists alike.
+    let goalContributions (fixture: MatchFixture) : (PlayerId * ClubId * PlayerId option) list =
+        fixture.Events
+        |> List.choose (fun event ->
+            match event.Data with
+            | FootballEngine.Core.Match.EventData.Goal(side, Some(FootballEngine.Core.Match.PlayerId pid), assist, _) ->
+                let club =
+                    match side with
+                    | FootballEngine.Core.Match.ClubSide.Home -> fixture.HomeClubId
+                    | FootballEngine.Core.Match.ClubSide.Away -> fixture.AwayClubId
+
+                let assisted =
+                    assist |> Option.map (fun (FootballEngine.Core.Match.PlayerId a) -> a)
+
+                Some(pid, club, assisted)
+            | _ -> None)
+
     let isLeague (competition: Competition) =
         match competition.Type with
         | NationalLeague _ -> true

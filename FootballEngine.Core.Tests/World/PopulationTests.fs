@@ -588,7 +588,12 @@ module PopulationTests =
 
                   Expect.equal potentials.Length 200 "every generated prospect is in the cohort"
                   let mean = List.average potentials
-                  Expect.isTrue (abs (mean - 120.0) <= 6.0) $"mean potential {mean:F1} is within 6 of the 120 median"
+                  let centre = 120.0 * population.YouthPotentialShareOfMedian
+
+                  Expect.isTrue
+                      (abs (mean - centre) <= 6.0)
+                      $"mean potential {mean:F1} is within 6 of the {centre:F1} centre (median times the share)"
+
                   Expect.isTrue (List.exists (fun v -> v < 105.0) potentials) "some prospects project below the median"
                   Expect.isTrue (List.exists (fun v -> v > 135.0) potentials) "some prospects project well above it"
 
@@ -656,6 +661,8 @@ module PopulationTests =
                           Name = name
                           Birthday = DateTime(date.Year - age, 1, 1)
                           CurrentSkill = skill
+                          // Potential is set with skill: a young player leaves only when his potential is below the bottom median.
+                          PotentialSkill = skill
                           Affiliation = FreeAgent }
 
                   let gs =
@@ -665,7 +672,7 @@ module PopulationTests =
                               |> Map.add a (free a "Old Stale" 32 150)
                               |> Map.add b (free b "Weak Stale" 24 1)
                               |> Map.add c (free c "Old Fresh" 32 150)
-                              |> Map.add d (free d "Strong Stale" 24 200) }
+                              |> Map.add d (free d "Strong Stale" 20 200) }
 
                   let after = Population.settleStaleFreeAgents population (Set.ofList [ a; b; d ]) gs
 

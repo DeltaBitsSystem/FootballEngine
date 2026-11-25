@@ -626,6 +626,241 @@ module AiMarketTests =
                       (big.Length - market.TargetSquadMax)
                       "the surplus is released to the free-agent pool"
 
+              testCase "a club at its ceiling chases a quality upgrade only when it has a clear XI gap"
+              <| fun _ ->
+                  // Thirty outfield players at 75 and a striker of 60: the striker trails the XI by more than the gap.
+                  let outfield =
+                      [ for i in 42..70 ->
+                            let position =
+                                match i % 6 with
+                                | 0 -> DC
+                                | 1 -> MC
+                                | 2 -> DL
+                                | 3 -> DR
+                                | 4 -> ML
+                                | _ -> DM
+
+                            mkPlayer i 2 position 75 1_000m ]
+                      |> List.map (fun p ->
+                          if p.Id = 60 then
+                              { p with
+                                  Position = ST
+                                  CurrentSkill = 60 }
+                          else
+                              p)
+
+                  // Three keepers meet the club's floor, so the approach is about the striker and not a keeper gap.
+                  let keepers =
+                      [ mkPlayer 40 2 GK 70 1_000m
+                        mkPlayer 41 2 GK 70 1_000m
+                        mkPlayer 72 2 GK 70 1_000m ]
+
+                  let squad = keepers @ outfield
+
+                  Expect.equal squad.Length market.TargetSquadMax "the buyer sits at its ceiling"
+
+                  let pass (buyerSquad: Player list) =
+                      let sellers = sellerPlayers
+                      let seller = mkClub 1 1000 50_000_000m (sellers |> List.map _.Id)
+                      let buyer = mkClub 2 1000 50_000_000m (buyerSquad |> List.map _.Id)
+
+                      let state =
+                          mkState openMonday [ seller; buyer ] (sellers @ buyerSquad) [ coachFor 2 ] []
+
+                      let phase =
+                          AgentTypes.mkPhase
+                              [ ManagerAgent.make balance market PeopleConfig.defaults 2 ]
+                              (TransferSupervisor.resolve market)
+                              PhaseTag.Transfer
+
+                      (phase.Run (WorldClockOps.init ()) state).PendingNegotiations
+                      |> Map.values
+                      |> List.ofSeq
+
+                  let withGap = pass squad
+                  Expect.isNonEmpty withGap "the ceiling club pursues the striker it needs to upgrade"
+
+                  // Both of the seller's strikers beat the buyer's by the upgrade gap, so either is a valid approach; what
+                  // matters is that every talk is for the position the XI gap names.
+                  for talk in withGap do
+                      Expect.contains
+                          [ targetId; secondStrikerId ]
+                          talk.PlayerId
+                          "the talk is for one of the seller's strikers"
+
+                  // The same ceiling with a striker as good as the rest of the XI: no quality gap, so nobody is chased.
+                  let noGap =
+                      squad
+                      |> List.map (fun p -> if p.Id = 60 then { p with CurrentSkill = 75 } else p)
+
+                  Expect.isEmpty (pass noGap) "a ceiling club without an XI gap signs nobody"
+
+              testCase "a club over its ceiling in a window lists its weakest player outside the best eighteen"
+              <| fun _ ->
+                  // The quality signing has landed, so the club holds 33 players: the squad's makeweight is the lowest-skill
+                  // player beyond the best eighteen, and only him is listed.
+                  let outfield =
+                      [ for i in 42..72 ->
+                            mkPlayer i 2 (if i % 2 = 0 then DC else MC) (if i >= 71 then 66 else 75) 1_000m ]
+
+                  let squad = [ mkPlayer 40 2 GK 70 1_000m; mkPlayer 41 2 GK 70 1_000m ] @ outfield
+                  let seller = mkClub 1 1000 50_000_000m []
+                  let buyer = mkClub 2 1000 50_000_000m (squad |> List.map _.Id)
+                  let state = mkState openMonday [ seller; buyer ] squad [ coachFor 2 ] []
+
+                  Expect.equal
+                      squad.Length
+                      (market.TargetSquadMax + 1)
+                      "the signing takes the club one over the ceiling"
+
+                  let after = SquadUpkeep.run market state
+
+                  let listed =
+                      after.Players.Values
+                      |> Seq.filter (fun p -> p.TransferListed && Player.clubOf p = Some 2)
+                      |> Seq.map _.Id
+                      |> List.ofSeq
+
+                  Expect.equal listed [ 71 ] "the lowest-skill player beyond the best eighteen is listed (ties by id)"
+
+              testCase "a window close settles the free agents who sat out the window, and not those freed inside it"
+              <| fun _ ->
+                  let closeDay = DateTime(2026, 9, 1)
+                  let population = WorldEngineConfig.defaultWorldEngine.Population
+                  let old = DateTime(1990, 1, 1)
+
+                  let spell (until: DateTime) : PlayerSpell =
+                      { Club = 1
+                        From = until.AddYears -2
+                        Until = Some until
+                        Appearances = 0
+                        Goals = 0
+                        Youth = false
+                        SkillAtJoin = 70 }
+
+                  let free (id: PlayerId) (history: PlayerSpell list) =
+                      { mkPlayer id 1 DC 70 1_000m with
+                          Birthday = old
+                          Affiliation = FreeAgent
+                          History = history }
+
+                  let sat = free 901 [ spell (DateTime(2026, 3, 1)) ]
+                  let freedInside = free 902 [ spell (DateTime(2026, 8, 15)) ]
+                  let generated = free 903 []
+
+                  let seller = mkClub 1 1000 50_000_000m []
+
+                  let state =
+                      mkState closeDay [ seller ] [ sat; freedInside; generated ] [ coachFor 1 ] []
+
+                  let settled = Population.settleWindowFreeAgents population market state
+
+                  Expect.equal
+                      settled.Players[901].Affiliation
+                      Retired
+                      "a free agent unsigned since before the window retires at 36"
+
+                  Expect.equal
+                      settled.Players[903].Affiliation
+                      Retired
+                      "a free agent with no spell at all is stale and retires too"
+
+                  Expect.equal
+                      settled.Players[902].Affiliation
+                      FreeAgent
+                      "a free agent freed inside the window keeps his full window on the market"
+
+              testCase
+                  "a club between the floor and its fill size takes a free agent above its median, and a full squad none"
+              <| fun _ ->
+                  let monday = DateTime(2026, 7, 6)
+
+                  let squadOf (count: int) (clubId: ClubId) =
+                      [ for i in 0 .. count - 1 ->
+                            // Three keepers is the club's floor: with fewer, signing takes the keeper path and never reaches fill.
+                            let position = if i < 3 then GK else DC
+                            mkPlayer (1000 * clubId + i) clubId position 70 1_000m ]
+
+                  let above =
+                      { mkPlayer 9001 0 DC 80 1_000m with
+                          Birthday = DateTime(2000, 1, 1)
+                          Affiliation = FreeAgent }
+
+                  let below =
+                      { mkPlayer 9002 0 DC 60 1_000m with
+                          Birthday = DateTime(2000, 1, 1)
+                          Affiliation = FreeAgent }
+
+                  let run (count: int) =
+                      let squad = squadOf count 2
+                      let buyer = mkClub 2 1000 50_000_000m (squad |> List.map _.Id)
+                      let state = mkState monday [ buyer ] (squad @ [ above; below ]) [ coachFor 2 ] []
+                      SquadUpkeep.run market state
+
+                  let twentySix = run 26
+                  Expect.equal (Player.clubOf twentySix.Players[9001]) (Some 2) "the free agent above the median signs"
+
+                  Expect.equal
+                      twentySix.Players[9002].Affiliation
+                      FreeAgent
+                      "the free agent below the median stays free"
+
+                  // FreeAgentFillSize is 30: a squad of 30 is full, so the fill stops there.
+                  let atFillSize = run 30
+
+                  Expect.equal
+                      atFillSize.Players[9001].Affiliation
+                      FreeAgent
+                      "a club at the fill size signs no free agent for the gain"
+
+              testCase "a short club signs a free agent at 0.92 of its median and not one at 0.85"
+              <| fun _ ->
+                  let monday = DateTime(2026, 7, 6)
+
+                  let squad =
+                      [ for i in 0..25 -> mkPlayer (2000 + i) 2 (if i < 3 then GK else DC) 70 1_000m ]
+
+                  let freeAt (skill: int) =
+                      { mkPlayer 9010 0 DC skill 1_000m with
+                          Birthday = DateTime(2000, 1, 1)
+                          Affiliation = FreeAgent }
+
+                  let signs (skill: int) =
+                      let buyer = mkClub 2 1000 50_000_000m (squad |> List.map _.Id)
+                      let state = mkState monday [ buyer ] (squad @ [ freeAt skill ]) [ coachFor 2 ] []
+                      Player.clubOf (SquadUpkeep.run market state).Players[9010] = Some 2
+
+                  Expect.isTrue (signs 65) "a free agent at 0.92 of the median (65 of 70) signs"
+                  Expect.isFalse (signs 59) "a free agent at 0.85 of the median (59 of 70) stays free"
+
+              testCase "an injury ends on its due date: the player is out the day before and available on the day"
+              <| fun _ ->
+                  let due = DateTime(2026, 7, 20)
+                  let squad = [ mkPlayer 1 2 DC 70 1_000m ]
+
+                  let injured =
+                      { squad.Head with
+                          Status = Injured(InjurySeverity.Minor, due) }
+
+                  let buyer = mkClub 2 1000 50_000_000m [ 1 ]
+                  let state = mkState (due.AddDays -1.0) [ buyer ] [ injured ] [ coachFor 2 ] []
+
+                  let before, _ =
+                      FootballEngine.World.Pulse.PlayerStories.injuryReturns
+                          WorldPulseConfig.defaultWorldPulse
+                          (due.AddDays -1.0)
+                          state
+
+                  Expect.equal before.Players[1].Status injured.Status "the player is still out the day before"
+
+                  let onDay, _ =
+                      FootballEngine.World.Pulse.PlayerStories.injuryReturns
+                          WorldPulseConfig.defaultWorldPulse
+                          due
+                          state
+
+                  Expect.equal onDay.Players[1].Status Available "the player is available on the due date"
+
               testCase "the window dates decide when the market is open"
               <| fun _ ->
                   Expect.isTrue

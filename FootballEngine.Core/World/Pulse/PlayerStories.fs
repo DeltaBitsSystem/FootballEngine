@@ -311,6 +311,60 @@ module PlayerStories =
                 PulseQueues = { gs.PulseQueues with Appearances = [] } },
             news
 
+    /// An injury ends on the day it was set to: the player is available from then on, and a player among the top
+    /// InjuryReturnTopRank of a club the user follows is news on his return. Injuries used to last until the roll.
+    let injuryReturns (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
+        let healed =
+            gs.Players
+            |> Map.values
+            |> Seq.filter (fun p ->
+                match p.Status with
+                | Injured(_, until) -> until.Date <= date.Date
+                | _ -> false)
+            |> Seq.map _.Id
+            |> Set.ofSeq
+
+        if healed.IsEmpty then
+            gs, []
+        else
+            let news =
+                healed
+                |> Seq.choose (fun id ->
+                    let p = gs.Players[id]
+
+                    match Player.clubOf p with
+                    | Some clubId when NewsDesk.classifyScope gs [ clubId ] <> NewsScope.World ->
+                        let top =
+                            squadOf clubId gs
+                            |> List.filter (fun q -> (Player.contractOf q).IsSome)
+                            |> bySkill
+                            |> List.truncate config.InjuryReturnTopRank
+
+                        if top |> List.exists (fun q -> q.Id = id) then
+                            Some(
+                                NewsKind.InjuryReturn(id, clubId),
+                                NewsImportance.Notable,
+                                NewsDesk.classifyScope gs [ clubId ],
+                                [ clubId ],
+                                [ id ]
+                            )
+                        else
+                            None
+                    | _ -> None)
+                |> List.ofSeq
+
+            let healedGs =
+                { gs with
+                    Players =
+                        gs.Players
+                        |> Map.map (fun id p ->
+                            if healed.Contains id then
+                                { p with Status = Available }
+                            else
+                                p) }
+
+            healedGs, news
+
     // ---- season roll -------------------------------------------------------------------------------------------
 
     let private median (skills: int list) : int =

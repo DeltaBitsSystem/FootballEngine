@@ -129,12 +129,15 @@ module ManagerAgent =
                 |> Seq.filter (fun n -> n.BuyerClubId = clubId && not (Negotiation.isClosed n))
                 |> Seq.length
 
+            // A club at its ceiling may still chase a quality target, since it names the makeweight it will list.
+            let atCeiling = squad.Length >= market.TargetSquadMax
+
             let eligible =
                 state.CurrentDate.DayOfWeek = DayOfWeek.Monday
                 && MarketConfig.windowOpen market state.CurrentDate
                 && GameState.managedClub state <> Some clubId
                 && not (Finance.inCrisis club.Finance)
-                && squad.Length < market.TargetSquadMax
+                && (not atCeiling || not (List.isEmpty (SquadAnalysis.makeweights market 1 squad)))
                 && openAsBuyer < market.MaxOpenNegotiationsPerClub
 
             if not eligible then
@@ -146,8 +149,30 @@ module ManagerAgent =
                     |> Seq.exists (fun n ->
                         n.BuyerClubId = clubId && n.PlayerId = playerId && not (Negotiation.isClosed n))
 
+                let needs = SquadAnalysis.assessNeeds market state.CurrentDate squad
+
+                // A depth need on the same position does not block a quality upgrade: a lone striker with a weak XI
+                // place still needs the upgrade. Only a position with no player at all is a gap, and a club at its
+                // ceiling cannot fill one without giving up a player it has not got to spare.
+                let isQualityTarget (p: Player) =
+                    let at (predicate: SquadNeed -> bool) = needs |> List.exists predicate
+
+                    at (function
+                        | NeedsQualityUpgrade q -> q = p.Position
+                        | _ -> false)
+                    && not (
+                        at (function
+                            | NeedsPosition q -> q = p.Position
+                            | _ -> false)
+                    )
+
                 let targets =
                     targetsFor market people balance clubId state
+                    |> List.filter (fun target ->
+                        not atCeiling
+                        || (match state.Players |> Map.tryFind target.PlayerId with
+                            | Some player -> isQualityTarget player
+                            | None -> false))
                     |> List.filter (fun target ->
                         match state.Players |> Map.tryFind target.PlayerId with
                         | Some player ->

@@ -81,6 +81,7 @@ module News =
         | NewsKind.CallUp _
         | NewsKind.FirstCap _
         | NewsKind.HiddenGem _
+        | NewsKind.InjuryReturn _
         | NewsKind.ScoringRun _
         | NewsKind.Milestone _
         | NewsKind.Breakout _
@@ -93,7 +94,9 @@ module News =
         | NewsKind.Relegation _
         | NewsKind.MatchdayPreview _
         | NewsKind.RoundReview _
-        | NewsKind.RivalryBorn _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
+        | NewsKind.RivalryBorn _
+        | NewsKind.PlayerOfMonth _
+        | NewsKind.ManagerOfMonth _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
         | NewsKind.Champion _
         | NewsKind.SeasonPreview _
         | NewsKind.LeagueFinale _ -> TranslationKey.NewsChipSeason, Theme.Hot

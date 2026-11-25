@@ -1668,9 +1668,9 @@ module BalanceConfig =
           RecoveryConditionGain = 10
           CoachGrowthInfluence = 0.6
           YouthCoachBonus = 0.5
-          // Measured on world 2: a prospect with a 30 to 40 gap gained about gap/6 a season, but most of them fell short
-          // of it. A 0.3 bonus at a full gap lifts a typical gap-40 youth clearly above that pace.
-          YoungGapGrowth = 0.3
+          // Measured on world 10: with training applied to prospects, a youth already reached his potential at 19 or 20, so
+          // a gap bonus on top only pushed the world's mean skill upward. Kept as a knob at zero.
+          YoungGapGrowth = 0.0
           // The bonus stops at 21, where growth is already the age multiplier's business and not a pace to catch up.
           YoungGapMaxAge = 21
           // A gap of 40 is where the bonus reaches its full size; a smaller gap gets a proportional share.

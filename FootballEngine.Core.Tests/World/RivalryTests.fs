@@ -122,12 +122,15 @@ module RivalryTests =
                       "a rivalry left unfed for three seasons is no longer a clasico"
 
                   // Heat just above the floor survives one season and is dropped once one season takes it below.
-                  let faint = withRivalry a b 1.05 gs0
+                  // The heat values are derived from the configured floor and decay, so the test holds for any tuning.
+                  let faint = withRivalry a b (rivalry.HeatFloor / rivalry.RivalryDecay - 0.01) gs0
                   let oneSeason = Rivalries.decay rivalry faint
-                  let twoSeasons = Rivalries.decay rivalry (withRivalry a b 1.2 gs0)
 
-                  Expect.isEmpty oneSeason.Rivalries "0.945 is below the floor and the entry is dropped"
-                  Expect.equal twoSeasons.Rivalries.Count 1 "1.08 is still above the floor"
+                  let survivor =
+                      Rivalries.decay rivalry (withRivalry a b (rivalry.HeatFloor / rivalry.RivalryDecay + 0.01) gs0)
+
+                  Expect.isEmpty oneSeason.Rivalries "heat just under the floor after one season is dropped"
+                  Expect.equal survivor.Rivalries.Count 1 "heat just over the floor after one season survives"
 
               testCase "a pair's key does not depend on the order of its clubs"
               <| fun _ ->

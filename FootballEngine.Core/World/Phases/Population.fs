@@ -360,6 +360,13 @@ module Population =
                 FreeAgentFate.Retire
             elif float p.CurrentSkill < threshold then
                 FreeAgentFate.Leave
+            // A senior player no simulated club signed through a whole window is not wanted here: he plays on outside the
+            // simulated leagues. Only a young player who can still grow past the bottom division is worth waiting for.
+            elif
+                Player.age date p > config.StaleProspectMaxAge
+                || float p.PotentialSkill < float (Club.medianSkill bottomSquad)
+            then
+                FreeAgentFate.Leave
             else
                 FreeAgentFate.Stay
 
@@ -401,6 +408,32 @@ module Population =
                 gs.PendingNegotiations
                 |> Map.filter (fun _ n -> not (retiredIds.Contains n.PlayerId || leavingIds.Contains n.PlayerId)) }
         |> withoutRows leavingIds
+
+    /// Window closing: the free agents who have been on the market since before the window opened are judged by the same
+    /// rules as the July roll, so the pool does not carry a player through a whole season unsettled. A player with no
+    /// spell at all (generated free) counts as stale; one freed inside the window gets its full window first.
+    let settleWindowFreeAgents (config: PopulationConfig) (market: MarketConfig) (gs: GameState) : GameState =
+        let opens, _ = MarketConfig.windowAround market (gs.CurrentDate.AddDays -1.0)
+
+        let freeSince (p: Player) =
+            match p.History with
+            | [] -> true
+            | spell :: _ ->
+                match spell.Until with
+                | Some until -> until < opens
+                | None -> false
+
+        let stale =
+            gs.Players
+            |> Map.values
+            |> Seq.filter (fun p -> p.Affiliation = FreeAgent && freeSince p)
+            |> Seq.map _.Id
+            |> Set.ofSeq
+
+        if stale.IsEmpty then
+            gs
+        else
+            settleStaleFreeAgents config stale gs
 
     /// A coach past the retirement age with no club retires; an employed head coach retires when his contract has run
     /// out. A club that loses its head coach this way hires a new one at once, since a club without a coach cannot pick a

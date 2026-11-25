@@ -167,7 +167,8 @@ type WorldPulseConfig =
       JobOffersPerWeek: int
       MaxJobOffers: int
       JobOfferDays: int
-      JobContractYears: int }
+      JobContractYears: int
+      InjuryReturnTopRank: int }
 
 module WorldPulseConfig =
 
@@ -278,7 +279,9 @@ module WorldPulseConfig =
           MaxJobOffers = 3
           // Two weeks: long enough to compare offers, short enough that a board in crisis does not wait forever.
           JobOfferDays = 14
-          JobContractYears = 2 }
+          JobContractYears = 2
+          // Only a player among the five best of his club is a name the user's league would miss back on the pitch.
+          InjuryReturnTopRank = 5 }
 
     let validate (config: WorldPulseConfig) : string list =
         [ if config.NewsRetention < 1 then
@@ -436,7 +439,9 @@ module WorldPulseConfig =
           if config.JobOfferDays < 1 then
               yield "WorldPulse.JobOfferDays must be >= 1"
           if config.JobContractYears < 1 then
-              yield "WorldPulse.JobContractYears must be >= 1" ]
+              yield "WorldPulse.JobContractYears must be >= 1"
+          if config.InjuryReturnTopRank < 1 then
+              yield "WorldPulse.InjuryReturnTopRank must be >= 1" ]
 
 
 /// Money a club earns and spends on the calendar. Per-level lists are indexed by league level, and the last entry
@@ -607,7 +612,11 @@ type MarketConfig =
       OutbidNewsRank: int
       QualityGapBelowXi: int
       QualityUpgradeGap: int
-      MaxQualityNeedsPerWindow: int }
+      MaxQualityNeedsPerWindow: int
+      OneInOneOutRank: int
+      FreeAgentFillSize: int
+      FreeAgentFillMaxAge: int
+      FillMinShareOfMedian: float }
 
 module MarketConfig =
 
@@ -683,7 +692,18 @@ module MarketConfig =
           // A quality signing must beat the club's current best at the position by this much, or it changes nothing.
           QualityUpgradeGap = 8
           // Two quality needs a window is what a club's scouting can chase; more would dilute every approach.
-          MaxQualityNeedsPerWindow = 2 }
+          MaxQualityNeedsPerWindow = 2
+          // The eighteen best of a squad are its starters and rotation; a club at its ceiling may only add a quality
+          // player if the player it gives up comes from outside them.
+          OneInOneOutRank = 18
+          // A club below this many contracted players fills a gap without paying a fee: a squad of 30 covers its XI,
+          // rotation and injuries, so a fee-free gain is worth taking below it.
+          FreeAgentFillSize = 30
+          // Thirty-one is the last age at which a free agent still has a playing career worth a club's wage room.
+          FreeAgentFillMaxAge = 31
+          // A short club signs a free agent within a tenth of its own median: a depth player near its level is
+          // what a thin squad needs, while the median-or-better rule left clubs filling from too few players.
+          FillMinShareOfMedian = 0.9 }
 
     /// Window dates are month-day pairs; the comparison uses month*100+day so a window never depends on the year.
     let private key (month: int) (day: int) = month * 100 + day
@@ -762,6 +782,17 @@ module MarketConfig =
               yield "WorldEngine.Market.TargetSquadMin must be >= 1"
           if config.TargetSquadMax < config.TargetSquadMin then
               yield "WorldEngine.Market.TargetSquadMax must be >= TargetSquadMin"
+          if config.OneInOneOutRank < 1 then
+              yield "WorldEngine.Market.OneInOneOutRank must be >= 1"
+          if
+              config.FreeAgentFillSize < config.TargetSquadMin
+              || config.FreeAgentFillSize > config.TargetSquadMax
+          then
+              yield "WorldEngine.Market.FreeAgentFillSize must be within TargetSquadMin..TargetSquadMax"
+          if config.FreeAgentFillMaxAge < 16 then
+              yield "WorldEngine.Market.FreeAgentFillMaxAge must be >= 16"
+          if config.FillMinShareOfMedian <= 0.0 || config.FillMinShareOfMedian > 1.0 then
+              yield "WorldEngine.Market.FillMinShareOfMedian must be in (0, 1]"
           if
               config.ImportantSellRank < 1
               || config.RegularSellRank < config.ImportantSellRank
@@ -813,7 +844,8 @@ module MarketConfig =
 type AgendaConfig =
     { PreviewFavourites: int
       StrengthSquadSize: int
-      TitleRaceGapPoints: int }
+      TitleRaceGapPoints: int
+      MonthAwardsMinRounds: int }
 
 module AgendaConfig =
 
@@ -823,7 +855,9 @@ module AgendaConfig =
           // Strength is the mean of a club's best eighteen, the same group the squad rules call the regulars.
           StrengthSquadSize = 18
           // Three points is one win's margin in the league's rules: a closer top two is still a race on the last day.
-          TitleRaceGapPoints = 3 }
+          TitleRaceGapPoints = 3
+          // Three rounds is the least a month can say about form; a month with fewer is left without its awards.
+          MonthAwardsMinRounds = 3 }
 
     let validate (config: AgendaConfig) : string list =
         [ if config.PreviewFavourites < 1 then
@@ -831,7 +865,9 @@ module AgendaConfig =
           if config.StrengthSquadSize < 1 then
               yield "WorldEngine.Agenda.StrengthSquadSize must be >= 1"
           if config.TitleRaceGapPoints < 0 then
-              yield "WorldEngine.Agenda.TitleRaceGapPoints must be >= 0" ]
+              yield "WorldEngine.Agenda.TitleRaceGapPoints must be >= 0"
+          if config.MonthAwardsMinRounds < 1 then
+              yield "WorldEngine.Agenda.MonthAwardsMinRounds must be >= 1" ]
 
 /// How club and player reputation move at each season roll. Club reputation is the standing a club's sponsors, gates,
 /// rivals and boards read, so it has to move with results or the world never changes.
@@ -991,7 +1027,9 @@ type RivalryConfig =
       TopPlacesForMeeting: int
       NearPointsGap: int
       LateRound: int
+      RacePlaces: int
       CupEliminationHeat: float
+      CupStoryMaxEntrants: int
       FinalHeat: float
       StarTransferHeat: float
       StarTransferRank: int
@@ -1006,8 +1044,8 @@ module RivalryConfig =
     let defaults =
         { // A single final (10 heat) already clears the line; a league pair needs repeated top-four meetings to get there.
           ClasicoHeat = 9.0
-          // Each season without meetings keeps nine tenths of the heat: a rivalry under the threshold lingers as a memory for years.
-          RivalryDecay = 0.9
+          // Each season without meetings keeps four fifths of the heat: a pair of occasional meetings fades within a few seasons.
+          RivalryDecay = 0.8
           // Below one point of heat nobody remembers the pair; the entry is dropped so the save does not grow with every pair.
           HeatFloor = 1.0
           // Small on purpose: a rivalry comes from repeated top-four meetings across seasons, not from a single league fixture.
@@ -1016,8 +1054,14 @@ module RivalryConfig =
           // Clubs within three points only contest the same places once the table has settled; before this a gap says nothing.
           NearPointsGap = 3
           LateRound = 20
+          // A close gap only matters between clubs racing for the same prizes; in mid-table two clubs a few points apart
+          // are not rivals, and counting them gave most pairs of a balanced league a rivalry.
+          RacePlaces = 6
           // One defeat ends a cup run, so it weighs more than a league meeting even though it happens once.
           CupEliminationHeat = 5.0
+          // Only the quarter-finals and later are a story: an early-round defeat between two strangers across forty clubs'
+          // cups was the largest source of heat, and it made rivals of pairs that never met again.
+          CupStoryMaxEntrants = 8
           // A final is decided on one day and remembered for years, so it outweighs any run of league meetings.
           FinalHeat = 10.0
           // A star player leaving for the other club is a grievance both sets of fans will name for seasons.
@@ -1051,10 +1095,14 @@ module RivalryConfig =
               yield "WorldEngine.Rivalry heat values must be >= 0"
           if config.TopPlacesForMeeting < 1 then
               yield "WorldEngine.Rivalry.TopPlacesForMeeting must be >= 1"
+          if config.CupStoryMaxEntrants < 2 then
+              yield "WorldEngine.Rivalry.CupStoryMaxEntrants must be >= 2 (the final)"
           if config.NearPointsGap < 0 then
               yield "WorldEngine.Rivalry.NearPointsGap must be >= 0"
           if config.LateRound < 0 then
               yield "WorldEngine.Rivalry.LateRound must be >= 0"
+          if config.RacePlaces < config.TopPlacesForMeeting then
+              yield "WorldEngine.Rivalry.RacePlaces must be >= TopPlacesForMeeting"
           if config.StarTransferRank < 1 then
               yield "WorldEngine.Rivalry.StarTransferRank must be >= 1"
           if config.SackedAfterLossDays < 0 then
@@ -1293,6 +1341,7 @@ type PopulationConfig =
       YouthPromotionsPerSeason: int
       FreeAgentRetireAge: int
       LeaveWorldSkillShare: float
+      StaleProspectMaxAge: int
       RetiredKeepSeasons: int
       StaffRetireAge: int
       StaffPoolMinPerClub: float
@@ -1336,8 +1385,9 @@ module PopulationConfig =
           YouthSkillShareOfMedian = 0.70
           // Spread of a cohort's starting skill, so a club's intake varies rather than arriving in identical copies.
           YouthSkillSd = 8.0
-          // A typical prospect projects to his academy's own level, so youth is a pipeline into the first team.
-          YouthPotentialShareOfMedian = 1.0
+          // A prospect projects under his academy's level: measured over ten seasons, 1.0 and 0.9 both lifted the world's
+          // mean skill season after season, because a club picks its best from a larger pool than it needs.
+          YouthPotentialShareOfMedian = 0.85
           // A cohort spans fringe players to future starters, so one academy yields both promotions and releases.
           YouthPotentialSd = 14.0
           // A prospect needs close to the club's median potential for a contract; a lower one would not play for it.
@@ -1348,6 +1398,8 @@ module PopulationConfig =
           FreeAgentRetireAge = 31
           // A free agent a full season unsigned and below the bottom league's median would not be signed by a simulated club; he plays on outside it.
           LeaveWorldSkillShare = 1.0
+          // Up to 21 an unsigned player may still grow into a squad, so he waits another window; older ones leave.
+          StaleProspectMaxAge = 21
           // A retiree's row stays for one season: the season's ceremony and news still read him from the player map, and
           // FormerPlayers keeps his name after that.
           RetiredKeepSeasons = 1
@@ -1408,6 +1460,8 @@ module PopulationConfig =
               yield "WorldEngine.Population.FreeAgentRetireAge must be >= 16"
           if config.LeaveWorldSkillShare <= 0.0 || config.LeaveWorldSkillShare > 1.0 then
               yield "WorldEngine.Population.LeaveWorldSkillShare must be in (0, 1]"
+          if config.StaleProspectMaxAge < 16 then
+              yield "WorldEngine.Population.StaleProspectMaxAge must be >= 16"
           if config.RetiredKeepSeasons < 0 then
               yield "WorldEngine.Population.RetiredKeepSeasons must be >= 0"
           if config.StaffRetireAge < 40 then

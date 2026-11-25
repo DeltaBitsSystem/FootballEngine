@@ -218,13 +218,18 @@ module Competition =
         | InternationalCup(_, GroupThenKnockout(group, _), _) -> group.Tiebreakers
         | _ -> []
 
-    let private headToHead (clubIds: Set<ClubId>) (comp: Competition) (clubId: ClubId) =
+    // Read once per tie group: a comparison reads its two clubs' meetings from this list, not from every fixture.
+    let private meetingsOf (clubIds: Set<ClubId>) (comp: Competition) : MatchFixture list =
         comp.Fixtures
         |> Map.values
         |> Seq.filter (fun fixture ->
             fixture.Played
             && Set.contains fixture.HomeClubId clubIds
             && Set.contains fixture.AwayClubId clubIds)
+        |> List.ofSeq
+
+    let private headToHead (meetings: MatchFixture list) (clubId: ClubId) =
+        meetings
         |> Seq.fold
             (fun (points, goalsFor, goalsAgainst) fixture ->
                 match fixture.HomeScore, fixture.AwayScore with
@@ -250,6 +255,7 @@ module Competition =
 
         let rankGroup entries =
             let tied = entries |> List.map fst |> Set.ofList
+            let meetings = meetingsOf tied comp
 
             entries
             |> List.sortWith (fun (leftId, left) (rightId, right) ->
@@ -260,11 +266,11 @@ module Competition =
                     | GoalsScored -> compare right.GoalsFor left.GoalsFor
                     | HeadToHead ->
                         compare
-                            (headToHead tied comp rightId |> fun (p, _, _) -> p)
-                            (headToHead tied comp leftId |> fun (p, _, _) -> p)
+                            (headToHead meetings rightId |> fun (p, _, _) -> p)
+                            (headToHead meetings leftId |> fun (p, _, _) -> p)
                     | HeadToHeadGoalDifference ->
-                        let _, leftFor, leftAgainst = headToHead tied comp leftId
-                        let _, rightFor, rightAgainst = headToHead tied comp rightId
+                        let _, leftFor, leftAgainst = headToHead meetings leftId
+                        let _, rightFor, rightAgainst = headToHead meetings rightId
                         compare (rightFor - rightAgainst) (leftFor - leftAgainst)
 
                 let rec first =

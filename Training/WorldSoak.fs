@@ -42,6 +42,14 @@ module WorldSoak =
             CallUpWindows: int
             /// Distinct players named to a national squad this season.
             CalledUp: int
+            /// Goals against the user's club this season, and how many were scored by a player with any spell there, or
+            /// by one whose spell there makes it home (a youth spell or HomeSpellSeasons). ReturnsToHaunt reads the latter.
+            HauntGoals: int
+            HauntFormer: int
+            HauntHome: int
+            HauntStories: int
+            /// Stories about the user-league proxy per kind over the window, to see what fills the days with news.
+            NewsKinds: (string * int) list
         }
 
     type private SeasonPlay =
@@ -160,20 +168,22 @@ module WorldSoak =
         let mutable involvingUser = 0
         let mutable releases = 0
         let arrivals = Dictionary<ClubId, int>()
-        // No user club exists in the soak, so the user league is the top flight: the story share is measured on it.
+        // Measured on the league the agenda's stories follow (the user's league, else the top division).
         let userLeague =
-            start.Competitions
-            |> Map.values
-            |> Seq.tryPick (fun comp ->
-                match comp.Type with
-                | NationalLeague(LeagueLevel 0, _) -> Some(Set.ofList comp.ClubIds)
-                | _ -> None)
+            FootballEngine.World.Pulse.AgendaStories.followedLeague start
+            |> Option.bind start.Competitions.TryFind
+            |> Option.map (fun comp -> Set.ofList comp.ClubIds)
             |> Option.defaultValue Set.empty
 
         let inSeasonWindow (date: DateTime) = date.Month >= 8 || date.Month <= 5
         let mutable leagueNewsDays = 0
+        let newsKinds = Dictionary<string, int>()
         let mutable windowDays = 0
         let mutable nationalMatches = 0
+        let mutable hauntGoals = 0
+        let mutable hauntFormer = 0
+        let mutable hauntHome = 0
+        let mutable hauntStories = 0
         let mutable callUpWindows = 0
         let calledUp = HashSet<FootballEngine.Domain.PlayerId>()
 
@@ -225,6 +235,47 @@ module WorldSoak =
                 | None, None -> ()
 
             tallyRevenue income seen gs
+
+            // Goals against the user's club are read from the day's played fixtures, after the day's spells have settled.
+            let userClub = start.UserClubId
+            let dayDate = gs.CurrentDate.Date
+
+            for fixture in
+                gs.Competitions.Values
+                |> Seq.collect (fun c -> c.Fixtures.Values)
+                |> Seq.filter (fun f -> f.Played && f.ScheduledDate.Date = dayDate)
+                |> List.ofSeq do
+                for e in fixture.Events do
+                    match e.Data with
+                    | EventData.Goal(side, Some(PlayerId pid), _, _) ->
+                        let against =
+                            match side with
+                            | ClubSide.Home -> fixture.AwayClubId
+                            | ClubSide.Away -> fixture.HomeClubId
+
+                        if against = userClub then
+                            hauntGoals <- hauntGoals + 1
+
+                            match gs.Players.TryFind pid with
+                            | Some p ->
+                                if p.History |> List.exists (fun s -> s.Club = userClub && s.Until.IsSome) then
+                                    hauntFormer <- hauntFormer + 1
+
+                                if PlayerSpells.isFormerHome WorldEngineConfig.defaultWorldEngine.People userClub p then
+                                    hauntHome <- hauntHome + 1
+                            | None -> ()
+                    | _ -> ()
+
+            hauntStories <-
+                hauntStories
+                + (gs.News
+                   |> List.filter (fun n ->
+                       n.Date.Date = dayDate
+                       && (match n.Kind with
+                           | NewsKind.ReturnsToHaunt _ -> true
+                           | _ -> false))
+                   |> List.length)
+
             dayMs.Add watch.Elapsed.TotalMilliseconds
             nationalMatches <- nationalMatches + (nationalPlayed gs - playedBefore)
 
@@ -239,12 +290,21 @@ module WorldSoak =
             if inSeasonWindow gs.CurrentDate then
                 windowDays <- windowDays + 1
 
-                if
+                let todays =
                     gs.News
-                    |> List.exists (fun n ->
+                    |> List.filter (fun n ->
                         n.Date.Date = gs.CurrentDate.Date && n.Clubs |> List.exists userLeague.Contains)
-                then
+
+                if not todays.IsEmpty then
                     leagueNewsDays <- leagueNewsDays + 1
+
+                for n in todays do
+                    let tag = (sprintf "%A" n.Kind).Split('(').[0].Trim()
+
+                    newsKinds[tag] <-
+                        (match newsKinds.TryGetValue tag with
+                         | true, count -> count + 1
+                         | _ -> 1)
 
         match failure with
         | Some message -> Error message
@@ -274,7 +334,12 @@ module WorldSoak =
                   WindowDays = windowDays
                   NationalMatches = nationalMatches
                   CallUpWindows = callUpWindows
-                  CalledUp = calledUp.Count }
+                  CalledUp = calledUp.Count
+                  HauntGoals = hauntGoals
+                  HauntFormer = hauntFormer
+                  HauntHome = hauntHome
+                  HauntStories = hauntStories
+                  NewsKinds = newsKinds |> Seq.map (fun kv -> kv.Key, kv.Value) |> List.ofSeq }
 
             Ok
                 { State = gs
@@ -659,11 +724,26 @@ module WorldSoak =
         let g6, marketNews = MarketStories.apply config date g5
         mark "market"
 
+        // The shared reads every detector makes, timed alone, so a growing shared path shows apart from the detectors.
+        let _ = MatchFacts.newlyPlayed date g6
+        mark "newlyPlayedOnce"
+        let _ = MatchFacts.topThree g6
+        mark "topThreeOnce"
+
+        let detectorNames =
+            [ "scorelines"
+              "streaks"
+              "newLeader"
+              "hatTricks"
+              "scoringRuns"
+              "clasicoPreviews"
+              "returnsToHaunt" ]
+
         let detected =
-            MatchStories.detectors config
-            |> List.collect (fun detect ->
+            List.zip detectorNames (MatchStories.detectors config)
+            |> List.collect (fun (name, detect) ->
                 let found = detect g6 date
-                mark "detector"
+                mark name
                 found)
 
         let candidates = pressureNews @ crisisNews @ detected @ milestoneNews @ marketNews
@@ -674,14 +754,33 @@ module WorldSoak =
 
         mark "newsdesk"
 
+        // The steps WorldPulse runs beside the match detectors, timed on the same state so growth shows by step.
+        let _ =
+            Rivalries.apply WorldEngineConfig.defaultWorldEngine.Rivalry date fresh [] g6
+            |> fst
+
+        mark "rivalriesApply"
+
+        let _ =
+            Situations.apply WorldEngineConfig.defaultWorldEngine.Situations config [] fresh date g6
+            |> fst
+
+        mark "situationsApply"
+        let _ = PlayerStories.injuryReturns config date g6 |> fst
+        mark "injuryReturns"
+        let _ = AgendaStories.detect WorldEngineConfig.defaultWorldEngine [] date g6
+        mark "agendaDetect"
+
         let fixtures = gs.Competitions.Values |> Seq.sumBy (fun c -> c.Fixtures.Count)
 
         let played =
             gs.Competitions.Values
             |> Seq.sumBy (fun c -> c.Fixtures.Values |> Seq.filter _.Played |> Seq.length)
 
+        let spells = gs.Players.Values |> Seq.sumBy (fun p -> p.History.Length)
+
         printfn
-            "  pulse-steps season=%d (ms, one pass): %s | comps=%d fixtures=%d played=%d news=%d processed=%d"
+            "  pulse-steps season=%d (ms, one pass): %s | comps=%d fixtures=%d played=%d news=%d processed=%d players=%d spells=%d ledgerRows=%d"
             gs.Season
             (times |> Seq.map (fun (n, t) -> sprintf "%s=%.2f" n t) |> String.concat " ")
             gs.Competitions.Count
@@ -689,6 +788,9 @@ module WorldSoak =
             played
             gs.News.Length
             gs.PulseProcessed.Count
+            gs.Players.Count
+            spells
+            (gs.Clubs.Values |> Seq.sumBy (fun c -> c.Finance.Ledger.Length))
 
     // Youth growth over one season, judged on the players the world generated after the start (not in the first state).
     // A prospect or free agent is trained only if his skill moved, so the gains of those two groups show whether
@@ -1357,11 +1459,27 @@ module WorldSoak =
                     if season = 2 || season = 6 then
                         reportArrivalGates balance gs
 
-                    if season = 1 || season = seasons then
+                    if season = 2 || season = seasons then
                         timePhases balance gs clock
                         timePulseSteps gs (gs.CurrentDate.AddDays(1.0))
 
                     let startGs = gs
+                    FootballEngine.World.Pulse.Rivalries.resetHeatTally ()
+
+                    match
+                        FootballEngine.World.Pulse.AgendaStories.followedLeague gs
+                        |> Option.bind gs.Competitions.TryFind
+                    with
+                    | Some comp ->
+                        printfn
+                            "  followed-league season=%d: %s clubs=%d fixtures=%d userClub=%d inLeague=%b"
+                            gs.Season
+                            comp.Name
+                            comp.ClubIds.Length
+                            (comp.Fixtures.Count)
+                            gs.UserClubId
+                            (List.contains gs.UserClubId comp.ClubIds)
+                    | None -> printfn "  followed-league season=%d: none" gs.Season
 
                     match playSeason balance config gs clock with
                     | Error message ->
@@ -1380,11 +1498,37 @@ module WorldSoak =
                             (100.0 * float played.Timing.LeagueNewsDays
                              / float (max 1 played.Timing.WindowDays))
 
+                        printfn
+                            "  league-news-kinds season=%d: %s"
+                            gs.Season
+                            (played.Timing.NewsKinds
+                             |> List.sortByDescending snd
+                             |> List.map (fun (tag, count) -> sprintf "%s=%d" tag count)
+                             |> String.concat " ")
+
+                        let heat = FootballEngine.World.Pulse.Rivalries.heatTally ()
+
+                        printfn
+                            "  rivalry-heat season=%d: %s"
+                            gs.Season
+                            (heat
+                             |> List.sortByDescending snd
+                             |> List.map (fun (source, amount) -> sprintf "%A=%.1f" source amount)
+                             |> String.concat " ")
+
                         newsDaysTotal <- newsDaysTotal + played.Timing.LeagueNewsDays
                         windowDaysTotal <- windowDaysTotal + played.Timing.WindowDays
                         reportEconomy config.Economy $"end-s{season}" gs
                         reportNews gs
                         reportViolations config leagueSizesAtStart gs
+
+                        printfn
+                            "  haunt season=%d: goalsAgainstUser=%d byAnySpell=%d byHomeRule=%d returnsToHauntStories=%d"
+                            gs.Season
+                            played.Timing.HauntGoals
+                            played.Timing.HauntFormer
+                            played.Timing.HauntHome
+                            played.Timing.HauntStories
 
                         printfn
                             "  national season=%d: teams=%d matches=%d callUpWindows=%d calledUp=%d caps=%d goals=%d"

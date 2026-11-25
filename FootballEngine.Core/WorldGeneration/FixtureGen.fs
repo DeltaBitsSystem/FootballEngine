@@ -195,9 +195,23 @@ module FixtureGen =
                     if firstSlot < seasonEnd && playable firstSlot then
                         firstSlot
                     else
-                        match Seq.tryHead (Seq.rev remaining) with
+                        // The last playable day can already be taken by one of the clubs, so the latest day that is
+                        // free for both is searched backwards from it, and only a full season keeps the last day.
+                        let seasonStart =
+                            DateTime(ctx.Season, ctx.Config.SeasonStartMonth, ctx.Config.SeasonStartDay)
+
+                        let latestFree =
+                            Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays -1.0)) lastDay
+                            |> Seq.takeWhile (fun day -> day >= seasonStart)
+                            |> Seq.filter playable
+                            |> Seq.tryFind free
+
+                        match latestFree with
                         | Some day -> day
-                        | None -> lastDay
+                        | None ->
+                            match Seq.tryHead (Seq.rev remaining) with
+                            | Some day -> day
+                            | None -> lastDay
 
     let private powerOfTwoAtMost (n: int) : int =
         let rec climb (p: int) = if p * 2 <= n then climb (p * 2) else p

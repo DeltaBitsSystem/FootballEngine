@@ -132,6 +132,12 @@ type NewsKind =
     | FirstCap of player: PlayerId * team: ClubId
     /// A prospect from a hidden academy, revealed by a scouting report, makes his debut in a top-division league.
     | HiddenGem of player: PlayerId * club: ClubId
+    /// A top-ranked player of a club in the user's league is available again: his injury ended on this day.
+    | InjuryReturn of player: PlayerId * club: ClubId
+    /// The month's best scorer and assister in the user's league, by goals plus assists, with his totals.
+    | PlayerOfMonth of player: PlayerId * club: ClubId * goals: int * assists: int
+    /// The month's top club by points in the user's league, with the head coach who led it.
+    | ManagerOfMonth of club: ClubId * manager: StaffId * points: int
 
 type NewsItem =
     { Id: int

@@ -74,6 +74,46 @@ module CompetitionTests =
                   Expect.equal stage.Ties.Length 2 "two ties are drawn"
                   Expect.all stage.Fixtures (fun fixture -> fixture.Round.IsSome) "every tie fixture has a round"
 
+              testCase "a late round on the season's last day avoids a day both clubs already play"
+              <| fun _ ->
+                  let config = WorldEngineConfig.defaultWorldEngine
+                  let season = 2026
+                  let seasonStart = DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
+
+                  let lastDay =
+                      DateTime(season + 1, config.SeasonStartMonth, config.SeasonStartDay).AddDays -1.0
+
+                  let freeDay = lastDay.AddDays -10.0
+
+                  // Clubs 1 and 2 play every day of the season except the three days around freeDay, so the only day
+                  // either is free is freeDay itself. The old fallback dated the round on lastDay, a clash for both.
+                  let busy =
+                      [ for offset in 0 .. int (lastDay - seasonStart).TotalDays do
+                            let day = seasonStart.AddDays(float offset)
+
+                            if day < freeDay.AddDays -1.0 || day > freeDay.AddDays 1.0 then
+                                FixtureGen.makeFixture (10_000 + offset) 1 day None 1 2 ]
+
+                  let ctx: FixtureGen.CupContext =
+                      { Config = config
+                        Cup = 2
+                        Season = season
+                        // The weekday after lastDay makes the first midweek slot fall past the season end.
+                        Midweek = (lastDay.AddDays 1.0).DayOfWeek
+                        ExecutionSeed = 1UL
+                        Today = lastDay
+                        Reputation = fun _ -> 0
+                        GroupSlot = fun _ -> None
+                        Busy = busy }
+
+                  let stage =
+                      FixtureGen.knockoutRound ctx (SingleLeg ExtraTimeThenPenalties) [ 1; 2 ] lastDay 1 1
+
+                  Expect.equal
+                      stage.Fixtures.Head.ScheduledDate.Date
+                      freeDay
+                      "the round takes the latest day neither club plays"
+
               testCase "rescheduling preserves identity and rejects collisions"
               <| fun _ ->
                   let fixtures, _ =

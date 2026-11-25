@@ -216,6 +216,113 @@ module AgendaStories =
                 | _ -> []
         | _ -> []
 
+    /// The month that ended the day before `date` (`date` is its first day): the user's league's awards for it. The
+    /// player with most goals plus assists is named, skill breaking ties; the club with most points is named with its
+    /// head coach. A month with fewer rounds than MonthAwardsMinRounds is too short to judge, so it gets no awards.
+    let private monthAwards
+        (engine: WorldEngineConfig)
+        (competition: CompetitionId)
+        (date: DateTime)
+        (gs: GameState)
+        : NewsCandidate list =
+        match gs.Competitions |> Map.tryFind competition with
+        | Some({ Type = NationalLeague(_, rules) } as comp) ->
+            let start = date.Date.AddMonths -1
+
+            let fixtures =
+                comp.Fixtures.Values
+                |> Seq.filter (fun f -> f.Played && f.ScheduledDate.Date >= start && f.ScheduledDate.Date < date.Date)
+                |> List.ofSeq
+
+            let rounds =
+                fixtures
+                |> List.map (fun f -> f.ScheduledDate.Date)
+                |> List.distinct
+                |> List.length
+
+            if rounds < engine.Agenda.MonthAwardsMinRounds then
+                []
+            else
+                let contributions = fixtures |> List.collect MatchFacts.goalContributions
+
+                let goalsOf =
+                    contributions
+                    |> List.countBy (fun (pid, club, _) -> pid, club)
+                    |> List.map (fun ((pid, club), goals) -> pid, club, goals)
+
+                let assistsOf =
+                    contributions
+                    |> List.choose (fun (_, _, assister) -> assister)
+                    |> List.countBy id
+                    |> Map.ofList
+
+                let playerCandidates =
+                    goalsOf
+                    |> List.groupBy (fun (pid, _, _) -> pid)
+                    |> List.choose (fun (pid, entries) ->
+                        match gs.Players |> Map.tryFind pid, entries with
+                        | Some p, (_, club, _) :: _ ->
+                            let goals = entries |> List.sumBy (fun (_, _, g) -> g)
+                            let assists = assistsOf |> Map.tryFind pid |> Option.defaultValue 0
+                            Some(p, club, goals, assists)
+                        | _ -> None)
+                    |> List.sortBy (fun (p, _, goals, assists) -> -(goals + assists), -p.CurrentSkill, p.Id)
+
+                let playerNews =
+                    match playerCandidates with
+                    | (p, club, goals, assists) :: _ ->
+                        [ NewsKind.PlayerOfMonth(p.Id, club, goals, assists),
+                          NewsImportance.Notable,
+                          NewsDesk.classifyScope gs [ club ],
+                          [ club ],
+                          [ p.Id ] ]
+                    | [] -> []
+
+                let points =
+                    fixtures
+                    |> List.fold
+                        (fun (table: Map<ClubId, int>) f ->
+                            match f.HomeScore, f.AwayScore with
+                            | Some home, Some away when home > away ->
+                                table
+                                |> Map.add
+                                    f.HomeClubId
+                                    (defaultArg (Map.tryFind f.HomeClubId table) 0 + rules.PointsForWin)
+                            | Some home, Some away when away > home ->
+                                table
+                                |> Map.add
+                                    f.AwayClubId
+                                    (defaultArg (Map.tryFind f.AwayClubId table) 0 + rules.PointsForWin)
+                            | Some _, Some _ ->
+                                table
+                                |> Map.add
+                                    f.HomeClubId
+                                    (defaultArg (Map.tryFind f.HomeClubId table) 0 + rules.PointsForDraw)
+                                |> Map.add
+                                    f.AwayClubId
+                                    (defaultArg (Map.tryFind f.AwayClubId table) 0 + rules.PointsForDraw)
+                            | _ -> table)
+                        Map.empty
+
+                let managerNews =
+                    comp.ClubIds
+                    |> List.choose (fun clubId ->
+                        match Map.tryFind clubId points, GameState.headCoach clubId gs with
+                        | Some pts, Some coach -> Some(clubId, coach.Id, pts)
+                        | _ -> None)
+                    |> List.sortBy (fun (clubId, _, pts) -> -pts, clubId)
+                    |> List.tryHead
+                    |> Option.map (fun (clubId, coachId, pts) ->
+                        NewsKind.ManagerOfMonth(clubId, coachId, pts),
+                        NewsImportance.Notable,
+                        NewsDesk.classifyScope gs [ clubId ],
+                        [ clubId ],
+                        [])
+                    |> Option.toList
+
+                playerNews @ managerNews
+        | _ -> []
+
     /// The calendar's stories for `date`, from that day's agenda. The league stories follow the user's league only.
     let detect
         (engine: WorldEngineConfig)
@@ -229,6 +336,7 @@ module AgendaStories =
             match event with
             | WindowOpens kind -> [ windowOpened kind ]
             | WindowCloses kind -> windowSummary engine.Market kind date gs
+            | MonthStarts when followed.IsSome -> monthAwards engine followed.Value date gs
             | LeagueKickoff competition when Some competition = followed -> preview engine competition gs
             | LeagueFinale competition when Some competition = followed -> finale engine competition date gs
             | RoundEve competition when Some competition = followed ->

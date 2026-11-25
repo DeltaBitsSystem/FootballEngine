@@ -10,15 +10,21 @@ type PulseDetector = GameState -> DateTime -> NewsCandidate list
 
 module NewsDesk =
 
-    /// The user's top-flight league mirrors how the client shows "your league".
+    /// The league the user follows, picked as AgendaStories.followedLeague picks it: the one holding the user's club at any
+    /// level, else the top flight. A user relegated below the top flight still has a league whose stories are its own.
     let private userLeagueClubs (gs: GameState) : Set<ClubId> =
-        gs.Competitions
-        |> Map.toSeq
-        |> Seq.tryPick (fun (_, competition) ->
-            match competition.Type with
-            | NationalLeague(LeagueLevel 0, _) when List.contains gs.UserClubId competition.ClubIds ->
-                Some(Set.ofList competition.ClubIds)
-            | _ -> None)
+        let leagues =
+            gs.Competitions
+            |> Map.toList
+            |> List.choose (fun (_, competition) ->
+                match competition.Type with
+                | NationalLeague(level, _) when competition.Season = gs.Season -> Some(level, competition)
+                | _ -> None)
+
+        leagues
+        |> List.tryFind (fun (_, competition) -> List.contains gs.UserClubId competition.ClubIds)
+        |> Option.orElse (leagues |> List.tryFind (fun (level, _) -> level = LeagueLevel 0))
+        |> Option.map (fun (_, competition) -> Set.ofList competition.ClubIds)
         |> Option.defaultValue Set.empty
 
     let classifyScope (gs: GameState) (clubs: ClubId list) : NewsScope =
@@ -38,9 +44,12 @@ module NewsDesk =
         | NewsScope.UserLeague -> config.DailyBudgetUserLeague
         | NewsScope.World -> config.DailyBudgetWorld
 
-    let private kindCase (kind: NewsKind) =
-        Reflection.FSharpValue.GetUnionFields(kind, typeof<NewsKind>)
-        |> fun (case, _) -> case.Tag
+    // Read once: the tag reader is a compiled accessor, while GetUnionFields reflects on every call and made the duplicate
+    // check the most expensive step of the daily pulse.
+    let private tagReader =
+        Reflection.FSharpValue.PreComputeUnionTagReader(typeof<NewsKind>)
+
+    let private kindCase (kind: NewsKind) = tagReader (box kind)
 
     let private primary (clubs: ClubId list) (players: PlayerId list) =
         match players, clubs with
@@ -52,11 +61,10 @@ module NewsDesk =
         let tag = kindCase kind
         let key = primary clubs players
 
+        // Stored news is newest first, so the scan stops at the first item older than the window.
         existing
-        |> List.exists (fun item ->
-            (date.Date - item.Date.Date).TotalDays <= float window
-            && kindCase item.Kind = tag
-            && primary item.Clubs item.Players = key)
+        |> Seq.takeWhile (fun item -> (date.Date - item.Date.Date).TotalDays <= float window)
+        |> Seq.exists (fun item -> kindCase item.Kind = tag && primary item.Clubs item.Players = key)
 
     let private publishWith
         (budgetOf: NewsScope -> int)

@@ -78,6 +78,19 @@ module WorldScheduler =
 
         add fixtures []
 
+    // A window's close retires or removes the free agents who sat out the whole window, so the pool is judged at each
+    // window, not only at the July roll; a player freed during the window is left for the next one.
+    let private settleWindowClose (market: MarketConfig) (today: AgendaEvent list) (state: GameState) : GameState =
+        if
+            today
+            |> List.exists (function
+                | WindowCloses _ -> true
+                | _ -> false)
+        then
+            Population.settleWindowFreeAgents WorldEngineConfig.defaultWorldEngine.Population market state
+        else
+            state
+
     // The transfer market runs inside ResolveDecisions, in the order a day's deals need: completed operations, the
     // daily advance of open talks, the AI approach pass (which opens new talks after the advance has moved the old
     // ones), squad upkeep, then money. Youth is not here: the academy's intake and life cycle run at the season roll.
@@ -121,6 +134,7 @@ module WorldScheduler =
         // Scouting reads the day's market after the approaches, so a report never lands on a player already moved this day.
         |> ScoutingSupervisor.resolve WorldEngineConfig.defaultWorldEngine.Scouting
         |> SquadUpkeep.run market
+        |> settleWindowClose market today
         |> finance.Run clock
 
     let executeDayWithBalance

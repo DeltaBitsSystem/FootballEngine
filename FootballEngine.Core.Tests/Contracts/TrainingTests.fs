@@ -338,7 +338,10 @@ module TrainingTests =
               }
 
               test "the young-gap bonus lifts a youngster with a wide gap, and only up to the full gap" {
-                  let withBonus = baseTraining
+                  // The shipped share is 0.0 (no young-gap bonus), so the mechanism is tested at a pinned positive share.
+                  let withBonus =
+                      { baseTraining with
+                          YoungGapGrowth = 0.3 }
 
                   let without =
                       { baseTraining with

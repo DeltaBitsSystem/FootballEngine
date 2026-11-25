@@ -238,6 +238,46 @@ module MarketStories =
                 )
             | _ -> None)
 
+    /// Inside a window the user's league is where the talk is: while a talk involving its clubs is open, one rumour a
+    /// day may name one of them. The day's roll decides whether the gossip runs at all, and the same roll family picks
+    /// the talk, so a day's rumour is a pure function of the live state and the execution seed.
+    let private dailyRumour (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : NewsCandidate list =
+        let market = WorldEngineConfig.defaultWorldEngine.Market
+
+        if not (MarketConfig.windowOpen market date) then
+            []
+        else
+            let talks =
+                gs.PendingNegotiations
+                |> Map.values
+                |> Seq.filter (fun n ->
+                    not (Negotiation.isClosed n)
+                    && NewsDesk.classifyScope gs [ n.BuyerClubId; n.SellerClubId ] <> NewsScope.World)
+                |> Seq.sortBy _.Id
+                |> Array.ofSeq
+
+            if talks.Length = 0 then
+                []
+            else
+                let gossip =
+                    PulseRandom.seedFor gs.ExecutionSeed date "daily-rumour" 0 |> PulseRandom.roll
+
+                if gossip >= config.RumourChance then
+                    []
+                else
+                    let pick =
+                        PulseRandom.seedFor gs.ExecutionSeed date "daily-rumour-pick" 0
+                        |> PulseRandom.roll
+
+                    let talk = talks[min (talks.Length - 1) (int (pick * float talks.Length))]
+                    let clubs = [ talk.SellerClubId; talk.BuyerClubId ]
+
+                    [ NewsKind.Rumour(talk.PlayerId, talk.SellerClubId, talk.BuyerClubId),
+                      NewsImportance.Notable,
+                      NewsDesk.classifyScope gs clubs,
+                      clubs,
+                      [ talk.PlayerId ] ]
+
     let apply (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
         let transfers = gs.PulseQueues.Transfers |> List.rev
 
@@ -267,4 +307,6 @@ module MarketStories =
 
         let market = WorldEngineConfig.defaultWorldEngine.Market
 
-        { whispered with PulseQueues = queues }, transferNews @ outbidNews market date whispered @ rumourNews
+        let talkNews = dailyRumour config date whispered
+
+        { whispered with PulseQueues = queues }, transferNews @ outbidNews market date whispered @ rumourNews @ talkNews

@@ -76,6 +76,26 @@ module SquadUpkeep =
                     setListed surplus current)
             state
 
+    /// Inside a window an AI club above its ceiling lists the makeweights that carry it over: the players an approach
+    /// named when it chased a quality target at the ceiling. A signing completes on any day of the window, so the
+    /// listing is checked daily; the club's last-day release then covers any makeweight still unsold.
+    let private listMakeweights (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
+        state.Clubs
+        |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
+        |> Map.keys
+        |> List.ofSeq
+        |> List.fold
+            (fun current clubId ->
+                let squad = contracted clubId current
+
+                if managed = Some clubId || squad.Length <= market.TargetSquadMax then
+                    current
+                else
+                    SquadAnalysis.makeweights market (squad.Length - market.TargetSquadMax) squad
+                    |> List.map _.Id
+                    |> fun ids -> setListed ids current)
+            state
+
     let private salaryOf (p: Player) : decimal =
         Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m
 
@@ -290,8 +310,27 @@ module SquadUpkeep =
                             |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
                             |> Seq.tryHead
 
+                        // Between the floor and FreeAgentFillSize a club takes a free agent near its own median skill, at
+                        // no fee, so a thin squad grows without buying players. The median is the club's own, and the share
+                        // lets a short club sign a depth player just below its level rather than only one above it.
+                        let fill () =
+                            if squad.Length < market.TargetSquadMin || squad.Length >= market.FreeAgentFillSize then
+                                None
+                            else
+                                let fillFloor = float (Club.medianSkill squad) * market.FillMinShareOfMedian
+
+                                gs
+                                |> GameState.freeAgents
+                                |> Seq.filter (fun p ->
+                                    affordable p
+                                    && float p.CurrentSkill >= fillFloor
+                                    && Player.age date p <= market.FreeAgentFillMaxAge)
+                                |> Seq.sortBy (fun p -> -p.CurrentSkill, p.Id)
+                                |> Seq.tryHead
+
                         belowFloor
                         |> Option.orElseWith upgrade
+                        |> Option.orElseWith fill
                         |> Option.orElseWith (fun () -> developmentSigning market date clubId squad gs)
 
                 if managed = Some clubId then
@@ -371,6 +410,12 @@ module SquadUpkeep =
         let state =
             if MarketConfig.windowOpensOn market date then
                 listAtWindowOpen market managed state
+            else
+                state
+
+        let state =
+            if MarketConfig.windowOpen market date then
+                listMakeweights market managed state
             else
                 state
 

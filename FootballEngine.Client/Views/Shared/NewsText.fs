@@ -565,6 +565,36 @@ module NewsText =
                "{player} is a hidden gem from {club}",
                "Nobody expected him in the top flight, but his academy had marked him long before.") ],
             [ "player", player pid; "club", club academy ]
+        | NewsKind.InjuryReturn(pid, c) ->
+            [ ("{player} vuelve de su lesión en {club}",
+               "Estuvo fuera más de lo previsto, y el entrenador ya lo tiene disponible otra vez.",
+               "{player} back from injury at {club}",
+               "He was out longer than planned, and the coach has him available again.")
+              ("{club} recupera a {player}",
+               "Su baja pesó en el once; ya puede volver a ser elegido.",
+               "{club} get {player} back",
+               "His absence weighed on the side; he is available for selection again.") ],
+            [ "player", player pid; "club", club c ]
+        | NewsKind.PlayerOfMonth(pid, c, goals, assists) ->
+            [ ("Jugador del mes: {player}",
+               "{goals} goles y {assists} asistencias con {club} durante el mes.",
+               "Player of the Month: {player}",
+               "{goals} goals and {assists} assists for {club} over the month.")
+              ("{player} es el mejor de {club} en el mes",
+               "Sumó más goles y asistencias que nadie en la liga durante el mes.",
+               "{player} is {club}'s best of the month",
+               "He had more goals and assists than anyone in the league over the month.") ],
+            [ "player", player pid; "club", club c; "goals", n goals; "assists", n assists ]
+        | NewsKind.ManagerOfMonth(c, coach, points) ->
+            [ ("Entrenador del mes: {coach}",
+               "{club} sumó {points} puntos en el mes, y su técnico se lleva el mérito.",
+               "Manager of the Month: {coach}",
+               "{club} collected {points} points over the month, and its coach gets the credit.")
+              ("{coach} guía a {club} en el mes",
+               "Los puntos del mes llevan la firma del banquillo.",
+               "{coach} leads {club} through the month",
+               "The month's points carry the bench's signature.") ],
+            [ "coach", staffName gs coach; "club", club c; "points", n points ]
         | NewsKind.FirstCap(pid, team) ->
             [ ("{player} debuta con {club}",
                "Su primera convocatoria con la selección termina en el campo: ya tiene su primera internacionalidad.",

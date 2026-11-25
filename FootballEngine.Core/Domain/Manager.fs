@@ -29,8 +29,9 @@ type ManagerIntent =
 
 module SquadAnalysis =
 
-    /// Quality needs are read off the club's best eleven: each position they use is judged by its best available
-    /// player, and a position that trails the XI mean by more than the tolerance is a weak link worth an upgrade.
+    /// Quality needs compare every position the squad covers with the mean of its best eleven: a position whose best
+    /// available player trails that mean by more than the tolerance is a weak link worth an upgrade. Reading only the
+    /// positions of the best eleven missed exactly the weak link, because a weak striker is never among the eleven best.
     let private qualityNeeds (market: MarketConfig) (squad: Player list) : SquadNeed list =
         let xi = squad |> List.sortByDescending _.CurrentSkill |> List.truncate 11
 
@@ -46,7 +47,7 @@ module SquadAnalysis =
                     | Injured _ -> false
                     | _ -> true)
 
-            xi
+            squad
             |> List.map _.Position
             |> List.distinct
             |> List.choose (fun pos ->
@@ -78,6 +79,32 @@ module SquadAnalysis =
               elif count = 1 then
                   yield NeedsDepth pos
           yield! qualityNeeds market squad ]
+
+    /// The players a club at its ceiling gives up for a quality signing: the weakest of its squad beyond the best
+    /// OneInOneOutRank, lowest skill first. A goalkeeper is spared while selling him would leave the club with no more
+    /// than MinGoalkeepers keepers, so the cover keeper a club needs is never the price of a signing.
+    let makeweights (market: MarketConfig) (count: int) (squad: Player list) : Player list =
+        let keepers = squad |> List.filter (fun p -> p.Position = GK) |> List.length
+
+        let beyondStarters =
+            squad
+            |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+            |> List.skip (min squad.Length market.OneInOneOutRank)
+            |> List.sortBy (fun p -> p.CurrentSkill, p.Id)
+
+        let rec pick (remaining: Player list) (keepersLeft: int) (taken: Player list) =
+            if taken.Length >= count then
+                List.rev taken
+            else
+                match remaining with
+                | [] -> List.rev taken
+                | p :: rest when p.Position = GK && keepersLeft - 1 <= market.MinGoalkeepers ->
+                    pick rest keepersLeft taken
+                | p :: rest ->
+                    let keepersAfter = if p.Position = GK then keepersLeft - 1 else keepersLeft
+                    pick rest keepersAfter (p :: taken)
+
+        pick beyondStarters keepers []
 
 module TargetSelection =
 
