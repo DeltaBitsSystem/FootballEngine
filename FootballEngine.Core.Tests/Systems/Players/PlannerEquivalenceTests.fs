@@ -65,9 +65,9 @@ module PlannerEquivalenceTests =
         match Simulator.start recording ctx 42UL MatchRunMode.Fast with
         | Error error -> failtestf "match did not start: %A" error
         | Ok session ->
-            // Long enough for the 2000 carrier decisions the comparison needs; with long balls in the air the
-            // ball spends less time at a carrier's feet than it did when this window was 15000.
-            match MatchSession.advanceTo 20000<subtick> session with
+            // Long enough for the 2000 carrier decisions the comparison needs; long balls in the air and kick-offs
+            // held until both teams are in their own halves leave the ball at a carrier's feet less of the time.
+            match MatchSession.advanceTo 30000<subtick> session with
             | Error error -> failtestf "match did not advance: %A" error
             | Ok _ -> ()
 

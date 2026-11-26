@@ -636,6 +636,10 @@ type SetPieceConfig =
         DroppedBallPrep: float<second>
         /// The referee stops waiting for the players to settle this long after the preparation time has passed.
         MaxSetupExtraSeconds: float<second>
+        /// A kick-off also waits, up to this much longer, until both teams are in their own halves and the opponents
+        /// are outside the centre circle (Law 8); KickOffLawTolerance is the margin a referee cannot see.
+        KickOffLawfulMaxWait: float<second>
+        KickOffLawTolerance: float<meter>
         /// A player within this distance of his mark counts as set; a looser bound lets a restart start while a
         /// defender is still walking, a tighter one stalls it on a player who cannot quite reach his spot.
         SettleTolerance: float<meter>
@@ -1775,6 +1779,10 @@ module BalanceConfig =
           // 18.2 s, but a restart re-issues one kick six times and the restart contract allows five, so the cap stays
           // until the settling players are fixed.
           MaxSetupExtraSeconds = 15.0<second>
+          // After a goal the scorers walk back slowly; at the settle cap alone 30 % of kick-offs went with an
+          // opponent up to 3 m inside the circle. A referee waits, but a match must never stall on one player.
+          KickOffLawfulMaxWait = 20.0<second>
+          KickOffLawTolerance = 0.5<meter>
           // About a stride: a player beyond this is still walking to his spot.
           SettleTolerance = 1.5<meter>
           // The planned receiver is always waited for; other team-mates only this near, the ones the thrower can find
@@ -1933,7 +1941,9 @@ module BalanceConfig =
               ThrowInMaxOptionWalk = 13.0<meter>
               // A backward pass to a central midfielder keeps the restart in the kicking side's own half.
               KickOffReceiverDepth = 10.0<meter>
-              KickOffHalfMargin = 0.5<meter>
+              // Wider than SettleTolerance plus the law's margin: at 0.5 m a player who stopped a stride short of his
+              // mark stood a metre over the halfway line, counted as set.
+              KickOffHalfMargin = 2.0<meter>
               // The centre backs split the penalty area so a short pass always has an open lane.
               GoalKickCentreBackDepth = 9.0<meter>
               GoalKickCentreBackWidth = 17.0<meter>

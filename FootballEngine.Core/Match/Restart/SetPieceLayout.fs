@@ -292,8 +292,8 @@ module SetPieceLayout =
     // ---- Kick-off ----
 
     /// Law 8.1: an own-half point over the halfway line moves to the nearest legal place on its radius.
-    let private intoOwnHalf (tolerance: float) (dir: float) (radius: float) (point: Vec2) : Vec2 =
-        if float point.X * dir <= tolerance then
+    let private intoOwnHalf (dir: float) (radius: float) (point: Vec2) : Vec2 =
+        if float point.X * dir <= 0.0 then
             point
         else
             clampPoint (-dir * radius) (float point.Y)
@@ -309,8 +309,8 @@ module SetPieceLayout =
         let cfg = ctx.Config.SetPiece
         let layout = cfg.Layout
         let d = MatchMath.goalDirection side
-        let tolerance = float cfg.TargetTolerance
-        let circle = CentreCircleRadius + tolerance
+        // An opponent counts as set a stride short of his mark, so the mark sits that far outside the circle.
+        let circle = CentreCircleRadius + float cfg.SettleTolerance
 
         put marks taker (target taker RestartRole.Executor spot ValueNone)
 
@@ -354,12 +354,21 @@ module SetPieceLayout =
                         let pushed =
                             awayFrom spot (clampPoint x (float seat.SeatPos.Y)) (float cfg.BallClearance)
 
-                        intoOwnHalf tolerance d (float cfg.BallClearance) pushed
+                        intoOwnHalf d (float cfg.BallClearance) pushed
                     else
-                        // Opponents stay outside the centre circle and on their own side of the halfway line.
+                        // Opponents stay outside the centre circle and, by the same margin as the kicking side, off
+                        // the halfway line: a mark inside the arrival tolerance of the line can still be over it.
                         let oppDir = MatchMath.goalDirection seat.SeatSide
-                        let pushed = awayFrom spot seat.SeatPos circle
-                        intoOwnHalf tolerance oppDir circle pushed
+                        let margin = float layout.KickOffHalfMargin
+
+                        let x =
+                            if float seat.SeatPos.X * oppDir > -margin then
+                                -margin * oppDir
+                            else
+                                float seat.SeatPos.X
+
+                        let pushed = awayFrom spot (clampPoint x (float seat.SeatPos.Y)) circle
+                        intoOwnHalf oppDir circle pushed
 
                 put marks seat (target seat RestartRole.Support position ValueNone)
 

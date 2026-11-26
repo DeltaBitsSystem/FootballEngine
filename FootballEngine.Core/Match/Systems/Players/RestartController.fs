@@ -163,6 +163,26 @@ module RestartController =
                         | Some _ -> false
                         | None -> true)))
 
+    /// Law 8: at a kick-off every player is in his own half and every opponent outside the centre circle.
+    let private kickOffLawful (ctx: SystemContext) (world: World) (plan: RestartPlan) : bool =
+        plan.Kind <> SetPieceKind.KickOff
+        || (let tolerance = float ctx.Ctx.Config.SetPiece.KickOffLawTolerance
+            let circle = SetPieceLayout.CentreCircleRadius
+
+            [ ClubSide.Home; ClubSide.Away ]
+            |> List.forall (fun side ->
+                let frame = (MatchWorld.team world side).Frame
+                let own = float (sign (float (MatchMath.ownGoalX side)))
+
+                MatchWorld.activeSlots frame
+                |> Array.forall (fun slot ->
+                    let x, y = float (MatchWorld.posX frame slot), float (MatchWorld.posY frame slot)
+                    let inOwnHalf = x * own >= -tolerance
+
+                    let outsideCircle = side = plan.Side || sqrt (x * x + y * y) >= circle - tolerance
+
+                    inOwnHalf && outsideCircle)))
+
     /// Authorization waits for the kind's preparation and for the players to settle. The referee stops waiting
     /// once the preparation has run for MaxSetupExtraSeconds more, so a restart never waits for ever.
     let private setUp
@@ -176,9 +196,11 @@ module RestartController =
         let elapsed = secondsOf ctx (world.State.Tick - restart.AwardTick)
         let preparation = float (preparationOf cfg plan)
 
+        let cap = preparation + float cfg.MaxSetupExtraSeconds
+
         elapsed >= preparation
-        && ((settled ctx world plan watch && someoneFree ctx world plan)
-            || elapsed >= preparation + float cfg.MaxSetupExtraSeconds)
+        && ((settled ctx world plan watch && someoneFree ctx world plan) || elapsed >= cap)
+        && (kickOffLawful ctx world plan || elapsed >= cap + float cfg.KickOffLawfulMaxWait)
 
     let private authorize
         (ctx: SystemContext)
@@ -194,6 +216,22 @@ module RestartController =
             validation.Violations
             |> List.exists (fun violation -> violation.Rule = RestartRules.Rule.ExecutorActive)
 
+        // A substitute who came on after planning has no mark and would stand where the replaced man left the
+        // pitch, wherever the law needs him; only a new plan places him.
+        let unplanned =
+            [ ClubSide.Home; ClubSide.Away ]
+            |> List.tryPick (fun side ->
+                let team = MatchWorld.team world side
+
+                MatchWorld.activeSlots team.Frame
+                |> Array.tryPick (fun slot ->
+                    let pid = team.RosterIds.[slot]
+
+                    if plan.Targets |> Array.exists (fun t -> t.Player = pid) then
+                        None
+                    else
+                        Some pid))
+
         // An executor sent off or injured after planning never becomes ready; only a new plan picks a taker on the pitch.
         if executorGone then
             setRestart
@@ -205,6 +243,20 @@ module RestartController =
             buffer.Events.Add
                 { Tick = world.State.Tick
                   Data = EventData.RestartPlanChanged(plan.Id, RestartPlanChangeReason.ExecutorInvalidated) }
+        elif unplanned.IsSome then
+            setRestart
+                world
+                { restart with
+                    Plan = None
+                    Phase = RestartPhase.Awarded }
+
+            buffer.Events.Add
+                { Tick = world.State.Tick
+                  Data =
+                    EventData.RestartPlanChanged(
+                        plan.Id,
+                        RestartPlanChangeReason.ParticipantInvalidated unplanned.Value
+                    ) }
         elif validation.Valid && setUp ctx world restart plan watch then
             setRestart
                 world

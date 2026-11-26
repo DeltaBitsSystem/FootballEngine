@@ -783,4 +783,123 @@ module SetPieceExecutionTests =
                           Accuracy.medium
                           (distanceOf marker.Position receiver.Position)
                           (float cfg.ThrowInMarkerDistance)
-                          "the marker stands at his marker distance") ]
+                          "the marker stands at his marker distance")
+
+              testCase
+                  "a kick-off with an opponent over halfway waits past the setup cap until the lawful wait runs out"
+                  (fun _ ->
+                      let cfg = ctx.Config.SetPiece
+
+                      let phaseAt (seconds: float) (lawful: bool) =
+                          let world, plan = planned SetPieceKind.KickOff home 0.0 0.0
+
+                          if not lawful then
+                              let intruder =
+                                  plan.Targets
+                                  |> Array.find (fun t -> t.Side = away && t.Role <> RestartRole.Executor)
+
+                              let slot = MatchWorld.slotIndex ctx away intruder.Player
+                              // Away defends +X, so X = -3 is three metres inside Home's half.
+                              place world away slot -3.0 20.0
+
+                          withFlow world (restartOf plan RestartPhase.Positioning 0<subtick>)
+
+                          world.State <-
+                              { world.State with
+                                  Tick = int (round (seconds * perSecond)) * 1<subtick> }
+
+                          let _ = RestartController.step sctx (Rng.ofSeed 2UL) world (buffer ())
+                          (restartState world).Phase
+
+                      let prep = cfg.KickOffPrep / 1.0<second>
+                      let cap = prep + cfg.MaxSetupExtraSeconds / 1.0<second>
+                      let lawfulWait = cfg.KickOffLawfulMaxWait / 1.0<second>
+
+                      Expect.equal (phaseAt (prep + 0.1) true) RestartPhase.Authorized "a lawful kick-off goes at once"
+
+                      Expect.equal
+                          (phaseAt (cap + 1.0) false)
+                          RestartPhase.Positioning
+                          "the setup cap alone does not take a kick-off with a player over halfway"
+
+                      Expect.equal
+                          (phaseAt (cap + lawfulWait + 0.1) false)
+                          RestartPhase.Authorized
+                          "the lawful wait is bounded, so the match never stalls")
+
+              testCase
+                  "a player on the pitch with no planned mark makes the controller plan the restart again"
+                  (fun _ ->
+                      let world, plan = planned SetPieceKind.KickOff home 0.0 0.0
+
+                      // A substitute who came on after planning is on the pitch without a target, like this dropped one.
+                      let missing =
+                          plan.Targets
+                          |> Array.find (fun t -> t.Side = away && t.Role <> RestartRole.Executor)
+
+                      let stale =
+                          { plan with
+                              Targets = plan.Targets |> Array.filter (fun t -> t.Player <> missing.Player) }
+
+                      withFlow world (restartOf stale RestartPhase.Positioning 0<subtick>)
+
+                      world.State <-
+                          { world.State with
+                              Tick = int (round (5.0 * perSecond)) * 1<subtick> }
+
+                      let events = buffer ()
+                      let _ = RestartController.step sctx (Rng.ofSeed 2UL) world events
+                      let restart = restartState world
+
+                      Expect.equal restart.Phase RestartPhase.Awarded "the restart goes back to planning"
+                      Expect.isNone restart.Plan "the stale plan is dropped"
+
+                      Expect.contains
+                          (events.Events |> Seq.map (fun ev -> ev.Data) |> List.ofSeq)
+                          (EventData.RestartPlanChanged(
+                              plan.Id,
+                              RestartPlanChangeReason.ParticipantInvalidated missing.Player
+                          ))
+                          "the replan names the player without a mark")
+
+              testCase
+                  "kick-off marks keep every player clear of the halfway line, even those who stood on it"
+                  (fun _ ->
+                      let world = TestBuilders.minimalWorld ()
+                      let margin = float ctx.Config.SetPiece.Layout.KickOffHalfMargin
+
+                      // Everyone stands on or just over the line, the case where a mark within arrival tolerance was over it.
+                      for side in [ home; away ] do
+                          let frame = (MatchWorld.team world side).Frame
+
+                          for slot in MatchWorld.activeSlots frame do
+                              let over = if side = home then 0.9 else -0.9
+                              place world side slot over (-30.0 + float slot * 5.5)
+
+                      let plan =
+                          RestartPlanner.plan
+                              ctx
+                              world
+                              (RestartId 1UL)
+                              RestartCause.MatchStart
+                              SetPieceKind.KickOff
+                              home
+                              0.0<meter>
+                              0.0<meter>
+                              0<subtick>
+                          |> Result.defaultWith (fun error -> failtestf "kick-off planning failed: %A" error)
+
+                      for t in plan.Targets do
+                          if t.Player <> plan.Executor then
+                              let attack = MatchMath.goalDirection t.Side
+
+                              Expect.isLessThanOrEqual
+                                  (float t.Position.X * attack)
+                                  (-margin + 0.01)
+                                  $"{t.Side} {t.Role} mark at {t.Position.X:F2} keeps the margin in its own half"
+
+                              if t.Side = away then
+                                  Expect.isGreaterThanOrEqual
+                                      (sqrt (float t.Position.X ** 2.0 + float t.Position.Y ** 2.0))
+                                      SetPieceLayout.CentreCircleRadius
+                                      "an opponent's mark is outside the centre circle") ]

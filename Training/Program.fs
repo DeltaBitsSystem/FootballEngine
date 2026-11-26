@@ -576,6 +576,8 @@ module Program =
 
         printfn "  setpieces [n=40] [--seed-base B]      set-piece timing, outcomes and bands over corpus matches"
 
+        printfn "  laws [n=24] [--seed-base B]            positions when each restart is struck, against its law"
+
         printfn
             "  penalties [n=400] [--seed-base B]     penalties taken alone: scored, saved, off, woodwork, guess split"
 
@@ -681,6 +683,9 @@ module Program =
                 0
             | "shootouts" :: rest ->
                 SetPieceReport.shootouts cfg (countArg rest 40) (seedBaseArg rest)
+                0
+            | "laws" :: rest ->
+                SetPieceReport.laws cfg (countArg rest 24) (seedBaseArg rest)
                 0
             | "aerials" :: rest ->
                 SetPieceReport.aerials cfg (countArg rest 8) (seedBaseArg rest)

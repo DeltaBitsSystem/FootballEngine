@@ -1289,6 +1289,10 @@ module ConfigValidation =
                   yield $"SetPiece.{name} must be in [0, 120] s"
           if s.MaxSetupExtraSeconds < 0.0<second> || s.MaxSetupExtraSeconds > 60.0<second> then
               yield "SetPiece.MaxSetupExtraSeconds must be in [0, 60] s"
+          if s.KickOffLawfulMaxWait < 0.0<second> || s.KickOffLawfulMaxWait > 60.0<second> then
+              yield "SetPiece.KickOffLawfulMaxWait must be in [0, 60] s"
+          if s.KickOffLawTolerance < 0.0<meter> || s.KickOffLawTolerance > 2.0<meter> then
+              yield "SetPiece.KickOffLawTolerance must be in [0, 2] m"
           if s.SettleTolerance <= 0.0<meter> || s.SettleTolerance > 5.0<meter> then
               yield "SetPiece.SettleTolerance must be in (0, 5] m"
           if s.ThrowInSettleRadius < 0.0<meter> || s.ThrowInSettleRadius > 60.0<meter> then

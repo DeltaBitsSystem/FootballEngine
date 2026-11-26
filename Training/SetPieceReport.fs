@@ -987,6 +987,128 @@ module SetPieceReport =
         printfn "  scored             %5.1f%%   band 60..85" (100.0 * ratio scored kicks)
         printfn "  minutes per shootout %4.1f" (Array.average seconds / 60.0)
 
+    /// Where the players actually stand when each restart is struck, against the law of its kind: the planner checks
+    /// the marks it hands out, this checks the positions the players reached. Half a metre is allowed, the margin a
+    /// referee cannot see.
+    let private benchLaws (cfg: BalanceConfig) (seed: uint64) =
+        let ctx = SimulatorRunner.corpusContext cfg seed
+        let tolerance = 0.5
+        let distance = 9.15
+
+        match Simulator.start Scheduler.systems ctx seed MatchRunMode.Fast with
+        | Error error -> failwithf "law bench session rejected: %A" error
+        | Ok session ->
+            let world = session.World
+            let plans = Dictionary<RestartId, RestartPlan>()
+            let rows = ResizeArray<SetPieceKind * float * string>()
+
+            while world.State.Flow <> MatchFlow.MatchEnded
+                  && world.State.Tick < MatchSession.maxTicks do
+                match MatchSession.advanceTo (world.State.Tick + 1<subtick>) session with
+                | Error _ -> ()
+                | Ok advance ->
+                    for ev in advance.Events do
+                        match ev.Data with
+                        | EventData.RestartPlanned plan -> plans[plan.Id] <- plan
+                        | EventData.RestartContact(id, taker, kind) when plans.ContainsKey id ->
+                            let plan = plans[id]
+                            let sx, sy = float plan.Spot.X, float plan.Spot.Y
+                            let mutable worst = 0.0
+                            let mutable rule = "-"
+
+                            let breach amount (name: string) =
+                                if amount > worst then
+                                    worst <- amount
+                                    rule <- name
+
+                            for side in [ ClubSide.Home; ClubSide.Away ] do
+                                let team = MatchWorld.team world side
+                                let frame = team.Frame
+                                let ownGoal = float (MatchMath.ownGoalX side)
+
+                                for slot in MatchWorld.activeSlots frame do
+                                    let pid = team.RosterIds[slot]
+                                    let x, y = float (MatchWorld.posX frame slot), float (MatchWorld.posY frame slot)
+                                    let fromSpot = sqrt ((x - sx) ** 2.0 + (y - sy) ** 2.0)
+                                    let opponent = side <> plan.Side
+                                    let keeper = team.GoalkeeperSlot = Some slot
+
+                                    if pid <> taker then
+                                        match kind with
+                                        | SetPieceKind.Corner
+                                        | SetPieceKind.FreeKick when opponent -> breach (distance - fromSpot) "9.15 m"
+                                        | SetPieceKind.IndirectFreeKick when opponent ->
+                                            // Law 13: defenders may stand on their own goal line between the posts.
+                                            let onLine =
+                                                abs (x - ownGoal) <= tolerance && abs y <= float Pitch.GoalHalfWidth
+
+                                            if not onLine then
+                                                breach (distance - fromSpot) "9.15 m"
+                                        | SetPieceKind.GoalKick when opponent ->
+                                            if Pitch.isInPenaltyArea side (x * 1.0<meter>) (y * 1.0<meter>) then
+                                                breach
+                                                    (min
+                                                        (float Pitch.PenaltyAreaDepth - abs (x - ownGoal))
+                                                        (float Pitch.PenaltyAreaHalfWidth - abs y))
+                                                    "out of the area"
+                                        | SetPieceKind.ThrowIn when opponent -> breach (2.0 - fromSpot) "2 m"
+                                        | SetPieceKind.KickOff ->
+                                            // Own half: on the side of the halfway line toward his own goal.
+                                            let intoOther = -(x * float (sign ownGoal))
+                                            breach intoOther "own half"
+
+                                            if opponent then
+                                                breach (distance - fromSpot) "centre circle"
+                                        | SetPieceKind.Penalty when opponent && keeper ->
+                                            breach (abs (x - ownGoal)) "keeper on the line"
+                                        | SetPieceKind.Penalty ->
+                                            if Pitch.isInPenaltyArea plan.Side (x * 1.0<meter>) (y * 1.0<meter>) then
+                                                breach
+                                                    (min
+                                                        (float Pitch.PenaltyAreaDepth
+                                                         - abs (x - float (MatchMath.goalX plan.Side)))
+                                                        (float Pitch.PenaltyAreaHalfWidth - abs y))
+                                                    "out of the area"
+
+                                            breach (distance - fromSpot) "9.15 m"
+                                        | SetPieceKind.DroppedBall -> breach (4.0 - fromSpot) "4 m"
+                                        | _ -> ()
+
+                            rows.Add(kind, worst, rule)
+                        | _ -> ()
+
+            List.ofSeq rows
+
+    /// Law compliance at the kick per kind: the share of restarts with nobody encroaching beyond half a metre.
+    let laws (cfg: BalanceConfig) (n: int) (seedBase: uint64) =
+        let rows = seedsOf n seedBase |> Array.Parallel.map (benchLaws cfg) |> List.concat
+        printfn "law bench: %d matches (seed base %d), positions when each restart is struck" n seedBase
+        printfn "%-20s %6s %9s %10s  %s" "kind" "n" "lawful%" "worst (m)" "most broken rule"
+
+        for kind, group in
+            rows
+            |> List.groupBy (fun (k, _, _) -> k)
+            |> List.sortBy (fun (k, _) -> string k) do
+            let lawful = group |> List.filter (fun (_, w, _) -> w <= 0.5) |> List.length
+            let worst = group |> List.map (fun (_, w, _) -> w) |> List.max
+
+            let rule =
+                group
+                |> List.filter (fun (_, w, _) -> w > 0.5)
+                |> List.countBy (fun (_, _, r) -> r)
+                |> List.sortByDescending snd
+                |> List.tryHead
+                |> Option.map (fun (r, c) -> sprintf "%s (%d)" r c)
+                |> Option.defaultValue "-"
+
+            printfn
+                "%-20s %6d %8.1f%% %10.2f  %s"
+                (string kind)
+                group.Length
+                (100.0 * float lawful / float group.Length)
+                (max 0.0 worst)
+                rule
+
     /// Live flights by strike kind: how many rise above head height and how many someone goes up for. The aerial
     /// duel count depends on both, so this shows which of them is short.
     let private benchAerials (cfg: BalanceConfig) (seed: uint64) =
