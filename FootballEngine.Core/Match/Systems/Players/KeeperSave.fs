@@ -54,10 +54,30 @@ module KeeperSave =
         | OutOfReach of required: float * reach: float * seconds: float
         | CanReach of slot: int * crossingY: float * crossingZ: float * required: float * seconds: float
 
+    /// A guess to the middle covers the ball while it is within arm's reach of his body; a dive to a side covers
+    /// the ball that goes to that side.
+    let private guessRight (armReach: float) (guess: PenaltyGuess) (crossingY: float) : bool =
+        if guess.Y = 0.0 then
+            abs crossingY <= armReach
+        else
+            sign crossingY = sign guess.Y
+
     let assess (ctx: SystemContext) (world: World) (side: ClubSide) : Assessment =
         let team = MatchWorld.team world side
         let cfg = ctx.Ctx.Config.Keeper
         let ball = world.State.Ball
+
+        // A penalty keeper's guess applies only while the kick from the spot is in flight; the guess is set at the
+        // order and ends with the kick (see react).
+        let penaltyKick =
+            match ball.Impulse, team.PenaltyGuess with
+            | Some impulse, ValueSome guess when
+                impulse.ExecutionContext = ExecutionContext.SetPiece SetPieceKind.Penalty
+                ->
+                ValueSome guess
+            | _ -> ValueNone
+
+        let penaltyWrongSideReach = ctx.Ctx.Config.SetPiece.PenaltyWrongSideReach
 
         match team.Dive, team.GoalkeeperSlot, ball.Trajectory, ball.Impulse with
         | ValueSome _, _, _, _ -> AlreadyCommitted
@@ -82,10 +102,9 @@ module KeeperSave =
             // Hands are only legal inside his own area; elsewhere he defends a shot with his body like anyone.
             if not (inOwnBox side kx ky) then
                 OutsideHisArea
-            elif sinceStrike < reaction then
-                StillReacting(reaction - sinceStrike)
             else
                 match crossingAt ctx.Ctx.Config.Ball (float (SimulationClock.dt ctx.Clock)) tick ball kx with
+                | ValueNone when sinceStrike < reaction -> StillReacting(reaction - sinceStrike)
                 | ValueNone -> NotCrossing
                 | ValueSome crossing ->
                     let stature =
@@ -94,25 +113,50 @@ module KeeperSave =
                         else
                             1.88
 
-                    let shoulderZ = float frame.PosZ[slot] + stature * cfg.ShoulderHeightRatio
                     let lateral = crossing.Y - ky
-                    let vertical = crossing.Z - shoulderZ
-                    let required = sqrt (lateral * lateral + vertical * vertical)
-                    let agility = float profile.Agility / 100.0
+                    // Between the ground and the top of his head the keeper meets a ball with whatever part of him
+                    // is at that height, so only the sideways distance counts; above his head he must stretch up too.
+                    let over = max 0.0 (crossing.Z - (float frame.PosZ[slot] + stature))
+                    let required = sqrt (lateral * lateral + over * over)
 
-                    let dive =
-                        min
-                            (float cfg.MaxDive)
-                            (float cfg.DiveSpeed
-                             * (0.75 + 0.5 * agility)
-                             * max 0.0 (crossing.Seconds - float cfg.DiveSetup))
-
-                    let reach = float cfg.ArmReach + dive
-
-                    if required > reach then
-                        OutOfReach(required, reach, crossing.Seconds)
-                    else
+                    // A ball into his body is stopped by the body itself: no reaction is needed to be in the way.
+                    if abs lateral <= float cfg.BodyBlockHalfWidth && over = 0.0 && penaltyKick.IsNone then
                         CanReach(slot, crossing.Y, crossing.Z, required, crossing.Seconds)
+                    elif sinceStrike < reaction && penaltyKick.IsNone then
+                        StillReacting(reaction - sinceStrike)
+                    else
+                        // A penalty keeper who committed to the side the kick goes to is already there (no reaction,
+                        // no set-up); one who committed the other way only reaches what is beside his body.
+                        let guessedRight, guessedWrong =
+                            match penaltyKick with
+                            | ValueSome guess ->
+                                let right = guessRight (float cfg.ArmReach) guess crossing.Y
+                                right, not right
+                            | ValueNone -> false, false
+
+                        if not guessedRight && sinceStrike < reaction then
+                            StillReacting(reaction - sinceStrike)
+                        else
+                            let agility = float profile.Agility / 100.0
+                            let setup = if guessedRight then 0.0 else float cfg.DiveSetup
+
+                            let dive =
+                                min
+                                    (float cfg.MaxDive)
+                                    (float cfg.DiveSpeed
+                                     * (0.75 + 0.5 * agility)
+                                     * max 0.0 (crossing.Seconds - setup))
+
+                            let reach =
+                                if guessedWrong then
+                                    float cfg.ArmReach * float penaltyWrongSideReach
+                                else
+                                    float cfg.ArmReach + dive
+
+                            if required > reach then
+                                OutOfReach(required, reach, crossing.Seconds)
+                            else
+                                CanReach(slot, crossing.Y, crossing.Z, required, crossing.Seconds)
         | _ -> NotAShotAtHim
 
     let private react (ctx: SystemContext) (rng: Rng) (world: World) (buffer: EventBuffer) (side: ClubSide) : Rng =
@@ -122,6 +166,13 @@ module KeeperSave =
 
         match team.Dive with
         | ValueSome dive when tick > dive.ContactAt + cfg.HandWindow -> team.Dive <- ValueNone
+        | _ -> ()
+
+        // The guess lasts from the order until the kick it was made for has been struck and has gone; a guess that
+        // outlives its kick would bend a later shot.
+        match team.PenaltyGuess, world.State.Ball.Trajectory with
+        | ValueSome guess, Some(TrajectoryIntent.Struck _) -> guess.Struck <- true
+        | ValueSome guess, _ when guess.Struck -> team.PenaltyGuess <- ValueNone
         | _ -> ()
 
         match assess ctx world side with
@@ -166,7 +217,105 @@ module KeeperSave =
             rng2
         | _ -> rng
 
+    /// A keeper who reaches the feet of a carrier in his area goes down on the ball. The chance is a rate per
+    /// second while he is there, so a carrier who stays in reach longer is more likely to lose it.
+    let private smother (ctx: SystemContext) (rng: Rng) (world: World) (buffer: EventBuffer) (side: ClubSide) : Rng =
+        let team = MatchWorld.team world side
+        let cfg = ctx.Ctx.Config.Keeper
+        let ball = world.State.Ball
+
+        // A loose ball on the ground in his area is his to gather like a carrier's, but no carrier fights for it.
+        let contest =
+            match ball.Control with
+            | BallControl.Controlled(carrierSide, carrier) when carrierSide <> side ->
+                ValueSome(ValueSome(carrierSide, carrier))
+            | BallControl.Free when
+                let v = ball.Position
+
+                sqrt (float v.Vx * float v.Vx + float v.Vy * float v.Vy) < float cfg.LooseBallGatherSpeed
+                && ball.PendingStrike.IsNone
+                ->
+                ValueSome ValueNone
+            | _ -> ValueNone
+
+        match team.GoalkeeperSlot, contest with
+        | Some slot, ValueSome carrierOpt when
+            MatchWorld.isActive team.Frame slot
+            && team.Dive.IsNone
+            && float ball.Position.Z < 0.5
+            ->
+            let frame = team.Frame
+            let kx = float (MatchWorld.posX frame slot)
+            let ky = float (MatchWorld.posY frame slot)
+            let dx = float ball.Position.X - kx
+            let dy = float ball.Position.Y - ky
+
+            if
+                inOwnBox side kx ky
+                && dx * dx + dy * dy <= float cfg.SmotherReach * float cfg.SmotherReach
+            then
+                let keeper = MatchWorld.profileOf ctx.Ctx side slot
+
+                let skill =
+                    match carrierOpt with
+                    | ValueSome(carrierSide, carrier) ->
+                        let carrierDribbling =
+                            match MatchWorld.slotOf ctx.Ctx carrierSide carrier with
+                            | ValueSome carrierSlot ->
+                                float (MatchWorld.profileOf ctx.Ctx carrierSide carrierSlot).Dribbling
+                            | ValueNone -> 60.0
+
+                        MatchMath.clamp01 (
+                            0.5
+                            + (0.5 * float keeper.Agility + 0.5 * float keeper.Positioning - carrierDribbling)
+                              / 100.0
+                        )
+                    | ValueNone -> float cfg.LooseBallGatherShare
+
+                let perTick = float cfg.SmotherRate * skill / float ctx.Clock.SubTicksPerSecond
+                let roll, rng1 = Rng.uniform 0.0 1.0 rng
+
+                if roll < perTick then
+                    let tick = world.State.Tick
+                    let pid = team.RosterIds[slot]
+
+                    match carrierOpt with
+                    | ValueSome(_, carrier) ->
+                        buffer.Events.Add
+                            { Tick = tick
+                              Data = EventData.Tackle(pid, carrier) }
+                    | ValueNone ->
+                        buffer.Events.Add
+                            { Tick = tick
+                              Data = EventData.Possession(side, pid) }
+
+                    MatchWorld.updateBall world (fun b ->
+                        { b with
+                            Control = BallControl.Controlled(side, pid)
+                            Trajectory = None
+                            ArrivalGate = None
+                            PendingStrike = None
+                            FootMotion = None
+                            Impulse = None
+                            LastTouch = Some pid
+                            LastStrike = None
+                            StationarySince = None
+                            GKHoldSince = Some tick
+                            PreviousPosition = ValueNone
+                            Position =
+                                { b.Position with
+                                    Vx = 0.0<meterPerSecond>
+                                    Vy = 0.0<meterPerSecond>
+                                    Vz = 0.0<meterPerSecond> } })
+
+                rng1
+            else
+                rng
+        | _ -> rng
+
     let step: SystemStep =
         fun ctx rng world buffer ->
             let rng = react ctx rng world buffer ClubSide.Home
-            react ctx rng world buffer ClubSide.Away
+            let rng = react ctx rng world buffer ClubSide.Away
+            let rng = smother ctx rng world buffer ClubSide.Home
+            smother ctx rng world buffer ClubSide.Away

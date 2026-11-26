@@ -10,98 +10,88 @@ module RestartPlanner =
         | InvalidSpot of string
         | InvalidTargets of string list
 
-    let private clampPoint (x: float) (y: float) : Vec2 =
-        let px, py = MatchMath.pitchClamp x y
-        Vec2.create (px * 1.0<meter>) (py * 1.0<meter>)
+    /// A taker of a direct free kick or a penalty stands back at a run-up mark and must walk to the ball.
+    let needsRunUp (plan: RestartPlan) : bool =
+        plan.Kind = SetPieceKind.Penalty
+        || (plan.Kind = SetPieceKind.FreeKick
+            && (match plan.Action with
+                | RestartAction.RestartShot _ -> true
+                | _ -> false))
 
-    let private distance (a: Vec2) (b: Vec2) = MatchMath.dist a.X a.Y b.X b.Y
+    let private isKeeper (ctx: MatchContext) (side: ClubSide) (player: PlayerId) : bool =
+        match MatchWorld.slotOf ctx side player with
+        | ValueSome slot -> (MatchWorld.profileOf ctx side slot).Role = SlotRole.Goalkeeper
+        | ValueNone -> false
 
-    let private executorPoint (ctx: MatchContext) (kind: SetPieceKind) (side: ClubSide) (spot: Vec2) : Vec2 =
-        match kind with
-        | SetPieceKind.Corner ->
-            clampPoint
-                (float spot.X
-                 - float ctx.Config.SetPiece.CornerTakerOffset * MatchMath.goalDirection side)
-                (float spot.Y)
-        | _ -> spot
-
-    let private awayFrom (spot: Vec2) (point: Vec2) (required: float) : Vec2 =
-        let dx = float point.X - float spot.X
-        let dy = float point.Y - float spot.Y
-        let d = sqrt (dx * dx + dy * dy)
-
-        let projected =
-            if d >= required then
-                point
-            elif d < 0.001 then
-                clampPoint (float spot.X + required) (float spot.Y)
-            else
-                clampPoint (float spot.X + dx / d * required) (float spot.Y + dy / d * required)
-
-        // The radial projection lands exactly on the circle; rounding can leave it a hair inside, which used to
-        // send a penalty defender to a fallback point inside the area and freeze the kick.
-        if distance spot projected >= required - 1e-6 then
-            projected
-        else
-            // Clipping a radial projection at a touchline can put the wall back inside the exclusion circle.
-            [| clampPoint (float spot.X + required) (float spot.Y)
-               clampPoint (float spot.X - required) (float spot.Y)
-               clampPoint (float spot.X) (float spot.Y + required)
-               clampPoint (float spot.X) (float spot.Y - required) |]
-            |> Array.minBy (fun candidate -> -(min required (distance spot candidate)), distance point candidate)
-
-    let private actionFor
+    /// Law 10.3: during kicks from the mark only the taker and the defending goalkeeper stand on the field of play
+    /// proper; everyone else waits in the centre circle and the kicking side's goalkeeper on the goal line where it
+    /// meets the penalty area boundary. Each side kicks at the goal it attacks, where the law uses one goal for
+    /// both, so that goal line is the keeper's own: he is then a short walk from the goal he defends next.
+    let private shootoutGathering
         (ctx: MatchContext)
-        (world: World)
-        (kind: SetPieceKind)
         (side: ClubSide)
-        (executorSlot: int)
-        (spot: Vec2)
-        =
-        let team = MatchWorld.team world side
-        let frame = team.Frame
-        let dir = MatchMath.goalDirection side
-        let mutable receiver = -1
+        (executor: PlayerId)
+        (targets: RestartTarget array)
+        : RestartTarget array =
+        let layout = ctx.Config.SetPiece.Layout
+        let opponents = MatchWorld.oppOf side
+        let radius = float layout.ShootoutCircleRadius
 
-        for slot in MatchWorld.activeSlots frame do
-            if slot <> executorSlot && slot <> 0 then
-                if receiver < 0 then
-                    receiver <- slot
+        let waiting =
+            targets
+            |> Array.filter (fun t ->
+                t.Player <> executor
+                && not (t.Side = opponents && t.Role = RestartRole.Goalkeeper)
+                && not (t.Side = side && isKeeper ctx side t.Player))
 
-        let receiverId slot =
-            (MatchWorld.lineup ctx side).Profiles.[slot].Id
+        // Team-mates alternate around the ring the way players link arms in the circle.
+        let ring =
+            let own = waiting |> Array.filter (fun t -> t.Side = side)
+            let opp = waiting |> Array.filter (fun t -> t.Side = opponents)
 
-        match kind with
-        | SetPieceKind.Penalty -> RestartAction.RestartShot(MatchMath.goalX side, 0.0<meter>)
-        | SetPieceKind.Corner -> RestartAction.RestartCross(MatchMath.goalX side - 8.0<meter> * dir, 0.0<meter>)
-        | SetPieceKind.FreeKick when
-            MatchMath.distanceToGoal side spot.X spot.Y
-            <= float ctx.Config.SetPiece.DirectFreeKickRange
-            ->
-            RestartAction.RestartShot(MatchMath.goalX side, 0.0<meter>)
-        | SetPieceKind.GoalKick ->
-            if receiver >= 0 then
-                RestartAction.RestartPass(receiverId receiver)
+            Array.init (max own.Length opp.Length) (fun i ->
+                [| if i < own.Length then
+                       own.[i]
+                   if i < opp.Length then
+                       opp.[i] |])
+            |> Array.concat
+
+        let seatOf =
+            ring
+            |> Array.mapi (fun i t ->
+                let angle = 2.0 * System.Math.PI * float i / float (max 1 ring.Length)
+                t.Player, Vec2.create (radius * cos angle * 1.0<meter>) (radius * sin angle * 1.0<meter>))
+            |> dict
+
+        let keeperLine =
+            let x, y =
+                MatchMath.pitchClamp
+                    (float (MatchMath.ownGoalX side))
+                    (-(float Pitch.PenaltyAreaHalfWidth + float layout.ShootoutKeeperLineOffset))
+
+            Vec2.create (x * 1.0<meter>) (y * 1.0<meter>)
+
+        // The layout holds every target within a walk of where the player stands; a keeper who has just taken his own
+        // kick at the far end must still go back to the middle of his line, however long the walk.
+        let defendingLine = Vec2.create (MatchMath.goalX side) 0.0<meter>
+
+        targets
+        |> Array.map (fun t ->
+            if t.Side = opponents && t.Role = RestartRole.Goalkeeper then
+                { t with Position = defendingLine }
+            elif t.Side = side && t.Player <> executor && isKeeper ctx side t.Player then
+                { t with
+                    Role = RestartRole.Support
+                    Position = keeperLine
+                    Run = ValueNone }
             else
-                RestartAction.RestartClearance(spot.X + 25.0<meter> * dir, spot.Y)
-        | SetPieceKind.ThrowIn
-        | SetPieceKind.KickOff
-        | SetPieceKind.FreeKick ->
-            if receiver >= 0 then
-                RestartAction.RestartPass(receiverId receiver)
-            else
-                RestartAction.RestartClearance(spot.X + 15.0<meter> * dir, spot.Y)
-
-    let private executorSlot (world: World) (side: ClubSide) (kind: SetPieceKind) (spot: Vec2) =
-        let frame = (MatchWorld.team world side).Frame
-
-        let slots =
-            MatchWorld.activeSlots frame
-            |> Array.filter (fun slot -> kind = SetPieceKind.GoalKick || slot <> 0)
-            |> Array.sortBy (fun slot ->
-                MatchMath.dist spot.X spot.Y (MatchWorld.posX frame slot) (MatchWorld.posY frame slot), slot)
-
-        slots |> Array.tryHead
+                match seatOf.TryGetValue t.Player with
+                | true, position ->
+                    { t with
+                        Role = RestartRole.Support
+                        Position = position
+                        Run = ValueNone }
+                | _ -> t)
 
     let plan
         (ctx: MatchContext)
@@ -118,103 +108,32 @@ module RestartPlanner =
             let sx, sy = MatchMath.restartSpot kind side x y
             Vec2.create sx sy
 
-        match executorSlot world side kind spot with
-        | None -> Error PlanError.NoExecutor
-        | Some executorSlot ->
+        let taker =
+            match cause with
+            | RestartCause.ShootoutKick round -> SetPieceTakers.shootoutTaker ctx world side (round - 1)
+            | _ -> SetPieceTakers.executor ctx world kind side spot
+
+        match taker with
+        | ValueNone -> Error PlanError.NoExecutor
+        | ValueSome executorSlot ->
             let executor = (MatchWorld.lineup ctx side).Profiles.[executorSlot].Id
-            let executorTarget = executorPoint ctx kind side spot
-            let opponent = MatchWorld.oppOf side
-            let mutable targets = ResizeArray<RestartTarget>()
 
-            for currentSide in [ side; opponent ] do
-                let currentTeam = MatchWorld.team world currentSide
-                let currentFrame = currentTeam.Frame
-
-                for slot in MatchWorld.activeSlots currentFrame do
-                    let player = (MatchWorld.lineup ctx currentSide).Profiles.[slot].Id
-
-                    let current =
-                        clampPoint
-                            (float (MatchWorld.posX currentFrame slot))
-                            (float (MatchWorld.posY currentFrame slot))
-
-                    let role, position =
-                        if currentSide = side && player = executor then
-                            RestartRole.Executor, executorTarget
-                        elif currentSide = opponent && kind = SetPieceKind.KickOff then
-                            // Aim beyond the legal boundary so normalized targets remain legal after rounding.
-                            RestartRole.Support,
-                            awayFrom spot current (9.15 + float ctx.Config.SetPiece.TargetTolerance)
-                        elif currentSide = opponent && kind = SetPieceKind.Corner then
-                            RestartRole.Support, awayFrom spot current (float ctx.Config.SetPiece.WallDistance)
-                        elif currentSide = opponent && kind = SetPieceKind.FreeKick then
-                            let target =
-                                if slot = 0 then
-                                    clampPoint (float (MatchMath.ownGoalX opponent)) 0.0
-                                else
-                                    awayFrom spot current (float ctx.Config.SetPiece.WallDistance)
-
-                            if slot = 0 then
-                                RestartRole.Goalkeeper, target
-                            else
-                                RestartRole.Wall, target
-                        elif kind = SetPieceKind.Penalty then
-                            if currentSide = opponent && currentFrame.SlotRoles[slot] = SlotRole.Goalkeeper then
-                                RestartRole.Goalkeeper, clampPoint (float (MatchMath.goalX side)) 0.0
-                            else
-                                let dir = MatchMath.goalDirection side
-                                // A radial exclusion cannot guarantee leaving the rectangular area or staying behind the spot.
-                                let boundary =
-                                    float (MatchMath.goalX side) * dir
-                                    - float Pitch.PenaltyAreaDepth
-                                    - float ctx.Config.SetPiece.TargetTolerance
-
-                                let behindArea =
-                                    clampPoint (min (float current.X * dir) boundary * dir) (float current.Y)
-
-                                RestartRole.Support,
-                                awayFrom
-                                    spot
-                                    behindArea
-                                    (float ctx.Config.SetPiece.WallDistance
-                                     + float ctx.Config.SetPiece.TargetTolerance)
-                        elif
-                            currentSide = side
-                            && (match actionFor ctx world kind side executorSlot spot with
-                                | RestartAction.RestartPass receiverId' when receiverId' = player -> true
-                                | _ -> false)
-                        then
-                            let receiverTarget =
-                                if kind = SetPieceKind.ThrowIn then
-                                    // The receiver must be on the field; planning his current spot froze the
-                                    // restart whenever he stood on the touchline the ball had just crossed.
-                                    let limit = float Pitch.HalfWidth - float ctx.Config.SetPiece.ThrowInReceiverInset
-                                    clampPoint (float current.X) (MatchMath.clamp -limit limit (float current.Y))
-                                else
-                                    current
-
-                            RestartRole.Receiver, awayFrom spot receiverTarget (float ctx.Config.SetPiece.BallClearance)
-                        else
-                            RestartRole.Support, awayFrom spot current (float ctx.Config.SetPiece.BallClearance)
-
-                    targets.Add
-                        { Side = currentSide
-                          Player = player
-                          Role = role
-                          Position = position }
-
-            let plan =
-                { Id = id
-                  Cause = cause
-                  Kind = kind
-                  Side = side
-                  Spot = spot
-                  Executor = executor
-                  Targets = targets.ToArray()
-                  Action = actionFor ctx world kind side executorSlot spot
-                  AwardTick = awardTick }
-
-            Ok plan
+            match SetPieceLayout.plan ctx world id awardTick kind side spot executorSlot with
+            | ValueNone -> Error PlanError.NoExecutor
+            | ValueSome layout ->
+                Ok
+                    { Id = id
+                      Cause = cause
+                      Kind = kind
+                      Side = side
+                      Spot = spot
+                      Executor = executor
+                      Targets =
+                        match cause with
+                        | RestartCause.ShootoutKick _ -> shootoutGathering ctx side executor layout.Marks
+                        | _ -> layout.Marks
+                      Action = layout.Play
+                      AwardTick = awardTick }
 
 module RestartRules =
 
@@ -227,9 +146,14 @@ module RestartRules =
         | GoalkeeperPosition
         | PenaltyArea
         | KickoffGeometry
+        | KickoffHalf
         | ThrowInGeometry
         | TargetReachability
         | BallClearance
+        | PenaltyRange
+        | PenaltyBehindBall
+        | DroppedBallDistance
+        | GoalKickArea
 
     type Violation =
         { Rule: Rule
@@ -251,9 +175,26 @@ module RestartRules =
 
     let private distance (a: Vec2) (b: Vec2) = MatchMath.dist a.X a.Y b.X b.Y
 
+    /// A player on the goal line between the posts: the only place the law allows a free-kick wall or keeper that is
+    /// inside the wall distance of the spot.
+    let private onGoalLineBetweenPosts (side: ClubSide) (position: Vec2) =
+        abs (float position.X - float (MatchMath.goalX side)) < 0.01
+        && abs (float position.Y) <= float Pitch.GoalHalfWidth
+
     let private insidePitch (point: Vec2) =
         abs (float point.X) <= float Pitch.HalfLength
         && abs (float point.Y) <= float Pitch.HalfWidth
+
+    /// Law 15: the thrower may stand on or just beyond the touchline; the layout keeps him within this margin.
+    [<Literal>]
+    let ThrowInTakerMargin = 1.0
+
+    /// Only the throw-in taker may stand outside the pitch, and only this little way beyond the touchline.
+    let private throwInTakerBeyondLine (plan: RestartPlan) (target: RestartTarget) =
+        plan.Kind = SetPieceKind.ThrowIn
+        && target.Role = RestartRole.Executor
+        && abs (float target.Position.X) <= float Pitch.HalfLength
+        && abs (float target.Position.Y) <= float Pitch.HalfWidth + ThrowInTakerMargin
 
     let validate (ctx: MatchContext) (world: World) (plan: RestartPlan) : Validation =
         let errors = ResizeArray<Violation>()
@@ -276,7 +217,9 @@ module RestartRules =
                 abs (float spot.Y) < 0.01
                 && abs (float spot.X - float (MatchMath.goalX side)) = float Pitch.PenaltySpotDistance
             | SetPieceKind.ThrowIn
-            | SetPieceKind.FreeKick -> insidePitch spot
+            | SetPieceKind.FreeKick
+            | SetPieceKind.IndirectFreeKick
+            | SetPieceKind.DroppedBall -> insidePitch spot
 
         if not spotLegal then
             add Rule.BallSpot None "restart spot is outside the law-defined area"
@@ -292,9 +235,16 @@ module RestartRules =
             let actual =
                 clampPoint (float (MatchWorld.posX frame slot)) (float (MatchWorld.posY frame slot))
 
-            // Ready means the boot reaches the ball: authorizing from further away only had the strike cancelled.
-            if distance actual spot > float ctx.Config.Ball.FootReach then
-                add Rule.ExecutorReady (Some plan.Executor) "executor cannot reach the ball"
+            // Ready means the boot reaches the ball, or for a run-up taker that he stands at his mark and walks to the
+            // ball after authorization; authorizing from further away only had the strike cancelled.
+            let readyAt, readyReach =
+                match plan.Targets |> Array.tryFind (fun t -> t.Player = plan.Executor) with
+                | Some mark when RestartPlanner.needsRunUp plan ->
+                    mark.Position, float ctx.Config.SetPiece.TargetTolerance
+                | _ -> spot, float ctx.Config.Ball.FootReach
+
+            if distance actual readyAt > readyReach then
+                add Rule.ExecutorReady (Some plan.Executor) "executor is not ready to take the restart"
 
         // A player sent off or injured after planning has left the pitch; he cannot hold up the restart.
         let onPitch (target: RestartTarget) =
@@ -304,7 +254,7 @@ module RestartRules =
                 | slot -> MatchWorld.isActive (MatchWorld.team world target.Side).Frame slot)
 
         for target in plan.Targets |> Array.filter onPitch do
-            if not (insidePitch target.Position) then
+            if not (insidePitch target.Position || throwInTakerBeyondLine plan target) then
                 add Rule.TargetReachability (Some target.Player) "target is outside the pitch"
 
             let currentPosition =
@@ -349,16 +299,21 @@ module RestartRules =
                             Rule.OpponentDistance
                             (Some target.Player)
                             "opponent has not yet vacated the corner distance"
-                | SetPieceKind.FreeKick, RestartRole.Wall ->
-                    let d = distance target.Position spot
+                | (SetPieceKind.FreeKick | SetPieceKind.IndirectFreeKick), RestartRole.Wall ->
+                    // Law 13.2: a spot this close to the goal line puts the wall on that line, between the posts.
+                    if SetPieceLayout.goalLineWall ctx.Config.SetPiece.WallDistance side spot then
+                        if not (onGoalLineBetweenPosts side target.Position) then
+                            add
+                                Rule.GoalLineException
+                                (Some target.Player)
+                                "wall is off the goal line between the posts"
+                    else
+                        let d = distance target.Position spot
 
-                    if d + float ctx.Config.SetPiece.TargetTolerance < float ctx.Config.SetPiece.WallDistance then
-                        add Rule.OpponentDistance (Some target.Player) "wall is inside the minimum distance"
-                | SetPieceKind.FreeKick, RestartRole.Goalkeeper ->
-                    let onGoalLine = abs (float target.Position.X - float (MatchMath.goalX side)) < 0.01
-                    let betweenPosts = abs (float target.Position.Y) <= float Pitch.GoalHalfWidth
-
-                    if not (onGoalLine && betweenPosts) then
+                        if d + float ctx.Config.SetPiece.TargetTolerance < float ctx.Config.SetPiece.WallDistance then
+                            add Rule.OpponentDistance (Some target.Player) "wall is inside the minimum distance"
+                | (SetPieceKind.FreeKick | SetPieceKind.IndirectFreeKick), RestartRole.Goalkeeper ->
+                    if not (onGoalLineBetweenPosts side target.Position) then
                         add
                             Rule.GoalLineException
                             (Some target.Player)
@@ -372,17 +327,63 @@ module RestartRules =
                             Rule.GoalkeeperPosition
                             (Some target.Player)
                             "penalty goalkeeper must remain on the goal line"
-                | SetPieceKind.Penalty, _ when Pitch.isInPenaltyArea side target.Position.X target.Position.Y ->
-                    add Rule.PenaltyArea (Some target.Player) "defender is inside the penalty area"
+                | SetPieceKind.GoalKick, _ when Pitch.isInPenaltyArea opponents target.Position.X target.Position.Y ->
+                    add Rule.GoalKickArea (Some target.Player) "opponent is inside the kicking team's penalty area"
                 | _ -> ()
 
         if plan.Kind = SetPieceKind.KickOff then
+            let tolerance = float ctx.Config.SetPiece.TargetTolerance
+
             for target in plan.Targets |> Array.filter onPitch do
                 if
                     target.Side = opponents
                     && MatchMath.dist target.Position.X target.Position.Y 0.0<meter> 0.0<meter> < 9.15
                 then
                     add Rule.KickoffGeometry (Some target.Player) "opponent is inside the centre circle"
+
+                // Law 8.1: the halfway line is the boundary, the executor on the spot may stand on it.
+                if float target.Position.X * MatchMath.goalDirection target.Side > tolerance then
+                    add Rule.KickoffHalf (Some target.Player) "player is in the opponents' half at kick-off"
+
+        if plan.Kind = SetPieceKind.Penalty then
+            let tolerance = float ctx.Config.SetPiece.TargetTolerance
+            let spotX = float spot.X
+
+            for target in plan.Targets |> Array.filter onPitch do
+                // Only the taker and the defending goalkeeper may stand in the area or on the line.
+                let exempt =
+                    target.Player = plan.Executor
+                    || (target.Side = opponents && target.Role = RestartRole.Goalkeeper)
+
+                if not exempt then
+                    if Pitch.isInPenaltyArea side target.Position.X target.Position.Y then
+                        add Rule.PenaltyArea (Some target.Player) "player is inside the penalty area"
+
+                    if distance target.Position spot + tolerance < float ctx.Config.SetPiece.WallDistance then
+                        add
+                            Rule.PenaltyRange
+                            (Some target.Player)
+                            "player is inside the minimum distance of the penalty spot"
+
+                    // Depth from the goal the kick is taken towards: the ball's own depth is the reference.
+                    let depth =
+                        (float (MatchMath.goalX side) - float target.Position.X)
+                        * MatchMath.goalDirection side
+
+                    let ballDepth =
+                        (float (MatchMath.goalX side) - spotX) * MatchMath.goalDirection side
+
+                    if depth + tolerance < ballDepth then
+                        add Rule.PenaltyBehindBall (Some target.Player) "player is nearer the goal line than the ball"
+
+        if plan.Kind = SetPieceKind.DroppedBall then
+            for target in plan.Targets |> Array.filter onPitch do
+                if
+                    target.Player <> plan.Executor
+                    && distance target.Position spot + float ctx.Config.SetPiece.TargetTolerance < float
+                        ctx.Config.SetPiece.DroppedBallDistance
+                then
+                    add Rule.DroppedBallDistance (Some target.Player) "player is inside the dropped-ball distance"
 
         if plan.Kind = SetPieceKind.ThrowIn then
             match plan.Action with

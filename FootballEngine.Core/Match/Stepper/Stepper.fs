@@ -170,7 +170,7 @@ module Stepper =
             | MatchFlow.Shootout
             | MatchFlow.MatchEnded -> world.State.Flow
             | current ->
-                let next, flowEvents = Flow.tick ctx.Clock ctx.Ctx.Config world tick current
+                let next, flowEvents = Flow.tick ctx.Clock ctx.Ctx world tick current
 
                 for ev in flowEvents do
                     buffer.Events.Add ev
@@ -208,25 +208,26 @@ module Stepper =
                   Data = EventData.AdvantageExpired incident.Side }
         | _ -> ()
 
-        // Knockout shootouts are events too: the resolver proposes the complete
-        // deterministic sequence, and the reducer commits its separate score.
-        if world.State.Flow = MatchFlow.Shootout && not world.State.Shootout.Scheduled then
-            let kicks, rng' = Shootout.resolveDetailed ctx rng world
+        // A shootout is played kick by kick: each one is a penalty restart taken by the players, and the next is
+        // awarded only once the last is decided and its pause has run.
+        if world.State.Flow = MatchFlow.Shootout then
+            let book = world.State.Shootout
 
-            buffer.Events.Add
-                { Tick = tick
-                  Data = EventData.ShootoutStarted }
-
-            for kick in kicks do
+            if not book.Scheduled then
                 buffer.Events.Add
                     { Tick = tick
-                      Data = EventData.ShootoutKick(kick.Side, kick.Taker, kick.Scored) }
+                      Data = EventData.ShootoutStarted }
+            elif not book.Complete && book.InFlight.IsNone && tick >= book.NextKickAt then
+                if Shootout.decided ctx.Ctx.Config.Match.ShootoutRounds book then
+                    buffer.Events.Add
+                        { Tick = tick
+                          Data = EventData.ShootoutFinished }
+                else
+                    let side = Shootout.nextSide book
 
-            buffer.Events.Add
-                { Tick = tick
-                  Data = EventData.ShootoutFinished }
-
-            rng <- rng'
+                    buffer.Events.Add
+                        { Tick = tick
+                          Data = EventData.SetPieceAt(SetPieceKind.Penalty, side, MatchMath.goalX side, 0.0<meter>) }
 
         // The match stream advances by exactly one draw per tick whatever the systems consume; each system gets
         // its own stream from that draw (see Rng.stream).

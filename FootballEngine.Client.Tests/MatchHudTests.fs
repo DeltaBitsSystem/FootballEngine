@@ -62,7 +62,8 @@ let private stats: MatchHudStats =
       HomePasses = 0
       AwayPasses = 0
       HomeColor = 0xC93643u
-      AwayColor = 0x1457A6u }
+      AwayColor = 0x1457A6u
+      ShootoutScore = None }
 
 let private snapshot =
     { Frame = frame
@@ -105,6 +106,23 @@ let tests =
                   let dirty = regions next
                   Expect.equal dirty.Length 1 "one widget"
                   Expect.isLessThan (dirty[0].Width * dirty[0].Height) 15000 "not a full-frame upload")
+          testCase "a shootout kick repaints the clock widget, where the shootout score replaces the time" (fun _ ->
+              let shootout =
+                  { snapshot with
+                      Stats =
+                          { stats with
+                              Period = PenaltyShootout
+                              ShootoutScore = Some(1, 0) } }
+
+              let next =
+                  { shootout with
+                      Stats =
+                          { shootout.Stats with
+                              ShootoutScore = Some(1, 1) } }
+
+              let dirty = MatchHudInvalidation.regions 1160 698 (Some shootout) next
+              Expect.equal dirty.Length 1 "one widget"
+              Expect.isLessThan (dirty[0].Width * dirty[0].Height) 15000 "the clock widget, not a full frame")
           testCase "moving minimap is updated without repainting all match text" (fun _ ->
               let next =
                   { snapshot with

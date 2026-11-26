@@ -31,6 +31,7 @@
         <Compile Include="Animation\MotionDatabase.fs"/>
         <Compile Include="Animation\BodyPose.fs"/>
         <Compile Include="Animation\ConstraintSolve.fs"/>
+        <Compile Include="Animation\BodyFall.fs"/>
         <Compile Include="Animation\PoseEvaluation.fs"/>
         <Compile Include="Animation\MotionMatching.fs"/>
         <Compile Include="Animation\MotionValidation.fs"/>

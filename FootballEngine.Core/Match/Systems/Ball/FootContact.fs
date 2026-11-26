@@ -17,16 +17,28 @@ module BallFootContact =
 
         generation
 
-    let private publish (world: World) taskId phase (motion: FootMotion) predicted incoming outgoing =
+    let private publish (world: World) taskId phase (motion: FootMotion) (hands: bool) predicted incoming outgoing =
         let generation =
             generationOf world.Home.Participation motion.Actor
             + generationOf world.Away.Participation motion.Actor
 
-        let family =
+        let footEffector =
+            if motion.Foot = ContactFoot.Left then
+                MotionEffector.LeftFoot
+            else
+                MotionEffector.RightFoot
+
+        // A throw is made by both hands, so its evidence names the throw family rather than a foot strike. A punch
+        // is the same hands made by a keeper, and a header is struck by the head rather than the foot.
+        let family, effector =
             match motion.Kind with
-            | FootTouchKind.Kick _ -> MotionFamily.FootStrike
-            | FootTouchKind.Receive -> MotionFamily.Reception
-            | FootTouchKind.Carry -> MotionFamily.Dribble
+            | FootTouchKind.Kick(StrikeKind.Restart SetPieceKind.ThrowIn) ->
+                MotionFamily.ThrowIn, MotionEffector.BothHands
+            | FootTouchKind.Kick _ when hands -> MotionFamily.Goalkeeper, MotionEffector.BothHands
+            | FootTouchKind.Kick StrikeKind.Header -> MotionFamily.Header, MotionEffector.Head
+            | FootTouchKind.Kick _ -> MotionFamily.FootStrike, footEffector
+            | FootTouchKind.Receive -> MotionFamily.Reception, footEffector
+            | FootTouchKind.Carry -> MotionFamily.Dribble, footEffector
 
         world.Motion.Append
             { Sequence = 0UL
@@ -34,11 +46,7 @@ module BallFootContact =
               Actor = motion.Actor
               Generation = generation
               Family = family
-              Effector =
-                if motion.Foot = ContactFoot.Left then
-                    MotionEffector.LeftFoot
-                else
-                    MotionEffector.RightFoot
+              Effector = effector
               Phase = phase
               OccurredAt = world.State.Tick
               AvailableAt = world.State.Tick + 1<subtick>
@@ -80,6 +88,23 @@ module BallFootContact =
         && abs (float ball.Z - float frame.PosZ[slot])
            <= float ctx.Config.Ball.FootContactHeight
 
+    /// A throw is caught and released by the hands, which reach the ball at the thrower's side; its height is his
+    /// own hand height, so only the horizontal distance decides whether he can make it.
+    let handsReachable (ctx: MatchContext) (world: World) side slot =
+        let frame = (MatchWorld.team world side).Frame
+        let ball = world.State.Ball.Position
+
+        let dx, dy =
+            float ball.X - float frame.PosX[slot], float ball.Y - float frame.PosY[slot]
+
+        MatchWorld.isActiveSlot frame.Occupancy[slot]
+        && dx * dx + dy * dy <= float ctx.Config.Ball.FootReach ** 2.0
+
+    let private zeroSpinOf: AngularVelocity =
+        { Top = 0.0<radianPerSecond>
+          Side = 0.0<radianPerSecond>
+          Roll = 0.0<radianPerSecond> }
+
     let private ownsBall (world: World) side actor =
         match world.State.Ball.Control with
         | BallControl.Controlled(s, p)
@@ -110,6 +135,7 @@ module BallFootContact =
                 announced.TaskId
                 MotionEvidencePhase.Cancelled
                 announced.Motion
+                false
                 (vector announced.Motion.Point)
                 ValueNone
                 ValueNone
@@ -121,7 +147,7 @@ module BallFootContact =
     let announceTouch (world: World) (motion: FootMotion) =
         withdrawTouch world
         let taskId = world.Motion.NextSequence
-        publish world taskId MotionEvidencePhase.Prepared motion (vector motion.Point) ValueNone ValueNone
+        publish world taskId MotionEvidencePhase.Prepared motion false (vector motion.Point) ValueNone ValueNone
 
         MatchWorld.updateBall world (fun ball ->
             { ball with
@@ -148,16 +174,185 @@ module BallFootContact =
                     motion.Point.Z
                 ) }
 
-    let request (ctx: SystemContext) (world: World) (buffer: EventBuffer) (impulse: BallImpulse) trajectory arrival =
-        match impulse.StrikeKind, MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId with
-        | StrikeKind.Restart SetPieceKind.ThrowIn, _ ->
-            BallPhysics.applyImpulse world impulse trajectory arrival
+    /// A player's stature in metres. Profiles without a height fall back to a standard player's.
+    let statureOf (profile: PlayerProfile) : float =
+        if profile.Morphology.Height > 0.0f then
+            float profile.Morphology.Height
+        else
+            1.80
 
-            impulse.RestartId
-            |> Option.iter (fun id ->
+    /// Heights (ball centre, metres above the ground) a player can meet with his head: from the chin up to a standing
+    /// reach plus what a jump adds. A hand also reaches above the head by the keeper's arm reach.
+    let aerialBand (ctx: MatchContext) (side: ClubSide) (slot: int) (hands: bool) : float * float =
+        let profile = MatchWorld.profileOf ctx side slot
+        let aerial = ctx.Config.Aerial
+        let stature = statureOf profile
+
+        let jump =
+            float aerial.JumpReachBase
+            + float aerial.JumpReachGain * float profile.JumpingReach / 100.0
+
+        let armReach = if hands then float ctx.Config.Keeper.ArmReach else 0.0
+        stature * aerial.HeadBandLowRatio, stature + jump + armReach
+
+    /// Whether the claimant's head (or hands, for a punch) meets the ball's centre now.
+    let aerialReachable (ctx: MatchContext) (world: World) side slot (hands: bool) : bool =
+        let frame = (MatchWorld.team world side).Frame
+        let ball = world.State.Ball.Position
+
+        let dx, dy =
+            float ball.X - float frame.PosX[slot], float ball.Y - float frame.PosY[slot]
+
+        let low, high = aerialBand ctx side slot hands
+        let height = float ball.Z + float world.State.Ball.Radius
+
+        MatchWorld.isActiveSlot frame.Occupancy[slot]
+        && dx * dx + dy * dy <= float ctx.Config.Aerial.HeadReach ** 2.0
+        && height >= low
+        && height <= high
+
+    /// A header or a punch meets the ball in the air: its contact tick is the one the caller predicted from the
+    /// flight, so the reach is checked there rather than now, and the head band replaces the boot's height band.
+    /// The caller has already checked that the claimant can get there in time; contact checks the live reach.
+    let requestAerial
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (impulse: BallImpulse)
+        trajectory
+        arrival
+        (hands: bool)
+        =
+        let cancelled () =
+            buffer.Events.Add
+                { Tick = world.State.Tick
+                  Data = EventData.FootStrikeCancelled impulse.ActorId }
+
+        let contact = SimTick.value impulse.ContactTick
+
+        match MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId with
+        | ValueSome side ->
+            match MatchWorld.slotOf ctx.Ctx side impulse.ActorId with
+            | ValueSome slot when
+                world.State.Ball.PendingStrike.IsNone
+                && MatchWorld.isActiveSlot (MatchWorld.team world side).Frame.Occupancy[slot]
+                && contact > world.State.Tick
+                ->
+                let cfg = ctx.Ctx.Config.Ball
+                let low, high = aerialBand ctx.Ctx side slot hands
+                let height = float impulse.Origin.Z + float cfg.Radius
+
+                if height < low || height > high then
+                    cancelled ()
+                else
+                    let motion =
+                        { Actor = impulse.ActorId
+                          // A head or a pair of hands has no foot; the field is only read for foot touches.
+                          Foot = ContactFoot.Right
+                          Kind = FootTouchKind.Kick impulse.StrikeKind
+                          Surface = StrikeSurface.Inside
+                          StartedAt = world.State.Tick + 1<subtick>
+                          ContactAt = contact + 1<subtick>
+                          EndsAt = contact + cfg.KickRecovery + 1<subtick>
+                          Point =
+                            { X = impulse.Origin.X
+                              Y = impulse.Origin.Y
+                              Z = impulse.Origin.Z + cfg.Radius }
+                          BallCenter = centre world.State.Ball }
+
+                    let pending =
+                        { MotionTaskId = world.Motion.NextSequence
+                          Impulse = impulse
+                          Trajectory = trajectory
+                          ArrivalGate = arrival
+                          Side = side
+                          Slot = slot
+                          Hands = hands }
+
+                    publish
+                        world
+                        pending.MotionTaskId
+                        MotionEvidencePhase.Prepared
+                        motion
+                        hands
+                        (vector motion.Point)
+                        ValueNone
+                        ValueNone
+
+                    MatchWorld.updateBall world (fun ball ->
+                        { ball with
+                            PendingStrike = Some pending
+                            FootMotion = Some motion })
+
+                    world.Observation.PrepareImpulse impulse.ActionId
+            | _ -> cancelled ()
+        | ValueNone -> cancelled ()
+
+    let private requestGround
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (impulse: BallImpulse)
+        trajectory
+        arrival
+        =
+        match impulse.StrikeKind, MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId with
+        | StrikeKind.Restart SetPieceKind.ThrowIn, ValueSome side ->
+            match MatchWorld.slotOf ctx.Ctx side impulse.ActorId with
+            | ValueSome slot when world.State.Ball.PendingStrike.IsNone && handsReachable ctx.Ctx world side slot ->
+                let cfg = ctx.Ctx.Config
+                let perSecond = float ctx.Clock.SubTicksPerSecond
+
+                let windup =
+                    int (round (float cfg.SetPiece.ThrowInWindUpSeconds * perSecond)) * 1<subtick>
+
+                let followThrough =
+                    int (round (float cfg.SetPiece.ThrowInFollowThroughSeconds * perSecond))
+                    * 1<subtick>
+
+                let contact = world.State.Tick + windup
+
+                let motion =
+                    { Actor = impulse.ActorId
+                      Foot = ContactFoot.Right
+                      Kind = FootTouchKind.Kick impulse.StrikeKind
+                      // Unused: a release skips foot technique, so no surface applies to it.
+                      Surface = StrikeSurface.Inside
+                      StartedAt = world.State.Tick + 1<subtick>
+                      ContactAt = contact + 1<subtick>
+                      EndsAt = contact + followThrough + 1<subtick>
+                      Point = centre world.State.Ball
+                      BallCenter = centre world.State.Ball }
+
+                let pending =
+                    { MotionTaskId = world.Motion.NextSequence
+                      Impulse =
+                        { impulse with
+                            ContactTick = SimTick.ofSubTicks contact }
+                      Trajectory = trajectory
+                      ArrivalGate = arrival |> Option.map (fun gate -> gate + windup)
+                      Side = side
+                      Slot = slot
+                      Hands = false }
+
+                publish
+                    world
+                    pending.MotionTaskId
+                    MotionEvidencePhase.Prepared
+                    motion
+                    pending.Hands
+                    (vector motion.Point)
+                    ValueNone
+                    ValueNone
+
+                MatchWorld.updateBall world (fun ball ->
+                    { ball with
+                        PendingStrike = Some pending
+                        FootMotion = Some motion })
+            | _ ->
                 buffer.Events.Add
                     { Tick = world.State.Tick
-                      Data = EventData.RestartContact(id, impulse.ActorId, SetPieceKind.ThrowIn) })
+                      Data = EventData.FootStrikeCancelled impulse.ActorId }
         | _, ValueSome side ->
             match MatchWorld.slotOf ctx.Ctx side impulse.ActorId with
             | ValueSome slot when world.State.Ball.PendingStrike.IsNone && reachable ctx.Ctx world side slot ->
@@ -191,13 +386,15 @@ module BallFootContact =
                       Trajectory = trajectory
                       ArrivalGate = arrival |> Option.map (fun gate -> gate + cfg.KickWindup)
                       Side = side
-                      Slot = slot }
+                      Slot = slot
+                      Hands = false }
 
                 publish
                     world
                     pending.MotionTaskId
                     MotionEvidencePhase.Prepared
                     motion
+                    pending.Hands
                     (vector motion.Point)
                     ValueNone
                     ValueNone
@@ -216,6 +413,13 @@ module BallFootContact =
             buffer.Events.Add
                 { Tick = world.State.Tick
                   Data = EventData.FootStrikeCancelled impulse.ActorId }
+
+    /// Every strike enters through here: a header is met in the air, anything else is struck from the ground.
+    let request (ctx: SystemContext) (world: World) (buffer: EventBuffer) (impulse: BallImpulse) trajectory arrival =
+        if impulse.StrikeKind = StrikeKind.Header then
+            requestAerial ctx world buffer impulse trajectory arrival false
+        else
+            requestGround ctx world buffer impulse trajectory arrival
 
     let recordTouch
         (ctx: SystemContext)
@@ -280,7 +484,8 @@ module BallFootContact =
         MatchWorld.updateBall world (fun ball ->
             { ball with
                 FootMotion = Some motion
-                LastTouch = Some actor })
+                LastTouch = Some actor
+                LastStrike = MatchWorld.touchStrike ball actor })
 
         emit world.State.Tick buffer motion
 
@@ -298,6 +503,7 @@ module BallFootContact =
             taskId
             MotionEvidencePhase.Confirmed
             motion
+            false
             (vector motion.Point)
             (ValueSome incoming)
             (ValueSome outgoing)
@@ -404,18 +610,42 @@ module BallFootContact =
 
             match world.State.Ball.PendingStrike, world.State.Ball.FootMotion with
             | Some pending, Some motion ->
+                // An aerial strike is taken from the flight: the ball must not have been caught or taken by anyone. A body
+                // that brushes the flight on the way in only deflects it, so the ball being loose is not a cancellation.
+                let aerial = pending.Hands || pending.Impulse.StrikeKind = StrikeKind.Header
+
+                let loose =
+                    match world.State.Ball.Control with
+                    | BallControl.Controlled _
+                    | BallControl.Receiving _ -> false
+                    | _ -> true
+
                 let flowAllows =
                     match world.State.Flow with
+                    | MatchFlow.Live when aerial -> loose
                     | MatchFlow.Live -> ownsBall world pending.Side motion.Actor
                     | MatchFlow.Restart restart -> pending.Impulse.RestartId = Some restart.Id
                     | _ -> false
 
-                if not flowAllows || not (reachable ctx.Ctx world pending.Side pending.Slot) then
+                let holds = MatchWorld.holdsThrow world.State.Ball
+
+                // The head is only checked at contact: before it the claimant is still running to the flight.
+                let inReach =
+                    if aerial then
+                        tick < SimTick.value pending.Impulse.ContactTick
+                        || aerialReachable ctx.Ctx world pending.Side pending.Slot pending.Hands
+                    elif holds then
+                        handsReachable ctx.Ctx world pending.Side pending.Slot
+                    else
+                        reachable ctx.Ctx world pending.Side pending.Slot
+
+                if not flowAllows || not inReach then
                     publish
                         world
                         pending.MotionTaskId
                         MotionEvidencePhase.Cancelled
                         motion
+                        pending.Hands
                         (vector motion.Point)
                         ValueNone
                         ValueNone
@@ -467,21 +697,31 @@ module BallFootContact =
                             LinearVelocity = velocity }
 
                     // Technique, pressure and balance are read at contact, where the boot actually meets the ball.
+                    // A throw leaves the hands with no spin and no foot technique, so only the release decides it.
                     let struct (impulse, shaped) =
-                        StrikeTechnique.shape
-                            ctx.Ctx
-                            world
-                            pending.Side
-                            pending.Slot
-                            motion.Foot
-                            motion.Surface
-                            impulse
-                            rng
+                        if holds || aerial then
+                            struct (impulse, rng)
+                        else
+                            StrikeTechnique.shape
+                                ctx.Ctx
+                                world
+                                pending.Side
+                                pending.Slot
+                                motion.Foot
+                                motion.Surface
+                                impulse
+                                rng
 
                     rng <- shaped
 
                     let contactPoint, angular =
-                        BallPhysics.strikeContact ctx.Ctx.Config.Ball world.State.Ball impulse
+                        if aerial then
+                            // A header meets the ball at its centre: a struck ball with no spin from the head.
+                            centre world.State.Ball, zeroSpinOf
+                        elif holds then
+                            motion.Point, zeroSpinOf
+                        else
+                            BallPhysics.strikeContact ctx.Ctx.Config.Ball world.State.Ball impulse
 
                     let impulse =
                         { impulse with
@@ -499,6 +739,7 @@ module BallFootContact =
                         pending.MotionTaskId
                         MotionEvidencePhase.Confirmed
                         motion
+                        pending.Hands
                         predicted
                         (ValueSome incoming)
                         (ValueSome(ballVelocity world.State.Ball))

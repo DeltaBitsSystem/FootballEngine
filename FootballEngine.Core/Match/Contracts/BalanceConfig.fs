@@ -43,10 +43,8 @@ type BallConfig =
         InterceptionBonus: float
         SaveReflexWeight: float
         SavePositioningWeight: float
-        ShootoutSaveDistancePenalty: float<meter>
         ReceptionBase: float
         ReceptionSpacePenalty: float
-        ShootoutSaveBaseProbability: float
         InterceptionPaceWeight: float
         InterceptionIntentBoost: float
     }
@@ -163,6 +161,17 @@ type ContactConfig =
         RecoverStabilityThreshold: float
         StaggerAccelerationScale: float
         FallingAccelerationScale: float
+        /// Time a felled body takes to reach the ground; he slides to rest over it.
+        FallToGroundSeconds: float<second>
+        /// Time he lies on the ground, drawn uniformly in [GroundSecondsMin, GroundSecondsMax].
+        GroundSecondsMin: float<second>
+        GroundSecondsMax: float<second>
+        /// Extra time down after a reckless (yellow-worthy) and an excessive (red-worthy) foul.
+        GroundRecklessExtra: float<second>
+        GroundExcessiveExtra: float<second>
+        GetUpSeconds: float<second>
+        /// Length of a stagger that does not put him down.
+        StaggerSeconds: float<second>
         PositionCorrectionPercent: float
         MaximumPositionCorrection: float<meter>
         VelocitySlop: float<meterPerSecond>
@@ -187,6 +196,16 @@ type KeeperConfig =
         ArmReach: float<meter>
         /// Shoulder height as a share of stature; the dive is measured from here.
         ShoulderHeightRatio: float
+        /// Half the width of the keeper's set body (hips, legs, arms by the side) that stops a ball without a dive.
+        BodyBlockHalfWidth: float<meter>
+        /// How close a keeper must be to a carrier's ball to go down on it.
+        SmotherReach: float<meter>
+        /// Smothers per second an even keeper wins while a carrier's ball is in his reach.
+        SmotherRate: float
+        /// Fastest loose ground ball a keeper gathers in his area instead of letting it run.
+        LooseBallGatherSpeed: float<meterPerSecond>
+        /// Gathers per second, as a share of SmotherRate, of a loose ball in his reach.
+        LooseBallGatherShare: float
         /// Seconds spent loading the push-off before the body leaves the ground.
         DiveSetup: float<second>
         /// Lateral dive speed of an average-agility keeper.
@@ -205,6 +224,74 @@ type KeeperConfig =
         ParryRestitution: float
         /// Seconds a keeper keeps a caught ball before distributing it.
         HoldSeconds: float<second>
+    }
+
+/// Aerial play: how high a player reaches, how a header is aimed and struck, and how an aerial contest is decided.
+/// Behaviour numbers of heading live here, not in the systems, so the balance can be tuned in one place.
+[<Struct>]
+type AerialConfig =
+    {
+        /// Horizontal distance from the head's centre within which a header meets the ball.
+        HeadReach: float<meter>
+        /// Share of stature below which a ball is under the chin and cannot be headed.
+        HeadBandLowRatio: float
+        /// Share of stature above which a standing player cannot head the ball and must jump for it.
+        JumpCommitRatio: float
+        /// Height a jump adds to a standing head at Jumping Reach 0; a leap at 100 adds JumpReachGain more.
+        JumpReachBase: float<meter>
+        JumpReachGain: float<meter>
+        /// Run speed of a player at Pace 0 and the gain at Pace 100, used to decide who can reach a flight in time.
+        AerialPaceBase: float<meterPerSecond>
+        AerialPaceGain: float<meterPerSecond>
+        /// How far ahead the flight is predicted when a player decides whether he can meet it.
+        PredictionHorizon: float<second>
+        /// Share of the distance a player can cover on his acceleration that counts toward a claim. A body takes a
+        /// moment to reach its acceleration, so claiming on the full distance leaves no margin to make the contact.
+        ClaimRunShare: float
+        /// A player further than this from the point he would meet the ball does not contest it.
+        ContestRadius: float<meter>
+        /// Candidates who can reach the ball within this margin of each other contest it.
+        ContestWindow: float<second>
+        /// Score lost per 0.1 s a contender arrives after the earliest one, so the first to the ball usually wins.
+        LateArrivalPenalty: float
+        /// Duel points a defender gets for meeting the ball inside his own penalty area.
+        OwnBoxSetAdvantage: float
+        /// One standard deviation of the aerial duel roll, in score points.
+        DuelNoise: float
+        /// Keeper roll (handling and aerial reach) below which an outfield contender wins the cross.
+        KeeperClaimFloor: float
+        /// Chance a keeper who claims a ball holds it rather than punching it, before handling scales it.
+        KeeperCatchChance: float
+        /// Distance from the goal within which an attacker heads at goal rather than setting the ball on.
+        HeaderShotRange: float<meter>
+        /// Half-width of the goal mouth an attacker can head at (the far post area is still inside it).
+        HeaderGoalVisibleY: float<meter>
+        /// Heading error (rad, one standard deviation) of a header at Heading 100, and the extra error at 0.
+        HeaderErrorBase: float
+        HeaderErrorSkill: float
+        /// Header speed of a player with no heading, the gain at Heading 100, and the share of the incoming speed kept.
+        HeaderSpeedBase: float<meterPerSecond>
+        HeaderSpeedHeading: float<meterPerSecond>
+        HeaderIncomingShare: float
+        /// Height a header at goal is aimed at, down from the crossbar (headers are angled down).
+        HeaderAimHeightLow: float<meter>
+        HeaderAimHeightHigh: float<meter>
+        /// Distance a headed clearance travels upfield, and the lateral shift that takes it toward the wing.
+        ClearanceMinDistance: float<meter>
+        ClearanceMaxDistance: float<meter>
+        ClearanceLateralShift: float<meter>
+        /// Height a headed clearance arrives at, so it is lofted over the second line rather than along the turf.
+        ClearanceArrivalMin: float<meter>
+        ClearanceArrivalMax: float<meter>
+        ClearanceSpeedMin: float<meterPerSecond>
+        ClearanceSpeedMax: float<meterPerSecond>
+        /// Distance band of a header pass to a teammate ahead of the ball.
+        HeaderPassMinDistance: float<meter>
+        HeaderPassMaxDistance: float<meter>
+        HeaderPassSpeedMin: float<meterPerSecond>
+        HeaderPassSpeedMax: float<meterPerSecond>
+        /// A header with no teammate to meet it is flicked this far toward the goal attacked.
+        FlickDistance: float<meter>
     }
 
 /// Temporal commitments are separate from the solver's laws and from team
@@ -283,6 +370,8 @@ type ActionsConfig =
         ShotSpeedStrength: float<meterPerSecond>
         /// Share of strike speed given up to place a finish tight to the post with the side of the foot.
         ShotPlacementSpeedCost: float
+        /// Share by which four opponents within 6 m widen the shooter's error (the error grows by up to this share).
+        ShotPressureError: float
         CrossArrivalHeight: float<meter>
         DuelSteepness: float
         DuelMomentumBonus: float
@@ -306,22 +395,238 @@ type ActionsConfig =
         MemoryMentalDecay: float
     }
 
+/// Who strikes a restart: the weights of the attributes each kind rewards. Each triple sums to one, so a score is
+/// a skill-weighted average on the same 0..100 scale as the attributes it blends.
+[<Struct>]
+type SetPieceTakerConfig =
+    {
+        /// A spot kick is decided by nerve more than technique; finishing only shapes where the ball goes.
+        PenaltyTakingWeight: float
+        PenaltyComposureWeight: float
+        PenaltyFinishingWeight: float
+        /// A direct free kick is bent over a wall: free-kick technique first, power from range second.
+        DirectFreeKickTechniqueWeight: float
+        DirectFreeKickLongShotsWeight: float
+        /// A corner is a delivery: crossing first, dead-ball technique second.
+        CornerCrossingWeight: float
+        CornerFreeKickWeight: float
+        /// A flank player takes a throw-in only within this distance of the spot; a flank player farther away walks
+        /// there for most of the preparation, so the nearest outfielder throws instead.
+        ThrowInFlankReach: float<meter>
+    }
+
+/// Where every participant stands for a restart. Distances are measured from the spot or from the goal the
+/// restarting side attacks; the fields name the shape they set, so a tuning change reads in football terms.
+[<Struct>]
+type SetPieceLayoutConfig =
+    {
+        /// Law 15: the thrower's feet stay on or just beyond the line; the planner accepts up to 1 m beyond.
+        ThrowInTakerBeyondLine: float<meter>
+        /// The three throw-in options: a run down the line, a pass infield, and a safe pass back to the thrower.
+        ThrowInDownLineAhead: float<meter>
+        ThrowInDownLineInset: float<meter>
+        ThrowInInfieldAhead: float<meter>
+        ThrowInInfieldInset: float<meter>
+        ThrowInBackBehind: float<meter>
+        ThrowInBackInset: float<meter>
+        /// An opponent this close to an option's mark is pressing it; the thrower plays the least pressed option.
+        ThrowInPressureRadius: float<meter>
+        /// A marker stands this far goal-side of the option he marks, close enough to reach a pass to it first.
+        ThrowInMarkerDistance: float<meter>
+        /// The receiver's check run: he steps this far toward the thrower as the ball is released, to meet it.
+        ThrowInCheckRunDistance: float<meter>
+        /// A receiver farther than this from his option does not take it: the restart would wait for him to run there.
+        ThrowInMaxOptionWalk: float<meter>
+        /// A backward pass from the centre is struck this far into the kicking side's own half.
+        KickOffReceiverDepth: float<meter>
+        /// Law 8.1 is measured from the halfway line; this margin keeps the players off the line after rounding.
+        KickOffHalfMargin: float<meter>
+        /// Goal kick: the centre backs stand this deep and this wide, the midfield option sits deep, the full backs wide.
+        GoalKickCentreBackDepth: float<meter>
+        GoalKickCentreBackWidth: float<meter>
+        GoalKickMidfieldDepth: float<meter>
+        GoalKickFullBackDepth: float<meter>
+        GoalKickFullBackWidth: float<meter>
+        /// The two opponents who press the centre backs stand just outside the area and a little wide of the posts.
+        GoalKickPressDepth: float<meter>
+        GoalKickPressWidth: float<meter>
+        /// A centre back is pressed when opponents stand this close to his mark; the goalkeeper plays short when
+        /// the less pressed one has at most GoalKickShortMaxPressers opponents within reach.
+        GoalKickShortRadius: float<meter>
+        GoalKickShortMaxPressers: int
+        /// The long goal kick lands this deep in the opponents' half, no wider than this on either flank.
+        GoalKickLongDepth: float<meter>
+        GoalKickLongMaxWidth: float<meter>
+        /// Aerial threat weights for choosing the target of a long goal kick; a header needs timing and height.
+        AerialHeadingWeight: float
+        AerialJumpWeight: float
+        AerialStrengthWeight: float
+        /// The arc line sits this far outside the penalty area; players stand on it, not inside the box.
+        PenaltyArcMargin: float<meter>
+        /// The penalty taker's run-up mark: this far back from the spot, and this far to the side.
+        PenaltyRunUpDepth: float<meter>
+        PenaltyRunUpWidth: float<meter>
+        /// The direct free-kick taker's run-up mark: this far behind the ball on the line to goal, and to the side.
+        DirectFreeKickRunUpDepth: float<meter>
+        DirectFreeKickRunUpWidth: float<meter>
+        /// The arc is spread over this half width either side of the goal's centre line.
+        PenaltyArcMaxWidth: float<meter>
+        /// Radius of the ring in the centre circle where every player not kicking waits during a shootout (Law 10.3).
+        ShootoutCircleRadius: float<meter>
+        /// How far outside the penalty area the kicking side's goalkeeper waits on the goal line during a shootout.
+        ShootoutKeeperLineOffset: float<meter>
+        /// Defenders who stay back for a counter; the count is the shape the penalty layout keeps.
+        PenaltyRestDefenders: int
+        /// Corners: runners attack the zones; a fifth joins from the late minute when the side is not ahead.
+        CornerRunners: int
+        CornerLateRunners: int
+        CornerLateMinute: int<matchMin>
+        /// Runners wait inside the area, this far from goal, spread this far either side of the centre line.
+        CornerRunnerStartDepth: float<meter>
+        RunnerStartSpread: float<meter>
+        /// The corner zones, in the order the runners are ranked: spot and far post, then near post, centre and far edge.
+        CornerSpotRunDepth: float<meter>
+        CornerFarPostRunDepth: float<meter>
+        CornerFarPostRunWidth: float<meter>
+        CornerNearPostRunDepth: float<meter>
+        CornerNearPostRunWidth: float<meter>
+        CornerCentreRunDepth: float<meter>
+        CornerCentreRunWidth: float<meter>
+        CornerFarEdgeRunDepth: float<meter>
+        CornerFarEdgeRunWidth: float<meter>
+        /// Second-ball players wait on the edge of the area, spread either side of the centre line.
+        CornerSecondBallDepth: float<meter>
+        CornerSecondBallWidth: float<meter>
+        CornerSecondBallCount: int
+        /// The short option stands just off the goal line, 10 m along it from the flag, where a pass is safe.
+        CornerShortDepth: float<meter>
+        CornerShortInset: float<meter>
+        /// Players with no job wait this deep, within this width of the centre line.
+        CornerSupportDepth: float<meter>
+        SupportWidth: float<meter>
+        /// The keeper sits half a metre off his line, a little towards the far post, to reach a flick at either post.
+        CornerKeeperDepth: float<meter>
+        CornerKeeperFarPost: float<meter>
+        /// Zonal defenders stand on the six-yard line; the best header takes the near post.
+        CornerZonalDepth: float<meter>
+        CornerZonalWidth: float<meter>
+        CornerZonalCount: int
+        /// A post guard covers the near post, just inside the six-yard line.
+        CornerPostGuardDepth: float<meter>
+        CornerPostGuardWidth: float<meter>
+        /// One defender holds the edge of the area against the second ball.
+        CornerEdgeGuardDepth: float<meter>
+        /// A forward stays high at this depth from the kicking side's goal, ready for the counter.
+        CounterDepth: float<meter>
+        /// A marker stands this much goal-side of his runner, so he meets the runner before the ball does.
+        MarkerGoalSideDepth: float<meter>
+        /// Players who stay back against the counter, on the flanks of the kicking side's own half.
+        RestDefenceDepth: float<meter>
+        RestDefenceWidth: float<meter>
+        RestDefenceCount: int
+        /// Free-kick players with no job stay between these depths from the goal they attack.
+        LeftoverMinDepth: float<meter>
+        LeftoverMaxDepth: float<meter>
+        /// The defending line of a crossed free kick stands this far from goal: the spot's depth less the margin, clamped.
+        CrossLineMinDepth: float<meter>
+        CrossLineMaxDepth: float<meter>
+        CrossLineMargin: float<meter>
+        /// Players on a line are spread this far either side of the centre line, about the width of the box.
+        DefenceLineSpread: float<meter>
+        /// A crossed free kick is guarded by this many men on the ball's line to the near post.
+        CrossedWallPlayers: int
+        /// Attacking runners who start on the line, up to the four zones below.
+        CrossRunners: int
+        /// Crossed runners' zones: spot, far post, near post, centre.
+        CrossSpotRunDepth: float<meter>
+        CrossFarPostRunDepth: float<meter>
+        CrossFarPostRunWidth: float<meter>
+        CrossNearPostRunDepth: float<meter>
+        CrossNearPostRunWidth: float<meter>
+        CrossCentreRunDepth: float<meter>
+        /// Men in a wall stand shoulder to shoulder: this far apart across the wall's line.
+        WallSpacing: float<meter>
+        /// The wall size table: central within WallCentralWidth of the centre line, half-wide to WallWideWidth, wide beyond.
+        WallCentralWidth: float<meter>
+        WallWideWidth: float<meter>
+        /// Outfielders who are never walled, so they stay free to mark.
+        WallKeptFree: int
+        /// Distances at which the wall size steps down: near inside WallNearRange, the rest inside WallMidRange.
+        WallNearRange: float<meter>
+        WallMidRange: float<meter>
+        WallCentralNear: int
+        WallCentralMid: int
+        WallCentralFar: int
+        WallHalfWideNear: int
+        WallHalfWideFar: int
+        WallWideNear: int
+        WallWideFar: int
+        /// The keeper stands this fraction of the way from the centre to the far post, on the goal line.
+        DirectKeeperFarPost: float
+        /// The decoy stands behind the ball and to one side; behind is at least the ball clearance, so the kick is not cancelled.
+        DecoyBehindBall: float<meter>
+        DecoyLateral: float<meter>
+        /// The attacker beside the wall's end stands this far towards goal from the last wall man.
+        WallEndOffset: float<meter>
+        /// Attackers wait in the box for rebounds, this deep and spread this wide, and run to the point this deep.
+        BoxRunnerDepth: float<meter>
+        BoxRunnerWidth: float<meter>
+        BoxRunnerRunDepth: float<meter>
+        BoxRunnerCount: int
+        /// Defenders not in the wall stand on the edge of the area, just outside it.
+        DirectZonalDepth: float<meter>
+        /// A short free kick is passed to one of the nearest outfielders this far away.
+        ShortPassMinDistance: float<meter>
+        ShortPassMaxDistance: float<meter>
+        ShortPassCandidates: int
+    }
+
 /// Dead-ball pacing and geometry: restart delays, wall setup, corner/free-kick targets.
 [<Struct>]
 type SetPieceConfig =
     {
-        KickoffDelay: float<second>
-        ThrowInDelay: float<second>
-        CornerDelay: float<second>
-        GoalKickDelay: float<second>
-        FreeKickDelay: float<second>
-        PenaltyDelay: float<second>
+        /// Law-driven preparation before a restart may be authorized, measured from the award (see Timing in
+        /// docs/plans/SET_PIECES_PLAN.md). Medians sit inside the broadcast ranges for each kind; a restart whose
+        /// players never settle is authorized once prep plus MaxSetupExtraSeconds has passed.
+        KickOffPrep: float<second>
+        ThrowInPrep: float<second>
+        CornerPrep: float<second>
+        GoalKickPrep: float<second>
+        FreeKickPrep: float<second>
+        DirectFreeKickPrep: float<second>
+        PenaltyPrep: float<second>
+        ShootoutKickPrep: float<second>
+        DroppedBallPrep: float<second>
+        /// The referee stops waiting for the players to settle this long after the preparation time has passed.
+        MaxSetupExtraSeconds: float<second>
+        /// A player within this distance of his mark counts as set; a looser bound lets a restart start while a
+        /// defender is still walking, a tighter one stalls it on a player who cannot quite reach his spot.
+        SettleTolerance: float<meter>
+        /// Team-mates of a thrower within this distance of the spot are waited for; nobody else is.
+        ThrowInSettleRadius: float<meter>
+        /// How much more room from his nearest opponent a short option needs for the thrower to switch to him.
+        ThrowInSwitchMargin: float<meter>
+        /// A player who has moved less than StallDistance over the last StallWindowSeconds is blocked by bodies and is
+        /// set where he stands, so a restart is not held for a mark he cannot reach.
+        StallWindowSeconds: float<second>
+        StallDistance: float<meter>
+        /// The taker runs at the ball for this long before the restart is cancelled and replanned.
+        ApproachTimeoutSeconds: float<second>
         WallDistance: float<meter>
         WallPlayers: int
         PenaltyQualityBonus: float
         FreeKickShotChance: float
         CornerTargetRadius: float<meter>
         DirectFreeKickRange: float<meter>
+        /// Beyond this far off the centre line the angle is too narrow to shoot from, so a free kick is crossed instead.
+        DirectFreeKickLateral: float<meter>
+        /// An indirect free kick within this range of goal is crossed into the box, otherwise it is passed short.
+        IndirectCrossRange: float<meter>
+        /// Within this depth of goal and at least this far wide of the centre, a delivery into the box beats a weak shot.
+        CrossedFreeKickMaxDepth: float<meter>
+        CrossedFreeKickMinLateral: float<meter>
+        /// Chance that a corner offers a short option instead of the cross, drawn from the restart's identity.
+        CornerShortChance: float
         WallArcSpread: float<meter>
         CornerNearZoneDist: float<meter>
         CornerFarZoneDist: float<meter>
@@ -334,6 +639,81 @@ type SetPieceConfig =
         /// How far inside the touchline a throw-in receiver is placed; the law needs the receiver on
         /// the field, and a player chasing the ball out of play is often standing on the line itself.
         ThrowInReceiverInset: float<meter>
+        /// Law 8.2: opponents of the player receiving a dropped ball stand at least this far from the spot.
+        DroppedBallDistance: float<meter>
+        /// Corner and crossed free kick: the arrival height at the runner's point, and the pace of the delivery.
+        CrossArrivalMin: float<meter>
+        CrossArrivalMax: float<meter>
+        CrossSpeedMin: float
+        CrossSpeedMax: float
+        /// Spin of a delivery at full Crossing, rad/s; the side spin that bends the ball is this times Crossing/100.
+        SetPieceCurlSpin: float
+        /// Delivery error as a fraction of the distance flown: Base plus Skill times (1 - Crossing / 100).
+        CrossErrorBase: float
+        CrossErrorSkill: float
+        /// Throw-in error as a fraction of the distance thrown: a throw is a short pass, not a delivery.
+        ThrowInErrorBase: float
+        ThrowInErrorSkill: float
+        /// The wall's top is this high, and a jumping wall adds this to it, so a ball under it at the wall is blocked.
+        WallTopHeight: float<meter>
+        WallJumpHeight: float<meter>
+        /// Direct free kick search: each launch (speed m/s, top spin rad/s) is tried in this order and the first
+        /// that clears the wall and dips under the bar is taken.
+        DirectFreeKickSpeeds: float[]
+        DirectFreeKickTopSpins: float[]
+        /// Aim height is drawn uniformly in this band, which sits just under the bar.
+        DirectFreeKickAimMin: float<meter>
+        DirectFreeKickAimMax: float<meter>
+        /// Aim is drawn uniformly this far inside the post, then pulled a further DirectFreeKickPostMargin scaled by
+        /// (1 - FreeKick / 100): a better taker runs it closer.
+        DirectFreeKickPostAimMin: float<meter>
+        DirectFreeKickPostAimMax: float<meter>
+        DirectFreeKickPostMargin: float<meter>
+        FreeKickErrorBase: float
+        FreeKickErrorSkill: float
+        /// Penalty: side (each of left and right), then the chance of a low strike; the rest of the kicks go centre.
+        PenaltySideChance: float
+        PenaltyLowChance: float
+        /// Penalty aim is pulled inside the post by this times (1 - Penalty / 100).
+        PenaltyPostMargin: float<meter>
+        /// A low penalty is struck under this height; a high one above it, up to just under the bar.
+        PenaltyLowHeightMax: float<meter>
+        /// The chance a penalty is scored, which sets the xG a penalty carries in the match statistics.
+        PenaltyExpectedGoal: float
+        PenaltySpeedMin: float
+        PenaltySpeedMax: float
+        /// Pace a placed penalty gives up, as a fraction of its power at the post; a standing ball placed in the corner
+        /// keeps most of its pace, unlike an open-play shot that is struck on the move.
+        PenaltyPlacementSpeedCost: float
+        PenaltyErrorBase: float
+        PenaltyErrorSkill: float
+        /// Keeper guess: the chance of diving to each side; the rest stay. A dive on the wrong side reaches only this
+        /// fraction of his arm reach.
+        PenaltyKeeperSideChance: float
+        PenaltyWrongSideReach: float
+        /// A keeper who commits to a side dives toward this fraction of the half goal.
+        PenaltyKeeperDiveFraction: float
+        /// Throw-in: the hands go back for this long before the release, and the follow-through runs after it.
+        ThrowInWindUpSeconds: float<second>
+        ThrowInFollowThroughSeconds: float<second>
+        /// Height of the ball held over the head at the throw; the hands release it from here.
+        ThrowInHandHeight: float<meter>
+        /// The release arrives at the receiver's chest or feet, within this height band.
+        ThrowInArrivalMin: float<meter>
+        ThrowInArrivalMax: float<meter>
+        ThrowInSpeedMin: float
+        ThrowInSpeedMax: float
+        ThrowInMaxSpeed: float
+        /// A throw beyond this distance is a long throw, which needs this much Strength.
+        LongThrowDistance: float<meter>
+        LongThrowMinStrength: int
+        /// Goal kick long ball: arrival height band and pace.
+        GoalKickArrivalMin: float<meter>
+        GoalKickArrivalMax: float<meter>
+        GoalKickSpeedMin: float
+        GoalKickSpeedMax: float
+        Takers: SetPieceTakerConfig
+        Layout: SetPieceLayoutConfig
     }
 
 /// The collective mind — utility weights, emergent loops, blackboard windows,
@@ -440,6 +820,10 @@ type RefereeConfig =
         BookedRecklessLeniency: float
         PromisingAttackFactor: float
         ZoneFactor: float
+        /// Chance a minor or tactical foul in the box is given as a penalty; the rest are waved away. Contact in
+        /// the box is judged against a clearer standard than in midfield; measured 1.83 box fouls a match against
+        /// about 0.3 penalties in top leagues, so about one in six box contacts is given.
+        BoxContactAwardChance: float
     }
 
 /// Manager behaviour — substitution windows and thresholds. (was ManagerConfig +
@@ -490,7 +874,15 @@ type MatchConfig =
         InjuryPauseDuration: float<second>
         FullTimeReviewDuration: float<second>
         ExtraTimePeriodDuration: float<second>
+        /// Pause between normal time and extra time, before the kick-off that starts it.
+        ExtraTimeBreakDuration: float<second>
         ShootoutRounds: int
+        /// Pause after a shootout kick is decided before the next is awarded: the ball is seen into the net or away.
+        ShootoutKickInterval: float<second>
+        /// A shootout ball slower than this is dead: it can no longer reach the goal on its own.
+        ShootoutDeadSpeed: float<meterPerSecond>
+        /// A shootout kick not decided within this time is a miss; a penalty reaches the line in under a second.
+        ShootoutAttemptTimeout: float<second>
         /// Events each team remembers for its emergent read of the match (channels, momentum).
         EventWindowCapacity: int
     }
@@ -648,6 +1040,8 @@ type PositioningConfig =
         GkMaxAdvance: float<meter>
         /// Keeper depth per metre of ball distance: close balls pin him to his line, far ones let him sweep.
         GkDepthRatio: float
+        /// Ball distance from the goal centre under which a defending keeper leaves his angle to attack the ball.
+        GkRushDistance: float<meter>
     }
 
 /// RoboCup InterceptTable horizon: control radius and step budget.
@@ -816,6 +1210,7 @@ type BalanceConfig =
       Contact: ContactConfig
       ContactAction: ContactActionConfig
       Keeper: KeeperConfig
+      Aerial: AerialConfig
       Actions: ActionsConfig
       SetPiece: SetPieceConfig
       Team: TeamConfig
@@ -960,10 +1355,8 @@ module BalanceConfig =
           InterceptionBonus = 0.1
           SaveReflexWeight = 0.5
           SavePositioningWeight = 0.3
-          ShootoutSaveDistancePenalty = 12.0<meter>
           ReceptionBase = 0.5
           ReceptionSpacePenalty = 0.04
-          ShootoutSaveBaseProbability = 0.45
           InterceptionPaceWeight = 0.12
           InterceptionIntentBoost = 1.25 }
 
@@ -1073,6 +1466,18 @@ module BalanceConfig =
           RecoverStabilityThreshold = 0.76
           StaggerAccelerationScale = 0.55
           FallingAccelerationScale = 0.08
+          // A toppling body reaches the ground in about half a second.
+          FallToGroundSeconds = 0.45<second>
+          // A fouled player stays down about a second before he starts to rise.
+          GroundSecondsMin = 1.0<second>
+          GroundSecondsMax = 1.6<second>
+          // A hard foul hurts: the victim stays down longer, which also tells the viewer how bad it was.
+          GroundRecklessExtra = 0.6<second>
+          GroundExcessiveExtra = 1.2<second>
+          // Hands, knees, feet: getting up off the turf takes most of a second.
+          GetUpSeconds = 0.9<second>
+          // A bump he rides is half a second of lost balance, not a fall.
+          StaggerSeconds = 0.5<second>
           PositionCorrectionPercent = 0.22
           MaximumPositionCorrection = 0.02<meter>
           VelocitySlop = 0.05<meterPerSecond>
@@ -1089,13 +1494,23 @@ module BalanceConfig =
           StrikeSeparation = 4<subtick> }
 
     let defaultKeeper: KeeperConfig =
-        // Elite keepers react to a strike in ~0.2-0.3 s and cover ~2.5 m of goal from the centre at full stretch.
-        { ReactionBase = 0.34<second>
+        // Elite keepers react to a strike in ~0.15-0.25 s and move the hands ~3 m in ~0.55 s at full stretch; the
+        // slower 0.34 s / 4.2 m/s set saved under a third of shots on target once goals stopped being ruled out.
+        { ReactionBase = 0.26<second>
           ReactionSkill = 0.14<second>
           ArmReach = 0.75<meter>
           ShoulderHeightRatio = 0.82
-          DiveSetup = 0.12<second>
-          DiveSpeed = 4.2<meterPerSecond>
+          // A set keeper's stance with arms low spans about 0.9 m; a ball inside it hits him before he can move.
+          BodyBlockHalfWidth = 0.45<meter>
+          // A keeper spreading at a carrier's feet covers about his body length lying down from where he stood.
+          SmotherReach = 1.8<meter>
+          // An even keeper wins most balls he stays on for half a second; a carrier who keeps moving escapes.
+          SmotherRate = 6.0
+          // A trickling ball in the six yard box is picked up; slow deflections rolled in at a goal a match.
+          LooseBallGatherSpeed = 8.0<meterPerSecond>
+          LooseBallGatherShare = 3.0
+          DiveSetup = 0.06<second>
+          DiveSpeed = 5.5<meterPerSecond>
           MaxDive = 2.0<meter>
           HandRadius = 0.15<meter>
           // Calibrated so keepers stop roughly the top-flight share (~70 %) of shots on target; 0.3 m let 4 in 10 through,
@@ -1106,6 +1521,70 @@ module BalanceConfig =
           CatchSpeed = 20.0<meterPerSecond>
           ParryRestitution = 0.25
           HoldSeconds = 2.0<second> }
+
+    let defaultAerial: AerialConfig =
+        { // A header is attacked with the neck and the whole upper body leaning in, so the forehead meets a ball
+          // well beyond the body's centre; at 0.45 m six in ten claimed headers missed a ball a stride away.
+          HeadReach = 0.75<meter>
+          // Under the chin a header is not a header: the ball has dropped to the chest.
+          HeadBandLowRatio = 0.80
+          // Above this height a player cannot head the ball standing, so he has to leave the ground for it.
+          JumpCommitRatio = 0.93
+          JumpReachBase = 0.25<meter>
+          JumpReachGain = 0.45<meter>
+          // Pace is on the 0..100 engine scale; the speed a player can reach a flight with is what limits contests.
+          AerialPaceBase = 4.0<meterPerSecond>
+          AerialPaceGain = 4.0<meterPerSecond>
+          // A flight is only contested while it is near the heads that could meet it; the prediction stops there.
+          PredictionHorizon = 1.2<second>
+          ClaimRunShare = 0.6
+          // Players this far from the flight's meeting point are not in the contest at all.
+          ContestRadius = 25.0<meter>
+          // A defender who steps into a flight a quarter second after the first contender still challenges it;
+          // at 0.25 s that defender was taken for a clear run and the flight went to the attacker.
+          ContestWindow = 0.5<second>
+          // Arriving late has to cost something, or the aerial duel would ignore who got to the ball first.
+          LateArrivalPenalty = 20.0
+          // Worth about 0.15 s of arrival: defending sides win most first contacts at corners (50-75 %).
+          OwnBoxSetAdvantage = 30.0
+          // Without noise the stronger aerial rating would win every contest, which the sport does not show.
+          DuelNoise = 12.0
+          // A keeper whose hands fail this roll loses his claim, so he cannot win every cross in his box.
+          KeeperClaimFloor = 45.0
+          // Holding is the better outcome, but a keeper who cannot hold a ball must still get it away.
+          KeeperCatchChance = 0.7
+          // Beyond this range a header is a chance to clear or pass, not a shot at goal.
+          HeaderShotRange = 14.0<meter>
+          // Headers aimed outside this width at the goal line are not visible as a goal attempt in the mouth.
+          HeaderGoalVisibleY = 12.0<meter>
+          // A header is struck from a moving head, so it is less accurate than a planted foot strike (ShotErrorBase
+          // 0.30 with skill on top). At 0.08 headers converted 28 % of their shots against about 12 % in top flights.
+          HeaderErrorBase = 0.22
+          HeaderErrorSkill = 0.25
+          // A header has no backswing, so pace comes from heading skill rather than the leg.
+          HeaderSpeedBase = 9.0<meterPerSecond>
+          HeaderSpeedHeading = 7.0<meterPerSecond>
+          // A header redirects part of the incoming ball, so a firm delivery leaves the head faster.
+          HeaderIncomingShare = 0.3
+          // Headers are aimed down: a header aimed high is over the bar and the keeper never has to move.
+          HeaderAimHeightLow = 0.2<meter>
+          HeaderAimHeightHigh = 1.0<meter>
+          // A headed clearance has to clear the box, and a shift toward a wing keeps it away from the middle.
+          ClearanceMinDistance = 25.0<meter>
+          ClearanceMaxDistance = 35.0<meter>
+          ClearanceLateralShift = 10.0<meter>
+          // A lofted clearance arrives above the reach of the players in front of the box.
+          ClearanceArrivalMin = 3.0<meter>
+          ClearanceArrivalMax = 6.0<meter>
+          ClearanceSpeedMin = 14.0<meterPerSecond>
+          ClearanceSpeedMax = 20.0<meterPerSecond>
+          // A header pass is a short flick, not a long ball, so it can be controlled on arrival.
+          HeaderPassMinDistance = 6.0<meter>
+          HeaderPassMaxDistance = 18.0<meter>
+          HeaderPassSpeedMin = 9.0<meterPerSecond>
+          HeaderPassSpeedMax = 12.0<meterPerSecond>
+          // With no team-mate to meet it, the header is kept moving toward goal rather than dropping to a marker.
+          FlickDistance = 10.0<meter> }
 
     let defaultContactAction: ContactActionConfig =
         { ContainPreparation = 1<subtick>
@@ -1160,9 +1639,9 @@ module BalanceConfig =
           PassArrivalSpeedGain = 0.12
           MaxPassExecutionDistance = 65.0<meter>
           ShotQualityGate = 0.5
-          // An average finisher (0.6) keeps the 0.36 error that held ~36 % of shots on target; the skill share is
-          // large so a poor finisher (0.3) sprays twice as wide as a good one (0.9), as conversion rates differ.
-          ShotErrorBase = 0.14
+          // With the ball out only when wholly over the line, a lower base put 61 % of shots on target; 0.30 brings
+          // it to ~44 %, and the skill share still makes a poor finisher (0.3) spray far wider than a good one (0.9).
+          ShotErrorBase = 0.30
           ShotErrorSkill = 0.5
           ShotVerticalErrorRatio = 0.6
           ShotPostMargin = 1.2<meter>
@@ -1174,6 +1653,9 @@ module BalanceConfig =
           ShotSpeedBase = 20.0<meterPerSecond>
           ShotSpeedStrength = 9.0<meterPerSecond>
           ShotPlacementSpeedCost = 0.45
+          // A shot with bodies around the shooter is snatched: at 0.3 shots from inside 11 m went in about half the
+          // time, against about a third for close-range chances in top flights.
+          ShotPressureError = 0.8
           // Crosses are aimed to meet the receiver between knee and chest, where both feet and head can play them.
           CrossArrivalHeight = 0.9<meter>
           DuelSteepness = 8.0
@@ -1198,18 +1680,56 @@ module BalanceConfig =
           MemoryMentalDecay = 0.999 }
 
     let defaultSetPiece: SetPieceConfig =
-        { KickoffDelay = 2.0<second>
-          ThrowInDelay = 3.0<second>
-          CornerDelay = 3.0<second>
-          GoalKickDelay = 4.0<second>
-          FreeKickDelay = 3.0<second>
-          PenaltyDelay = 4.0<second>
+        { // Medians measured against broadcast footage: the restart is authorized once this much has passed and the
+          // players are set, so a kick-off or throw-in is never taken on an empty pitch.
+          KickOffPrep = 1.0<second>
+          ThrowInPrep = 4.0<second>
+          CornerPrep = 12.0<second>
+          GoalKickPrep = 7.0<second>
+          FreeKickPrep = 6.0<second>
+          // A wall takes a while to form and the referee waits for it.
+          DirectFreeKickPrep = 14.0<second>
+          // The keeper and the taker walk to their places before the kick; the spot is set after the arc clears.
+          // Measured on the calibration corpus: at 18 s the median penalty was struck at 19.5 s, under the 25 s floor of
+          // the plan's timing table; at 25 s it is 26.5 s and the penalty bench is unchanged.
+          PenaltyPrep = 25.0<second>
+          // A shootout taker walks from the centre circle and places the ball; no wall or arc has to form.
+          ShootoutKickPrep = 8.0<second>
+          DroppedBallPrep = 3.0<second>
+          // Law 8.2 and the referee's patience: a restart is not held more than this past its preparation time.
+          // Measured on the calibration corpus: at 15 s every corner waits the full cap (median 27.2 s = CornerPrep
+          // plus the cap), so some corner players never settle within SettleTolerance. At 6 s the corner median is
+          // 18.2 s, but a restart re-issues one kick six times and the restart contract allows five, so the cap stays
+          // until the settling players are fixed.
+          MaxSetupExtraSeconds = 15.0<second>
+          // About a stride: a player beyond this is still walking to his spot.
+          SettleTolerance = 1.5<meter>
+          // The planned receiver is always waited for; other team-mates only this near, the ones the thrower can find
+          // at once. Waiting for every option within 15-18 m kept the median throw over 9 s.
+          ThrowInSettleRadius = 8.0<meter>
+          // Two metres is a visible gap; less and the thrower keeps to the planned man rather than dithering.
+          ThrowInSwitchMargin = 2.0<meter>
+          // Half a second is about a stride's pause: a blocked player who does not move 0.3 m in it is not coming closer.
+          StallWindowSeconds = 0.5<second>
+          StallDistance = 0.3<meter>
+          // The taker takes about this long to walk his run-up; a longer wait means he cannot reach the ball.
+          ApproachTimeoutSeconds = 4.0<second>
           WallDistance = 9.15<meter>
           WallPlayers = 3
           PenaltyQualityBonus = 0.3
           FreeKickShotChance = 0.4
           CornerTargetRadius = 10.0<meter>
-          DirectFreeKickRange = 32.0<meter>
+          // Beyond 30 m a direct attempt is rare and mostly wasted; the wall has thinned to 3 men by then.
+          DirectFreeKickRange = 30.0<meter>
+          // Past 22 m off the centre line the angle to goal is too narrow to shoot from, so the kick is crossed.
+          DirectFreeKickLateral = 22.0<meter>
+          // An indirect free kick is never struck at goal, so only a close one is worth a delivery into the box.
+          IndirectCrossRange = 30.0<meter>
+          // Within 40 m of goal and wide of the centre, a cross into the box is the better threat; further out it is passed short.
+          CrossedFreeKickMaxDepth = 40.0<meter>
+          CrossedFreeKickMinLateral = 8.0<meter>
+          // One corner in ten is a short option: enough that the short ball is a real threat, not the main play.
+          CornerShortChance = 0.1
           WallArcSpread = 1.5<meter>
           CornerNearZoneDist = 6.0<meter>
           CornerFarZoneDist = 12.0<meter>
@@ -1221,7 +1741,272 @@ module BalanceConfig =
           BallClearance = 2.0<meter>
           TargetTolerance = 1.0<meter>
           MaxTargetDistance = 70.0<meter>
-          ThrowInReceiverInset = 3.0<meter> }
+          ThrowInReceiverInset = 3.0<meter>
+          // Law 8.2: opponents of the player receiving a dropped ball stand at least this far from the spot.
+          DroppedBallDistance = 4.0<meter>
+          // A corner arrives at head height so a runner can meet it without jumping above his reach.
+          CrossArrivalMin = 1.6<meter>
+          CrossArrivalMax = 2.4<meter>
+          CrossSpeedMin = 20.0
+          CrossSpeedMax = 26.0
+          // A curled delivery needs ~8 rad/s of side spin at full Crossing to bend a visible amount in flight.
+          SetPieceCurlSpin = 8.0
+          // A player who crosses poorly drops the ball several metres from the target over a 30 m delivery.
+          CrossErrorBase = 0.02
+          CrossErrorSkill = 0.06
+          // A throw is a short pass: a player who passes well lands it within a few tenths of a metre at 20 m.
+          ThrowInErrorBase = 0.03
+          ThrowInErrorSkill = 0.08
+          // A jumping wall of 1.85 m reaches 2.2 m; a ball higher than that clears it.
+          WallTopHeight = 1.85<meter>
+          WallJumpHeight = 0.35<meter>
+          // Launches are tried fastest first at each spin so a hard drive is kept when the wall is beaten by pace.
+          DirectFreeKickSpeeds = [| 22.0; 24.0; 26.0; 28.0 |]
+          DirectFreeKickTopSpins = [| 0.0; 4.0; 8.0; 12.0 |]
+          // The bar is 2.44 m; aiming just under it leaves room for the drop after the wall.
+          DirectFreeKickAimMin = 1.0<meter>
+          DirectFreeKickAimMax = 2.1<meter>
+          // A taker who aims at the exact corner gives the keeper nothing to cover, so the aim is drawn inside the post by a
+          // spread, and a better taker runs it closer by the skill part. Up to 1.0 m inside, keepers saved nearly every
+          // kick on target (about 2 % scored); up to 0.6 m, 7 % score over 144 matches and 39 % hit the target.
+          DirectFreeKickPostAimMin = 0.3<meter>
+          DirectFreeKickPostAimMax = 0.6<meter>
+          DirectFreeKickPostMargin = 0.6<meter>
+          // Over a wall from 20-30 m about a third of direct kicks hit the target; 0.04 + 0.10 put 69 % on it and a
+          // quarter of all direct kicks in the net. An average taker now strays ~4 m at 25 m.
+          FreeKickErrorBase = 0.12
+          FreeKickErrorSkill = 0.12
+          // Side kicks are the percentage choice; the centre is rare because a keeper who stays covers it.
+          PenaltySideChance = 0.45
+          PenaltyLowChance = 0.6
+          // Shrunk by the taker's penalty skill. At 2.8 m a taker of 50 aimed inside the keeper's dive and a shootout
+          // converted 60 %; at 2.4 m the penalty bench holds its bands and a shootout converts about 65 %.
+          PenaltyPostMargin = 2.4<meter>
+          // Shots this low beat a diving keeper on the ground; above it the keeper's hands have time to rise.
+          PenaltyLowHeightMax = 0.6<meter>
+          // The conversion rate that penalties carry in the expected-goals model.
+          PenaltyExpectedGoal = 0.76
+          PenaltySpeedMin = 20.0
+          PenaltySpeedMax = 26.0
+          // A taker who places to the corner still strikes cleanly from a standing ball: the open-play placement cost
+          // (0.45) halved a penalty's pace, which made a placed penalty take 0.9 s to reach the line.
+          PenaltyPlacementSpeedCost = 0.12
+          // Real penalties miss about 7 % of the time; at 0.01 only 2.5 % went off target or into the woodwork, so the
+          // base aim error is raised until about 6 % of kicks miss while the scored and saved bands still hold.
+          PenaltyErrorBase = 0.0175
+          PenaltyErrorSkill = 0.05
+          // A keeper who commits to a side does it on instinct: 45 % each way, 10 % stays.
+          PenaltyKeeperSideChance = 0.45
+          // A dive to the wrong side reaches only a fraction of an arm's reach, so it saves only balls beside his body.
+          PenaltyWrongSideReach = 0.5
+          // Keepers commit to the corner, not to the post: 60 % of the half goal is where a save is made.
+          PenaltyKeeperDiveFraction = 0.6
+          // The hands go back over the head before the release, and follow through after it.
+          ThrowInWindUpSeconds = 0.6<second>
+          ThrowInFollowThroughSeconds = 0.5<second>
+          // Held over the head at the throw, not at the waist, so the release clears the first player in front.
+          ThrowInHandHeight = 2.15<meter>
+          // A throw is caught at the chest or feet: higher is a lob, which the law allows but a receiver cannot control.
+          ThrowInArrivalMin = 0.3<meter>
+          ThrowInArrivalMax = 0.8<meter>
+          ThrowInSpeedMin = 9.0
+          ThrowInSpeedMax = 15.0
+          ThrowInMaxSpeed = 19.0
+          LongThrowDistance = 20.0<meter>
+          LongThrowMinStrength = 70
+          // A goal kick landing in a box is caught by a header at this height; the long kick is struck harder than a throw.
+          GoalKickArrivalMin = 1.2<meter>
+          GoalKickArrivalMax = 2.2<meter>
+          GoalKickSpeedMin = 24.0
+          GoalKickSpeedMax = 30.0
+          Takers =
+            { // A penalty is a composure test first; the finish is the smaller part of it.
+              PenaltyTakingWeight = 0.6
+              PenaltyComposureWeight = 0.3
+              PenaltyFinishingWeight = 0.1
+              // The wall is beaten by the strike's curl and loft before it is beaten by pure power.
+              DirectFreeKickTechniqueWeight = 0.7
+              DirectFreeKickLongShotsWeight = 0.3
+              CornerCrossingWeight = 0.7
+              CornerFreeKickWeight = 0.3
+              // A winger 48 m away took the throw and held the restart for the whole walk; at 25 m the walk alone kept
+              // the median throw over 9 s (5-9 s in top flights). Beyond 15 m the nearest player takes it.
+              ThrowInFlankReach = 15.0<meter> }
+          Layout =
+            { // Law 15 allows the thrower a stride past the line; 0.25 m keeps him at the line in practice.
+              ThrowInTakerBeyondLine = 0.25<meter>
+              // A run down the line is the long option, so it sits furthest up the field.
+              ThrowInDownLineAhead = 12.0<meter>
+              ThrowInDownLineInset = 4.0<meter>
+              // The infield pass is the short, safe choice a few metres from the thrower.
+              ThrowInInfieldAhead = 3.0<meter>
+              ThrowInInfieldInset = 13.0<meter>
+              // The pass back to the thrower keeps possession when every forward option is covered.
+              ThrowInBackBehind = 8.0<meter>
+              ThrowInBackInset = 6.0<meter>
+              // A marker within a few strides of the option's mark can intercept a pass to it.
+              ThrowInPressureRadius = 5.0<meter>
+              // A marker stands goal-side of his man, giving the short throw and guarding the run in behind. At 1.5 m he
+              // stood on the receiver; at 2.5 m he was still first to the check run and the throw was kept half the time.
+              ThrowInMarkerDistance = 4.0<meter>
+              // A check run toward the thrower gives the receiver a pass to meet, not a static man to aim at.
+              ThrowInCheckRunDistance = 3.0<meter>
+              // About 2.5 s of running. A player who must cover 30 m to his option delayed the throw by 8 s, so the
+              // throw goes to the teammates who are already near an option.
+              ThrowInMaxOptionWalk = 13.0<meter>
+              // A backward pass to a central midfielder keeps the restart in the kicking side's own half.
+              KickOffReceiverDepth = 10.0<meter>
+              KickOffHalfMargin = 0.5<meter>
+              // The centre backs split the penalty area so a short pass always has an open lane.
+              GoalKickCentreBackDepth = 9.0<meter>
+              GoalKickCentreBackWidth = 17.0<meter>
+              // The midfield option is deep enough to receive a short goal kick without pressing the keeper.
+              GoalKickMidfieldDepth = 22.0<meter>
+              GoalKickFullBackDepth = 32.0<meter>
+              GoalKickFullBackWidth = 28.0<meter>
+              // Pressing players stand just outside the area, so they close the centre backs without fouling.
+              GoalKickPressDepth = 19.0<meter>
+              GoalKickPressWidth = 14.0<meter>
+              // Opponents within a 12 m reach of a centre back can challenge the short pass before it arrives.
+              GoalKickShortRadius = 12.0<meter>
+              // One presser still leaves a clean short pass; two cut the lane and the long kick is played.
+              GoalKickShortMaxPressers = 1
+              // A long goal kick lands in the far half, where a header can win it.
+              GoalKickLongDepth = 55.0<meter>
+              GoalKickLongMaxWidth = 20.0<meter>
+              // A header wins a long ball on heading and timing; strength decides the duel that follows.
+              AerialHeadingWeight = 0.5
+              AerialJumpWeight = 0.3
+              AerialStrengthWeight = 0.2
+              // A metre and a half beyond the area keeps every arc player legal after rounding.
+              PenaltyArcMargin = 1.5<meter>
+              // Law 14: the taker may run up from anywhere behind the ball; 3.5 m gives a run of about three strides.
+              PenaltyRunUpDepth = 3.5<meter>
+              PenaltyRunUpWidth = 1.0<meter>
+              // A free-kick taker stands 2.5 m behind the ball, outside the decoy's 2 m, so he walks through the ball.
+              DirectFreeKickRunUpDepth = 2.5<meter>
+              DirectFreeKickRunUpWidth = 1.0<meter>
+              PenaltyArcMaxWidth = 18.0<meter>
+              // Inside the 9.15 m circle with room for twenty players a stride apart.
+              ShootoutCircleRadius = 6.0<meter>
+              // Clear of the area line so the law's "outside the penalty area" holds with the target tolerance.
+              ShootoutKeeperLineOffset = 1.0<meter>
+              // Two defenders stay back against a counter; the rest of the box is the rebound.
+              PenaltyRestDefenders = 2
+              // Four runners attack the zones; a fifth joins late, when a side that is level or behind needs a goal.
+              CornerRunners = 4
+              CornerLateRunners = 5
+              CornerLateMinute = 80<matchMin>
+              // Runners wait in the area so they start level with the six-yard box and run into their zone.
+              CornerRunnerStartDepth = 12.5<meter>
+              // Spread over the width of the six-yard box so the runners are not stacked on one line.
+              RunnerStartSpread = 6.0<meter>
+              // Runs are timed to where corner goals are scored (penalty spot, far post, near post, centre of the six-yard
+              // box, then the far edge), not to the six-yard box itself, where a runner is met by the zonal line first.
+              CornerSpotRunDepth = 11.0<meter>
+              CornerFarPostRunDepth = 6.0<meter>
+              CornerFarPostRunWidth = 3.5<meter>
+              CornerNearPostRunDepth = 5.5<meter>
+              CornerNearPostRunWidth = 3.0<meter>
+              CornerCentreRunDepth = 8.0<meter>
+              CornerCentreRunWidth = 0.0<meter>
+              CornerFarEdgeRunDepth = 9.5<meter>
+              CornerFarEdgeRunWidth = 6.0<meter>
+              // Balls that clear the box land on the edge of the area, where a second ball is won.
+              CornerSecondBallDepth = 19.0<meter>
+              CornerSecondBallWidth = 7.0<meter>
+              // Two second-ball men cover both sides of the edge of the box, one each side of the centre line.
+              CornerSecondBallCount = 2
+              // The short option is close to the flag and off the goal line, so the pass stays on the pitch.
+              CornerShortDepth = 1.5<meter>
+              CornerShortInset = 10.0<meter>
+              // Idle players wait 30 m out, clear of the box and of the delivery.
+              CornerSupportDepth = 30.0<meter>
+              SupportWidth = 25.0<meter>
+              // Half a metre off the line keeps the keeper set for a flick; a touch towards the far post covers the far corner.
+              CornerKeeperDepth = 0.5<meter>
+              CornerKeeperFarPost = 0.8<meter>
+              // The six-yard line is where the cross's arrival is contested, so three zonal defenders hold it.
+              CornerZonalDepth = 7.5<meter>
+              CornerZonalWidth = 3.0<meter>
+              CornerZonalCount = 3
+              // The post guard stands 0.8 m off the goal line at the near post, to meet a flick there.
+              CornerPostGuardDepth = 0.8<meter>
+              CornerPostGuardWidth = 3.4<meter>
+              // The edge of the area is where a cleared ball lands, so one defender stands there for it.
+              CornerEdgeGuardDepth = 17.0<meter>
+              // Near the centre spot is where a counter starts, so a forward waiting there is out of the box's way.
+              CounterDepth = 50.0<meter>
+              // A marker stands this far goal-side of his runner, so he meets the run before the ball does.
+              MarkerGoalSideDepth = 0.8<meter>
+              // Men holding a line 14 m inside their own half cover a counter without leaving the box to attack alone.
+              RestDefenceDepth = 38.0<meter>
+              RestDefenceWidth = 10.0<meter>
+              // Two men stay back, one on each flank, which covers both wings of a counter.
+              RestDefenceCount = 2
+              // Players with no job in a free kick stay between 18 and 35 m from the goal they attack.
+              LeftoverMinDepth = 18.0<meter>
+              LeftoverMaxDepth = 35.0<meter>
+              // The crossed defensive line sits between 11 and 20 m from goal: close enough to clear, deep enough to stay onside.
+              CrossLineMinDepth = 11.0<meter>
+              CrossLineMaxDepth = 20.0<meter>
+              // The line stands this far goal-side of the spot, so the cross is struck from behind the defence.
+              CrossLineMargin = 2.0<meter>
+              // Players on the line spread about the width of the box, either side of the centre.
+              DefenceLineSpread = 14.0<meter>
+              // A wide free kick is walled by two men: enough to block the near post, few enough to leave the line.
+              CrossedWallPlayers = 2
+              // Four runners start on the line, one for each zone: spot, far post, near post and centre.
+              CrossRunners = 4
+              // Crossed runners finish where a delivery is struck: the spot, far post, near post and centre.
+              CrossSpotRunDepth = 11.0<meter>
+              CrossFarPostRunDepth = 6.0<meter>
+              CrossFarPostRunWidth = 5.0<meter>
+              CrossNearPostRunDepth = 5.0<meter>
+              CrossNearPostRunWidth = 4.0<meter>
+              CrossCentreRunDepth = 6.0<meter>
+              // Shoulder to shoulder is about 0.55 m, so a wall leaves no gap for a shot to pass through.
+              WallSpacing = 0.55<meter>
+              // Within 10 m of the centre line the shot is central and the wall covers the middle of the goal.
+              WallCentralWidth = 10.0<meter>
+              // Beyond 18 m the shot is at a wide angle, so the keeper covers most of it and the wall shrinks.
+              WallWideWidth = 18.0<meter>
+              // Two outfielders are kept free to mark, so a wall never strips the defence.
+              WallKeptFree = 2
+              // Inside 22 m a central shot is strong enough to need the full wall; beyond it the wall can thin.
+              WallNearRange = 22.0<meter>
+              // Beyond 25 m a shot is weak enough that the wall steps down again, up to the direct range.
+              WallMidRange = 25.0<meter>
+              // Five men block the centre of the goal when the shot is strongest; fewer as the distance grows.
+              WallCentralNear = 5
+              WallCentralMid = 4
+              WallCentralFar = 3
+              // Half-wide free kicks need three men near, two far, to cover the angle.
+              WallHalfWideNear = 3
+              WallHalfWideFar = 2
+              // A wide free kick has one or two men: the angle to the far post is already covered by the keeper.
+              WallWideNear = 2
+              WallWideFar = 1
+              // A keeper barely off centre toward the far post: the aim now sits inside the post, so he must cover both sides.
+              DirectKeeperFarPost = 0.15
+              // Two metres behind the ball and one metre beside it keeps the decoy outside the clearance and in view.
+              DecoyBehindBall = 2.0<meter>
+              DecoyLateral = 1.0<meter>
+              // Two metres beside the last wall man: a short ball to him is a second route past the wall.
+              WallEndOffset = 2.0<meter>
+              // Rebound attackers stand 11 m out, spread across the box, and run 7 m out to meet the rebound.
+              BoxRunnerDepth = 11.0<meter>
+              BoxRunnerWidth = 6.0<meter>
+              BoxRunnerRunDepth = 7.0<meter>
+              // Three rebound attackers: enough to cover the goal's width, not so many that the wall is left bare.
+              BoxRunnerCount = 3
+              // The edge of the area is 16.5 m; a metre beyond it keeps the zonal defenders from crowding the box.
+              DirectZonalDepth = 17.5<meter>
+              // A short free kick goes to a team-mate far enough to be a pass, near enough to be safe.
+              ShortPassMinDistance = 8.0<meter>
+              ShortPassMaxDistance = 20.0<meter>
+              // The three nearest outfielders are the realistic options; the least pressed of them receives the pass.
+              ShortPassCandidates = 3 } }
 
     let defaultTeam: TeamConfig =
         { UtilityAttackingWeight = 1.0
@@ -1275,13 +2060,16 @@ module BalanceConfig =
           CarrySearchRadius = 7.0<meter>
           SupportForwardDistance = 4.0<meter>
           // Running outward along the byline took the carrier away from goal and he shot with his back to it. At
-          // 4 m, the whole backward-step zone, every byline carry ended in the six yard box (6.5 goals a match);
-          // 3 m keeps shots and goals in their bands on held-out seeds.
-          CarryCutInsideDepth = 3.0<meter>
+          // 4 m, the whole backward-step zone, every byline carry ended in the six yard box. Once goals stopped being
+          // ruled out at the line, 3 m still walked carriers to point-blank range; 1.5 m turns them at the byline.
+          CarryCutInsideDepth = 1.5<meter>
           SupportLateralDistance = 8.0<meter>
           GkMaxAdvance = 18.0<meter>
           // A ball at the box edge (~20 m) leaves the keeper ~4 m out; at the halfway line ~11 m.
-          GkDepthRatio = 0.2 }
+          GkDepthRatio = 0.2
+          // A carrier allowed into the six yard box shoots past a keeper still two metres off his line; inside about
+          // 12 m keepers come off it to smother the ball or force the shot early.
+          GkRushDistance = 8.0<meter> }
 
     let defaultIntercept: InterceptConfig =
         { ControlRadius = 2.5<meter>
@@ -1320,7 +2108,9 @@ module BalanceConfig =
           // 0.2 brings dismissals to ~0.38 a match, about 0.15 of them straight reds.
           BookedRecklessLeniency = 0.2
           PromisingAttackFactor = 0.2
-          ZoneFactor = 0.2 }
+          ZoneFactor = 0.2
+          // Measured: ~1.83 box fouls a match against ~0.3 penalties in top leagues, so about one box contact in six.
+          BoxContactAwardChance = 0.16 }
 
     let defaultManager: ManagerConfig =
         { MaxSubs = 5
@@ -1357,7 +2147,12 @@ module BalanceConfig =
           InjuryPauseDuration = 60.0<second>
           FullTimeReviewDuration = 5.0<second>
           ExtraTimePeriodDuration = 900.0<second>
+          // The pause before extra time is the walk back to the centre circle; it stays at the 2 s the old kick-off delay gave.
+          ExtraTimeBreakDuration = 2.0<second>
           ShootoutRounds = 5
+          ShootoutKickInterval = 3.0<second>
+          ShootoutDeadSpeed = 1.0<meterPerSecond>
+          ShootoutAttemptTimeout = 3.0<second>
           // About 45 s of play at the usual event rate: long enough for a pattern, short enough to change.
           EventWindowCapacity = 1800 }
 
@@ -1727,6 +2522,7 @@ module BalanceConfig =
           Contact = defaultContact
           ContactAction = defaultContactAction
           Keeper = defaultKeeper
+          Aerial = defaultAerial
           Actions = defaultActions
           SetPiece = defaultSetPiece
           Team = defaultTeam

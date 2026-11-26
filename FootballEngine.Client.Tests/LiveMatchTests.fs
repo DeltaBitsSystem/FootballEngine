@@ -18,7 +18,8 @@ open FootballEngine.Routing
 open FootballEngine.Settings
 open FootballEngine.World
 
-let private career () =
+/// The career generated from `seed`; the seed decides every fixture, so a seed picks a match.
+let private careerWithSeed (seed: uint64) =
     let country =
         """{"id":"test.live:country/tst","kind":"country","schema":1,"code":"TST","confederation":"UEFA","nameKey":"test.live:country/tst.name","domain":{"Country":{"Code":"TST","Name":"Testland","Confederation":"UEFA"},"Names":{"FirstNames":["Alex","Sam"],"LastNames":["Stone","River"]},"LeagueNames":["Test League"],"LeagueRules":[{"PointsForWin":3,"PointsForDraw":1,"Tiebreakers":["GD","GS"],"Promotion":[],"Relegation":[]}],"Clubs":[{"Name":"North FC","LeagueLevel":0,"Reputation":7000},{"Name":"South FC","LeagueLevel":0,"Reputation":6500},{"Name":"East FC","LeagueLevel":0,"Reputation":6000},{"Name":"West FC","LeagueLevel":0,"Reputation":6000}],"Cups":[]}}"""
 
@@ -45,12 +46,12 @@ let private career () =
         | Ok value -> value
         | Error error -> failtestf "Cannot resolve career: %A" error
 
-    match WorldGen.generateNewGame resolved 0xC02UL (DateTime(2026, 7, 1)) "TST" "Live Manager" [] with
+    match WorldGen.generateNewGame resolved seed (DateTime(2026, 7, 1)) "TST" "Live Manager" [] with
     | Ok value -> value
     | Error error -> failtestf "Cannot generate career: %A" error
 
-let scheduledCareer () =
-    let gs = career ()
+let scheduledCareerWithSeed (seed: uint64) =
+    let gs = careerWithSeed seed
 
     let matchId, fixture =
         gs.Competitions
@@ -63,6 +64,9 @@ let scheduledCareer () =
     matchId,
     { gs with
         CurrentDate = fixture.ScheduledDate.Date }
+
+/// The career seed the live-match tests have always used.
+let scheduledCareer () = scheduledCareerWithSeed 0xC02UL
 
 let private policy =
     { LiveExecutionPolicy.defaultPolicy with
@@ -178,7 +182,7 @@ let tests =
         "LiveMatch"
         [ testCase "cancel stops chained advance without discarding the current day"
           <| fun _ ->
-              let gs = career ()
+              let gs = careerWithSeed 0xC02UL
 
               let state =
                   { AppTypes.initialState () with
@@ -194,7 +198,7 @@ let tests =
 
           testCase "advance failure clears busy state and target and offers visible recovery"
           <| fun _ ->
-              let gs = career ()
+              let gs = careerWithSeed 0xC02UL
 
               let state =
                   { AppTypes.initialState () with
@@ -286,7 +290,7 @@ let tests =
 
           testCase "suggested lineup never selects suspended players"
           <| fun _ ->
-              let gs = career ()
+              let gs = careerWithSeed 0xC02UL
 
               let starter =
                   (TacticsSlice.Query.currentLineup gs).Value.Slots |> List.pick _.PlayerId
@@ -357,7 +361,7 @@ let tests =
 
           testCase "selecting an existing starter swaps positions and undo restores the exact lineup"
           <| fun _ ->
-              let gs = career ()
+              let gs = careerWithSeed 0xC02UL
               let lineup = TacticsSlice.Query.currentLineup gs |> Option.get
               let first, second = lineup.Slots[0], lineup.Slots[1]
 
@@ -431,7 +435,7 @@ let tests =
 
           testCase "next event respects pending decisions instead of advancing time"
           <| fun _ ->
-              let gs = career ()
+              let gs = careerWithSeed 0xC02UL
 
               let message =
                   { Inbox.create gs.CurrentDate "Staff" "Review an offer" "Details" InboxMessageCategory.Transfer true with
@@ -461,7 +465,7 @@ let tests =
 
           testCase "career attention detects new decisions but ignores routine information"
           <| fun _ ->
-              let gs = career ()
+              let gs = careerWithSeed 0xC02UL
 
               let routine =
                   Inbox.create gs.CurrentDate "Staff" "Training report" "Details" InboxMessageCategory.Development false
@@ -1423,7 +1427,8 @@ let tests =
                       { Elapsed = 1200<subtick>
                         DisplayMinute = 0
                         StoppageMinute = None
-                        Period = FirstHalf }
+                        Period = FirstHalf
+                        Shootout = None }
 
                   let goal: MatchEvent =
                       { Tick = 900<subtick>

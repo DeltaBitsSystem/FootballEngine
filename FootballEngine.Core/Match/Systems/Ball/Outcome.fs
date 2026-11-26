@@ -84,6 +84,28 @@ module BallOutcome =
 
         finishBall world false
 
+    /// Law 13.1: a goal straight from an indirect free kick does not count while no other player has touched the
+    /// ball since the kick.
+    let private isStraightFromIndirect (world: World) : bool =
+        world.State.Ball.LastStrike = Some(StrikeKind.Restart SetPieceKind.IndirectFreeKick)
+
+    /// The denied goal restarts the game: a corner for the other side when the kicker put it into his own goal,
+    /// otherwise a goal kick for the side defending the goal.
+    let private restartIndirectGoalDenied
+        (ctx: SystemContext)
+        (world: World)
+        (tick: int<subtick>)
+        (buffer: EventBuffer)
+        (scoringSide: ClubSide)
+        : unit =
+        let defenderSide = MatchWorld.oppOf scoringSide
+
+        match MatchWorld.lastTouchSide ctx.Ctx world with
+        | ValueSome kicker when kicker = defenderSide -> emitSetPiece world tick buffer SetPieceKind.Corner scoringSide
+        | _ -> emitSetPiece world tick buffer SetPieceKind.GoalKick defenderSide
+
+        finishBall world true
+
     let private resolveShot
         (ctx: SystemContext)
         (world: World)
@@ -98,7 +120,10 @@ module BallOutcome =
         let defenderSide = MatchWorld.oppOf scoringSide
         let x, y = crossing.Position.X, crossing.Position.Y
 
-        if isInGoal crossing.Position then
+        if isInGoal crossing.Position && isStraightFromIndirect world then
+            emit world tick buffer (EventData.Shot(shooter, ShotResult.OnTarget false, xG, speed, x, y))
+            restartIndirectGoalDenied ctx world tick buffer scoringSide
+        elif isInGoal crossing.Position then
             emit world tick buffer (EventData.Shot(shooter, ShotResult.OnTarget false, xG, speed, x, y))
             resolveGoal ctx world tick buffer shooter xG scoringSide
         else
@@ -120,10 +145,14 @@ module BallOutcome =
         : bool =
         let ball = world.State.Ball
         let px, py = ball.Position.X, ball.Position.Y
-        let outX = abs (float px) > float Pitch.HalfLength
-        let outY = abs (float py) > float Pitch.HalfWidth
+        // Law 9.1: the ball is out only once wholly over the line. The goal test in goalCrossing uses the same
+        // plane, so a ball that can still score is never ruled out first.
+        let radius = float ctx.Ctx.Config.Ball.Radius
+        let outX = abs (float px) > float Pitch.HalfLength + radius
+        let outY = abs (float py) > float Pitch.HalfWidth + radius
 
-        if not outX && not outY then
+        // A thrower's ball is in play by law only once released; it cannot leave the pitch while he holds it.
+        if MatchWorld.holdsThrow ball || (not outX && not outY) then
             false
         else
             let lastSide = MatchWorld.lastTouchSide ctx.Ctx world
@@ -155,6 +184,7 @@ module BallOutcome =
                     ArrivalGate = None
                     PendingStrike = None
                     LastTouch = None
+                    LastStrike = None
                     StationarySince = None
                     Impulse = None
                     Position =
@@ -164,6 +194,53 @@ module BallOutcome =
                             Vz = 0.0<meterPerSecond> } })
 
             true
+
+    /// Law 10.3: a shootout kick is decided once the ball is in the goal, out of play, held by the goalkeeper, going
+    /// away from the goal or dead. It never scores in the match and never awards a restart.
+    let private resolveAttempt
+        (ctx: SystemContext)
+        (world: World)
+        (tick: int<subtick>)
+        (buffer: EventBuffer)
+        (attempt: ShootoutAttempt)
+        (previous: Spatial)
+        =
+        let cfg = ctx.Ctx.Config.Match
+        let ball = world.State.Ball
+        let p = ball.Position
+        let radius = float ctx.Ctx.Config.Ball.Radius
+        let dir = MatchMath.goalDirection attempt.Side
+
+        let elapsed = float (tick - attempt.Since) / float ctx.Clock.SubTicksPerSecond
+
+        // Only a ball held is over: a keeper merely set to receive it can still be beaten.
+        let keeperHolds =
+            match ball.Control with
+            | BallControl.Controlled(side, _) -> side <> attempt.Side
+            | _ -> false
+
+        let verdict =
+            match BallPhysics.goalCrossing ctx.Ctx.Config.Ball.Radius previous p with
+            | Some crossing -> ValueSome(isInGoal crossing.Position)
+            | None ->
+                let outX = abs (float p.X) > float Pitch.HalfLength + radius
+                let outY = abs (float p.Y) > float Pitch.HalfWidth + radius
+                let vx, vy, vz = float p.Vx, float p.Vy, float p.Vz
+                let speed = sqrt (vx * vx + vy * vy + vz * vz)
+
+                if outX || outY || keeperHolds then
+                    ValueSome false
+                // The strike tick itself may still carry the run-up's ball state; the verdict waits one tick.
+                elif tick > attempt.Since && (vx * dir <= 0.0 || speed < float cfg.ShootoutDeadSpeed) then
+                    ValueSome false
+                elif elapsed > float cfg.ShootoutAttemptTimeout then
+                    ValueSome false
+                else
+                    ValueNone
+
+        match verdict with
+        | ValueSome scored -> emit world tick buffer (EventData.ShootoutKick(attempt.Side, attempt.Taker, scored))
+        | ValueNone -> ()
 
     let step: SystemStep =
         fun ctx rng world buffer ->
@@ -197,50 +274,56 @@ module BallOutcome =
 
             let previous = ball.PreviousPosition |> ValueOption.defaultValue inferredPrevious
 
-            match BallPhysics.goalCrossing ctx.Ctx.Config.Ball.Radius previous ball.Position with
-            | Some crossing ->
-                match ball.Trajectory with
-                | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
-                    shotCrossed <- true
-                    resolveShot ctx world tick buffer shooter speed xG crossing
-                | _ when isInGoal crossing.Position ->
-                    // The Laws score any ball wholly over the line inside the frame: headers, deflections and
-                    // own goals count as much as shots.
-                    match ball.LastTouch with
-                    | Some toucher ->
+            match world.State.Shootout.InFlight with
+            | ValueSome attempt -> resolveAttempt ctx world tick buffer attempt previous
+            | ValueNone ->
+                match BallPhysics.goalCrossing ctx.Ctx.Config.Ball.Radius previous ball.Position with
+                | Some crossing ->
+                    match ball.Trajectory with
+                    | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
                         shotCrossed <- true
-                        resolveGoal ctx world tick buffer toucher 0.0 crossing.Side
-                    | None -> ()
-                | _ -> ()
-            | None -> ()
+                        resolveShot ctx world tick buffer shooter speed xG crossing
+                    | _ when isInGoal crossing.Position && isStraightFromIndirect world ->
+                        shotCrossed <- true
+                        restartIndirectGoalDenied ctx world tick buffer crossing.Side
+                    | _ when isInGoal crossing.Position ->
+                        // The Laws score any ball wholly over the line inside the frame: headers, deflections and
+                        // own goals count as much as shots.
+                        match ball.LastTouch with
+                        | Some toucher ->
+                            shotCrossed <- true
+                            resolveGoal ctx world tick buffer toucher 0.0 crossing.Side
+                        | None -> ()
+                    | _ -> ()
+                | None -> ()
 
-            let exited =
-                if shotCrossed then
-                    true
-                else
-                    handleOutOfBounds ctx world tick buffer
+                let exited =
+                    if shotCrossed then
+                        true
+                    else
+                        handleOutOfBounds ctx world tick buffer
 
-            if not shotCrossed && not exited then
-                match world.State.Ball.Trajectory, world.State.Ball.StationarySince with
-                | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)), Some _ ->
-                    let shooterSide =
-                        MatchWorld.sideOfPlayer ctx.Ctx shooter
-                        |> ValueOption.defaultValue ClubSide.Home
+                if not shotCrossed && not exited then
+                    match world.State.Ball.Trajectory, world.State.Ball.StationarySince with
+                    | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)), Some _ ->
+                        let shooterSide =
+                            MatchWorld.sideOfPlayer ctx.Ctx shooter
+                            |> ValueOption.defaultValue ClubSide.Home
 
-                    emitShotExit
-                        ctx
-                        world
-                        tick
-                        buffer
-                        shooter
-                        speed
-                        xG
-                        world.State.Ball.Position.X
-                        world.State.Ball.Position.Y
-                        (MatchWorld.oppOf shooterSide)
+                        emitShotExit
+                            ctx
+                            world
+                            tick
+                            buffer
+                            shooter
+                            speed
+                            xG
+                            world.State.Ball.Position.X
+                            world.State.Ball.Position.Y
+                            (MatchWorld.oppOf shooterSide)
 
-                    finishBall world false
-                | _ -> ()
+                        finishBall world false
+                    | _ -> ()
 
             if world.Observation.Enabled then
                 match ball.Impulse with

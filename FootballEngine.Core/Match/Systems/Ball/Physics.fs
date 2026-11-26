@@ -12,12 +12,15 @@ module BallPhysics =
         | StrikeKind.Cross -> 2UL
         | StrikeKind.Clearance -> 3UL
         | StrikeKind.Shot -> 4UL
+        | StrikeKind.Header -> 13UL
         | StrikeKind.Restart SetPieceKind.KickOff -> 5UL
         | StrikeKind.Restart SetPieceKind.ThrowIn -> 6UL
         | StrikeKind.Restart SetPieceKind.Corner -> 7UL
         | StrikeKind.Restart SetPieceKind.GoalKick -> 8UL
         | StrikeKind.Restart SetPieceKind.FreeKick -> 9UL
         | StrikeKind.Restart SetPieceKind.Penalty -> 10UL
+        | StrikeKind.Restart SetPieceKind.IndirectFreeKick -> 11UL
+        | StrikeKind.Restart SetPieceKind.DroppedBall -> 12UL
 
     let private actionId (tick: SimTick) (actor: PlayerId) (kind: StrikeKind) : ActionId =
         let (PlayerId player) = actor
@@ -152,6 +155,7 @@ module BallPhysics =
                 Control = BallControl.Airborne
                 Trajectory = Some trajectory
                 LastTouch = Some impulse.ActorId
+                LastStrike = Some impulse.StrikeKind
                 StationarySince = None
                 GKHoldSince = None
                 ArrivalGate = arrivalGate
@@ -203,7 +207,8 @@ module BallPhysics =
         fun ctx rng world _ ->
             let ball = world.State.Ball
 
-            if ball.GKHoldSince.IsSome then
+            // A held throw is in the hands: it does not fall from the release height until it is let go.
+            if ball.GKHoldSince.IsSome || MatchWorld.holdsThrow ball then
                 rng
             else
                 let updated =

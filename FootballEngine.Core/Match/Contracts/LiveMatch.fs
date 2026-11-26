@@ -61,10 +61,14 @@ type MatchPeriod =
     | FullTime
 
 type LiveClock =
-    { Elapsed: int<subtick>
-      DisplayMinute: int
-      StoppageMinute: int option
-      Period: MatchPeriod }
+    {
+        Elapsed: int<subtick>
+        DisplayMinute: int
+        StoppageMinute: int option
+        Period: MatchPeriod
+        /// Kicks scored by each side once a shootout has begun; it stands in for the minute while kicks are taken.
+        Shootout: (int * int) option
+    }
 
 type ClubMatchIdentity =
     {
@@ -346,7 +350,8 @@ module LiveMatchState =
             { Elapsed = 0<subtick>
               DisplayMinute = 0
               StoppageMinute = None
-              Period = FirstHalf }
+              Period = FirstHalf
+              Shootout = None }
           Score = (0, 0)
           Metrics =
             { Home = zeroStats ()

@@ -273,13 +273,21 @@ module TeamPosition =
                         let towardX = float ballFx - goalFx
                         let towardY = float ballFy
                         let ballDistance = max 1.0 (sqrt (towardX * towardX + towardY * towardY))
-                        let depth = min (float posCfg.GkMaxAdvance) (posCfg.GkDepthRatio * ballDistance)
+
+                        let depth =
+                            if defending && ballDistance < float posCfg.GkRushDistance then
+                                max 0.0 (ballDistance - 0.5)
+                            else
+                                min (float posCfg.GkMaxAdvance) (posCfg.GkDepthRatio * ballDistance)
+
+                        let lateralLimit =
+                            if defending && ballDistance < float posCfg.GkRushDistance then
+                                float Pitch.PenaltyAreaHalfWidth
+                            else
+                                float Pitch.GoalHalfWidth
 
                         let targetY =
-                            MatchMath.clamp
-                                (-float Pitch.GoalHalfWidth)
-                                (float Pitch.GoalHalfWidth)
-                                (depth * towardY / ballDistance)
+                            MatchMath.clamp (-lateralLimit) lateralLimit (depth * towardY / ballDistance)
 
                         FPoint.ofXY (goalFx + depth * towardX / ballDistance) targetY
                     else

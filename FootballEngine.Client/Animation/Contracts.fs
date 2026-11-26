@@ -76,6 +76,55 @@ module FootOverlay =
           Preparation = segment
           Recovery = segment }
 
+/// Hands of a two-handed task. Times are subticks, like the foot segments; Ball is the release point in viewer space.
+[<Struct>]
+type HandOverlay =
+    { TaskId: uint64
+      Active: bool
+      Start: float32
+      Commit: float32
+      Finish: float32
+      Ball: Vector3 }
+
+module HandOverlay =
+    let empty =
+        { TaskId = 0UL
+          Active = false
+          Start = 0.0f
+          Commit = 0.0f
+          Finish = 0.0f
+          Ball = Vector3.Zero }
+
+type BodyKind =
+    | Fall = 0uy
+    | Stagger = 1uy
+
+/// Whole body of a fall or stagger. Times are subticks like the hand overlay: Start is the contact, Ground the
+/// moment the body reaches the ground, Finish the end of the get-up. Direction is the unit horizontal push in
+/// viewer space and Prone the side the body lands on; both are fixed when the task is sealed.
+// Byte-sized flags last: every actor plan carries this, so padding costs the two MiB budget twice per actor.
+[<Struct>]
+type BodyOverlay =
+    { TaskId: uint64
+      Start: float32
+      Ground: float32
+      Finish: float32
+      Direction: Vector2
+      Active: bool
+      Prone: bool
+      Kind: BodyKind }
+
+module BodyOverlay =
+    let empty =
+        { TaskId = 0UL
+          Active = false
+          Kind = BodyKind.Fall
+          Start = 0.0f
+          Ground = 0.0f
+          Finish = 0.0f
+          Direction = Vector2.UnitY
+          Prone = true }
+
 [<Struct>]
 type ActorPlan =
     { Root: MotionRootSample
@@ -84,6 +133,8 @@ type ActorPlan =
       Right: FootPlan
       LeftOverlay: FootOverlay
       RightOverlay: FootOverlay
+      Hands: HandOverlay
+      Body: BodyOverlay
       Acceleration: Vector3
       Lean: Vector3
       Gaze: System.Numerics.Vector2

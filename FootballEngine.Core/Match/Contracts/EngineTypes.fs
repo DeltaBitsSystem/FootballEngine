@@ -181,12 +181,16 @@ type SetPieceKind =
     | GoalKick
     | FreeKick
     | Penalty
+    | IndirectFreeKick
+    | DroppedBall
 
 type StrikeKind =
     | Pass
     | Cross
     | Clearance
     | Shot
+    /// A ball met with the head. Its contact is the head's band and its motion is a header, not a foot strike.
+    | Header
     | Restart of SetPieceKind
 
 type ExecutionContext =
@@ -204,6 +208,17 @@ type RestartRole =
     | Wall
     | Goalkeeper
     | Support
+    /// Attacks the point in the target's Run field when the kick is struck.
+    | Runner
+    /// Stands goal-side of the opponent he is paired with at the restart.
+    | Marker of marked: PlayerId
+    | ZonalDefender
+    /// Stays behind the restart to cover a counter; never a runner.
+    | RestDefence
+    /// Offers a short pass from a restart that is otherwise played long or into the box.
+    | ShortOption
+    | PostGuard
+    | Decoy
 
 type RestartAction =
     | RestartPass of receiver: PlayerId
@@ -249,6 +264,10 @@ type RestartCause =
     | Foul of offender: PlayerId option * victim: PlayerId option
     | Offside of player: PlayerId
     | VAROverturn of VARIncident
+    /// A stoppage for an injury with no offence: the ball is dropped where it stood (Law 8.2).
+    | InjuryStoppage
+    /// One kick from the penalty mark after a drawn knockout tie (Law 10.3); round counts from 1 for its side.
+    | ShootoutKick of round: int
 
 [<Struct>]
 type Vec2 = { X: float<meter>; Y: float<meter> }
@@ -259,10 +278,14 @@ module Vec2 =
 
 [<Struct>]
 type RestartTarget =
-    { Side: ClubSide
-      Player: PlayerId
-      Role: RestartRole
-      Position: Vec2 }
+    {
+        Side: ClubSide
+        Player: PlayerId
+        Role: RestartRole
+        Position: Vec2
+        /// The point this player attacks when the kick is struck; ValueNone for players who hold their position.
+        Run: Vec2 voption
+    }
 
 type RestartPlan =
     { Id: RestartId

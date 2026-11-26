@@ -56,6 +56,9 @@ module Shots =
             Unemployed: bool
             InspectMatch: bool
             MatchSeed: uint64 option
+            /// Play the chosen fixture as a single-leg knockout tie, so a level score goes to extra time and a
+            /// shootout; the demo career has no cup tie of its own before the season is well under way.
+            VideoKnockout: bool
             /// Skip through the live match unpaced and write the match second of every goal; captures nothing.
             VideoFindGoals: bool
             /// Find every goal, then record each in a fresh run of the same seeded match.
@@ -78,8 +81,19 @@ module Shots =
             VideoSurfaceOnly: bool
             /// Frame by frame capture: exact match time per frame however slow the render, keeping the lossless frames.
             VideoStepped: bool
+            /// One clip per set-piece kind of the played match, instead of goal clips.
+            VideoSetPieces: bool
+            /// Kebab-case kind names restricting `VideoSetPieces`; empty records every kind.
+            VideoSetPiecesKinds: string list
             Args: string[]
         }
+
+    /// A recorded span of the played match. Its name becomes the file stem suffix, so goal clips stay `01`, `02`.
+    type Clip =
+        { Name: string
+          StartSecond: int
+          EndSecond: int
+          Camera: ViewerCamera option }
 
     type Context = { Opts: Options; Demo: State }
 
@@ -154,7 +168,8 @@ module Shots =
 
         let findGoals = args |> Array.contains "--video-find-goals"
         let allGoals = args |> Array.contains "--video-goals"
-        let findGoal = findGoals || allGoals
+        let setPieces = args |> Array.contains "--video-set-pieces"
+        let findGoal = findGoals || allGoals || setPieces
 
         let viewerScenes = getValue "--viewer-scenes"
 
@@ -237,6 +252,7 @@ module Shots =
                   Unemployed = args |> Array.contains "--shots-unemployed"
                   InspectMatch = args |> Array.contains "--match-evidence"
                   MatchSeed = matchSeed
+                  VideoKnockout = args |> Array.contains "--video-knockout"
                   VideoFindGoals = findGoals
                   VideoGoals = allGoals
                   VideoGoalsAt =
@@ -264,6 +280,14 @@ module Shots =
                   ViewerGoalSecond = nonNegativeValue "--viewer-goal-at" 0
                   VideoSurfaceOnly = args |> Array.contains "--video-surface"
                   VideoStepped = args |> Array.contains "--video-stepped"
+                  VideoSetPieces = setPieces
+                  VideoSetPiecesKinds =
+                    getValue "--video-set-pieces-kinds"
+                    |> Option.map (fun value ->
+                        value.Split(',', StringSplitOptions.RemoveEmptyEntries ||| StringSplitOptions.TrimEntries)
+                        |> Array.map _.ToLowerInvariant()
+                        |> List.ofArray)
+                    |> Option.defaultValue []
                   VideoCamera =
                     getValue "--viewer-camera"
                     |> Option.bind (fun value ->
@@ -357,9 +381,22 @@ module Shots =
             fixtures
             |> Array.tryItem opts.MatchIndex
             |> Option.orElseWith (fun () -> fixtures |> Array.tryHead)
-            |> Option.map (fun (_, fixture) ->
+            |> Option.map (fun (id, fixture) ->
+                let competitions =
+                    if opts.VideoKnockout then
+                        gs.Competitions
+                        |> Map.map (fun _ competition ->
+                            match Map.tryFind id competition.Fixtures with
+                            | Some f ->
+                                { competition with
+                                    Fixtures = Map.add id { f with Round = Some Final } competition.Fixtures }
+                            | None -> competition)
+                    else
+                        gs.Competitions
+
                 { gs with
-                    CurrentDate = fixture.ScheduledDate.Date })
+                    CurrentDate = fixture.ScheduledDate.Date
+                    Competitions = competitions })
             |> Option.defaultValue gs
 
         let cachedPlayers, clubNames = transferCacheOf gs
@@ -614,6 +651,245 @@ module Shots =
             if encoder.ExitCode <> 0 then
                 failwith $"ffmpeg failed with exit code {encoder.ExitCode}"
 
+    /// The set-piece clip names in recording order; the file stem gets `-setpiece-<name>` after it.
+    let private setPieceKinds =
+        [ "kick-off"
+          "throw-in"
+          "goal-kick"
+          "corner"
+          "free-kick-direct"
+          "free-kick-crossed"
+          "indirect-free-kick"
+          "penalty"
+          "dropped-ball"
+          "shootout" ]
+
+    type private PlannedRestart =
+        { Planned: FootballEngine.Core.Match.MatchEvent
+          Plan: FootballEngine.Core.Match.RestartPlan
+          Completed: FootballEngine.Core.Match.MatchEvent }
+
+    type private SetPieceClip =
+        { Clip: Clip
+          Kind: string
+          Side: string
+          Award: string
+          Completion: string }
+
+    let private restartKindName (kind: FootballEngine.Core.Match.SetPieceKind) =
+        match kind with
+        | FootballEngine.Core.Match.SetPieceKind.KickOff -> "kick-off"
+        | FootballEngine.Core.Match.SetPieceKind.ThrowIn -> "throw-in"
+        | FootballEngine.Core.Match.SetPieceKind.GoalKick -> "goal-kick"
+        | FootballEngine.Core.Match.SetPieceKind.Corner -> "corner"
+        | FootballEngine.Core.Match.SetPieceKind.FreeKick -> "free-kick"
+        | FootballEngine.Core.Match.SetPieceKind.Penalty -> "penalty"
+        | FootballEngine.Core.Match.SetPieceKind.IndirectFreeKick -> "indirect-free-kick"
+        | FootballEngine.Core.Match.SetPieceKind.DroppedBall -> "dropped-ball"
+
+    /// Chooses the clips of a played match and the selected kinds it did not produce. Restarts are matched by the
+    /// RestartCompleted that closes the plan, since a plan alone does not show the restart was actually taken.
+    let private setPieceClips
+        (events: FootballEngine.Core.Match.MatchEvent list)
+        (tailSeconds: int)
+        (cameraOverride: ViewerCamera option)
+        (requested: string list)
+        : SetPieceClip list * string list =
+        let secondOf (tick: int<subtick>) =
+            int tick / SimulationClock.defaultClock.SubTicksPerSecond
+
+        let matchEnd = secondOf FootballEngine.Core.Match.MatchSession.maxTicks
+
+        let restarts =
+            events
+            |> List.choose (fun planned ->
+                match planned.Data with
+                | FootballEngine.Core.Match.EventData.RestartPlanned plan ->
+                    events
+                    |> List.tryFind (fun later ->
+                        later.Tick >= planned.Tick
+                        && (match later.Data with
+                            | FootballEngine.Core.Match.EventData.RestartCompleted id -> id = plan.Id
+                            | _ -> false))
+                    |> Option.map (fun completed ->
+                        { Planned = planned
+                          Plan = plan
+                          Completed = completed })
+                | _ -> None)
+
+        let goalTick =
+            events
+            |> List.tryPick (fun event ->
+                match event.Data with
+                | FootballEngine.Core.Match.EventData.Goal _ -> Some event.Tick
+                | _ -> None)
+
+        let shootoutTick =
+            events
+            |> List.tryPick (fun event ->
+                match event.Data with
+                | FootballEngine.Core.Match.EventData.ShootoutStarted -> Some event.Tick
+                | _ -> None)
+
+        let isShot action =
+            match action with
+            | FootballEngine.Core.Match.RestartShot _ -> true
+            | _ -> false
+
+        let isCross action =
+            match action with
+            | FootballEngine.Core.Match.RestartCross _ -> true
+            | _ -> false
+
+        let ofKind (kind: FootballEngine.Core.Match.SetPieceKind) =
+            restarts |> List.filter (fun restart -> restart.Plan.Kind = kind)
+
+        let select (kind: string) =
+            match kind with
+            | "kick-off" ->
+                // The restart after a goal is the one a viewer has not already seen at the match start, which is only
+                // the fallback when no goal was scored.
+                let kickOffs = ofKind FootballEngine.Core.Match.SetPieceKind.KickOff
+
+                kickOffs
+                |> List.tryFind (fun restart -> goalTick |> Option.exists (fun goal -> restart.Planned.Tick > goal))
+                |> Option.orElse (List.tryHead kickOffs)
+            | "free-kick-direct" ->
+                // A direct shot is preferred; otherwise the first free kick that is not a cross stands in for it.
+                let freeKicks = ofKind FootballEngine.Core.Match.SetPieceKind.FreeKick
+
+                freeKicks
+                |> List.tryFind (fun restart -> isShot restart.Plan.Action)
+                |> Option.orElse (freeKicks |> List.tryFind (fun restart -> not (isCross restart.Plan.Action)))
+            | "free-kick-crossed" ->
+                ofKind FootballEngine.Core.Match.SetPieceKind.FreeKick
+                |> List.tryFind (fun restart -> isCross restart.Plan.Action)
+            | _ ->
+                restarts
+                |> List.tryFind (fun restart -> restartKindName restart.Plan.Kind = kind)
+
+        // Penalties, corners and the shootout are read from behind the goal, where the kick and its outcome sit in frame.
+        let cameraOf (kind: string) =
+            match kind with
+            | "penalty"
+            | "corner"
+            | "shootout" -> ViewerCamera.BehindGoal
+            | _ -> ViewerCamera.Broadcast
+
+        let build (kind: string) : SetPieceClip option =
+            let camera = Some(defaultArg cameraOverride (cameraOf kind))
+            let name = $"setpiece-{kind}"
+
+            if kind = "shootout" then
+                shootoutTick
+                |> Option.map (fun tick ->
+                    let start = max 0 (secondOf tick - 1)
+
+                    // The kicks are played one by one about twenty seconds apart; three show the walk-up, the
+                    // alternation and both goals in use, and the window ends as the third is decided.
+                    let thirdKick =
+                        events
+                        |> List.choose (fun event ->
+                            match event.Data with
+                            | FootballEngine.Core.Match.EventData.ShootoutKick _ -> Some(secondOf event.Tick)
+                            | _ -> None)
+                        |> List.tryItem 2
+                        |> Option.defaultValue (start + 60)
+
+                    { Clip =
+                        { Name = name
+                          StartSecond = start
+                          EndSecond = min matchEnd (min (start + 80) (thirdKick + 3))
+                          Camera = camera }
+                      Kind = kind
+                      Side = "-"
+                      Award = "-"
+                      Completion = "-" })
+            else
+                select kind
+                |> Option.map (fun restart ->
+                    // The window reaches back to the award so the set-up shows, and is capped at 50 s for the viewer.
+                    let start = max 0 (secondOf restart.Plan.AwardTick - 2)
+                    let finish = min (start + 50) (secondOf restart.Completed.Tick + tailSeconds)
+
+                    { Clip =
+                        { Name = name
+                          StartSecond = start
+                          EndSecond = min matchEnd finish
+                          Camera = camera }
+                      Kind = kind
+                      Side = string restart.Plan.Side
+                      Award = string (int restart.Plan.AwardTick)
+                      Completion = string (int restart.Completed.Tick) })
+
+        let unknown =
+            requested |> List.filter (fun kind -> not (List.contains kind setPieceKinds))
+
+        if not unknown.IsEmpty then
+            let names = String.concat ", " unknown
+            eprintfn $"[video] unknown set-piece kinds ignored: {names}"
+
+        let selected =
+            setPieceKinds
+            |> List.filter (fun kind -> requested.IsEmpty || List.contains kind requested)
+            |> List.map (fun kind -> kind, build kind)
+
+        let clips = selected |> List.choose snd
+        let missing = selected |> List.filter (snd >> Option.isNone) |> List.map fst
+        clips, missing
+
+    /// The full event stream of a played match. The fixture keeps only its summary events, so the recorded execution
+    /// is re-run: the same input, the recorded commands applied at their ticks, and slices that stop at each command.
+    let private replayEvents
+        (clock: WorldClock)
+        (gs: GameState)
+        (matchId: MatchId)
+        : Result<FootballEngine.Core.Match.MatchEvent list, string> =
+        WorldRunner.prepareReplayJob clock gs matchId
+        |> Result.bind (fun job ->
+            let mutable pending =
+                match Map.tryFind matchId clock.MatchExecutions with
+                | Some(_, commands) -> commands
+                | None -> []
+
+            match MatchSession.create Scheduler.systems job.Input MatchRunMode.Fast with
+            | Error error -> Error(sprintf "%A" error)
+            | Ok session ->
+                let mutable failure: string option = None
+
+                while failure.IsNone && session.World.State.Flow <> MatchFlow.MatchEnded do
+                    let tick = session.World.State.Tick
+                    let mutable receiving = true
+
+                    while receiving && failure.IsNone do
+                        match pending with
+                        | command :: rest when command.EffectiveTick <= tick ->
+                            match MatchSession.receive command session with
+                            | Ok() -> pending <- rest
+                            | Error error -> failure <- Some(sprintf "%A" error)
+                        | _ -> receiving <- false
+
+                    if failure.IsNone then
+                        let slice = min MatchSession.maxTicks (tick + 400<subtick>)
+
+                        let target =
+                            match pending with
+                            | command :: _ when command.EffectiveTick > tick && command.EffectiveTick < slice ->
+                                command.EffectiveTick
+                            | _ -> slice
+
+                        match MatchSession.advanceTo target session with
+                        | Error error -> failure <- Some(sprintf "%A" error)
+                        | Ok _ when session.World.State.Tick = tick -> failure <- Some "the re-run did not advance"
+                        | Ok _ -> ()
+
+                match failure with
+                | Some error -> Error error
+                | None ->
+                    MatchSession.finish session
+                    |> Result.map (fun outcome -> outcome.Events)
+                    |> Result.mapError (sprintf "%A"))
+
     /// Headless corpus over the demo career's real squads and the game's own context builder, so match
     /// calibration is measured on the data a player sees rather than on test fixtures.
     let runCorpus (count: int) (state: State) =
@@ -654,6 +930,68 @@ module Shots =
                 printfn
                     $"[corpus] {played} matches: {float goals / float played:F2} goals and {float shots / float played:F1} shots per match"
         | _ -> eprintfn "[corpus] demo state is not in game"
+
+    /// Headless search for a recording: the user's pending fixtures in order (their `--match-index`) against
+    /// execution seeds (their `--match-seed`), reporting which play a shootout or a dropped ball. A shootout needs a
+    /// level single-leg knockout tie, too rare to meet by chance on the first fixture.
+    let findScenes (seeds: int) (state: State) =
+        match state.Mode with
+        | InGame(gs, _) ->
+            let fixtures =
+                gs.Competitions
+                |> Map.toSeq
+                |> Seq.collect (fun (_, competition) -> competition.Fixtures |> Map.toSeq)
+                |> Seq.filter (fun (_, fixture) ->
+                    MatchFixture.isPending fixture && MatchFixture.involves gs.UserClubId fixture)
+                |> Seq.sortBy (fun (_, fixture) -> fixture.ScheduledDate)
+                |> Seq.toArray
+
+            let knockouts =
+                fixtures |> Array.filter (snd >> MatchFixture.isKnockout) |> Array.length
+
+            printfn $"[scenes] {fixtures.Length} pending user fixtures, {knockouts} knockout"
+
+            for index, (id, fixture) in Array.indexed fixtures do
+                if MatchFixture.isKnockout fixture || index = 0 || index = 1 then
+                    // The same preparation the live match uses: the rival's plan, the lineups and the merged
+                    // balance all change the match a seed produces.
+                    let balance = WeightMergeSettings.mergeWithOverridesSave None
+
+                    for executionSeed in 1UL .. uint64 seeds do
+                        let gsAt =
+                            { gs with
+                                ExecutionSeed = executionSeed
+                                CurrentDate = fixture.ScheduledDate.Date }
+
+                        match WorldRunner.prepareUserMatchJobWithBalance balance state.WorldClock gsAt id with
+                        | Error _ -> ()
+                        | Ok job ->
+                            match MatchSession.create Scheduler.systems job.Input MatchRunMode.Fast with
+                            | Error _ -> ()
+                            | Ok session ->
+                                while session.World.State.Flow <> MatchFlow.MatchEnded
+                                      && session.World.State.Tick < MatchSession.maxTicks do
+                                    MatchSession.advanceTo (session.World.State.Tick + 4000<subtick>) session
+                                    |> ignore
+
+                                let has pred =
+                                    session.Events |> Seq.exists (fun ev -> pred ev.Data)
+
+                                let shootout =
+                                    has (function
+                                        | FootballEngine.Core.Match.EventData.ShootoutStarted -> true
+                                        | _ -> false)
+
+                                let dropped =
+                                    has (function
+                                        | FootballEngine.Core.Match.EventData.RestartPlanned plan ->
+                                            plan.Kind = FootballEngine.Core.Match.SetPieceKind.DroppedBall
+                                        | _ -> false)
+
+                                if shootout || dropped then
+                                    printfn
+                                        $"[scenes] --match-index {index} --match-seed {executionSeed} shootout={shootout} dropped-ball={dropped}"
+        | _ -> eprintfn "[scenes] demo state is not in game"
 
     let runLoop
         (window: Window)
@@ -799,10 +1137,26 @@ module Shots =
                           && deadline.Elapsed < TimeSpan.FromMinutes 5.0 do
                         do! Async.Sleep 20
 
+                    let readyBeforeConfirm = resultReady ()
+                    let endedBeforeConfirm = ended ()
                     Dispatcher.UIThread.Invoke(fun () -> dispatch (LiveMsg(LiveMsg.ConfirmFinish)))
 
                     while not (played ()) && deadline.Elapsed < TimeSpan.FromMinutes 5.0 do
                         do! Async.Sleep 20
+
+                    if not (played ()) then
+                        let status =
+                            live ()
+                            |> Option.map (fun state -> $"{state.Status}")
+                            |> Option.defaultValue "no live state"
+
+                        let fixture =
+                            match playedFixture () with
+                            | Some fixture -> $"found, played={fixture.Played}"
+                            | None -> "not found"
+
+                        eprintfn
+                            $"[video] playMatch: result ready={readyBeforeConfirm} ended={endedBeforeConfirm} after {deadline.Elapsed.TotalSeconds:F0}s; live status {status}; fixture {fixture}"
 
                     return played ()
                 }
@@ -881,7 +1235,7 @@ module Shots =
 
             // Opens a recording at the second and waits until it is presented. A held one stops there until the
             // frame loop releases it, so the first frame grabbed is the clip start.
-            let openReplayAt dispatch (second: int) (held: bool) =
+            let openReplayAt dispatch (second: int) (held: bool) (camera: ViewerCamera option) =
                 async {
                     let before = getState () |> Option.bind (fun state -> state.Match.RuntimeId)
 
@@ -910,12 +1264,26 @@ module Shots =
 
                     do! waitForPitch window
 
-                    ctx.Opts.VideoCamera
+                    camera
                     |> Option.iter (fun camera ->
                         Dispatcher.UIThread.Invoke(fun () -> dispatch (LiveMsg(LiveMsg.SelectViewerCamera camera))))
                 }
 
-            let recordGoals dispatch (goalSeconds: int list) =
+            // Goal clips keep the `01`, `02` names and the lead and tail windows around each goal.
+            let goalClips (goalSeconds: int list) : Clip list =
+                goalSeconds
+                |> List.truncate ctx.Opts.VideoMaxGoals
+                |> List.indexed
+                |> List.map (fun (index, goalAt) ->
+                    { Name = $"%02d{index + 1}"
+                      StartSecond = max 0 (goalAt - ctx.Opts.VideoLeadSeconds)
+                      EndSecond = goalAt + ctx.Opts.VideoTailSeconds
+                      Camera = ctx.Opts.VideoCamera })
+
+            // Only goal clips are expected to move the score; a set-piece clip that does not is not a failed replay.
+            let isGoalClip (clip: Clip) = not (clip.Name.StartsWith "setpiece-")
+
+            let recordClips dispatch (clips: Clip list) =
                 async {
                     let stem =
                         Path.Combine(
@@ -923,9 +1291,9 @@ module Shots =
                             Path.GetFileNameWithoutExtension(videoBase ())
                         )
 
-                    for index, goalAt in goalSeconds |> List.truncate ctx.Opts.VideoMaxGoals |> List.indexed do
+                    for clip in clips do
                         // Kept after encoding: published media is scaled and encoded from lossless frames, never from the mp4.
-                        let framesDir = $"{stem}-%02d{index + 1}-frames"
+                        let framesDir = $"{stem}-{clip.Name}-frames"
 
                         if ctx.Opts.VideoStepped then
                             Directory.CreateDirectory(framesDir) |> ignore
@@ -933,12 +1301,12 @@ module Shots =
                             for stale in Directory.EnumerateFiles(framesDir, "*.png") do
                                 File.Delete stale
 
-                        let start = max 0 (goalAt - ctx.Opts.VideoLeadSeconds)
-                        do! openReplayAt dispatch start true
+                        let start = clip.StartSecond
+                        do! openReplayAt dispatch start true clip.Camera
 
                         if not ctx.Opts.VideoStepped then
-                            let output = $"{stem}-%02d{index + 1}.mp4"
-                            let seconds = float (goalAt + ctx.Opts.VideoTailSeconds - start)
+                            let output = $"{stem}-{clip.Name}.mp4"
+                            let seconds = float (clip.EndSecond - start)
 
                             let wall = Stopwatch.StartNew()
 
@@ -958,7 +1326,7 @@ module Shots =
                                 eprintfn $"[video] screen recording failed: {errors}"
 
                             printfn
-                                $"[video] goal {index + 1} at {goalAt / 60}:%02d{goalAt % 60}: recorded {seconds:F0}s in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
+                                $"[video] clip {clip.Name} at {start}s: recorded {seconds:F0}s in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
                         else
                             // A slow capture must not let interpolation, wind or the boards follow the wall clock.
                             ViewerDiagnostics.pinPresentationClock true
@@ -966,7 +1334,7 @@ module Shots =
                             do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt(toTick start))
 
                             let scoreBefore = goals ()
-                            let stopAt = toTick (goalAt + ctx.Opts.VideoTailSeconds)
+                            let stopAt = toTick clip.EndSecond
                             let wall = Stopwatch.StartNew()
                             let mutable frame = 0
                             let mutable tick = max (toTick start) (liveTick ())
@@ -1030,13 +1398,13 @@ module Shots =
                             let fps = ctx.Opts.VideoFps
                             ViewerDiagnostics.pinPresentationTick None
 
-                            let output = $"{stem}-%02d{index + 1}.mp4"
+                            let output = $"{stem}-{clip.Name}.mp4"
 
-                            if goals () = scoreBefore then
-                                eprintfn $"[video] warning: no goal was scored while recording around second {goalAt}"
+                            if isGoalClip clip && goals () = scoreBefore then
+                                eprintfn $"[video] warning: no goal was scored while recording clip {clip.Name}"
 
                             printfn
-                                $"[video] goal {index + 1} at {goalAt / 60}:%02d{goalAt % 60}: {frame} frames at {fps} fps, captured in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
+                                $"[video] clip {clip.Name}: {frame} frames at {fps} fps, captured in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
 
                             ViewerDiagnostics.pinWindSeconds None
                             encodeVideo output fps framesDir
@@ -1189,6 +1557,71 @@ module Shots =
             with
             | _, _, _, Some dispatch when ctx.Opts.ViewerScenesDir.IsSome ->
                 do! viewerScenes dispatch ctx.Opts.ViewerScenesDir.Value
+            | _, _, _, Some dispatch when ctx.Opts.VideoSetPieces ->
+                let! played = playMatch dispatch
+
+                if not played then
+                    eprintfn "[video] the match could not be played"
+                else
+                    // The fixture keeps the career summary, so restarts come from the re-run of the recorded execution.
+                    let summaryEvents =
+                        playedFixture () |> Option.map _.Events |> Option.defaultValue []
+
+                    let goalTicks (events: FootballEngine.Core.Match.MatchEvent list) =
+                        events
+                        |> List.choose (fun event ->
+                            match event.Data with
+                            | FootballEngine.Core.Match.EventData.Goal _ -> Some(secondOf event.Tick)
+                            | _ -> None)
+
+                    let rerun =
+                        match getState () with
+                        | Some state ->
+                            match state.Mode with
+                            | InGame(gs, _) -> replayEvents state.WorldClock gs (matchIdOf ())
+                            | _ -> Error "the demo state is not in game"
+                        | None -> Error "no state"
+
+                    let events =
+                        match rerun with
+                        | Ok events ->
+                            printfn $"[video] goals at match seconds (summary) {goalTicks summaryEvents}"
+                            printfn $"[video] goals at match seconds (re-run) {goalTicks events}"
+
+                            if goalTicks events <> goalTicks summaryEvents then
+                                eprintfn "[video] warning: the re-run's goals differ from the played fixture's goals"
+
+                            events
+                        | Error error ->
+                            eprintfn $"[video] the recorded execution could not be re-run: {error}"
+                            []
+
+                    let clips, missing =
+                        setPieceClips events ctx.Opts.VideoTailSeconds ctx.Opts.VideoCamera ctx.Opts.VideoSetPiecesKinds
+
+                    let stem = Path.GetFileNameWithoutExtension(videoBase ())
+
+                    let lines =
+                        [ for clip in clips do
+                              yield
+                                  $"{stem}-{clip.Clip.Name}.mp4 {clip.Clip.StartSecond} {clip.Clip.EndSecond} {clip.Kind} {clip.Side} {clip.Award} {clip.Completion}"
+
+                          for kind in missing do
+                              yield $"missing {kind}" ]
+
+                    File.WriteAllLines(Path.Combine(ctx.Opts.Dir, "setpieces.txt"), lines)
+
+                    for line in lines do
+                        printfn $"[video] {line}"
+
+                    do! recordClips dispatch (clips |> List.map _.Clip)
+
+                    // A set-piece run can also carry the goal flags; the goal clips then come from the same played match.
+                    if ctx.Opts.VideoFindGoals || ctx.Opts.VideoGoals then
+                        let! found = findGoals ()
+
+                        if ctx.Opts.VideoGoals && not found.IsEmpty then
+                            do! recordClips dispatch (goalClips found)
             | true, _, _, Some dispatch ->
                 let! played = playMatch dispatch
 
@@ -1198,21 +1631,21 @@ module Shots =
                     let! found = findGoals ()
 
                     if ctx.Opts.VideoGoals && not found.IsEmpty then
-                        do! recordGoals dispatch found
+                        do! recordClips dispatch (goalClips found)
             | false, (_ :: _ as goalSeconds), _, Some dispatch ->
                 let! played = playMatch dispatch
 
                 if not played then
                     eprintfn "[video] the match could not be played"
                 else
-                    do! recordGoals dispatch goalSeconds
+                    do! recordClips dispatch (goalClips goalSeconds)
             | false, [], Some output, Some dispatch ->
                 let! played = playMatch dispatch
 
                 if not played then
                     eprintfn "[video] the match could not be played"
                 else
-                    do! openReplayAt dispatch 0 false
+                    do! openReplayAt dispatch 0 false ctx.Opts.VideoCamera
                     let framesDir = Path.Combine(ctx.Opts.Dir, "frames")
 
                     if Directory.Exists framesDir then

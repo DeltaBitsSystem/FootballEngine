@@ -142,6 +142,10 @@ end-of-match events hash check already proves the re-simulation is the recorded 
       `HoldAt` and one `import` per frame (0.55 s a frame, 2.5 min a clip) stays behind `--video-stepped`. A screen
       region does not work under a Wayland desktop: the root window shows nothing of the viewer. Clips may come in
       any order. Remove `recordInFreshRun`.
+    * `--video-set-pieces`: one clip per set-piece kind of the played match (`<stem>-setpiece-<kind>.mp4`), chosen
+      from the restart plans that have a `RestartCompleted`, plus `shootout` from `ShootoutStarted`; `setpieces.txt`
+      lists each clip and a `missing <kind>` line for kinds the match did not produce. `--video-set-pieces-kinds`
+      restricts the kinds. Records through the same clip loop as goals, with or without `--video-stepped`.
     * The viewer scene flow is unchanged.
 
 ## Out of scope

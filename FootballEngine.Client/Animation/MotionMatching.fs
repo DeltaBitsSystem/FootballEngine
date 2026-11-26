@@ -1469,6 +1469,7 @@ type MotionMatcher
                 | ValueNone -> ValueNone
 
             BodyPose.applyGaze animation rig plan 0.0f 0.0f mainLocal
+            BodyFall.applyLocal animation rig plan.Body now stature mainLocal
             let world = scratch.World
             MotionFeatures.forward rig mainLocal world
 
@@ -1527,6 +1528,20 @@ type MotionMatcher
 
             let struct (rightTarget, rightLock, rightTask) =
                 withTask 1 rightCapture rightCaptureLock
+
+            // The fall takes the feet off IK: each target is pulled to the foot's own pose before the solve.
+            let fallenFoot foot =
+                let leg = leg foot
+                let overlay = if foot = 0 then plan.LeftOverlay else plan.RightOverlay
+
+                { leg with
+                    Socket = PoseEvaluation.taskSocket animation time overlay leg stature }
+
+            let leftTarget =
+                BodyFall.footGoal animation now plan.Body (fallenFoot 0) world leftTarget
+
+            let rightTarget =
+                BodyFall.footGoal animation now plan.Body (fallenFoot 1) world rightTarget
 
             let leftLeg = solverLeg 0 leftTarget
             let rightLeg = solverLeg 1 rightTarget
@@ -1596,7 +1611,49 @@ type MotionMatcher
             let leftResidual = residual leftLeg MotionEffector.LeftFoot leftTarget
             let rightResidual = residual rightLeg MotionEffector.RightFoot rightTarget
 
+            // A throw-in overrides the captured arms rather than replacing the clip: the chest and hands start from
+            // the pose the capture stands in, so the throw leaves and rejoins the clip without a jump.
+            BodyFall.applyTopple animation rig plan.Body now facing world
+
+            if PoseEvaluation.throwMix animation now plan.Hands > 0.0f then
+                let pitch = PoseEvaluation.throwTorsoPitch animation now plan.Hands
+
+                if pitch <> 0.0f then
+                    PoseEvaluation.pitchChest rig world mainLocal pitch
+
+                PoseEvaluation.solveHands
+                    animation
+                    now
+                    plan.Hands
+                    rig
+                    world
+                    actor
+                    (MotionInput.localPoint rootPosition facing plan.Hands.Ball)
+                    (PoseEvaluation.handPoint world rig.LeftArm)
+                    (PoseEvaluation.handPoint world rig.RightArm)
+                    (PoseEvaluation.palmNormal world rig.LeftArm)
+                    (PoseEvaluation.palmNormal world rig.RightArm)
+            elif BodyFall.fallWeight animation now plan.Body > 0.0f then
+                let struct (leftTarget, rightTarget) =
+                    BodyFall.armTargets
+                        animation
+                        now
+                        plan.Body
+                        facing
+                        rig
+                        world
+                        (PoseEvaluation.handPoint world rig.LeftArm)
+                        (PoseEvaluation.handPoint world rig.RightArm)
+
+                ConstraintSolve.limb (rig, world, actor, MotionEffector.LeftHand, rig.LeftArm, leftTarget)
+                |> ignore
+
+                ConstraintSolve.limb (rig, world, actor, MotionEffector.RightHand, rig.RightArm, rightTarget)
+                |> ignore
+
+            BodyFall.clampPitch animation plan.Body now world
             ConstraintSolve.correctives rig world
+            BodyFall.applyStagger animation rig plan.Body now facing world
 
             for joint = 0 to rig.JointNodes.Length - 1 do
                 palette[offset + joint] <-

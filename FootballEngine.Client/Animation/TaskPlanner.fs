@@ -211,6 +211,105 @@ module TaskPlanner =
         else
             FootOverlay.empty
 
+    /// A throw-in owns both hands and no foot, so its overlay is sealed from the reservations without touching the
+    /// support plans. Only the newest live task counts: an older throw still in its blend yields to a new one.
+    let sealHands config tick (reservations: TaskReservation[]) offset capacity =
+        let time = float32 tick
+        let fade = config.HandBlendSeconds / config.TickSeconds
+        let mutable selected = -1
+
+        for i = offset to offset + capacity - 1 do
+            let r = reservations[i]
+            let e = r.Evidence
+            let finish = max (float32 (int e.CommitAt) + 1.0f) (float32 (int e.EndsAt))
+
+            if
+                r.Active
+                && e.Family = MotionFamily.ThrowIn
+                && e.Effector = MotionEffector.BothHands
+                && time <= finish + fade
+                && (selected < 0 || e.TaskId > reservations[selected].Evidence.TaskId)
+            then
+                selected <- i
+
+        if selected < 0 then
+            HandOverlay.empty
+        else
+            let e = reservations[selected].Evidence
+
+            let point =
+                if e.Phase = MotionEvidencePhase.Confirmed && e.ConfirmedPoint.IsSome then
+                    e.ConfirmedPoint.Value
+                else
+                    e.PredictedPoint
+
+            { TaskId = e.TaskId
+              Active = true
+              Start = float32 (int e.StartedAt)
+              Commit = float32 (int e.CommitAt)
+              Finish = max (float32 (int e.CommitAt) + 1.0f) (float32 (int e.EndsAt))
+              Ball = MotionInput.vector point }
+
+    /// A fall or stagger is a contact, not a wind-up, so it is sealed from its own record without a preparation.
+    /// Direction comes from the impulse; the facing fallback and the landing side are kept from the previous
+    /// boundary so a turning root cannot flip the body between two landings.
+    let sealBody
+        config
+        tick
+        (root: MotionRootSample)
+        (reservations: TaskReservation[])
+        offset
+        capacity
+        (previous: BodyOverlay)
+        =
+        let time = float32 tick
+        let mutable selected = -1
+
+        for i = offset to offset + capacity - 1 do
+            let r = reservations[i]
+            let e = r.Evidence
+
+            if
+                r.Active
+                && e.Effector = MotionEffector.Body
+                && (e.Family = MotionFamily.Fall || e.Family = MotionFamily.Reaction)
+                && time <= float32 (int e.EndsAt)
+                && (selected < 0 || e.TaskId > reservations[selected].Evidence.TaskId)
+            then
+                selected <- i
+
+        if selected < 0 then
+            BodyOverlay.empty
+        else
+            let e = reservations[selected].Evidence
+            let yaw = MotionInput.facing root.Facing
+            let facing = Vector2(MathF.Sin yaw, MathF.Cos yaw)
+
+            let direction, prone =
+                if previous.Active && previous.TaskId = e.TaskId then
+                    previous.Direction, previous.Prone
+                else
+                    let push =
+                        match e.IncomingVelocity with
+                        | ValueSome v when v.X * v.X + v.Y * v.Y > 1e-8f -> Vector2(v.X, -v.Y)
+                        | _ -> facing
+
+                    let heading = Vector2.Normalize push
+                    heading, Vector2.Dot(heading, facing) >= config.FallProneThreshold
+
+            { TaskId = e.TaskId
+              Active = true
+              Kind =
+                if e.Family = MotionFamily.Fall then
+                    BodyKind.Fall
+                else
+                    BodyKind.Stagger
+              Start = float32 (int e.StartedAt)
+              Ground = float32 (int e.CommitAt)
+              Finish = float32 (int e.EndsAt)
+              Direction = direction
+              Prone = prone }
+
     let ingest (reservations: TaskReservation[]) offset capacity (record: MotionEvidence) =
         let mutable slot = -1
         let mutable free = -1
@@ -253,6 +352,7 @@ module TaskPlanner =
 
             if
                 record.Phase = MotionEvidencePhase.Confirmed
+                && record.Effector <> MotionEffector.Body
                 && (prepared < 0 || record.AvailableAt >= record.CommitAt)
             then
                 ValueSome(InsufficientPreparation(record.Actor, record.TaskId))

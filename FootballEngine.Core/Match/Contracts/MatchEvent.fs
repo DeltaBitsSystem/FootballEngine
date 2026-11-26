@@ -138,6 +138,9 @@ type EventKind =
     | Woodwork
     | KeeperDive
     | ManagerShift
+    | PenaltyAppealDenied
+    | AerialDuel
+    | PlayerDown
 
 module EventFlags =
 
@@ -194,6 +197,9 @@ module EventFlags =
             | EventKind.Woodwork -> 45
             | EventKind.KeeperDive -> 46
             | EventKind.ManagerShift -> 47
+            | EventKind.PenaltyAppealDenied -> 48
+            | EventKind.AerialDuel -> 49
+            | EventKind.PlayerDown -> 50
 
         { Bits = 1UL <<< bit }
 
@@ -277,6 +283,8 @@ type EventData =
     | Woodwork of goal: ClubSide * part: GoalFramePart * x: float<meter> * y: float<meter> * z: float<meter>
     /// A keeper commits to a save: where his gloves will meet the ball and when, so the viewer can stage the dive.
     | KeeperDive of keeper: PlayerId * x: float<meter> * y: float<meter> * z: float<meter> * contactTick: int<subtick>
+    /// A player goes to ground from a contact; `severity` is the foul that felled him, if one did.
+    | PlayerDown of player: PlayerId * severity: FoulSeverity voption
     | Dribble of dribbler: PlayerId * succeeded: bool * x: float<meter> * y: float<meter>
     | Injury of player: PlayerId * severity: int
     | Substitution of playerOut: PlayerId * playerIn: PlayerId
@@ -302,6 +310,10 @@ type EventData =
     | ShootoutFinished
 
     | PlayerBodyFlight of player: PlayerId * sequence: uint64 * airborne: bool
+    /// The referee waved away a penalty appeal for a box contact. Play goes on; the foul stays in the record.
+    | PenaltyAppealDenied of fouler: PlayerId * fouled: PlayerId
+    /// Two players contested a flight in the air; the winner is the one who met it, the loser the one who did not.
+    | AerialDuel of winner: PlayerId * loser: PlayerId
 
 type MatchEvent = { Tick: int<subtick>; Data: EventData }
 
@@ -334,6 +346,8 @@ module MatchEvent =
         | SetPieceKind.GoalKick -> fnv h 3UL
         | SetPieceKind.FreeKick -> fnv h 4UL
         | SetPieceKind.Penalty -> fnv h 5UL
+        | SetPieceKind.IndirectFreeKick -> fnv h 6UL
+        | SetPieceKind.DroppedBall -> fnv h 7UL
 
     let private hashShotResult h result =
         match result with
@@ -586,6 +600,8 @@ module MatchEvent =
             let h = hashCardDecision h card
             let h = hashFloat h x
             hashFloat h y
+        | EventData.PenaltyAppealDenied(fouler, fouled) -> hashPlayer (hashPlayer (fnv h 53UL) fouler) fouled
+        | EventData.AerialDuel(winner, loser) -> hashPlayer (hashPlayer (fnv h 54UL) winner) loser
         | EventData.Card(player, card) -> hashCardColor (hashPlayer (fnv h 5UL) player) card
         | EventData.SetPiece(kind, side) -> hashSide (hashSetPiece (fnv h 6UL) kind) side
         | EventData.SetPieceAt(kind, side, x, y) ->
@@ -622,6 +638,7 @@ module MatchEvent =
                 | FootTouchKind.Kick StrikeKind.Shot -> 3UL
                 | FootTouchKind.Kick StrikeKind.Cross -> 4UL
                 | FootTouchKind.Kick StrikeKind.Clearance -> 5UL
+                | FootTouchKind.Kick StrikeKind.Header -> 14UL
                 | FootTouchKind.Kick(StrikeKind.Restart kind) ->
                     match kind with
                     | SetPieceKind.KickOff -> 6UL
@@ -630,6 +647,8 @@ module MatchEvent =
                     | SetPieceKind.GoalKick -> 9UL
                     | SetPieceKind.FreeKick -> 10UL
                     | SetPieceKind.Penalty -> 11UL
+                    | SetPieceKind.IndirectFreeKick -> 12UL
+                    | SetPieceKind.DroppedBall -> 13UL
 
             let h =
                 fnv (fnv (hashPlayer (fnv h 44UL) player) tag) (if foot = ContactFoot.Left then 0UL else 1UL)
@@ -651,6 +670,12 @@ module MatchEvent =
         | EventData.KeeperDive(keeper, x, y, z, contactTick) ->
             let h = hashFloat (hashFloat (hashFloat (hashPlayer (fnv h 51UL) keeper) x) y) z
             fnv h (uint64 (uint32 (int contactTick)))
+        | EventData.PlayerDown(player, severity) ->
+            let h = hashPlayer (fnv h 55UL) player
+
+            match severity with
+            | ValueSome severity -> hashFoulSeverity (fnv h 1UL) severity
+            | ValueNone -> fnv h 0UL
         | EventData.Dribble(dribbler, succeeded, x, y) ->
             let h = hashPlayer (fnv h 12UL) dribbler
             let h = hashBool h succeeded
@@ -736,6 +761,7 @@ module MatchEvent =
         | EventData.CrossAttempt _ -> EventKind.CrossAttempt
         | EventData.Woodwork _ -> EventKind.Woodwork
         | EventData.KeeperDive _ -> EventKind.KeeperDive
+        | EventData.PlayerDown _ -> EventKind.PlayerDown
         | EventData.Dribble _ -> EventKind.Dribble
         | EventData.Injury _ -> EventKind.Injury
         | EventData.Substitution _ -> EventKind.Substitution
@@ -763,6 +789,8 @@ module MatchEvent =
         | EventData.FootContact _ -> EventKind.FootContact
         | EventData.PhysicalContact _ -> EventKind.PhysicalContact
         | EventData.FootStrikeCancelled _ -> EventKind.FootStrikeCancelled
+        | EventData.PenaltyAppealDenied _ -> EventKind.PenaltyAppealDenied
+        | EventData.AerialDuel _ -> EventKind.AerialDuel
 
     /// EventData has no mutable identity. This deterministic key gives the
     /// structural reducer a stable idempotence boundary until the causal ledger
@@ -802,6 +830,8 @@ module MatchEvent =
         | EventData.Shot(_, result, _, speed, _, _) -> sprintf "Shot %A %.1fm/s" result speed
         | EventData.Goal(side, _, _, _) -> sprintf "GOAL: %A" side
         | EventData.Foul(_, _, severity, _, _) -> sprintf "Foul: %A" severity
+        | EventData.PenaltyAppealDenied(fouler, fouled) -> sprintf "Penalty appeal denied: %A on %A" fouler fouled
+        | EventData.AerialDuel(winner, loser) -> sprintf "Aerial duel: %A beats %A" winner loser
         | EventData.Card(_, card) -> sprintf "Card: %A" card
         | EventData.SetPiece(kind, _) -> sprintf "SetPiece: %A" kind
         | EventData.SetPieceAt(kind, _, x, y) -> sprintf "SetPiece: %A at %.1f,%.1f" kind x y
@@ -828,6 +858,7 @@ module MatchEvent =
         | EventData.CrossAttempt _ -> "Cross attempt"
         | EventData.Woodwork(_, part, _, _, _) -> sprintf "Woodwork %A" part
         | EventData.KeeperDive(keeper, _, y, z, _) -> sprintf "Keeper %A dives (%.1f, %.1f)" keeper (float y) (float z)
+        | EventData.PlayerDown(player, _) -> sprintf "Player %A down" player
         | EventData.Dribble(_, succeeded, _, _) -> sprintf "Dribble succeeded=%b" succeeded
         | EventData.Injury(_, severity) -> sprintf "Injury severity=%d" severity
         | EventData.Substitution(_, _) -> "Substitution"

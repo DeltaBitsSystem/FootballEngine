@@ -775,6 +775,9 @@ module MatchSession =
                     | Ok advance when advance.ReachedTick <> checkpoint.Frontier ->
                         Error(InvalidCheckpoint "checkpoint frontier could not be reached")
                     | Ok _ ->
+                        // A silent replay drains no evidence, and the bounded journal may already have overwritten the
+                        // records from the start: the next published boundary begins at the head, not at sequence 1.
+                        session.MotionCursor <- session.World.Motion.NextSequence
                         let actualHash = MatchOutcomeHash.eventsHash (List.ofSeq session.Events)
 
                         if actualHash <> checkpoint.EventsHash then

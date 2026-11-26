@@ -1029,8 +1029,12 @@ module ContactDynamics =
         let stability =
             float old.Stability |> fun value -> MatchMath.clamp01 (value - stabilityLoss)
 
+        // A body already on its way down is not lifted back to a stagger by a smaller second bump.
         let nextStatus =
-            if deltaSpeed >= ctx.Config.Contact.FallImpulseThreshold then
+            if
+                deltaSpeed >= ctx.Config.Contact.FallImpulseThreshold
+                || old.Status = BodyContactStatus.BodyFalling
+            then
                 BodyContactStatus.BodyFalling
             elif deltaSpeed >= ctx.Config.Contact.StaggerImpulseThreshold then
                 BodyContactStatus.BodyStaggering
@@ -1039,13 +1043,8 @@ module ContactDynamics =
 
         let changed = nextStatus <> old.Status
 
-        let exitsAt =
-            if nextStatus = BodyContactStatus.BodyFalling then
-                world.State.Tick + ctx.Config.ContactAction.RecoveryDuration
-            elif nextStatus = BodyContactStatus.BodyStaggering then
-                world.State.Tick + ctx.Config.ContactAction.RecoveryDuration / 2
-            else
-                old.ExitsAt
+        // ExitsAt = EnteredAt marks a fall or stagger that announceBody has not yet timed and published.
+        let exitsAt = if changed then world.State.Tick else old.ExitsAt
 
         frame.ContactState[slot] <-
             { old with
@@ -1507,7 +1506,8 @@ module ContactDynamics =
                 StationarySince = None
                 GKHoldSince = None
                 Control = BallControl.Free
-                LastTouch = Some profile.Id }
+                LastTouch = Some profile.Id
+                LastStrike = MatchWorld.touchStrike ball profile.Id }
 
         let oldState = frame.ContactState[slot]
         updateBodyResponse ctx.Ctx world scratch index (-impulseX) (-impulseY) 0.0
@@ -1813,10 +1813,26 @@ module ContactDynamics =
                         | BodyContactStatus.BodyFalling -> contactCfg.FallingAccelerationScale
                         | _ -> 1.0
 
-                    let maxAcceleration = scratch.BaseAcceleration[count] * scale
+                    let state = frame.ContactState[slot]
+                    let falling = state.Status = BodyContactStatus.BodyFalling
 
-                    let dx = float frame.TargetVelX[slot] - float frame.VelX[slot]
-                    let dy = float frame.TargetVelY[slot] - float frame.VelY[slot]
+                    // A falling body no longer runs: it slides and comes to rest as it reaches the ground.
+                    let dx, dy, maxAcceleration =
+                        if falling then
+                            let grounded =
+                                float state.EnteredAt
+                                + float contactCfg.FallToGroundSeconds * float ctx.Clock.SubTicksPerSecond
+
+                            let remaining =
+                                max dtBound ((grounded - float world.State.Tick) / float ctx.Clock.SubTicksPerSecond)
+
+                            let vx, vy = float frame.VelX[slot], float frame.VelY[slot]
+                            -vx, -vy, sqrt (vx * vx + vy * vy) / remaining
+                        else
+                            float frame.TargetVelX[slot] - float frame.VelX[slot],
+                            float frame.TargetVelY[slot] - float frame.VelY[slot],
+                            scratch.BaseAcceleration[count] * scale
+
                     let magnitude = sqrt (dx * dx + dy * dy)
                     let acceleration = min maxAcceleration (magnitude / dtBound)
                     let factor = if magnitude > 1e-9 then acceleration / magnitude else 0.0
@@ -1971,6 +1987,128 @@ module ContactDynamics =
                 world.Observation.Associate(event, ActionCause actionId)
         | _ -> ()
 
+    /// Times and publishes a fall or stagger a contact caused this tick; a foul fells its victim whatever the
+    /// impulse, since the boot took his standing leg. A body that drops without evidence and an event is invisible.
+    let private announceBody
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (pid: PlayerId)
+        (foul: FoulSeverity voption)
+        : unit =
+        match MatchWorld.sideOfPlayer ctx.Ctx pid with
+        | ValueNone -> ()
+        | ValueSome side ->
+            match MatchWorld.slotOf ctx.Ctx side pid with
+            | ValueNone -> ()
+            | ValueSome slot ->
+                let frame = (MatchWorld.team world side).Frame
+                let tick = world.State.Tick
+                let cfg = ctx.Ctx.Config.Contact
+                let perSecond = float ctx.Clock.SubTicksPerSecond
+
+                let ticks (seconds: float) =
+                    int (round (seconds * perSecond)) * 1<subtick>
+
+                let old = frame.ContactState[slot]
+
+                let state =
+                    if foul.IsSome && old.Status <> BodyContactStatus.BodyFalling then
+                        { old with
+                            Status = BodyContactStatus.BodyFalling
+                            EnteredAt = tick
+                            ExitsAt = tick
+                            Support = BodySupport.NoBodySupport }
+                    else
+                        old
+
+                let fresh = state.EnteredAt = tick && state.ExitsAt = tick
+
+                if fresh then
+                    // A tripped runner goes down along his run; one knocked over standing goes the way he was pushed.
+                    let vx, vy = float frame.VelX[slot], float frame.VelY[slot]
+
+                    let dirX, dirY =
+                        if vx * vx + vy * vy > 1.0 then
+                            vx, vy
+                        else
+                            float state.PerturbationX, float state.PerturbationY
+
+                    let length = sqrt (dirX * dirX + dirY * dirY)
+
+                    let ux, uy =
+                        if length > 1e-6 then
+                            dirX / length, dirY / length
+                        else
+                            let facing = float frame.BodyFacing[slot]
+                            cos facing, sin facing
+
+                    let px, py = float frame.PosX[slot], float frame.PosY[slot]
+                    let ball = world.State.Ball
+
+                    let falls = state.Status = BodyContactStatus.BodyFalling
+
+                    let struct (commitAt, exitsAt) =
+                        if falls then
+                            // Contact resolution draws no randomness (its RNG stream is the duel's), so the time
+                            // down varies by a hash of who fell and when: reproducible, and not the same every fall.
+                            let mixed =
+                                let h =
+                                    (uint64 (int tick) * 0x9E3779B97F4A7C15UL)
+                                    ^^^ (uint64 (playerValue pid) * 0xBF58476D1CE4E5B9UL)
+
+                                let h = (h ^^^ (h >>> 31)) * 0x94D049BB133111EBUL
+                                float ((h ^^^ (h >>> 29)) >>> 11) / 9007199254740992.0
+
+                            let ground =
+                                float cfg.GroundSecondsMin
+                                + mixed * float (cfg.GroundSecondsMax - cfg.GroundSecondsMin)
+
+                            let extra =
+                                match foul with
+                                | ValueSome FoulSeverity.RedWorthy -> float cfg.GroundExcessiveExtra
+                                | ValueSome FoulSeverity.YellowWorthy -> float cfg.GroundRecklessExtra
+                                | _ -> 0.0
+
+                            let toGround = ticks (float cfg.FallToGroundSeconds)
+                            struct (tick + toGround, tick + toGround + ticks (ground + extra + float cfg.GetUpSeconds))
+                        else
+                            struct (tick + ticks 0.15, tick + ticks (float cfg.StaggerSeconds))
+
+                    frame.ContactState[slot] <- { state with ExitsAt = exitsAt }
+
+                    world.Motion.Append
+                        { Sequence = 0UL
+                          // Its own high bit keeps body tasks apart from contact actions, which use 0x8000... ids.
+                          TaskId = 0x4000000000000000UL ||| world.Motion.NextSequence
+                          Actor = pid
+                          Generation = frame.ContactGeneration[slot]
+                          Family = if falls then MotionFamily.Fall else MotionFamily.Reaction
+                          Effector = MotionEffector.Body
+                          Phase = MotionEvidencePhase.Confirmed
+                          OccurredAt = tick
+                          AvailableAt = tick + 1<subtick>
+                          StartedAt = tick
+                          CommitAt = commitAt
+                          EndsAt = exitsAt
+                          PredictedPoint = Vector3(float32 (px + ux * 1.2), float32 (py + uy * 1.2), 0.0f)
+                          ConfirmedPoint = ValueNone
+                          BallCenter =
+                            Vector3(
+                                float32 ball.Position.X,
+                                float32 ball.Position.Y,
+                                float32 (ball.Position.Z + ball.Radius)
+                            )
+                          IncomingVelocity =
+                            ValueSome(Vector3(float32 (ux * max 1.0 length), float32 (uy * max 1.0 length), 0.0f))
+                          OutgoingVelocity = ValueNone }
+                    |> ignore
+
+                    if falls then
+                        buffer.Events.Add
+                            { Tick = tick
+                              Data = EventData.PlayerDown(pid, foul) }
+
     /// ballFirst: the challenge had already played the ball. That is a fair tackle unless the follow-through is
     /// dangerous, so only DangerousBallFirstSpeed and above makes it a foul.
     let private emitContactFoul
@@ -2043,7 +2181,19 @@ module ContactDynamics =
             if world.Observation.Enabled then
                 record.Action
                 |> Option.iter (fun action -> world.Observation.Associate(foul, ActionCause action))
-        | _ -> ()
+
+            ValueSome(victim, severity)
+        | _ -> ValueNone
+
+    let private settleBodies ctx world buffer (record: ContactRecord) foul =
+        match foul with
+        | ValueSome(victim, severity) -> announceBody ctx world buffer victim (ValueSome severity)
+        | ValueNone -> ()
+
+        announceBody ctx world buffer record.Actor ValueNone
+
+        record.Other
+        |> Option.iter (fun other -> announceBody ctx world buffer other ValueNone)
 
     let private solve (ctx: SystemContext) (world: World) (buffer: EventBuffer) (rng: Rng) : Rng =
         let scratch = world.Contact
@@ -2155,7 +2305,8 @@ module ContactDynamics =
                             let ballFirst = action.Phase = ContactActionPhase.ContactActionCompleted
                             let record = resolveBootContact ctx world scratch impact fraction action
                             publishContact ctx.Ctx world buffer record
-                            emitContactFoul ctx world buffer record ballFirst
+                            let foul = emitContactFoul ctx world buffer record ballFirst
+                            settleBodies ctx world buffer record foul
                             // One leg strike per challenge: the boot is spent, and a lingering overlap must not
                             // re-trip the same player every remaining subtick.
                             tacklerFrame.ContactActions[tacklerSlot] <-
@@ -2173,7 +2324,8 @@ module ContactDynamics =
                             || record.Action.IsSome
                         then
                             publishContact ctx.Ctx world buffer record
-                            emitContactFoul ctx world buffer record false
+                            let foul = emitContactFoul ctx world buffer record false
+                            settleBodies ctx world buffer record foul
 
                     segmentImpacts <- segmentImpacts + 1
                     tickImpacts <- tickImpacts + 1

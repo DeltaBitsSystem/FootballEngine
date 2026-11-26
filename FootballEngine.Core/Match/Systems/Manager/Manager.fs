@@ -518,7 +518,14 @@ module ManagerSystem =
 
             let mutable rng = rng
 
-            for side in [ ClubSide.Home; ClubSide.Away ] do
+            // Law 10.3 allows no substitutions once the kicks from the mark have begun.
+            let sides =
+                if world.State.Shootout.Scheduled then
+                    []
+                else
+                    [ ClubSide.Home; ClubSide.Away ]
+
+            for side in sides do
                 let profile =
                     (if side = ClubSide.Home then
                          ctx.Ctx.HomeClub

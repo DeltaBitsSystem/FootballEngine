@@ -109,6 +109,11 @@ module Scheduler =
             Side = SystemSide.Cognition
             Triggers = [ Trigger.WhenLive(Trigger.OnEventOrEveryN(possessionFlags, 2<tickDelta>)) ]
             Step = PlayerDecision.reflex }
+          // Before Actions, so a claim on a flight in the air is made before the feet are armed for a ball at the boot.
+          { Name = "AerialPlay"
+            Side = SystemSide.Body
+            Triggers = [ Trigger.WhenLive Trigger.EveryTick ]
+            Step = AerialPlay.step }
           { Name = "Actions"
             Side = SystemSide.Body
             Triggers = [ Trigger.WhenLive(Trigger.OnEventOrEveryN(possessionFlags, 2<tickDelta>)) ]

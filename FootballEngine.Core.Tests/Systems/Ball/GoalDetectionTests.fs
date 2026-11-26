@@ -161,7 +161,8 @@ module GoalDetectionTests =
                       "keeper attributes cannot create a save")
 
               testCase "wide of the posts is never a goal" (fun _ ->
-                  let buf = resolveCrossing 6.0<meter> (defLine + 0.1<meter>)
+                  // Wholly over the line (the ball's radius is 0.11 m): a centre 0.1 m past it is still in play.
+                  let buf = resolveCrossing 6.0<meter> (defLine + 0.2<meter>)
                   Expect.isFalse (hasGoal buf) "wide of the posts can't score"
 
                   Expect.isTrue
@@ -251,7 +252,7 @@ module GoalDetectionTests =
                   let world = TestBuilders.minimalWorld ()
                   let defender = ctx.AwayLineup.Profiles.[3].Id
                   let previous = spatial (defLine - 0.5<meter>) 0.5<meter> 0.0<meter>
-                  let current = spatial (defLine + 0.1<meter>) 5.0<meter> 0.0<meter>
+                  let current = spatial (defLine + 0.2<meter>) 5.0<meter> 0.0<meter>
                   configureShot world previous current shooter
 
                   let uncontrolled =
@@ -285,7 +286,7 @@ module GoalDetectionTests =
                   let world = TestBuilders.minimalWorld ()
                   let goalkeeper = ctx.AwayLineup.Profiles.[0].Id
                   let previous = spatial (defLine - 0.5<meter>) 0.5<meter> 0.0<meter>
-                  let current = spatial (defLine + 0.1<meter>) 5.0<meter> 0.0<meter>
+                  let current = spatial (defLine + 0.2<meter>) 5.0<meter> 0.0<meter>
                   configureShot world previous current shooter
 
                   let uncontrolled =

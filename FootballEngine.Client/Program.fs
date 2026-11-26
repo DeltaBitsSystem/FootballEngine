@@ -437,6 +437,21 @@ module Program =
 
             let demo = Shots.buildDemoState opts initialGlobal resolved
 
+            match args |> Array.tryFindIndex ((=) "--find-scenes") with
+            | Some index ->
+                let seeds =
+                    args
+                    |> Array.tryItem (index + 1)
+                    |> Option.bind (fun v ->
+                        match System.Int32.TryParse v with
+                        | true, n -> Some n
+                        | _ -> None)
+                    |> Option.defaultValue 40
+
+                Shots.findScenes seeds demo
+                exit 0
+            | None -> ()
+
             match args |> Array.tryFindIndex ((=) "--match-corpus") with
             | Some index ->
                 let count =

@@ -46,6 +46,10 @@ open FootballEngine.Core.Tests.Systems.Team.OffsideLineTests
 open FootballEngine.Core.Tests.Systems.Manager.ManagerTests
 open FootballEngine.Core.Tests.Stepper.EventApplyTests
 open FootballEngine.Core.Tests.Stepper.RestartContractTests
+open FootballEngine.Core.Tests.Stepper.GoalkeeperSlotTests
+open FootballEngine.Core.Tests.Stepper.SetPieceLawTests
+open FootballEngine.Core.Tests.Stepper.SetPieceLayoutTests
+open FootballEngine.Core.Tests.Stepper.SetPieceExecutionTests
 open FootballEngine.Core.Tests.Contracts.StatsTests
 open FootballEngine.Core.Tests.Contracts.ScoutingTests
 open FootballEngine.Core.Tests.Contracts.SquadPlannerTests
@@ -88,6 +92,10 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Team.CollectiveAttackTests.tests
           positioningTests
           restartContractTests
+          FootballEngine.Core.Tests.Stepper.GoalkeeperSlotTests.goalkeeperSlotTests
+          lawTests
+          layoutAndTakerTests
+          FootballEngine.Core.Tests.Stepper.SetPieceExecutionTests.setPieceExecutionTests
           FootballEngine.Core.Tests.Stepper.CognitionThreadTests.matchTests
           FootballEngine.Core.Tests.Contracts.MatchSessionTests.tests
           FootballEngine.Core.Tests.Contracts.LivePresentationTests.tests
@@ -117,6 +125,7 @@ let main argv =
           possessionTests
           FootballEngine.Core.Tests.Systems.Ball.StrikeTechniqueTests.strikeTechniqueTests
           FootballEngine.Core.Tests.Systems.Players.KeeperSaveTests.keeperSaveTests
+          FootballEngine.Core.Tests.Systems.Players.AerialPlayTests.aerialPlayTests
           schedulerTests
           FootballEngine.Core.Tests.Stepper.CognitionThreadTests.ownershipTests
           flowTests

@@ -124,6 +124,10 @@ type ManagerBrainState() =
     member val QueuedChanges = 0 with get, set
     member val QueuedIntent = SubstitutionIntent.Keep with get, set
 
+/// A keeper's commitment to a penalty: the y he dives toward (0 to stay) and whether the kick has been struck, which
+/// is what ends the commitment.
+type PenaltyGuess = { Y: float; mutable Struck: bool }
+
 type TeamWorld =
     {
         mutable Frame: TeamFrame
@@ -157,6 +161,7 @@ type TeamWorld =
         mutable FormationCache: FormationModel option
         mutable LateralPairs: (int * int)[] option
         mutable GoalkeeperSlot: int option
+        mutable PenaltyGuess: PenaltyGuess voption
         mutable OwnPositions: PositionPoint[]
         mutable MirroredPositions: PositionPoint[]
         mutable FormationTargets: PositionPoint[]
@@ -398,20 +403,62 @@ type ICognitionRunner =
     abstract Start: work: (unit -> unit) -> unit
     abstract Join: unit -> unit
 
+/// What AerialPlay settled for one flight. It outlives the tick it is decided on, since the contact comes later,
+/// so it lives on World, owned by AerialPlay alone; the flight it names is the ball's impulse at the decision.
+[<Struct>]
+type AerialClaim =
+    {
+        Flight: ActionId
+        Claimant: PlayerId
+        ClaimSide: ClubSide
+        ClaimSlot: int
+        /// Where the claimant meets the ball and when; the contact tick is fixed at the decision.
+        Contact: int<subtick>
+        MeetX: float<meter>
+        MeetY: float<meter>
+        /// A catch holds the ball on the contact tick; a strike was already requested as a pending contact.
+        Catches: bool
+        /// The tick the claimant leaves the ground, when the ball is above his standing head.
+        JumpAt: int<subtick> voption
+        /// Everyone running to the meeting point, claimant included, so the contest is played out by the body.
+        Movers: struct (ClubSide * int)[]
+    }
+
+/// The settle watch of the restart being set up, owned by RestartController. Each target's position is sampled at the
+/// start of a window; a target whose player has barely moved across the window is stalled, and counts as set.
+[<Struct>]
+type RestartSettleWatch =
+    {
+        Restart: RestartId
+        Since: int<subtick>
+        /// Sampled position per plan target, in plan order.
+        Sampled: Vec2 array
+        /// Per plan target: moved less than the stall distance over the last window.
+        Stalled: bool array
+    }
+
 /// The single object systems see. All arrays/books owned by this match.
 type World =
-    { mutable State: MatchState
-      mutable Officials: OfficialsState
-      Home: TeamWorld
-      Away: TeamWorld
-      AppliedEventIds: System.Collections.Generic.HashSet<EventId>
-      Observation: ObservationBuffer
-      Motion: MotionEvidenceJournal
-      Reviews: RefereeReviewBook
-      Contact: ContactScratch
-      mutable NextRestartId: uint64
-      mutable NextContactId: uint64
-      Cognition: CognitionSide }
+    {
+        mutable State: MatchState
+        mutable Officials: OfficialsState
+        Home: TeamWorld
+        Away: TeamWorld
+        AppliedEventIds: System.Collections.Generic.HashSet<EventId>
+        Observation: ObservationBuffer
+        Motion: MotionEvidenceJournal
+        Reviews: RefereeReviewBook
+        Contact: ContactScratch
+        mutable NextRestartId: uint64
+        mutable NextContactId: uint64
+        Cognition: CognitionSide
+        /// Players sent to jump by the wall of the last direct free kick; consumed on the first live tick.
+        mutable WallJumpers: (ClubSide * PlayerId) array
+        /// The aerial claim on the current flight, if AerialPlay has made one.
+        mutable AerialClaim: AerialClaim voption
+        /// Owned by RestartController: the settle watch of the restart being set up, empty between restarts.
+        mutable RestartSettle: RestartSettleWatch voption
+    }
 
 /// What cognition writes through during a tick: its own events, an observation journal and, when it runs on
 /// another thread, a view of the world whose bodies are copied at the barrier. Kept per match so the hot path

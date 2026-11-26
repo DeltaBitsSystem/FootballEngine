@@ -210,6 +210,43 @@ module StrikeTechniqueTests =
 
                   Expect.equal shaped shot "the surface does not count the shot's miss twice")
 
+              testCase "a penalty, a corner and a header keep the aim their own models gave them" (fun _ ->
+                  let c, world = kicker 60.0f
+
+                  for kind in
+                      [ StrikeKind.Restart SetPieceKind.Penalty
+                        StrikeKind.Restart SetPieceKind.Corner
+                        StrikeKind.Header ] do
+                      let owned = impulse 15.0 0.0 kind
+
+                      let struct (shaped, _) =
+                          StrikeTechnique.shape
+                              c
+                              world
+                              ClubSide.Home
+                              5
+                              ContactFoot.Right
+                              StrikeSurface.Instep
+                              owned
+                              (Rng.ofSeed 3UL)
+
+                      Expect.equal shaped owned $"{kind} already carries its own aim error and curl"
+
+                  let pass = impulse 15.0 0.0 StrikeKind.Pass
+
+                  let struct (shapedPass, _) =
+                      StrikeTechnique.shape
+                          c
+                          world
+                          ClubSide.Home
+                          5
+                          ContactFoot.Right
+                          StrikeSurface.Instep
+                          pass
+                          (Rng.ofSeed 3UL)
+
+                  Expect.notEqual shapedPass pass "an ordinary pass is still shaped by its surface")
+
               testCase "a curled shot bends toward its aim whichever goal it attacks" (fun _ ->
                   // Real aerodynamics, not the sign helper alone: the spin it asks for must push the ball toward the
                   // aim side for a shot travelling +X and for one travelling -X.

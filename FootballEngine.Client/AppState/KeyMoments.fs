@@ -25,6 +25,10 @@ module KeyMoments =
     /// about 34 m from the centre of the goal, so anything shorter would never show a corner.
     let setPieceZoneMeters = 35.0
 
+    /// A set piece is watched this long before the earliest authorization. A penalty is struck about two seconds after
+    /// it is authorized, so watching only from authorization would start its build-up too late to show three seconds of it.
+    let setPieceLeadSeconds = 4
+
     /// Watching continues this long after the last trigger so play at the edge of the zone does not flicker
     /// between fast and real time.
     let watchHoldSeconds = 4
@@ -51,10 +55,16 @@ module KeyMoments =
         }
 
     type PendingRestart =
-        { Kind: SetPieceKind
-          Side: ClubSide
-          X: float
-          Y: float }
+        {
+            Kind: SetPieceKind
+            Side: ClubSide
+            X: float
+            Y: float
+            /// False while the taker and the players are still getting into place; the restart is then not yet a chance.
+            Authorized: bool
+            /// The earliest tick the restart can be authorized: its award plus the kind's preparation time.
+            DueTick: int<subtick>
+        }
 
     /// What the runtime knows after one advance.
     type SliceInput =
@@ -132,7 +142,24 @@ module KeyMoments =
                     { Kind = restart.Kind
                       Side = restart.Side
                       X = float restart.Spot.X
-                      Y = float restart.Spot.Y }
+                      Y = float restart.Spot.Y
+                      Authorized =
+                        match restart.Phase with
+                        | RestartPhase.Awarded
+                        | RestartPhase.Positioning -> false
+                        | RestartPhase.Authorized
+                        | RestartPhase.AwaitingContact
+                        | RestartPhase.Completed -> true
+                      DueTick =
+                        match restart.Plan with
+                        | Some plan ->
+                            let preparation =
+                                RestartController.preparationOf BalanceConfig.defaultConfig.SetPiece plan
+
+                            restart.AwardTick
+                            + int (round (float preparation * float SimulationClock.defaultClock.SubTicksPerSecond))
+                              * 1<subtick>
+                        | None -> restart.AwardTick }
             | _ -> None
           InPlay = (world.State.Flow = MatchFlow.Live)
           UserSide = userSide
@@ -169,6 +196,10 @@ module KeyMoments =
             | Some side ->
                 distanceToAttackedGoal input.HomeAttacksPositiveX side input.BallX input.BallY
                 <= dangerZoneMeters
+                // A carrier level with the box, out by the corner flag, is one cut-back from a chance: a goal from a
+                // run along the byline started watching only 2.8 s before the shot.
+                || abs (goalX input.HomeAttacksPositiveX side - input.BallX)
+                   <= float Pitch.PenaltyAreaDepth
             // A ball in flight or loose has no possessor, yet a shot, a rebound or a clearance gone wrong near a goal is
             // exactly what the manager came to see; without this a goal can land in the gap between two Watch windows.
             // A restart or a goal pause is excluded: a goal kick waits with a loose ball inside the zone and a ball
@@ -180,17 +211,24 @@ module KeyMoments =
                    <= looseBallZoneMeters
             | None -> false
 
+        // The walk-up to a set piece is ~15-25 s of players getting into place; it is cruised, and the restart is
+        // watched from setPieceLeadSeconds before its earliest authorization, and always once it is authorized.
         let restartInZone =
             match input.PendingRestart with
-            | Some restart ->
+            | Some restart when
+                restart.Authorized
+                || input.Tick + setPieceLeadSeconds * input.SubticksPerSecond * 1<subtick>
+                   >= restart.DueTick
+                ->
                 match restart.Kind with
                 | SetPieceKind.Penalty
                 | SetPieceKind.Corner
-                | SetPieceKind.FreeKick ->
+                | SetPieceKind.FreeKick
+                | SetPieceKind.IndirectFreeKick ->
                     distanceToAttackedGoal input.HomeAttacksPositiveX restart.Side restart.X restart.Y
                     <= setPieceZoneMeters
                 | _ -> false
-            | None -> false
+            | _ -> false
 
         ballInZone || restartInZone
 

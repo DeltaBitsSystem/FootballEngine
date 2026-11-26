@@ -311,8 +311,10 @@ module DefensiveTransitionTests =
                   let silent = MatchSession.create Scheduler.systems input MatchRunMode.Fast |> unwrap
                   captured.World.Observation.Enabled <- true
                   silent.World.Observation.Enabled <- false
-                  MatchSession.advanceTo 12000<subtick> captured |> unwrap |> ignore
-                  MatchSession.advanceTo 12000<subtick> silent |> unwrap |> ignore
+                  // Long enough for the script to reach an organized defence: with the box calibration of the set
+                  // pieces work the first five minutes no longer do.
+                  MatchSession.advanceTo 36000<subtick> captured |> unwrap |> ignore
+                  MatchSession.advanceTo 36000<subtick> silent |> unwrap |> ignore
 
                   Expect.isTrue
                       (captured.World.Observation.Snapshot().Entries

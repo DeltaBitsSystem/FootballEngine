@@ -86,20 +86,31 @@ let unitTests =
               let next, _ = stepKeyMoments looseMidfield KeyMoments.init
               Expect.equal next.Pace KeyMoments.Cruise "a loose ball far from both goals is quiet"
 
-          testCase "a pending corner near goal is watched from the award"
+          testCase
+              "a corner near goal is cruised while players get into place, watched in the lead and once it is authorized"
           <| fun _ ->
-              let input =
-                  { baseInput (seconds 10) with
+              let due = seconds 30
+
+              let corner tick authorized =
+                  { baseInput tick with
                       Possession = None
                       PendingRestart =
                           Some
                               { Kind = SetPieceKind.Corner
                                 Side = ClubSide.Home
                                 X = 52.0
-                                Y = 33.0 } }
+                                Y = 33.0
+                                Authorized = authorized
+                                DueTick = due } }
 
-              let next, _ = stepKeyMoments input KeyMoments.init
-              Expect.equal next.Pace KeyMoments.Watch "a corner is a chance"
+              let walkUp, _ = stepKeyMoments (corner (seconds 10) false) KeyMoments.init
+              Expect.equal walkUp.Pace KeyMoments.Cruise "the walk-up to a corner is not yet a chance"
+
+              let lead, _ = stepKeyMoments (corner (seconds 27) false) KeyMoments.init
+              Expect.equal lead.Pace KeyMoments.Watch "the last seconds before the kick is due are watched"
+
+              let authorized, _ = stepKeyMoments (corner (seconds 30) true) KeyMoments.init
+              Expect.equal authorized.Pace KeyMoments.Watch "the delivery of an authorized corner is watched"
 
           testCase "a goal stops exactly once, only after four seconds past the goal tick"
           <| fun _ ->
@@ -356,8 +367,8 @@ type private Run =
       Stops: KeyMomentReason list
       EventKinds: Map<string, int> }
 
-let private job () =
-    let matchId, gs = LiveMatchTests.scheduledCareer ()
+let private job (seed: uint64) =
+    let matchId, gs = LiveMatchTests.scheduledCareerWithSeed seed
     let balance = WeightMergeSettings.mergeWithOverridesSave None
     let clock = FootballEngine.World.WorldClockOps.init ()
 
@@ -371,8 +382,8 @@ let private finishOf (session: MatchSession) =
     | Error error -> failtestf "cannot finish: %A" error
 
 /// Without a director: coarse constant slices, the shape of an unwatched skip.
-let private plainRun () : uint64 * (int * int) =
-    let job, _ = job ()
+let private plainRun (seed: uint64) : uint64 * (int * int) =
+    let job, _ = job seed
 
     match MatchSession.create Scheduler.systems job.Input MatchRunMode.Fast with
     | Error error -> failtestf "%A" error
@@ -389,8 +400,8 @@ let private plainRun () : uint64 * (int * int) =
 
 /// The runtime's loop without the UI: Cruise advances a second, Watch the live slice. `blind` removes the
 /// danger-zone facts to show the window assertion detects a director that ignores them.
-let private directedRun (blind: bool) : Run =
-    let job, gs = job ()
+let private directedRun (seed: uint64) (blind: bool) : Run =
+    let job, gs = job seed
 
     let userSide =
         if uint64 gs.UserClubId = job.Input.Context.HomeClub.Id then
@@ -481,7 +492,23 @@ let private buildUpSeen (run: Run) (goal: int<subtick>) =
     run.WatchWindows
     |> List.exists (fun (start, finish) -> start <= goal - seconds 3 && goal <= finish)
 
-let private cached = lazy (directedRun false, directedRun true, plainRun ())
+/// The seeds the fixture may use, starting at the career seed the live-match tests have always used.
+let private fixtureSeeds = [ 0xC02UL .. 0xC02UL + 20UL ]
+
+/// The first seed whose match has a goal. The goal assertions are vacuous on a 0-0 match, so the fixture must find
+/// one rather than assume it.
+let private seedWithGoals () =
+    match
+        fixtureSeeds
+        |> List.tryFind (fun seed -> let _, (home, away) = plainRun seed in home + away > 0)
+    with
+    | Some seed -> seed
+    | None -> failtestf "no seed in %A produces a match with a goal" fixtureSeeds
+
+let private cached =
+    lazy
+        (let seed = seedWithGoals ()
+         directedRun seed false, directedRun seed true, plainRun seed)
 
 let integrationTests =
     testList

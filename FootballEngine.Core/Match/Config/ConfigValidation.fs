@@ -421,18 +421,10 @@ module ConfigValidation =
               yield "Ball.SaveReflexWeight must be in [0, 1]"
           if b.SavePositioningWeight < 0.0 || b.SavePositioningWeight > 1.0 then
               yield "Ball.SavePositioningWeight must be in [0, 1]"
-          // Beyond the penalty spot distance, the shootout keeper's positional penalty would dominate every kick.
-          if
-              b.ShootoutSaveDistancePenalty < 0.0<meter>
-              || b.ShootoutSaveDistancePenalty > 50.0<meter>
-          then
-              yield "Ball.ShootoutSaveDistancePenalty must be in [0, 50] m"
           if b.ReceptionBase < 0.0 || b.ReceptionBase > 1.0 then
               yield "Ball.ReceptionBase must be in [0, 1]"
           if b.ReceptionSpacePenalty < 0.0 || b.ReceptionSpacePenalty > 1.0 then
               yield "Ball.ReceptionSpacePenalty must be in [0, 1]"
-          if b.ShootoutSaveBaseProbability < 0.0 || b.ShootoutSaveBaseProbability > 1.0 then
-              yield "Ball.ShootoutSaveBaseProbability must be in [0, 1]"
           if b.InterceptionPaceWeight < 0.0 || b.InterceptionPaceWeight > 1.0 then
               yield "Ball.InterceptionPaceWeight must be in [0, 1]"
           // Intent boost >5 would make intent dominate over pace
@@ -702,6 +694,28 @@ module ConfigValidation =
               || c.FallingAccelerationScale > 1.0
           then
               yield "Contact.FallingAccelerationScale must be finite and in [0, 1]"
+
+          if c.FallToGroundSeconds <= 0.0<second> || c.FallToGroundSeconds > 2.0<second> then
+              yield "Contact.FallToGroundSeconds must be in (0, 2] s"
+
+          if
+              c.GroundSecondsMin < 0.0<second>
+              || c.GroundSecondsMax < c.GroundSecondsMin
+              || c.GroundSecondsMax > 10.0<second>
+          then
+              yield "Contact.GroundSecondsMin/Max must satisfy 0 <= min <= max <= 10 s"
+
+          if
+              c.GroundRecklessExtra < 0.0<second>
+              || c.GroundExcessiveExtra < c.GroundRecklessExtra
+          then
+              yield "Contact.GroundRecklessExtra must be >= 0 and GroundExcessiveExtra >= it"
+
+          if c.GetUpSeconds <= 0.0<second> || c.GetUpSeconds > 5.0<second> then
+              yield "Contact.GetUpSeconds must be in (0, 5] s"
+
+          if c.StaggerSeconds <= 0.0<second> || c.StaggerSeconds > 3.0<second> then
+              yield "Contact.StaggerSeconds must be in (0, 3] s"
           if
               not (System.Double.IsFinite c.PositionCorrectionPercent)
               || c.PositionCorrectionPercent < 0.0
@@ -742,6 +756,11 @@ module ConfigValidation =
                 "ReactionSkill", float k.ReactionSkill, 0.0, float k.ReactionBase
                 "ArmReach", float k.ArmReach, 0.3, 1.2
                 "ShoulderHeightRatio", k.ShoulderHeightRatio, 0.6, 0.95
+                "BodyBlockHalfWidth", float k.BodyBlockHalfWidth, 0.1, 1.0
+                "SmotherReach", float k.SmotherReach, 0.0, 3.0
+                "SmotherRate", k.SmotherRate, 0.0, 20.0
+                "LooseBallGatherSpeed", float k.LooseBallGatherSpeed, 0.0, 30.0
+                "LooseBallGatherShare", k.LooseBallGatherShare, 0.0, 10.0
                 "DiveSetup", float k.DiveSetup, 0.0, 0.5
                 "DiveSpeed", float k.DiveSpeed, 0.5, 8.0
                 "MaxDive", float k.MaxDive, 0.0, 2.5
@@ -817,6 +836,70 @@ module ConfigValidation =
           then
               yield "ContactAction.DangerousBallFirstSpeed must be between reckless and excessive thresholds" ]
 
+    let validateAerial (a: AerialConfig) : string list =
+        let positive (name: string) (value: float) (maximum: float) =
+            if not (System.Double.IsFinite value) || value <= 0.0 || value > maximum then
+                Some $"Aerial.{name} must be finite and in (0, {maximum}]"
+            else
+                None
+
+        let probability (name: string) (value: float) =
+            if not (System.Double.IsFinite value) || value < 0.0 || value > 1.0 then
+                Some $"Aerial.{name} must be finite and in [0, 1]"
+            else
+                None
+
+        let ordered (name: string) (low: float) (high: float) =
+            if low > high then
+                Some $"Aerial.{name} low bound must not exceed the high bound"
+            else
+                None
+
+        [ positive "HeadReach" (float a.HeadReach) 1.0
+          positive "JumpReachBase" (float a.JumpReachBase) 1.0
+          positive "JumpReachGain" (float a.JumpReachGain) 1.0
+          positive "AerialPaceBase" (float a.AerialPaceBase) 15.0
+          positive "AerialPaceGain" (float a.AerialPaceGain) 15.0
+          positive "PredictionHorizon" (float a.PredictionHorizon) 3.0
+          probability "ClaimRunShare" a.ClaimRunShare
+          positive "ContestRadius" (float a.ContestRadius) 30.0
+          positive "ContestWindow" (float a.ContestWindow) 1.0
+          positive "DuelNoise" a.DuelNoise 50.0
+          positive "HeaderShotRange" (float a.HeaderShotRange) 30.0
+          positive "HeaderGoalVisibleY" (float a.HeaderGoalVisibleY) 20.0
+          positive "HeaderErrorBase" a.HeaderErrorBase 1.0
+          positive "HeaderErrorSkill" a.HeaderErrorSkill 1.0
+          positive "HeaderSpeedBase" (float a.HeaderSpeedBase) 40.0
+          positive "HeaderSpeedHeading" (float a.HeaderSpeedHeading) 40.0
+          positive "FlickDistance" (float a.FlickDistance) (float Pitch.HalfLength)
+          probability "HeadBandLowRatio" a.HeadBandLowRatio
+          probability "JumpCommitRatio" a.JumpCommitRatio
+          probability "KeeperCatchChance" a.KeeperCatchChance
+          probability "HeaderIncomingShare" a.HeaderIncomingShare
+          ordered "HeaderAimHeight" (float a.HeaderAimHeightLow) (float a.HeaderAimHeightHigh)
+          ordered "ClearanceDistance" (float a.ClearanceMinDistance) (float a.ClearanceMaxDistance)
+          ordered "ClearanceArrival" (float a.ClearanceArrivalMin) (float a.ClearanceArrivalMax)
+          ordered "ClearanceSpeed" (float a.ClearanceSpeedMin) (float a.ClearanceSpeedMax)
+          ordered "HeaderPassDistance" (float a.HeaderPassMinDistance) (float a.HeaderPassMaxDistance)
+          ordered "HeaderPassSpeed" (float a.HeaderPassSpeedMin) (float a.HeaderPassSpeedMax)
+          if not (System.Double.IsFinite a.LateArrivalPenalty) || a.LateArrivalPenalty < 0.0 then
+              Some "Aerial.LateArrivalPenalty must be finite and non-negative"
+          if
+              not (System.Double.IsFinite a.OwnBoxSetAdvantage)
+              || a.OwnBoxSetAdvantage < 0.0
+              || a.OwnBoxSetAdvantage > 200.0
+          then
+              Some "Aerial.OwnBoxSetAdvantage must be finite and in [0, 200]"
+          if
+              not (System.Double.IsFinite a.KeeperClaimFloor)
+              || a.KeeperClaimFloor < 0.0
+              || a.KeeperClaimFloor > 100.0
+          then
+              Some "Aerial.KeeperClaimFloor must be finite and in [0, 100]"
+          if float a.HeaderAimHeightHigh > float Pitch.GoalHeight then
+              Some "Aerial.HeaderAimHeightHigh must stay under the crossbar" ]
+        |> List.choose id
+
     let validateActions (a: ActionsConfig) : string list =
         [ if a.PassBaseQuality < 0.0 || a.PassBaseQuality > 1.0 then
               yield "Actions.PassBaseQuality must be in [0, 1]"
@@ -881,6 +964,13 @@ module ConfigValidation =
               || a.ShotPlacementSpeedCost > 0.8
           then
               yield "Actions.ShotPlacementSpeedCost must be in [0, 0.8]"
+
+          if
+              not (System.Double.IsFinite a.ShotPressureError)
+              || a.ShotPressureError < 0.0
+              || a.ShotPressureError > 1.0
+          then
+              yield "Actions.ShotPressureError must be in [0, 1]"
           if
               not (System.Double.IsFinite(float a.CrossArrivalHeight))
               || a.CrossArrivalHeight < 0.0<meter>
@@ -939,19 +1029,322 @@ module ConfigValidation =
           if a.ReflexDecisionRadius <= 0.0<meter> then
               yield "Actions.ReflexDecisionRadius must be positive" ]
 
+    let private inUnit (name: string) (v: float) : string list =
+        if v < 0.0 || v > 1.0 then
+            [ $"{name} must be in [0, 1]" ]
+        else
+            []
+
+    let private inMeters (name: string) (lo: float) (hi: float) (v: float<meter>) : string list =
+        if float v < lo || float v > hi then
+            [ $"{name} must be in [{lo}, {hi}] m" ]
+        else
+            []
+
+    let private validateSetPieceTakers (t: SetPieceTakerConfig) : string list =
+        let weightSums (name: string) (weights: float list) =
+            if abs (List.sum weights - 1.0) > 1e-9 then
+                [ $"SetPiece.Takers.{name} weights must sum to 1" ]
+            else
+                []
+
+        [ yield! inUnit "SetPiece.Takers.PenaltyTakingWeight" t.PenaltyTakingWeight
+          yield! inUnit "SetPiece.Takers.PenaltyComposureWeight" t.PenaltyComposureWeight
+          yield! inUnit "SetPiece.Takers.PenaltyFinishingWeight" t.PenaltyFinishingWeight
+          yield! inUnit "SetPiece.Takers.DirectFreeKickTechniqueWeight" t.DirectFreeKickTechniqueWeight
+          yield! inUnit "SetPiece.Takers.DirectFreeKickLongShotsWeight" t.DirectFreeKickLongShotsWeight
+          yield! inUnit "SetPiece.Takers.CornerCrossingWeight" t.CornerCrossingWeight
+          yield! inUnit "SetPiece.Takers.CornerFreeKickWeight" t.CornerFreeKickWeight
+          yield! weightSums "Penalty" [ t.PenaltyTakingWeight; t.PenaltyComposureWeight; t.PenaltyFinishingWeight ]
+          yield! inMeters "SetPiece.Takers.ThrowInFlankReach" 0.0 40.0 t.ThrowInFlankReach
+          yield! weightSums "DirectFreeKick" [ t.DirectFreeKickTechniqueWeight; t.DirectFreeKickLongShotsWeight ]
+          yield! weightSums "Corner" [ t.CornerCrossingWeight; t.CornerFreeKickWeight ] ]
+
+    let private validateSetPieceLayout (l: SetPieceLayoutConfig) : string list =
+        [ yield! inMeters "SetPiece.Layout.ThrowInTakerBeyondLine" 0.0 1.0 l.ThrowInTakerBeyondLine
+          yield! inMeters "SetPiece.Layout.ThrowInDownLineAhead" 0.0 20.0 l.ThrowInDownLineAhead
+          yield! inMeters "SetPiece.Layout.ThrowInDownLineInset" 0.0 33.0 l.ThrowInDownLineInset
+          yield! inMeters "SetPiece.Layout.ThrowInInfieldAhead" 0.0 20.0 l.ThrowInInfieldAhead
+          yield! inMeters "SetPiece.Layout.ThrowInInfieldInset" 0.0 33.0 l.ThrowInInfieldInset
+          yield! inMeters "SetPiece.Layout.ThrowInBackBehind" 0.0 20.0 l.ThrowInBackBehind
+          yield! inMeters "SetPiece.Layout.ThrowInBackInset" 0.0 33.0 l.ThrowInBackInset
+          yield! inMeters "SetPiece.Layout.ThrowInPressureRadius" 0.0 15.0 l.ThrowInPressureRadius
+          yield! inMeters "SetPiece.Layout.ThrowInMarkerDistance" 0.0 5.0 l.ThrowInMarkerDistance
+          yield! inMeters "SetPiece.Layout.ThrowInCheckRunDistance" 0.0 10.0 l.ThrowInCheckRunDistance
+          yield! inMeters "SetPiece.Layout.ThrowInMaxOptionWalk" 0.0 40.0 l.ThrowInMaxOptionWalk
+          yield! inMeters "SetPiece.Layout.KickOffReceiverDepth" 0.0 20.0 l.KickOffReceiverDepth
+          yield! inMeters "SetPiece.Layout.KickOffHalfMargin" 0.0 5.0 l.KickOffHalfMargin
+          yield! inMeters "SetPiece.Layout.GoalKickCentreBackDepth" 0.0 30.0 l.GoalKickCentreBackDepth
+          yield! inMeters "SetPiece.Layout.GoalKickCentreBackWidth" 0.0 33.0 l.GoalKickCentreBackWidth
+          yield! inMeters "SetPiece.Layout.GoalKickMidfieldDepth" 0.0 40.0 l.GoalKickMidfieldDepth
+          yield! inMeters "SetPiece.Layout.GoalKickFullBackDepth" 0.0 50.0 l.GoalKickFullBackDepth
+          yield! inMeters "SetPiece.Layout.GoalKickFullBackWidth" 0.0 33.0 l.GoalKickFullBackWidth
+          yield! inMeters "SetPiece.Layout.GoalKickPressDepth" 0.0 40.0 l.GoalKickPressDepth
+          yield! inMeters "SetPiece.Layout.GoalKickPressWidth" 0.0 33.0 l.GoalKickPressWidth
+          yield! inMeters "SetPiece.Layout.GoalKickShortRadius" 0.0 30.0 l.GoalKickShortRadius
+          if l.GoalKickShortMaxPressers < 0 || l.GoalKickShortMaxPressers > 10 then
+              yield "SetPiece.Layout.GoalKickShortMaxPressers must be in [0, 10]"
+          yield! inMeters "SetPiece.Layout.GoalKickLongDepth" 0.0 70.0 l.GoalKickLongDepth
+          yield! inMeters "SetPiece.Layout.GoalKickLongMaxWidth" 0.0 33.0 l.GoalKickLongMaxWidth
+          yield! inUnit "SetPiece.Layout.AerialHeadingWeight" l.AerialHeadingWeight
+          yield! inUnit "SetPiece.Layout.AerialJumpWeight" l.AerialJumpWeight
+          yield! inUnit "SetPiece.Layout.AerialStrengthWeight" l.AerialStrengthWeight
+          if abs (l.AerialHeadingWeight + l.AerialJumpWeight + l.AerialStrengthWeight - 1.0) > 1e-9 then
+              yield "SetPiece.Layout aerial weights must sum to 1"
+          yield! inMeters "SetPiece.Layout.PenaltyArcMargin" 0.0 5.0 l.PenaltyArcMargin
+          yield! inMeters "SetPiece.Layout.PenaltyRunUpDepth" 0.0 10.0 l.PenaltyRunUpDepth
+          yield! inMeters "SetPiece.Layout.PenaltyRunUpWidth" 0.0 5.0 l.PenaltyRunUpWidth
+          yield! inMeters "SetPiece.Layout.DirectFreeKickRunUpDepth" 0.0 10.0 l.DirectFreeKickRunUpDepth
+          yield! inMeters "SetPiece.Layout.DirectFreeKickRunUpWidth" 0.0 5.0 l.DirectFreeKickRunUpWidth
+          yield! inMeters "SetPiece.Layout.PenaltyArcMaxWidth" 0.0 33.0 l.PenaltyArcMaxWidth
+          // The ring must stay inside the 9.15 m centre circle.
+          yield! inMeters "SetPiece.Layout.ShootoutCircleRadius" 1.0 9.0 l.ShootoutCircleRadius
+          yield! inMeters "SetPiece.Layout.ShootoutKeeperLineOffset" 0.0 10.0 l.ShootoutKeeperLineOffset
+          if l.PenaltyRestDefenders < 0 || l.PenaltyRestDefenders > 5 then
+              yield "SetPiece.Layout.PenaltyRestDefenders must be in [0, 5]"
+          if l.CornerRunners < 1 || l.CornerRunners > 4 then
+              yield "SetPiece.Layout.CornerRunners must be in [1, 4]"
+          if l.CornerLateRunners < l.CornerRunners || l.CornerLateRunners > 5 then
+              yield "SetPiece.Layout.CornerLateRunners must be in [CornerRunners, 5]"
+          if l.CornerLateMinute < 0<matchMin> || l.CornerLateMinute > 120<matchMin> then
+              yield "SetPiece.Layout.CornerLateMinute must be in [0, 120] min"
+          if l.CrossedWallPlayers < 0 || l.CrossedWallPlayers > 5 then
+              yield "SetPiece.Layout.CrossedWallPlayers must be in [0, 5]"
+          if l.CrossRunners < 1 || l.CrossRunners > 4 then
+              yield "SetPiece.Layout.CrossRunners must be in [1, 4]"
+          if l.RestDefenceCount < 0 || l.RestDefenceCount > 4 then
+              yield "SetPiece.Layout.RestDefenceCount must be in [0, 4]"
+          if l.CornerZonalCount < 0 || l.CornerZonalCount > 5 then
+              yield "SetPiece.Layout.CornerZonalCount must be in [0, 5]"
+          if l.CornerSecondBallCount < 0 || l.CornerSecondBallCount > 4 then
+              yield "SetPiece.Layout.CornerSecondBallCount must be in [0, 4]"
+          if l.BoxRunnerCount < 0 || l.BoxRunnerCount > 5 then
+              yield "SetPiece.Layout.BoxRunnerCount must be in [0, 5]"
+          if l.WallKeptFree < 0 || l.WallKeptFree > 5 then
+              yield "SetPiece.Layout.WallKeptFree must be in [0, 5]"
+          if l.WallCentralNear < l.WallCentralMid || l.WallCentralMid < l.WallCentralFar then
+              yield "SetPiece.Layout central wall sizes must step down with distance"
+          if l.WallHalfWideNear < l.WallHalfWideFar || l.WallWideNear < l.WallWideFar then
+              yield "SetPiece.Layout wide wall sizes must step down with distance"
+          for name, count in
+              [ "WallCentralNear", l.WallCentralNear
+                "WallCentralMid", l.WallCentralMid
+                "WallCentralFar", l.WallCentralFar
+                "WallHalfWideNear", l.WallHalfWideNear
+                "WallHalfWideFar", l.WallHalfWideFar
+                "WallWideNear", l.WallWideNear
+                "WallWideFar", l.WallWideFar ] do
+              if count < 0 || count > 10 then
+                  yield $"SetPiece.Layout.{name} must be in [0, 10]"
+          if l.ShortPassCandidates < 1 || l.ShortPassCandidates > 10 then
+              yield "SetPiece.Layout.ShortPassCandidates must be in [1, 10]"
+          yield! inMeters "SetPiece.Layout.ShortPassMinDistance" 0.0 40.0 l.ShortPassMinDistance
+          yield! inMeters "SetPiece.Layout.ShortPassMaxDistance" 0.0 60.0 l.ShortPassMaxDistance
+          if l.ShortPassMinDistance > l.ShortPassMaxDistance then
+              yield "SetPiece.Layout.ShortPassMinDistance must not exceed ShortPassMaxDistance"
+          if l.CrossLineMinDepth > l.CrossLineMaxDepth then
+              yield "SetPiece.Layout.CrossLineMinDepth must not exceed CrossLineMaxDepth"
+          if l.WallNearRange > l.WallMidRange then
+              yield "SetPiece.Layout.WallNearRange must not exceed WallMidRange"
+          yield! inUnit "SetPiece.Layout.DirectKeeperFarPost" l.DirectKeeperFarPost
+          for name, value, lo, hi in
+              [ "CornerRunnerStartDepth", l.CornerRunnerStartDepth, 0.0, 16.5
+                "RunnerStartSpread", l.RunnerStartSpread, 0.0, 20.0
+                "CornerSpotRunDepth", l.CornerSpotRunDepth, 0.0, 16.5
+                "CornerFarPostRunDepth", l.CornerFarPostRunDepth, 0.0, 16.5
+                "CornerFarPostRunWidth", l.CornerFarPostRunWidth, 0.0, 7.0
+                "CornerNearPostRunDepth", l.CornerNearPostRunDepth, 0.0, 16.5
+                "CornerNearPostRunWidth", l.CornerNearPostRunWidth, 0.0, 7.0
+                "CornerCentreRunDepth", l.CornerCentreRunDepth, 0.0, 16.5
+                "CornerCentreRunWidth", l.CornerCentreRunWidth, 0.0, 7.0
+                "CornerFarEdgeRunDepth", l.CornerFarEdgeRunDepth, 0.0, 16.5
+                "CornerFarEdgeRunWidth", l.CornerFarEdgeRunWidth, 0.0, 9.16
+                "CornerSecondBallDepth", l.CornerSecondBallDepth, 0.0, 30.0
+                "CornerSecondBallWidth", l.CornerSecondBallWidth, 0.0, 20.16
+                "CornerShortDepth", l.CornerShortDepth, 0.0, 10.0
+                "CornerShortInset", l.CornerShortInset, 0.0, 34.0
+                "CornerSupportDepth", l.CornerSupportDepth, 0.0, 52.5
+                "SupportWidth", l.SupportWidth, 0.0, 34.0
+                "CornerKeeperDepth", l.CornerKeeperDepth, 0.0, 3.0
+                "CornerKeeperFarPost", l.CornerKeeperFarPost, 0.0, 3.66
+                "CornerZonalDepth", l.CornerZonalDepth, 0.0, 16.5
+                "CornerZonalWidth", l.CornerZonalWidth, 0.0, 9.16
+                "CornerPostGuardDepth", l.CornerPostGuardDepth, 0.0, 6.0
+                "CornerPostGuardWidth", l.CornerPostGuardWidth, 0.0, 7.0
+                "CornerEdgeGuardDepth", l.CornerEdgeGuardDepth, 0.0, 30.0
+                "CounterDepth", l.CounterDepth, 0.0, 52.5
+                "MarkerGoalSideDepth", l.MarkerGoalSideDepth, 0.0, 5.0
+                "RestDefenceDepth", l.RestDefenceDepth, 0.0, 52.5
+                "RestDefenceWidth", l.RestDefenceWidth, 0.0, 34.0
+                "LeftoverMinDepth", l.LeftoverMinDepth, 0.0, 52.5
+                "LeftoverMaxDepth", l.LeftoverMaxDepth, 0.0, 52.5
+                "CrossLineMinDepth", l.CrossLineMinDepth, 0.0, 30.0
+                "CrossLineMaxDepth", l.CrossLineMaxDepth, 0.0, 30.0
+                "CrossLineMargin", l.CrossLineMargin, 0.0, 10.0
+                "DefenceLineSpread", l.DefenceLineSpread, 0.0, 34.0
+                "CrossSpotRunDepth", l.CrossSpotRunDepth, 0.0, 16.5
+                "CrossFarPostRunDepth", l.CrossFarPostRunDepth, 0.0, 16.5
+                "CrossFarPostRunWidth", l.CrossFarPostRunWidth, 0.0, 7.0
+                "CrossNearPostRunDepth", l.CrossNearPostRunDepth, 0.0, 16.5
+                "CrossNearPostRunWidth", l.CrossNearPostRunWidth, 0.0, 7.0
+                "CrossCentreRunDepth", l.CrossCentreRunDepth, 0.0, 16.5
+                "WallSpacing", l.WallSpacing, 0.3, 1.0
+                "WallCentralWidth", l.WallCentralWidth, 0.0, 34.0
+                "WallWideWidth", l.WallWideWidth, 0.0, 34.0
+                "WallNearRange", l.WallNearRange, 0.0, 50.0
+                "WallMidRange", l.WallMidRange, 0.0, 50.0
+                "DecoyBehindBall", l.DecoyBehindBall, 0.0, 5.0
+                "DecoyLateral", l.DecoyLateral, 0.0, 5.0
+                "WallEndOffset", l.WallEndOffset, 0.0, 5.0
+                "BoxRunnerDepth", l.BoxRunnerDepth, 0.0, 16.5
+                "BoxRunnerWidth", l.BoxRunnerWidth, 0.0, 9.16
+                "BoxRunnerRunDepth", l.BoxRunnerRunDepth, 0.0, 16.5
+                "DirectZonalDepth", l.DirectZonalDepth, 0.0, 30.0
+                "ShortPassMinDistance", l.ShortPassMinDistance, 0.0, 40.0
+                "ShortPassMaxDistance", l.ShortPassMaxDistance, 0.0, 60.0 ] do
+              yield! inMeters $"SetPiece.Layout.{name}" lo hi value ]
+
+    let private validateSetPieceTiming (s: SetPieceConfig) : string list =
+        [ for name, value in
+              [ "KickOffPrep", s.KickOffPrep
+                "ThrowInPrep", s.ThrowInPrep
+                "CornerPrep", s.CornerPrep
+                "GoalKickPrep", s.GoalKickPrep
+                "FreeKickPrep", s.FreeKickPrep
+                "DirectFreeKickPrep", s.DirectFreeKickPrep
+                "PenaltyPrep", s.PenaltyPrep
+                "ShootoutKickPrep", s.ShootoutKickPrep
+                "DroppedBallPrep", s.DroppedBallPrep ] do
+              if value < 0.0<second> || value > 120.0<second> then
+                  yield $"SetPiece.{name} must be in [0, 120] s"
+          if s.MaxSetupExtraSeconds < 0.0<second> || s.MaxSetupExtraSeconds > 60.0<second> then
+              yield "SetPiece.MaxSetupExtraSeconds must be in [0, 60] s"
+          if s.SettleTolerance <= 0.0<meter> || s.SettleTolerance > 5.0<meter> then
+              yield "SetPiece.SettleTolerance must be in (0, 5] m"
+          if s.ThrowInSettleRadius < 0.0<meter> || s.ThrowInSettleRadius > 60.0<meter> then
+              yield "SetPiece.ThrowInSettleRadius must be in [0, 60] m"
+          if s.ThrowInSwitchMargin < 0.0<meter> || s.ThrowInSwitchMargin > 20.0<meter> then
+              yield "SetPiece.ThrowInSwitchMargin must be in [0, 20] m"
+          if s.StallWindowSeconds <= 0.0<second> || s.StallWindowSeconds > 5.0<second> then
+              yield "SetPiece.StallWindowSeconds must be in (0, 5] s"
+
+          if s.StallDistance <= 0.0<meter> || s.StallDistance > s.SettleTolerance then
+              yield "SetPiece.StallDistance must be in (0, SettleTolerance]"
+
+          if
+              s.ApproachTimeoutSeconds <= 0.0<second>
+              || s.ApproachTimeoutSeconds > 30.0<second>
+          then
+              yield "SetPiece.ApproachTimeoutSeconds must be in (0, 30] s" ]
+
+    let private validateSetPieceExecution (s: SetPieceConfig) : string list =
+        [ if s.CrossArrivalMin <= 0.0<meter> || s.CrossArrivalMax < s.CrossArrivalMin then
+              yield "SetPiece.CrossArrivalMin/Max must be a positive band"
+          if
+              s.CrossSpeedMin <= 0.0
+              || s.CrossSpeedMax < s.CrossSpeedMin
+              || s.CrossSpeedMax > 40.0
+          then
+              yield "SetPiece.CrossSpeedMin/Max must be a band inside (0, 40] m/s"
+          if s.SetPieceCurlSpin < 0.0 || s.SetPieceCurlSpin > 40.0 then
+              yield "SetPiece.SetPieceCurlSpin must be in [0, 40] rad/s"
+          if s.ThrowInErrorBase < 0.0 || s.ThrowInErrorBase + s.ThrowInErrorSkill > 0.5 then
+              yield "SetPiece.ThrowInError must be non-negative and below 50% of the distance"
+
+          if s.CrossErrorBase < 0.0 || s.CrossErrorBase + s.CrossErrorSkill > 0.5 then
+              yield "SetPiece.CrossError must be non-negative and below 50% of the distance"
+          if s.WallTopHeight <= 0.0<meter> || s.WallTopHeight > 3.0<meter> then
+              yield "SetPiece.WallTopHeight must be in (0, 3] m"
+          if s.WallJumpHeight < 0.0<meter> || s.WallJumpHeight > 1.0<meter> then
+              yield "SetPiece.WallJumpHeight must be in [0, 1] m"
+          if
+              s.DirectFreeKickSpeeds.Length = 0
+              || s.DirectFreeKickSpeeds |> Array.exists (fun v -> v <= 0.0)
+          then
+              yield "SetPiece.DirectFreeKickSpeeds must be a non-empty list of positive speeds"
+          if
+              s.DirectFreeKickTopSpins.Length = 0
+              || s.DirectFreeKickTopSpins |> Array.exists (fun v -> v < 0.0)
+          then
+              yield "SetPiece.DirectFreeKickTopSpins must be a non-empty list of non-negative spins"
+          if
+              s.DirectFreeKickAimMin <= 0.0<meter>
+              || s.DirectFreeKickAimMax < s.DirectFreeKickAimMin
+          then
+              yield "SetPiece.DirectFreeKickAim Min/Max must be a positive band"
+          if
+              s.DirectFreeKickPostAimMin < 0.0<meter>
+              || s.DirectFreeKickPostAimMax < s.DirectFreeKickPostAimMin
+              || s.DirectFreeKickPostAimMax > 3.0<meter>
+          then
+              yield "SetPiece.DirectFreeKickPostAim Min/Max must be a band in [0, 3] m"
+
+          if
+              s.DirectFreeKickPostMargin < 0.0<meter>
+              || s.DirectFreeKickPostMargin > 3.0<meter>
+          then
+              yield "SetPiece.DirectFreeKickPostMargin must be in [0, 3] m"
+          if s.FreeKickErrorBase < 0.0 || s.FreeKickErrorBase + s.FreeKickErrorSkill > 0.5 then
+              yield "SetPiece.FreeKickError must be non-negative and below 50% of the distance"
+          yield! inUnit "SetPiece.PenaltySideChance" s.PenaltySideChance
+          if 2.0 * s.PenaltySideChance > 1.0 then
+              yield "SetPiece.PenaltySideChance must leave room for a centre kick (2 * side <= 1)"
+          yield! inUnit "SetPiece.PenaltyLowChance" s.PenaltyLowChance
+          if s.PenaltyPostMargin < 0.0<meter> || s.PenaltyPostMargin > 3.0<meter> then
+              yield "SetPiece.PenaltyPostMargin must be in [0, 3] m"
+          if s.PenaltyLowHeightMax <= 0.0<meter> || s.PenaltyLowHeightMax >= Pitch.GoalHeight then
+              yield "SetPiece.PenaltyLowHeightMax must be in (0, GoalHeight) m"
+          yield! inUnit "SetPiece.PenaltyExpectedGoal" s.PenaltyExpectedGoal
+          if
+              s.PenaltySpeedMin <= 0.0
+              || s.PenaltySpeedMax < s.PenaltySpeedMin
+              || s.PenaltySpeedMax > 40.0
+          then
+              yield "SetPiece.PenaltySpeed Min/Max must be a band inside (0, 40] m/s"
+          if
+              not (System.Double.IsFinite s.PenaltyPlacementSpeedCost)
+              || s.PenaltyPlacementSpeedCost < 0.0
+              || s.PenaltyPlacementSpeedCost > 0.5
+          then
+              yield "SetPiece.PenaltyPlacementSpeedCost must be in [0, 0.5]"
+          if s.PenaltyErrorBase < 0.0 || s.PenaltyErrorBase + s.PenaltyErrorSkill > 0.5 then
+              yield "SetPiece.PenaltyError must be non-negative and below 50% of the distance"
+          yield! inUnit "SetPiece.PenaltyKeeperSideChance" s.PenaltyKeeperSideChance
+          if 2.0 * s.PenaltyKeeperSideChance > 1.0 then
+              yield "SetPiece.PenaltyKeeperSideChance must leave room for staying (2 * side <= 1)"
+          yield! inUnit "SetPiece.PenaltyWrongSideReach" s.PenaltyWrongSideReach
+          yield! inUnit "SetPiece.PenaltyKeeperDiveFraction" s.PenaltyKeeperDiveFraction
+          if s.ThrowInWindUpSeconds < 0.0<second> || s.ThrowInWindUpSeconds > 5.0<second> then
+              yield "SetPiece.ThrowInWindUpSeconds must be in [0, 5] s"
+          if
+              s.ThrowInFollowThroughSeconds < 0.0<second>
+              || s.ThrowInFollowThroughSeconds > 5.0<second>
+          then
+              yield "SetPiece.ThrowInFollowThroughSeconds must be in [0, 5] s"
+          if s.ThrowInHandHeight <= 0.0<meter> || s.ThrowInHandHeight > 3.0<meter> then
+              yield "SetPiece.ThrowInHandHeight must be in (0, 3] m"
+          if s.ThrowInArrivalMin < 0.0<meter> || s.ThrowInArrivalMax < s.ThrowInArrivalMin then
+              yield "SetPiece.ThrowInArrivalMin/Max must be a band starting at or above 0"
+          if s.ThrowInSpeedMin <= 0.0 || s.ThrowInSpeedMax < s.ThrowInSpeedMin then
+              yield "SetPiece.ThrowInSpeedMin/Max must be a positive band"
+          if s.ThrowInMaxSpeed < s.ThrowInSpeedMax || s.ThrowInMaxSpeed > 30.0 then
+              yield "SetPiece.ThrowInMaxSpeed must be at least ThrowInSpeedMax and at most 30 m/s"
+          if s.LongThrowDistance <= 0.0<meter> || s.LongThrowDistance > 70.0<meter> then
+              yield "SetPiece.LongThrowDistance must be in (0, 70] m"
+          if s.LongThrowMinStrength < 0 || s.LongThrowMinStrength > 100 then
+              yield "SetPiece.LongThrowMinStrength must be in [0, 100]"
+          if s.GoalKickArrivalMin < 0.0<meter> || s.GoalKickArrivalMax < s.GoalKickArrivalMin then
+              yield "SetPiece.GoalKickArrivalMin/Max must be a band starting at or above 0"
+          if
+              s.GoalKickSpeedMin <= 0.0
+              || s.GoalKickSpeedMax < s.GoalKickSpeedMin
+              || s.GoalKickSpeedMax > 40.0
+          then
+              yield "SetPiece.GoalKickSpeedMin/Max must be a band inside (0, 40] m/s" ]
+
     let validateSetPiece (s: SetPieceConfig) : string list =
-        [ if s.KickoffDelay < 0.0<second> || s.KickoffDelay > 10.0<second> then
-              yield "SetPiece.KickoffDelay must be in [0, 10] s"
-          if s.ThrowInDelay < 0.0<second> || s.ThrowInDelay > 10.0<second> then
-              yield "SetPiece.ThrowInDelay must be in [0, 10] s"
-          if s.CornerDelay < 0.0<second> || s.CornerDelay > 10.0<second> then
-              yield "SetPiece.CornerDelay must be in [0, 10] s"
-          if s.GoalKickDelay < 0.0<second> || s.GoalKickDelay > 10.0<second> then
-              yield "SetPiece.GoalKickDelay must be in [0, 10] s"
-          if s.FreeKickDelay < 0.0<second> || s.FreeKickDelay > 10.0<second> then
-              yield "SetPiece.FreeKickDelay must be in [0, 10] s"
-          if s.PenaltyDelay < 0.0<second> || s.PenaltyDelay > 15.0<second> then
-              yield "SetPiece.PenaltyDelay must be in [0, 15] s"
+        [ yield! validateSetPieceTiming s
+          yield! validateSetPieceExecution s
           if s.WallDistance < 5.0<meter> || s.WallDistance > 15.0<meter> then
               yield "SetPiece.WallDistance must be in [5, 15] m"
           if s.WallPlayers < 0 || s.WallPlayers > 10 then
@@ -964,6 +1357,22 @@ module ConfigValidation =
               yield "SetPiece.CornerTargetRadius must be in [1, 30] m"
           if s.DirectFreeKickRange < 10.0<meter> || s.DirectFreeKickRange > 50.0<meter> then
               yield "SetPiece.DirectFreeKickRange must be in [10, 50] m"
+          if s.DirectFreeKickLateral < 0.0<meter> || s.DirectFreeKickLateral > 34.0<meter> then
+              yield "SetPiece.DirectFreeKickLateral must be in [0, 34] m"
+          if s.IndirectCrossRange < 0.0<meter> || s.IndirectCrossRange > 50.0<meter> then
+              yield "SetPiece.IndirectCrossRange must be in [0, 50] m"
+          if
+              s.CrossedFreeKickMaxDepth < 0.0<meter>
+              || s.CrossedFreeKickMaxDepth > 52.5<meter>
+          then
+              yield "SetPiece.CrossedFreeKickMaxDepth must be in [0, 52.5] m"
+          if
+              s.CrossedFreeKickMinLateral < 0.0<meter>
+              || s.CrossedFreeKickMinLateral > 34.0<meter>
+          then
+              yield "SetPiece.CrossedFreeKickMinLateral must be in [0, 34] m"
+          if s.CornerShortChance < 0.0 || s.CornerShortChance > 1.0 then
+              yield "SetPiece.CornerShortChance must be in [0, 1]"
           if s.WallArcSpread < 0.0<meter> || s.WallArcSpread > 5.0<meter> then
               yield "SetPiece.WallArcSpread must be in [0, 5] m"
           if s.CornerNearZoneDist < 1.0<meter> || s.CornerNearZoneDist > 20.0<meter> then
@@ -981,7 +1390,11 @@ module ConfigValidation =
           if s.MaxTargetDistance <= 0.0<meter> then
               yield "SetPiece.MaxTargetDistance must be positive"
           if s.ThrowInReceiverInset <= 0.0<meter> || s.ThrowInReceiverInset > 15.0<meter> then
-              yield "SetPiece.ThrowInReceiverInset must be in (0, 15] m" ]
+              yield "SetPiece.ThrowInReceiverInset must be in (0, 15] m"
+          if s.DroppedBallDistance < 1.0<meter> || s.DroppedBallDistance > 10.0<meter> then
+              yield "SetPiece.DroppedBallDistance must be in [1, 10] m"
+          yield! validateSetPieceTakers s.Takers
+          yield! validateSetPieceLayout s.Layout ]
 
     let validateTeam (t: TeamConfig) : string list =
         [ if t.UtilityAttackingWeight < 0.0 || t.UtilityAttackingWeight > 5.0 then
@@ -1101,7 +1514,13 @@ module ConfigValidation =
               || p.GkDepthRatio < 0.0
               || p.GkDepthRatio > 1.0
           then
-              yield "Positioning.GkDepthRatio must be finite and in [0, 1]" ]
+              yield "Positioning.GkDepthRatio must be finite and in [0, 1]"
+
+          if
+              not (System.Double.IsFinite(float p.GkRushDistance))
+              || p.GkRushDistance < 0.0<meter>
+          then
+              yield "Positioning.GkRushDistance must be finite and non-negative" ]
 
     let validateIntercept (c: InterceptConfig) : string list =
         [ // Control radius <0.5 would be feet only, >10 would be telekinesis
@@ -1177,7 +1596,9 @@ module ConfigValidation =
           if r.PromisingAttackFactor < 0.0 || r.PromisingAttackFactor > 1.0 then
               yield "Referee.PromisingAttackFactor must be in [0, 1]"
           if r.ZoneFactor < 0.0 || r.ZoneFactor > 1.0 then
-              yield "Referee.ZoneFactor must be in [0, 1]" ]
+              yield "Referee.ZoneFactor must be in [0, 1]"
+          if r.BoxContactAwardChance < 0.0 || r.BoxContactAwardChance > 1.0 then
+              yield "Referee.BoxContactAwardChance must be in [0, 1]" ]
 
     let validateManager (m: ManagerConfig) : string list =
         [ if m.MaxSubs < 0 || m.MaxSubs > 7 then
@@ -1255,8 +1676,27 @@ module ConfigValidation =
               || m.ExtraTimePeriodDuration > 3600.0<second>
           then
               yield "Match.ExtraTimePeriodDuration must be in [60, 3600] s"
+
+          if
+              m.ExtraTimeBreakDuration < 0.0<second>
+              || m.ExtraTimeBreakDuration > 600.0<second>
+          then
+              yield "Match.ExtraTimeBreakDuration must be in [0, 600] s"
           if m.ShootoutRounds < 3 || m.ShootoutRounds > 10 then
-              yield "Match.ShootoutRounds must be in [3, 10]" ]
+              yield "Match.ShootoutRounds must be in [3, 10]"
+          if m.ShootoutKickInterval < 0.0<second> || m.ShootoutKickInterval > 60.0<second> then
+              yield "Match.ShootoutKickInterval must be in [0, 60] s"
+          if
+              m.ShootoutDeadSpeed <= 0.0<meterPerSecond>
+              || m.ShootoutDeadSpeed > 10.0<meterPerSecond>
+          then
+              yield "Match.ShootoutDeadSpeed must be in (0, 10] m/s"
+          // Shorter than a second would rule out a slow kick still rolling towards the line.
+          if
+              m.ShootoutAttemptTimeout < 1.0<second>
+              || m.ShootoutAttemptTimeout > 30.0<second>
+          then
+              yield "Match.ShootoutAttemptTimeout must be in [1, 30] s" ]
 
     let validateAll (config: BalanceConfig) : Result<unit, string list> =
         let attack = config.CollectiveAttack
@@ -1395,6 +1835,7 @@ module ConfigValidation =
             @ validateContact config.Contact
             @ validateContactAction config.ContactAction
             @ validateKeeper config.Keeper
+            @ validateAerial config.Aerial
             @ validateActions config.Actions
             @ validateSetPiece config.SetPiece
             @ validateTeam config.Team

@@ -15,6 +15,8 @@ module MatchProjection =
         | GoalKick -> "GOAL KICK"
         | FreeKick -> "FREE KICK"
         | Penalty -> "PENALTY"
+        | IndirectFreeKick -> "INDIRECT FREE KICK"
+        | DroppedBall -> "DROPPED BALL"
 
     let private restartOfCode signal =
         match signal with
@@ -24,6 +26,8 @@ module MatchProjection =
         | 13uy -> Some GoalKick
         | 14uy -> Some FreeKick
         | 15uy -> Some Penalty
+        | 16uy -> Some IndirectFreeKick
+        | 17uy -> Some DroppedBall
         | _ -> None
 
     let private signalOfCode signal =

@@ -13,30 +13,41 @@ type BehaviorProfile =
 /// Engine-side player attributes — decoupled from Domain. Slot-indexed by team lineup.
 [<Struct>]
 type PlayerProfile =
-    { Id: PlayerId
-      Role: SlotRole
-      IsGK: bool
-      Morphology: PhysicalMorphology
-      Pace: float32
-      Strength: float32
-      Stamina: float32
-      Agility: float32
-      Vision: float32
-      Passing: float32
-      Finishing: float32
-      Crossing: float32
-      Dribbling: float32
-      Tackling: float32
-      Marking: float32
-      Positioning: float32
-      Anticipation: float32
-      Composure: float32
-      Aggression: float32
-      Flair: float32
-      Teamwork: float32
-      DecisionMaking: float32
-      Personality: BehaviorProfile
-      InjuryProne: float32 }
+    {
+        Id: PlayerId
+        Role: SlotRole
+        IsGK: bool
+        Morphology: PhysicalMorphology
+        Pace: float32
+        Strength: float32
+        Stamina: float32
+        Agility: float32
+        Vision: float32
+        Passing: float32
+        Finishing: float32
+        Crossing: float32
+        Dribbling: float32
+        Tackling: float32
+        Marking: float32
+        Positioning: float32
+        Anticipation: float32
+        Composure: float32
+        Aggression: float32
+        Flair: float32
+        Teamwork: float32
+        DecisionMaking: float32
+        Personality: BehaviorProfile
+        InjuryProne: float32
+        Heading: float32
+        JumpingReach: float32
+        FreeKick: float32
+        Penalty: float32
+        LongShots: float32
+        Kicking: float32
+        /// Goalkeeping handling and aerial reach on the 0..100 scale; they decide a keeper's claim of a high ball.
+        Handling: float32
+        AerialReach: float32
+    }
 
 module Projection =
 
@@ -131,4 +142,12 @@ module Projection =
               Leadership = norm01 mental.Leadership
               Consistency = norm01 mental.Concentration
               BigGameMentality = morale01 p.Morale }
-          InjuryProne = 0.1f }
+          InjuryProne = 0.1f
+          Heading = norm tech.Heading
+          JumpingReach = norm phys.JumpingReach
+          FreeKick = norm tech.FreeKick
+          Penalty = norm tech.Penalty
+          LongShots = norm tech.LongShots
+          Kicking = norm gk.Kicking
+          Handling = norm gk.Handling
+          AerialReach = norm gk.AerialReach }

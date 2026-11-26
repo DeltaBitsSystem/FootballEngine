@@ -98,8 +98,9 @@
        <Compile Include="Match\Systems\ContactAction.fs"/>
     <Compile Include="Match\Systems\Team\DefensiveTransition.fs"/>
     <Compile Include="Match\Systems\Team\CollectiveAttack.fs"/>
-     <Compile Include="Match\Restart\RestartPlanner.fs"/>
-    <Compile Include="Match\Systems\Players\Goalkeeping.fs"/>
+     <Compile Include="Match\Restart\SetPieceTakers.fs"/>
+    <Compile Include="Match\Restart\SetPieceLayout.fs"/>
+    <Compile Include="Match\Restart\RestartPlanner.fs"/>
     <Compile Include="Match\Stepper\Flow.fs"/>
     <Compile Include="Match\Systems\Referee\VAR.fs"/>
     <Compile Include="Match\Stepper\EventApply.fs"/>
@@ -145,6 +146,8 @@
     <Compile Include="Match\Systems\Players\Actions\Duel.fs"/>
     <Compile Include="Match\Systems\Players\Actions\Cross.fs"/>
     <Compile Include="Match\Systems\Players\Actions\GK.fs"/>
+    <Compile Include="Match\Systems\Players\Actions\SetPieceStrike.fs"/>
+     <Compile Include="Match\Systems\Players\AerialPlay.fs"/>
      <Compile Include="Match\Systems\Players\Actions.fs"/>
      <Compile Include="Match\Systems\Players\RestartPlanning.fs"/>
      <Compile Include="Match\Systems\Players\RestartController.fs"/>

@@ -11,7 +11,7 @@ module Replay =
     let private magic = 0x33525046
 
     [<Literal>]
-    let formatVersion = 13
+    let formatVersion = 15
 
     [<Literal>]
     let blockSize = 32
@@ -120,6 +120,8 @@ module Replay =
             | SetPieceKind.GoalKick -> 13uy
             | SetPieceKind.FreeKick -> 14uy
             | SetPieceKind.Penalty -> 15uy
+            | SetPieceKind.IndirectFreeKick -> 16uy
+            | SetPieceKind.DroppedBall -> 17uy
 
     let private flowByte (flow: MatchFlow) : byte =
         match flow with
@@ -266,6 +268,7 @@ module Replay =
                 | FootTouchKind.Kick StrikeKind.Shot -> 3uy, 0uy
                 | FootTouchKind.Kick StrikeKind.Cross -> 4uy, 0uy
                 | FootTouchKind.Kick StrikeKind.Clearance -> 5uy, 0uy
+                | FootTouchKind.Kick StrikeKind.Header -> 7uy, 0uy
                 | FootTouchKind.Kick(StrikeKind.Restart kind) ->
                     let tag =
                         match kind with
@@ -275,6 +278,8 @@ module Replay =
                         | SetPieceKind.GoalKick -> 3uy
                         | SetPieceKind.FreeKick -> 4uy
                         | SetPieceKind.Penalty -> 5uy
+                        | SetPieceKind.IndirectFreeKick -> 6uy
+                        | SetPieceKind.DroppedBall -> 7uy
 
                     6uy, tag
 
@@ -320,6 +325,7 @@ module Replay =
                 | 3uy -> FootTouchKind.Kick StrikeKind.Shot
                 | 4uy -> FootTouchKind.Kick StrikeKind.Cross
                 | 5uy -> FootTouchKind.Kick StrikeKind.Clearance
+                | 7uy -> FootTouchKind.Kick StrikeKind.Header
                 | 6uy ->
                     let restart =
                         match restart with
@@ -329,6 +335,8 @@ module Replay =
                         | 3uy -> SetPieceKind.GoalKick
                         | 4uy -> SetPieceKind.FreeKick
                         | 5uy -> SetPieceKind.Penalty
+                        | 6uy -> SetPieceKind.IndirectFreeKick
+                        | 7uy -> SetPieceKind.DroppedBall
                         | _ -> raise (InvalidDataException "Invalid strike restart in replay.")
 
                     FootTouchKind.Kick(StrikeKind.Restart restart)

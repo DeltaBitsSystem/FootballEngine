@@ -3,72 +3,6 @@ namespace FootballEngine.Core.Match
 /// Proposals stay separate from movement so choosing an action cannot overwrite a committed run.
 module Actions =
 
-    let executeRestart (ctx: SystemContext) (world: World) (buffer: EventBuffer) (plan: RestartPlan) : unit =
-        let origin = world.State.Ball.Position
-
-        let target =
-            match plan.Action with
-            | RestartAction.RestartPass receiver ->
-                plan.Targets
-                |> Array.tryFind (fun item -> item.Player = receiver)
-                |> Option.map _.Position
-                |> Option.defaultValue
-                    { X = origin.X + 12.0<meter> * MatchMath.goalDirection plan.Side
-                      Y = origin.Y }
-            | RestartAction.RestartCross(x, y)
-            | RestartAction.RestartShot(x, y)
-            | RestartAction.RestartClearance(x, y) -> { X = x; Y = y }
-
-        let dx = float target.X - float origin.X
-        let dy = float target.Y - float origin.Y
-        let distance = max 0.001 (sqrt (dx * dx + dy * dy))
-
-        let speed =
-            match plan.Action with
-            | RestartAction.RestartShot _ -> 24.0
-            | RestartAction.RestartCross _ -> 20.0
-            | RestartAction.RestartClearance _ -> 22.0
-            | RestartAction.RestartPass _ ->
-                (BallAero.pass
-                    ctx.Ctx.Config.Ball
-                    ctx.Ctx.Config.Actions.PassArrivalSpeed
-                    ctx.Ctx.Config.Actions.PassArrivalSpeedGain
-                    distance)
-                    .LaunchSpeed
-
-        let trajectory =
-            match plan.Action with
-            | RestartAction.RestartPass receiver -> TrajectoryIntent.Aimed(plan.Executor, receiver, 0.8)
-            | RestartAction.RestartCross _ -> TrajectoryIntent.Cleared
-            | RestartAction.RestartShot _ ->
-                TrajectoryIntent.Struck(plan.Executor, speed * 1.0<meterPerSecond>, 0.0, 0.2)
-            | RestartAction.RestartClearance _ -> TrajectoryIntent.Cleared
-
-        let impulse =
-            BallPhysics.createImpulse
-                plan.Executor
-                { X = origin.X
-                  Y = origin.Y
-                  Z = origin.Z }
-                { X = dx / distance * speed * 1.0<meterPerSecond>
-                  Y = dy / distance * speed * 1.0<meterPerSecond>
-                  Z = 0.0<meterPerSecond> }
-                { Top = 0.0<radianPerSecond>
-                  Side = 0.0<radianPerSecond>
-                  Roll = 0.0<radianPerSecond> }
-                (Some target)
-                (StrikeKind.Restart plan.Kind)
-                (SimTick.ofSubTicks world.State.Tick)
-                (ExecutionContext.SetPiece plan.Kind)
-            |> BallPhysics.withRestartId plan.Id
-
-        let arrival =
-            world.State.Tick
-            + int (round (distance / speed * float ctx.Clock.SubTicksPerSecond)) * 1<subtick>
-            + 1<subtick>
-
-        BallFootContact.request ctx world buffer impulse trajectory (Some arrival)
-
     let private executeDecision
         (ctx: SystemContext)
         (rng: Rng)
@@ -157,8 +91,13 @@ module Actions =
                         let engaging = intent = IntentCode.Press || intent = IntentCode.Recover
 
                         // Shape duties do not stop an outfielder from playing a ball that is already at his boot; only
-                        // the players sent to engage also close distance to make a challenge.
-                        if pid <> ownerId && not profile.IsGK then
+                        // the players sent to engage also close distance to make a challenge. A player on the ground
+                        // challenges nobody.
+                        if
+                            pid <> ownerId
+                            && not profile.IsGK
+                            && team.Frame.ContactState[slot].Status <> BodyContactStatus.BodyFalling
+                        then
                             let dx = float ball.X - float team.Frame.PosX[slot]
                             let dy = float ball.Y - float team.Frame.PosY[slot]
 
@@ -256,6 +195,13 @@ module Actions =
             | Some(TrajectoryIntent.Aimed(_, receiver, _)) -> ValueSome receiver
             | _ -> ValueNone
 
+        // A player who has claimed this flight in the air meets it with his head or hands; the ground trap must not
+        // also arm for him.
+        let claimant =
+            match world.AerialClaim, ball.Impulse with
+            | ValueSome claim, Some impulse when claim.Flight = impulse.ActionId -> ValueSome claim.Claimant
+            | _ -> ValueNone
+
         match ball.Control with
         | BallControl.Free
         | BallControl.Airborne
@@ -275,7 +221,13 @@ module Actions =
                             | ValueSome receiver -> receiver = team.RosterIds[slot]
                             | ValueNone -> false)
 
-                    if pursuing && frame.ContactState[slot].Status <> BodyContactStatus.BodyFalling then
+                    let claimed = claimant = ValueSome team.RosterIds[slot]
+
+                    if
+                        pursuing
+                        && not claimed
+                        && frame.ContactState[slot].Status <> BodyContactStatus.BodyFalling
+                    then
                         let dx = float ball.Position.X - float frame.PosX[slot]
                         let dy = float ball.Position.Y - float frame.PosY[slot]
                         let vx = float ball.Position.Vx - float frame.VelX[slot]

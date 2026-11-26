@@ -313,7 +313,8 @@ module MatchPitch =
           HomePasses = live.Metrics.Home.PassesCompleted
           AwayPasses = live.Metrics.Away.PassesCompleted
           HomeColor = fixture.Home.PrimaryColor
-          AwayColor = fixture.Away.PrimaryColor }
+          AwayColor = fixture.Away.PrimaryColor
+          ShootoutScore = live.Clock.Shootout }
 
     let view (runtimeId: MatchRuntimeId) (live: LiveMatchState) (camera: ViewerCamera) : IView =
         let binding =

@@ -59,7 +59,8 @@ module FlowGate =
     // Bit numbers are fixed by bitOf below; the three gates only name the flows the old When* wrappers allowed.
     let live = 1 <<< 1
     let movementAllowed = (1 <<< 1) ||| (1 <<< 5)
-    let ballDead = (1 <<< 2) ||| (1 <<< 3)
+    // A decided shootout kick still travels into the net or away during the pause before the next.
+    let ballDead = (1 <<< 2) ||| (1 <<< 3) ||| (1 <<< 9)
 
     let bitOf (flow: MatchFlow) : int =
         match flow with

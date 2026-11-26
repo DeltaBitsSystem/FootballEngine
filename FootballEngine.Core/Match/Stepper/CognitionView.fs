@@ -61,7 +61,7 @@ module CognitionView =
           "ActiveCache" ]
 
     /// Team fields the body reassigns during a tick: never copied back from cognition's view.
-    let bodyTeamFields = [ "Frame"; "Dive" ]
+    let bodyTeamFields = [ "Frame"; "Dive"; "PenaltyGuess"; "GoalkeeperSlot" ]
 
     /// Team fields that are the same object in the view and the live team for the whole match.
     let fixedTeamFields =
@@ -92,7 +92,6 @@ module CognitionView =
           "LastRoleAssignmentTick"
           "FormationCache"
           "LateralPairs"
-          "GoalkeeperSlot"
           "OwnPositions"
           "MirroredPositions"
           "FormationTargets"
@@ -183,6 +182,7 @@ module CognitionView =
                 syncFrame live.Frame view.Frame
 
         view.Dive <- live.Dive
+        view.PenaltyGuess <- live.PenaltyGuess
         view.Tactics <- live.Tactics
         view.Memory <- live.Memory
         view.Cards <- live.Cards
@@ -225,7 +225,6 @@ module CognitionView =
         live.LastRoleAssignmentTick <- view.LastRoleAssignmentTick
         live.FormationCache <- view.FormationCache
         live.LateralPairs <- view.LateralPairs
-        live.GoalkeeperSlot <- view.GoalkeeperSlot
         live.OwnPositions <- view.OwnPositions
         live.MirroredPositions <- view.MirroredPositions
         live.FormationTargets <- view.FormationTargets

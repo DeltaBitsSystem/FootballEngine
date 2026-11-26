@@ -213,4 +213,100 @@ module OutcomeTests =
                   let buf = buffer ()
                   BallOutcome.step sctx (Rng.ofSeed 5UL) world buf |> ignore
 
-                  Expect.isEmpty buf.Events "no events") ]
+                  Expect.isEmpty buf.Events "no events")
+
+              testCase
+                  "Struck ball whose centre is just past the goal line in the mouth stays live and scores next tick"
+                  (fun _ ->
+                      let world = TestBuilders.minimalWorld ()
+                      setShotBall world (Pitch.awayGoalX + 0.05<meter>) 0.5<meter>
+                      lastTouch world homeOutfield
+
+                      let first = buffer ()
+                      BallOutcome.step sctx (Rng.ofSeed 5UL) world first |> ignore
+
+                      Expect.isEmpty first.Events "a ball not wholly over the line is in play: no shot exit or restart"
+                      Expect.isSome world.State.Ball.Trajectory "the strike is still in flight"
+
+                      setShotBall world (Pitch.awayGoalX + 0.2<meter>) 0.5<meter>
+                      lastTouch world homeOutfield
+
+                      let second = buffer ()
+                      BallOutcome.step sctx (Rng.ofSeed 5UL) world second |> ignore
+
+                      Expect.exists
+                          second.Events
+                          (fun ev ->
+                              match ev.Data with
+                              | EventData.Goal(ClubSide.Home, _, _, _) -> true
+                              | _ -> false)
+                          "the ball wholly over the line inside the frame is a goal")
+
+              testCase
+                  "Ball whose centre is just past the touchline stays in play; wholly over it is a throw-in"
+                  (fun _ ->
+                      let world = TestBuilders.minimalWorld ()
+
+                      world.State <-
+                          { world.State with
+                              Ball =
+                                  { world.State.Ball with
+                                      Position =
+                                          { X = 5.0<meter>
+                                            Y = Pitch.HalfWidth + 0.05<meter>
+                                            Z = 0.0<meter>
+                                            Vx = 0.0<meterPerSecond>
+                                            Vy = 0.0<meterPerSecond>
+                                            Vz = 0.0<meterPerSecond> }
+                                      ArrivalGate = None
+                                      Trajectory = None } }
+
+                      lastTouch world homeOutfield
+
+                      let inPlay = buffer ()
+                      BallOutcome.step sctx (Rng.ofSeed 5UL) world inPlay |> ignore
+
+                      Expect.isEmpty inPlay.Events "centre 0.05 m past the touchline is still in play"
+
+                      world.State <-
+                          { world.State with
+                              Ball =
+                                  { world.State.Ball with
+                                      Position =
+                                          { world.State.Ball.Position with
+                                              Y = Pitch.HalfWidth + ctx.Config.Ball.Radius + 0.01<meter> } } }
+
+                      let out = buffer ()
+                      BallOutcome.step sctx (Rng.ofSeed 5UL) world out |> ignore
+
+                      Expect.exists
+                          out.Events
+                          (fun ev ->
+                              match ev.Data with
+                              | EventData.SetPiece(SetPieceKind.ThrowIn, ClubSide.Away) -> true
+                              | _ -> false)
+                          "wholly over the touchline: throw-in for away")
+
+              testCase "Ball wide of the goal line beyond its radius is a goal kick, not a goal" (fun _ ->
+                  let world = TestBuilders.minimalWorld ()
+                  setShotBall world (Pitch.awayGoalX + ctx.Config.Ball.Radius + 0.1<meter>) 6.0<meter>
+                  lastTouch world homeOutfield
+
+                  let buf = buffer ()
+                  BallOutcome.step sctx (Rng.ofSeed 5UL) world buf |> ignore
+
+                  Expect.exists
+                      buf.Events
+                      (fun ev ->
+                          match ev.Data with
+                          | EventData.SetPiece(SetPieceKind.GoalKick, ClubSide.Away) -> true
+                          | _ -> false)
+                      "wholly wide of the post: goal kick for away"
+
+                  Expect.isFalse
+                      (buf.Events
+                       |> Seq.exists (fun ev ->
+                           match ev.Data with
+                           | EventData.Goal _ -> true
+                           | _ -> false))
+                      "no goal wide of the post") ]

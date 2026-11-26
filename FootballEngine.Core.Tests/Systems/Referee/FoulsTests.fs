@@ -62,7 +62,20 @@ module FoulsTests =
                   let fouler = ctx.HomeLineup.Profiles.[5].Id
                   let fouled = ctx.AwayLineup.Profiles.[6].Id
 
-                  let buf = runFoul world (foulEvent fouler fouled foulX 0.0<meter>)
+                  // A yellow-worthy contact is always given; a minor or tactical one is a matter of the referee's
+                  // judgement (BoxContactAwardChance), so this case uses the certain severity.
+                  let buf =
+                      runFoul
+                          world
+                          { Tick = 0<subtick>
+                            Data =
+                              EventData.Foul(
+                                  fouler,
+                                  fouled,
+                                  FoulSeverity.YellowWorthy,
+                                  CardDecision.NoCard,
+                                  (foulX, 0.0<meter>)
+                              ) }
 
                   Expect.exists
                       buf.Events

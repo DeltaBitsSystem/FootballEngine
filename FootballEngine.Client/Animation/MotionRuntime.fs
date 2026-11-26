@@ -78,6 +78,17 @@ type MotionRuntime
             config.WindowTicks
 
     let plans = Array.zeroCreate<RetainedPlan> (windowTicks * config.MaxActors)
+    // Parallel to plans: one 2-byte cell per slot holds both the hand and the body pool index (a byte each), so the
+    // body overlay costs the retained window nothing; a field inside the record would.
+    let overlayIndices = Array.zeroCreate<uint16> (windowTicks * config.MaxActors)
+    // A byte per index, 0 meaning none: the pools never hold more distinct overlays than this.
+    let maxPooled = 255
+
+    let packIndices hands body =
+        uint16 ((body + 1) <<< 8 ||| (hands + 1))
+
+    let handsOf (cell: uint16) = int (cell &&& 0xFFus) - 1
+    let bodyOf (cell: uint16) = int (cell >>> 8) - 1
     let ticks = Array.create windowTicks -1
     let counts = Array.zeroCreate<int> windowTicks
     let current = Array.zeroCreate<ActorPlan> config.MaxActors
@@ -92,9 +103,16 @@ type MotionRuntime
     let currentRight = Array.create config.MaxActors -1
     let previousLeft = Array.create config.MaxActors -1
     let previousRight = Array.create config.MaxActors -1
-    let initialOverlays = if defaultArg historical false then 32 else 128
+    // Sized so a full live window ingests without growing the pool while the fall overlay still fits the two MiB
+    // budget; a pool that does run out grows rather than drop a foot task.
+    let initialOverlays = if defaultArg historical false then 28 else 120
     let mutable overlays = Array.create initialOverlays FootOverlay.empty
     let mutable overlayReferences = Array.zeroCreate<int> initialOverlays
+    // Hands are rare and a live throw repeats the same overlay on every boundary, so they are pooled by content
+    // rather than carried in each retained plan.
+    let initialHands = if defaultArg historical false then 2 else 4
+    let mutable handOverlays = Array.create initialHands HandOverlay.empty
+    let mutable handReferences = Array.zeroCreate<int> initialHands
 
     let retainOverlay (overlay: FootOverlay) previous =
         if not overlay.Active then
@@ -137,7 +155,116 @@ type MotionRuntime
         if index >= 0 then
             overlayReferences[index] <- overlayReferences[index] - 1
 
-    let expand tick (plan: RetainedPlan) : ActorPlan =
+    // Field comparison keeps the per-boundary path free of boxed struct equality.
+    let sameHands (a: HandOverlay) (b: HandOverlay) =
+        a.TaskId = b.TaskId
+        && a.Start = b.Start
+        && a.Commit = b.Commit
+        && a.Finish = b.Finish
+        && a.Ball.X = b.Ball.X
+        && a.Ball.Y = b.Ball.Y
+        && a.Ball.Z = b.Ball.Z
+
+    let retainHands (hands: HandOverlay) =
+        if not hands.Active then
+            -1
+        else
+            let mutable index = -1
+            let mutable scan = 0
+
+            while scan < handReferences.Length && index < 0 do
+                if handReferences[scan] > 0 && sameHands handOverlays[scan] hands then
+                    index <- scan
+
+                scan <- scan + 1
+
+            if index < 0 then
+                scan <- 0
+
+                while scan < handReferences.Length && index < 0 do
+                    if handReferences[scan] = 0 then
+                        index <- scan
+
+                    scan <- scan + 1
+
+                if index < 0 && handReferences.Length < maxPooled then
+                    index <- handReferences.Length
+                    let capacity = min maxPooled (handReferences.Length * 2)
+                    Array.Resize(&handOverlays, capacity)
+                    Array.Resize(&handReferences, capacity)
+
+                if index >= 0 then
+                    handOverlays[index] <- hands
+
+            // A full pool drops the overlay rather than overflow its byte; far more than a window ever holds.
+            if index >= 0 then
+                handReferences[index] <- handReferences[index] + 1
+
+            index
+
+    let releaseHands index =
+        if index >= 0 then
+            handReferences[index] <- handReferences[index] - 1
+
+    // A body task is a few contact ticks, so its overlay is pooled by content exactly like a throw's hands.
+    let initialBodies = if defaultArg historical false then 2 else 4
+    let mutable bodyOverlays = Array.create initialBodies BodyOverlay.empty
+    let mutable bodyReferences = Array.zeroCreate<int> initialBodies
+
+    let sameBody (a: BodyOverlay) (b: BodyOverlay) =
+        a.TaskId = b.TaskId
+        && a.Kind = b.Kind
+        && a.Start = b.Start
+        && a.Ground = b.Ground
+        && a.Finish = b.Finish
+        && a.Direction.X = b.Direction.X
+        && a.Direction.Y = b.Direction.Y
+        && a.Prone = b.Prone
+
+    let retainBody (body: BodyOverlay) =
+        if not body.Active then
+            -1
+        else
+            let mutable index = -1
+            let mutable scan = 0
+
+            while scan < bodyReferences.Length && index < 0 do
+                if bodyReferences[scan] > 0 && sameBody bodyOverlays[scan] body then
+                    index <- scan
+
+                scan <- scan + 1
+
+            if index < 0 then
+                scan <- 0
+
+                while scan < bodyReferences.Length && index < 0 do
+                    if bodyReferences[scan] = 0 then
+                        index <- scan
+
+                    scan <- scan + 1
+
+                if index < 0 && bodyReferences.Length < maxPooled then
+                    index <- bodyReferences.Length
+                    let capacity = min maxPooled (bodyReferences.Length * 2)
+                    Array.Resize(&bodyOverlays, capacity)
+                    Array.Resize(&bodyReferences, capacity)
+
+                if index >= 0 then
+                    bodyOverlays[index] <- body
+
+            // A full pool drops the overlay rather than overflow its byte; far more than a window ever holds.
+            if index >= 0 then
+                bodyReferences[index] <- bodyReferences[index] + 1
+
+            index
+
+    let releaseBody index =
+        if index >= 0 then
+            bodyReferences[index] <- bodyReferences[index] - 1
+
+    let expand tick (plan: RetainedPlan) (cell: uint16) : ActorPlan =
+        let handIndex = handsOf cell
+        let bodyIndex = bodyOf cell
         let (PlayerId identity) = plan.Root.Actor
 
         let seed =
@@ -157,12 +284,22 @@ type MotionRuntime
                 FootOverlay.empty
             else
                 overlays[int plan.RightOverlay]
+          Hands =
+            if handIndex < 0 then
+                HandOverlay.empty
+            else
+                handOverlays[handIndex]
+          Body =
+            if bodyIndex < 0 then
+                BodyOverlay.empty
+            else
+                bodyOverlays[bodyIndex]
           Acceleration = plan.Acceleration
           Lean = plan.Lean
           Gaze = plan.Gaze
           Seed = seed }
 
-    let store slot actor (plan: ActorPlan) left right =
+    let store slot actor (plan: ActorPlan) left right hands body =
         plans[slot * config.MaxActors + actor] <-
             { Root = plan.Root
               Left = plan.Left
@@ -172,6 +309,8 @@ type MotionRuntime
               Acceleration = plan.Acceleration
               Lean = plan.Lean
               Gaze = plan.Gaze }
+
+        overlayIndices[slot * config.MaxActors + actor] <- packIndices hands body
 
     let mutable actorCount = 0
     // A runtime opened by a seek starts at the first boundary it will receive, not at kickoff.
@@ -352,7 +491,9 @@ type MotionRuntime
                             config.TasksPerActor
                             MotionEffector.RightFoot
                             plan.Right
-                            plan.RightOverlay }
+                            plan.RightOverlay
+                    Hands = TaskPlanner.sealHands config tick tasks offset config.TasksPerActor
+                    Body = TaskPlanner.sealBody config tick plan.Root tasks offset config.TasksPerActor plan.Body }
 
         let slot = tick % windowTicks
 
@@ -361,12 +502,15 @@ type MotionRuntime
                 let old = plans[slot * config.MaxActors + actor]
                 releaseOverlay (int old.LeftOverlay)
                 releaseOverlay (int old.RightOverlay)
+                let cell = overlayIndices[slot * config.MaxActors + actor]
+                releaseHands (handsOf cell)
+                releaseBody (bodyOf cell)
 
         for actor = 0 to actorCount - 1 do
             let plan = current[actor]
             currentLeft[actor] <- retainOverlay plan.LeftOverlay currentLeft[actor]
             currentRight[actor] <- retainOverlay plan.RightOverlay currentRight[actor]
-            store slot actor plan currentLeft[actor] currentRight[actor]
+            store slot actor plan currentLeft[actor] currentRight[actor] (retainHands plan.Hands) (retainBody plan.Body)
 
         ticks[slot] <- tick
         counts[slot] <- actorCount
@@ -391,7 +535,7 @@ type MotionRuntime
                 let plan = plans[offset + index]
 
                 if plan.Root.Actor = actor then
-                    found <- ValueSome(expand tick plan)
+                    found <- ValueSome(expand tick plan overlayIndices[offset + index])
 
                 index <- index + 1
 
@@ -422,6 +566,8 @@ type MotionRuntime
             Array.Clear current
             Array.Clear tasks
             Array.Clear overlayReferences
+            Array.Clear handReferences
+            Array.Clear bodyReferences
             Array.Fill(currentLeft, -1)
             Array.Fill(currentRight, -1)
             Array.Copy(checkpoint.Plans, current, checkpoint.ActorCount)
@@ -440,7 +586,15 @@ type MotionRuntime
                     let plan = current[actor]
                     currentLeft[actor] <- retainOverlay plan.LeftOverlay -1
                     currentRight[actor] <- retainOverlay plan.RightOverlay -1
-                    store slot actor plan currentLeft[actor] currentRight[actor]
+
+                    store
+                        slot
+                        actor
+                        plan
+                        currentLeft[actor]
+                        currentRight[actor]
+                        (retainHands plan.Hands)
+                        (retainBody plan.Body)
 
             Ok()
 
@@ -465,7 +619,7 @@ type MotionRuntime
 
                 while index < counts[tick % windowTicks] && not found do
                     if plans[offset + index].Root.Actor = actor then
-                        plan <- expand tick plans[offset + index]
+                        plan <- expand tick plans[offset + index] overlayIndices[offset + index]
                         found <- true
 
                     index <- index + 1

@@ -14,7 +14,7 @@ module FlowTests =
             "FootballEngine.Core.Stepper.FlowTests"
             [ testCase "Live stays Live and emits nothing" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
-                  let flow', events = Flow.tick clock ctx.Config world 0<subtick> MatchFlow.Live
+                  let flow', events = Flow.tick clock ctx world 0<subtick> MatchFlow.Live
 
                   Expect.equal flow' MatchFlow.Live "still live"
                   Expect.isEmpty events "no events")
@@ -26,7 +26,7 @@ module FlowTests =
                   let flow', events =
                       Flow.tick
                           clock
-                          ctx.Config
+                          ctx
                           world
                           0<subtick>
                           (MatchFlow.GoalPause(1<tickDelta>, ClubSide.Home, Some scorer))
@@ -43,7 +43,7 @@ module FlowTests =
                   let world = TestBuilders.minimalWorld ()
 
                   let flow', events =
-                      Flow.tick clock ctx.Config world 0<subtick> (MatchFlow.HalfTime(1<tickDelta>))
+                      Flow.tick clock ctx world 0<subtick> (MatchFlow.HalfTime(1<tickDelta>))
 
                   Expect.equal flow' (MatchFlow.HalfTime 0<tickDelta>) "half time expired"
 
@@ -55,33 +55,39 @@ module FlowTests =
                   let world = TestBuilders.minimalWorld ()
 
                   let flow', events =
-                      Flow.tick clock ctx.Config world 0<subtick> (MatchFlow.FullTimeReview(1<tickDelta>))
+                      Flow.tick clock ctx world 0<subtick> (MatchFlow.FullTimeReview(1<tickDelta>))
 
                   Expect.equal flow' MatchFlow.MatchEnded "match ended"
                   Expect.isEmpty events "no events")
 
-              testCase "InjuryPause expiry restarts with a free kick" (fun _ ->
+              testCase "InjuryPause expiry drops the ball where it stands for the side that last touched it" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
+                  let toucher = ctx.AwayLineup.Profiles.[3].Id
+
+                  MatchWorld.updateBall world (fun ball ->
+                      { ball with
+                          Position =
+                              { ball.Position with
+                                  X = 12.0<meter>
+                                  Y = -6.0<meter> }
+                          LastTouch = Some toucher })
 
                   let flow', events =
-                      Flow.tick clock ctx.Config world 0<subtick> (MatchFlow.InjuryPause(1<tickDelta>))
+                      Flow.tick clock ctx world 0<subtick> (MatchFlow.InjuryPause(1<tickDelta>))
 
                   Expect.equal flow' (MatchFlow.InjuryPause 0<tickDelta>) "injury pause expired"
 
                   match events with
-                  | [ { Data = EventData.SetPiece(SetPieceKind.FreeKick, ClubSide.Home) } ] -> ()
-                  | other -> failtestf "expected free kick Home, got %A" other)
+                  | [ { Data = EventData.SetPieceAt(SetPieceKind.DroppedBall, ClubSide.Away, x, y) } ] ->
+                      Expect.equal x 12.0<meter> "dropped where the ball stood"
+                      Expect.equal y -6.0<meter> "dropped where the ball stood"
+                  | other -> failtestf "expected a dropped ball for Away, got %A" other)
 
               testCase "VARReview counts down without emitting" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
 
                   let flow', events =
-                      Flow.tick
-                          clock
-                          ctx.Config
-                          world
-                          0<subtick>
-                          (MatchFlow.VARReview(1<tickDelta>, VARIncident.Offside))
+                      Flow.tick clock ctx world 0<subtick> (MatchFlow.VARReview(1<tickDelta>, VARIncident.Offside))
 
                   match flow' with
                   | MatchFlow.VARReview(0<tickDelta>, VARIncident.Offside) -> ()

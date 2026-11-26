@@ -6,7 +6,7 @@ open System.Security.Cryptography
 open FootballEngine.Core.Match
 
 module MotionIdentity =
-    let plannerVersion = 4
+    let plannerVersion = 6
 
     let rigHash (rigPath: string) =
         let manifestPath = Path.ChangeExtension(rigPath, null) + "-motion.json"
@@ -55,6 +55,17 @@ module MotionIdentity =
         writer.Write config.MaxNeckYaw
         writer.Write config.MaxNeckPitch
         writer.Write config.GazeRate
+        writer.Write config.HandBlendSeconds
+        writer.Write config.ThrowLoadingHold
+        writer.Write config.ThrowHoldUp
+        writer.Write config.ThrowHoldBack
+        writer.Write config.ThrowReleaseUp
+        writer.Write config.ThrowReleaseForward
+        writer.Write config.ThrowFollowForward
+        writer.Write config.ThrowFollowDown
+        writer.Write config.ThrowHandSpacing
+        writer.Write config.ThrowLoadingArch
+        writer.Write config.ThrowReleaseLean
         writer.Flush()
         SHA256.HashData(stream.ToArray()) |> Convert.ToHexString
 

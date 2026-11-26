@@ -166,7 +166,12 @@ module MatchHudRenderer =
         text white boldFont 19.0f (scoreX + 269.0f) (badgeY + 7.0f) (abbreviation stats.AwayShortName)
 
         let elapsed = max 0 (int frame.TimeSeconds)
-        let clock = sprintf "%02d:%02d" (elapsed / 60) (elapsed % 60)
+
+        let clock =
+            match stats.ShootoutScore with
+            | Some(home, away) -> sprintf "%d - %d" home away
+            | None -> sprintf "%02d:%02d" (elapsed / 60) (elapsed % 60)
+
         let clockX = scoreX + 123.0f
         let clockY = scoreY + scoreHeight
         let clockWidth = 184.0f

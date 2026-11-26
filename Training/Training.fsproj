@@ -16,6 +16,8 @@
     <Compile Include="Report.fs"/>
     <Compile Include="QuickFit.fs"/>
     <Compile Include="WorldSoak.fs"/>
+    <Compile Include="SetPieceReport.fs"/>
+    <Compile Include="KeeperReport.fs"/>
     <Compile Include="Program.fs"/>
   </ItemGroup>
   <ItemGroup>

@@ -116,12 +116,29 @@ type private MatchRuntime
 
         { Elapsed = session.World.State.Tick
           DisplayMinute = min minute boundary
-          StoppageMinute = if minute > boundary then Some(minute - boundary) else None
+          // The shootout's restarts run the clock on, but they are not added time.
+          StoppageMinute =
+            if minute > boundary && clock.Phase <> ClockPhase.FullTime then
+                Some(minute - boundary)
+            else
+                None
           Period =
-            if session.World.State.Flow = MatchFlow.Shootout then
+            // The kicks are penalty restarts, so the flow leaves Shootout while each one is taken.
+            if
+                session.World.State.Shootout.Scheduled
+                && not session.World.State.Shootout.Complete
+            then
                 PenaltyShootout
             else
-                period }
+                period
+          // Kept after the last kick too, so the final shootout score stays on the board.
+          Shootout =
+            let book = session.World.State.Shootout
+
+            if book.Scheduled then
+                Some(book.HomeGoals, book.AwayGoals)
+            else
+                None }
 
     let coreCommand (session: MatchSession) (command: LiveMatchCommand) : MatchCommand option =
         let tactics =

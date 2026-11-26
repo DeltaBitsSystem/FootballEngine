@@ -26,7 +26,7 @@ module Shot =
         // Bodies in the lane block the ball, not the strike: only pressure on the shooter widens his error.
         let openness =
             1.0
-            - 0.3
+            - cfg.Actions.ShotPressureError
               * MatchMath.clamp01 (float (MatchWorld.opponentsNear ctx.Ctx world side x y 6.0) / 4.0)
 
         let radius = float cfg.Ball.Radius

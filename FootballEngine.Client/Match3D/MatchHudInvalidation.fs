@@ -85,7 +85,11 @@ module MatchHudInvalidation =
                            MatchHudLayout.scoreWidth
                            MatchHudLayout.scoreHeight
 
-               if int left.TimeSeconds <> int right.TimeSeconds || oldStats.Period <> stats.Period then
+               if
+                   int left.TimeSeconds <> int right.TimeSeconds
+                   || oldStats.Period <> stats.Period
+                   || oldStats.ShootoutScore <> stats.ShootoutScore
+               then
                    yield
                        rectangle
                            (MatchHudLayout.scoreX + 123.0f)
@@ -96,7 +100,8 @@ module MatchHudInvalidation =
                if previous.Performance <> current.Performance then
                    yield rectangle rightX MatchHudLayout.top MatchHudLayout.rightWidth 34.0f
 
-               if oldStats <> stats then
+               // The shootout score is drawn in the clock widget, so it never dirties the stats panel.
+               if { oldStats with ShootoutScore = None } <> { stats with ShootoutScore = None } then
                    yield rectangle rightX (MatchHudLayout.top + 37.0f) MatchHudLayout.rightWidth 194.0f
 
                if carrier left <> carrier right then

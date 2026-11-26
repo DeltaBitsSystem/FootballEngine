@@ -11,6 +11,25 @@ module Program =
 
     let seedBase = 42UL
 
+    /// `--seed-base B` moves the corpus seeds; the value after the flag is not a count.
+    let private seedBaseArg (args: string list) : uint64 =
+        match List.tryFindIndex ((=) "--seed-base") args with
+        | Some index -> uint64 (List.item (index + 1) args)
+        | None -> seedBase
+
+    /// The first argument that is a number and not the value of `--seed-base`.
+    let private countArg (args: string list) (fallback: int) : int =
+        args
+        |> List.indexed
+        |> List.filter (fun (index, arg) ->
+            arg <> "--seed-base"
+            && not (index > 0 && List.item (index - 1) args = "--seed-base"))
+        |> List.tryPick (fun (_, arg) ->
+            match Int32.TryParse arg with
+            | true, value -> Some value
+            | _ -> None)
+        |> Option.defaultValue fallback
+
     let private defaultArgs (args: string list) (def: string list) = if args.IsEmpty then def else args
 
     /// Where fouls, corners and offsides come from: counts per cause, averaged over `n` matches.
@@ -555,6 +574,14 @@ module Program =
         printfn "  profile [--gate budget.txt]          time and allocation per system; --gate fails over budget"
         printfn "  diagnose [n=4]"
 
+        printfn "  setpieces [n=40] [--seed-base B]      set-piece timing, outcomes and bands over corpus matches"
+
+        printfn
+            "  penalties [n=400] [--seed-base B]     penalties taken alone: scored, saved, off, woodwork, guess split"
+
+        printfn
+            "  keepers [n=40] [--seed-base B]        shots on target by what decided them (keeper diagnosis), by distance and height"
+
         printfn
             "  world [seasons=3] [seed=0x5EED] [--with-user] [--countries ARG,BRA]  run the shipped world through the daily loop, print metrics"
 
@@ -645,6 +672,18 @@ module Program =
             | "diagnose" :: rest ->
                 let n = defaultArgs rest [ "4" ] |> List.head |> int
                 diagnoseCmd n cfg
+                0
+            | "setpieces" :: rest ->
+                SetPieceReport.run cfg (countArg rest 40) (seedBaseArg rest)
+                0
+            | "penalties" :: rest ->
+                SetPieceReport.penalties cfg (countArg rest 400) (seedBaseArg rest)
+                0
+            | "shootouts" :: rest ->
+                SetPieceReport.shootouts cfg (countArg rest 40) (seedBaseArg rest)
+                0
+            | "keepers" :: rest ->
+                KeeperReport.run cfg (countArg rest 40) (seedBaseArg rest)
                 0
             | "world" :: rest ->
                 let withUser = List.contains "--with-user" rest

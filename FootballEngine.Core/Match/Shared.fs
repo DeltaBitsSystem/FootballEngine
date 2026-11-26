@@ -85,7 +85,10 @@ module MatchMath =
         | SetPieceKind.Corner -> goalX side, towards y Pitch.HalfWidth
         | SetPieceKind.ThrowIn -> fieldX, towards y (Pitch.HalfWidth - Pitch.ThrowInInset)
         | SetPieceKind.GoalKick -> ownGoalX side + Pitch.GoalAreaDepth * goalDirection side, 0.0<meter>
-        | SetPieceKind.FreeKick ->
+        // An indirect kick and a dropped ball are placed where the offence or the stoppage happened, like a free kick.
+        | SetPieceKind.FreeKick
+        | SetPieceKind.IndirectFreeKick
+        | SetPieceKind.DroppedBall ->
             fieldX, clamp (-(float Pitch.HalfWidth)) (float Pitch.HalfWidth) (float y) * 1.0<meter>
         | SetPieceKind.Penalty -> goalX side - Pitch.PenaltySpotDistance * goalDirection side, 0.0<meter>
 
@@ -100,6 +103,12 @@ module MatchMath =
 /// Every system reads positions/teams through here so derived concepts
 /// (nearest opponent, offside line, ball carrier) are computed identically everywhere.
 module MatchWorld =
+    /// A throw-in is held in the hands until its release: the ball neither falls nor leaves the pitch meanwhile.
+    let holdsThrow (ball: BallState) : bool =
+        match ball.PendingStrike with
+        | Some pending -> pending.Impulse.StrikeKind = StrikeKind.Restart SetPieceKind.ThrowIn
+        | None -> false
+
     let isActiveSlot occupancy =
         match occupancy with
         | OccupancyKind.Active _ -> true
@@ -245,6 +254,13 @@ module MatchWorld =
 
         if bestSlot < 0 then None else Some bestSlot
 
+    /// The strike a touch by `actor` leaves behind: a restart kick survives only while its taker keeps touching.
+    let touchStrike (ball: BallState) (actor: PlayerId) : StrikeKind option =
+        if ball.LastTouch = Some actor then
+            ball.LastStrike
+        else
+            None
+
     let lastTouchSide (ctx: MatchContext) (world: World) : ClubSide voption =
         match world.State.Ball.LastTouch with
         | Some pid -> sideOfPlayer ctx pid
@@ -364,6 +380,7 @@ module MatchWorld =
                 Control = BallControl.Free
                 Trajectory = None
                 LastTouch = None
+                LastStrike = None
                 StationarySince = None
                 GKHoldSince = None
                 ArrivalGate = None

@@ -98,6 +98,44 @@ module TackleFoulTests =
             | EventData.Foul(fouler, victim, severity, _, _) -> Some(fouler, victim, severity)
             | _ -> None)
 
+
+    /// The fouled carrier's body state and the fall evidence published for him.
+    let private victimState (world: World) = world.Home.Frame.ContactState[5]
+
+    let private fallEvidence (world: World) =
+        let records = Array.zeroCreate<MotionEvidence> 64
+
+        let count =
+            match world.Motion.Read(world.Motion.OldestSequence, world.State.Tick + 1<subtick>, records) with
+            | Ok(struct (_, count)) -> count
+            | Error _ -> 0
+
+        records
+        |> Array.truncate count
+        |> Array.filter (fun e -> e.Actor = world.Home.RosterIds[5] && e.Family = MotionFamily.Fall)
+
+    /// Steps contact dynamics alone, tick by tick, until `until` holds or `limit` ticks pass.
+    let private stepUntil (world: World) limit until =
+        let mutable n = 0
+
+        while n < limit && not (until world) do
+            world.State <-
+                { world.State with
+                    Tick = world.State.Tick + 1<subtick> }
+
+            ContactDynamics.step system (Rng.ofSeed 5UL) world (buffer ()) |> ignore
+            n <- n + 1
+
+        n
+
+    let private downSeconds closing =
+        let world =
+            duelWorld 0.75f closing ContactActionPhase.ContactActionCommitted ContactActionKind.ContactStandingTackle
+
+        run world |> ignore
+        let state = victimState world
+        float (state.ExitsAt - state.EnteredAt) / float system.Clock.SubTicksPerSecond
+
     let tests =
         testList
             "TackleFoul"
@@ -277,4 +315,102 @@ module TackleFoulTests =
                       (float ball.Position.Vx / radius)
                       "rolls about y"
 
-                  Expect.floatClose Accuracy.medium (float ball.Spin.Z) 0.0 "no spin about the vertical survives") ]
+                  Expect.floatClose Accuracy.medium (float ball.Spin.Z) 0.0 "no spin about the vertical survives")
+              testCase "a trip foul fells the victim on the tick of the foul" (fun _ ->
+                  let world =
+                      duelWorld
+                          0.75f
+                          1.0f
+                          ContactActionPhase.ContactActionCommitted
+                          ContactActionKind.ContactStandingTackle
+
+                  let tick = world.State.Tick
+                  let events = run world
+                  let victim = world.Home.RosterIds[5]
+
+                  Expect.exists
+                      events
+                      (fun e ->
+                          match e.Data with
+                          | EventData.Foul _ -> e.Tick = tick
+                          | _ -> false)
+                      "the foul is on this tick"
+
+                  Expect.exists
+                      events
+                      (fun e ->
+                          match e.Data with
+                          | EventData.PlayerDown(player, ValueSome FoulSeverity.Tactical) ->
+                              player = victim && e.Tick = tick
+                          | _ -> false)
+                      "and he goes down on it, with the foul that felled him"
+
+                  let state = victimState world
+                  Expect.equal state.Status BodyContactStatus.BodyFalling "his body is falling"
+                  Expect.equal state.EnteredAt tick "from the foul's tick, with no delay"
+
+                  match fallEvidence world with
+                  | [| evidence |] ->
+                      Expect.equal evidence.StartedAt tick "the viewer starts the fall on the foul's tick"
+                      Expect.equal evidence.EndsAt state.ExitsAt "and ends it when he is back up"
+
+                      Expect.isTrue
+                          (evidence.CommitAt > tick && evidence.CommitAt < evidence.EndsAt)
+                          "ground in between"
+                  | other -> failtestf "expected one fall evidence, got %d" other.Length)
+
+              testCase "a felled player slides to rest, stays down, then gets back up" (fun _ ->
+                  let world =
+                      duelWorld
+                          0.75f
+                          1.0f
+                          ContactActionPhase.ContactActionCommitted
+                          ContactActionKind.ContactStandingTackle
+
+                  world.Home.Frame.VelX[5] <- -4.0f
+                  world.Home.Frame.TargetVelX[5] <- -4.0f
+                  run world |> ignore
+                  let state = victimState world
+
+                  let toGround =
+                      int (
+                          float ctx.Config.Contact.FallToGroundSeconds
+                          * float system.Clock.SubTicksPerSecond
+                      )
+
+                  stepUntil world (toGround + 2) (fun _ -> false) |> ignore
+                  let vx, vy = float world.Home.Frame.VelX[5], float world.Home.Frame.VelY[5]
+                  Expect.isLessThan (sqrt (vx * vx + vy * vy)) 0.1 "he has stopped by the time he is on the ground"
+
+                  let ticksDown = int (state.ExitsAt - world.State.Tick) - 1
+                  stepUntil world ticksDown (fun _ -> false) |> ignore
+                  Expect.equal (victimState world).Status BodyContactStatus.BodyFalling "still down before ExitsAt"
+
+                  let rose =
+                      stepUntil world (2 * system.Clock.SubTicksPerSecond) (fun w ->
+                          (victimState w).Status <> BodyContactStatus.BodyFalling)
+
+                  Expect.isLessThan rose (2 * system.Clock.SubTicksPerSecond) "and up again after it")
+
+              testCase "a red-worthy foul keeps the victim down longer than a careless one" (fun _ ->
+                  let cfg = ctx.Config.Contact
+
+                  let careless = downSeconds 1.0f
+
+                  let excessive =
+                      downSeconds (float32 ctx.Config.ContactAction.ExcessiveRelativeSpeed + 1.0f)
+
+                  let carelessMax =
+                      float (cfg.FallToGroundSeconds + cfg.GroundSecondsMax + cfg.GetUpSeconds)
+
+                  let excessiveMin =
+                      float (
+                          cfg.FallToGroundSeconds
+                          + cfg.GroundSecondsMin
+                          + cfg.GroundExcessiveExtra
+                          + cfg.GetUpSeconds
+                      )
+
+                  Expect.isLessThanOrEqual careless (carelessMax + 0.05) "a careless trip is a short fall"
+                  Expect.isGreaterThanOrEqual excessive (excessiveMin - 0.05) "an excessive one leaves him down"
+                  Expect.isGreaterThan excessive careless "longer than the careless one") ]

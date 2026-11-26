@@ -39,6 +39,29 @@ module MotionValidation =
         && Single.IsFinite value.RecoverySocketVelocity
         && (not value.Active || value.TaskId > 0UL)
 
+    let private hands (value: HandOverlay) =
+        not value.Active
+        || (value.TaskId > 0UL
+            && Single.IsFinite value.Start
+            && Single.IsFinite value.Commit
+            && Single.IsFinite value.Finish
+            && value.Start <= value.Commit
+            && value.Commit < value.Finish
+            && vector value.Ball)
+
+    let private body (value: BodyOverlay) =
+        not value.Active
+        || (value.TaskId > 0UL
+            && (value.Kind = BodyKind.Fall || value.Kind = BodyKind.Stagger)
+            && Single.IsFinite value.Start
+            && Single.IsFinite value.Ground
+            && Single.IsFinite value.Finish
+            && value.Start <= value.Ground
+            && value.Ground <= value.Finish
+            && Single.IsFinite value.Direction.X
+            && Single.IsFinite value.Direction.Y
+            && abs (value.Direction.Length() - 1.0f) < 1e-3f)
+
     let plan (value: ActorPlan) =
         let (PlayerId identity) = value.Root.Actor
 
@@ -50,6 +73,8 @@ module MotionValidation =
         && foot value.Right
         && overlay value.LeftOverlay
         && overlay value.RightOverlay
+        && hands value.Hands
+        && body value.Body
         && vector value.Acceleration
         && vector value.Lean
         && Single.IsFinite value.Gaze.X

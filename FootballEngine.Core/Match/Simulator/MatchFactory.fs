@@ -161,7 +161,11 @@ module MatchFactory =
           Dive = ValueNone
           FormationCache = None
           LateralPairs = None
-          GoalkeeperSlot = lineup.Profiles |> Array.tryFindIndex (fun p -> p.Role = SlotRole.Goalkeeper)
+          PenaltyGuess = ValueNone
+          GoalkeeperSlot =
+            lineup.Profiles
+            |> Array.truncate activeCount
+            |> Array.tryFindIndex (fun p -> p.Role = SlotRole.Goalkeeper)
           OwnPositions = Array.empty
           MirroredPositions = Array.empty
           FormationTargets = Array.empty
@@ -177,7 +181,9 @@ module MatchFactory =
               HomeKicks = 0
               AwayKicks = 0
               Scheduled = false
-              Complete = false }
+              Complete = false
+              InFlight = ValueNone
+              NextKickAt = 0<subtick> }
 
         let state =
             { Tick = 0<subtick>
@@ -207,6 +213,7 @@ module MatchFactory =
                   Control = BallControl.Free
                   Trajectory = None
                   LastTouch = None
+                  LastStrike = None
                   StationarySince = None
                   GKHoldSince = None
                   ArrivalGate = None
@@ -238,6 +245,9 @@ module MatchFactory =
           Away = away
           AppliedEventIds = System.Collections.Generic.HashSet<EventId>()
           Cognition = CognitionSide()
+          WallJumpers = Array.empty
+          AerialClaim = ValueNone
+          RestartSettle = ValueNone
           Observation = ObservationBuffer(4096)
           Reviews = RefereeReviewBook()
           Motion = MotionEvidenceJournal(256)

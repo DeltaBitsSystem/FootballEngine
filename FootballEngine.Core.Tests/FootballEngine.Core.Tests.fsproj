@@ -23,6 +23,7 @@
     <Compile Include="Systems\Ball\PossessionTests.fs"/>
     <Compile Include="Systems\Ball\StrikeTechniqueTests.fs"/>
     <Compile Include="Systems\Players\KeeperSaveTests.fs"/>
+    <Compile Include="Systems\Players\AerialPlayTests.fs"/>
     <Compile Include="Stepper\SchedulerTests.fs"/>
     <Compile Include="Stepper\CognitionThreadTests.fs"/>
     <Compile Include="Stepper\FlowTests.fs"/>
@@ -74,6 +75,10 @@
     <Compile Include="Systems\Manager\ManagerBrainTests.fs"/>
     <Compile Include="Stepper\EventApplyTests.fs"/>
     <Compile Include="Stepper\RestartContractTests.fs"/>
+    <Compile Include="Stepper\GoalkeeperSlotTests.fs"/>
+    <Compile Include="Stepper\SetPieceLawTests.fs"/>
+    <Compile Include="Stepper\SetPieceLayoutTests.fs"/>
+    <Compile Include="Stepper\SetPieceExecutionTests.fs"/>
     <Compile Include="Contracts\StatsTests.fs"/>
     <Compile Include="Contracts\ScoutingTests.fs"/>
     <Compile Include="Contracts\SquadPlannerTests.fs"/>

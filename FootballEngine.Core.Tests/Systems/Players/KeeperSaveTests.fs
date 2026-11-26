@@ -21,6 +21,7 @@ module KeeperSaveTests =
         { Dived: bool
           Saved: bool
           Crossed: bool
+          Speed: float
           Trace: string list }
 
     /// A home striker shoots, rising at `lift` m/s, from `distance` metres straight out from the away goal, aimed
@@ -36,12 +37,12 @@ module KeeperSaveTests =
                 Flow = MatchFlow.Live }
 
         let away = world.Away
-        // In a match the position system resolves the keeper slot on its first run; it does not run here.
+        // The keeper slot is set by MatchFactory, the same way a match gets it; the shot must find him there.
         let keeper =
             ctx.AwayLineup.Profiles
             |> Array.findIndex (fun p -> p.Role = SlotRole.Goalkeeper)
 
-        away.GoalkeeperSlot <- Some keeper
+        Expect.equal away.GoalkeeperSlot (Some keeper) "the keeper slot is set at kick-off"
         let goalX = float (MatchMath.ownGoalX ClubSide.Away)
         let towardGoal = float (sign goalX)
 
@@ -140,14 +141,83 @@ module KeeperSaveTests =
                         away.Dive.IsSome
                 )
 
+        let v = world.State.Ball.Position
+
         { Dived = dived
           Saved = saved
           Crossed = crossed
+          Speed = sqrt (float v.Vx * float v.Vx + float v.Vy * float v.Vy)
           Trace = List.ofSeq trace }
 
     let private shoot = shootWith BalanceConfig.defaultConfig
 
     let private explain outcome = String.concat "\n" outcome.Trace
+
+    /// The away keeper stands 4 m off his line; the ball sits `gap` metres in front of him, at `speed` m/s toward
+    /// the goal, either at a home carrier's boot or loose. Only the keeper system runs, for two seconds.
+    let private contestWith (config: BalanceConfig) (gap: float) (carried: bool) (speed: float) =
+        let ctx = { ctx with Config = config }
+        let sctx = { sctx with Ctx = ctx }
+        let world = MatchFactory.create ctx
+
+        world.State <-
+            { world.State with
+                Flow = MatchFlow.Live }
+
+        let away = world.Away
+        let keeper = away.GoalkeeperSlot |> Option.defaultValue 0
+        let goalX = float (MatchMath.ownGoalX ClubSide.Away)
+        let towardGoal = float (sign goalX)
+        let keeperX = goalX - 4.0 * towardGoal
+        away.Frame.PosX[keeper] <- float32 keeperX
+        away.Frame.PosY[keeper] <- 0.0f
+        let carrier = ctx.HomeLineup.Profiles[9].Id
+        let ballX = keeperX - gap * towardGoal
+
+        world.State <-
+            { world.State with
+                Ball =
+                    { world.State.Ball with
+                        Position =
+                            { world.State.Ball.Position with
+                                X = ballX * 1.0<meter>
+                                Y = 0.0<meter>
+                                Z = 0.0<meter>
+                                Vx = speed * towardGoal * 1.0<meterPerSecond>
+                                Vy = 0.0<meterPerSecond>
+                                Vz = 0.0<meterPerSecond> }
+                        Control =
+                            if carried then
+                                BallControl.Controlled(ClubSide.Home, carrier)
+                            else
+                                BallControl.Free } }
+
+        let won = ResizeArray<EventData>()
+        let mutable rng = Rng.ofSeed 7UL
+
+        for _ in 1 .. 2 * SimulationClock.defaultClock.SubTicksPerSecond do
+            if won.Count = 0 then
+                world.State <-
+                    { world.State with
+                        Tick = world.State.Tick + 1<subtick> }
+
+                let events = buffer ()
+                rng <- KeeperSave.step sctx rng world events
+
+                for event in events.Events do
+                    match event.Data with
+                    | EventData.Tackle _
+                    | EventData.Possession _ -> won.Add event.Data
+                    | _ -> ()
+
+        let held =
+            match world.State.Ball.Control with
+            | BallControl.Controlled(ClubSide.Away, pid) -> pid = away.RosterIds[keeper]
+            | _ -> false
+
+        List.ofSeq won, held
+
+    let private contest = contestWith BalanceConfig.defaultConfig
 
     let keeperSaveTests =
         testList
@@ -171,9 +241,9 @@ module KeeperSaveTests =
                   Expect.isFalse outcome.Saved $"no keeper covers 3 m in that time\n{explain outcome}"
                   Expect.isTrue outcome.Crossed "the ball reaches the line")
               testCase "a quicker reaction turns a goal into a save" (fun _ ->
-                  // 12 m at 24 m/s leaves 0.5 s for a ball 1.9 m wide: the default reaction leaves too little dive,
+                  // 9 m at 26 m/s leaves 0.35 s for a ball 1.8 m wide: the default reaction leaves too little dive,
                   // a keeper who reads the strike 0.2 s sooner covers it.
-                  let shot config = shootWith config 12.0 1.9 24.0 0.5
+                  let shot config = shootWith config 9.0 1.8 26.0 0.5
                   let slow = shot BalanceConfig.defaultConfig
 
                   let quick =
@@ -184,4 +254,69 @@ module KeeperSaveTests =
                                       ReactionBase = BalanceConfig.defaultConfig.Keeper.ReactionBase - 0.2<second> } }
 
                   Expect.isFalse slow.Saved $"the default keeper is beaten\n{explain slow}"
-                  Expect.isTrue quick.Saved $"the quicker keeper saves it\n{explain quick}") ]
+                  Expect.isTrue quick.Saved $"the quicker keeper saves it\n{explain quick}")
+              testCase "a shot straight at the keeper is blocked by his body" (fun _ ->
+                  // 7 m at 28 m/s arrives in 0.25 s, inside his reaction, but the ball flies into his chest and loses
+                  // its pace there: what is left is a loose ball for him to gather.
+                  let outcome = shoot 7.0 0.1 28.0 0.6
+
+                  Expect.isLessThan
+                      outcome.Speed
+                      (float BalanceConfig.defaultConfig.Keeper.LooseBallGatherSpeed)
+                      $"his body kills the shot\n{explain outcome}"
+
+                  let noBody =
+                      shootWith
+                          { BalanceConfig.defaultConfig with
+                              Keeper =
+                                  { BalanceConfig.defaultConfig.Keeper with
+                                      BodyBlockHalfWidth = 0.0<meter> } }
+                          7.0
+                          0.1
+                          28.0
+                          0.6
+
+                  Expect.isTrue noBody.Crossed $"without his body in the way the same shot goes in\n{explain noBody}")
+
+              testCase "a keeper smothers a carrier's ball at his feet in his box" (fun _ ->
+                  let won, held = contest 1.0 true 1.0
+
+                  Expect.exists
+                      won
+                      (function
+                      | EventData.Tackle _ -> true
+                      | _ -> false)
+                      "he wins it from the carrier"
+
+                  Expect.isTrue held "and holds it in his hands")
+
+              testCase "a keeper does not smother a ball out of his reach" (fun _ ->
+                  let won, held = contest 4.0 true 0.0
+                  Expect.isEmpty won "nothing to win 4 m away"
+                  Expect.isFalse held "the carrier keeps the ball"
+
+                  let never, _ =
+                      contestWith
+                          { BalanceConfig.defaultConfig with
+                              Keeper =
+                                  { BalanceConfig.defaultConfig.Keeper with
+                                      SmotherRate = 0.0 } }
+                          1.0
+                          true
+                          1.0
+
+                  Expect.isEmpty never "with no smother rate he never dives on it")
+
+              testCase "a keeper gathers a slow loose ball in his box but not a driven one" (fun _ ->
+                  let slow, held = contest 1.0 false 2.0
+
+                  Expect.exists
+                      slow
+                      (function
+                      | EventData.Possession _ -> true
+                      | _ -> false)
+                      "he gathers the loose ball"
+
+                  Expect.isTrue held "and holds it"
+                  let fast, _ = contest 1.0 false 15.0
+                  Expect.isEmpty fast "a driven ball is a shot for him to save, not to gather") ]

@@ -43,7 +43,15 @@ module BenchContext =
               Consistency = 0.5f
               BigGameMentality = 0.5f }
           Morphology = PhysicalMorphology.standard
-          InjuryProne = 0.1f }
+          InjuryProne = 0.1f
+          Heading = baseAttr
+          JumpingReach = baseAttr
+          FreeKick = baseAttr
+          Penalty = baseAttr
+          LongShots = baseAttr
+          Kicking = baseAttr
+          Handling = baseAttr
+          AerialReach = baseAttr }
 
     let private roles4: SlotRole[] =
         [| SlotRole.Goalkeeper

@@ -31,7 +31,8 @@ module EventTimeline =
         | EventData.RedCardIssued _ -> RedCard
         | EventData.Substitution _ -> Substitution
         | EventData.SetPiece(SetPieceKind.Corner, _) -> Corner
-        | EventData.SetPiece(SetPieceKind.FreeKick, _) -> FreeKick
+        | EventData.SetPiece(SetPieceKind.FreeKick, _)
+        | EventData.SetPiece(SetPieceKind.IndirectFreeKick, _) -> FreeKick
         | EventData.Shot _ -> Shot
         | EventData.Save _ -> Save
         | EventData.Foul _ -> Foul

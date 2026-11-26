@@ -73,9 +73,16 @@ module StrikeTechnique =
         (impulse: BallImpulse)
         (rng: Rng)
         : struct (BallImpulse * Rng) =
-        // A shot carries its own aim error and curl from the finishing model; adding a surface error and spin
-        // would count the same miss twice.
-        if impulse.StrikeKind = StrikeKind.Shot then
+        // A shot, a header and a set-piece strike carry their own aim error and curl from their owning model;
+        // adding a surface error and spin on top would count the same miss twice.
+        let ownsAim =
+            match impulse.StrikeKind with
+            | StrikeKind.Shot
+            | StrikeKind.Header -> true
+            | StrikeKind.Restart _ -> true
+            | _ -> false
+
+        if ownsAim then
             struct (impulse, rng)
         else
             let cfg = ctx.Config.StrikeTechnique

@@ -10,6 +10,127 @@ module RestartController =
             { world.State with
                 Flow = MatchFlow.Restart state }
 
+    let private secondsOf (ctx: SystemContext) (ticks: int<subtick>) : float =
+        float ticks / float ctx.Clock.SubTicksPerSecond
+
+    let private subticksOf (ctx: SystemContext) (seconds: float<second>) : int<subtick> =
+        int (round (float seconds * float ctx.Clock.SubTicksPerSecond)) * 1<subtick>
+
+    /// Law-driven time the referee gives a kind before it may be taken; a direct free kick needs time for a wall.
+    let preparationOf (cfg: SetPieceConfig) (plan: RestartPlan) : float<second> =
+        match plan.Kind, plan.Action with
+        | SetPieceKind.Penalty, _ when
+            (match plan.Cause with
+             | RestartCause.ShootoutKick _ -> true
+             | _ -> false)
+            ->
+            cfg.ShootoutKickPrep
+        | SetPieceKind.KickOff, _ -> cfg.KickOffPrep
+        | SetPieceKind.ThrowIn, _ -> cfg.ThrowInPrep
+        | SetPieceKind.Corner, _ -> cfg.CornerPrep
+        | SetPieceKind.GoalKick, _ -> cfg.GoalKickPrep
+        | SetPieceKind.FreeKick, RestartAction.RestartShot _ -> cfg.DirectFreeKickPrep
+        | SetPieceKind.FreeKick, _
+        | SetPieceKind.IndirectFreeKick, _ -> cfg.FreeKickPrep
+        | SetPieceKind.Penalty, _ -> cfg.PenaltyPrep
+        | SetPieceKind.DroppedBall, _ -> cfg.DroppedBallPrep
+
+    /// The settle watch belongs to the restart being set up and is re-sampled every StallWindowSeconds. It is kept on
+    /// World because the controller is the only system that reads or writes it; a new restart starts an empty watch.
+    let private refreshWatch (ctx: SystemContext) (world: World) (plan: RestartPlan) : RestartSettleWatch =
+        let now = world.State.Tick
+
+        let positionOf (target: RestartTarget) : Vec2 =
+            match MatchWorld.slotIndex ctx.Ctx target.Side target.Player with
+            | -1 -> Vec2.create 0.0<meter> 0.0<meter>
+            | slot ->
+                let frame = (MatchWorld.team world target.Side).Frame
+                Vec2.create (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
+
+        let current = plan.Targets |> Array.map positionOf
+        let cfg = ctx.Ctx.Config.SetPiece
+        let window = subticksOf ctx cfg.StallWindowSeconds
+        let stallDistance = float cfg.StallDistance
+
+        let fresh () =
+            { Restart = plan.Id
+              Since = now
+              Sampled = current
+              Stalled = Array.create plan.Targets.Length false }
+
+        let watch =
+            match world.RestartSettle with
+            | ValueSome watch when watch.Restart = plan.Id && watch.Sampled.Length = current.Length ->
+                if now - watch.Since < window then
+                    watch
+                else
+                    let stalled =
+                        Array.map2
+                            (fun (p: Vec2) (q: Vec2) -> MatchMath.dist p.X p.Y q.X q.Y < stallDistance)
+                            current
+                            watch.Sampled
+
+                    { watch with
+                        Since = now
+                        Sampled = current
+                        Stalled = stalled }
+            | _ -> fresh ()
+
+        world.RestartSettle <- ValueSome watch
+        watch
+
+    /// Every player on the pitch stands within the settle tolerance of his mark, or has stalled short of it: a body in
+    /// the way holds him, and he will not come closer while the restart waits for him.
+    let private settled (ctx: SystemContext) (world: World) (plan: RestartPlan) (watch: RestartSettleWatch) : bool =
+        let tolerance = float ctx.Ctx.Config.SetPiece.SettleTolerance
+
+        // A throw-in is taken as soon as the thrower and the team-mates he can find are there; the referee does not
+        // wait for the rest of the pitch to reshape, which held every throw for over ten seconds.
+        let waitsFor (target: RestartTarget) =
+            plan.Kind <> SetPieceKind.ThrowIn
+            || target.Player = plan.Executor
+            || (match plan.Action with
+                | RestartAction.RestartPass receiver -> target.Player = receiver
+                | _ -> false)
+            || (target.Side = plan.Side
+                && MatchMath.dist target.Position.X target.Position.Y plan.Spot.X plan.Spot.Y
+                   <= float ctx.Ctx.Config.SetPiece.ThrowInSettleRadius)
+
+        plan.Targets
+        |> Array.indexed
+        |> Array.forall (fun (i, target) ->
+            match MatchWorld.slotIndex ctx.Ctx target.Side target.Player with
+            | _ when not (waitsFor target) -> true
+            | -1 -> true
+            | slot ->
+                let frame = (MatchWorld.team world target.Side).Frame
+
+                if not (MatchWorld.isActive frame slot) then
+                    true
+                elif watch.Stalled.[i] then
+                    true
+                else
+                    let dx = float (MatchWorld.posX frame slot) - float target.Position.X
+                    let dy = float (MatchWorld.posY frame slot) - float target.Position.Y
+                    sqrt (dx * dx + dy * dy) <= tolerance)
+
+    /// Authorization waits for the kind's preparation and for the players to settle. The referee stops waiting
+    /// once the preparation has run for MaxSetupExtraSeconds more, so a restart never waits for ever.
+    let private setUp
+        (ctx: SystemContext)
+        (world: World)
+        (restart: RestartState)
+        (plan: RestartPlan)
+        (watch: RestartSettleWatch)
+        : bool =
+        let cfg = ctx.Ctx.Config.SetPiece
+        let elapsed = secondsOf ctx (world.State.Tick - restart.AwardTick)
+        let preparation = float (preparationOf cfg plan)
+
+        elapsed >= preparation
+        && (settled ctx world plan watch
+            || elapsed >= preparation + float cfg.MaxSetupExtraSeconds)
+
     let private authorize
         (ctx: SystemContext)
         (world: World)
@@ -18,6 +139,7 @@ module RestartController =
         (buffer: EventBuffer)
         =
         let validation = RestartRules.validate ctx.Ctx world plan
+        let watch = refreshWatch ctx world plan
 
         let executorGone =
             validation.Violations
@@ -34,48 +156,139 @@ module RestartController =
             buffer.Events.Add
                 { Tick = world.State.Tick
                   Data = EventData.RestartPlanChanged(plan.Id, RestartPlanChangeReason.ExecutorInvalidated) }
-        elif validation.Valid then
+        elif validation.Valid && setUp ctx world restart plan watch then
             setRestart
                 world
                 { restart with
-                    Phase = RestartPhase.Authorized }
+                    Phase = RestartPhase.Authorized
+                    ApproachSince = None }
 
             buffer.Events.Add
                 { Tick = world.State.Tick
                   Data = EventData.RestartAuthorized plan.Id }
 
-    let private issue
+    /// The keeper's commitment to a penalty, drawn once when the kick is ordered: a side with the dive chance each
+    /// way, or the middle. The keeper's dive then reads it in KeeperSave.
+    let private commitKeeper (ctx: SystemContext) (rng: Rng) (world: World) (plan: RestartPlan) : Rng =
+        let cfg = ctx.Ctx.Config.SetPiece
+        let keeperSide = MatchWorld.oppOf plan.Side
+        let draw, rng1 = Rng.uniform 0.0 1.0 rng
+
+        let y =
+            if draw < cfg.PenaltyKeeperSideChance then
+                -float Pitch.GoalHalfWidth * cfg.PenaltyKeeperDiveFraction
+            elif draw < 2.0 * cfg.PenaltyKeeperSideChance then
+                float Pitch.GoalHalfWidth * cfg.PenaltyKeeperDiveFraction
+            else
+                0.0
+
+        (MatchWorld.team world keeperSide).PenaltyGuess <- ValueSome { Y = y; Struck = false }
+
+        rng1
+
+    let private issueNow
         (ctx: SystemContext)
+        (rng: Rng)
         (world: World)
         (restart: RestartState)
         (plan: RestartPlan)
         (buffer: EventBuffer)
-        =
-        Actions.executeRestart ctx world buffer plan
+        : Rng =
+        let rng =
+            if plan.Kind = SetPieceKind.Penalty then
+                commitKeeper ctx rng world plan
+            else
+                rng
+
+        let rng = SetPieceStrike.execute ctx rng world buffer plan
 
         setRestart
             world
             { restart with
                 Phase = RestartPhase.AwaitingContact
-                CommandIssued = true }
+                CommandIssued = true
+                ApproachSince = None }
 
         buffer.Events.Add
             { Tick = world.State.Tick
               Data = EventData.RestartCommandIssued(plan.Id, plan.Executor) }
 
+        rng
+
+    /// The taker runs at the ball for up to ApproachTimeoutSeconds. He strikes once he is in reach; a run that never
+    /// arrives is replanned, because a restart the taker cannot reach would only be cancelled again.
+    let private issue
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (restart: RestartState)
+        (plan: RestartPlan)
+        (buffer: EventBuffer)
+        : Rng =
+        let inReach =
+            match MatchWorld.slotOf ctx.Ctx plan.Side plan.Executor with
+            | ValueSome slot -> BallFootContact.reachable ctx.Ctx world plan.Side slot
+            | ValueNone -> false
+
+        if inReach || not (RestartPlanner.needsRunUp plan) then
+            issueNow ctx rng world restart plan buffer
+        else
+            let tick = world.State.Tick
+
+            match restart.ApproachSince with
+            | None ->
+                setRestart
+                    world
+                    { restart with
+                        ApproachSince = Some tick }
+
+                rng
+            | Some since when tick - since < subticksOf ctx ctx.Ctx.Config.SetPiece.ApproachTimeoutSeconds -> rng
+            | Some _ ->
+                setRestart
+                    world
+                    { restart with
+                        Plan = None
+                        Phase = RestartPhase.Awarded
+                        ApproachSince = None }
+
+                buffer.Events.Add
+                    { Tick = tick
+                      Data = EventData.RestartPlanChanged(plan.Id, RestartPlanChangeReason.ExecutorInvalidated) }
+
+                rng
+
+    /// The players a direct free kick's wall brought: they jump on the first live tick after the strike.
+    let private wallOf (plan: RestartPlan) : (ClubSide * PlayerId) array =
+        match plan.Kind, plan.Action with
+        | SetPieceKind.FreeKick, RestartAction.RestartShot _ ->
+            let opponents = MatchWorld.oppOf plan.Side
+
+            plan.Targets
+            |> Array.choose (fun target ->
+                match target.Role with
+                | RestartRole.Wall when target.Side = opponents -> Some(target.Side, target.Player)
+                | _ -> None)
+        | _ -> Array.empty
+
     let step: SystemStep =
         fun ctx rng world buffer ->
+            let mutable rng = rng
+
             match world.State.Flow with
             | MatchFlow.Restart restart ->
                 match restart.Phase, restart.Plan with
                 | RestartPhase.Positioning, Some plan -> authorize ctx world restart plan buffer
-                | RestartPhase.Authorized, Some plan -> issue ctx world restart plan buffer
+                | RestartPhase.Authorized, Some plan -> rng <- issue ctx rng world restart plan buffer
                 | RestartPhase.AwaitingContact, Some plan ->
                     for ev in buffer.Applied do
                         match ev.Data with
                         | EventData.RestartContact(id, actor, kind) when
                             id = plan.Id && actor = plan.Executor && kind = plan.Kind
                             ->
+                            // The wall is recorded here because the restart's plan is gone once play is live.
+                            world.WallJumpers <- wallOf plan
+
                             setRestart
                                 world
                                 { restart with
@@ -92,13 +305,29 @@ module RestartController =
                                 world
                                 { restart with
                                     Phase = RestartPhase.Positioning
-                                    CommandIssued = false }
+                                    CommandIssued = false
+                                    ApproachSince = None }
                         | _ -> ()
                 | RestartPhase.Completed, _ ->
+                    // A shootout kick goes live only to be decided: BallOutcome reads the attempt and no other
+                    // goal or restart can come of it.
+                    let shootout =
+                        match restart.Cause, restart.Plan with
+                        | RestartCause.ShootoutKick _, Some plan ->
+                            { world.State.Shootout with
+                                InFlight =
+                                    ValueSome
+                                        { Side = plan.Side
+                                          Taker = plan.Executor
+                                          Since = world.State.Tick } }
+                        | _ -> world.State.Shootout
+
                     world.State <-
                         { world.State with
-                            Flow = MatchFlow.Live }
-                | _, None -> ()
+                            Flow = MatchFlow.Live
+                            Shootout = shootout }
+                // Awarded restarts are planned by RestartPlanning, and a plan-less restart has nothing to drive.
+                | _ -> ()
             | _ -> ()
 
             rng

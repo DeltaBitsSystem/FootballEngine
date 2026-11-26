@@ -32,6 +32,8 @@
     <Compile Include="Animation\MotionTimelineTests.fs" />
     <Compile Include="Animation\MotionDatabaseTests.fs" />
     <Compile Include="Animation\MotionMatchingTests.fs" />
+    <Compile Include="Animation\ThrowInArmTests.fs" />
+    <Compile Include="Animation\FallPoseTests.fs" />
     <Compile Include="HdrLightingTests.fs" />
     <Compile Include="ViewerPresentationTests.fs" />
     <Compile Include="PitchMarkingsTests.fs" />

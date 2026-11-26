@@ -66,12 +66,191 @@ module PoseEvaluation =
             upper * MathF.Sin(upperAngle) + lower * MathF.Sin(lowerAngle)
         )
 
-    let private orientHand (rig: RigDefinition) (world: Matrix4x4[]) (arm: RigLimb) inward =
+    let internal orientHand (rig: RigDefinition) (world: Matrix4x4[]) (arm: RigLimb) inward =
         let elbow = world[arm.Lower].Translation
         let wrist = world[arm.End].Translation
         let direction = Vector3.Normalize(wrist - elbow)
-        let normal = Vector3.Normalize(inward - direction * Vector3.Dot(inward, direction))
-        ConstraintSolve.orient rig world arm normal direction
+        let normal = inward - direction * Vector3.Dot(inward, direction)
+        // A palm aimed straight down the forearm has no sideways normal; the hand keeps its current roll instead.
+        if normal.LengthSquared() > 1e-8f then
+            ConstraintSolve.orient rig world arm (Vector3.Normalize normal) direction
+
+    let private smoothstep (u: float32) =
+        let u = Math.Clamp(u, 0.0f, 1.0f)
+        u * u * (3.0f - 2.0f * u)
+
+    let private progress (start: float32) (finish: float32) (time: float32) =
+        Math.Clamp((time - start) / max 1e-5f (finish - start), 0.0f, 1.0f)
+
+    let internal throwFade (config: AnimationConfig) =
+        config.HandBlendSeconds / config.TickSeconds
+
+    let private throwHold (config: AnimationConfig) (hands: HandOverlay) =
+        hands.Start + config.ThrowLoadingHold * (hands.Commit - hands.Start)
+
+    /// Share of the throw in the arms: eases in over the loading, holds through release and follow-through, then
+    /// eases out so the running swing takes the arms back.
+    let internal throwMix (config: AnimationConfig) time (hands: HandOverlay) =
+        let hold = throwHold config hands
+
+        if not hands.Active || time < hands.Start then
+            0.0f
+        elif time < hold then
+            smoothstep (progress hands.Start hold time)
+        elif time <= hands.Finish then
+            1.0f
+        else
+            1.0f - smoothstep (progress hands.Finish (hands.Finish + throwFade config) time)
+
+    /// The chest carries the wind-up arch and then the forward drive; it is the same local channel the lean uses,
+    /// so the rig needs no spine corrective for it.
+    let internal throwTorsoPitch (config: AnimationConfig) time (hands: HandOverlay) =
+        if not hands.Active || time < hands.Start then
+            0.0f
+        elif time <= hands.Commit then
+            -config.ThrowLoadingArch * smoothstep (progress hands.Start hands.Commit time)
+        elif time <= hands.Finish then
+            let u = smoothstep (progress hands.Commit hands.Finish time)
+
+            -config.ThrowLoadingArch
+            + (config.ThrowLoadingArch + config.ThrowReleaseLean) * u
+        else
+            config.ThrowReleaseLean
+            * (1.0f - smoothstep (progress hands.Finish (hands.Finish + throwFade config) time))
+
+    /// Loading reaches the held ball at the hold, the release accelerates from it (ease-in) to the release point,
+    /// and the follow-through eases out to the chest.
+    let private throwCentre time (hands: HandOverlay) hold (release: Vector3) (holdPoint: Vector3) (follow: Vector3) =
+        if time < hold then
+            holdPoint
+        elif time < hands.Commit then
+            let u = progress hold hands.Commit time
+            Vector3.Lerp(holdPoint, release, u * u)
+        elif time < hands.Finish then
+            Vector3.Lerp(release, follow, smoothstep (progress hands.Commit hands.Finish time))
+        else
+            follow
+
+    // Blending from the procedural normal keeps the palm from snapping when the throw starts or ends.
+    let private palm (ball: Vector3) (hand: Vector3) (procedural: Vector3) (mix: float32) =
+        let toBall = ball - hand
+
+        if toBall.LengthSquared() < 1e-8f then
+            procedural
+        else
+            let blended = Vector3.Lerp(procedural, Vector3.Normalize toBall, mix)
+
+            if blended.LengthSquared() < 1e-8f then
+                procedural
+            else
+                blended
+
+    let internal throwArms
+        (config: AnimationConfig)
+        time
+        (hands: HandOverlay)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        (ball: Vector3)
+        (leftProcedural: Vector3)
+        (rightProcedural: Vector3)
+        (leftPalm: Vector3)
+        (rightPalm: Vector3)
+        =
+        let mix = throwMix config time hands
+
+        if mix = 0.0f then
+            struct (leftProcedural, rightProcedural, leftPalm, rightPalm)
+        else
+            let head = world[rig.Head].Translation
+            let chest = world[rig.Torso].Translation
+
+            let across =
+                world[rig.LeftArm.Upper].Translation - world[rig.RightArm.Upper].Translation
+
+            let lateral = Vector3.Normalize(Vector3(across.X, 0.0f, across.Z))
+            let up = Vector3.UnitY
+            let forward = Vector3.UnitZ
+            let hold = throwHold config hands
+            let holdPoint = head + up * config.ThrowHoldUp - forward * config.ThrowHoldBack
+
+            let release =
+                head + up * config.ThrowReleaseUp + forward * config.ThrowReleaseForward
+
+            let follow =
+                chest + forward * config.ThrowFollowForward - up * config.ThrowFollowDown
+
+            let centre = throwCentre time hands hold release holdPoint follow
+            let spacing = lateral * config.ThrowHandSpacing
+            let leftThrow = centre + spacing
+            let rightThrow = centre - spacing
+
+            struct (Vector3.Lerp(leftProcedural, leftThrow, mix),
+                    Vector3.Lerp(rightProcedural, rightThrow, mix),
+                    palm ball leftThrow leftPalm mix,
+                    palm ball rightThrow rightPalm mix)
+
+    /// Hand point of the arm's socket, the same point the arm solve drives to its target.
+    let internal handPoint (world: Matrix4x4[]) (arm: RigLimb) =
+        Vector3.Transform(arm.Socket, world[arm.End])
+
+    /// Palm normal of the solved hand in its current pose.
+    let internal palmNormal (world: Matrix4x4[]) (arm: RigLimb) =
+        Vector3.TransformNormal(arm.SocketNormal, world[arm.End])
+
+    /// Overrides both arms of a throw-in on a solved pose: the arms are solved to the throw targets and the hands
+    /// oriented toward the ball. Callers apply it after the legs and before the correctives.
+    let internal solveHands
+        (config: AnimationConfig)
+        time
+        (hands: HandOverlay)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        (actor: PlayerId)
+        (ball: Vector3)
+        (leftProcedural: Vector3)
+        (rightProcedural: Vector3)
+        (leftPalm: Vector3)
+        (rightPalm: Vector3)
+        =
+        let struct (leftTarget, rightTarget, leftNormal, rightNormal) =
+            throwArms config time hands rig world ball leftProcedural rightProcedural leftPalm rightPalm
+
+        ConstraintSolve.limb (rig, world, actor, MotionEffector.LeftHand, rig.LeftArm, leftTarget)
+        |> ignore
+
+        ConstraintSolve.limb (rig, world, actor, MotionEffector.RightHand, rig.RightArm, rightTarget)
+        |> ignore
+
+        orientHand rig world rig.LeftArm leftNormal
+        orientHand rig world rig.RightArm rightNormal
+
+    /// Applies a chest pitch to a solved world pose. The chest is re-posed exactly as a local rotation would be,
+    /// and its subtree moves by the change in the chest matrix, so no node is solved twice.
+    let internal pitchChest (rig: RigDefinition) (world: Matrix4x4[]) (local: RigLocalPose[]) (pitch: float32) =
+        let chest = rig.Torso
+        let torso = local[chest]
+
+        let rotated =
+            Quaternion.Normalize(torso.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch))
+
+        let parent =
+            if rig.Parents[chest] < 0 then
+                Matrix4x4.Identity
+            else
+                world[rig.Parents[chest]]
+
+        let after =
+            Matrix4x4.CreateFromQuaternion(rotated)
+            * Matrix4x4.CreateTranslation(torso.Translation)
+            * parent
+
+        let mutable inverse = Matrix4x4.Identity
+        Matrix4x4.Invert(world[chest], &inverse) |> ignore
+        let delta = inverse * after
+
+        for node = chest to rig.DescendantEnds[chest] do
+            world[node] <- world[node] * delta
 
     let footTaskTarget config time (foot: FootPlan) (overlay: FootOverlay) =
         if overlay.Active && MotionTime.value time <= overlay.Recovery.Finish then
@@ -121,6 +300,24 @@ module PoseEvaluation =
         ) =
         BodyPose.initialize config rig plan scratch.Local
 
+        BodyFall.applyLocal
+            config
+            rig
+            plan.Body
+            (MotionTime.value time)
+            (plan.Root.Morphology.Height / 1.8f)
+            scratch.Local
+
+        let torsoPitch = throwTorsoPitch config (MotionTime.value time) plan.Hands
+
+        if torsoPitch <> 0.0f then
+            let torso = scratch.Local[rig.Torso]
+
+            scratch.Local[rig.Torso] <-
+                { torso with
+                    Rotation =
+                        Quaternion.Normalize(torso.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitX, torsoPitch)) }
+
         for node = 0 to rig.Bind.Length - 1 do
             let pose = scratch.Local[node]
 
@@ -134,12 +331,6 @@ module PoseEvaluation =
                 else
                     matrix * scratch.World[rig.Parents[node]]
 
-        let left =
-            MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Left plan.LeftOverlay)
-
-        let right =
-            MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Right plan.RightOverlay)
-
         let stature = plan.Root.Morphology.Height / 1.8f
 
         let leftLeg =
@@ -149,6 +340,24 @@ module PoseEvaluation =
         let rightLeg =
             { rig.RightLeg with
                 Socket = taskSocket config time plan.RightOverlay rig.RightLeg stature }
+
+        let left =
+            BodyFall.footGoal
+                config
+                (MotionTime.value time)
+                plan.Body
+                leftLeg
+                scratch.World
+                (MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Left plan.LeftOverlay))
+
+        let right =
+            BodyFall.footGoal
+                config
+                (MotionTime.value time)
+                plan.Body
+                rightLeg
+                scratch.World
+                (MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Right plan.RightOverlay))
         // Fix socket orientation before solving its point, then restore it after chain rotations.
         orientFoot config time rig scratch.World leftLeg plan.Left
         orientFoot config time rig scratch.World rightLeg plan.Right
@@ -172,33 +381,41 @@ module PoseEvaluation =
 
         orientFoot config time rig scratch.World leftLeg plan.Left
         orientFoot config time rig scratch.World rightLeg plan.Right
+        // The topple comes after the legs are solved: the feet are not planted during a fall, so the solve sees the
+        // upright body it was posed for, and the arms below are placed on the toppled body.
+        BodyFall.applyTopple config rig plan.Body (MotionTime.value time) facing scratch.World
         let speed = Vector3(plan.Root.Velocity.X, plan.Root.Velocity.Y, 0.0f).Length()
         let stride = left.Z - right.Z
+        let leftProcedural = armTarget config speed scratch.World rig.LeftArm (-stride)
+        let rightProcedural = armTarget config speed scratch.World rig.RightArm stride
 
-        ConstraintSolve.limb (
-            rig,
-            scratch.World,
-            plan.Root.Actor,
-            MotionEffector.LeftHand,
-            rig.LeftArm,
-            armTarget config speed scratch.World rig.LeftArm (-stride)
-        )
-        |> ignore
+        let struct (leftFallen, rightFallen) =
+            BodyFall.armTargets
+                config
+                (MotionTime.value time)
+                plan.Body
+                facing
+                rig
+                scratch.World
+                leftProcedural
+                rightProcedural
 
-        ConstraintSolve.limb (
-            rig,
-            scratch.World,
-            plan.Root.Actor,
-            MotionEffector.RightHand,
-            rig.RightArm,
-            armTarget config speed scratch.World rig.RightArm stride
-        )
-        |> ignore
+        solveHands
+            config
+            (MotionTime.value time)
+            plan.Hands
+            rig
+            scratch.World
+            plan.Root.Actor
+            (MotionInput.localPoint rootPosition facing plan.Hands.Ball)
+            leftFallen
+            rightFallen
+            (-Vector3.UnitX)
+            Vector3.UnitX
 
-        orientHand rig scratch.World rig.LeftArm -Vector3.UnitX
-        orientHand rig scratch.World rig.RightArm Vector3.UnitX
-
+        BodyFall.clampPitch config plan.Body (MotionTime.value time) scratch.World
         ConstraintSolve.correctives rig scratch.World
+        BodyFall.applyStagger config rig plan.Body (MotionTime.value time) facing scratch.World
 
         for joint = 0 to rig.JointNodes.Length - 1 do
             palette[offset + joint] <-

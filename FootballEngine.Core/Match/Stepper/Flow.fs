@@ -4,21 +4,13 @@ namespace FootballEngine.Core.Match
 /// and wait for the EventApply of the event they just emitted.
 module Flow =
 
-    let delayFor (cfg: BalanceConfig) (clock: SimulationClock) (kind: SetPieceKind) : int<tickDelta> =
-        let sub (s: float<second>) : int<tickDelta> =
-            int (round (float s * float clock.SubTicksPerSecond)) * 1<tickDelta>
-
-        match kind with
-        | SetPieceKind.KickOff -> sub cfg.SetPiece.KickoffDelay
-        | SetPieceKind.ThrowIn -> sub cfg.SetPiece.ThrowInDelay
-        | SetPieceKind.Corner -> sub cfg.SetPiece.CornerDelay
-        | SetPieceKind.GoalKick -> sub cfg.SetPiece.GoalKickDelay
-        | SetPieceKind.FreeKick -> sub cfg.SetPiece.FreeKickDelay
-        | SetPieceKind.Penalty -> sub cfg.SetPiece.PenaltyDelay
+    /// Whole ticks in `s` seconds of the clock; the match's pauses are all stated in seconds.
+    let durationOf (clock: SimulationClock) (s: float<second>) : int<tickDelta> =
+        int (round (float s * float clock.SubTicksPerSecond)) * 1<tickDelta>
 
     let tick
         (clock: SimulationClock)
-        (cfg: BalanceConfig)
+        (ctx: MatchContext)
         (world: World)
         (tick: int<subtick>)
         (flow: MatchFlow)
@@ -44,11 +36,17 @@ module Flow =
                 MatchFlow.VARReview(remaining - 1<tickDelta>, incident), []
         | MatchFlow.InjuryPause(remaining) ->
             if remaining <= 1<tickDelta> then
-                let side = world.State.LastAttackingClub |> Option.defaultValue ClubSide.Home
+                // Law 8.2: the ball is dropped where it was, to the side that last touched it.
+                let side =
+                    match MatchWorld.lastTouchSide ctx world with
+                    | ValueSome side -> side
+                    | ValueNone -> world.State.LastAttackingClub |> Option.defaultValue ClubSide.Home
+
+                let ball = world.State.Ball.Position
 
                 MatchFlow.InjuryPause 0<tickDelta>,
                 [ { Tick = tick
-                    Data = EventData.SetPiece(SetPieceKind.FreeKick, side) } ]
+                    Data = EventData.SetPieceAt(SetPieceKind.DroppedBall, side, ball.X, ball.Y) } ]
             else
                 MatchFlow.InjuryPause(remaining - 1<tickDelta>), []
         | MatchFlow.HalfTime(remaining) ->

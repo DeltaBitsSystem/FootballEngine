@@ -84,12 +84,16 @@ type FootMotion =
 type AnnouncedTouch = { TaskId: uint64; Motion: FootMotion }
 
 type PendingFootStrike =
-    { MotionTaskId: uint64
-      Impulse: BallImpulse
-      Trajectory: TrajectoryIntent
-      ArrivalGate: int<subtick> option
-      Side: ClubSide
-      Slot: int }
+    {
+        MotionTaskId: uint64
+        Impulse: BallImpulse
+        Trajectory: TrajectoryIntent
+        ArrivalGate: int<subtick> option
+        Side: ClubSide
+        Slot: int
+        /// Struck with the hands (a punch): the head or hands reach the ball, not the boot, so the reach is aerial.
+        Hands: bool
+    }
 
 /// The most recent contact with a goal frame; Goal is the side that defends that goal.
 [<Struct>]
@@ -101,22 +105,27 @@ type GoalFrameContact =
 
 [<Struct>]
 type BallState =
-    { Position: Spatial
-      Radius: float<meter>
-      Spin: Spin
-      Orientation: System.Numerics.Quaternion
-      FootMotion: FootMotion option
-      AnnouncedTouch: AnnouncedTouch voption
-      PendingStrike: PendingFootStrike option
-      Control: BallControl
-      Trajectory: TrajectoryIntent option
-      LastTouch: PlayerId option
-      StationarySince: int<subtick> option
-      GKHoldSince: int<subtick> option
-      ArrivalGate: int<subtick> option
-      PreviousPosition: Spatial voption
-      FrameContact: GoalFrameContact voption
-      Impulse: BallImpulse option }
+    {
+        Position: Spatial
+        Radius: float<meter>
+        Spin: Spin
+        Orientation: System.Numerics.Quaternion
+        FootMotion: FootMotion option
+        AnnouncedTouch: AnnouncedTouch voption
+        PendingStrike: PendingFootStrike option
+        Control: BallControl
+        Trajectory: TrajectoryIntent option
+        LastTouch: PlayerId option
+        /// The strike the last touch made, kept only while that same player still holds the ball: a goal straight
+        /// from an indirect free kick needs to know whether any other player has touched it since the kick.
+        LastStrike: StrikeKind option
+        StationarySince: int<subtick> option
+        GKHoldSince: int<subtick> option
+        ArrivalGate: int<subtick> option
+        PreviousPosition: Spatial voption
+        FrameContact: GoalFrameContact voption
+        Impulse: BallImpulse option
+    }
 
 type RestartPhase =
     | Awarded
@@ -126,17 +135,21 @@ type RestartPhase =
     | Completed
 
 type RestartState =
-    { Id: RestartId
-      Cause: RestartCause
-      Kind: SetPieceKind
-      Side: ClubSide
-      Spot: Vec2
-      AwardTick: int<subtick>
-      Plan: RestartPlan option
-      Phase: RestartPhase
-      CommandIssued: bool
-      ContactObserved: bool
-      Replanned: bool }
+    {
+        Id: RestartId
+        Cause: RestartCause
+        Kind: SetPieceKind
+        Side: ClubSide
+        Spot: Vec2
+        AwardTick: int<subtick>
+        Plan: RestartPlan option
+        Phase: RestartPhase
+        CommandIssued: bool
+        ContactObserved: bool
+        Replanned: bool
+        /// When the taker first ran at the ball without reaching it; a run-up that never arrives is replanned.
+        ApproachSince: int<subtick> option
+    }
 
 /// O(1) counters only — the pressure window lives in TeamWorld.EventWindow, so
 /// one fact is never stored in two places.
@@ -169,14 +182,26 @@ type VARReviewState =
       ScoringSide: ClubSide
       Scorer: PlayerId option }
 
+/// A shootout kick struck and not yet decided: the ball is live but no goal or restart may come of it.
+[<Struct>]
+type ShootoutAttempt =
+    { Side: ClubSide
+      Taker: PlayerId
+      Since: int<subtick> }
+
 [<Struct>]
 type ShootoutBook =
-    { HomeGoals: int
-      AwayGoals: int
-      HomeKicks: int
-      AwayKicks: int
-      Scheduled: bool
-      Complete: bool }
+    {
+        HomeGoals: int
+        AwayGoals: int
+        HomeKicks: int
+        AwayKicks: int
+        Scheduled: bool
+        Complete: bool
+        InFlight: ShootoutAttempt voption
+        /// The next kick is not awarded before this tick, so the ball of the last one is seen into the net.
+        NextKickAt: int<subtick>
+    }
 
 /// Countdown states. Exactly ONE path can start a goal flow: the Goal event apply.
 type MatchFlow =

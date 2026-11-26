@@ -1,0 +1,1481 @@
+namespace FootballEngine.Core.Match
+
+/// Where every participant stands for a restart, and the play that follows. Pure: it reads the world and the
+/// configuration and returns targets; the planner publishes them and RestartRules checks the laws they must meet.
+module SetPieceLayout =
+
+    type Layout =
+        { Marks: RestartTarget array
+          Play: RestartAction }
+
+    /// Law 8.1: the centre circle is 9.15 m; opponents of a kick-off stay outside it.
+    [<Literal>]
+    let CentreCircleRadius = 9.15
+
+    let clampPoint (x: float) (y: float) : Vec2 =
+        let px, py = MatchMath.pitchClamp x y
+        Vec2.create (px * 1.0<meter>) (py * 1.0<meter>)
+
+    let distance (a: Vec2) (b: Vec2) = MatchMath.dist a.X a.Y b.X b.Y
+
+    /// Pushes a point radially from the spot to the required distance. A touchline clip can put the result back
+    /// inside the circle, so the fallback is the nearest of four cardinal points that is still outside it.
+    let awayFrom (spot: Vec2) (point: Vec2) (required: float) : Vec2 =
+        let dx = float point.X - float spot.X
+        let dy = float point.Y - float spot.Y
+        let d = sqrt (dx * dx + dy * dy)
+
+        let projected =
+            if d >= required then
+                point
+            elif d < 0.001 then
+                clampPoint (float spot.X + required) (float spot.Y)
+            else
+                clampPoint (float spot.X + dx / d * required) (float spot.Y + dy / d * required)
+
+        // The radial projection lands exactly on the circle; rounding can leave it a hair inside, which used to
+        // send a penalty defender to a fallback point inside the area and freeze the kick.
+        if distance spot projected >= required - 1e-6 then
+            projected
+        else
+            [| clampPoint (float spot.X + required) (float spot.Y)
+               clampPoint (float spot.X - required) (float spot.Y)
+               clampPoint (float spot.X) (float spot.Y + required)
+               clampPoint (float spot.X) (float spot.Y - required) |]
+            |> Array.minBy (fun candidate -> -(min required (distance spot candidate)), distance point candidate)
+
+    /// A player on the pitch when the restart is planned. Field names are prefixed so they never shadow the fields
+    /// of the restart targets built from them.
+    type private Seat =
+        { SeatIndex: int
+          SeatSide: ClubSide
+          SeatSlot: int
+          SeatPlayer: PlayerId
+          SeatProfile: PlayerProfile
+          SeatPos: Vec2 }
+
+    let private seatsOf (ctx: MatchContext) (world: World) (side: ClubSide) (offset: int) : Seat array =
+        let frame = (MatchWorld.team world side).Frame
+
+        MatchWorld.activeSlots frame
+        |> Array.sort
+        |> Array.mapi (fun i slot ->
+            let profile = MatchWorld.profileOf ctx side slot
+
+            { SeatIndex = offset + i
+              SeatSide = side
+              SeatSlot = slot
+              SeatPlayer = profile.Id
+              SeatProfile = profile
+              SeatPos = clampPoint (float (MatchWorld.posX frame slot)) (float (MatchWorld.posY frame slot)) })
+
+    /// Own side first, then the opponents; a seat's index is its position in this array.
+    let private allSeats (ctx: MatchContext) (world: World) (side: ClubSide) : Seat array =
+        let own = seatsOf ctx world side 0
+        let opp = seatsOf ctx world (MatchWorld.oppOf side) own.Length
+        Array.append own opp
+
+    let private ofSide (side: ClubSide) (seats: Seat array) =
+        seats |> Array.filter (fun s -> s.SeatSide = side)
+
+    let private outfield (seats: Seat array) =
+        seats |> Array.filter (fun s -> s.SeatProfile.Role <> SlotRole.Goalkeeper)
+
+    let private free (marks: RestartTarget voption array) (seats: Seat array) =
+        seats |> Array.filter (fun s -> ValueOption.isNone marks.[s.SeatIndex])
+
+    let private byDistance (point: Vec2) (seats: Seat array) : Seat array =
+        seats |> Array.sortBy (fun s -> distance point s.SeatPos, s.SeatIndex)
+
+    let private target (seat: Seat) (role: RestartRole) (position: Vec2) (run: Vec2 voption) : RestartTarget =
+        { Side = seat.SeatSide
+          Player = seat.SeatPlayer
+          Role = role
+          Position = position
+          Run = run }
+
+    let private put (marks: RestartTarget voption array) (seat: Seat) (t: RestartTarget) =
+        marks.[seat.SeatIndex] <- ValueSome t
+
+    /// A player cannot be sent further than the rules let a restart ask of him: the target is cut back along the
+    /// line from where he stands, which keeps the point on the same side of the spot as the layout intended.
+    let private reachable (limit: float) (seat: Seat) (point: Vec2) : Vec2 =
+        let dist = distance seat.SeatPos point
+
+        if dist <= limit then
+            point
+        else
+            let f = limit / dist
+
+            clampPoint
+                (float seat.SeatPos.X + (float point.X - float seat.SeatPos.X) * f)
+                (float seat.SeatPos.Y + (float point.Y - float seat.SeatPos.Y) * f)
+
+    /// Players without a place keep their ground, pushed off the spot by the clearance. Every target is then held
+    /// within reach, since an unreachable target keeps the restart from ever being authorized.
+    let private finish
+        (seats: Seat array)
+        (marks: RestartTarget voption array)
+        (spot: Vec2)
+        (clearance: float)
+        (reach: float)
+        (play: RestartAction)
+        : Layout =
+        { Marks =
+            seats
+            |> Array.map (fun seat ->
+                let t =
+                    match marks.[seat.SeatIndex] with
+                    | ValueSome t -> t
+                    | ValueNone -> target seat RestartRole.Support (awayFrom spot seat.SeatPos clearance) ValueNone
+
+                { t with
+                    Position = reachable reach seat t.Position })
+          Play = play }
+
+    /// Pressure is read from current positions: that is what a player can react to before the kick is taken.
+    let private countWithin (opponents: Seat array) (point: Vec2) (radius: float) =
+        opponents
+        |> Array.filter (fun s -> distance point s.SeatPos <= radius)
+        |> Array.length
+
+    /// Interleaves two ordered groups so each attacker on the arc has a defender beside him for the rebound.
+    let private interleave (a: Seat array) (b: Seat array) : Seat array =
+        [| for i in 0 .. (max a.Length b.Length) - 1 do
+               if i < a.Length then
+                   yield a.[i]
+
+               if i < b.Length then
+                   yield b.[i] |]
+
+    // ---- Throw-in ----
+
+    /// The three options a thrower has, in the order that breaks ties between equally pressed ones:
+    /// infield, back to the thrower, and a run down the line.
+    let private throwInOptions (cfg: SetPieceLayoutConfig) (side: ClubSide) (spot: Vec2) : Vec2 array =
+        let d = MatchMath.goalDirection side
+        let sx = float spot.X
+        let sy = MatchMath.signOf (float spot.Y)
+        let halfWidth = float Pitch.HalfWidth
+
+        [| clampPoint (sx + float cfg.ThrowInInfieldAhead * d) (sy * (halfWidth - float cfg.ThrowInInfieldInset))
+           clampPoint (sx - float cfg.ThrowInBackBehind * d) (sy * (halfWidth - float cfg.ThrowInBackInset))
+           clampPoint (sx + float cfg.ThrowInDownLineAhead * d) (sy * (halfWidth - float cfg.ThrowInDownLineInset)) |]
+
+    /// The point `depth` metres from `from` along the line toward `towards`, kept on the pitch.
+    let private towardPoint (from: Vec2) (towards: Vec2) (depth: float) : Vec2 =
+        let dx = float towards.X - float from.X
+        let dy = float towards.Y - float from.Y
+        let len = sqrt (dx * dx + dy * dy)
+
+        if len < 1e-6 then
+            from
+        else
+            clampPoint (float from.X + dx / len * depth) (float from.Y + dy / len * depth)
+
+    /// The point a marker takes: a stride between his man and the goal that the marked opponent defends.
+    let private goalSidePoint (mark: Vec2) (goal: float<meter>) (depth: float) : Vec2 =
+        let dx = float goal - float mark.X
+        let dy = -(float mark.Y)
+        let len = sqrt (dx * dx + dy * dy)
+
+        if len < 1e-6 then
+            mark
+        else
+            clampPoint (float mark.X + dx / len * depth) (float mark.Y + dy / len * depth)
+
+    let private throwIn
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece.Layout
+        let halfWidth = float Pitch.HalfWidth
+        let sy = MatchMath.signOf (float spot.Y)
+        let goal = MatchMath.goalX side
+
+        // The thrower's feet may touch the line; the planner accepts him at most a metre beyond it.
+        let takerY = sy * (halfWidth + float cfg.ThrowInTakerBeyondLine)
+        put marks taker (target taker RestartRole.Executor (Vec2.create spot.X (takerY * 1.0<meter>)) ValueNone)
+
+        let receivers =
+            ofSide side seats
+            |> Array.filter (fun s -> s.SeatIndex <> taker.SeatIndex && s.SeatProfile.Role <> SlotRole.Goalkeeper)
+            |> byDistance spot
+            |> Array.truncate 3
+
+        let options = throwInOptions cfg side spot
+        let optionOf = Array.create receivers.Length (-1)
+        let optionTaken = Array.create options.Length false
+
+        // Greedy: the closest free receiver-option pair is fixed first, which keeps the total walk short.
+        for _ in 1 .. receivers.Length do
+            let mutable bestR = -1
+            let mutable bestO = -1
+            let mutable bestD = System.Double.MaxValue
+
+            for r in 0 .. receivers.Length - 1 do
+                if optionOf.[r] < 0 then
+                    for o in 0 .. options.Length - 1 do
+                        if not optionTaken.[o] then
+                            let walk = distance receivers.[r].SeatPos options.[o]
+
+                            if walk < bestD then
+                                bestR <- r
+                                bestO <- o
+                                bestD <- walk
+
+            optionOf.[bestR] <- bestO
+            optionTaken.[bestO] <- true
+
+        // A receiver who must run past ThrowInMaxOptionWalk to his option is not a short option: the restart would
+        // wait for him. When nobody can reach an option the nearest three keep their options, as before.
+        let reachable =
+            [| for r in 0 .. receivers.Length - 1 do
+                   if
+                       distance receivers.[r].SeatPos options.[optionOf.[r]]
+                       <= float cfg.ThrowInMaxOptionWalk
+                   then
+                       yield r |]
+
+        let chosen =
+            if reachable.Length = 0 then
+                [| 0 .. receivers.Length - 1 |]
+            else
+                reachable
+
+        let receivers = chosen |> Array.map (fun r -> receivers.[r])
+        let optionOf = chosen |> Array.map (fun r -> optionOf.[r])
+
+        if receivers.Length = 0 then
+            RestartAction.RestartClearance(spot.X + 15.0<meter> * MatchMath.goalDirection side, spot.Y)
+        else
+            let opponents = outfield (ofSide (MatchWorld.oppOf side) seats)
+
+            let pressure (point: Vec2) =
+                countWithin opponents point (float cfg.ThrowInPressureRadius)
+
+            let passRank =
+                [| 0 .. receivers.Length - 1 |]
+                |> Array.minBy (fun r -> pressure options.[optionOf.[r]], optionOf.[r])
+
+            for r in 0 .. receivers.Length - 1 do
+                let role =
+                    if r = passRank then
+                        RestartRole.Receiver
+                    else
+                        RestartRole.ShortOption
+
+                let run =
+                    if r = passRank then
+                        ValueSome(towardPoint options.[optionOf.[r]] spot (float cfg.ThrowInCheckRunDistance))
+                    else
+                        ValueNone
+
+                put marks receivers.[r] (target receivers.[r] role options.[optionOf.[r]] run)
+
+            for r in 0 .. receivers.Length - 1 do
+                let mark = options.[optionOf.[r]]
+                let marker = opponents |> free marks |> byDistance mark |> Array.tryHead
+
+                match marker with
+                | Some m ->
+                    let point = goalSidePoint mark goal (float cfg.ThrowInMarkerDistance)
+                    put marks m (target m (RestartRole.Marker receivers.[r].SeatPlayer) point ValueNone)
+                | None -> ()
+
+            RestartAction.RestartPass receivers.[passRank].SeatPlayer
+
+    // ---- Kick-off ----
+
+    /// Law 8.1: an own-half point over the halfway line moves to the nearest legal place on its radius.
+    let private intoOwnHalf (tolerance: float) (dir: float) (radius: float) (point: Vec2) : Vec2 =
+        if float point.X * dir <= tolerance then
+            point
+        else
+            clampPoint (-dir * radius) (float point.Y)
+
+    let private kickOff
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let layout = cfg.Layout
+        let d = MatchMath.goalDirection side
+        let tolerance = float cfg.TargetTolerance
+        let circle = CentreCircleRadius + tolerance
+
+        put marks taker (target taker RestartRole.Executor spot ValueNone)
+
+        let candidates =
+            ofSide side seats
+            |> Array.filter (fun s -> s.SeatIndex <> taker.SeatIndex && s.SeatProfile.Role <> SlotRole.Goalkeeper)
+
+        let centrals =
+            candidates
+            |> Array.filter (fun s ->
+                s.SeatProfile.Role = SlotRole.CenterMid
+                || s.SeatProfile.Role = SlotRole.DefensiveMid)
+
+        let pool = if centrals.Length > 0 then centrals else candidates
+
+        // The most central midfielder takes the backward pass, so the restart stays on his own side of the halfway line.
+        let receiver =
+            pool
+            |> Array.sortBy (fun s -> abs (float s.SeatPos.Y), s.SeatIndex)
+            |> Array.tryHead
+
+        let receiverPoint = clampPoint (-(float layout.KickOffReceiverDepth) * d) 0.0
+
+        match receiver with
+        | Some r -> put marks r (target r RestartRole.Receiver receiverPoint ValueNone)
+        | None -> ()
+
+        for seat in seats do
+            if ValueOption.isNone marks.[seat.SeatIndex] then
+                let position =
+                    if seat.SeatSide = side then
+                        // The margin keeps own players off the line after rounding; the radius keeps them off the ball.
+                        let margin = float layout.KickOffHalfMargin
+
+                        let x =
+                            if float seat.SeatPos.X * d > -margin then
+                                -margin * d
+                            else
+                                float seat.SeatPos.X
+
+                        let pushed =
+                            awayFrom spot (clampPoint x (float seat.SeatPos.Y)) (float cfg.BallClearance)
+
+                        intoOwnHalf tolerance d (float cfg.BallClearance) pushed
+                    else
+                        // Opponents stay outside the centre circle and on their own side of the halfway line.
+                        let oppDir = MatchMath.goalDirection seat.SeatSide
+                        let pushed = awayFrom spot seat.SeatPos circle
+                        intoOwnHalf tolerance oppDir circle pushed
+
+                put marks seat (target seat RestartRole.Support position ValueNone)
+
+        match receiver with
+        | Some r -> RestartAction.RestartPass r.SeatPlayer
+        | None -> RestartAction.RestartClearance(spot.X + 15.0<meter> * d, spot.Y)
+
+    // ---- Goal kick ----
+
+    /// Law 16.1: an opponent inside the kicking team's area leaves by the nearer exit: the area's edge or its side.
+    let private exitKickerArea (ctx: MatchContext) (kicker: ClubSide) (point: Vec2) : Vec2 =
+        let ownX = float (MatchMath.ownGoalX kicker)
+        let dir = MatchMath.goalDirection kicker
+        let depth = (float point.X - ownX) * dir
+        let tolerance = float ctx.Config.SetPiece.TargetTolerance
+
+        if
+            depth < float Pitch.PenaltyAreaDepth
+            && abs (float point.Y) <= float Pitch.PenaltyAreaHalfWidth
+        then
+            let byDepth =
+                clampPoint (ownX + dir * (float Pitch.PenaltyAreaDepth + tolerance)) (float point.Y)
+
+            let byWidth =
+                clampPoint
+                    (float point.X)
+                    (MatchMath.signOf (float point.Y)
+                     * (float Pitch.PenaltyAreaHalfWidth + tolerance))
+
+            if distance point byDepth <= distance point byWidth then
+                byDepth
+            else
+                byWidth
+        else
+            point
+
+    let private goalKick
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let layout = cfg.Layout
+        let d = MatchMath.goalDirection side
+        let o = float (MatchMath.ownGoalX side)
+        let ownGoal = clampPoint o 0.0
+        let opponents = outfield (ofSide (MatchWorld.oppOf side) seats)
+
+        put marks taker (target taker RestartRole.Executor spot ValueNone)
+
+        // Two centre backs, ordered by y so the one on the left of the field takes the negative mark.
+        let centreBacks =
+            ofSide side seats
+            |> Array.filter (fun s -> s.SeatIndex <> taker.SeatIndex && s.SeatProfile.Role = SlotRole.Defender)
+            |> byDistance ownGoal
+            |> Array.truncate 2
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        let cbWidth = float layout.GoalKickCentreBackWidth
+
+        let cbWidthFor (i: int) (seat: Seat) =
+            match centreBacks.Length with
+            | 2 -> if i = 0 then -cbWidth else cbWidth
+            | _ -> if float seat.SeatPos.Y < 0.0 then -cbWidth else cbWidth
+
+        let cbMarks =
+            centreBacks
+            |> Array.mapi (fun i s -> clampPoint (o + float layout.GoalKickCentreBackDepth * d) (cbWidthFor i s))
+
+        // The centre back with less pressure on him takes the short pass, if the pressure allows one.
+        let pressures =
+            cbMarks
+            |> Array.map (fun point -> countWithin opponents point (float layout.GoalKickShortRadius))
+
+        let shortIndex =
+            if centreBacks.Length = 0 then
+                None
+            else
+                let least =
+                    [| 0 .. centreBacks.Length - 1 |] |> Array.minBy (fun i -> pressures.[i], i)
+
+                if pressures.[least] <= layout.GoalKickShortMaxPressers then
+                    Some least
+                else
+                    None
+
+        centreBacks
+        |> Array.iteri (fun i cb ->
+            let role =
+                if shortIndex = Some i then
+                    RestartRole.Receiver
+                else
+                    RestartRole.Support
+
+            put marks cb (target cb role cbMarks.[i] ValueNone))
+
+        // The two opponents nearest our goal press the centre backs, each on the side of the pitch he is on.
+        let pressers =
+            opponents
+            |> byDistance ownGoal
+            |> Array.truncate centreBacks.Length
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        pressers
+        |> Array.iteri (fun i p ->
+            let cb = centreBacks.[i]
+
+            let y =
+                if float cbMarks.[i].Y < 0.0 then
+                    -(float layout.GoalKickPressWidth)
+                else
+                    float layout.GoalKickPressWidth
+
+            let point = clampPoint (o + float layout.GoalKickPressDepth * d) y
+            put marks p (target p (RestartRole.Marker cb.SeatPlayer) point ValueNone))
+
+        // A midfielder offers a short option from the edge of the area.
+        let shortMid = clampPoint (o + float layout.GoalKickMidfieldDepth * d) 0.0
+
+        ofSide side seats
+        |> free marks
+        |> Array.filter (fun s ->
+            s.SeatProfile.Role = SlotRole.DefensiveMid
+            || s.SeatProfile.Role = SlotRole.CenterMid)
+        |> byDistance shortMid
+        |> Array.truncate 1
+        |> Array.iter (fun m -> put marks m (target m RestartRole.ShortOption shortMid ValueNone))
+
+        // Full backs go high and wide, one on each flank.
+        let fullBacks =
+            ofSide side seats
+            |> free marks
+            |> Array.filter (fun s -> s.SeatProfile.Role = SlotRole.FullBack)
+            |> byDistance ownGoal
+            |> Array.truncate 2
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        let fullBackWidth = float layout.GoalKickFullBackWidth
+
+        fullBacks
+        |> Array.iteri (fun i fb ->
+            let y =
+                match fullBacks.Length with
+                | 2 -> if i = 0 then -fullBackWidth else fullBackWidth
+                | _ ->
+                    if float fb.SeatPos.Y < 0.0 then
+                        -fullBackWidth
+                    else
+                        fullBackWidth
+
+            let point = clampPoint (o + float layout.GoalKickFullBackDepth * d) y
+            put marks fb (target fb RestartRole.Support point ValueNone))
+
+        let aerialScore (s: Seat) =
+            let p = s.SeatProfile
+
+            float p.Heading * float layout.AerialHeadingWeight
+            + float p.JumpingReach * float layout.AerialJumpWeight
+            + float p.Strength * float layout.AerialStrengthWeight
+
+        let play =
+            match shortIndex with
+            | Some i -> RestartAction.RestartPass centreBacks.[i].SeatPlayer
+            | None ->
+                // The best header among the forwards still free; a long kick goes to him wherever he stands.
+                let free' = ofSide side seats |> free marks |> outfield
+
+                let forwards =
+                    free'
+                    |> Array.filter (fun s ->
+                        s.SeatProfile.Role = SlotRole.Striker
+                        || s.SeatProfile.Role = SlotRole.Winger
+                        || s.SeatProfile.Role = SlotRole.AttackingMid)
+
+                let pool = if forwards.Length > 0 then forwards else free'
+
+                match pool |> Array.sortBy (fun s -> -(aerialScore s), s.SeatIndex) |> Array.tryHead with
+                | Some forward ->
+                    let y =
+                        MatchMath.clamp
+                            (-(float layout.GoalKickLongMaxWidth))
+                            (float layout.GoalKickLongMaxWidth)
+                            (float forward.SeatPos.Y)
+
+                    let landing = clampPoint (o + float layout.GoalKickLongDepth * d) y
+                    put marks forward (target forward RestartRole.Receiver landing (ValueSome landing))
+                    RestartAction.RestartClearance(landing.X, landing.Y)
+                | None -> RestartAction.RestartClearance(spot.X + 25.0<meter> * d, spot.Y)
+
+        // Opponents who do not press stay outside the area until the kick is taken.
+        opponents
+        |> free marks
+        |> Array.iter (fun seat ->
+            let pushed = awayFrom spot seat.SeatPos (float cfg.BallClearance)
+            put marks seat (target seat RestartRole.Support (exitKickerArea ctx side pushed) ValueNone))
+
+        play
+
+    // ---- Penalty ----
+
+    let private penalty
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let layout = cfg.Layout
+        let d = MatchMath.goalDirection side
+        let g = float (MatchMath.goalX side)
+        let o = float (MatchMath.ownGoalX side)
+        let sx = float spot.X
+
+        // The taker stands back on his run-up and walks to the spot after authorization; the controller strikes
+        // only once he is in reach of it.
+        let runUp =
+            clampPoint
+                (float spot.X - float layout.PenaltyRunUpDepth * d)
+                (float spot.Y + float layout.PenaltyRunUpWidth)
+
+        put marks taker (target taker RestartRole.Executor runUp ValueNone)
+
+        let own = ofSide side seats
+        let opp = ofSide (MatchWorld.oppOf side) seats
+
+        opp
+        |> Array.tryFind (fun s -> s.SeatProfile.Role = SlotRole.Goalkeeper)
+        |> Option.iter (fun gk -> put marks gk (target gk RestartRole.Goalkeeper (clampPoint g 0.0) ValueNone))
+
+        // The arc sits outside the area, and at least the wall distance from the spot. Its nearest points are
+        // where the spot's circle leaves the arc line, so the minimum width along it is fixed by geometry.
+        let arcX = g - float (Pitch.PenaltyAreaDepth + layout.PenaltyArcMargin) * d
+        let requiredFromSpot = float cfg.WallDistance + float cfg.TargetTolerance
+        let dxArc = abs (arcX - sx)
+        let minAbsY = sqrt (max 0.0 (requiredFromSpot * requiredFromSpot - dxArc * dxArc))
+        let arcWidth = float layout.PenaltyArcMaxWidth
+        let ballDepth = (g - sx) * d
+
+        let keepOff (y: float) =
+            if abs y >= minAbsY then y
+            elif y < 0.0 then -minAbsY
+            else minAbsY
+
+        // A player already in the area, too close to the spot or nearer the goal line than the ball moves to the arc.
+        let legal (p: Vec2) =
+            let depth = (g - float p.X) * d
+
+            if
+                Pitch.isInPenaltyArea side p.X p.Y
+                || distance spot p < requiredFromSpot
+                || depth < ballDepth
+            then
+                clampPoint arcX (keepOff (float p.Y))
+            else
+                p
+
+        // The two most defensive own outfielders and the most advanced opponent stay back for a counter.
+        let restOwn =
+            own
+            |> free marks
+            |> outfield
+            |> byDistance (clampPoint o 0.0)
+            |> Array.truncate layout.PenaltyRestDefenders
+
+        let advanced =
+            opp
+            |> free marks
+            |> outfield
+            |> byDistance (clampPoint o 0.0)
+            |> Array.truncate 1
+
+        for s in Array.append restOwn advanced do
+            put marks s (target s RestartRole.RestDefence (legal s.SeatPos) ValueNone)
+
+        // Everyone else lines the arc, attackers and defenders alternating from the lower side of the pitch up.
+        let attackers =
+            own
+            |> free marks
+            |> outfield
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        let defenders =
+            opp
+            |> free marks
+            |> outfield
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        let line = interleave attackers defenders
+        let n = line.Length
+
+        line
+        |> Array.iteri (fun i seat ->
+            let y =
+                if n <= 1 then
+                    0.0
+                else
+                    -arcWidth + 2.0 * arcWidth * float i / float (n - 1)
+
+            put marks seat (target seat RestartRole.Support (clampPoint arcX (keepOff y)) ValueNone))
+
+        RestartAction.RestartShot(MatchMath.goalX side, 0.0<meter>)
+
+    // ---- Dropped ball ----
+
+    let private droppedBall
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let clearance = float cfg.DroppedBallDistance + float cfg.TargetTolerance
+
+        put marks taker (target taker RestartRole.Executor spot ValueNone)
+
+        // The dropped ball is played to the nearest team-mate; he is held at the law's distance like everyone else.
+        let teammate =
+            ofSide side seats
+            |> Array.filter (fun s -> s.SeatIndex <> taker.SeatIndex)
+            |> byDistance spot
+            |> Array.tryHead
+
+        match teammate with
+        | Some r ->
+            put marks r (target r RestartRole.Receiver (awayFrom spot r.SeatPos clearance) ValueNone)
+            RestartAction.RestartPass r.SeatPlayer
+        | None -> RestartAction.RestartClearance(spot.X + 15.0<meter> * MatchMath.goalDirection side, spot.Y)
+
+    // ---- Corners and free kicks ----
+
+    /// Aerial threat from the layout weights: a header needs heading, height and strength, in that order of weight.
+    let private aerialThreat (cfg: SetPieceLayoutConfig) (s: Seat) : float =
+        let p = s.SeatProfile
+
+        float p.Heading * float cfg.AerialHeadingWeight
+        + float p.JumpingReach * float cfg.AerialJumpWeight
+        + float p.Strength * float cfg.AerialStrengthWeight
+
+    /// Highest key first; equal keys keep the lower seat index, so the same world always names the same layout.
+    let private rankedBy (key: Seat -> float) (seats: Seat array) : Seat array =
+        seats |> Array.sortBy (fun s -> -(key s), s.SeatIndex)
+
+    /// Players spread evenly across [-spread, spread]; a lone player stands on the centre line.
+    let private spreadAt (spread: float) (count: int) (i: int) : float =
+        if count <= 1 then
+            0.0
+        else
+            -spread + 2.0 * spread * float i / float (count - 1)
+
+    /// A point the given depth in front of the goal the restart attacks, on the lateral offset y.
+    let private atDepth (side: ClubSide) (depth: float) (y: float) : Vec2 =
+        clampPoint (float (MatchMath.goalX side) - depth * MatchMath.goalDirection side) y
+
+    /// A point the given depth out from the goal the restart defends, on the lateral offset y.
+    let private atOwnDepth (side: ClubSide) (depth: float) (y: float) : Vec2 =
+        clampPoint (float (MatchMath.ownGoalX side) + depth * MatchMath.goalDirection side) y
+
+    /// Law 13.2: a spot closer than the wall distance to the goal line between the posts puts the wall on that line.
+    let goalLineWall (wallDistance: float<meter>) (side: ClubSide) (spot: Vec2) : bool =
+        let dx = float (MatchMath.goalX side) - float spot.X
+        let dy = max 0.0 (abs (float spot.Y) - float Pitch.GoalHalfWidth)
+        sqrt (dx * dx + dy * dy) < float wallDistance
+
+    /// The unit from the spot to the near post, and the unit across it towards the goal centre. A spot on the near post
+    /// has no line to walk, so the goal's own direction stands in for it.
+    let private wallFrame (side: ClubSide) (spot: Vec2) : (float * float) * (float * float) =
+        let g = float (MatchMath.goalX side)
+        let dx = g - float spot.X
+        let dy = MatchMath.signOf (float spot.Y) * float Pitch.GoalHalfWidth - float spot.Y
+        let len = sqrt (dx * dx + dy * dy)
+
+        let ux, uy =
+            if len < 1e-6 then
+                (MatchMath.goalDirection side, 0.0)
+            else
+                (dx / len, dy / len)
+
+        let wx, wy = -uy, ux
+        let towardCentre = wx * (g - float spot.X) - wy * float spot.Y
+        let s = if towardCentre >= 0.0 then 1.0 else -1.0
+        (ux, uy), (s * wx, s * wy)
+
+    /// The places of a wall, the near post's man first. On the ball's line to the near post the wall stands the law's
+    /// distance out, every man at least that far from the ball; inside the goal-line distance it stands on the line.
+    let private wallPlaces (cfg: SetPieceConfig) (side: ClubSide) (spot: Vec2) (count: int) : Vec2 array =
+        let spacing = float cfg.Layout.WallSpacing
+
+        if goalLineWall cfg.WallDistance side spot then
+            let sY = MatchMath.signOf (float spot.Y)
+            let g = float (MatchMath.goalX side)
+
+            Array.init count (fun k -> clampPoint g (sY * (float Pitch.GoalHalfWidth - float k * spacing)))
+        else
+            let (ux, uy), (wx, wy) = wallFrame side spot
+            let required = float cfg.WallDistance + float cfg.TargetTolerance
+
+            Array.init count (fun k ->
+                let across = float k * spacing
+                let x = float spot.X + ux * required + wx * across
+                let y = float spot.Y + uy * required + wy * across
+                awayFrom spot (clampPoint x y) required)
+
+    /// How far a target may lie from the player who must reach it, the same limit RestartRules applies.
+    let private reachLimit (cfg: SetPieceConfig) : float =
+        float cfg.MaxTargetDistance - float cfg.TargetTolerance
+
+    /// The wall's size: the more central and the nearer the spot, the more men the wall needs. Two outfielders stay
+    /// free to mark, so a wall never strips the defence.
+    let private wallSize (l: SetPieceLayoutConfig) (side: ClubSide) (spot: Vec2) (defenders: int) : int =
+        let range = MatchMath.distanceToGoal side spot.X spot.Y
+        let lateral = abs (float spot.Y)
+        let inNear = range <= float l.WallNearRange
+        let inMid = range <= float l.WallMidRange
+
+        let table =
+            if lateral < float l.WallCentralWidth then
+                if inNear then l.WallCentralNear
+                elif inMid then l.WallCentralMid
+                else l.WallCentralFar
+            elif lateral < float l.WallWideWidth then
+                if inMid then l.WallHalfWideNear else l.WallHalfWideFar
+            elif inMid then
+                l.WallWideNear
+            else
+                l.WallWideFar
+
+        min table (max 0 (defenders - l.WallKeptFree))
+
+    /// The attacking and central players make the wall first, so the defenders stay free to mark.
+    let private wallPreference (s: Seat) : int =
+        match s.SeatProfile.Role with
+        | SlotRole.Striker
+        | SlotRole.AttackingMid
+        | SlotRole.Winger
+        | SlotRole.CenterMid -> 0
+        | _ -> 1
+
+    /// Each place takes a man who can reach it: a wall man sent further than his reach would have his target cut back
+    /// along the line to him, which can leave him inside the wall distance and freeze the restart. Among those who can
+    /// reach it, the preferred man nearest the place takes it.
+    let private assignWall
+        (reach: float)
+        (marks: RestartTarget voption array)
+        (pool: Seat array)
+        (places: Vec2 array)
+        : unit =
+        let mutable left = pool
+
+        for k in 0 .. places.Length - 1 do
+            let place = places.[k]
+
+            let reachable =
+                left
+                |> Array.filter (fun s -> distance s.SeatPos place <= reach)
+                |> Array.sortBy (fun s -> wallPreference s, distance place s.SeatPos, s.SeatIndex)
+
+            match reachable |> Array.tryHead with
+            | Some m ->
+                put marks m (target m RestartRole.Wall place ValueNone)
+                left <- left |> Array.filter (fun s -> s.SeatIndex <> m.SeatIndex)
+            | None -> ()
+
+    /// The defender with the best marking takes the runner; aerial threat decides between equal markers.
+    let private bestMarker (aerial: Seat -> float) (pool: Seat array) : Seat option =
+        pool
+        |> Array.sortBy (fun s -> -(float s.SeatProfile.Marking), -(aerial s), s.SeatIndex)
+        |> Array.tryHead
+
+    let private isForward (s: Seat) =
+        match s.SeatProfile.Role with
+        | SlotRole.Striker
+        | SlotRole.Winger
+        | SlotRole.AttackingMid -> true
+        | _ -> false
+
+    let private keeperOf (seats: Seat array) (side: ClubSide) : Seat option =
+        ofSide side seats
+        |> Array.tryFind (fun s -> s.SeatProfile.Role = SlotRole.Goalkeeper)
+
+    /// The keeper of the side that restarts stays on his line; no restart sends him out.
+    let private ownKeeper (seats: Seat array) (side: ClubSide) (marks: RestartTarget voption array) : unit =
+        match keeperOf seats side with
+        | Some k when ValueOption.isNone marks.[k.SeatIndex] ->
+            put marks k (target k RestartRole.Goalkeeper (clampPoint (float (MatchMath.ownGoalX side)) 0.0) ValueNone)
+        | _ -> ()
+
+    /// The defending keeper stands on his goal line, a little of the way towards the far post. The restart law puts
+    /// a free kick keeper on the line between the posts, so his depth is fixed at the line.
+    let private defendingKeeperFreeKick (cfg: SetPieceConfig) (seats: Seat array) (side: ClubSide) (sY: float) =
+        let oppSide = MatchWorld.oppOf side
+        let y = -sY * cfg.Layout.DirectKeeperFarPost * float Pitch.GoalHalfWidth
+
+        keeperOf seats oppSide |> Option.map (fun k -> k, atDepth side 0.0 y)
+
+    /// Two men stay back against the counter. They are the least aerial defenders, or the two nearest the kicking
+    /// side's goal when there are too few defenders to spare.
+    let private counterCover
+        (l: SetPieceLayoutConfig)
+        (side: ClubSide)
+        (aerial: Seat -> float)
+        (marks: RestartTarget voption array)
+        (pool: Seat array)
+        : Seat array =
+        let count = l.RestDefenceCount
+
+        let backmen =
+            pool
+            |> Array.filter (fun s -> s.SeatProfile.Role = SlotRole.Defender || s.SeatProfile.Role = SlotRole.FullBack)
+            |> Array.sortBy (fun s -> aerial s, s.SeatIndex)
+            |> Array.truncate count
+
+        let rest =
+            if backmen.Length = count then
+                backmen
+            else
+                pool
+                |> byDistance (clampPoint (float (MatchMath.ownGoalX side)) 0.0)
+                |> Array.truncate count
+
+        let rest = rest |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        rest
+        |> Array.iteri (fun i s ->
+            let y = spreadAt (float l.RestDefenceWidth) rest.Length i
+            put marks s (target s RestartRole.RestDefence (atOwnDepth side (float l.RestDefenceDepth) y) ValueNone))
+
+        rest
+
+    /// Players with no job on the kicking side, each placed by the given rule.
+    let private idleOwn
+        (side: ClubSide)
+        (seats: Seat array)
+        (marks: RestartTarget voption array)
+        (place: Seat -> Vec2)
+        : unit =
+        ofSide side seats
+        |> free marks
+        |> outfield
+        |> Array.iter (fun s -> put marks s (target s RestartRole.Support (place s) ValueNone))
+
+    // ---- Corner ----
+
+    /// Late in the match a side that is level or behind sends a fifth runner: the restart is its last real chance.
+    let private runnerCount (cfg: SetPieceLayoutConfig) (world: World) (side: ClubSide) : int =
+        let ownGoals, oppGoals =
+            match side with
+            | ClubSide.Home -> world.State.HomeScore, world.State.AwayScore
+            | ClubSide.Away -> world.State.AwayScore, world.State.HomeScore
+
+        let minute = SimulationClock.toMatchMinute world.State.Tick
+
+        if minute >= cfg.CornerLateMinute && ownGoals <= oppGoals then
+            cfg.CornerLateRunners
+        else
+            cfg.CornerRunners
+
+    /// A deterministic draw in [0, 1) from the restart's identity and its award tick. The planner is pure, so the same
+    /// restart always makes the same choice and replanning cannot reroll it.
+    let private unitDraw (id: RestartId) (tick: int<subtick>) : float =
+        let (RestartId raw) = id
+        let mutable z = raw + uint64 (int tick) * 0x9E3779B97F4A7C15UL
+        z <- (z ^^^ (z >>> 30)) * 0xBF58476D1CE4E5B9UL
+        z <- (z ^^^ (z >>> 27)) * 0x94D049BB133111EBUL
+        z <- z ^^^ (z >>> 31)
+        float (z >>> 11) / 9007199254740992.0
+
+    /// Attacking runners attack the corner zones, the best header first; defenders mark each runner from a point goal-side
+    /// of his start, and the defence holds the six-yard line, the post and the edge of the box.
+    let private corner
+        (ctx: MatchContext)
+        (world: World)
+        (id: RestartId)
+        (awardTick: int<subtick>)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let l = cfg.Layout
+        let oppSide = MatchWorld.oppOf side
+        let d = MatchMath.goalDirection side
+        let sY = MatchMath.signOf (float spot.Y)
+        let required = float cfg.WallDistance + float cfg.TargetTolerance
+        let aerial = aerialThreat l
+        let own = ofSide side seats
+        let opp = ofSide oppSide seats
+
+        put
+            marks
+            taker
+            (target
+                taker
+                RestartRole.Executor
+                (clampPoint (float spot.X - float cfg.CornerTakerOffset * d) (float spot.Y))
+                ValueNone)
+
+        ownKeeper seats side marks
+
+        let runners =
+            own
+            |> free marks
+            |> outfield
+            |> rankedBy aerial
+            |> Array.truncate (runnerCount l world side)
+
+        let startOf (i: int) =
+            atDepth side (float l.CornerRunnerStartDepth) (spreadAt (float l.RunnerStartSpread) runners.Length i)
+
+        let zones =
+            [| atDepth side (float l.CornerSpotRunDepth) 0.0
+               atDepth side (float l.CornerFarPostRunDepth) (-sY * float l.CornerFarPostRunWidth)
+               atDepth side (float l.CornerNearPostRunDepth) (sY * float l.CornerNearPostRunWidth)
+               atDepth side (float l.CornerCentreRunDepth) (sY * float l.CornerCentreRunWidth)
+               atDepth side (float l.CornerFarEdgeRunDepth) (-sY * float l.CornerFarEdgeRunWidth) |]
+
+        runners
+        |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i) (ValueSome zones.[i])))
+
+        let shortPoint =
+            atDepth side (float l.CornerShortDepth) (sY * (float Pitch.HalfWidth - float l.CornerShortInset))
+
+        let shortOption =
+            if unitDraw id awardTick < float cfg.CornerShortChance then
+                own |> free marks |> outfield |> byDistance shortPoint |> Array.tryHead
+            else
+                None
+
+        shortOption
+        |> Option.iter (fun s -> put marks s (target s RestartRole.ShortOption shortPoint ValueNone))
+
+        counterCover l side aerial marks (own |> free marks |> outfield) |> ignore
+
+        // Two more men wait on the edge of the box for a second ball.
+        let secondBall =
+            own
+            |> free marks
+            |> outfield
+            |> byDistance (atDepth side (float l.CornerSecondBallDepth) 0.0)
+            |> Array.truncate l.CornerSecondBallCount
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        secondBall
+        |> Array.iteri (fun i s ->
+            let y = spreadAt (float l.CornerSecondBallWidth) secondBall.Length i
+            put marks s (target s RestartRole.Support (atDepth side (float l.CornerSecondBallDepth) y) ValueNone))
+
+        idleOwn side seats marks (fun s ->
+            let y =
+                MatchMath.clamp (-(float l.SupportWidth)) (float l.SupportWidth) (float s.SeatPos.Y)
+
+            atDepth side (float l.CornerSupportDepth) y)
+
+        // Defending side.
+        keeperOf seats oppSide
+        |> Option.iter (fun k ->
+            put
+                marks
+                k
+                (target
+                    k
+                    RestartRole.Goalkeeper
+                    (atDepth side (float l.CornerKeeperDepth) (-sY * float l.CornerKeeperFarPost))
+                    ValueNone))
+
+        opp
+        |> free marks
+        |> outfield
+        |> rankedBy aerial
+        |> Array.truncate l.CornerZonalCount
+        |> Array.iteri (fun i s ->
+            // The best header takes the near post; the lowest-threat zonal man is the far-post one.
+            let y = -sY * spreadAt (float l.CornerZonalWidth) l.CornerZonalCount i
+            let p = atDepth side (float l.CornerZonalDepth) y
+            put marks s (target s RestartRole.ZonalDefender (awayFrom spot p required) ValueNone))
+
+        let postPoint =
+            atDepth side (float l.CornerPostGuardDepth) (sY * float l.CornerPostGuardWidth)
+
+        opp
+        |> free marks
+        |> outfield
+        |> byDistance postPoint
+        |> Array.tryHead
+        |> Option.iter (fun s -> put marks s (target s RestartRole.PostGuard postPoint ValueNone))
+
+        runners
+        |> Array.iteri (fun i r ->
+            match opp |> free marks |> outfield |> bestMarker aerial with
+            | Some m ->
+                let point =
+                    goalSidePoint (startOf i) (MatchMath.goalX side) (float l.MarkerGoalSideDepth)
+
+                put marks m (target m (RestartRole.Marker r.SeatPlayer) point ValueNone)
+            | None -> ())
+
+        let remaining = opp |> free marks |> outfield
+
+        let counterPool =
+            if Array.exists isForward remaining then
+                Array.filter isForward remaining
+            else
+                remaining
+
+        let counter = atDepth side (float l.CounterDepth) 0.0
+
+        counterPool
+        |> byDistance counter
+        |> Array.tryHead
+        |> Option.iter (fun s -> put marks s (target s RestartRole.RestDefence counter ValueNone))
+
+        let edgePoint = atDepth side (float l.CornerEdgeGuardDepth) 0.0
+
+        opp
+        |> free marks
+        |> outfield
+        |> byDistance edgePoint
+        |> Array.tryHead
+        |> Option.iter (fun s -> put marks s (target s RestartRole.Support edgePoint ValueNone))
+
+        opp
+        |> free marks
+        |> Array.iter (fun s -> put marks s (target s RestartRole.Support (awayFrom spot s.SeatPos required) ValueNone))
+
+        match shortOption with
+        | Some s -> RestartAction.RestartPass s.SeatPlayer
+        | None -> RestartAction.RestartCross(zones.[0].X, zones.[0].Y)
+
+    // ---- Direct free kick ----
+
+    /// A direct free kick: a wall on the line to the near post, a keeper on his line, a decoy at the ball, three
+    /// rebound attackers in the box and the defenders marking them.
+    let private directFreeKick
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let l = cfg.Layout
+        let oppSide = MatchWorld.oppOf side
+        let d = MatchMath.goalDirection side
+        let g = float (MatchMath.goalX side)
+        let sY = MatchMath.signOf (float spot.Y)
+        let required = float cfg.WallDistance + float cfg.TargetTolerance
+        let aerial = aerialThreat l
+        let own = ofSide side seats
+        let opp = ofSide oppSide seats
+        let (ux, uy), (wx, wy) = wallFrame side spot
+
+        // Run-up on the line from the ball to goal, behind the ball, offset to the side he strikes from.
+        let runUp =
+            clampPoint
+                (float spot.X - ux * float l.DirectFreeKickRunUpDepth
+                 + wx * float l.DirectFreeKickRunUpWidth)
+                (float spot.Y - uy * float l.DirectFreeKickRunUpDepth
+                 + wy * float l.DirectFreeKickRunUpWidth)
+
+        put marks taker (target taker RestartRole.Executor runUp ValueNone)
+        ownKeeper seats side marks
+
+        own
+        |> free marks
+        |> outfield
+        |> rankedBy (fun s -> float s.SeatProfile.FreeKick)
+        |> Array.tryHead
+        |> Option.iter (fun s ->
+            let x = float spot.X - ux * float l.DecoyBehindBall + wx * float l.DecoyLateral
+            let y = float spot.Y - uy * float l.DecoyBehindBall + wy * float l.DecoyLateral
+            put marks s (target s RestartRole.Decoy (clampPoint x y) ValueNone))
+
+        let defenders = opp |> free marks |> outfield
+        let places = wallPlaces cfg side spot (wallSize l side spot defenders.Length)
+        assignWall (reachLimit cfg) marks defenders places
+
+        // The attacker beside the wall's end is a second route past the wall for a short ball.
+        if places.Length > 0 then
+            let last = places.[places.Length - 1]
+            let gx = g - float last.X
+            let gy = -(float last.Y)
+            let len = sqrt (gx * gx + gy * gy)
+
+            if len > 1e-6 then
+                let offset = float l.WallEndOffset
+
+                let point =
+                    clampPoint (float last.X + gx / len * offset) (float last.Y + gy / len * offset)
+
+                own
+                |> free marks
+                |> outfield
+                |> byDistance point
+                |> Array.tryHead
+                |> Option.iter (fun s -> put marks s (target s RestartRole.Support point ValueNone))
+
+        let boxRunners =
+            own
+            |> free marks
+            |> outfield
+            |> rankedBy aerial
+            |> Array.truncate l.BoxRunnerCount
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        let boxY (i: int) =
+            spreadAt (float l.BoxRunnerWidth) boxRunners.Length i
+
+        boxRunners
+        |> Array.iteri (fun i s ->
+            let y = boxY i
+
+            put
+                marks
+                s
+                (target
+                    s
+                    RestartRole.Runner
+                    (atDepth side (float l.BoxRunnerDepth) y)
+                    (ValueSome(atDepth side (float l.BoxRunnerRunDepth) y))))
+
+        counterCover l side aerial marks (own |> free marks |> outfield) |> ignore
+
+        idleOwn side seats marks (fun s ->
+            let depth =
+                MatchMath.clamp (float l.LeftoverMinDepth) (float l.LeftoverMaxDepth) ((g - float s.SeatPos.X) * d)
+
+            atDepth side depth (float s.SeatPos.Y))
+
+        // Defending side: the keeper, the wall (already placed), a marker for each box runner and the rest on the edge.
+        defendingKeeperFreeKick cfg seats side (float sY)
+        |> Option.iter (fun (k, p) -> put marks k (target k RestartRole.Goalkeeper p ValueNone))
+
+        boxRunners
+        |> Array.iteri (fun i r ->
+            match opp |> free marks |> outfield |> bestMarker aerial with
+            | Some m ->
+                let point =
+                    goalSidePoint
+                        (atDepth side (float l.BoxRunnerDepth) (boxY i))
+                        (MatchMath.goalX side)
+                        (float l.MarkerGoalSideDepth)
+
+                put marks m (target m (RestartRole.Marker r.SeatPlayer) (awayFrom spot point required) ValueNone)
+            | None -> ())
+
+        let zonal =
+            opp
+            |> free marks
+            |> outfield
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        zonal
+        |> Array.iteri (fun i s ->
+            let p =
+                atDepth side (float l.DirectZonalDepth) (spreadAt (float l.DefenceLineSpread) zonal.Length i)
+
+            put marks s (target s RestartRole.ZonalDefender (awayFrom spot p required) ValueNone))
+
+        RestartAction.RestartShot(MatchMath.goalX side, 0.0<meter>)
+
+    // ---- Crossed free kick ----
+
+    /// A crossed free kick: the defence holds a line between 11 and 20 m from goal, the attackers start on it as they
+    /// would for a corner, and a two-man wall stands on the near-post line.
+    let private crossedFreeKick
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let l = cfg.Layout
+        let oppSide = MatchWorld.oppOf side
+        let d = MatchMath.goalDirection side
+        let sY = MatchMath.signOf (float spot.Y)
+        let required = float cfg.WallDistance + float cfg.TargetTolerance
+        let aerial = aerialThreat l
+        let own = ofSide side seats
+        let opp = ofSide oppSide seats
+
+        let depthOfSpot = (float (MatchMath.goalX side) - float spot.X) * d
+
+        let lineDepth =
+            MatchMath.clamp
+                (float l.CrossLineMinDepth)
+                (float l.CrossLineMaxDepth)
+                (depthOfSpot - float l.CrossLineMargin)
+
+        put marks taker (target taker RestartRole.Executor spot ValueNone)
+        ownKeeper seats side marks
+
+        defendingKeeperFreeKick cfg seats side (float sY)
+        |> Option.iter (fun (k, p) -> put marks k (target k RestartRole.Goalkeeper p ValueNone))
+
+        let defenders = opp |> free marks |> outfield
+        let wallCount = min l.CrossedWallPlayers (max 0 (defenders.Length - l.WallKeptFree))
+        let places = wallPlaces cfg side spot wallCount
+        assignWall (reachLimit cfg) marks defenders places
+
+        let runners =
+            own
+            |> free marks
+            |> outfield
+            |> rankedBy aerial
+            |> Array.truncate l.CrossRunners
+
+        let startOf (i: int) =
+            atDepth side lineDepth (spreadAt (float l.RunnerStartSpread) runners.Length i)
+
+        let zones =
+            [| atDepth side (float l.CrossSpotRunDepth) 0.0
+               atDepth side (float l.CrossFarPostRunDepth) (-sY * float l.CrossFarPostRunWidth)
+               atDepth side (float l.CrossNearPostRunDepth) (sY * float l.CrossNearPostRunWidth)
+               atDepth side (float l.CrossCentreRunDepth) 0.0 |]
+
+        runners
+        |> Array.iteri (fun i r -> put marks r (target r RestartRole.Runner (startOf i) (ValueSome zones.[i])))
+
+        runners
+        |> Array.iteri (fun i r ->
+            match opp |> free marks |> outfield |> bestMarker aerial with
+            | Some m ->
+                let point =
+                    goalSidePoint (startOf i) (MatchMath.goalX side) (float l.MarkerGoalSideDepth)
+
+                put marks m (target m (RestartRole.Marker r.SeatPlayer) point ValueNone)
+            | None -> ())
+
+        let line =
+            opp
+            |> free marks
+            |> outfield
+            |> Array.sortBy (fun s -> float s.SeatPos.Y, s.SeatIndex)
+
+        line
+        |> Array.iteri (fun i s ->
+            let p = atDepth side lineDepth (spreadAt (float l.DefenceLineSpread) line.Length i)
+            put marks s (target s RestartRole.ZonalDefender (awayFrom spot p required) ValueNone))
+
+        counterCover l side aerial marks (own |> free marks |> outfield) |> ignore
+
+        idleOwn side seats marks (fun s ->
+            let y =
+                MatchMath.clamp (-(float l.SupportWidth)) (float l.SupportWidth) (float s.SeatPos.Y)
+
+            atDepth side (float l.CornerSupportDepth) y)
+
+        RestartAction.RestartCross(zones.[0].X, zones.[0].Y)
+
+    // ---- Short free kick ----
+
+    /// A free kick from a distance the defence does not need to be walled for: the ball goes to the least pressed of the
+    /// nearest outfielders in the passing band.
+    let private shortFreeKick
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        let cfg = ctx.Config.SetPiece
+        let l = cfg.Layout
+        let oppSide = MatchWorld.oppOf side
+        let d = MatchMath.goalDirection side
+        let required = float cfg.WallDistance + float cfg.TargetTolerance
+        let own = ofSide side seats
+        let opp = ofSide oppSide seats
+        let opponents = outfield opp
+
+        put marks taker (target taker RestartRole.Executor spot ValueNone)
+        ownKeeper seats side marks
+
+        defendingKeeperFreeKick cfg seats side (float (MatchMath.signOf (float spot.Y)))
+        |> Option.iter (fun (k, p) -> put marks k (target k RestartRole.Goalkeeper p ValueNone))
+
+        let nearest = own |> free marks |> outfield |> byDistance spot
+
+        let minD = float l.ShortPassMinDistance
+        let maxD = float l.ShortPassMaxDistance
+
+        let inBand =
+            nearest
+            |> Array.filter (fun s ->
+                let dist = distance spot s.SeatPos
+                dist >= minD && dist <= maxD)
+            |> Array.truncate l.ShortPassCandidates
+
+        let candidates =
+            if inBand.Length > 0 then
+                inBand
+            else
+                Array.truncate 1 nearest
+
+        let pressure (s: Seat) =
+            countWithin opponents s.SeatPos (float l.ThrowInPressureRadius)
+
+        match candidates |> Array.sortBy (fun s -> pressure s, s.SeatIndex) |> Array.tryHead with
+        | Some receiver ->
+            put marks receiver (target receiver RestartRole.Receiver receiver.SeatPos ValueNone)
+
+            own
+            |> free marks
+            |> Array.iter (fun s ->
+                put
+                    marks
+                    s
+                    (target s RestartRole.Support (awayFrom spot s.SeatPos (float cfg.BallClearance)) ValueNone))
+
+            opp
+            |> free marks
+            |> Array.iter (fun s ->
+                put marks s (target s RestartRole.Support (awayFrom spot s.SeatPos required) ValueNone))
+
+            RestartAction.RestartPass receiver.SeatPlayer
+        | None -> RestartAction.RestartClearance(spot.X + 15.0<meter> * d, spot.Y)
+
+    /// The restart a free kick takes: the play follows the spot, and the layout is built for that play.
+    let private freeKick
+        (ctx: MatchContext)
+        (seats: Seat array)
+        (kind: SetPieceKind)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        : RestartAction =
+        match SetPieceTakers.freeKickPlay ctx side kind spot with
+        | SetPieceTakers.FreeKickPlay.Direct -> directFreeKick ctx seats side spot taker marks
+        | SetPieceTakers.FreeKickPlay.Crossed -> crossedFreeKick ctx seats side spot taker marks
+        | SetPieceTakers.FreeKickPlay.Short -> shortFreeKick ctx seats side spot taker marks
+
+    /// A touch from anyone but the executor cancels the strike, so every other target stands clear of the spot: own
+    /// players by the ball clearance, opponents by the wall distance. Walls keep their places, since a goal-line wall
+    /// must stay on the line whatever its distance.
+    let private keepClear
+        (ctx: MatchContext)
+        (side: ClubSide)
+        (spot: Vec2)
+        (seats: Seat array)
+        (marks: RestartTarget voption array)
+        : unit =
+        let cfg = ctx.Config.SetPiece
+
+        for seat in seats do
+            match marks.[seat.SeatIndex] with
+            | ValueSome t when
+                t.Role <> RestartRole.Executor
+                && t.Role <> RestartRole.Goalkeeper
+                && t.Role <> RestartRole.Wall
+                ->
+                let required =
+                    if seat.SeatSide = side then
+                        float cfg.BallClearance
+                    else
+                        float cfg.WallDistance + float cfg.TargetTolerance
+
+                marks.[seat.SeatIndex] <-
+                    ValueSome
+                        { t with
+                            Position = awayFrom spot t.Position required }
+            | _ -> ()
+
+    // ---- Entry point ----
+
+    /// The layout of a restart: every participant's role, mark and the play that follows. ValueNone when the taker is
+    /// not on the pitch.
+    let plan
+        (ctx: MatchContext)
+        (world: World)
+        (id: RestartId)
+        (awardTick: int<subtick>)
+        (kind: SetPieceKind)
+        (side: ClubSide)
+        (spot: Vec2)
+        (taker: int)
+        : Layout voption =
+        let seats = allSeats ctx world side
+
+        match ofSide side seats |> Array.tryFind (fun s -> s.SeatSlot = taker) with
+        | None -> ValueNone
+        | Some takerSeat ->
+            let marks: RestartTarget voption array = Array.create seats.Length ValueNone
+            let cfg = ctx.Config.SetPiece
+            let reach = float cfg.MaxTargetDistance - float cfg.TargetTolerance
+            let ballClearance = float cfg.BallClearance
+
+            let play, clearance =
+                match kind with
+                | SetPieceKind.ThrowIn -> throwIn ctx seats side spot takerSeat marks, ballClearance
+                | SetPieceKind.KickOff -> kickOff ctx seats side spot takerSeat marks, ballClearance
+                | SetPieceKind.GoalKick -> goalKick ctx seats side spot takerSeat marks, ballClearance
+                | SetPieceKind.Penalty ->
+                    penalty ctx seats side spot takerSeat marks, float cfg.WallDistance + float cfg.TargetTolerance
+                | SetPieceKind.Corner -> corner ctx world id awardTick seats side spot takerSeat marks, ballClearance
+                | SetPieceKind.FreeKick
+                | SetPieceKind.IndirectFreeKick -> freeKick ctx seats kind side spot takerSeat marks, ballClearance
+                | _ ->
+                    droppedBall ctx seats side spot takerSeat marks,
+                    float cfg.DroppedBallDistance + float cfg.TargetTolerance
+
+            match kind with
+            | SetPieceKind.Corner
+            | SetPieceKind.FreeKick
+            | SetPieceKind.IndirectFreeKick -> keepClear ctx side spot seats marks
+            | _ -> ()
+
+            ValueSome(finish seats marks spot clearance reach play)

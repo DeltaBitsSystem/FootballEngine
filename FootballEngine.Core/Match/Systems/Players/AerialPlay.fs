@@ -1,0 +1,809 @@
+namespace FootballEngine.Core.Match
+
+/// Aerial play. While a ball is in the air, the players who can meet its path with their heads run to the point
+/// where they would meet it. When two sides can reach it within the contest window, the winner is settled from
+/// jumping, heading, strength and timing. The winner heads it, a keeper in his box claims it, or it is left to fall
+/// to the feet. The claim is kept on World for the body to read; the strike itself goes through BallFootContact.
+module AerialPlay =
+
+    /// The ball's underside and velocity at one tick of its predicted flight.
+    [<Struct>]
+    type private Sample =
+        { Px: float
+          Py: float
+          Pz: float
+          Pvx: float
+          Pvy: float
+          Pvz: float }
+
+    /// A player who can meet the flight, and the earliest tick at which he can.
+    [<Struct>]
+    type private Candidate =
+        { Side: ClubSide
+          Slot: int
+          Tick: int
+          MeetX: float
+          MeetY: float
+          Keeper: bool }
+
+    let private zeroSpin: AngularVelocity =
+        { Top = 0.0<radianPerSecond>
+          Side = 0.0<radianPerSecond>
+          Roll = 0.0<radianPerSecond> }
+
+    let private inOwnBox (side: ClubSide) (x: float) (y: float) : bool =
+        abs (x - float (MatchMath.ownGoalX side)) <= float Pitch.PenaltyAreaDepth
+        && abs y <= float Pitch.PenaltyAreaHalfWidth
+
+    /// Distance a player who starts from rest covers in `seconds`, accelerating at the body's own rate to his top speed.
+    /// A claim is only made when the claimant can get to the meeting point on the body's acceleration, not at once.
+    let private coverable (accel: float) (top: float) (seconds: float) : float =
+        let ramp = top / accel
+
+        if seconds <= ramp then
+            0.5 * accel * seconds * seconds
+        else
+            0.5 * top * ramp + top * (seconds - ramp)
+
+    let private runSpeed (ctx: SystemContext) (profile: PlayerProfile) : float =
+        float ctx.Ctx.Config.Aerial.AerialPaceBase
+        + float ctx.Ctx.Config.Aerial.AerialPaceGain * float profile.Pace / 100.0
+
+    /// The ball's flight for the next `ticks` ticks, stepped with the integrator that then flies it.
+    let private predict (ctx: SystemContext) (world: World) (ticks: int) : Sample[] =
+        let cfg = ctx.Ctx.Config.Ball
+        let dt = float (SimulationClock.dt ctx.Clock)
+        let samples = Array.zeroCreate<Sample> (ticks + 1)
+        let mutable state = BallDynamics.motionOf world.State.Ball
+
+        let sampleOf (m: BallDynamics.Motion) : Sample =
+            { Px = m.X
+              Py = m.Y
+              Pz = m.Z
+              Pvx = m.Vx
+              Pvy = m.Vy
+              Pvz = m.Vz }
+
+        samples[0] <- sampleOf state
+
+        for i = 1 to ticks do
+            BallDynamics.advance cfg dt (world.State.Tick + i * 1<subtick>) &state |> ignore
+            samples[i] <- sampleOf state
+
+        samples
+
+    /// For every player who can meet the flight, the first tick his head (or a keeper's hands) can meet its path. A
+    /// player is only in the contest if he can reach that point in time, at his running speed and his reach.
+    let private candidatesOf
+        (ctx: SystemContext)
+        (world: World)
+        (samples: Sample[])
+        (earliest: int)
+        : ResizeArray<Candidate> =
+        let found = ResizeArray<Candidate>()
+        let aerial = ctx.Ctx.Config.Aerial
+        let perSecond = float ctx.Clock.SubTicksPerSecond
+        let radius = float world.State.Ball.Radius
+        let movement = ctx.Ctx.Config.Movement
+        let contestRadius = float aerial.ContestRadius
+        let lastTouch = world.State.Ball.LastTouch
+
+        for side in MatchWorld.sides do
+            let team = MatchWorld.team world side
+            let frame = team.Frame
+
+            for slot in MatchWorld.activeSlots frame do
+                let profile = MatchWorld.profileOf ctx.Ctx side slot
+                let pid = team.RosterIds[slot]
+                let x0 = float frame.PosX[slot]
+                let y0 = float frame.PosY[slot]
+                let keeperInBox = profile.IsGK && inOwnBox side x0 y0
+
+                // A keeper whose hands are already committed to a dive has no claim left to make.
+                let available = (not profile.IsGK || team.Dive.IsNone) && lastTouch <> Some pid
+
+                if available then
+                    let stature = BallFootContact.statureOf profile
+
+                    let low = stature * float aerial.HeadBandLowRatio
+
+                    let jump =
+                        float aerial.JumpReachBase
+                        + float aerial.JumpReachGain * float profile.JumpingReach / 100.0
+
+                    let armReach =
+                        if keeperInBox then
+                            float ctx.Ctx.Config.Keeper.ArmReach
+                        else
+                            0.0
+
+                    let high = stature + jump + armReach
+                    let speed = runSpeed ctx profile
+                    // A keeper takes the ball at arm's length and runs onto it facing the play; an outfielder has to
+                    // turn and time a run, so only part of his sprint counts.
+                    let reach = float aerial.HeadReach + armReach
+
+                    let accel =
+                        float movement.Acceleration * MatchMath.clamp 0.1 1.0 (float movement.Smoothing)
+
+                    let share = if keeperInBox then 1.0 else aerial.ClaimRunShare
+                    let mutable i = max 0 earliest
+                    let mutable hit = -1
+
+                    while hit < 0 && i < samples.Length do
+                        let s = samples[i]
+                        let z = s.Pz + radius
+
+                        if z >= low && z <= high then
+                            let dx = s.Px - x0
+                            let dy = s.Py - y0
+                            let d = sqrt (dx * dx + dy * dy)
+
+                            if
+                                d <= contestRadius
+                                && d <= reach + share * coverable accel speed (float i / perSecond)
+                            then
+                                hit <- i
+
+                        i <- i + 1
+
+                    if hit >= 0 then
+                        found.Add
+                            { Side = side
+                              Slot = slot
+                              Tick = hit
+                              MeetX = samples[hit].Px
+                              MeetY = samples[hit].Py
+                              Keeper = keeperInBox }
+
+        found
+
+    /// The two earliest outfield candidates of each side, plus its keeper when he can reach the flight.
+    let private shortlist (candidates: ResizeArray<Candidate>) : Candidate[] =
+        let sorted = candidates |> Seq.sortBy (fun c -> c.Tick) |> Seq.toArray
+
+        // A keeper in his box who can reach the flight comes for it whoever else is nearer: the cross is his to claim,
+        // and cutting him for the two quickest outfielders left keepers never taking a corner.
+        [| for side in MatchWorld.sides do
+               let own = sorted |> Array.filter (fun c -> c.Side = side)
+               let outfield = own |> Array.filter (fun c -> not c.Keeper) |> Array.truncate 2
+               yield! outfield
+
+               match own |> Array.tryFind (fun c -> c.Keeper) with
+               | Some keeper -> yield keeper
+               | None -> () |]
+
+    /// Scores a contest. Each contender rolls the aerial rating plus noise and loses points for every tenth of a second
+    /// he arrives after the first. A keeper whose hands pass their own roll wins against outfielders outright.
+    let private contest (ctx: SystemContext) (rng: Rng) (contenders: Candidate[]) (earliestTick: int) : int * Rng =
+        let aerial = ctx.Ctx.Config.Aerial
+        let perTenth = float ctx.Clock.SubTicksPerSecond * 0.1
+        let mutable rng = rng
+        let mutable best = 0
+        let mutable bestScore = System.Double.NegativeInfinity
+
+        for index = 0 to contenders.Length - 1 do
+            let c = contenders[index]
+            let profile = MatchWorld.profileOf ctx.Ctx c.Side c.Slot
+            let noise, next = Rng.normal 0.0 aerial.DuelNoise rng
+            rng <- next
+
+            let late = aerial.LateArrivalPenalty * float (c.Tick - earliestTick) / perTenth
+
+            // A defender meeting the ball in his own box is goal-side, set and facing it; the runner has to time a
+            // run past him. Arrival order alone handed every corner aimed at a runner to the attack.
+            let set =
+                if inOwnBox c.Side c.MeetX c.MeetY then
+                    aerial.OwnBoxSetAdvantage
+                else
+                    0.0
+
+            let rating =
+                float profile.Heading * 0.4
+                + float profile.JumpingReach * 0.35
+                + float profile.Strength * 0.25
+
+            let score =
+                if c.Keeper then
+                    let handsNoise, after = Rng.normal 0.0 aerial.DuelNoise rng
+                    rng <- after
+
+                    let roll =
+                        float profile.Handling * 0.5 + float profile.AerialReach * 0.5 + handsNoise
+
+                    if roll >= aerial.KeeperClaimFloor then
+                        1000.0 - late
+                    else
+                        rating + noise + set - late
+                else
+                    rating + noise + set - late
+
+            if score > bestScore then
+                best <- index
+                bestScore <- score
+
+        best, rng
+
+    /// Velocity and arrival of a ball struck from a predicted sample, so the impulse is the one the flight will take.
+    let private originOf (sample: Sample) : Vec3 =
+        { X = sample.Px * 1.0<meter>
+          Y = sample.Py * 1.0<meter>
+          Z = sample.Pz * 1.0<meter> }
+
+    let private requestStrike
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (pid: PlayerId)
+        (sample: Sample)
+        (contact: int<subtick>)
+        (kind: StrikeKind)
+        (velocity: LinearVelocity)
+        (target: Vec2 option)
+        (trajectory: TrajectoryIntent)
+        (flightSeconds: float)
+        (hands: bool)
+        : unit =
+        let impulse =
+            BallPhysics.createImpulse
+                pid
+                (originOf sample)
+                velocity
+                zeroSpin
+                target
+                kind
+                (SimTick.ofSubTicks contact)
+                ExecutionContext.OpenPlay
+
+        let arrival =
+            contact
+            + int (round (flightSeconds * float ctx.Clock.SubTicksPerSecond)) * 1<subtick>
+
+        BallFootContact.requestAerial ctx world buffer impulse trajectory (Some arrival) hands
+
+    /// The header at goal. Aimed like a finisher's shot: the corner away from the keeper, with the error of a head.
+    let private headAtGoal
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (pid: PlayerId)
+        (profile: PlayerProfile)
+        (sample: Sample)
+        (contact: int<subtick>)
+        (meetX: float)
+        (meetY: float)
+        : Rng =
+        let cfg = ctx.Ctx.Config
+        let aerial = cfg.Aerial
+        let heading = float profile.Heading / 100.0
+        let radius = float cfg.Ball.Radius
+        let goalLineX = float (MatchMath.goalX side)
+        let reach = max 0.01 (abs (goalLineX - meetX))
+        let opponent = MatchWorld.team world (MatchWorld.oppOf side)
+
+        let keeperY =
+            match opponent.GoalkeeperSlot with
+            | Some gk when MatchWorld.isActive opponent.Frame gk -> float (MatchWorld.posY opponent.Frame gk)
+            | _ -> 0.0
+
+        let corner = if keeperY > 0.0 then -1.0 else 1.0
+
+        let innerEdge =
+            float Pitch.GoalHalfWidth
+            - radius
+            - float cfg.Actions.ShotPostMargin * (1.0 - heading)
+
+        let placement, r1 = Rng.uniform 0.25 1.0 rng
+        let height, r2 = Rng.uniform 0.0 1.0 r1
+        let intendedY = corner * placement * innerEdge
+
+        let intendedZ =
+            float aerial.HeaderAimHeightLow
+            + (float aerial.HeaderAimHeightHigh - float aerial.HeaderAimHeightLow) * height
+
+        let errorSigma =
+            (aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading)) * reach
+
+        let lateral, r3 = Rng.normal 0.0 errorSigma r2
+
+        let vertical, r4 =
+            Rng.normal 0.0 (errorSigma * cfg.Actions.ShotVerticalErrorRatio) r3
+
+        let aimY = intendedY + lateral
+        let aimZ = max 0.0 (intendedZ + vertical)
+
+        let incoming =
+            sqrt (sample.Pvx * sample.Pvx + sample.Pvy * sample.Pvy + sample.Pvz * sample.Pvz)
+
+        let speed =
+            min
+                (float cfg.Ball.MaxShotSpeed)
+                (float aerial.HeaderSpeedBase
+                 + float aerial.HeaderSpeedHeading * heading
+                 + aerial.HeaderIncomingShare * incoming)
+
+        let target: Vec3 =
+            { X = goalLineX * 1.0<meter>
+              Y = aimY * 1.0<meter>
+              Z = aimZ * 1.0<meter> }
+
+        let launch =
+            BallFlight.solve
+                cfg.Ball
+                (float (SimulationClock.dt ctx.Clock))
+                (originOf sample)
+                target
+                (speed * 1.0<meterPerSecond>)
+                zeroSpin
+
+        let proximity = MatchMath.clamp01 (1.0 - reach / float aerial.HeaderShotRange)
+        let xG = cfg.ExpectedValue.HeaderConversion * (0.5 + 0.5 * proximity)
+        let angle = atan2 (aimY - meetY) reach
+
+        requestStrike
+            ctx
+            world
+            buffer
+            pid
+            sample
+            contact
+            StrikeKind.Header
+            launch.Velocity
+            (Some
+                { X = goalLineX * 1.0<meter>
+                  Y = aimY * 1.0<meter> })
+            (TrajectoryIntent.Struck(pid, speed * 1.0<meterPerSecond>, angle, xG))
+            launch.Seconds
+            false
+
+        r4
+
+    /// A clearance sent away from the goal it defends, toward a wing, lofted over the players in front of the box.
+    /// A keeper's punch is the same flight made by the hands.
+    let private clearance
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (pid: PlayerId)
+        (sample: Sample)
+        (contact: int<subtick>)
+        (meetX: float)
+        (meetY: float)
+        (kind: StrikeKind)
+        (hands: bool)
+        : Rng =
+        let cfg = ctx.Ctx.Config
+        let aerial = cfg.Aerial
+        let dir = MatchMath.goalDirection side
+
+        let distance, r1 =
+            Rng.uniform (float aerial.ClearanceMinDistance) (float aerial.ClearanceMaxDistance) rng
+
+        let arrival, r2 =
+            Rng.uniform (float aerial.ClearanceArrivalMin) (float aerial.ClearanceArrivalMax) r1
+
+        let speed, r3 =
+            Rng.uniform (float aerial.ClearanceSpeedMin) (float aerial.ClearanceSpeedMax) r2
+
+        let limitX = float Pitch.HalfLength - 1.0
+        let limitY = float Pitch.HalfWidth - 1.0
+        let shift = if meetY >= 0.0 then 1.0 else -1.0
+        let targetX = MatchMath.clamp (-limitX) limitX (meetX + dir * distance)
+
+        let targetY =
+            MatchMath.clamp (-limitY) limitY (meetY + shift * float aerial.ClearanceLateralShift)
+
+        let target: Vec3 =
+            { X = targetX * 1.0<meter>
+              Y = targetY * 1.0<meter>
+              Z = arrival * 1.0<meter> }
+
+        let launch =
+            BallFlight.solve
+                cfg.Ball
+                (float (SimulationClock.dt ctx.Clock))
+                (originOf sample)
+                target
+                (speed * 1.0<meterPerSecond>)
+                zeroSpin
+
+        requestStrike
+            ctx
+            world
+            buffer
+            pid
+            sample
+            contact
+            kind
+            launch.Velocity
+            (Some
+                { X = targetX * 1.0<meter>
+                  Y = targetY * 1.0<meter> })
+            TrajectoryIntent.Cleared
+            launch.Seconds
+            hands
+
+        r3
+
+    /// A header to the least-marked team-mate 6-18 m ahead of the ball, struck ground-high so he can take it on the
+    /// ground; with no one there the header is flicked on toward the goal being attacked.
+    let private headPass
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (slot: int)
+        (pid: PlayerId)
+        (sample: Sample)
+        (contact: int<subtick>)
+        (meetX: float)
+        (meetY: float)
+        : Rng =
+        let cfg = ctx.Ctx.Config
+        let aerial = cfg.Aerial
+        let dir = MatchMath.goalDirection side
+        let team = MatchWorld.team world side
+        let frame = team.Frame
+        let minimum = float aerial.HeaderPassMinDistance
+        let maximum = float aerial.HeaderPassMaxDistance
+        let ideal = 0.5 * (minimum + maximum)
+        let mutable best = -1
+        let mutable bestScore = System.Double.MaxValue
+
+        for other in MatchWorld.activeSlots frame do
+            if other <> slot && team.GoalkeeperSlot <> Some other then
+                let px = float frame.PosX[other]
+                let py = float frame.PosY[other]
+                let ahead = (px - meetX) * dir
+
+                if ahead >= minimum && ahead <= maximum then
+                    let marked =
+                        MatchWorld.opponentsNear ctx.Ctx world side (px * 1.0<meter>) (py * 1.0<meter>) 4.0
+
+                    let d = sqrt ((px - meetX) ** 2.0 + (py - meetY) ** 2.0)
+                    let score = float marked * 10.0 + abs (d - ideal)
+
+                    if score < bestScore then
+                        best <- other
+                        bestScore <- score
+
+        let speed, r1 =
+            Rng.uniform (float aerial.HeaderPassSpeedMin) (float aerial.HeaderPassSpeedMax) rng
+
+        if best >= 0 then
+            let px = float frame.PosX[best]
+            let py = float frame.PosY[best]
+            let receiver = team.RosterIds[best]
+
+            let target: Vec3 =
+                { X = px * 1.0<meter>
+                  Y = py * 1.0<meter>
+                  Z = 0.0<meter> }
+
+            let launch =
+                BallFlight.solve
+                    cfg.Ball
+                    (float (SimulationClock.dt ctx.Clock))
+                    (originOf sample)
+                    target
+                    (speed * 1.0<meterPerSecond>)
+                    zeroSpin
+
+            requestStrike
+                ctx
+                world
+                buffer
+                pid
+                sample
+                contact
+                StrikeKind.Header
+                launch.Velocity
+                (Some
+                    { X = px * 1.0<meter>
+                      Y = py * 1.0<meter> })
+                (TrajectoryIntent.Aimed(pid, receiver, 0.5))
+                launch.Seconds
+                false
+        else
+            let targetX =
+                MatchMath.clamp
+                    (-float Pitch.HalfLength + 1.0)
+                    (float Pitch.HalfLength - 1.0)
+                    (meetX + dir * float aerial.FlickDistance)
+
+            let target: Vec3 =
+                { X = targetX * 1.0<meter>
+                  Y = meetY * 1.0<meter>
+                  Z = aerial.HeaderAimHeightLow }
+
+            let launch =
+                BallFlight.solve
+                    cfg.Ball
+                    (float (SimulationClock.dt ctx.Clock))
+                    (originOf sample)
+                    target
+                    (speed * 1.0<meterPerSecond>)
+                    zeroSpin
+
+            requestStrike
+                ctx
+                world
+                buffer
+                pid
+                sample
+                contact
+                StrikeKind.Header
+                launch.Velocity
+                (Some
+                    { X = targetX * 1.0<meter>
+                      Y = meetY * 1.0<meter> })
+                TrajectoryIntent.Cleared
+                launch.Seconds
+                false
+
+        r1
+
+    /// A keeper's catch holds the ball at the contact tick, as a keeper's held ball is held: the ball stops in his
+    /// hands and GK.distribute releases it later. A shot caught this way is recorded as a saved shot.
+    let private catchBall (ctx: SystemContext) (world: World) (buffer: EventBuffer) (side: ClubSide) (slot: int) =
+        let team = MatchWorld.team world side
+        let pid = team.RosterIds[slot]
+        let tick = world.State.Tick
+
+        match world.State.Ball.Trajectory with
+        | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
+            let ball = world.State.Ball.Position
+
+            buffer.Events.Add
+                { Tick = tick
+                  Data = EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.X, ball.Y) }
+
+            buffer.Events.Add
+                { Tick = tick
+                  Data = EventData.Save(pid, shooter) }
+        // A cross taken out of the air changes hands as surely as a save does; without an event it never happened.
+        | _ ->
+            buffer.Events.Add
+                { Tick = tick
+                  Data = EventData.Possession(side, pid) }
+
+        MatchWorld.updateBall world (fun ball ->
+            { ball with
+                Control = BallControl.Controlled(side, pid)
+                Trajectory = None
+                ArrivalGate = None
+                PendingStrike = None
+                FootMotion = None
+                Impulse = None
+                LastTouch = Some pid
+                LastStrike = None
+                StationarySince = None
+                GKHoldSince = Some tick
+                Spin =
+                    { X = 0.0<radianPerSecond>
+                      Y = 0.0<radianPerSecond>
+                      Z = 0.0<radianPerSecond> }
+                PreviousPosition = ValueNone
+                Position =
+                    { ball.Position with
+                        Vx = 0.0<meterPerSecond>
+                        Vy = 0.0<meterPerSecond>
+                        Vz = 0.0<meterPerSecond> } })
+
+        world.AerialClaim <- ValueNone
+
+    /// Runs what a standing claim still owes this tick: the movers keep running to the meeting point, the claimant
+    /// jumps when his leap has to start, and a keeper's catch happens at contact if his hands still reach the ball.
+    let private maintain (ctx: SystemContext) (world: World) (buffer: EventBuffer) (claim: AerialClaim) : unit =
+        let tick = world.State.Tick
+        let perSecond = float ctx.Clock.SubTicksPerSecond
+        let remaining = max 0.1 (float (claim.Contact - tick) / perSecond)
+
+        for index = 0 to claim.Movers.Length - 1 do
+            let struct (side, slot) = claim.Movers[index]
+            let frame = (MatchWorld.team world side).Frame
+
+            if MatchWorld.isActive frame slot then
+                let profile = MatchWorld.profileOf ctx.Ctx side slot
+                let dx = float claim.MeetX - float frame.PosX[slot]
+                let dy = float claim.MeetY - float frame.PosY[slot]
+                let distance = sqrt (dx * dx + dy * dy)
+
+                if distance > 0.05 then
+                    // Body acceleration lags the target speed, so he aims to arrive in half the time left.
+                    let wanted = min (runSpeed ctx profile) (2.0 * distance / remaining)
+                    frame.TargetVelX[slot] <- float32 (dx / distance * wanted)
+                    frame.TargetVelY[slot] <- float32 (dy / distance * wanted)
+                else
+                    frame.TargetVelX[slot] <- 0.0f
+                    frame.TargetVelY[slot] <- 0.0f
+
+        match claim.JumpAt with
+        | ValueSome at when tick >= at ->
+            (MatchWorld.team world claim.ClaimSide).Frame.JumpRequested[ claim.ClaimSlot ] <- true
+            world.AerialClaim <- ValueSome { claim with JumpAt = ValueNone }
+        | _ -> ()
+
+        if claim.Catches && tick >= claim.Contact then
+            if BallFootContact.aerialReachable ctx.Ctx world claim.ClaimSide claim.ClaimSlot true then
+                catchBall ctx world buffer claim.ClaimSide claim.ClaimSlot
+            else
+                world.AerialClaim <- ValueNone
+
+    /// Settles the contest among the shortlisted candidates and records the claim it produces.
+    let private resolveContest
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (buffer: EventBuffer)
+        (flight: ActionId)
+        (samples: Sample[])
+        (shortlisted: Candidate[])
+        (window: int)
+        : Rng =
+        let aerial = ctx.Ctx.Config.Aerial
+        let perSecond = float ctx.Clock.SubTicksPerSecond
+        let earliestTick = shortlisted |> Array.map (fun c -> c.Tick) |> Array.min
+
+        let contenders =
+            shortlisted |> Array.filter (fun c -> c.Tick <= earliestTick + window)
+
+        let contested =
+            (contenders |> Array.exists (fun c -> c.Side = ClubSide.Home))
+            && (contenders |> Array.exists (fun c -> c.Side = ClubSide.Away))
+
+        let winnerIndex, rng' =
+            if contested then
+                contest ctx rng contenders earliestTick
+            else
+                let mutable first = 0
+
+                for index = 1 to contenders.Length - 1 do
+                    if contenders[index].Tick < contenders[first].Tick then
+                        first <- index
+
+                first, rng
+
+        let winner = contenders[winnerIndex]
+        let team = MatchWorld.team world winner.Side
+        let pid = team.RosterIds[winner.Slot]
+        let tick = world.State.Tick
+
+        if contested then
+            for index = 0 to contenders.Length - 1 do
+                if index <> winnerIndex then
+                    let c = contenders[index]
+                    let loser = (MatchWorld.team world c.Side).RosterIds[c.Slot]
+
+                    buffer.Events.Add
+                        { Tick = tick
+                          Data = EventData.AerialDuel(pid, loser) }
+
+        let contact = tick + winner.Tick * 1<subtick>
+        let sample = samples[winner.Tick]
+        let profile = MatchWorld.profileOf ctx.Ctx winner.Side winner.Slot
+        let stature = BallFootContact.statureOf profile
+        let centre = sample.Pz + float world.State.Ball.Radius
+
+        // A header above his standing reach is only possible with his feet off the ground, so the leap has to
+        // start early enough for the body to be rising when the head meets the ball.
+        let rise =
+            float ctx.Ctx.Config.Movement.JumpSpeed / float ctx.Ctx.Config.Ball.Gravity
+
+        let riseTicks = int (round (rise * perSecond)) * 1<subtick>
+
+        let jumpAt =
+            if centre > stature * float aerial.JumpCommitRatio then
+                ValueSome(max tick (contact - riseTicks))
+            else
+                ValueNone
+
+        let meetX = winner.MeetX
+        let meetY = winner.MeetY
+        let movers = shortlisted |> Array.map (fun c -> struct (c.Side, c.Slot))
+
+        let claimOf (catches: bool) : AerialClaim =
+            { Flight = flight
+              Claimant = pid
+              ClaimSide = winner.Side
+              ClaimSlot = winner.Slot
+              Contact = contact
+              MeetX = meetX * 1.0<meter>
+              MeetY = meetY * 1.0<meter>
+              Catches = catches
+              JumpAt = jumpAt
+              Movers = movers }
+
+        if winner.Keeper then
+            let draw, next = Rng.uniform 0.0 1.0 rng'
+
+            let chance =
+                MatchMath.clamp01 (ctx.Ctx.Config.Aerial.KeeperCatchChance * (0.5 + float profile.Handling / 100.0))
+
+            if draw < chance then
+                world.AerialClaim <- ValueSome(claimOf true)
+                next
+            else
+                let after =
+                    clearance ctx next world buffer winner.Side pid sample contact meetX meetY StrikeKind.Clearance true
+
+                world.AerialClaim <- ValueSome(claimOf false)
+                after
+        else
+            let mutable rng = rng'
+
+            let dir = MatchMath.goalDirection winner.Side
+            let attacked = float (MatchMath.goalX winner.Side)
+            let distanceToGoal = abs (attacked - meetX)
+
+            if
+                distanceToGoal <= float aerial.HeaderShotRange
+                && abs meetY < float aerial.HeaderGoalVisibleY
+            then
+                rng <- headAtGoal ctx rng world buffer winner.Side pid profile sample contact meetX meetY
+            elif meetX * dir <= 0.0 then
+                rng <- clearance ctx rng world buffer winner.Side pid sample contact meetX meetY StrikeKind.Header false
+            else
+                rng <- headPass ctx rng world buffer winner.Side winner.Slot pid sample contact meetX meetY
+
+            world.AerialClaim <- ValueSome(claimOf false)
+            rng
+
+    /// Settles the flight the ball is on: who meets it, when, and what he does with it.
+    let private claimFlight
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (buffer: EventBuffer)
+        (flight: ActionId)
+        : Rng =
+        let aerial = ctx.Ctx.Config.Aerial
+        let perSecond = float ctx.Clock.SubTicksPerSecond
+        let horizon = int (round (float aerial.PredictionHorizon * perSecond))
+        let earliest = int ctx.Ctx.Config.ContactAction.HeaderPreparation
+        let samples = predict ctx world horizon
+        let candidates = candidatesOf ctx world samples earliest
+
+        let window = int (round (float aerial.ContestWindow * perSecond))
+
+        // A rival who reaches the flight just after the first claimant is only in view once the flight has come
+        // within the horizon for him too. Claiming earlier would leave the contest to whoever was first in view.
+        let settled (earliestTick: int) = earliestTick + window <= horizon
+
+        let shortlisted = shortlist candidates
+
+        if
+            shortlisted.Length = 0
+            || not (settled (shortlisted |> Array.map (fun c -> c.Tick) |> Array.min))
+        then
+            rng
+        else
+            resolveContest ctx rng world buffer flight samples shortlisted window
+
+    let step: SystemStep =
+        fun ctx rng world buffer ->
+            let airborne =
+                match world.State.Ball.Control with
+                | BallControl.Airborne -> true
+                | _ -> false
+
+            match world.State.Ball.Impulse with
+            | Some impulse when airborne && world.State.Flow = MatchFlow.Live ->
+                let standing =
+                    match world.AerialClaim with
+                    | ValueSome claim when claim.Flight = impulse.ActionId -> ValueSome claim
+                    | _ -> ValueNone
+
+                match standing with
+                | ValueSome claim ->
+                    maintain ctx world buffer claim
+                    rng
+                | ValueNone ->
+                    world.AerialClaim <- ValueNone
+                    claimFlight ctx rng world buffer impulse.ActionId
+            | _ -> rng

@@ -22,20 +22,31 @@ module Report =
                 + 1.0
 
         let mutable lastBall = "open play"
+        // The player whose most recent touch was a header: his shots and goals are headed.
+        let mutable lastHeader: PlayerId option = None
 
         let world =
             SimulatorRunner.runObserved cfg seed (fun _ events ->
                 for event in events do
                     match event.Data with
-                    | EventData.Shot _ ->
+                    | EventData.Shot(shooter, _, _, _, _, _) ->
                         add "shots"
+
+                        if lastHeader = Some shooter then
+                            add "header shots"
+
                         lastBall <- "shot"
                     | EventData.KeeperDive _ -> add "keeper dives"
                     | EventData.Save _ ->
                         add "saves"
                         lastBall <- "save"
                     | EventData.Woodwork _ -> add "woodwork"
-                    | EventData.Goal _ -> add "goals"
+                    | EventData.Goal(_, scorer, _, _) ->
+                        add "goals"
+
+                        if scorer.IsSome && lastHeader = scorer then
+                            add "header goals"
+                    | EventData.AerialDuel _ -> add "aerial duels"
                     | EventData.PhysicalContact record when record.BallTouched ->
                         match record.ActionKind with
                         | Some ContactActionKind.ContactTrap ->
@@ -46,7 +57,14 @@ module Report =
                         | _ -> ()
 
                         lastBall <- "loose contact"
-                    | EventData.FootContact(_, _, kind, _, _, _) -> lastBall <- $"touch {kind}"
+                    | EventData.FootContact(player, _, kind, _, _, _) ->
+                        lastBall <- $"touch {kind}"
+
+                        match kind with
+                        | FootTouchKind.Kick StrikeKind.Header ->
+                            add "headers"
+                            lastHeader <- Some player
+                        | _ -> lastHeader <- None
                     | EventData.CrossAttempt _ -> lastBall <- "cross"
                     | EventData.Interception _ -> lastBall <- "interception"
                     | EventData.Foul(_, _, severity, _, _) ->
@@ -133,6 +151,14 @@ module Report =
         stage "saves / on target" "saves" "on target" "70"
         stage "first touch lost (traps)" "traps lost" "traps" "?"
         stage "yellows / fouls" "yellows" "fouls" "20"
+
+        printfn
+            "  aerial duels %.1f, headers %.1f, header shots %.1f, header goals %.1f (share of goals %.1f %%)"
+            (perMatch runs "aerial duels")
+            (perMatch runs "headers")
+            (perMatch runs "header shots")
+            (perMatch runs "header goals")
+            (rate "header goals" "goals")
 
         printfn
             "  traps %.1f, lost %.1f | fouls %.1f: tactical %.1f, yellow-worthy %.1f, red-worthy %.1f | reds %.2f"

@@ -13,6 +13,7 @@ type MotionFamily =
     | Header = 7
     | Reaction = 8
     | PhysicalContact = 9
+    | Fall = 10
 
 type MotionEffector =
     | LeftFoot = 0

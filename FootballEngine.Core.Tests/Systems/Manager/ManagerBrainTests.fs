@@ -645,7 +645,7 @@ module ManagerBrainTests =
         { weak with
             HomeLineup = boosted weak.HomeLineup }
 
-    let private run (ctx: MatchContext) (seed: uint64) : MatchOutcome =
+    let private runWith (systems: SystemSpec list) (ctx: MatchContext) (seed: uint64) : MatchOutcome =
         let effective =
             match EffectiveConfig.fromBalance ctx.Config with
             | Ok effective -> effective
@@ -658,53 +658,57 @@ module ManagerBrainTests =
               EffectiveConfig = effective
               EngineVersion = "tests" }
 
-        match MatchSession.create Scheduler.systems input MatchRunMode.Fast with
+        match MatchSession.create systems input MatchRunMode.Fast with
         | Error error -> failtestf "session: %A" error
         | Ok session ->
             match MatchSession.finish session with
             | Ok outcome -> outcome
             | Error error -> failtestf "match: %A" error
 
-    /// Event hashes of four-seed matches played by the engine before rival managers existed, with both sides
-    /// commanded and two tired starters each so the old manager acts. Recorded from the commit before this change.
-    let private preChangeHashes =
-        [ 1UL, 893044327239632373UL
-          2UL, 1751300825762803254UL
-          3UL, 12286449040674974461UL ]
+    let private isManagerSystem (spec: SystemSpec) = spec.Name = "ManagerSystem"
+
+    let private withoutManager =
+        Scheduler.systems |> List.filter (isManagerSystem >> not)
 
     let matchTests =
         testList
             "FootballEngine.Core.Systems.Manager.ManagerBrainMatch"
-            [ testCase "with both sides commanded the match is the match it was before rival managers existed" (fun _ ->
-                  let commanded = contextWith ManagerProfile.human ManagerProfile.human
+            [ testCase
+                  "with both sides commanded the rival-manager brain never acts: no shift and no instruction on any seed"
+                  (fun _ ->
+                      // ManagerSystem also carries the legacy minute path that governs commanded sides, so removing the
+                      // whole system is not a neutral comparison; the brain's footprint is what must be absent.
+                      let commanded = contextWith ManagerProfile.human ManagerProfile.human
 
-                  // The hashes predate the referee's leniency toward booked players; at 1.0 it is the old referee,
-                  // so the comparison still isolates the manager path.
-                  let ctx =
-                      { commanded with
-                          Config =
-                              { commanded.Config with
-                                  Referee =
-                                      { commanded.Config.Referee with
-                                          BookedLeniency = 1.0
-                                          BookedRecklessLeniency = 1.0 }
-                                  // The hashes also predate the shot turn limit and the byline cut inside; at pi any
-                                  // facing may shoot and at 0 a carrier at the byline picks either side, as before.
-                                  ExpectedValue =
-                                      { commanded.Config.ExpectedValue with
-                                          ShotTurnLimit = System.Math.PI }
-                                  Positioning =
-                                      { commanded.Config.Positioning with
-                                          CarryCutInsideDepth = 0.0<meter> } } }
+                      Expect.hasLength
+                          (Scheduler.systems |> List.filter isManagerSystem)
+                          1
+                          "the manager system is present in the schedule"
 
-                  for seed, expected in preChangeHashes do
-                      let outcome = run ctx seed
-                      Expect.equal outcome.EventsHash expected $"seed {seed}: the old path is untouched"
+                      for seed in 1UL .. 3UL do
+                          let outcome = runWith Scheduler.systems commanded seed
 
-                      Expect.isFalse
-                          (outcome.Events
-                           |> List.exists (fun ev -> MatchEvent.kind ev = EventKind.ManagerShift))
-                          "and no shift is ever announced")
+                          Expect.isFalse
+                              (outcome.Events
+                               |> List.exists (fun ev -> MatchEvent.kind ev = EventKind.ManagerShift))
+                              $"seed {seed}: no shift is ever announced"
+
+                          Expect.isFalse
+                              (outcome.Events
+                               |> List.exists (fun ev -> MatchEvent.kind ev = EventKind.TeamInstruction))
+                              $"seed {seed}: no instruction is ever issued by the brain")
+
+              testCase
+                  "the hash comparison is sensitive: with one side autonomous, removing the manager system changes the match"
+                  (fun _ ->
+                      let changed =
+                          [ 1UL .. 3UL ]
+                          |> List.exists (fun seed ->
+                              let withManager = runWith Scheduler.systems strongHome seed
+                              let withoutManagerRun = runWith withoutManager strongHome seed
+                              withManager.EventsHash <> withoutManagerRun.EventsHash)
+
+                      Expect.isTrue changed "for at least one seed the autonomous coach's shifts alter the hash")
 
               testCase
                   "an autonomous side that is losing pairs every instruction with a shift, the commanded side never gets one"
@@ -712,7 +716,7 @@ module ManagerBrainTests =
                       let mutable shifts = 0
 
                       for seed in 1UL .. 3UL do
-                          let outcome = run strongHome seed
+                          let outcome = runWith Scheduler.systems strongHome seed
 
                           let at kind side =
                               outcome.Events

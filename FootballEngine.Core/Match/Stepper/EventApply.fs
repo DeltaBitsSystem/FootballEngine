@@ -77,6 +77,16 @@ module EventApply =
         team.Proposals.Remove slot |> ignore
         team.PendingActions.Remove slot |> ignore
 
+    /// The keeper is whoever holds a goalkeeper slot now. A substitute enters a bench slot, so the slot recorded at
+    /// kick-off goes stale the moment the keeper is replaced; shots and saves must read the live keeper.
+    let private refreshGoalkeeperSlot (team: TeamWorld) =
+        let frame = team.Frame
+
+        team.GoalkeeperSlot <-
+            [| 0 .. frame.SlotRoles.Length - 1 |]
+            |> Array.tryFind (fun slot ->
+                MatchWorld.isActive frame slot && frame.SlotRoles.[slot] = SlotRole.Goalkeeper)
+
     let private teamForPair (ctx: MatchContext) outgoing incoming =
         match MatchWorld.sideOfPlayer ctx outgoing, MatchWorld.sideOfPlayer ctx incoming with
         | ValueSome side, ValueSome incomingSide when side = incomingSide -> Some side
@@ -145,6 +155,7 @@ module EventApply =
             team.Frame.GaitPhase.[inSlot] <- 0.0f
             team.Frame.ContactState.[inSlot] <- BodyContactState.stable
             team.Frame.ActiveCache.Revision <- team.Frame.ActiveCache.Revision + 1
+            refreshGoalkeeperSlot team
             team.SubsUsed <- team.SubsUsed + 1
             ParticipationBook.stop team.Participation outgoing tick
             ParticipationBook.start team.Participation incoming team.Frame.SlotRoles.[inSlot] tick
@@ -194,7 +205,9 @@ module EventApply =
         | SetPieceKind.Corner
         | SetPieceKind.GoalKick -> RestartCause.BallCrossedGoalLine world.State.Ball.LastTouch
         | SetPieceKind.FreeKick
+        | SetPieceKind.IndirectFreeKick
         | SetPieceKind.Penalty -> RestartCause.Foul(None, None)
+        | SetPieceKind.DroppedBall -> RestartCause.InjuryStoppage
 
     let private applyRestart (ctx: MatchContext) (world: World) tick cause kind side x y =
         world.Home.Proposals.Clear()
@@ -242,7 +255,8 @@ module EventApply =
                           Phase = RestartPhase.Awarded
                           CommandIssued = false
                           ContactObserved = false
-                          Replanned = false } }
+                          Replanned = false
+                          ApproachSince = None } }
 
         award
 
@@ -319,6 +333,7 @@ module EventApply =
             { b with
                 Control = BallControl.Controlled(side, pid)
                 LastTouch = Some pid
+                LastStrike = MatchWorld.touchStrike b pid
                 StationarySince = None })
 
         let book = world.State.Possession
@@ -395,6 +410,7 @@ module EventApply =
                     MatchWorld.updateBall world (fun ball ->
                         { ball with
                             LastTouch = Some contact.Actor
+                            LastStrike = MatchWorld.touchStrike ball contact.Actor
                             Control =
                                 match acquiredSide, acquiredPlayer with
                                 | Some ownerSide, Some player -> BallControl.Receiving(ownerSide, player, contact.Tick)
@@ -439,9 +455,6 @@ module EventApply =
                 VARReview = nextReview }
 
         if reviewable then
-            let duration =
-                Flow.delayFor ctx.Config SimulationClock.defaultClock SetPieceKind.FreeKick
-
             let reviewDuration =
                 int (
                     round (
@@ -450,8 +463,6 @@ module EventApply =
                     )
                 )
                 * 1<tickDelta>
-
-            let _ = duration
 
             world.State <-
                 { world.State with
@@ -549,7 +560,7 @@ module EventApply =
                 { world.State with
                     Flow =
                         MatchFlow.ExtraTimeBreak(
-                            Flow.delayFor ctx.Config SimulationClock.defaultClock SetPieceKind.KickOff
+                            Flow.durationOf SimulationClock.defaultClock ctx.Config.Match.ExtraTimeBreakDuration
                         )
                     Clock =
                         { world.State.Clock with
@@ -557,8 +568,12 @@ module EventApply =
         | MatchTieResolution.ExtraTimeThenPenalties, ClockPhase.ExtraTimeSecondHalf, true
         | MatchTieResolution.PenaltiesAfterRegulation, ClockPhase.SecondHalf, true ->
             world.State <-
+                // Play time is over: no period can end again while the kicks are taken as restarts.
                 { world.State with
                     Flow = MatchFlow.Shootout
+                    Clock =
+                        { world.State.Clock with
+                            Phase = ClockPhase.FullTime }
                     Shootout =
                         { world.State.Shootout with
                             Scheduled = false } }
@@ -609,6 +624,8 @@ module EventApply =
             match ev.Data with
             | EventData.Possession(side, pid) -> applyPossession ctx world buffer side pid tick
             | EventData.DefensiveTransition _ -> ()
+            | EventData.PenaltyAppealDenied _ -> ()
+            | EventData.AerialDuel _ -> ()
             | EventData.CollectiveAttack _ -> ()
             | EventData.TeamInstruction _ -> ()
             | EventData.ManagerShift _ -> ()
@@ -699,9 +716,17 @@ module EventApply =
                     let team = MatchWorld.team world side
                     team.Stats.Offsides <- team.Stats.Offsides + 1
                     let defending = MatchWorld.oppOf side
-                    let x, y = restartSpot SetPieceKind.FreeKick defending world.State.Ball
+                    let x, y = restartSpot SetPieceKind.IndirectFreeKick defending world.State.Ball
 
-                    applyRestart ctx world tick (RestartCause.Offside player) SetPieceKind.FreeKick defending x y
+                    applyRestart
+                        ctx
+                        world
+                        tick
+                        (RestartCause.Offside player)
+                        SetPieceKind.IndirectFreeKick
+                        defending
+                        x
+                        y
                     |> ignore
                 | ValueNone -> ()
             | EventData.SetPiece(kind, side) ->
@@ -723,7 +748,21 @@ module EventApply =
 
                 queuePending world buffer tick
             | EventData.SetPieceAt(kind, side, x, y) ->
-                applyRestart ctx world tick (restartCause world kind) kind side x y |> ignore
+                let cause =
+                    if kind = SetPieceKind.Penalty && world.State.Flow = MatchFlow.Shootout then
+                        let book = world.State.Shootout
+
+                        RestartCause.ShootoutKick(
+                            (if side = ClubSide.Home then
+                                 book.HomeKicks
+                             else
+                                 book.AwayKicks)
+                            + 1
+                        )
+                    else
+                        restartCause world kind
+
+                applyRestart ctx world tick cause kind side x y |> ignore
                 queuePending world buffer tick
             | EventData.RestartPlanned plan ->
                 // A plan for a restart that was since replaced or already planned is stale cognition output.
@@ -798,6 +837,7 @@ module EventApply =
                             frame.ActiveCount <- max 0 (frame.ActiveCount - 1)
                             team.Frame <- frame
                             ParticipationBook.stop team.Participation player tick
+                            refreshGoalkeeperSlot team
                         | _ -> ()
                     | ValueNone -> ()
                 | ValueNone -> ()
@@ -973,6 +1013,7 @@ module EventApply =
                             frame.ActiveCount <- max 0 (frame.ActiveCount - 1)
                             team.Frame <- frame
                             ParticipationBook.stop team.Participation player tick
+                            refreshGoalkeeperSlot team
                             team.Cards.Reds <- team.Cards.Reds + 1
                         | _ -> ()
                     | ValueNone -> ()
@@ -1063,8 +1104,20 @@ module EventApply =
                     { world.State with
                         Shootout =
                             { world.State.Shootout with
-                                Scheduled = true } }
+                                Scheduled = true
+                                NextKickAt = tick } }
             | EventData.ShootoutKick(side, taker, scored) ->
+                let interval =
+                    SimulationClock.secondsToSubTicks SimulationClock.defaultClock ctx.Config.Match.ShootoutKickInterval
+
+                world.State <-
+                    { world.State with
+                        Flow = MatchFlow.Shootout
+                        Shootout =
+                            { world.State.Shootout with
+                                InFlight = ValueNone
+                                NextKickAt = tick + interval } }
+
                 let valid =
                     match MatchWorld.slotOf ctx side taker with
                     | ValueSome slot -> MatchWorld.isActive (MatchWorld.team world side).Frame slot
@@ -1110,7 +1163,8 @@ module EventApply =
             | EventData.FootStrikeCancelled _ -> ()
             // Physics already acted (rebound, gloves placed); these events exist for the viewer and the match story.
             | EventData.Woodwork _
-            | EventData.KeeperDive _ -> ()
+            | EventData.KeeperDive _
+            | EventData.PlayerDown _ -> ()
 
             if world.State.Flow <> MatchFlow.Live then
                 // An interrupted advantage cannot later overwrite halftime, a review, or an already-awarded restart.
