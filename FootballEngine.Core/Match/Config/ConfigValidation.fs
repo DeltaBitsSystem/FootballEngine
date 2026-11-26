@@ -1128,6 +1128,7 @@ module ConfigValidation =
           yield! inMeters "SetPiece.Layout.ThrowInBackInset" 0.0 33.0 l.ThrowInBackInset
           yield! inMeters "SetPiece.Layout.ThrowInPressureRadius" 0.0 15.0 l.ThrowInPressureRadius
           yield! inMeters "SetPiece.Layout.ThrowInMarkerDistance" 0.0 5.0 l.ThrowInMarkerDistance
+          yield! inMeters "SetPiece.Layout.ThrowInOpponentInset" 0.0 5.0 l.ThrowInOpponentInset
           yield! inMeters "SetPiece.Layout.ThrowInCheckRunDistance" 0.0 10.0 l.ThrowInCheckRunDistance
           yield! inMeters "SetPiece.Layout.ThrowInMaxOptionWalk" 0.0 40.0 l.ThrowInMaxOptionWalk
           yield! inMeters "SetPiece.Layout.KickOffReceiverDepth" 0.0 20.0 l.KickOffReceiverDepth
@@ -1293,6 +1294,8 @@ module ConfigValidation =
               yield "SetPiece.RestartLawfulMaxWait must be in [0, 60] s"
           if s.RestartLawTolerance < 0.0<meter> || s.RestartLawTolerance > 2.0<meter> then
               yield "SetPiece.RestartLawTolerance must be in [0, 2] m"
+          if s.RestartLawLookahead < 0.0<second> || s.RestartLawLookahead > 2.0<second> then
+              yield "SetPiece.RestartLawLookahead must be in [0, 2] s"
           if s.SettleTolerance <= 0.0<meter> || s.SettleTolerance > 5.0<meter> then
               yield "SetPiece.SettleTolerance must be in (0, 5] m"
           if s.ThrowInSettleRadius < 0.0<meter> || s.ThrowInSettleRadius > 60.0<meter> then

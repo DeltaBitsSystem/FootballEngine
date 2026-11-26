@@ -163,10 +163,6 @@ module RestartController =
                         | Some _ -> false
                         | None -> true)))
 
-    /// Law 15: opponents stand at least 2 m from where the throw-in is taken.
-    [<Literal>]
-    let ThrowInOpponentDistance = 2.0
-
     /// The law of the restart, read where the players stand: at a kick-off every player in his own half and every
     /// opponent outside the centre circle (Law 8); at a free kick or corner opponents 9.15 m away, save defenders on
     /// their own goal line between the posts at an indirect free kick (Laws 13, 17); at a throw-in opponents 2 m away
@@ -206,10 +202,15 @@ module RestartController =
                 let x, y =
                     float (MatchWorld.posX oppFrame slot), float (MatchWorld.posY oppFrame slot)
 
+                let ahead = float ctx.Ctx.Config.SetPiece.RestartLawLookahead
+                let fx = x + float oppFrame.VelX.[slot] * ahead
+                let fy = y + float oppFrame.VelY.[slot] * ahead
+
                 exempt x y
                 // The full distance, not less the tolerance: a player still easing to a stop drifts a few tenths
                 // of a metre inward while the taker runs up.
                 || (sqrt ((x - sx) ** 2.0 + (y - sy) ** 2.0) >= required
+                    && sqrt ((fx - sx) ** 2.0 + (fy - sy) ** 2.0) >= required
                     && pathClear required x y slot))
 
         match plan.Kind with
@@ -229,7 +230,7 @@ module RestartController =
 
             opponentsClear (float ctx.Ctx.Config.SetPiece.WallDistance) (fun x y ->
                 abs (x - goalLine) <= tolerance && abs y <= float Pitch.GoalHalfWidth)
-        | SetPieceKind.ThrowIn -> opponentsClear ThrowInOpponentDistance (fun _ _ -> false)
+        | SetPieceKind.ThrowIn -> opponentsClear SetPieceLayout.ThrowInOpponentDistance (fun _ _ -> false)
         | _ -> true
 
     /// Authorization waits for the kind's preparation and for the players to settle. The referee stops waiting

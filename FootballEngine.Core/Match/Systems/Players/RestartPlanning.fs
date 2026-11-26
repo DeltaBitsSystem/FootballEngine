@@ -41,7 +41,8 @@ module RestartPlanning =
     /// Every player goes to his mark, and a runner attacks his run point while the kick is in flight. The taker goes
     /// to the ball once he is authorized, and stays there until the strike: sent back to his mark he would be out of
     /// reach at contact and the kick would be cancelled over and over. Markers follow their runners once the kick is
-    /// authorized, so a runner moving to his zone is still marked goal-side.
+    /// authorized, so a runner moving to his zone is still marked goal-side, but never from inside the distance the
+    /// law keeps opponents at until the ball is in play.
     let private projectTargets (ctx: MatchContext) (world: World) (plan: RestartPlan) (authorized: bool) =
         let ball = world.State.Ball.Position
 
@@ -51,6 +52,9 @@ module RestartPlanning =
             else
                 let followed =
                     match target.Role with
+                    | RestartRole.Marker runner when authorized && target.Side <> plan.Side ->
+                        markPoint ctx world target runner
+                        |> Option.map (SetPieceLayout.opponentMark ctx.Config.SetPiece plan.Kind plan.Spot)
                     | RestartRole.Marker runner when authorized -> markPoint ctx world target runner
                     | _ -> None
 

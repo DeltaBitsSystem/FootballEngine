@@ -463,6 +463,8 @@ type SetPieceLayoutConfig =
         ThrowInPressureRadius: float<meter>
         /// A marker stands this far goal-side of the option he marks, close enough to reach a pass to it first.
         ThrowInMarkerDistance: float<meter>
+        /// An opponent's mark at a throw-in stands at least this far inside the touchline.
+        ThrowInOpponentInset: float<meter>
         /// The receiver's check run: he steps this far toward the thrower as the ball is released, to meet it.
         ThrowInCheckRunDistance: float<meter>
         /// A receiver farther than this from his option does not take it: the restart would wait for him to run there.
@@ -641,6 +643,8 @@ type SetPieceConfig =
         /// (Law 15). RestartLawTolerance is the margin a referee cannot see.
         RestartLawfulMaxWait: float<second>
         RestartLawTolerance: float<meter>
+        /// The gate reads an opponent where he will be this long from now, at his current velocity.
+        RestartLawLookahead: float<second>
         /// A player within this distance of his mark counts as set; a looser bound lets a restart start while a
         /// defender is still walking, a tighter one stalls it on a player who cannot quite reach his spot.
         SettleTolerance: float<meter>
@@ -1785,6 +1789,9 @@ module BalanceConfig =
           // a match must never stall on one player.
           RestartLawfulMaxWait = 20.0<second>
           RestartLawTolerance = 0.5<meter>
+          // An opponent running in at 3 m/s when the kick was authorized stood 0.7 m inside the distance by the
+          // time the taker struck it; reading him half a second ahead holds the kick until he has stopped.
+          RestartLawLookahead = 0.5<second>
           // About a stride: a player beyond this is still walking to his spot.
           SettleTolerance = 1.5<meter>
           // The planned receiver is always waited for; other team-mates only this near, the ones the thrower can find
@@ -1937,6 +1944,9 @@ module BalanceConfig =
               // A marker stands goal-side of his man, giving the short throw and guarding the run in behind. At 1.5 m he
               // stood on the receiver; at 2.5 m he was still first to the check run and the throw was kept half the time.
               ThrowInMarkerDistance = 4.0<meter>
+              // A mark on the touchline itself puts the walk to it through the thrower standing on that line, and
+              // the boundary stops a player going round him on the outside; a metre in lets him pass inside.
+              ThrowInOpponentInset = 1.0<meter>
               // A check run toward the thrower gives the receiver a pass to meet, not a static man to aim at.
               ThrowInCheckRunDistance = 3.0<meter>
               // About 2.5 s of running. A player who must cover 30 m to his option delayed the throw by 8 s, so the

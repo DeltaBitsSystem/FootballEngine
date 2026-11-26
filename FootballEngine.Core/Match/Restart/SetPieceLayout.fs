@@ -12,6 +12,10 @@ module SetPieceLayout =
     [<Literal>]
     let CentreCircleRadius = 9.15
 
+    /// Law 15: opponents stand at least 2 m from where the throw-in is taken.
+    [<Literal>]
+    let ThrowInOpponentDistance = 2.0
+
     let clampPoint (x: float) (y: float) : Vec2 =
         let px, py = MatchMath.pitchClamp x y
         Vec2.create (px * 1.0<meter>) (py * 1.0<meter>)
@@ -43,6 +47,23 @@ module SetPieceLayout =
                clampPoint (float spot.X) (float spot.Y + required)
                clampPoint (float spot.X) (float spot.Y - required) |]
             |> Array.minBy (fun candidate -> -(min required (distance spot candidate)), distance point candidate)
+
+    /// The nearest place to `point` an opponent of the restart may stand until the ball is in play: 9.15 m from a
+    /// free kick or corner, and 2 m from a throw-in on a mark kept off the touchline (Laws 13, 15, 17). Planned marks
+    /// and the points markers follow after authorization both pass through it, so neither leads a man inside.
+    let opponentMark (cfg: SetPieceConfig) (kind: SetPieceKind) (spot: Vec2) (point: Vec2) : Vec2 =
+        match kind with
+        | SetPieceKind.Corner
+        | SetPieceKind.FreeKick
+        | SetPieceKind.IndirectFreeKick -> awayFrom spot point (float cfg.WallDistance + float cfg.TargetTolerance)
+        | SetPieceKind.ThrowIn ->
+            let limit = float Pitch.HalfWidth - float cfg.Layout.ThrowInOpponentInset
+
+            let inside =
+                clampPoint (float point.X) (MatchMath.clamp -limit limit (float point.Y))
+
+            awayFrom spot inside (ThrowInOpponentDistance + float cfg.TargetTolerance)
+        | _ -> point
 
     /// A player on the pitch when the restart is planned. Field names are prefixed so they never shadow the fields
     /// of the restart targets built from them.
@@ -112,13 +133,16 @@ module SetPieceLayout =
                 (float seat.SeatPos.Y + (float point.Y - float seat.SeatPos.Y) * f)
 
     /// Players without a place keep their ground, pushed off the spot by the clearance. Every target is then held
-    /// within reach, since an unreachable target keeps the restart from ever being authorized.
+    /// within reach, since an unreachable target keeps the restart from ever being authorized. The law's guard runs
+    /// last: cutting a far target back toward its player can bring it inside the opponents' distance, and an
+    /// opponent standing on such a mark held the restart until the referee gave up waiting.
     let private finish
         (seats: Seat array)
         (marks: RestartTarget voption array)
         (spot: Vec2)
         (clearance: float)
         (reach: float)
+        (guard: Seat -> RestartTarget -> Vec2)
         (play: RestartAction)
         : Layout =
         { Marks =
@@ -129,8 +153,12 @@ module SetPieceLayout =
                     | ValueSome t -> t
                     | ValueNone -> target seat RestartRole.Support (awayFrom spot seat.SeatPos clearance) ValueNone
 
-                { t with
-                    Position = reachable reach seat t.Position })
+                let reached =
+                    { t with
+                        Position = reachable reach seat t.Position }
+
+                { reached with
+                    Position = guard seat reached })
           Play = play }
 
     /// Pressure is read from current positions: that is what a player can react to before the kick is taken.
@@ -1528,4 +1556,15 @@ module SetPieceLayout =
             | SetPieceKind.IndirectFreeKick -> keepClear ctx side spot seats marks
             | _ -> ()
 
-            ValueSome(finish seats marks spot clearance reach play)
+            let held (t: RestartTarget) =
+                t.Role = RestartRole.Executor
+                || t.Role = RestartRole.Goalkeeper
+                || t.Role = RestartRole.Wall
+
+            let guard (seat: Seat) (t: RestartTarget) =
+                if seat.SeatSide = side || held t then
+                    t.Position
+                else
+                    opponentMark cfg kind spot t.Position
+
+            ValueSome(finish seats marks spot clearance reach guard play)

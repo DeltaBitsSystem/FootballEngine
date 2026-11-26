@@ -19,6 +19,8 @@ module PlayerSteering =
         let radius = float ctx.Config.Movement.SetPieceAvoidRadius
         let mutable nearest = radius * radius
         let mutable lateral = 0.0
+        let mutable bodyX = 0.0
+        let mutable bodyY = 0.0
         let mutable found = false
 
         for otherSide in MatchWorld.sides do
@@ -34,6 +36,9 @@ module PlayerSteering =
                     if ahead > 0.0 && d2 < nearest then
                         nearest <- d2
                         lateral <- ox * -uy + oy * ux
+                        let d = sqrt d2
+                        bodyX <- if d > 1e-9 then ox / d else 0.0
+                        bodyY <- if d > 1e-9 then oy / d else 0.0
                         found <- true
 
         if not found then
@@ -45,10 +50,45 @@ module PlayerSteering =
                 else if lateral < 0.0 then 1.0
                 else -1.0
 
-            let px', py' = -uy * turn, ux * turn
-            let sx, sy = ux + px', uy + py'
-            let n = sqrt (sx * sx + sy * sy)
-            sx / n, sy / n
+            let bend turn =
+                let sx, sy = ux - uy * turn, uy + ux * turn
+                let n = sqrt (sx * sx + sy * sy)
+                sx / n, sy / n
+
+            // A bend that steps off the pitch is held at the line by the boundary, so it is never taken: the other
+            // bend is tried, and then each bend slid along the line. A fallback must not head more into the body
+            // than the straight run does, or a player boxed in at a corner by the thrower pushes into him and
+            // friction pins him there until the restart gives up waiting.
+            let onPitch (dx, dy) =
+                abs (py + dy * radius) <= float Pitch.HalfWidth
+                && abs (px + dx * radius) <= float Pitch.HalfLength
+
+            let slide (dx, dy) =
+                let dx =
+                    if abs (px + dx * radius) > float Pitch.HalfLength then
+                        0.0
+                    else
+                        dx
+
+                let dy =
+                    if abs (py + dy * radius) > float Pitch.HalfWidth then
+                        0.0
+                    else
+                        dy
+
+                let n = sqrt (dx * dx + dy * dy)
+                if n < 1e-9 then 0.0, 0.0 else dx / n, dy / n
+
+            let toward (dx, dy) = dx * bodyX + dy * bodyY
+            let straight = toward (ux, uy)
+            let first, second = bend turn, bend -turn
+
+            if onPitch first then
+                first
+            else
+                [ second; slide first; slide second ]
+                |> List.tryFind (fun c -> c <> (0.0, 0.0) && onPitch c && toward c <= straight)
+                |> Option.defaultValue first
 
     let private stepPlayer
         (ctx: MatchContext)

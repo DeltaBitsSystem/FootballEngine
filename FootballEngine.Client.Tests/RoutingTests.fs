@@ -321,6 +321,12 @@ let matchNavigationTests =
                       0.0
 
               Expect.equal stoppage.Situation (MatchSituation.Injury(Some 5)) "the viewer knows who is down"
+              Expect.isTrue (frame.Players |> Array.exists _.HasBall) "in play the controller carries the ball"
+
+              Expect.isFalse
+                  (stoppage.Players |> Array.exists _.HasBall)
+                  "nobody is shown carrying the ball while play is stopped for an injury"
+
               let homeCarrier = frame.Players |> Array.find (fun player -> player.Id = 1)
               Expect.equal homeCarrier.TravelDistance 3.5 "projection preserves distance-driven gait"
               Expect.equal homeCarrier.Height (float snapshot.HomeZ[0]) "projection preserves authoritative body height"

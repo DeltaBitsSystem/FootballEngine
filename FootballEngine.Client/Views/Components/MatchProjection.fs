@@ -175,6 +175,13 @@ module MatchProjection =
         if snapshot.HomePlayerIds <> homeIds || snapshot.AwayPlayerIds <> awayIds then
             invalidArg "snapshot" "replay roster identity does not match its fixture"
 
+        // Nobody plays the ball while play is stopped for an injury, and the last man on it is often the one down.
+        let carrier side =
+            if snapshot.Flow <> 3uy && snapshot.BallControlSide = side then
+                Some snapshot.BallController
+            else
+                None
+
         let homePlayers =
             projectTeam
                 true
@@ -192,10 +199,7 @@ module MatchProjection =
                 snapshot.HomePlayerIds
                 homeNames
                 homeStarterCount
-                (if snapshot.BallControlSide = 0y then
-                     Some snapshot.BallController
-                 else
-                     None)
+                (carrier 0y)
 
         let awayPlayers =
             projectTeam
@@ -214,10 +218,7 @@ module MatchProjection =
                 snapshot.AwayPlayerIds
                 awayNames
                 awayStarterCount
-                (if snapshot.BallControlSide = 1y then
-                     Some snapshot.BallController
-                 else
-                     None)
+                (carrier 1y)
 
         let renderBall =
             { Position =

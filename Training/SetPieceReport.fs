@@ -1093,10 +1093,14 @@ module SetPieceReport =
                                 let prep = float (RestartController.preparationOf cfg.SetPiece plan)
                                 let cap = prep + float cfg.SetPiece.MaxSetupExtraSeconds
 
+                                let bound = cap + float cfg.SetPiece.RestartLawfulMaxWait
+
                                 how <-
                                     sprintf
                                         "%s %s"
-                                        (if since >= cap - 0.05 then "at-cap" else "settled")
+                                        (if since >= bound - 0.05 then "at-bound"
+                                         elif since >= cap - 0.05 then "past-setup"
+                                         else "settled")
                                         (if moving > 0.3 then "retreating"
                                          elif moving < -0.3 then "approaching"
                                          else "standing")

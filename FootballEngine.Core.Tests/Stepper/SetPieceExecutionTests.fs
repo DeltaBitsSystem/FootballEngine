@@ -873,6 +873,43 @@ module SetPieceExecutionTests =
                           RestartPhase.Authorized
                           "the lawful wait is bounded")
 
+              testCase "a free kick is not authorized while an opponent is still running in toward the ball" (fun _ ->
+                  let cfg = ctx.Config.SetPiece
+
+                  let phaseWith (speed: float) =
+                      let world, plan = planned SetPieceKind.FreeKick home 10.0 5.0
+
+                      let intruder =
+                          plan.Targets
+                          |> Array.find (fun t -> t.Side = away && t.Role <> RestartRole.Wall)
+
+                      let slot = MatchWorld.slotIndex ctx away intruder.Player
+                      let frame = (MatchWorld.team world away).Frame
+                      // Just outside 9.15 m, so his position alone is lawful.
+                      let distance = float cfg.WallDistance + 0.4
+                      place world away slot (float plan.Spot.X + distance) (float plan.Spot.Y)
+                      frame.VelX[slot] <- float32 -speed
+                      frame.VelY[slot] <- 0.0f
+                      withFlow world (restartOf plan RestartPhase.Positioning 0<subtick>)
+                      // Past the setup cap the referee no longer waits for marks, only for the law.
+                      let cap =
+                          RestartController.preparationOf cfg plan / 1.0<second>
+                          + cfg.MaxSetupExtraSeconds / 1.0<second>
+
+                      world.State <-
+                          { world.State with
+                              Tick = int (round ((cap + 1.0) * perSecond)) * 1<subtick> }
+
+                      let _ = RestartController.step sctx (Rng.ofSeed 2UL) world (buffer ())
+                      (restartState world).Phase
+
+                  Expect.equal (phaseWith 0.0) RestartPhase.Authorized "a standing opponent at 9.55 m is lawful"
+
+                  Expect.equal
+                      (phaseWith 3.0)
+                      RestartPhase.Positioning
+                      "an opponent running in at 3 m/s would be inside 9.15 m at the strike")
+
               testCase
                   "a player on the pitch with no planned mark makes the controller plan the restart again"
                   (fun _ ->
@@ -948,4 +985,83 @@ module SetPieceExecutionTests =
                                   Expect.isGreaterThanOrEqual
                                       (sqrt (float t.Position.X ** 2.0 + float t.Position.Y ** 2.0))
                                       SetPieceLayout.CentreCircleRadius
-                                      "an opponent's mark is outside the centre circle") ]
+                                      "an opponent's mark is outside the centre circle")
+
+              testCase "a throw-in marker following his runner never closes inside 2 m of the thrower" (fun _ ->
+                  let cfg = ctx.Config.SetPiece
+                  let world, plan = planned SetPieceKind.ThrowIn home 20.0 -34.0
+
+                  let marker =
+                      plan.Targets
+                      |> Array.find (fun t ->
+                          t.Side = away
+                          && match t.Role with
+                             | RestartRole.Marker _ -> true
+                             | _ -> false)
+
+                  let runnerId =
+                      match marker.Role with
+                      | RestartRole.Marker runner -> runner
+                      | _ -> failtest "not a marker"
+
+                  let runnerSlot = MatchWorld.slotIndex ctx home runnerId
+                  let markerSlot = MatchWorld.slotIndex ctx away marker.Player
+                  // The runner checks right up to the thrower, so goal-side of him is inside the law's 2 m.
+                  place world home runnerSlot (float plan.Spot.X + 0.5) (float plan.Spot.Y + 1.0)
+                  withFlow world (restartOf plan RestartPhase.Authorized 0<subtick>)
+                  RestartPlanning.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+                  let frame = (MatchWorld.team world away).Frame
+
+                  let tx, ty =
+                      float frame.Intent.TargetX[markerSlot], float frame.Intent.TargetY[markerSlot]
+
+                  let fromSpot =
+                      sqrt ((tx - float plan.Spot.X) ** 2.0 + (ty - float plan.Spot.Y) ** 2.0)
+
+                  Expect.isGreaterThanOrEqual
+                      fromSpot
+                      SetPieceLayout.ThrowInOpponentDistance
+                      "the marker's point stays 2 m from the throw (Law 15)"
+
+                  Expect.isLessThanOrEqual
+                      (abs ty)
+                      (float Pitch.HalfWidth - float cfg.Layout.ThrowInOpponentInset + 1e-6)
+                      "the marker's point is off the touchline")
+
+              testCase
+                  "a set-piece run round the thrower bends inside the pitch and never into him, on the line or at the corner"
+                  (fun _ ->
+                      let run (thrower: float * float) (runner: float * float) (target: float * float) =
+                          let world = TestBuilders.minimalWorld ()
+                          parkAll world
+                          place world home 0 (fst thrower) (snd thrower)
+                          place world away 0 (fst runner) (snd runner)
+                          let frame = (MatchWorld.team world away).Frame
+                          frame.SteerIntent.Kind[0] <- IntentCode.SetPieceRun
+                          frame.SteerIntent.TargetX[0] <- float32 (fst target)
+                          frame.SteerIntent.TargetY[0] <- float32 (snd target)
+                          PlayerSteering.step sctx (Rng.ofSeed 1UL) world (buffer ()) |> ignore
+                          let vx, vy = float frame.TargetVelX[0], float frame.TargetVelY[0]
+                          let n = sqrt (vx * vx + vy * vy)
+                          Expect.isGreaterThan n 0.1 "the runner moves"
+                          let ux, uy = vx / n, vy / n
+                          let bx, by = fst thrower - fst runner, snd thrower - snd runner
+                          let bn = sqrt (bx * bx + by * by)
+                          let radius = float ctx.Config.Movement.SetPieceAvoidRadius
+                          ux, uy, (ux * bx + uy * by) / bn, fst runner + ux * radius, snd runner + uy * radius
+
+                      // On the touchline, the thrower dead ahead between the runner and his mark.
+                      let _, uy, _, _, ny = run (20.07, 34.0) (20.36, 34.0) (16.4, 33.0)
+                      Expect.isLessThan uy 0.0 "the run bends infield, not over the touchline"
+                      Expect.isLessThanOrEqual ny (float Pitch.HalfWidth) "the next stride is on the pitch"
+
+                      // Boxed in at the corner between the thrower and both lines, the mark out in the field.
+                      let _, _, into, nx, ny = run (52.0, -34.0) (52.37, -33.9) (45.08, -20.19)
+                      Expect.isLessThanOrEqual into 0.0 "the run does not push into the thrower"
+
+                      Expect.isLessThanOrEqual
+                          (abs nx)
+                          (float Pitch.HalfLength)
+                          "the stride stays inside the goal line"
+
+                      Expect.isLessThanOrEqual (abs ny) (float Pitch.HalfWidth) "the stride stays inside the touchline") ]
