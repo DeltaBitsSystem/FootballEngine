@@ -651,14 +651,16 @@ module Shots =
             if encoder.ExitCode <> 0 then
                 failwith $"ffmpeg failed with exit code {encoder.ExitCode}"
 
-    /// The set-piece clip names in recording order; the file stem gets `-setpiece-<name>` after it.
-    let private setPieceKinds =
+    /// The set-piece clip names in recording order; the file stem gets `-setpiece-<name>` after it. A test holds this
+    /// list to every restart kind and every free-kick play, so a new one cannot go without a clip.
+    let setPieceKinds =
         [ "kick-off"
           "throw-in"
           "goal-kick"
           "corner"
           "free-kick-direct"
           "free-kick-crossed"
+          "free-kick-short"
           "indirect-free-kick"
           "penalty"
           "dropped-ball"
@@ -755,15 +757,15 @@ module Shots =
                 |> List.tryFind (fun restart -> goalTick |> Option.exists (fun goal -> restart.Planned.Tick > goal))
                 |> Option.orElse (List.tryHead kickOffs)
             | "free-kick-direct" ->
-                // A direct shot is preferred; otherwise the first free kick that is not a cross stands in for it.
-                let freeKicks = ofKind FootballEngine.Core.Match.SetPieceKind.FreeKick
-
-                freeKicks
+                // Only a shot: the short play has its own clip, so standing in for the shot would show it twice.
+                ofKind FootballEngine.Core.Match.SetPieceKind.FreeKick
                 |> List.tryFind (fun restart -> isShot restart.Plan.Action)
-                |> Option.orElse (freeKicks |> List.tryFind (fun restart -> not (isCross restart.Plan.Action)))
             | "free-kick-crossed" ->
                 ofKind FootballEngine.Core.Match.SetPieceKind.FreeKick
                 |> List.tryFind (fun restart -> isCross restart.Plan.Action)
+            | "free-kick-short" ->
+                ofKind FootballEngine.Core.Match.SetPieceKind.FreeKick
+                |> List.tryFind (fun restart -> not (isShot restart.Plan.Action) && not (isCross restart.Plan.Action))
             | _ ->
                 restarts
                 |> List.tryFind (fun restart -> restartKindName restart.Plan.Kind = kind)
@@ -1011,9 +1013,33 @@ module Shots =
                                             plan.Kind = FootballEngine.Core.Match.SetPieceKind.DroppedBall
                                         | _ -> false)
 
-                                if shootout || dropped then
+                                let directShot =
+                                    has (function
+                                        | FootballEngine.Core.Match.EventData.RestartPlanned plan ->
+                                            plan.Kind = FootballEngine.Core.Match.SetPieceKind.FreeKick
+                                            && (match plan.Action with
+                                                | FootballEngine.Core.Match.RestartShot _ -> true
+                                                | _ -> false)
+                                        | _ -> false)
+
+                                let indirect =
+                                    has (function
+                                        | FootballEngine.Core.Match.EventData.RestartPlanned plan ->
+                                            plan.Kind = FootballEngine.Core.Match.SetPieceKind.IndirectFreeKick
+                                        | _ -> false)
+
+                                let penalty =
+                                    has (function
+                                        | FootballEngine.Core.Match.EventData.RestartPlanned plan ->
+                                            plan.Kind = FootballEngine.Core.Match.SetPieceKind.Penalty
+                                            && (match plan.Cause with
+                                                | FootballEngine.Core.Match.RestartCause.ShootoutKick _ -> false
+                                                | _ -> true)
+                                        | _ -> false)
+
+                                if shootout || dropped || directShot || indirect || penalty then
                                     printfn
-                                        $"[scenes] --match-index {index} --match-seed {executionSeed} shootout={shootout} dropped-ball={dropped}"
+                                        $"[scenes] --match-index {index} --match-seed {executionSeed} shootout={shootout} dropped-ball={dropped} free-kick-direct={directShot} indirect-free-kick={indirect} penalty={penalty}"
         | _ -> eprintfn "[scenes] demo state is not in game"
 
     let runLoop

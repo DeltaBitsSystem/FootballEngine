@@ -304,7 +304,37 @@ module SetPieceLawTests =
                         SetPieceKind.IndirectFreeKick, home, 30.0, 0.0, 3
                         SetPieceKind.Penalty, home, 41.5, 0.0, 3
                         SetPieceKind.DroppedBall, home, 20.0, 10.0, 3
-                        SetPieceKind.GoalKick, home, -47.0, 0.0, 0 ]
+                        SetPieceKind.GoalKick, home, -47.0, 0.0, 0
+                        // A free kick from wide is crossed and one from the own half is played short.
+                        SetPieceKind.FreeKick, home, 30.0, 28.0, 3
+                        SetPieceKind.FreeKick, home, -10.0, 0.0, 3 ]
+
+                  // Read from the union, so a new restart kind or free-kick play fails here until it has a case.
+                  let kinds =
+                      Microsoft.FSharp.Reflection.FSharpType.GetUnionCases typeof<SetPieceKind>
+                      |> Array.map (fun case -> case.Name)
+                      |> Set.ofArray
+
+                  Expect.equal
+                      (cases |> List.map (fun (kind, _, _, _, _) -> (sprintf "%A" kind)) |> Set.ofList)
+                      kinds
+                      "every restart kind has a planned layout here"
+
+                  let plays =
+                      cases
+                      |> List.filter (fun (kind, _, _, _, _) -> kind = SetPieceKind.FreeKick)
+                      |> List.map (fun (kind, side, x, y, _) ->
+                          let spot = MatchMath.restartSpot kind side (x * 1.0<meter>) (y * 1.0<meter>)
+                          SetPieceTakers.freeKickPlay ctx side kind (Vec2.create (fst spot) (snd spot)))
+                      |> Set.ofList
+
+                  Expect.equal
+                      plays
+                      (set
+                          [ SetPieceTakers.FreeKickPlay.Direct
+                            SetPieceTakers.FreeKickPlay.Crossed
+                            SetPieceTakers.FreeKickPlay.Short ])
+                      "every free-kick play is planned here"
 
                   for kind, side, x, y, slot in cases do
                       let world, plan = planAt ctx kind side x y slot

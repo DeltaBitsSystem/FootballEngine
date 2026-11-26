@@ -636,10 +636,11 @@ type SetPieceConfig =
         DroppedBallPrep: float<second>
         /// The referee stops waiting for the players to settle this long after the preparation time has passed.
         MaxSetupExtraSeconds: float<second>
-        /// A kick-off also waits, up to this much longer, until both teams are in their own halves and the opponents
-        /// are outside the centre circle (Law 8); KickOffLawTolerance is the margin a referee cannot see.
-        KickOffLawfulMaxWait: float<second>
-        KickOffLawTolerance: float<meter>
+        /// A restart also waits, up to this much longer, until its law is met where the players stand: own halves and
+        /// the centre circle at a kick-off (Law 8), 9.15 m at a free kick or corner (Laws 13, 17), 2 m at a throw-in
+        /// (Law 15). RestartLawTolerance is the margin a referee cannot see.
+        RestartLawfulMaxWait: float<second>
+        RestartLawTolerance: float<meter>
         /// A player within this distance of his mark counts as set; a looser bound lets a restart start while a
         /// defender is still walking, a tighter one stalls it on a player who cannot quite reach his spot.
         SettleTolerance: float<meter>
@@ -1780,9 +1781,10 @@ module BalanceConfig =
           // until the settling players are fixed.
           MaxSetupExtraSeconds = 15.0<second>
           // After a goal the scorers walk back slowly; at the settle cap alone 30 % of kick-offs went with an
-          // opponent up to 3 m inside the circle. A referee waits, but a match must never stall on one player.
-          KickOffLawfulMaxWait = 20.0<second>
-          KickOffLawTolerance = 0.5<meter>
+          // opponent up to 3 m inside the circle, and 3 % of free kicks with one inside 9.15 m. A referee waits, but
+          // a match must never stall on one player.
+          RestartLawfulMaxWait = 20.0<second>
+          RestartLawTolerance = 0.5<meter>
           // About a stride: a player beyond this is still walking to his spot.
           SettleTolerance = 1.5<meter>
           // The planned receiver is always waited for; other team-mates only this near, the ones the thrower can find
@@ -1848,8 +1850,9 @@ module BalanceConfig =
           // Launches are tried fastest first at each spin so a hard drive is kept when the wall is beaten by pace.
           DirectFreeKickSpeeds = [| 22.0; 24.0; 26.0; 28.0 |]
           DirectFreeKickTopSpins = [| 0.0; 4.0; 8.0; 12.0 |]
-          // The bar is 2.44 m; aiming just under it leaves room for the drop after the wall.
-          DirectFreeKickAimMin = 1.0<meter>
+          // The bar is 2.44 m; aiming just under it leaves room for the drop after the wall. With the wall always
+          // formed at 9.15 m before the kick, a floor of 1.0 m sent one kick in five into it and 3.9 % scored.
+          DirectFreeKickAimMin = 1.2<meter>
           DirectFreeKickAimMax = 2.1<meter>
           // A taker who aims at the exact corner gives the keeper nothing to cover, so the aim is drawn inside the post by a
           // spread, and a better taker runs it closer by the skill part. Up to 1.0 m inside, keepers saved nearly every

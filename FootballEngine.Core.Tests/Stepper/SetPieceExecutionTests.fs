@@ -813,7 +813,7 @@ module SetPieceExecutionTests =
 
                       let prep = cfg.KickOffPrep / 1.0<second>
                       let cap = prep + cfg.MaxSetupExtraSeconds / 1.0<second>
-                      let lawfulWait = cfg.KickOffLawfulMaxWait / 1.0<second>
+                      let lawfulWait = cfg.RestartLawfulMaxWait / 1.0<second>
 
                       Expect.equal (phaseAt (prep + 0.1) true) RestartPhase.Authorized "a lawful kick-off goes at once"
 
@@ -826,6 +826,52 @@ module SetPieceExecutionTests =
                           (phaseAt (cap + lawfulWait + 0.1) false)
                           RestartPhase.Authorized
                           "the lawful wait is bounded, so the match never stalls")
+
+              testCase
+                  "a free kick waits while an opponent stands inside 9.15 m, until the lawful wait runs out"
+                  (fun _ ->
+                      let cfg = ctx.Config.SetPiece
+
+                      let phaseAt (seconds: float) (lawful: bool) =
+                          let world, plan = planned SetPieceKind.FreeKick home 10.0 5.0
+
+                          if not lawful then
+                              let intruder =
+                                  plan.Targets
+                                  |> Array.find (fun t -> t.Side = away && t.Role <> RestartRole.Wall)
+
+                              let slot = MatchWorld.slotIndex ctx away intruder.Player
+                              // Six metres from the spot, well inside the 9.15 m of Law 13, standing still.
+                              place world away slot (float plan.Spot.X + 6.0) (float plan.Spot.Y)
+
+                          withFlow world (restartOf plan RestartPhase.Positioning 0<subtick>)
+
+                          world.State <-
+                              { world.State with
+                                  Tick = int (round (seconds * perSecond)) * 1<subtick> }
+
+                          let _ = RestartController.step sctx (Rng.ofSeed 2UL) world (buffer ())
+                          (restartState world).Phase, plan
+
+                      let _, plan = phaseAt 0.0 true
+                      let prep = RestartController.preparationOf cfg plan / 1.0<second>
+                      let cap = prep + cfg.MaxSetupExtraSeconds / 1.0<second>
+                      let lawfulWait = cfg.RestartLawfulMaxWait / 1.0<second>
+
+                      Expect.equal
+                          (fst (phaseAt (prep + 0.1) true))
+                          RestartPhase.Authorized
+                          "a lawful free kick goes on time"
+
+                      Expect.equal
+                          (fst (phaseAt (cap + 1.0) false))
+                          RestartPhase.Positioning
+                          "the setup cap alone does not take a free kick with an opponent at 6 m"
+
+                      Expect.equal
+                          (fst (phaseAt (cap + lawfulWait + 0.1) false))
+                          RestartPhase.Authorized
+                          "the lawful wait is bounded")
 
               testCase
                   "a player on the pitch with no planned mark makes the controller plan the restart again"

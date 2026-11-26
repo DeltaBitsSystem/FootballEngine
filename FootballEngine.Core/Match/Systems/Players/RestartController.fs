@@ -163,25 +163,74 @@ module RestartController =
                         | Some _ -> false
                         | None -> true)))
 
-    /// Law 8: at a kick-off every player is in his own half and every opponent outside the centre circle.
-    let private kickOffLawful (ctx: SystemContext) (world: World) (plan: RestartPlan) : bool =
-        plan.Kind <> SetPieceKind.KickOff
-        || (let tolerance = float ctx.Ctx.Config.SetPiece.KickOffLawTolerance
-            let circle = SetPieceLayout.CentreCircleRadius
+    /// Law 15: opponents stand at least 2 m from where the throw-in is taken.
+    [<Literal>]
+    let ThrowInOpponentDistance = 2.0
 
+    /// The law of the restart, read where the players stand: at a kick-off every player in his own half and every
+    /// opponent outside the centre circle (Law 8); at a free kick or corner opponents 9.15 m away, save defenders on
+    /// their own goal line between the posts at an indirect free kick (Laws 13, 17); at a throw-in opponents 2 m away
+    /// (Law 15). The other kinds are held by their marks and checked by RestartRules.
+    let private lawful (ctx: SystemContext) (world: World) (plan: RestartPlan) : bool =
+        let tolerance = float ctx.Ctx.Config.SetPiece.RestartLawTolerance
+        let sx, sy = float plan.Spot.X, float plan.Spot.Y
+        let opponents = MatchWorld.oppOf plan.Side
+        let oppFrame = (MatchWorld.team world opponents).Frame
+
+        let oppTeam = MatchWorld.team world opponents
+
+        // A player still walking to a mark on the far side of the ball is clear now but will cross the zone while
+        // the kick is run up, so the rest of his path to the mark must stay clear too.
+        let pathClear (required: float) (x: float) (y: float) (slot: int) =
+            let pid = oppTeam.RosterIds.[slot]
+
+            match plan.Targets |> Array.tryFind (fun t -> t.Player = pid) with
+            | None -> true
+            | Some t ->
+                let tx, ty = float t.Position.X, float t.Position.Y
+                let dx, dy = tx - x, ty - y
+                let len2 = dx * dx + dy * dy
+
+                let f =
+                    if len2 < 1e-9 then
+                        0.0
+                    else
+                        max 0.0 (min 1.0 (((sx - x) * dx + (sy - y) * dy) / len2))
+
+                let cx, cy = x + f * dx, y + f * dy
+                sqrt ((cx - sx) ** 2.0 + (cy - sy) ** 2.0) >= required
+
+        let opponentsClear (required: float) (exempt: float -> float -> bool) =
+            MatchWorld.activeSlots oppFrame
+            |> Array.forall (fun slot ->
+                let x, y =
+                    float (MatchWorld.posX oppFrame slot), float (MatchWorld.posY oppFrame slot)
+
+                exempt x y
+                // The full distance, not less the tolerance: a player still easing to a stop drifts a few tenths
+                // of a metre inward while the taker runs up.
+                || (sqrt ((x - sx) ** 2.0 + (y - sy) ** 2.0) >= required
+                    && pathClear required x y slot))
+
+        match plan.Kind with
+        | SetPieceKind.KickOff ->
             [ ClubSide.Home; ClubSide.Away ]
             |> List.forall (fun side ->
                 let frame = (MatchWorld.team world side).Frame
                 let own = float (sign (float (MatchMath.ownGoalX side)))
 
                 MatchWorld.activeSlots frame
-                |> Array.forall (fun slot ->
-                    let x, y = float (MatchWorld.posX frame slot), float (MatchWorld.posY frame slot)
-                    let inOwnHalf = x * own >= -tolerance
+                |> Array.forall (fun slot -> float (MatchWorld.posX frame slot) * own >= -tolerance))
+            && opponentsClear SetPieceLayout.CentreCircleRadius (fun _ _ -> false)
+        | SetPieceKind.Corner
+        | SetPieceKind.FreeKick -> opponentsClear (float ctx.Ctx.Config.SetPiece.WallDistance) (fun _ _ -> false)
+        | SetPieceKind.IndirectFreeKick ->
+            let goalLine = float (MatchMath.ownGoalX opponents)
 
-                    let outsideCircle = side = plan.Side || sqrt (x * x + y * y) >= circle - tolerance
-
-                    inOwnHalf && outsideCircle)))
+            opponentsClear (float ctx.Ctx.Config.SetPiece.WallDistance) (fun x y ->
+                abs (x - goalLine) <= tolerance && abs y <= float Pitch.GoalHalfWidth)
+        | SetPieceKind.ThrowIn -> opponentsClear ThrowInOpponentDistance (fun _ _ -> false)
+        | _ -> true
 
     /// Authorization waits for the kind's preparation and for the players to settle. The referee stops waiting
     /// once the preparation has run for MaxSetupExtraSeconds more, so a restart never waits for ever.
@@ -200,7 +249,7 @@ module RestartController =
 
         elapsed >= preparation
         && ((settled ctx world plan watch && someoneFree ctx world plan) || elapsed >= cap)
-        && (kickOffLawful ctx world plan || elapsed >= cap + float cfg.KickOffLawfulMaxWait)
+        && (lawful ctx world plan || elapsed >= cap + float cfg.RestartLawfulMaxWait)
 
     let private authorize
         (ctx: SystemContext)

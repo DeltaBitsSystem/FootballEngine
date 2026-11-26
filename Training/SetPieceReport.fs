@@ -1015,11 +1015,14 @@ module SetPieceReport =
                             let sx, sy = float plan.Spot.X, float plan.Spot.Y
                             let mutable worst = 0.0
                             let mutable rule = "-"
+                            let mutable how = "-"
+                            let mutable moving = 0.0
 
                             let breach amount (name: string) =
                                 if amount > worst then
                                     worst <- amount
                                     rule <- name
+                                    how <- "-"
 
                             for side in [ ClubSide.Home; ClubSide.Away ] do
                                 let team = MatchWorld.team world side
@@ -1036,14 +1039,25 @@ module SetPieceReport =
                                     if pid <> taker then
                                         match kind with
                                         | SetPieceKind.Corner
-                                        | SetPieceKind.FreeKick when opponent -> breach (distance - fromSpot) "9.15 m"
+                                        | SetPieceKind.FreeKick when opponent ->
+                                            let before = worst
+                                            breach (distance - fromSpot) "9.15 m"
+
+                                            if worst > before then
+                                                let vx, vy = float frame.VelX[slot], float frame.VelY[slot]
+                                                moving <- ((x - sx) * vx + (y - sy) * vy) / max fromSpot 0.01
                                         | SetPieceKind.IndirectFreeKick when opponent ->
                                             // Law 13: defenders may stand on their own goal line between the posts.
                                             let onLine =
                                                 abs (x - ownGoal) <= tolerance && abs y <= float Pitch.GoalHalfWidth
 
                                             if not onLine then
+                                                let before = worst
                                                 breach (distance - fromSpot) "9.15 m"
+
+                                                if worst > before then
+                                                    let vx, vy = float frame.VelX[slot], float frame.VelY[slot]
+                                                    moving <- ((x - sx) * vx + (y - sy) * vy) / max fromSpot 0.01
                                         | SetPieceKind.GoalKick when opponent ->
                                             if Pitch.isInPenaltyArea side (x * 1.0<meter>) (y * 1.0<meter>) then
                                                 breach
@@ -1074,7 +1088,20 @@ module SetPieceReport =
                                         | SetPieceKind.DroppedBall -> breach (4.0 - fromSpot) "4 m"
                                         | _ -> ()
 
-                            rows.Add(kind, worst, rule)
+                            if worst > tolerance then
+                                let since = float (int ev.Tick - int plan.AwardTick) / 40.0
+                                let prep = float (RestartController.preparationOf cfg.SetPiece plan)
+                                let cap = prep + float cfg.SetPiece.MaxSetupExtraSeconds
+
+                                how <-
+                                    sprintf
+                                        "%s %s"
+                                        (if since >= cap - 0.05 then "at-cap" else "settled")
+                                        (if moving > 0.3 then "retreating"
+                                         elif moving < -0.3 then "approaching"
+                                         else "standing")
+
+                            rows.Add(kind, worst, rule + " | " + how)
                         | _ -> ()
 
             List.ofSeq rows
@@ -1108,6 +1135,14 @@ module SetPieceReport =
                 (100.0 * float lawful / float group.Length)
                 (max 0.0 worst)
                 rule
+
+            // Each breach by how the referee came to allow it and what the nearest offender was doing.
+            for how, count in
+                group
+                |> List.filter (fun (_, w, _) -> w > 0.5)
+                |> List.countBy (fun (_, _, r) -> r)
+                |> List.sortByDescending snd do
+                printfn "%24s %4d  %s" "" count how
 
     /// Live flights by strike kind: how many rise above head height and how many someone goes up for. The aerial
     /// duel count depends on both, so this shows which of them is short.

@@ -29,6 +29,7 @@ let main argv =
               ModEditorPackageTests.tests
               LiveMatchTests.tests
               KeyMomentsTests.tests
+              SetPieceClipCatalogueTests.tests
               RivalCoachPresenterTests.tests
               CharacterAnimationTests.tests
               Animation.MotionRuntimeTests.tests
