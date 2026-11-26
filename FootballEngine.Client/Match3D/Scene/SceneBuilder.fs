@@ -100,8 +100,8 @@ module SceneBuilder =
 
         Matrix4x4.CreateRotationY(yaw) * Matrix4x4.CreateTranslation(position)
 
-    /// Returns the root transforms and the camera focus. The focus follows the carrier when there is one and the
-    /// ball otherwise; a lob changes ball height, not the sideline framing, so only X and Z are used.
+    /// Returns the root transforms and the camera focus. The focus follows the injured player during an injury
+    /// stoppage, the carrier when there is one and the ball otherwise; a lob changes ball height, not the sideline framing, so only X and Z are used.
     let private placeActors
         (input: SceneInput)
         (seats: RenderPlayer option[])
@@ -131,13 +131,27 @@ module SceneBuilder =
             * Matrix4x4.CreateFromQuaternion(ballRotation)
             * Matrix4x4.CreateTranslation(ballPosition)
 
+        // During an injury stoppage the story is the player on the ground, not the ball someone is holding.
+        let down =
+            match input.Frame.Situation with
+            | MatchSituation.Injury(Some id) -> input.Frame.Players |> Array.tryFind (fun player -> player.Id = id)
+            | _ -> None
+
         let focus =
-            match carrier with
-            | Some player ->
+            match down, carrier with
+            | Some player, carrierOption ->
+                match carrierOption with
+                | Some holder ->
+                    let position = Vector3(float32 holder.Position.X, 0.0f, -float32 holder.Position.Y)
+                    transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
+                | None -> transforms[SceneRoot.carrierMarker] <- hidden
+
+                Vector3(float32 player.Position.X, 1.0f, -float32 player.Position.Y)
+            | None, Some player ->
                 let position = Vector3(float32 player.Position.X, 0.0f, -float32 player.Position.Y)
                 transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
                 Vector3(position.X, 1.0f, position.Z)
-            | None ->
+            | None, None ->
                 transforms[SceneRoot.carrierMarker] <- hidden
                 Vector3(ballPosition.X, 1.0f, ballPosition.Z)
 

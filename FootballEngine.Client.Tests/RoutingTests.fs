@@ -229,6 +229,7 @@ let matchNavigationTests =
                     FarAssistantX = 4.0f
                     FarAssistantY = 34.0f
                     RefereeSignal = 1uy
+                    Down = 5
                     HomeX = [| -10.0f; 0.0f; 0.0f |]
                     HomeY = [| 0.0f; 5.0f; 0.0f |]
                     HomeZ = [| 0.35f; 0.0f; 0.0f |]
@@ -291,12 +292,35 @@ let matchNavigationTests =
                       restored
                       0.0
 
-              Expect.equal replay.Meta.Version 15 "visual replay schema v15 is explicit"
+              Expect.equal replay.Meta.Version 16 "visual replay schema v16 is explicit"
               Expect.equal restored.HomeTravelDistance snapshot.HomeTravelDistance "travel distance survives replay"
               Expect.equal frame.Players.Length 4 "only active players are rendered"
               Expect.equal frame.Officials.Length 3 "the referee team is projected"
               Expect.equal frame.Officials[0].Signal OfficialSignal.Whistle "the referee signal survives replay"
               Expect.equal frame.Ball.Velocity.X 8.0 "ball velocity survives replay"
+              Expect.equal restored.Down 5 "the injured player of a stoppage survives replay"
+
+              let stoppage =
+                  MatchProjection.project
+                      [| "A"; "B"; "C" |]
+                      [| "D"; "E"; "F" |]
+                      [| FootballEngine.Core.Match.PlayerId 1
+                         FootballEngine.Core.Match.PlayerId 2
+                         FootballEngine.Core.Match.PlayerId 3 |]
+                      [| FootballEngine.Core.Match.PlayerId 4
+                         FootballEngine.Core.Match.PlayerId 5
+                         FootballEngine.Core.Match.PlayerId 6 |]
+                      2
+                      2
+                      7
+                      8
+                      "Home"
+                      "Away"
+                      None
+                      { restored with Flow = 3uy }
+                      0.0
+
+              Expect.equal stoppage.Situation (MatchSituation.Injury(Some 5)) "the viewer knows who is down"
               let homeCarrier = frame.Players |> Array.find (fun player -> player.Id = 1)
               Expect.equal homeCarrier.TravelDistance 3.5 "projection preserves distance-driven gait"
               Expect.equal homeCarrier.Height (float snapshot.HomeZ[0]) "projection preserves authoritative body height"

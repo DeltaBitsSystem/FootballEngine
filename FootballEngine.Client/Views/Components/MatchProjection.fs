@@ -36,11 +36,11 @@ module MatchProjection =
         | None when signal = 1uy -> OfficialSignal.Whistle
         | None -> OfficialSignal.NoSignal
 
-    let private situationOfCodes flow signal =
+    let private situationOfCodes flow signal (down: int) =
         match flow with
         | 1uy -> MatchSituation.Goal
         | 2uy -> MatchSituation.VarReview
-        | 3uy -> MatchSituation.Injury
+        | 3uy -> MatchSituation.Injury(if down >= 0 then Some down else None)
         | 4uy -> MatchSituation.Restart(restartOfCode signal)
         | 5uy -> MatchSituation.HalfTime
         | 6uy -> MatchSituation.ExtraTimeBreak
@@ -258,7 +258,7 @@ module MatchProjection =
             elif snapshot.BallControlSide = 1y then Some awayClubId
             else None
           Momentum = 0.0
-          Situation = situationOfCodes snapshot.Flow snapshot.RefereeSignal
+          Situation = situationOfCodes snapshot.Flow snapshot.RefereeSignal snapshot.Down
           HomeName = homeName
           AwayName = awayName
           CompetitionName = competitionName }

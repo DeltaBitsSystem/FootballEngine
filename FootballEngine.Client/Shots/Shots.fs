@@ -1429,8 +1429,13 @@ module Shots =
                                     else
                                         $"{stem}-{clip.Name}-part{index}.mp4"
 
+                                // The cut is played, not seeked: a seek rebuilds motion from a recent window only, and
+                                // the injured player's minute-long fall would be lost and show him standing.
                                 if index > 0 then
-                                    do! openReplayAt dispatch spanStart true clip.Camera
+                                    let resumeAt = toTick spanStart
+
+                                    while liveTick () < resumeAt && not (ended ()) do
+                                        do! Async.Sleep 5
 
                                 use recorder =
                                     startWindowRecording

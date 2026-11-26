@@ -365,6 +365,36 @@ module FallPoseTests =
                   Expect.isTrue restored.Plans[0].Body.Active "the fall is still live in the checkpoint"
                   Expect.equal restored.Plans[0].Body checkpoint.Plans[0].Body "every body field is persisted") ]
 
+    /// An injured player stays down for the whole stoppage, about a minute, until he is carried off. The body must
+    /// still be lying long after the ground subtick, through both pose paths.
+    let private stoppageTests =
+        testList
+            "injury stoppage"
+            [ for path, label in [ Procedural, "procedural"; Matched, "matched" ] do
+                  testCase $"a fall held for a stoppage keeps the body lying until it ends ({label})" (fun _ ->
+                      let lie = 2400
+                      let ends = groundTick + lie + 36
+
+                      let record =
+                          { fallRecord (Vector2(1.0f, 0.0f)) with
+                              EndsAt = ends * 1<subtick> }
+
+                      let rig = rig.Force()
+
+                      // The runtime keeps a recent window, as the viewer does, so each check is fed up to its moment.
+                      for at in [ groundTick + 40; groundTick + lie / 2; groundTick + lie - 10 ] do
+                          let world = worldOf path (solo [| record |] at) (float at)
+
+                          Expect.isLessThan
+                              world[rig.Head].Translation.Y
+                              0.5f
+                              $"the head is still down {at - groundTick} subticks after the fall"
+
+                          Expect.isLessThan
+                              world[rig.Pelvis].Translation.Y
+                              0.35f
+                              $"the hips are still down {at - groundTick} subticks after the fall") ]
+
     let tests =
         testList
             "FallPose"
@@ -372,4 +402,5 @@ module FallPoseTests =
               suite "MotionMatching" Matched
               directionTests
               staggerTests
-              otherActorTests ]
+              otherActorTests
+              stoppageTests ]

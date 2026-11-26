@@ -11,7 +11,7 @@ module Replay =
     let private magic = 0x33525046
 
     [<Literal>]
-    let formatVersion = 15
+    let formatVersion = 16
 
     [<Literal>]
     let blockSize = 32
@@ -19,59 +19,63 @@ module Replay =
     type ReplayMeta = { Version: int }
 
     type ReplaySnapshot =
-        { Tick: int<subtick>
-          HomePlayerIds: PlayerId[]
-          AwayPlayerIds: PlayerId[]
-          HomeScore: int
-          AwayScore: int
-          Flow: byte
-          BallX: float32
-          BallY: float32
-          BallZ: float32
-          BallRadius: float32
-          BallVx: float32
-          BallVy: float32
-          BallVz: float32
-          BallSpinX: float32
-          BallSpinY: float32
-          BallSpinZ: float32
-          BallOrientation: System.Numerics.Quaternion
-          FootMotion: FootMotion option
-          BallControlSide: sbyte
-          BallController: int
-          RefereeX: float32
-          RefereeY: float32
-          NearAssistantX: float32
-          NearAssistantY: float32
-          FarAssistantX: float32
-          FarAssistantY: float32
-          RefereeSignal: byte
-          HomeX: float32[]
-          HomeY: float32[]
-          HomeZ: float32[]
-          HomeVz: float32[]
-          HomeVx: float32[]
-          HomeVy: float32[]
-          HomeFacing: float32[]
-          HomeAngularVelocity: float32[]
-          HomeAngularAcceleration: float32[]
-          HomeTravelDistance: float32[]
-          HomeCondition: float32[]
-          HomeIntent: byte[]
-          HomeActive: bool[]
-          AwayX: float32[]
-          AwayY: float32[]
-          AwayZ: float32[]
-          AwayVz: float32[]
-          AwayVx: float32[]
-          AwayVy: float32[]
-          AwayFacing: float32[]
-          AwayAngularVelocity: float32[]
-          AwayAngularAcceleration: float32[]
-          AwayTravelDistance: float32[]
-          AwayCondition: float32[]
-          AwayIntent: byte[]
-          AwayActive: bool[] }
+        {
+            Tick: int<subtick>
+            HomePlayerIds: PlayerId[]
+            AwayPlayerIds: PlayerId[]
+            HomeScore: int
+            AwayScore: int
+            Flow: byte
+            BallX: float32
+            BallY: float32
+            BallZ: float32
+            BallRadius: float32
+            BallVx: float32
+            BallVy: float32
+            BallVz: float32
+            BallSpinX: float32
+            BallSpinY: float32
+            BallSpinZ: float32
+            BallOrientation: System.Numerics.Quaternion
+            FootMotion: FootMotion option
+            BallControlSide: sbyte
+            BallController: int
+            RefereeX: float32
+            RefereeY: float32
+            NearAssistantX: float32
+            NearAssistantY: float32
+            FarAssistantX: float32
+            FarAssistantY: float32
+            RefereeSignal: byte
+            /// The player lying injured while play is stopped for him, or -1; the viewer frames him, not the ball.
+            Down: int
+            HomeX: float32[]
+            HomeY: float32[]
+            HomeZ: float32[]
+            HomeVz: float32[]
+            HomeVx: float32[]
+            HomeVy: float32[]
+            HomeFacing: float32[]
+            HomeAngularVelocity: float32[]
+            HomeAngularAcceleration: float32[]
+            HomeTravelDistance: float32[]
+            HomeCondition: float32[]
+            HomeIntent: byte[]
+            HomeActive: bool[]
+            AwayX: float32[]
+            AwayY: float32[]
+            AwayZ: float32[]
+            AwayVz: float32[]
+            AwayVx: float32[]
+            AwayVy: float32[]
+            AwayFacing: float32[]
+            AwayAngularVelocity: float32[]
+            AwayAngularAcceleration: float32[]
+            AwayTravelDistance: float32[]
+            AwayCondition: float32[]
+            AwayIntent: byte[]
+            AwayActive: bool[]
+        }
 
     type ReplaySection =
         { Kind: uint32
@@ -183,6 +187,10 @@ module Replay =
           FarAssistantX = float32 world.Officials.FarAssistant.X
           FarAssistantY = float32 world.Officials.FarAssistant.Y
           RefereeSignal = signal
+          Down =
+            match world.State.Flow with
+            | MatchFlow.InjuryPause(_, ValueSome(PlayerId value)) -> value
+            | _ -> -1
           HomeX = Array.copy world.Home.Frame.PosX
           HomeY = Array.copy world.Home.Frame.PosY
           HomeZ = Array.copy world.Home.Frame.PosZ
@@ -429,6 +437,7 @@ module Replay =
         writePosition writer snapshot.NearAssistantX snapshot.NearAssistantY
         writePosition writer snapshot.FarAssistantX snapshot.FarAssistantY
         writer.Write snapshot.RefereeSignal
+        writer.Write snapshot.Down
 
         for i in 0 .. homeSlotCount - 1 do
             writePosition writer snapshot.HomeX[i] snapshot.HomeY[i]
@@ -684,6 +693,7 @@ module Replay =
         let nearAssistantX, nearAssistantY = readPosition reader
         let farAssistantX, farAssistantY = readPosition reader
         let refereeSignal = reader.ReadByte()
+        let down = reader.ReadInt32()
         let homeCount = homePlayerIds.Length
         let awayCount = awayPlayerIds.Length
         let homeX = Array.zeroCreate<float32> homeCount
@@ -771,6 +781,7 @@ module Replay =
           FarAssistantX = farAssistantX
           FarAssistantY = farAssistantY
           RefereeSignal = refereeSignal
+          Down = down
           HomeX = homeX
           HomeY = homeY
           HomeZ = homeZ

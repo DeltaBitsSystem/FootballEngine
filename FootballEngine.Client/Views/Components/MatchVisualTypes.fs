@@ -36,7 +36,8 @@ type MatchSituation =
     | Live
     | Goal
     | VarReview
-    | Injury
+    /// Play stopped for an injury; the player lying down, when the snapshot names him.
+    | Injury of down: PlayerId option
     | Restart of RestartVisual option
     | HalfTime
     | ExtraTimeBreak

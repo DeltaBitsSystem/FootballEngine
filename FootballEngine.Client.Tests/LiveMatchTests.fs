@@ -113,6 +113,7 @@ let private visualSnapshot tick x : Replay.ReplaySnapshot =
       FarAssistantX = 0.0f
       FarAssistantY = 0.0f
       RefereeSignal = 0uy
+      Down = -1
       HomeX = [| x |]
       HomeY = [| 0.0f |]
       HomeZ = [| 0.0f |]
