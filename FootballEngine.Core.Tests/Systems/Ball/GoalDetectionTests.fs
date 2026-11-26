@@ -316,6 +316,60 @@ module GoalDetectionTests =
                            | _ -> false))
                       "the physical keeper contact resolves the attempt on target")
 
+              testCase "a shot off the keeper's legs gathered by a team-mate is the keeper's save" (fun _ ->
+                  let rebound (firstToucher: PlayerId) =
+                      let world = TestBuilders.minimalWorld ()
+                      let defender = ctx.AwayLineup.Profiles.[3].Id
+                      let previous = spatial (defLine - 2.0<meter>) 0.5<meter> 0.0<meter>
+                      let current = spatial (defLine - 1.5<meter>) 0.5<meter> 0.0<meter>
+                      configureShot world previous current shooter
+
+                      let uncontrolled =
+                          { Kind = ContactControlKind.UncontrolledBall
+                            Side = None
+                            Player = None }
+
+                      let _, first = applyPhysicalTouch world firstToucher uncontrolled
+
+                      let received =
+                          { Kind = ContactControlKind.ReceivingBall
+                            Side = Some ClubSide.Away
+                            Player = Some defender }
+
+                      let _, second = applyPhysicalTouch world defender received
+                      Seq.append first.Events second.Events |> Seq.map _.Data |> List.ofSeq
+
+                  let goalkeeper = ctx.AwayLineup.Profiles.[0].Id
+                  let afterKeeper = rebound goalkeeper
+
+                  Expect.contains
+                      afterKeeper
+                      (EventData.Save(goalkeeper, shooter))
+                      "the stop off his legs is recorded as his save once the rebound is gathered"
+
+                  Expect.isFalse
+                      (afterKeeper
+                       |> List.exists (function
+                           | EventData.Shot(_, ShotResult.Blocked, _, _, _, _) -> true
+                           | _ -> false))
+                      "a shot the keeper stopped is not a block"
+
+                  let afterDefender = rebound ctx.AwayLineup.Profiles.[4].Id
+
+                  Expect.isFalse
+                      (afterDefender
+                       |> List.exists (function
+                           | EventData.Save _ -> true
+                           | _ -> false))
+                      "a deflection off an outfield player is no save"
+
+                  Expect.isTrue
+                      (afterDefender
+                       |> List.exists (function
+                           | EventData.Shot(_, ShotResult.Blocked, _, _, _, _) -> true
+                           | _ -> false))
+                      "and the gathered rebound is a block")
+
               testCase "the physical solver intercepts a live shot before its goal-line crossing" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
                   placeAllFar world

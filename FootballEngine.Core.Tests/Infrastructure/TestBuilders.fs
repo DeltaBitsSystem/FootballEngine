@@ -202,6 +202,7 @@ module TestBuilders =
           GKHoldSince = None
           ArrivalGate = None
           PreviousPosition = ValueNone
+          ShotStoppedBy = None
           FrameContact = ValueNone
           Impulse = None }
 

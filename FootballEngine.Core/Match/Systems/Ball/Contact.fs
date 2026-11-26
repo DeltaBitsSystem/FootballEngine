@@ -227,14 +227,26 @@ module BallContact =
                 emit (EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.Position.X, ball.Position.Y))
                 emit (EventData.Save(record.Actor, shooter))
                 resolveTrajectory ()
+            elif keeper && not controlled then
+                // Off his legs or body the shot may still go in, so the save waits for where the rebound ends.
+                MatchWorld.updateBall world (fun current ->
+                    { current with
+                        ShotStoppedBy = Some record.Actor })
             elif controlled then
-                if keeper then
+                match keeper, ball.ShotStoppedBy with
+                | true, _ ->
                     emit (
                         EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.Position.X, ball.Position.Y)
                     )
 
                     emit (EventData.Save(record.Actor, shooter))
-                else
+                | false, Some stopper ->
+                    emit (
+                        EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.Position.X, ball.Position.Y)
+                    )
+
+                    emit (EventData.Save(stopper, shooter))
+                | false, None ->
                     emit (EventData.Shot(shooter, ShotResult.Blocked, xG, speed, ball.Position.X, ball.Position.Y))
 
                 resolveTrajectory ()

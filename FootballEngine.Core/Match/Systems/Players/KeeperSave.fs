@@ -285,6 +285,23 @@ module KeeperSave =
                             { Tick = tick
                               Data = EventData.Tackle(pid, carrier) }
                     | ValueNone ->
+                        // A shot he stopped with his legs or body is still live when he gathers the rebound; it is
+                        // resolved here as a save, or the stop never reached the stats and the viewer.
+                        match world.State.Ball.Trajectory with
+                        | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) when
+                            MatchWorld.sideOfPlayer ctx.Ctx shooter = ValueSome(MatchWorld.oppOf side)
+                            ->
+                            let ball = world.State.Ball.Position
+
+                            buffer.Events.Add
+                                { Tick = tick
+                                  Data = EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.X, ball.Y) }
+
+                            buffer.Events.Add
+                                { Tick = tick
+                                  Data = EventData.Save(pid, shooter) }
+                        | _ -> ()
+
                         buffer.Events.Add
                             { Tick = tick
                               Data = EventData.Possession(side, pid) }

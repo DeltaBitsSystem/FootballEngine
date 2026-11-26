@@ -154,6 +154,7 @@ module BallPhysics =
                 Spin = worldSpin velocity impulse.AngularVelocity
                 Control = BallControl.Airborne
                 Trajectory = Some trajectory
+                ShotStoppedBy = None
                 LastTouch = Some impulse.ActorId
                 LastStrike = Some impulse.StrikeKind
                 StationarySince = None

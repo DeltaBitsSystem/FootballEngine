@@ -119,6 +119,9 @@ type BallState =
         /// The strike the last touch made, kept only while that same player still holds the ball: a goal straight
         /// from an indirect free kick needs to know whether any other player has touched it since the kick.
         LastStrike: StrikeKind option
+        /// The keeper a live shot came off when he could not hold it: a rebound someone then controls is his save, a
+        /// rebound that goes in is not.
+        ShotStoppedBy: PlayerId option
         StationarySince: int<subtick> option
         GKHoldSince: int<subtick> option
         ArrivalGate: int<subtick> option

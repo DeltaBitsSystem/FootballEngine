@@ -218,6 +218,7 @@ module MatchFactory =
                   GKHoldSince = None
                   ArrivalGate = None
                   PreviousPosition = ValueNone
+                  ShotStoppedBy = None
                   FrameContact = ValueNone
                   Impulse = None }
               Momentum = 0.0
