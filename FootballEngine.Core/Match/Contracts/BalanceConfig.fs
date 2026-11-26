@@ -249,6 +249,10 @@ type AerialConfig =
         AerialPaceGain: float<meterPerSecond>
         /// How far ahead the flight is predicted when a player decides whether he can meet it.
         PredictionHorizon: float<second>
+        /// Before anyone can claim a flight, the nearest player of each side reads where it drops through this
+        /// height, up to ReadHorizon ahead, and runs there, so the ball does not fall between the two teams.
+        ReadHorizon: float<second>
+        ReadHeight: float<meter>
         /// Share of the distance a player can cover on his acceleration that counts toward a claim. A body takes a
         /// moment to reach its acceleration, so claiming on the full distance leaves no margin to make the contact.
         ClaimRunShare: float
@@ -356,6 +360,28 @@ type ActionsConfig =
         /// Extra arrival speed per metre: longer passes are driven so defenders get less time to close them.
         PassArrivalSpeedGain: float
         MaxPassExecutionDistance: float<meter>
+        /// A clearance with the foot: how far up the pitch and how far toward its flank it is sent, the height it
+        /// comes down to there, and how hard it is struck.
+        FootClearanceMinDistance: float<meter>
+        FootClearanceMaxDistance: float<meter>
+        FootClearanceLateralShift: float<meter>
+        FootClearanceArrivalMin: float<meter>
+        FootClearanceArrivalMax: float<meter>
+        FootClearanceSpeedMin: float<meterPerSecond>
+        FootClearanceSpeedMax: float<meterPerSecond>
+        /// Beyond this length a pass is struck through the air rather than along the ground.
+        LoftedPassDistance: float<meter>
+        /// A shorter pass is chipped over an opponent standing within LoftedPassLaneRadius of its ground line, but
+        /// only from LoftedPassMinDistance on: closer than that there is no room for the ball to rise and drop.
+        LoftedPassMinDistance: float<meter>
+        LoftedPassLaneRadius: float<meter>
+        /// Launch speed of a lofted pass, from the shortest to a 60 m ball.
+        LoftedPassSpeedMin: float<meterPerSecond>
+        LoftedPassSpeedMax: float<meterPerSecond>
+        /// Height the lofted ball is aimed to arrive at, at the receiver's lead point.
+        LoftedPassArrivalHeight: float<meter>
+        /// Steps a lofted pass gives the defence to close while it hangs in the air (see PassIntercept.loftedMargin).
+        LoftedPassContestSteps: int
         ShotQualityGate: float
         /// Execution error (rad, one standard deviation) of a world-class finisher striking unopposed.
         ShotErrorBase: float
@@ -458,6 +484,13 @@ type SetPieceLayoutConfig =
         /// the less pressed one has at most GoalKickShortMaxPressers opponents within reach.
         GoalKickShortRadius: float<meter>
         GoalKickShortMaxPressers: int
+        /// Share of goal kicks a balanced side plays long whatever the press, and its change per unit of Directness
+        /// (0..1) away from balanced: building from the back is a choice of style.
+        GoalKickLongShare: float
+        GoalKickLongShareDirectness: float
+        /// A long kick drops this far in front of the opponents' back line; his marker stands this far goal-side.
+        GoalKickLongLineGap: float<meter>
+        GoalKickLongMarkGap: float<meter>
         /// The long goal kick lands this deep in the opponents' half, no wider than this on either flank.
         GoalKickLongDepth: float<meter>
         GoalKickLongMaxWidth: float<meter>
@@ -608,6 +641,10 @@ type SetPieceConfig =
         SettleTolerance: float<meter>
         /// Team-mates of a thrower within this distance of the spot are waited for; nobody else is.
         ThrowInSettleRadius: float<meter>
+        /// The thrower waits until his planned receiver or a short option is at least this far from every opponent.
+        ThrowInFreeDistance: float<meter>
+        /// A throw-in team-mate is set only once he is this slow on his point.
+        ThrowInSettleSpeed: float<meterPerSecond>
         /// How much more room from his nearest opponent a short option needs for the thrower to switch to him.
         ThrowInSwitchMargin: float<meter>
         /// A player who has moved less than StallDistance over the last StallWindowSeconds is blocked by bodies and is
@@ -1545,6 +1582,10 @@ module BalanceConfig =
           AerialPaceGain = 4.0<meterPerSecond>
           // A flight is only contested while it is near the heads that could meet it; the prediction stops there.
           PredictionHorizon = 1.2<second>
+          // Players judge a high ball from the moment it leaves the boot; four seconds covers a long goal kick.
+          ReadHorizon = 4.0<second>
+          // About the top of a jumping player's head: where the ball can first be met on its way down.
+          ReadHeight = 2.6<meter>
           ClaimRunShare = 0.6
           // Players this far from the flight's meeting point are not in the contest at all.
           ContestRadius = 25.0<meter>
@@ -1566,8 +1607,9 @@ module BalanceConfig =
           // Headers aimed outside this width at the goal line are not visible as a goal attempt in the mouth.
           HeaderGoalVisibleY = 12.0<meter>
           // A header is struck from a moving head, so it is less accurate than a planted foot strike (ShotErrorBase
-          // 0.30 with skill on top). At 0.08 headers converted 28 % of their shots against about 12 % in top flights.
-          HeaderErrorBase = 0.22
+          // 0.30 with skill on top). At 0.08 headers converted 28 % of their shots against about 12 % in top flights;
+          // once long balls were contested in the air, 0.22 gave 0.74 header goals a match and 0.28 about 0.5.
+          HeaderErrorBase = 0.28
           HeaderErrorSkill = 0.25
           // A header has no backswing, so pace comes from heading skill rather than the leg.
           HeaderSpeedBase = 9.0<meterPerSecond>
@@ -1646,6 +1688,29 @@ module BalanceConfig =
           PassArrivalSpeed = 9.0<meterPerSecond>
           PassArrivalSpeedGain = 0.12
           MaxPassExecutionDistance = 65.0<meter>
+          // A defender's clearance is hit long and high with the laces, usually 40-55 m and toward the touchline.
+          FootClearanceMinDistance = 40.0<meter>
+          FootClearanceMaxDistance = 55.0<meter>
+          FootClearanceLateralShift = 15.0<meter>
+          // It comes down at head height or below, where the forwards and the opponents' back line contest it.
+          FootClearanceArrivalMin = 1.0<meter>
+          FootClearanceArrivalMax = 2.5<meter>
+          FootClearanceSpeedMin = 22.0<meterPerSecond>
+          FootClearanceSpeedMax = 28.0<meterPerSecond>
+          // Top-flight long balls (switches, balls over the top, long distribution) are almost always in the air.
+          LoftedPassDistance = 30.0<meter>
+          // Shorter chips over a blocked lane made a quarter of all passes lofted (real ~12 %); a body within a
+          // stride blocks the ground line.
+          LoftedPassMinDistance = 25.0<meter>
+          LoftedPassLaneRadius = 1.5<meter>
+          // Lofted passes leave the boot at ~17 m/s for a chip and ~26 m/s for a 60 m switch.
+          LoftedPassSpeedMin = 17.0<meterPerSecond>
+          LoftedPassSpeedMax = 26.0<meterPerSecond>
+          // Dropped onto the receiver's thigh or foot, so it falls through head height just before he meets it.
+          LoftedPassArrivalHeight = 0.5<meter>
+          // A third of a second: a marker a stride away makes the long ball an even contest, and it brings the
+          // lofted share to about sixty passes a match and aerial duels to the top-flight floor of fifteen.
+          LoftedPassContestSteps = 12
           ShotQualityGate = 0.5
           // With the ball out only when wholly over the line, a lower base put 61 % of shots on target; 0.30 brings
           // it to ~44 %, and the skill share still makes a poor finisher (0.3) spray far wider than a good one (0.9).
@@ -1715,6 +1780,10 @@ module BalanceConfig =
           // The planned receiver is always waited for; other team-mates only this near, the ones the thrower can find
           // at once. Waiting for every option within 15-18 m kept the median throw over 9 s.
           ThrowInSettleRadius = 8.0<meter>
+          // About two strides: a defender closer than this reaches a throw to the man's feet before he controls it.
+          ThrowInFreeDistance = 3.0<meter>
+          // Walking pace: he has pulled up on his point and can take the ball.
+          ThrowInSettleSpeed = 1.5<meterPerSecond>
           // Two metres is a visible gap; less and the thrower keeps to the planned man rather than dithering.
           ThrowInSwitchMargin = 2.0<meter>
           // Half a second is about a stride's pause: a blocked player who does not move 0.3 m in it is not coming closer.
@@ -1879,6 +1948,14 @@ module BalanceConfig =
               GoalKickShortRadius = 12.0<meter>
               // One presser still leaves a clean short pass; two cut the lane and the long kick is played.
               GoalKickShortMaxPressers = 1
+              // Top-flight sides go long with about half their goal kicks; a fully direct side with nearly
+              // all of them and a possession side with almost none.
+              GoalKickLongShare = 0.5
+              GoalKickLongShareDirectness = 1.0
+              // Just in front of the line, so the defender has to step up to it rather than wait for the bounce.
+              GoalKickLongLineGap = 3.0<meter>
+              // A marker stands about a stride goal-side of the man he picks up.
+              GoalKickLongMarkGap = 1.0<meter>
               // A long goal kick lands in the far half, where a header can win it.
               GoalKickLongDepth = 55.0<meter>
               GoalKickLongMaxWidth = 20.0<meter>

@@ -614,6 +614,32 @@ module EventApply =
                         { world.State.Clock with
                             Phase = ClockPhase.FullTime } }
 
+    /// Takes an injured player off: his slot is closed until a substitute fills it.
+    let private sidelineInjured (ctx: MatchContext) (world: World) (tick: int<subtick>) (player: PlayerId) =
+        match MatchWorld.sideOfPlayer ctx player with
+        | ValueSome side ->
+            let team = MatchWorld.team world side
+
+            match MatchWorld.slotOf ctx side player with
+            | ValueSome slot ->
+                match team.Frame.Occupancy.[slot] with
+                | OccupancyKind.Active _ ->
+                    team.Frame.Occupancy.[slot] <-
+                        OccupancyKind.Sidelined
+                            { Id = player
+                              Reason = PlayerOutReason.Injury }
+
+                    team.Frame.ActiveCache.Revision <- team.Frame.ActiveCache.Revision + 1
+                    releaseSlot team slot
+                    let mutable frame = team.Frame
+                    frame.ActiveCount <- max 0 (frame.ActiveCount - 1)
+                    team.Frame <- frame
+                    ParticipationBook.stop team.Participation player tick
+                    refreshGoalkeeperSlot team
+                | _ -> ()
+            | ValueNone -> ()
+        | ValueNone -> ()
+
     let private applyEvent (ctx: MatchContext) (world: World) (buffer: EventBuffer option) (ev: MatchEvent) : bool =
         let occurrence =
             buffer
@@ -782,6 +808,10 @@ module EventApply =
                     else
                         restartCause world kind
 
+                match world.State.Flow with
+                | MatchFlow.InjuryPause(_, ValueSome injured) -> sidelineInjured ctx world tick injured
+                | _ -> ()
+
                 applyRestart ctx world tick cause kind side x y |> ignore
                 queuePending world buffer tick
             | EventData.RestartPlanned plan ->
@@ -838,43 +868,32 @@ module EventApply =
                     | ValueNone -> ()
                 | ValueNone -> ()
             | EventData.Injury(player, severity) ->
-                match MatchWorld.sideOfPlayer ctx player with
-                | ValueSome side ->
-                    let team = MatchWorld.team world side
-
-                    match MatchWorld.slotOf ctx side player with
-                    | ValueSome slot ->
-                        match team.Frame.Occupancy.[slot] with
-                        | OccupancyKind.Active _ ->
-                            team.Frame.Occupancy.[slot] <-
-                                OccupancyKind.Sidelined
-                                    { Id = player
-                                      Reason = PlayerOutReason.Injury }
-
-                            team.Frame.ActiveCache.Revision <- team.Frame.ActiveCache.Revision + 1
-                            releaseSlot team slot
-                            let mutable frame = team.Frame
-                            frame.ActiveCount <- max 0 (frame.ActiveCount - 1)
-                            team.Frame <- frame
-                            ParticipationBook.stop team.Participation player tick
-                            refreshGoalkeeperSlot team
-                        | _ -> ()
-                    | ValueNone -> ()
-                | ValueNone -> ()
-
-                if severity >= 3 then
-                    let duration =
-                        int (
-                            round (
-                                float ctx.Config.Match.InjuryPauseDuration
-                                * float SimulationClock.defaultClock.SubTicksPerSecond
-                            )
+                let duration =
+                    int (
+                        round (
+                            float ctx.Config.Match.InjuryPauseDuration
+                            * float SimulationClock.defaultClock.SubTicksPerSecond
                         )
-                        * 1<tickDelta>
+                    )
+                    * 1<tickDelta>
 
+                // A player hurt in open play stays down where he fell while play is stopped and is carried off as it
+                // restarts, so the viewer sees why the game stopped; anywhere else he leaves at once.
+                if severity >= 3 && world.State.Flow = MatchFlow.Live then
                     world.State <-
                         { world.State with
-                            Flow = MatchFlow.InjuryPause duration }
+                            Flow = MatchFlow.InjuryPause(duration, ValueSome player) }
+                else
+                    sidelineInjured ctx world tick player
+
+                    // A second injury during the stoppage must not replace the pause of the player still down.
+                    match world.State.Flow with
+                    | MatchFlow.InjuryPause _ -> ()
+                    | _ when severity >= 3 ->
+                        world.State <-
+                            { world.State with
+                                Flow = MatchFlow.InjuryPause(duration, ValueNone) }
+                    | _ -> ()
             | EventData.Substitution(outgoing, incoming) ->
                 if not (applySubstitutionEffect ctx world tick outgoing incoming) then
                     let side = teamForPair ctx outgoing incoming

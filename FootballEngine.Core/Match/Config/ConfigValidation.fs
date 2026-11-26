@@ -867,6 +867,8 @@ module ConfigValidation =
           positive "AerialPaceBase" (float a.AerialPaceBase) 15.0
           positive "AerialPaceGain" (float a.AerialPaceGain) 15.0
           positive "PredictionHorizon" (float a.PredictionHorizon) 3.0
+          positive "ReadHorizon" (float a.ReadHorizon) 8.0
+          positive "ReadHeight" (float a.ReadHeight) 4.0
           probability "ClaimRunShare" a.ClaimRunShare
           positive "ContestRadius" (float a.ContestRadius) 30.0
           positive "ContestWindow" (float a.ContestWindow) 1.0
@@ -919,6 +921,56 @@ module ConfigValidation =
               || a.MaxPassExecutionDistance <= 0.0<meter>
           then
               yield "Actions.MaxPassExecutionDistance must be finite and positive"
+
+          if
+              a.LoftedPassMinDistance <= 0.0<meter>
+              || a.LoftedPassDistance < a.LoftedPassMinDistance
+              || a.LoftedPassDistance > a.MaxPassExecutionDistance
+          then
+              yield "Actions.LoftedPassMinDistance/LoftedPassDistance must satisfy 0 < min <= distance <= max pass"
+
+          if
+              a.FootClearanceMinDistance <= 0.0<meter>
+              || a.FootClearanceMaxDistance < a.FootClearanceMinDistance
+              || a.FootClearanceMaxDistance > 100.0<meter>
+          then
+              yield "Actions.FootClearanceMinDistance/MaxDistance must satisfy 0 < min <= max <= 100 m"
+
+          if
+              a.FootClearanceLateralShift < 0.0<meter>
+              || a.FootClearanceLateralShift > 34.0<meter>
+          then
+              yield "Actions.FootClearanceLateralShift must be in [0, 34] m"
+
+          if
+              a.FootClearanceArrivalMin < 0.0<meter>
+              || a.FootClearanceArrivalMax < a.FootClearanceArrivalMin
+              || a.FootClearanceArrivalMax > 5.0<meter>
+          then
+              yield "Actions.FootClearanceArrivalMin/Max must satisfy 0 <= min <= max <= 5 m"
+
+          if
+              a.FootClearanceSpeedMin <= 0.0<meterPerSecond>
+              || a.FootClearanceSpeedMax < a.FootClearanceSpeedMin
+              || a.FootClearanceSpeedMax > 40.0<meterPerSecond>
+          then
+              yield "Actions.FootClearanceSpeedMin/Max must satisfy 0 < min <= max <= 40 m/s"
+
+          if a.LoftedPassLaneRadius < 0.0<meter> || a.LoftedPassLaneRadius > 5.0<meter> then
+              yield "Actions.LoftedPassLaneRadius must be in [0, 5] m"
+
+          if
+              a.LoftedPassSpeedMin <= 0.0<meterPerSecond>
+              || a.LoftedPassSpeedMax < a.LoftedPassSpeedMin
+              || a.LoftedPassSpeedMax > 40.0<meterPerSecond>
+          then
+              yield "Actions.LoftedPassSpeedMin/Max must satisfy 0 < min <= max <= 40 m/s"
+
+          if a.LoftedPassContestSteps < 0 || a.LoftedPassContestSteps > 200 then
+              yield "Actions.LoftedPassContestSteps must be in [0, 200]"
+
+          if a.LoftedPassArrivalHeight < 0.0<meter> || a.LoftedPassArrivalHeight > 2.5<meter> then
+              yield "Actions.LoftedPassArrivalHeight must be in [0, 2.5] m"
           if a.PassVisionWeight < 0.0 || a.PassVisionWeight > 1.0 then
               yield "Actions.PassVisionWeight must be in [0, 1]"
           if a.PassTechnicalWeight < 0.0 || a.PassTechnicalWeight > 1.0 then
@@ -1090,6 +1142,18 @@ module ConfigValidation =
           yield! inMeters "SetPiece.Layout.GoalKickShortRadius" 0.0 30.0 l.GoalKickShortRadius
           if l.GoalKickShortMaxPressers < 0 || l.GoalKickShortMaxPressers > 10 then
               yield "SetPiece.Layout.GoalKickShortMaxPressers must be in [0, 10]"
+
+          if not (l.GoalKickLongShare >= 0.0 && l.GoalKickLongShare <= 1.0) then
+              yield "SetPiece.Layout.GoalKickLongShare must be in [0, 1]"
+
+          if not (l.GoalKickLongShareDirectness >= 0.0 && l.GoalKickLongShareDirectness <= 4.0) then
+              yield "SetPiece.Layout.GoalKickLongShareDirectness must be in [0, 4]"
+
+          if l.GoalKickLongLineGap < 0.0<meter> || l.GoalKickLongLineGap > 20.0<meter> then
+              yield "SetPiece.Layout.GoalKickLongLineGap must be in [0, 20] m"
+
+          if l.GoalKickLongMarkGap < 0.0<meter> || l.GoalKickLongMarkGap > 5.0<meter> then
+              yield "SetPiece.Layout.GoalKickLongMarkGap must be in [0, 5] m"
           yield! inMeters "SetPiece.Layout.GoalKickLongDepth" 0.0 70.0 l.GoalKickLongDepth
           yield! inMeters "SetPiece.Layout.GoalKickLongMaxWidth" 0.0 33.0 l.GoalKickLongMaxWidth
           yield! inUnit "SetPiece.Layout.AerialHeadingWeight" l.AerialHeadingWeight
@@ -1229,6 +1293,15 @@ module ConfigValidation =
               yield "SetPiece.SettleTolerance must be in (0, 5] m"
           if s.ThrowInSettleRadius < 0.0<meter> || s.ThrowInSettleRadius > 60.0<meter> then
               yield "SetPiece.ThrowInSettleRadius must be in [0, 60] m"
+
+          if s.ThrowInFreeDistance < 0.0<meter> || s.ThrowInFreeDistance > 20.0<meter> then
+              yield "SetPiece.ThrowInFreeDistance must be in [0, 20] m"
+
+          if
+              s.ThrowInSettleSpeed <= 0.0<meterPerSecond>
+              || s.ThrowInSettleSpeed > 10.0<meterPerSecond>
+          then
+              yield "SetPiece.ThrowInSettleSpeed must be in (0, 10] m/s"
           if s.ThrowInSwitchMargin < 0.0<meter> || s.ThrowInSwitchMargin > 20.0<meter> then
               yield "SetPiece.ThrowInSwitchMargin must be in [0, 20] m"
           if s.StallWindowSeconds <= 0.0<second> || s.StallWindowSeconds > 5.0<second> then

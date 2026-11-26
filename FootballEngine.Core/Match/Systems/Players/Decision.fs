@@ -146,10 +146,20 @@ module PlayerDecision =
             // A receiver who cannot see the carrier, behind a lane a body already cuts or offside is not a target:
             // the race below prices interceptors but not a deflection off a body in the line or a ball played
             // behind a man facing away.
+            let reachX = MatchWorld.posX frame s2
+            let reachY = MatchWorld.posY frame s2
+            let reach = MatchMath.dist x y reachX reachY
+
+            // A long ball, or one chipped over a body in the lane, goes through the air: the lane does not cut it.
+            let lofted =
+                reach >= float ctx.Config.Actions.LoftedPassDistance
+                || (not frame.LaneClear.[s2]
+                    && reach >= float ctx.Config.Actions.LoftedPassMinDistance)
+
             if
                 s2 <> slot
                 && s2 <> 0
-                && frame.LaneClear.[s2]
+                && (frame.LaneClear.[s2] || lofted)
                 && frame.FaceCone.[s2]
                 && not (
                     offsideRiskFromLine
@@ -182,7 +192,18 @@ module PlayerDecision =
                       Vz = 0.0<meterPerSecond> }
 
                 let margin =
-                    PassIntercept.margin ctx.Config.PassIntercept pparams world side s2 launched offsideLine
+                    if lofted then
+                        PassIntercept.loftedMargin
+                            ctx.Config.PassIntercept
+                            pparams
+                            world
+                            side
+                            s2
+                            launched
+                            offsideLine
+                            ctx.Config.Actions.LoftedPassContestSteps
+                    else
+                        PassIntercept.margin ctx.Config.PassIntercept pparams world side s2 launched offsideLine
 
                 if margin >= e.PassMinimumMargin then
                     let completion = DecisionValue.passCompletion e (float p.Passing) margin

@@ -129,6 +129,68 @@ module InjuryTests =
 
                           Expect.isFalse firstFoul "no foul is called for the challenge that injured him")
 
+              testCase "the injured player stays down where he fell until play restarts, then leaves" (fun _ ->
+                  let session = session 9UL 1.0
+                  let limit = 30 * 60 * 40 * 1<subtick>
+
+                  let injuryOf () =
+                      session.Events
+                      |> Seq.tryPick (fun ev ->
+                          match ev.Data with
+                          | EventData.Injury(pid, _) -> Some(ev.Tick, pid)
+                          | _ -> None)
+
+                  while (injuryOf ()).IsNone && session.World.State.Tick < limit do
+                      MatchSession.advanceTo (session.World.State.Tick + 40<subtick>) session
+                      |> unwrap
+                      |> ignore
+
+                  match injuryOf () with
+                  | None -> failtest "no injury"
+                  | Some(tick, pid) ->
+                      let ctx = session.Input.Context
+                      let side = MatchWorld.sideOfPlayer ctx pid |> ValueOption.defaultValue ClubSide.Home
+                      let slot = MatchWorld.slotOf ctx side pid |> ValueOption.defaultValue -1
+
+                      let frame () =
+                          (MatchWorld.team session.World side).Frame
+
+                      let active () =
+                          match (frame ()).Occupancy.[slot] with
+                          | OccupancyKind.Active _ -> true
+                          | OccupancyKind.Sidelined _ -> false
+
+                      let pause =
+                          SimulationClock.secondsToSubTicks
+                              SimulationClock.defaultClock
+                              ctx.Config.Match.InjuryPauseDuration
+
+                      MatchSession.advanceTo (tick + pause / 2) session |> unwrap |> ignore
+
+                      match session.World.State.Flow with
+                      | MatchFlow.InjuryPause(_, down) -> Expect.equal down (ValueSome pid) "the pause is for him"
+                      | other -> failtestf "play is stopped for the injury, not %A" other
+
+                      Expect.isTrue (active ()) "he is still on the pitch during the stoppage"
+
+                      Expect.equal
+                          (frame ()).ContactState.[slot].Status
+                          BodyContactStatus.BodyFalling
+                          "he is lying where he fell"
+
+                      MatchSession.advanceTo (tick + pause + 40<subtick>) session |> unwrap |> ignore
+
+                      let dropped =
+                          session.Events
+                          |> Seq.exists (fun ev ->
+                              ev.Tick > tick
+                              && match ev.Data with
+                                 | EventData.SetPieceAt(SetPieceKind.DroppedBall, _, _, _) -> true
+                                 | _ -> false)
+
+                      Expect.isTrue dropped "play restarted with a dropped ball"
+                      Expect.isFalse (active ()) "he is carried off as play restarts")
+
               testCase "with no injury chance a fair fall never ends a match" (fun _ ->
                   let events = session 9UL 0.0 |> playFor 30
                   Expect.isEmpty (injuries events) "no injuries"

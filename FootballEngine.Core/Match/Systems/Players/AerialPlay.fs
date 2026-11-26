@@ -754,6 +754,79 @@ module AerialPlay =
             world.AerialClaim <- ValueSome(claimOf false)
             rng
 
+    /// Where the flight first comes down through ReadHeight, and in how many seconds, if it does within ReadHorizon.
+    let private dropPoint (ctx: SystemContext) (world: World) : struct (float * float * float) voption =
+        let aerial = ctx.Ctx.Config.Aerial
+        let cfg = ctx.Ctx.Config.Ball
+        let dt = float (SimulationClock.dt ctx.Clock)
+
+        let limit =
+            int (round (float aerial.ReadHorizon * float ctx.Clock.SubTicksPerSecond))
+
+        let height = float aerial.ReadHeight - float world.State.Ball.Radius
+        let mutable state = BallDynamics.motionOf world.State.Ball
+        let mutable found = ValueNone
+        let mutable i = 1
+
+        while found.IsNone && i <= limit do
+            BallDynamics.advance cfg dt (world.State.Tick + i * 1<subtick>) &state |> ignore
+
+            if state.Vz < 0.0 && state.Z <= height then
+                found <- ValueSome(struct (state.X, state.Y, dt * float i))
+
+            i <- i + 1
+
+        found
+
+    /// Both sides go for a high ball before it is close enough to claim: the player of each side who can get under
+    /// it first runs to where it comes down, so the long ball is met, and contested, rather than left to bounce.
+    let private readFlight (ctx: SystemContext) (world: World) : unit =
+        match dropPoint ctx world with
+        | ValueNone -> ()
+        | ValueSome(struct (dropX, dropY, seconds)) ->
+            let contestRadius = float ctx.Ctx.Config.Aerial.ContestRadius
+            let lastTouch = world.State.Ball.LastTouch
+
+            for side in MatchWorld.sides do
+                let team = MatchWorld.team world side
+                let frame = team.Frame
+                let mutable best = -1
+                let mutable bestTime = System.Double.MaxValue
+
+                for slot in MatchWorld.activeSlots frame do
+                    let profile = MatchWorld.profileOf ctx.Ctx side slot
+
+                    if
+                        not profile.IsGK
+                        && lastTouch <> Some team.RosterIds[slot]
+                        && frame.ContactState[slot].Status <> BodyContactStatus.BodyFalling
+                    then
+                        let ddx = dropX - float frame.PosX[slot]
+                        let ddy = dropY - float frame.PosY[slot]
+                        let d = sqrt (ddx * ddx + ddy * ddy)
+
+                        if d <= contestRadius then
+                            let time = d / runSpeed ctx profile
+
+                            if time < bestTime then
+                                bestTime <- time
+                                best <- slot
+
+                if best >= 0 then
+                    let profile = MatchWorld.profileOf ctx.Ctx side best
+                    let dx = dropX - float frame.PosX[best]
+                    let dy = dropY - float frame.PosY[best]
+                    let distance = sqrt (dx * dx + dy * dy)
+
+                    if distance > 0.05 then
+                        // He times the run to arrive as it drops rather than sprinting to stand and wait.
+                        let wanted = min (runSpeed ctx profile) (1.5 * distance / max 0.1 seconds)
+                        frame.TargetVelX[best] <- float32 (dx / distance * wanted)
+                        frame.TargetVelY[best] <- float32 (dy / distance * wanted)
+                    else
+                        frame.TargetVelX[best] <- 0.0f
+                        frame.TargetVelY[best] <- 0.0f
+
     /// Settles the flight the ball is on: who meets it, when, and what he does with it.
     let private claimFlight
         (ctx: SystemContext)
@@ -805,5 +878,20 @@ module AerialPlay =
                     rng
                 | ValueNone ->
                     world.AerialClaim <- ValueNone
-                    claimFlight ctx rng world buffer impulse.ActionId
+                    let rng = claimFlight ctx rng world buffer impulse.ActionId
+
+                    // Only a ball played long (a lofted pass, a clearance, a long goal kick) is read and chased by
+                    // both sides. A set-piece delivery has its own runs and marks to keep, and a loose header or a
+                    // deflection in the box is a scramble, not a long ball two men line up under.
+                    let read =
+                        match impulse.StrikeKind with
+                        | StrikeKind.Pass
+                        | StrikeKind.Clearance
+                        | StrikeKind.Restart SetPieceKind.GoalKick -> true
+                        | _ -> false
+
+                    if read && world.AerialClaim.IsNone then
+                        readFlight ctx world
+
+                    rng
             | _ -> rng

@@ -398,6 +398,7 @@ module SetPieceLayout =
 
     let private goalKick
         (ctx: MatchContext)
+        (awardTick: int<subtick>)
         (seats: Seat array)
         (side: ClubSide)
         (spot: Vec2)
@@ -437,8 +438,25 @@ module SetPieceLayout =
             cbMarks
             |> Array.map (fun point -> countWithin opponents point (float layout.GoalKickShortRadius))
 
+        let club = if side = ClubSide.Home then ctx.HomeClub else ctx.AwayClub
+
+        // How often a side goes long is its style; which kick it is varies by a hash of the award, because a
+        // restart plan is laid out without drawing randomness and must come out the same on every replay.
+        let goesLong =
+            let share =
+                layout.GoalKickLongShare
+                + (float club.BaseTactics.Directness - 0.5) * layout.GoalKickLongShareDirectness
+                |> MatchMath.clamp01
+
+            let h =
+                (uint64 (int awardTick) * 0x9E3779B97F4A7C15UL)
+                ^^^ (if side = ClubSide.Home then 0x2545F4914F6CDD1DUL else 0UL)
+
+            let h = (h ^^^ (h >>> 31)) * 0x94D049BB133111EBUL
+            float ((h ^^^ (h >>> 29)) >>> 11) / 9007199254740992.0 < share
+
         let shortIndex =
-            if centreBacks.Length = 0 then
+            if centreBacks.Length = 0 || goesLong then
                 None
             else
                 let least =
@@ -547,8 +565,31 @@ module SetPieceLayout =
                             (float layout.GoalKickLongMaxWidth)
                             (float forward.SeatPos.Y)
 
-                    let landing = clampPoint (o + float layout.GoalKickLongDepth * d) y
+                    // The kick is aimed in front of the opponents' back line, where the target man and his marker
+                    // meet it; dropped short of that line it falls to nobody.
+                    let backLine =
+                        opponents
+                        |> Array.map (fun s -> float s.SeatPos.X * d)
+                        |> Array.sortDescending
+                        |> Array.tryItem 1
+                        |> Option.map (fun x -> (x - float layout.GoalKickLongLineGap) * d)
+                        |> Option.defaultValue (o + float layout.GoalKickLongDepth * d)
+
+                    let depth = max (float layout.GoalKickLongDepth) ((backLine - o) * d)
+                    let landing = clampPoint (o + depth * d) y
                     put marks forward (target forward RestartRole.Receiver landing (ValueSome landing))
+
+                    // The nearest opponent picks up the target man goal-side of him, so the kick is contested.
+                    let goalSide =
+                        clampPoint (float landing.X + float layout.GoalKickLongMarkGap * d) (float landing.Y)
+
+                    opponents
+                    |> free marks
+                    |> byDistance landing
+                    |> Array.truncate 1
+                    |> Array.iter (fun m ->
+                        put marks m (target m (RestartRole.Marker forward.SeatPlayer) goalSide ValueNone))
+
                     RestartAction.RestartClearance(landing.X, landing.Y)
                 | None -> RestartAction.RestartClearance(spot.X + 25.0<meter> * d, spot.Y)
 
@@ -1462,7 +1503,7 @@ module SetPieceLayout =
                 match kind with
                 | SetPieceKind.ThrowIn -> throwIn ctx seats side spot takerSeat marks, ballClearance
                 | SetPieceKind.KickOff -> kickOff ctx seats side spot takerSeat marks, ballClearance
-                | SetPieceKind.GoalKick -> goalKick ctx seats side spot takerSeat marks, ballClearance
+                | SetPieceKind.GoalKick -> goalKick ctx awardTick seats side spot takerSeat marks, ballClearance
                 | SetPieceKind.Penalty ->
                     penalty ctx seats side spot takerSeat marks, float cfg.WallDistance + float cfg.TargetTolerance
                 | SetPieceKind.Corner -> corner ctx world id awardTick seats side spot takerSeat marks, ballClearance

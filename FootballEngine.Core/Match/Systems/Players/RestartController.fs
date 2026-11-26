@@ -64,11 +64,20 @@ module RestartController =
                 if now - watch.Since < window then
                     watch
                 else
+                    // At a throw-in the stall is judged by progress toward the mark rather than by movement: a
+                    // team-mate jostled around a body keeps moving without coming closer and held the throw.
                     let stalled =
-                        Array.map2
-                            (fun (p: Vec2) (q: Vec2) -> MatchMath.dist p.X p.Y q.X q.Y < stallDistance)
-                            current
-                            watch.Sampled
+                        Array.init current.Length (fun i ->
+                            if plan.Kind = SetPieceKind.ThrowIn then
+                                let mark = plan.Targets[i].Position
+                                let now' = MatchMath.dist current[i].X current[i].Y mark.X mark.Y
+                                let before = MatchMath.dist watch.Sampled[i].X watch.Sampled[i].Y mark.X mark.Y
+                                float (before - now') < stallDistance
+                            else
+                                let moved =
+                                    MatchMath.dist current[i].X current[i].Y watch.Sampled[i].X watch.Sampled[i].Y
+
+                                moved < stallDistance)
 
                     { watch with
                         Since = now
@@ -110,9 +119,49 @@ module RestartController =
                 elif watch.Stalled.[i] then
                     true
                 else
-                    let dx = float (MatchWorld.posX frame slot) - float target.Position.X
-                    let dy = float (MatchWorld.posY frame slot) - float target.Position.Y
-                    sqrt (dx * dx + dy * dy) <= tolerance)
+                    // A throw-in runner is sent to where his check run ends before the throw, so that is where he
+                    // is set; measured against his mark he was never set and held the throw until he stalled.
+                    let point =
+                        match target.Run with
+                        | ValueSome run when plan.Kind = SetPieceKind.ThrowIn -> run
+                        | _ -> target.Position
+
+                    let dx = float (MatchWorld.posX frame slot) - float point.X
+                    let dy = float (MatchWorld.posY frame slot) - float point.Y
+
+                    // A throw-in runner still arriving at full speed runs past a ball thrown to his point.
+                    let still =
+                        plan.Kind <> SetPieceKind.ThrowIn
+                        || (let vx, vy = float frame.VelX[slot], float frame.VelY[slot]
+                            sqrt (vx * vx + vy * vy) <= float ctx.Ctx.Config.SetPiece.ThrowInSettleSpeed)
+
+                    sqrt (dx * dx + dy * dy) <= tolerance && still)
+
+    /// A thrower does not throw to a man who is being closed down: the throw waits until the planned receiver or a
+    /// short option has ThrowInFreeDistance to his nearest opponent.
+    let private someoneFree (ctx: SystemContext) (world: World) (plan: RestartPlan) : bool =
+        plan.Kind <> SetPieceKind.ThrowIn
+        || (let free = float ctx.Ctx.Config.SetPiece.ThrowInFreeDistance
+            let frame = (MatchWorld.team world plan.Side).Frame
+
+            plan.Targets
+            |> Array.exists (fun t ->
+                let candidate =
+                    t.Side = plan.Side
+                    && (t.Role = RestartRole.ShortOption
+                        || (match plan.Action with
+                            | RestartAction.RestartPass receiver -> t.Player = receiver
+                            | _ -> false))
+
+                candidate
+                && (match MatchWorld.slotIndex ctx.Ctx t.Side t.Player with
+                    | -1 -> false
+                    | slot ->
+                        let x, y = MatchWorld.posX frame slot, MatchWorld.posY frame slot
+
+                        match MatchWorld.nearestActive ctx.Ctx world (MatchWorld.oppOf plan.Side) x y free with
+                        | Some _ -> false
+                        | None -> true)))
 
     /// Authorization waits for the kind's preparation and for the players to settle. The referee stops waiting
     /// once the preparation has run for MaxSetupExtraSeconds more, so a restart never waits for ever.
@@ -128,7 +177,7 @@ module RestartController =
         let preparation = float (preparationOf cfg plan)
 
         elapsed >= preparation
-        && (settled ctx world plan watch
+        && ((settled ctx world plan watch && someoneFree ctx world plan)
             || elapsed >= preparation + float cfg.MaxSetupExtraSeconds)
 
     let private authorize

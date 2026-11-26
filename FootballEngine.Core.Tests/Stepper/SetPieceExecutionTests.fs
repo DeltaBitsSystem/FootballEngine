@@ -42,7 +42,14 @@ module SetPieceExecutionTests =
         for target in plan.Targets do
             match MatchWorld.slotIndex ctx target.Side target.Player with
             | -1 -> ()
-            | slot -> place world target.Side slot (float target.Position.X) (float target.Position.Y)
+            | slot ->
+                // A throw-in runner is set where his check run ends, the point the throw is aimed at.
+                let point =
+                    match target.Run with
+                    | ValueSome run when plan.Kind = SetPieceKind.ThrowIn -> run
+                    | _ -> target.Position
+
+                place world target.Side slot (float point.X) (float point.Y)
 
     /// Plans the restart with its designated taker standing on the spot, then sends the taker to his mark when he
     /// runs up. The world is parked first, as the tests of the layouts are.

@@ -64,23 +64,81 @@ module Pass =
         let groundPass =
             BallAero.pass cfg.Ball cfg.Actions.PassArrivalSpeed cfg.Actions.PassArrivalSpeedGain direction
 
-        let speed = groundPass.LaunchSpeed
-        let flightSeconds = groundPass.Seconds
+        let actions = cfg.Actions
+
+        // An opponent standing on the ground line would cut the pass out; a long enough pass goes over him.
+        let laneBlocked =
+            let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+            let ax, ay = float originX, float originY
+            let bx, by = float targetRx, float targetRy
+            let lx, ly = bx - ax, by - ay
+            let length2 = max 1e-6 (lx * lx + ly * ly)
+            let radius = float actions.LoftedPassLaneRadius
+
+            MatchWorld.activeSlots opponents
+            |> Array.exists (fun o ->
+                let ox, oy = float opponents.PosX[o], float opponents.PosY[o]
+                let t = ((ox - ax) * lx + (oy - ay) * ly) / length2
+                let px, py = ax + t * lx - ox, ay + t * ly - oy
+                t > 0.1 && t < 0.9 && px * px + py * py < radius * radius)
+
+        let lofted =
+            direction >= float actions.LoftedPassDistance
+            || (direction >= float actions.LoftedPassMinDistance
+                && (laneBlocked || not frame.LaneClear.[targetSlot]))
+
+        let struct (velocity, spin, flightSeconds) =
+            if lofted then
+                let reach =
+                    MatchMath.clamp01 (
+                        (direction - float actions.LoftedPassMinDistance)
+                        / (60.0 - float actions.LoftedPassMinDistance)
+                    )
+
+                let speed =
+                    float actions.LoftedPassSpeedMin
+                    + reach * float (actions.LoftedPassSpeedMax - actions.LoftedPassSpeedMin)
+
+                let noSpin =
+                    { Top = 0.0<radianPerSecond>
+                      Side = 0.0<radianPerSecond>
+                      Roll = 0.0<radianPerSecond> }
+
+                let launch =
+                    BallFlight.solve
+                        cfg.Ball
+                        (float (SimulationClock.dt ctx.Clock))
+                        { X = originX
+                          Y = originY
+                          Z = world.State.Ball.Position.Z }
+                        { X = targetRx
+                          Y = targetRy
+                          Z = actions.LoftedPassArrivalHeight }
+                        (speed * 1.0<meterPerSecond>)
+                        noSpin
+
+                struct (launch.Velocity, noSpin, launch.Seconds)
+            else
+                let speed = groundPass.LaunchSpeed
+
+                let velocity: LinearVelocity =
+                    { X = float (targetRx - originX) / direction * speed * 1.0<meterPerSecond>
+                      Y = float (targetRy - originY) / direction * speed * 1.0<meterPerSecond>
+                      Z = 0.0<meterPerSecond> }
+
+                let spin =
+                    { Top =
+                        speed / float cfg.Ball.Radius
+                        * cfg.Ball.PassRollingSpinRatio
+                        * 1.0<radianPerSecond>
+                      Side = 0.0<radianPerSecond>
+                      Roll = 0.0<radianPerSecond> }
+
+                struct (velocity, spin, groundPass.Seconds)
 
         let launchDelivery (quality: float) (rng: Rng) : Rng =
-
-            let linearVelocity: LinearVelocity =
-                { X = float (targetRx - originX) / direction * speed * 1.0<meterPerSecond>
-                  Y = float (targetRy - originY) / direction * speed * 1.0<meterPerSecond>
-                  Z = 0.0<meterPerSecond> }
-
-            let angularVelocity =
-                { Top =
-                    speed / float cfg.Ball.Radius
-                    * cfg.Ball.PassRollingSpinRatio
-                    * 1.0<radianPerSecond>
-                  Side = 0.0<radianPerSecond>
-                  Roll = 0.0<radianPerSecond> }
+            let linearVelocity = velocity
+            let angularVelocity = spin
 
             let target: Vec2 option = Some { X = targetRx; Y = targetRy }
 

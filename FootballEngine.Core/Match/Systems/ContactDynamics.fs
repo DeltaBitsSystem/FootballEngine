@@ -2060,8 +2060,22 @@ module ContactDynamics =
                         let h = (h ^^^ (h >>> 31)) * 0x94D049BB133111EBUL
                         float ((h ^^^ (h >>> 29)) >>> 11) / 9007199254740992.0
 
+                    // Only a fair challenge in open play: after a foul the restart is the free kick, and the injury
+                    // pause would replace it. Keepers are left out because their replacement must be a keeper.
+                    let injured =
+                        falls
+                        && foul.IsNone
+                        && world.State.Flow = MatchFlow.Live
+                        && (MatchWorld.profileOf ctx.Ctx side slot).Role <> SlotRole.Goalkeeper
+                        && fallHash 0xD6E8FEB86659FD93UL < cfg.FallInjuryChance
+
                     let struct (commitAt, exitsAt) =
-                        if falls then
+                        if injured then
+                            // He stays down for the whole stoppage; he is carried off before he could get up.
+                            let toGround = ticks (float cfg.FallToGroundSeconds)
+                            let pause = float ctx.Ctx.Config.Match.InjuryPauseDuration
+                            struct (tick + toGround, tick + toGround + ticks (pause + float cfg.GetUpSeconds))
+                        elif falls then
                             let mixed = fallHash 0UL
 
                             let ground =
@@ -2112,15 +2126,6 @@ module ContactDynamics =
                         buffer.Events.Add
                             { Tick = tick
                               Data = EventData.PlayerDown(pid, foul) }
-
-                    // Only a fair challenge in open play: after a foul the restart is the free kick, and the injury
-                    // pause would replace it. Keepers are left out because their replacement must be a keeper.
-                    let injured =
-                        falls
-                        && foul.IsNone
-                        && world.State.Flow = MatchFlow.Live
-                        && (MatchWorld.profileOf ctx.Ctx side slot).Role <> SlotRole.Goalkeeper
-                        && fallHash 0xD6E8FEB86659FD93UL < cfg.FallInjuryChance
 
                     if injured then
                         let severity =

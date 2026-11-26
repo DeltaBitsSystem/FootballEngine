@@ -117,6 +117,41 @@ module PassIntercept =
         InterceptTable.RolledBalls.Return rolled
         interceptor + riskFor cfg world side receiverSlot ball offsideLine - arrival
 
+    /// A lofted pass cannot be cut out along its path; it is won or lost where it drops. The margin is how many
+    /// steps the nearest opponent needs to reach the receiver, less the steps a long ball gives the defence to
+    /// close while it is in the air, so a marked target man is a contest and a free one a safe ball.
+    let loftedMargin
+        (cfg: PassInterceptConfig)
+        (p: InterceptTable.InterceptParams)
+        (world: World)
+        (side: ClubSide)
+        (receiverSlot: int)
+        (ball: Spatial)
+        (offsideLine: float<meter>)
+        (contestSteps: int)
+        : int =
+        let own = (MatchWorld.team world side).Frame
+        let rx = float (MatchWorld.posX own receiverSlot)
+        let ry = float (MatchWorld.posY own receiverSlot)
+        let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+        let mutable nearest = System.Double.MaxValue
+
+        for slot in MatchWorld.activeSlots opponents do
+            if slot <> 0 then
+                let dx = float (MatchWorld.posX opponents slot) - rx
+                let dy = float (MatchWorld.posY opponents slot) - ry
+                nearest <- min nearest (sqrt (dx * dx + dy * dy))
+
+        let stepSeconds = float (SimulationClock.dt SimulationClock.defaultClock)
+
+        let steps =
+            if nearest = System.Double.MaxValue then
+                p.MaxSteps
+            else
+                min p.MaxSteps (int (nearest / float p.PlayerSpeedPerSecond / stepSeconds))
+
+        steps + riskFor cfg world side receiverSlot ball offsideLine - contestSteps
+
     /// The receiver wins the race: a positive margin.
     let feasible cfg p world side receiverSlot ball offsideLine =
         margin cfg p world side receiverSlot ball offsideLine > 0

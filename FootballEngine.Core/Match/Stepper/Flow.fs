@@ -34,7 +34,7 @@ module Flow =
                 MatchFlow.VARReview(0<tickDelta>, incident), []
             else
                 MatchFlow.VARReview(remaining - 1<tickDelta>, incident), []
-        | MatchFlow.InjuryPause(remaining) ->
+        | MatchFlow.InjuryPause(remaining, down) ->
             if remaining <= 1<tickDelta> then
                 // Law 8.2: the ball is dropped where it was, to the side that last touched it.
                 let side =
@@ -44,11 +44,11 @@ module Flow =
 
                 let ball = world.State.Ball.Position
 
-                MatchFlow.InjuryPause 0<tickDelta>,
+                MatchFlow.InjuryPause(0<tickDelta>, down),
                 [ { Tick = tick
                     Data = EventData.SetPieceAt(SetPieceKind.DroppedBall, side, ball.X, ball.Y) } ]
             else
-                MatchFlow.InjuryPause(remaining - 1<tickDelta>), []
+                MatchFlow.InjuryPause(remaining - 1<tickDelta>, down), []
         | MatchFlow.HalfTime(remaining) ->
             if remaining <= 1<tickDelta> then
                 MatchFlow.HalfTime 0<tickDelta>,

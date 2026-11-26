@@ -592,8 +592,10 @@ module SetPieceReport =
                    * ratio (shortKicks |> Array.filter _.Kept |> Array.length) shortKicks.Length)
                   // A short kick is uncontested until it is in play (Law 16: opponents stay outside the area), so near-certain
                   // completion of the first pass is correct; the band must catch a short kick that goes to an opponent.
+                  // A ceiling below 100 demanded lost first passes that no law asks for: with three hundred short kicks,
+                  // none or a few lost is that near-certainty.
                   85.0
-                  99.0
+                  100.0
                   "%"
               measure
                   "throw-in median award to kick"
@@ -986,3 +988,68 @@ module SetPieceReport =
         printfn "  kicks per shootout %5.1f" (ratio kicks finished.Length)
         printfn "  scored             %5.1f%%   band 60..85" (100.0 * ratio scored kicks)
         printfn "  minutes per shootout %4.1f" (Array.average seconds / 60.0)
+
+    /// Live flights by strike kind: how many rise above head height and how many someone goes up for. The aerial
+    /// duel count depends on both, so this shows which of them is short.
+    let private benchAerials (cfg: BalanceConfig) (seed: uint64) =
+        let ctx = SimulatorRunner.corpusContext cfg seed
+
+        match Simulator.start Scheduler.systems ctx seed MatchRunMode.Fast with
+        | Error error -> failwithf "aerial bench session rejected: %A" error
+        | Ok session ->
+            let world = session.World
+
+            let flights =
+                System.Collections.Generic.Dictionary<ActionId, StrikeKind * float * bool>()
+
+            while world.State.Flow <> MatchFlow.MatchEnded
+                  && world.State.Tick < MatchSession.maxTicks do
+                MatchSession.advanceTo (world.State.Tick + 1<subtick>) session |> ignore
+
+                match world.State.Ball.Control, world.State.Ball.Impulse with
+                | BallControl.Airborne, Some impulse when world.State.Flow = MatchFlow.Live ->
+                    let z = float world.State.Ball.Position.Z
+
+                    let claimed =
+                        match world.AerialClaim with
+                        | ValueSome claim -> claim.Flight = impulse.ActionId
+                        | ValueNone -> false
+
+                    match flights.TryGetValue impulse.ActionId with
+                    | true, (kind, top, was) -> flights[impulse.ActionId] <- (kind, max top z, was || claimed)
+                    | _ -> flights[impulse.ActionId] <- (impulse.StrikeKind, z, claimed)
+                | _ -> ()
+
+            let duels =
+                session.Events
+                |> Seq.filter (fun ev ->
+                    match ev.Data with
+                    | EventData.AerialDuel _ -> true
+                    | _ -> false)
+                |> Seq.length
+
+            List.ofSeq flights.Values, duels
+
+    let aerials (cfg: BalanceConfig) (n: int) (seedBase: uint64) =
+        let runs = seedsOf n seedBase |> Array.Parallel.map (benchAerials cfg)
+        let all = runs |> Array.toList |> List.collect fst
+        let matches = float n
+
+        printfn
+            "aerial bench: %d matches (seed base %d), duels per match %.1f"
+            n
+            seedBase
+            (float (Array.sumBy snd runs) / matches)
+
+        printfn "%-22s %8s %8s %8s" "strike kind" "flights" "over 2m" "claimed"
+
+        for kind, group in all |> List.groupBy (fun (k, _, _) -> k) do
+            let high = group |> List.filter (fun (_, top, _) -> top > 2.0) |> List.length
+            let claimed = group |> List.filter (fun (_, _, c) -> c) |> List.length
+
+            printfn
+                "%-22s %8.1f %8.1f %8.1f"
+                (sprintf "%A" kind)
+                (float group.Length / matches)
+                (float high / matches)
+                (float claimed / matches)

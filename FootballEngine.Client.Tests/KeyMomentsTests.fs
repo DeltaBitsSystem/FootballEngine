@@ -18,6 +18,8 @@ let private baseInput tick : KeyMoments.SliceInput =
       Events = [||]
       BallX = 0.0
       BallY = 0.0
+      BallVX = 0.0
+      BallVY = 0.0
       Possession = Some ClubSide.Home
       HomeAttacksPositiveX = true
       PendingRestart = None
@@ -111,6 +113,66 @@ let unitTests =
 
               let authorized, _ = stepKeyMoments (corner (seconds 30) true) KeyMoments.init
               Expect.equal authorized.Pace KeyMoments.Watch "the delivery of an authorized corner is watched"
+
+          testCase "a ball held while play is stopped is not a chance, however near the goal"
+          <| fun _ ->
+              let halfTime =
+                  { nearAwayGoal (seconds 10) with
+                      InPlay = false }
+
+              let next, _ = stepKeyMoments halfTime KeyMoments.init
+              Expect.equal next.Pace KeyMoments.Cruise "a striker standing by the goal through half-time is cruised"
+
+              let live, _ = stepKeyMoments (nearAwayGoal (seconds 10)) KeyMoments.init
+              Expect.equal live.Pace KeyMoments.Watch "the same ball in live play is watched"
+
+          testCase "a loose ball leaving the box fast is a clearance; one dropping into it is a chance"
+          <| fun _ ->
+              let loose vx =
+                  { nearAwayGoal (seconds 10) with
+                      Possession = None
+                      BallVX = vx }
+
+              let cleared, _ = stepKeyMoments (loose -20.0) KeyMoments.init
+              Expect.equal cleared.Pace KeyMoments.Cruise "a clearance hit away from the goal is not watched"
+
+              let dropping, _ = stepKeyMoments (loose 15.0) KeyMoments.init
+              Expect.equal dropping.Pace KeyMoments.Watch "a ball played toward the goal is watched"
+
+              let rebound, _ = stepKeyMoments (loose -3.0) KeyMoments.init
+              Expect.equal rebound.Pace KeyMoments.Watch "a slow ball off the box can still be reached"
+
+          testCase "a free kick deep in the attacking half is watched, a corner-length limit still holds for corners"
+          <| fun _ ->
+              let due = seconds 30
+
+              let restart kind x y =
+                  { baseInput due with
+                      Possession = None
+                      PendingRestart =
+                          Some
+                              { Kind = kind
+                                Side = ClubSide.Home
+                                X = x
+                                Y = y
+                                Authorized = true
+                                DueTick = due } }
+
+              // 47 m from the goal, the distance of the indirect free kick whose header goal was once missed.
+              let deep, _ =
+                  stepKeyMoments (restart SetPieceKind.IndirectFreeKick 14.0 27.6) KeyMoments.init
+
+              Expect.equal deep.Pace KeyMoments.Watch "a free kick that can be swung into the box is watched"
+
+              let own, _ =
+                  stepKeyMoments (restart SetPieceKind.FreeKick -10.0 0.0) KeyMoments.init
+
+              Expect.equal own.Pace KeyMoments.Cruise "a free kick in the own half is not a chance"
+
+              let throwIn, _ =
+                  stepKeyMoments (restart SetPieceKind.ThrowIn 14.0 34.0) KeyMoments.init
+
+              Expect.equal throwIn.Pace KeyMoments.Cruise "a throw-in at the same depth is not"
 
           testCase "a goal stops exactly once, only after four seconds past the goal tick"
           <| fun _ ->

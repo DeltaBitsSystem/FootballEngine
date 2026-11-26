@@ -682,6 +682,9 @@ module Program =
             | "shootouts" :: rest ->
                 SetPieceReport.shootouts cfg (countArg rest 40) (seedBaseArg rest)
                 0
+            | "aerials" :: rest ->
+                SetPieceReport.aerials cfg (countArg rest 8) (seedBaseArg rest)
+                0
             | "keepers" :: rest ->
                 KeeperReport.run cfg (countArg rest 40) (seedBaseArg rest)
                 0

@@ -23,21 +23,49 @@ module Actions =
             let frame = (MatchWorld.team world side).Frame
             let x = MatchWorld.posX frame slot
             let y = MatchWorld.posY frame slot
-            let dir = MatchMath.goalDirection side
+            let dir = float (MatchMath.goalDirection side)
+            let actions = ctx.Ctx.Config.Actions
 
-            let targetX = MatchMath.ownGoalX side + 30.0<meter> * dir
-            let targetY = 0.0<meter>
-            let d = MatchMath.dist x y targetX targetY
-            let speed = 20.0
-            let direction = max d 0.001
+            let distance, r1 =
+                Rng.uniform (float actions.FootClearanceMinDistance) (float actions.FootClearanceMaxDistance) rng
 
-            let linearVelocity: LinearVelocity =
-                { X = float (targetX - x) / direction * speed * 1.0<meterPerSecond>
-                  Y = float (targetY - y) / direction * speed * 1.0<meterPerSecond>
-                  Z = 5.0<meterPerSecond> }
+            let arrival, r2 =
+                Rng.uniform (float actions.FootClearanceArrivalMin) (float actions.FootClearanceArrivalMax) r1
+
+            let speed, r3 =
+                Rng.uniform (float actions.FootClearanceSpeedMin) (float actions.FootClearanceSpeedMax) r2
+
+            // Up the pitch and out toward the flank the ball is on, away from the middle in front of goal.
+            let limitX = float Pitch.HalfLength - 1.0
+            let limitY = float Pitch.HalfWidth - 1.0
+            let shift = if float y >= 0.0 then 1.0 else -1.0
+
+            let targetX =
+                MatchMath.clamp (-limitX) limitX (float x + dir * distance) * 1.0<meter>
+
+            let targetY =
+                MatchMath.clamp (-limitY) limitY (float y + shift * float actions.FootClearanceLateralShift)
+                * 1.0<meter>
+
+            let launch =
+                BallFlight.solve
+                    ctx.Ctx.Config.Ball
+                    (float (SimulationClock.dt ctx.Clock))
+                    { X = world.State.Ball.Position.X
+                      Y = world.State.Ball.Position.Y
+                      Z = world.State.Ball.Position.Z }
+                    { X = targetX
+                      Y = targetY
+                      Z = arrival * 1.0<meter> }
+                    (speed * 1.0<meterPerSecond>)
+                    { Top = 0.0<radianPerSecond>
+                      Side = 0.0<radianPerSecond>
+                      Roll = 0.0<radianPerSecond> }
+
+            let linearVelocity = launch.Velocity
 
             let angularVelocity =
-                { Top = -0.8<radianPerSecond>
+                { Top = 0.0<radianPerSecond>
                   Side = 0.0<radianPerSecond>
                   Roll = 0.0<radianPerSecond> }
 
@@ -54,12 +82,13 @@ module Actions =
                     (SimTick.ofSubTicks tick)
                     ExecutionContext.OpenPlay
 
-            let arrival =
-                tick + int (round (d / speed * float ctx.Clock.SubTicksPerSecond)) * 1<subtick>
+            let arrivalTick =
+                tick
+                + int (round (launch.Seconds * float ctx.Clock.SubTicksPerSecond)) * 1<subtick>
 
-            BallFootContact.request ctx world buffer impulse (TrajectoryIntent.Cleared) (Some arrival)
+            BallFootContact.request ctx world buffer impulse (TrajectoryIntent.Cleared) (Some arrivalTick)
 
-            rng
+            r3
         | DeliverCross -> Cross.launch ctx rng world buffer side slot
 
     let private prepareChallenges (ctx: SystemContext) (world: World) =

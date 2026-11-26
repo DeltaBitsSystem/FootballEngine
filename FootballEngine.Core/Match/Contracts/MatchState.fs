@@ -209,7 +209,8 @@ type MatchFlow =
     | Live
     | GoalPause of remaining: int<tickDelta> * side: ClubSide * scorer: PlayerId option
     | VARReview of remaining: int<tickDelta> * incident: VARIncident
-    | InjuryPause of remaining: int<tickDelta>
+    /// `down`: the player hurt in open play, lying where he fell until play restarts and he is carried off.
+    | InjuryPause of remaining: int<tickDelta> * down: PlayerId voption
     | Restart of RestartState
     | HalfTime of remaining: int<tickDelta>
     | ExtraTimeBreak of remaining: int<tickDelta>

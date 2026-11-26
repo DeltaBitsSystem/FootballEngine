@@ -73,9 +73,9 @@ module FlowTests =
                           LastTouch = Some toucher })
 
                   let flow', events =
-                      Flow.tick clock ctx world 0<subtick> (MatchFlow.InjuryPause(1<tickDelta>))
+                      Flow.tick clock ctx world 0<subtick> (MatchFlow.InjuryPause(1<tickDelta>, ValueNone))
 
-                  Expect.equal flow' (MatchFlow.InjuryPause 0<tickDelta>) "injury pause expired"
+                  Expect.equal flow' (MatchFlow.InjuryPause(0<tickDelta>, ValueNone)) "injury pause expired"
 
                   match events with
                   | [ { Data = EventData.SetPieceAt(SetPieceKind.DroppedBall, ClubSide.Away, x, y) } ] ->

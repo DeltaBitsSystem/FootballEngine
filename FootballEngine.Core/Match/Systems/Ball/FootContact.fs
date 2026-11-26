@@ -541,7 +541,10 @@ module BallFootContact =
                         let inset = float cfg.Positioning.TargetInset
                         let limitX = float Pitch.HalfLength - inset
                         let limitY = float Pitch.HalfWidth - inset
-                        let groundPass = impulse.StrikeKind = StrikeKind.Pass
+                        // A lofted pass keeps its solved flight and only turns toward the new lead.
+                        let groundPass =
+                            impulse.StrikeKind = StrikeKind.Pass
+                            && impulse.LinearVelocity.Z <= 0.0<meterPerSecond>
 
                         let flight distance =
                             if groundPass then

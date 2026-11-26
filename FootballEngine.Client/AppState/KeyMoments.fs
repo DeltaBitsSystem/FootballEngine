@@ -25,6 +25,14 @@ module KeyMoments =
     /// about 34 m from the centre of the goal, so anything shorter would never show a corner.
     let setPieceZoneMeters = 35.0
 
+    /// A free kick is swung into the box from anywhere in the attacking half; a header scored three seconds after a
+    /// 47 m indirect free kick was missed when free kicks shared the corner's zone.
+    let freeKickZoneMeters = 50.0
+
+    /// A loose ball leaving the goal it is near faster than this is a clearance, not a chance: counting cleared balls
+    /// made more than half of a match watched once play went to the air. Slower, it is a rebound someone can reach.
+    let clearanceSpeedMetersPerSecond = 8.0
+
     /// A set piece is watched this long before the earliest authorization. A penalty is struck about two seconds after
     /// it is authorized, so watching only from authorization would start its build-up too late to show three seconds of it.
     let setPieceLeadSeconds = 4
@@ -74,6 +82,9 @@ module KeyMoments =
             Events: MatchEvent[]
             BallX: float
             BallY: float
+            /// Ball velocity over the ground, m/s: it tells a clearance leaving the box from a ball dropping into it.
+            BallVX: float
+            BallVY: float
             Possession: ClubSide option
             HomeAttacksPositiveX: bool
             PendingRestart: PendingRestart option
@@ -129,6 +140,8 @@ module KeyMoments =
           Events = events
           BallX = float ball.Position.X
           BallY = float ball.Position.Y
+          BallVX = float ball.Position.Vx
+          BallVY = float ball.Position.Vy
           Possession =
             match ball.Control with
             | Controlled(side, _)
@@ -193,6 +206,9 @@ module KeyMoments =
     let private inDangerZone (input: SliceInput) =
         let ballInZone =
             match input.Possession with
+            // Through half-time the ball stays with whoever held it when the whistle went; a striker standing by
+            // the goal for fifteen minutes is not a chance, and it once made half of a match watched.
+            | Some _ when not input.InPlay -> false
             | Some side ->
                 distanceToAttackedGoal input.HomeAttacksPositiveX side input.BallX input.BallY
                 <= dangerZoneMeters
@@ -205,10 +221,15 @@ module KeyMoments =
             // A restart or a goal pause is excluded: a goal kick waits with a loose ball inside the zone and a ball
             // resting in the net is not a chance.
             | None when input.InPlay && input.PendingRestart.IsNone ->
-                distanceToAttackedGoal input.HomeAttacksPositiveX ClubSide.Home input.BallX input.BallY
-                <= looseBallZoneMeters
-                || distanceToAttackedGoal input.HomeAttacksPositiveX ClubSide.Away input.BallX input.BallY
-                   <= looseBallZoneMeters
+                let threatens side =
+                    let gx = goalX input.HomeAttacksPositiveX side
+                    let dx, dy = input.BallX - gx, input.BallY
+                    let distance = sqrt (dx * dx + dy * dy)
+                    let leaving = (input.BallVX * dx + input.BallVY * dy) / max distance 1e-6
+
+                    distance <= looseBallZoneMeters && leaving <= clearanceSpeedMetersPerSecond
+
+                threatens ClubSide.Home || threatens ClubSide.Away
             | None -> false
 
         // The walk-up to a set piece is ~15-25 s of players getting into place; it is cruised, and the restart is
@@ -220,13 +241,14 @@ module KeyMoments =
                 || input.Tick + setPieceLeadSeconds * input.SubticksPerSecond * 1<subtick>
                    >= restart.DueTick
                 ->
+                let distance =
+                    distanceToAttackedGoal input.HomeAttacksPositiveX restart.Side restart.X restart.Y
+
                 match restart.Kind with
                 | SetPieceKind.Penalty
-                | SetPieceKind.Corner
+                | SetPieceKind.Corner -> distance <= setPieceZoneMeters
                 | SetPieceKind.FreeKick
-                | SetPieceKind.IndirectFreeKick ->
-                    distanceToAttackedGoal input.HomeAttacksPositiveX restart.Side restart.X restart.Y
-                    <= setPieceZoneMeters
+                | SetPieceKind.IndirectFreeKick -> distance <= freeKickZoneMeters
                 | _ -> false
             | _ -> false
 
