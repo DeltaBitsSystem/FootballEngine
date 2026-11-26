@@ -592,10 +592,8 @@ module SetPieceReport =
                    * ratio (shortKicks |> Array.filter _.Kept |> Array.length) shortKicks.Length)
                   // A short kick is uncontested until it is in play (Law 16: opponents stay outside the area), so near-certain
                   // completion of the first pass is correct; the band must catch a short kick that goes to an opponent.
-                  // A ceiling below 100 demanded lost first passes that no law asks for: with three hundred short kicks,
-                  // none or a few lost is that near-certainty.
                   85.0
-                  100.0
+                  99.0
                   "%"
               measure
                   "throw-in median award to kick"

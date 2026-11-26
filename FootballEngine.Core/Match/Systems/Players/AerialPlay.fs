@@ -882,12 +882,16 @@ module AerialPlay =
 
                     // Only a ball played long (a lofted pass, a clearance, a long goal kick) is read and chased by
                     // both sides. A set-piece delivery has its own runs and marks to keep, and a loose header or a
-                    // deflection in the box is a scramble, not a long ball two men line up under.
+                    // deflection in the box is a scramble, not a long ball two men line up under. A header outside
+                    // the boxes is the second ball of a long one, and both sides go for it.
                     let read =
                         match impulse.StrikeKind with
                         | StrikeKind.Pass
                         | StrikeKind.Clearance
                         | StrikeKind.Restart SetPieceKind.GoalKick -> true
+                        | StrikeKind.Header ->
+                            let boxEdge = float Pitch.HalfLength - float Pitch.PenaltyAreaDepth
+                            abs (float world.State.Ball.Position.X) < boxEdge
                         | _ -> false
 
                     if read && world.AerialClaim.IsNone then
