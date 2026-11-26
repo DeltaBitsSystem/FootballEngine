@@ -809,8 +809,31 @@ module Shots =
                 select kind
                 |> Option.map (fun restart ->
                     // The window reaches back to the award so the set-up shows, and is capped at 50 s for the viewer.
-                    let start = max 0 (secondOf restart.Plan.AwardTick - 2)
-                    let finish = min (start + 50) (secondOf restart.Completed.Tick + tailSeconds)
+                    // A dropped ball follows the injury that stopped play; the clip opens on the fall, so the player
+                    // is seen down through the stoppage, not only the restart after he was carried off.
+                    let opening =
+                        if restart.Plan.Kind = FootballEngine.Core.Match.SetPieceKind.DroppedBall then
+                            events
+                            |> List.filter (fun event ->
+                                event.Tick <= restart.Plan.AwardTick
+                                && (match event.Data with
+                                    | FootballEngine.Core.Match.EventData.Injury _ -> true
+                                    | _ -> false))
+                            |> List.tryLast
+                            |> Option.map _.Tick
+                            |> Option.defaultValue restart.Plan.AwardTick
+                        else
+                            restart.Plan.AwardTick
+
+                    let start = max 0 (secondOf opening - 2)
+                    // The injury pause alone is a minute, so a dropped ball needs longer to reach its restart.
+                    let cap =
+                        if restart.Plan.Kind = FootballEngine.Core.Match.SetPieceKind.DroppedBall then
+                            80
+                        else
+                            50
+
+                    let finish = min (start + cap) (secondOf restart.Completed.Tick + tailSeconds)
 
                     { Clip =
                         { Name = name
