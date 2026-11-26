@@ -26,8 +26,10 @@ module MatchHudLayout =
 
     let carrierY width height = float32 height / scale width - 122.0f
 
+    // The bottom-right corner: centred, the map covered the goal and keeper whenever the camera looked down the
+    // pitch from behind a goal, the view every penalty and corner is shown from.
     let mapX width =
-        (float32 width / scale width - mapWidth) / 2.0f
+        float32 width / scale width - mapWidth - top
 
     let mapY width height =
         float32 height / scale width - mapHeight - 17.0f

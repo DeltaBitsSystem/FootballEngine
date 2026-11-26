@@ -90,10 +90,14 @@ module Shots =
 
     /// A recorded span of the played match. Its name becomes the file stem suffix, so goal clips stay `01`, `02`.
     type Clip =
-        { Name: string
-          StartSecond: int
-          EndSecond: int
-          Camera: ViewerCamera option }
+        {
+            Name: string
+            StartSecond: int
+            EndSecond: int
+            Camera: ViewerCamera option
+            /// A stretch left out, as a broadcast cuts away from a long stoppage; the two sides are joined.
+            Cut: (int * int) option
+        }
 
     type Context = { Opts: Options; Demo: State }
 
@@ -538,6 +542,43 @@ module Shots =
                 Dispatcher.UIThread.Invoke(fun () -> window.LayoutUpdated.RemoveHandler handler)
         }
 
+    /// Joins recorded spans into one clip without re-encoding: every span comes from the same recorder settings, so
+    /// the streams match and the concat demuxer can copy them. The parts are removed once joined.
+    let private joinParts (parts: string list) (output: string) =
+        let list = output + ".parts.txt"
+
+        File.WriteAllLines(list, parts |> List.map (fun part -> $"file '{Path.GetFullPath part}'"))
+
+        let info =
+            ProcessStartInfo("ffmpeg", UseShellExecute = false, RedirectStandardError = true)
+
+        for argument in
+            [ "-y"
+              "-loglevel"
+              "error"
+              "-f"
+              "concat"
+              "-safe"
+              "0"
+              "-i"
+              list
+              "-c"
+              "copy"
+              output ] do
+            info.ArgumentList.Add argument
+
+        use joiner = Process.Start info
+        let errors = joiner.StandardError.ReadToEnd()
+        joiner.WaitForExit()
+
+        if joiner.ExitCode <> 0 then
+            eprintfn $"[video] joining clip parts failed: {errors}"
+        else
+            File.Delete list
+
+            for part in parts do
+                File.Delete part
+
     /// Records one X11 window as a video while the match plays: a clip costs its own length, where grabbing one
     /// window image per frame cost half a second each. A window id, not a screen region: under a Wayland desktop
     /// the root window shows nothing of the viewer.
@@ -802,7 +843,8 @@ module Shots =
                         { Name = name
                           StartSecond = start
                           EndSecond = min matchEnd (min (start + 80) (thirdKick + 3))
-                          Camera = camera }
+                          Camera = camera
+                          Cut = None }
                       Kind = kind
                       Side = "-"
                       Award = "-"
@@ -837,11 +879,26 @@ module Shots =
 
                     let finish = min (start + cap) (secondOf restart.Completed.Tick + tailSeconds)
 
+                    // The minute of injury treatment is cut as a broadcast cuts it: the fall and the player down, then
+                    // the last seconds before the drop, where he is still down and the others wait 4 m away.
+                    let cut =
+                        let fallEnd = start + 10
+                        let resume = secondOf restart.Plan.AwardTick - 8
+
+                        if
+                            restart.Plan.Kind = FootballEngine.Core.Match.SetPieceKind.DroppedBall
+                            && resume - fallEnd > 5
+                        then
+                            Some(fallEnd, resume)
+                        else
+                            None
+
                     { Clip =
                         { Name = name
                           StartSecond = start
                           EndSecond = min matchEnd finish
-                          Camera = camera }
+                          Camera = camera
+                          Cut = cut }
                       Kind = kind
                       Side = string restart.Plan.Side
                       Award = string (int restart.Plan.AwardTick)
@@ -1327,7 +1384,8 @@ module Shots =
                     { Name = $"%02d{index + 1}"
                       StartSecond = max 0 (goalAt - ctx.Opts.VideoLeadSeconds)
                       EndSecond = goalAt + ctx.Opts.VideoTailSeconds
-                      Camera = ctx.Opts.VideoCamera })
+                      Camera = ctx.Opts.VideoCamera
+                      Cut = None })
 
             // Only goal clips are expected to move the score; a set-piece clip that does not is not a failed replay.
             let isGoalClip (clip: Clip) = not (clip.Name.StartsWith "setpiece-")
@@ -1355,27 +1413,49 @@ module Shots =
 
                         if not ctx.Opts.VideoStepped then
                             let output = $"{stem}-{clip.Name}.mp4"
-                            let seconds = float (clip.EndSecond - start)
+
+                            let spans =
+                                match clip.Cut with
+                                | Some(cutFrom, cutTo) -> [ start, cutFrom; cutTo, clip.EndSecond ]
+                                | None -> [ start, clip.EndSecond ]
 
                             let wall = Stopwatch.StartNew()
+                            let parts = ResizeArray<string>()
 
-                            use recorder =
-                                startWindowRecording
-                                    (ViewerDiagnostics.nativeWindowId ())
-                                    seconds
-                                    ctx.Opts.VideoFps
-                                    output
-                            // ffmpeg opens the display before the first frame; releasing the hold earlier loses the clip start.
-                            do! Async.Sleep 400
-                            do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt MatchSession.maxTicks)
-                            let! errors = recorder.StandardError.ReadToEndAsync() |> Async.AwaitTask
-                            recorder.WaitForExit()
+                            for index, (spanStart, spanEnd) in List.indexed spans do
+                                let part =
+                                    if spans.Length = 1 then
+                                        output
+                                    else
+                                        $"{stem}-{clip.Name}-part{index}.mp4"
 
-                            if recorder.ExitCode <> 0 then
-                                eprintfn $"[video] screen recording failed: {errors}"
+                                if index > 0 then
+                                    do! openReplayAt dispatch spanStart true clip.Camera
+
+                                use recorder =
+                                    startWindowRecording
+                                        (ViewerDiagnostics.nativeWindowId ())
+                                        (float (spanEnd - spanStart))
+                                        ctx.Opts.VideoFps
+                                        part
+                                // ffmpeg opens the display before the first frame; releasing the hold earlier loses the clip start.
+                                do! Async.Sleep 400
+                                do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt MatchSession.maxTicks)
+                                let! errors = recorder.StandardError.ReadToEndAsync() |> Async.AwaitTask
+                                recorder.WaitForExit()
+
+                                if recorder.ExitCode <> 0 then
+                                    eprintfn $"[video] screen recording failed: {errors}"
+
+                                parts.Add part
+
+                            if parts.Count > 1 then
+                                joinParts (List.ofSeq parts) output
+
+                            let seconds = spans |> List.sumBy (fun (a, b) -> b - a)
 
                             printfn
-                                $"[video] clip {clip.Name} at {start}s: recorded {seconds:F0}s in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
+                                $"[video] clip {clip.Name} at {start}s: recorded {seconds}s in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
                         else
                             // A slow capture must not let interpolation, wind or the boards follow the wall clock.
                             ViewerDiagnostics.pinPresentationClock true
