@@ -2048,17 +2048,21 @@ module ContactDynamics =
 
                     let falls = state.Status = BodyContactStatus.BodyFalling
 
+                    // Contact resolution draws no randomness (its RNG stream is the duel's), so what follows a fall
+                    // varies by a hash of who fell and when: reproducible, and not the same every fall. The salt keeps
+                    // the time down and the injury independent of each other.
+                    let fallHash (salt: uint64) =
+                        let h =
+                            (uint64 (int tick) * 0x9E3779B97F4A7C15UL)
+                            ^^^ (uint64 (playerValue pid) * 0xBF58476D1CE4E5B9UL)
+                            ^^^ salt
+
+                        let h = (h ^^^ (h >>> 31)) * 0x94D049BB133111EBUL
+                        float ((h ^^^ (h >>> 29)) >>> 11) / 9007199254740992.0
+
                     let struct (commitAt, exitsAt) =
                         if falls then
-                            // Contact resolution draws no randomness (its RNG stream is the duel's), so the time
-                            // down varies by a hash of who fell and when: reproducible, and not the same every fall.
-                            let mixed =
-                                let h =
-                                    (uint64 (int tick) * 0x9E3779B97F4A7C15UL)
-                                    ^^^ (uint64 (playerValue pid) * 0xBF58476D1CE4E5B9UL)
-
-                                let h = (h ^^^ (h >>> 31)) * 0x94D049BB133111EBUL
-                                float ((h ^^^ (h >>> 29)) >>> 11) / 9007199254740992.0
+                            let mixed = fallHash 0UL
 
                             let ground =
                                 float cfg.GroundSecondsMin
@@ -2108,6 +2112,26 @@ module ContactDynamics =
                         buffer.Events.Add
                             { Tick = tick
                               Data = EventData.PlayerDown(pid, foul) }
+
+                    // Only a fair challenge in open play: after a foul the restart is the free kick, and the injury
+                    // pause would replace it. Keepers are left out because their replacement must be a keeper.
+                    let injured =
+                        falls
+                        && foul.IsNone
+                        && world.State.Flow = MatchFlow.Live
+                        && (MatchWorld.profileOf ctx.Ctx side slot).Role <> SlotRole.Goalkeeper
+                        && fallHash 0xD6E8FEB86659FD93UL < cfg.FallInjuryChance
+
+                    if injured then
+                        let severity =
+                            if fallHash 0xA0761D6478BD642FUL < cfg.FallInjurySevereShare then
+                                4
+                            else
+                                3
+
+                        buffer.Events.Add
+                            { Tick = tick
+                              Data = EventData.Injury(pid, severity) }
 
     /// ballFirst: the challenge had already played the ball. That is a fair tackle unless the follow-through is
     /// dangerous, so only DangerousBallFirstSpeed and above makes it a foul.

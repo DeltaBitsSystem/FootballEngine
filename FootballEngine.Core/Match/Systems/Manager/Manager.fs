@@ -137,6 +137,46 @@ module ManagerSystem =
               | OccupancyKind.Sidelined pOut when pOut.Reason = PlayerOutReason.Substituted -> yield slot
               | _ -> () ]
 
+    /// The medical staff, not tactics, decides this: a player who cannot go on is replaced at once, by a bench
+    /// player of his role when there is one, so no manager style leaves a side short by choice.
+    let private replaceInjured (ctx: SystemContext) (world: World) (buffer: EventBuffer) (side: ClubSide) : unit =
+        let team = MatchWorld.team world side
+
+        if canChange ctx team then
+            let lineup = MatchWorld.lineup ctx.Ctx side
+            let frame = team.Frame
+
+            let injured =
+                seq { 0 .. lineup.SlotCount - 1 }
+                |> Seq.tryFind (fun slot ->
+                    match frame.Occupancy.[slot] with
+                    | OccupancyKind.Sidelined { Reason = PlayerOutReason.Injury } -> true
+                    | _ -> false)
+
+            match injured with
+            | Some slot ->
+                let bench =
+                    benchSlots lineup frame
+                    |> List.filter (fun b -> not (Set.contains lineup.Profiles.[b].Id team.Substitution.UsedIncoming))
+
+                let role = lineup.Profiles.[slot].Role
+
+                let pick =
+                    match bench |> List.filter (fun b -> lineup.Profiles.[b].Role = role) with
+                    | b :: _ -> Some b
+                    | [] ->
+                        bench
+                        |> List.filter (fun b -> lineup.Profiles.[b].Role <> SlotRole.Goalkeeper)
+                        |> List.tryHead
+
+                match pick with
+                | Some b ->
+                    buffer.Events.Add
+                        { Tick = world.State.Tick
+                          Data = EventData.SubstitutionRequested(lineup.Profiles.[slot].Id, lineup.Profiles.[b].Id) }
+                | None -> ()
+            | None -> ()
+
     let private isForwardRole (role: SlotRole) =
         match role with
         | SlotRole.Striker
@@ -526,6 +566,8 @@ module ManagerSystem =
                     [ ClubSide.Home; ClubSide.Away ]
 
             for side in sides do
+                replaceInjured ctx world buffer side
+
                 let profile =
                     (if side = ClubSide.Home then
                          ctx.Ctx.HomeClub

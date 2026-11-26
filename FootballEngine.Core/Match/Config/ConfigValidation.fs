@@ -716,6 +716,12 @@ module ConfigValidation =
 
           if c.StaggerSeconds <= 0.0<second> || c.StaggerSeconds > 3.0<second> then
               yield "Contact.StaggerSeconds must be in (0, 3] s"
+
+          if not (c.FallInjuryChance >= 0.0 && c.FallInjuryChance <= 1.0) then
+              yield "Contact.FallInjuryChance must be in [0, 1]"
+
+          if not (c.FallInjurySevereShare >= 0.0 && c.FallInjurySevereShare <= 1.0) then
+              yield "Contact.FallInjurySevereShare must be in [0, 1]"
           if
               not (System.Double.IsFinite c.PositionCorrectionPercent)
               || c.PositionCorrectionPercent < 0.0

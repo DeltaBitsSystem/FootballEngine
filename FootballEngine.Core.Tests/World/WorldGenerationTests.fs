@@ -229,9 +229,14 @@ module WorldGenerationTests =
                               result)
                           "duplicate result cannot multiply learning"
 
-                      let nextCtx =
-                          MatchContextBuilder.build committed.DayResult.GameState fixture cfg
-                          |> Option.get
+                      // The next kickoff picks its lineups the way the runner does, since a player injured in this
+                      // match can no longer start.
+                      let nextState =
+                          committed.DayResult.GameState
+                          |> LineupOps.ensureForClub fixture.HomeClubId
+                          |> LineupOps.ensureForClub fixture.AwayClubId
+
+                      let nextCtx = MatchContextBuilder.build nextState fixture cfg |> Option.get
 
                       Expect.equal
                           nextCtx.HomeClub.AttackPrior

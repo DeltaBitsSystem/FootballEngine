@@ -172,6 +172,10 @@ type ContactConfig =
         GetUpSeconds: float<second>
         /// Length of a stagger that does not put him down.
         StaggerSeconds: float<second>
+        /// Chance that a fall from a fair challenge leaves the player unable to go on.
+        FallInjuryChance: float
+        /// Share of those injuries that are severe (severity 4) rather than major (severity 3).
+        FallInjurySevereShare: float
         PositionCorrectionPercent: float
         MaximumPositionCorrection: float<meter>
         VelocitySlop: float<meterPerSecond>
@@ -1478,6 +1482,10 @@ module BalanceConfig =
           GetUpSeconds = 0.9<second>
           // A bump he rides is half a second of lost balance, not a fall.
           StaggerSeconds = 0.5<second>
+          // Calibrated so roughly one match in five has a player forced off injured after a fair challenge.
+          FallInjuryChance = 0.0035
+          // Most knocks that end a player's match keep him out for weeks, a quarter for months.
+          FallInjurySevereShare = 0.25
           PositionCorrectionPercent = 0.22
           MaximumPositionCorrection = 0.02<meter>
           VelocitySlop = 0.05<meterPerSecond>

@@ -109,8 +109,10 @@ module EventApply =
 
             match MatchWorld.slotOf ctx side outgoing, MatchWorld.slotOf ctx side incoming with
             | ValueSome outSlot, ValueSome inSlot when outSlot <> inSlot ->
+                // An injured player has already left the pitch; replacing him fills his slot from the bench.
                 match team.Frame.Occupancy.[outSlot] with
-                | OccupancyKind.Active _ when
+                | OccupancyKind.Active _
+                | OccupancyKind.Sidelined { Reason = PlayerOutReason.Injury } when
                     availableSubstitute (MatchWorld.lineup ctx side) team inSlot incoming
                     && team.SubsUsed < ctx.SubstitutionRules.MaxSubstitutions
                     ->
@@ -132,10 +134,25 @@ module EventApply =
             let outX = team.Frame.PosX.[outSlot]
             let outY = team.Frame.PosY.[outSlot]
 
+            let replacesInjured =
+                match team.Frame.Occupancy.[outSlot] with
+                | OccupancyKind.Sidelined _ -> true
+                | OccupancyKind.Active _ -> false
+
             team.Frame.Occupancy.[outSlot] <-
                 OccupancyKind.Sidelined
                     { Id = outgoing
-                      Reason = PlayerOutReason.Substituted }
+                      Reason =
+                        if replacesInjured then
+                            PlayerOutReason.InjuredReplaced
+                        else
+                            PlayerOutReason.Substituted }
+
+            // The injury already took him off the count and closed his participation; the substitute restores it.
+            if replacesInjured then
+                let mutable frame = team.Frame
+                frame.ActiveCount <- frame.ActiveCount + 1
+                team.Frame <- frame
 
             team.Frame.Occupancy.[inSlot] <- OccupancyKind.Active inSlot
             releaseSlot team outSlot
@@ -157,7 +174,10 @@ module EventApply =
             team.Frame.ActiveCache.Revision <- team.Frame.ActiveCache.Revision + 1
             refreshGoalkeeperSlot team
             team.SubsUsed <- team.SubsUsed + 1
-            ParticipationBook.stop team.Participation outgoing tick
+
+            if not replacesInjured then
+                ParticipationBook.stop team.Participation outgoing tick
+
             ParticipationBook.start team.Participation incoming team.Frame.SlotRoles.[inSlot] tick
             team.Frame.ContactGeneration.[inSlot] <- ParticipationBook.generation team.Participation incoming
 

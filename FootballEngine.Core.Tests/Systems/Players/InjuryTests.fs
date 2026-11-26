@@ -1,0 +1,178 @@
+namespace FootballEngine.Core.Tests.Systems.Players
+
+open Expecto
+open FootballEngine.Core.Match
+open FootballEngine.Core.Tests.Infrastructure
+
+/// A fair challenge can end a player's match: play stops for him (Law 5), the bench replaces him, and the game
+/// restarts with a dropped ball (Law 8.2) because nobody committed an offence.
+module InjuryTests =
+
+    let private unwrap result =
+        match result with
+        | Ok value -> value
+        | Error error -> failtestf "unexpected error: %A" error
+
+    let private session (seed: uint64) (chance: float) =
+        let defaults = TestBuilders.defaultCtx ()
+
+        let balance =
+            { defaults.Config with
+                Contact =
+                    { defaults.Config.Contact with
+                        FallInjuryChance = chance } }
+
+        let input =
+            { MatchId = seed
+              // Seven on each bench, so a replacement is always possible within the substitution limit.
+              Context =
+                { defaults with
+                    Config = balance
+                    HomeLineup = TestBuilders.makeLineup 0 18
+                    AwayLineup = TestBuilders.makeLineup 100 18 }
+              Seed = seed
+              EffectiveConfig = EffectiveConfig.fromBalance balance |> unwrap
+              EngineVersion = "tests" }
+
+        MatchSession.create Scheduler.systems input MatchRunMode.Fast |> unwrap
+
+    let private playFor (minutes: int) (session: MatchSession) =
+        let limit = minutes * 60 * 40 * 1<subtick>
+
+        while session.World.State.Flow <> MatchFlow.MatchEnded
+              && session.World.State.Tick < limit do
+            MatchSession.advanceTo (session.World.State.Tick + 400<subtick>) session
+            |> unwrap
+            |> ignore
+
+        List.ofSeq session.Events
+
+    let private injuries (events: MatchEvent list) =
+        events
+        |> List.choose (fun ev ->
+            match ev.Data with
+            | EventData.Injury(pid, severity) -> Some(ev.Tick, pid, severity)
+            | _ -> None)
+
+    let tests =
+        testList
+            "FootballEngine.Core.Systems.Players.InjuryTests"
+            [ testCase
+                  "an injury follows a fair fall, stops play, is replaced and restarts with a dropped ball"
+                  (fun _ ->
+                      let session = session 9UL 1.0
+                      let events = playFor 30 session
+
+                      match injuries events with
+                      | [] -> failtest "a certain injury on every fair fall produced none in thirty minutes"
+                      | (tick, pid, severity) :: _ ->
+                          let ctx = session.Input.Context
+
+                          let fellFairly =
+                              events
+                              |> List.exists (fun ev ->
+                                  ev.Tick = tick && ev.Data = EventData.PlayerDown(pid, ValueNone))
+
+                          Expect.isTrue fellFairly "the injured player went down without a foul on the same tick"
+                          Expect.isTrue (severity = 3 || severity = 4) "an injury that ends a match is major or severe"
+
+                          let side =
+                              match MatchWorld.sideOfPlayer ctx pid with
+                              | ValueSome side -> side
+                              | ValueNone -> failtest "the injured player belongs to a side"
+
+                          let slot =
+                              match MatchWorld.slotOf ctx side pid with
+                              | ValueSome slot -> slot
+                              | ValueNone -> failtest "the injured player has a slot"
+
+                          Expect.notEqual
+                              (MatchWorld.profileOf ctx side slot).Role
+                              SlotRole.Goalkeeper
+                              "keepers are not injured by falls"
+
+                          let after = events |> List.filter (fun ev -> ev.Tick > tick)
+
+                          let dropped =
+                              after
+                              |> List.tryPick (fun ev ->
+                                  match ev.Data with
+                                  | EventData.SetPieceAt(SetPieceKind.DroppedBall, _, _, _) -> Some ev.Tick
+                                  | _ -> None)
+
+                          let pause =
+                              SimulationClock.secondsToSubTicks
+                                  SimulationClock.defaultClock
+                                  ctx.Config.Match.InjuryPauseDuration
+
+                          match dropped with
+                          | Some at ->
+                              Expect.isGreaterThanOrEqual (at - tick) pause "the dropped ball waits for the pause"
+                          | None -> failtest "play stopped for the injury never restarted with a dropped ball"
+
+                          let replaced =
+                              after
+                              |> List.exists (fun ev ->
+                                  match ev.Data with
+                                  | EventData.SubstitutionApplied(out, _) -> out = pid
+                                  | _ -> false)
+
+                          Expect.isTrue replaced "the bench replaced the injured player"
+
+                          let firstFoul =
+                              events
+                              |> List.exists (fun ev ->
+                                  ev.Tick = tick
+                                  && match ev.Data with
+                                     | EventData.Foul _ -> true
+                                     | _ -> false)
+
+                          Expect.isFalse firstFoul "no foul is called for the challenge that injured him")
+
+              testCase "with no injury chance a fair fall never ends a match" (fun _ ->
+                  let events = session 9UL 0.0 |> playFor 30
+                  Expect.isEmpty (injuries events) "no injuries"
+
+                  let downs =
+                      events
+                      |> List.filter (fun ev ->
+                          match ev.Data with
+                          | EventData.PlayerDown(_, ValueNone) -> true
+                          | _ -> false)
+
+                  Expect.isNonEmpty downs "the control still has fair falls, so the first case is not vacuous")
+
+              testCase "a replaced injured player restores the side to eleven" (fun _ ->
+                  let session = session 9UL 1.0
+                  let events = playFor 30 session
+
+                  match injuries events with
+                  | [] -> failtest "no injury"
+                  | (_, pid, _) :: _ ->
+                      let ctx = session.Input.Context
+
+                      let side = MatchWorld.sideOfPlayer ctx pid |> ValueOption.defaultValue ClubSide.Home
+
+                      let team = MatchWorld.team session.World side
+                      let lineup = MatchWorld.lineup ctx side
+
+                      let injuredOut =
+                          [ for slot in 0 .. lineup.SlotCount - 1 do
+                                match team.Frame.Occupancy.[slot] with
+                                | OccupancyKind.Sidelined { Reason = PlayerOutReason.Injury } -> yield slot
+                                | _ -> () ]
+
+                      let reds =
+                          [ for slot in 0 .. lineup.SlotCount - 1 do
+                                match team.Frame.Occupancy.[slot] with
+                                | OccupancyKind.Sidelined { Reason = PlayerOutReason.RedCard } -> yield slot
+                                | _ -> () ]
+
+                      let active = (MatchWorld.activeSlots team.Frame).Length
+
+                      Expect.equal
+                          (active + injuredOut.Length + reds.Length)
+                          lineup.StarterCount
+                          "every starting place is filled, or still waits for a substitute, or was lost to a red"
+
+                      Expect.equal team.Frame.ActiveCount active "the active count matches the occupied slots") ]

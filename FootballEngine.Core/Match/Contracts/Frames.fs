@@ -138,6 +138,8 @@ type IntentFrame =
 [<Struct>]
 type PlayerOutReason =
     | Injury
+    /// Injured and already replaced from the bench: the slot is closed, unlike an Injury still waiting for a substitute.
+    | InjuredReplaced
     | RedCard
     | Substituted
 
