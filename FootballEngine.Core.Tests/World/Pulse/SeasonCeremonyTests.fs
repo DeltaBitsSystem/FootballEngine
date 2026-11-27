@@ -79,7 +79,8 @@ module SeasonCeremonyTests =
                   Played = true
                   HomeScore = Some 0
                   AwayScore = Some 0
-                  Events = events })
+                  Events = events
+                  Review = None })
             |> Map.ofList
 
         { gs with

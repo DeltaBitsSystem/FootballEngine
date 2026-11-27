@@ -271,7 +271,8 @@ module CompetitionProgressTests =
                         Events =
                           [ shootoutFor FootballEngine.Core.Match.ClubSide.Home
                             shootoutFor FootballEngine.Core.Match.ClubSide.Away
-                            shootoutFor FootballEngine.Core.Match.ClubSide.Away ] }
+                            shootoutFor FootballEngine.Core.Match.ClubSide.Away ]
+                        Review = None }
 
                   let cup =
                       { Id = 600
@@ -313,7 +314,8 @@ module CompetitionProgressTests =
                             Played = true
                             HomeScore = Some 0
                             AwayScore = Some 0
-                            Events = [] }
+                            Events = []
+                            Review = None }
 
                       { Id = 700 + fixtureId
                         Name = "Coin Cup"
@@ -356,7 +358,8 @@ module CompetitionProgressTests =
                           Played = true
                           HomeScore = Some 2
                           AwayScore = Some 1
-                          Events = [] }
+                          Events = []
+                          Review = None }
                         { Id = 8002
                           CompetitionId = 800
                           Round = Some Final
@@ -366,7 +369,8 @@ module CompetitionProgressTests =
                           Played = true
                           HomeScore = Some 2
                           AwayScore = Some 0
-                          Events = [] } ]
+                          Events = []
+                          Review = None } ]
 
                   let cup =
                       { Id = 800
@@ -411,7 +415,8 @@ module CompetitionProgressTests =
                           Played = true
                           HomeScore = Some 2
                           AwayScore = Some 1
-                          Events = [] }
+                          Events = []
+                          Review = None }
                         { Id = 8102
                           CompetitionId = 810
                           Round = Some Final
@@ -421,7 +426,8 @@ module CompetitionProgressTests =
                           Played = true
                           HomeScore = Some 1
                           AwayScore = Some 0
-                          Events = [] } ]
+                          Events = []
+                          Review = None } ]
 
                   let cup =
                       { Id = 810

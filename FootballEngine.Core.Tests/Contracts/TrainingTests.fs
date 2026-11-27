@@ -283,7 +283,8 @@ module TrainingTests =
               Played = true
               HomeScore = Some 1
               AwayScore = Some 0
-              Events = [] }
+              Events = []
+              Review = None }
 
         { FixtureId = 1
           Fixture = fixture

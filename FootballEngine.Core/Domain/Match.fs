@@ -19,16 +19,21 @@ type MatchPhase =
     | Attack
 
 type MatchFixture =
-    { Id: MatchId
-      CompetitionId: CompetitionId
-      Round: Round option
-      HomeClubId: ClubId
-      AwayClubId: ClubId
-      ScheduledDate: DateTime
-      Played: bool
-      HomeScore: int option
-      AwayScore: int option
-      Events: FootballEngine.Core.Match.MatchEvent list }
+    {
+        Id: MatchId
+        CompetitionId: CompetitionId
+        Round: Round option
+        HomeClubId: ClubId
+        AwayClubId: ClubId
+        ScheduledDate: DateTime
+        Played: bool
+        HomeScore: int option
+        AwayScore: int option
+        Events: FootballEngine.Core.Match.MatchEvent list
+        /// Read from every event at the final whistle; the stored record is too thin to rebuild it. None until
+        /// played, and for a match the background model resolved without ticks.
+        Review: FootballEngine.Core.Match.MatchReview option
+    }
 
 type AttackDir =
     | LeftToRight

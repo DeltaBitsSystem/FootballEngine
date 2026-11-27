@@ -104,7 +104,8 @@ let matchNavigationTests =
                     Played = false
                     HomeScore = None
                     AwayScore = None
-                    Events = [] }
+                    Events = []
+                    Review = None }
 
               let competition =
                   { Id = 1

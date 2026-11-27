@@ -40,6 +40,9 @@
     <Compile Include="Domain\Club.fs"/>
     <Compile Include="Domain\Staff.fs"/>
     <Compile Include="Domain\ManagerMind.fs"/>
+    <Compile Include="Match\Contracts\Clock.fs"/>
+    <Compile Include="Match\Analysis\MatchReport.fs"/>
+    <Compile Include="Match\Analysis\MatchCauses.fs"/>
     <Compile Include="Domain\Match.fs"/>
     <Compile Include="Domain\MatchMetrics.fs"/>
     <Compile Include="Domain\Competition.fs"/>
@@ -77,7 +80,6 @@
     <Compile Include="Engine\Distributions.fs"/>
     <Compile Include="Engine\Stats.fs"/>
     <Compile Include="Engine\InboxMessages.fs"/>
-    <Compile Include="Match\Contracts\Clock.fs"/>
     <Compile Include="Match\Contracts\MatchState.fs"/>
     <Compile Include="Match\Contracts\Frames.fs"/>
     <Compile Include="Match\Contracts\DefensiveTransition.fs"/>
@@ -122,7 +124,6 @@
      <Compile Include="Match\Simulator\MatchSession.fs"/>
      <Compile Include="Match\Simulator\MatchAdapter.fs"/>
      <Compile Include="Match\Simulator\Simulator.fs"/>
-    <Compile Include="Match\Analysis\MatchCauses.fs"/>
     <Compile Include="Match\Systems\Ball\Dynamics.fs"/>
     <Compile Include="Match\Systems\Ball\Physics.fs"/>
     <Compile Include="Match\Systems\Ball\Flight.fs"/>

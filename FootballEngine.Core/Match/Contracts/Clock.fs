@@ -57,8 +57,12 @@ type ClockPhase =
 
 [<Struct>]
 type MatchClock =
-    { Tick: int<subtick>
-      Phase: ClockPhase }
+    {
+        Tick: int<subtick>
+        Phase: ClockPhase
+        /// Whether the play clock advanced on the last tick; a change is reported as PlayClockChanged.
+        Running: bool
+    }
 
 module MatchClock =
 

@@ -157,7 +157,8 @@ module Gate0Tests =
                           Tick = 108000<subtick>
                           Clock =
                               { Tick = playTick
-                                Phase = ClockPhase.FirstHalf }
+                                Phase = ClockPhase.FirstHalf
+                                Running = false }
                           Flow = MatchFlow.GoalPause(3<tickDelta>, ClubSide.Home, None) }
 
                   let buf = buffer ()

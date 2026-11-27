@@ -51,6 +51,7 @@
     <Compile Include="Systems\Players\TackleFoulTests.fs"/>
     <Compile Include="Systems\Players\InjuryTests.fs"/>
     <Compile Include="Systems\MatchCausesTests.fs"/>
+    <Compile Include="Systems\MatchReportTests.fs"/>
     <Compile Include="Systems\Players\OfficialsTests.fs"/>
     <Compile Include="Systems\Players\RestartWaitTests.fs"/>
     <Compile Include="Systems\Players\ReactionCoherenceTests.fs"/>

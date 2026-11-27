@@ -184,6 +184,7 @@ type MatchJobResult =
       AwayScore: int
       EventsHash: uint64
       Events: MatchEvent list
+      Review: MatchReview
       InjuredPlayers: FootballEngine.Domain.PlayerId list
       HomePlayerStats: MatchPlayerStats[]
       AwayPlayerStats: MatchPlayerStats[]

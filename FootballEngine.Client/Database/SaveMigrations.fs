@@ -22,7 +22,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12 the population development format.
     [<Literal>]
-    let CurrentSchema = 13
+    let CurrentSchema = 14
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -198,8 +198,28 @@ module SaveMigrations =
             return! withClubs |> editChunks "player" (fun _ player -> addPlayerHistory date player)
         }
 
-    /// Released saves are schema 11. Schema 12 exists only in development builds; both load.
-    let steps: SaveMigration list = [ 11, migrate11To12; 12, migrate12To13 ]
+    // Schema 13 -> 14: the post-match review. It is read from every event at the final whistle and the stored record
+    // cannot rebuild it, so a match played before this schema keeps its score and record and shows no review.
+    let private migrate13To14 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        save
+        |> editChunks "competition" (fun _ competition ->
+            result {
+                let! fixturesNode = field competition "Fixtures"
+                let! fixtures = mapValues "Fixtures" fixturesNode
+
+                return!
+                    fixtures
+                    |> List.map (fun fixture ->
+                        objectOf "MatchFixture" fixture
+                        |> Result.bind (fun record ->
+                            addField record "Review" (toNode (None: FootballEngine.Core.Match.MatchReview option))))
+                    |> collect
+                    |> Result.map ignore
+            })
+
+    /// Released saves are schema 11. Schemas 12 and 13 exist only in development builds; all of them load.
+    let steps: SaveMigration list =
+        [ 11, migrate11To12; 12, migrate12To13; 13, migrate13To14 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

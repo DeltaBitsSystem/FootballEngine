@@ -117,6 +117,12 @@ let tests =
                   else
                       fixture.HomeClubId
 
+              // A clock that ran from kick-off without a stop, so a tick of play is its own minute.
+              let clock =
+                  MatchReport.clockOf
+                      [ { Tick = 0<subtick>
+                          Data = EventData.PlayClockChanged(true, 0<subtick>) } ]
+
               let somebody = gs.Players |> Map.toSeq |> Seq.head |> fst
 
               let causes side =
@@ -134,12 +140,12 @@ let tests =
                   let yours = Localization.resolve TranslationKey.CauseYourTeam []
 
                   for cause in causes userSide do
-                      let text = CausePhrases.sentence gs fixture cause
+                      let text = CausePhrases.sentence gs fixture clock cause
                       Expect.isTrue (text.StartsWith yours || text.Contains yours) $"{locale} {cause}: {text}"
                       Expect.isFalse (text.Contains "{") $"{locale} {cause} has no unfilled placeholder"
 
                   for cause in causes rivalSide do
-                      let text = CausePhrases.sentence gs fixture cause
+                      let text = CausePhrases.sentence gs fixture clock cause
                       Expect.stringContains text gs.Clubs[rivalId].Name $"{locale} {cause} names the rival"
                       Expect.isFalse (text.Contains yours) $"{locale} {cause} is not the manager's")
 
@@ -149,12 +155,13 @@ let tests =
                           CausePhrases.sentence
                               gs
                               fixture
-                              (MatchCause.TiredAndKept(userSide, PlayerId somebody, 2400<subtick> * 70, 2))
+                              clock
+                              (MatchCause.TiredAndKept(userSide, PlayerId somebody, 2400<subtick> * 30, 2))
 
-                      Expect.stringContains tired "71'" "minute counted from 1 like the match clock"
+                      Expect.stringContains tired "31'" "minute counted from 1 like the scoreboard"
                       Expect.stringContains tired "2 goals" "plural"
 
                       Expect.stringContains
-                          (CausePhrases.sentence gs fixture (MatchCause.Woodwork(userSide, 1)))
+                          (CausePhrases.sentence gs fixture clock (MatchCause.Woodwork(userSide, 1)))
                           "1 shot."
                           "singular") ]

@@ -57,7 +57,8 @@ module MatchStoriesTests =
           Played = Option.isSome score
           HomeScore = score |> Option.map fst
           AwayScore = score |> Option.map snd
-          Events = events }
+          Events = events
+          Review = None }
 
     let private standing id played won drawn lost gf ga : LeagueStanding =
         { ClubId = id

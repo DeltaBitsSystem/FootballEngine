@@ -491,15 +491,25 @@ module Stepper =
         | _ -> ()
 
         // Clock advances only during play and restarts.
-        match world.State.Flow with
-        | MatchFlow.Live
-        | MatchFlow.Restart _ ->
-            let c = world.State.Clock
+        let running =
+            match world.State.Flow with
+            | MatchFlow.Live
+            | MatchFlow.Restart _ -> true
+            | _ -> false
 
-            world.State <-
-                { world.State with
-                    Clock = { c with Tick = c.Tick + 1<subtick> } }
-        | _ -> ()
+        let c = world.State.Clock
+
+        if running <> c.Running then
+            buffer.Events.Add
+                { Tick = tick
+                  Data = EventData.PlayClockChanged(running, c.Tick) }
+
+        world.State <-
+            { world.State with
+                Clock =
+                    { c with
+                        Tick = (if running then c.Tick + 1<subtick> else c.Tick)
+                        Running = running } }
 
         // Momentum is transient by design: it must decay, or one lucky run would
         // color the rest of the match.

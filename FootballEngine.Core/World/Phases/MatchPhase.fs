@@ -143,6 +143,16 @@ module MatchOutcome =
         extractPlayerStats ctx.HomeLineup world.Home.Participation endAt events,
         extractPlayerStats ctx.AwayLineup world.Away.Participation endAt events
 
+    /// The lineups name every player, the bench included, so the review never guesses a side from the record.
+    let review (ctx: MatchContext) (events: MatchEvent list) : MatchReview =
+        let sides =
+            Array.append
+                (ctx.HomeLineup.Profiles |> Array.map (fun profile -> profile.Id, ClubSide.Home))
+                (ctx.AwayLineup.Profiles |> Array.map (fun profile -> profile.Id, ClubSide.Away))
+            |> Map.ofArray
+
+        MatchReview.build (fun player -> Map.tryFind player sides) events
+
     let private emptyStanding (clubId: ClubId) =
         { ClubId = clubId
           Played = 0
@@ -693,7 +703,8 @@ module MatchPhase =
                         Played = true
                         HomeScore = Some finalWorld.State.HomeScore
                         AwayScore = Some finalWorld.State.AwayScore
-                        Events = MatchEvent.record result.Events }
+                        Events = MatchEvent.record result.Events
+                        Review = Some(review ctx result.Events) }
 
                 let outcome =
                     { FixtureId = fixtureId
@@ -734,7 +745,8 @@ module MatchPhase =
                         Played = true
                         HomeScore = Some played.HomeScore
                         AwayScore = Some played.AwayScore
-                        Events = played.Events }
+                        Events = played.Events
+                        Review = None }
                   HomeScore = played.HomeScore
                   AwayScore = played.AwayScore
                   InjuredPlayers = played.Injured

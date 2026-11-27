@@ -50,7 +50,7 @@ module CausePhrases =
     let private player (gs: GameState) (PlayerId id) =
         GameState.playerName gs id |> Option.defaultValue (string id)
 
-    let sentence (gs: GameState) (fixture: MatchFixture) (cause: MatchCause) : string =
+    let sentence (gs: GameState) (fixture: MatchFixture) (clock: ReportClock) (cause: MatchCause) : string =
         let team = team gs fixture
         let player = player gs
 
@@ -60,7 +60,7 @@ module CausePhrases =
                 TranslationKey.CauseTired
                 [ "team", team side
                   "player", player who
-                  "minute", string (int (SimulationClock.toMatchMinute tiredAt) + 1)
+                  "minute", MatchReport.minuteLabel clock tiredAt
                   "goals", goals conceded ]
         | MatchCause.Finishing(side, scored, xG) ->
             tr

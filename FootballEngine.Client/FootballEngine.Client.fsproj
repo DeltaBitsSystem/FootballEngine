@@ -78,6 +78,7 @@
         <Compile Include="Views\Components\UI.fs"/>
         <Compile Include="Views\Components\PlayerView.fs"/>
         <Compile Include="Views\Components\Display.fs"/>
+        <Compile Include="Views\Components\MatchReportView.fs"/>
         <Compile Include="Views\Components\CareerJourney.fs"/>
         <Compile Include="Views\Components\Sidebar.fs"/>
         <Compile Include="Views\Components\Header.fs"/>
@@ -131,7 +132,6 @@
         <Compile Include="Views\MatchPitch\MatchPitchControl.fs"/>
         <Compile Include="Views\Components\EventTimeline.fs"/>
         <Compile Include="Views\Components\ReplayTimeline.fs"/>
-        <Compile Include="Views\Components\StatsPanel.fs"/>
         <Compile Include="Views\Components\CommentaryOverlay.fs"/>
         <Compile Include="Views\Components\MatchEvidenceInspector.fs"/>
         <Compile Include="Views\Components\MatchViewer.fs"/>

@@ -672,6 +672,7 @@ module EventApply =
             | EventData.DefensiveTransition _ -> ()
             | EventData.PenaltyAppealDenied _ -> ()
             | EventData.AerialDuel _ -> ()
+            | EventData.PlayClockChanged _ -> ()
             | EventData.CollectiveAttack _ -> ()
             | EventData.TeamInstruction _ -> ()
             | EventData.ManagerShift _ -> ()
@@ -837,7 +838,6 @@ module EventApply =
                                     { restart with
                                         Phase = RestartPhase.Completed } }
                 | _ -> ()
-            | EventData.RestartAwarded _
             | EventData.RestartAuthorized _
             | EventData.RestartCommandIssued _
             | EventData.RestartContact _

@@ -281,9 +281,15 @@ let tests =
               Expect.equal fixture.AwayScore (Some result.AwayScore) "away score is preserved"
               Expect.isNone committed.Match.PendingResult "confirmation consumes the pending result"
 
-              Expect.isSome
-                  (CareerFlow.shotFacts committed id fixture.Events)
-                  "facts remain available from the recorded match input"
+              match fixture.Review with
+              | Some review ->
+                  Expect.equal review result.Review "the fixture keeps the review read at the final whistle"
+
+                  Expect.isTrue
+                      (review.Report.Home.Touches |> Array.sum > 0
+                       && review.Report.Away.Touches |> Array.sum > 0)
+                      "the heat maps are read from touches the stored record leaves out"
+              | None -> failtest "a played engine match keeps its review"
 
               let duplicate, command = AppState.update (LiveMsg LiveMsg.ConfirmFinish) committed
               Expect.equal duplicate.Mode committed.Mode "a second confirmation cannot apply consequences twice"

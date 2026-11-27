@@ -386,6 +386,7 @@ module WorldRunner =
           AwayScore = outcome.Final.State.AwayScore
           EventsHash = outcome.EventsHash
           Events = MatchEvent.record outcome.Events
+          Review = MatchOutcome.review job.Input.Context outcome.Events
           InjuredPlayers = MatchContextBuilder.injuredOf outcome.Events |> Set.toList
           HomePlayerStats = homePlayerStats
           AwayPlayerStats = awayPlayerStats
@@ -456,7 +457,8 @@ module WorldRunner =
                                 Played = true
                                 HomeScore = Some result.HomeScore
                                 AwayScore = Some result.AwayScore
-                                Events = result.Events }
+                                Events = result.Events
+                                Review = Some result.Review }
 
                         let outcome =
                             { FixtureId = fixtureId

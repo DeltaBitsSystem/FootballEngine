@@ -103,38 +103,45 @@ let private snapshotRow (path: string) =
     use db = new SQLiteConnection(path, true)
     db.Find<CareerSnapshot>(1)
 
-/// The fixture of a released (11) or development (12) save: every field added after that schema is removed. The
+/// The fixture of a released (11) or development (12, 13) save: every field added after that schema is removed. The
 /// schema-11 fixture also loses the archive and retired players that schema 12 added.
 let private downgradeTo (schema: int) (root: string) (slot: string) =
     let released = (schema = 11)
+    let beforeAgenda = schema <= 12
 
     rewriteSlot
         root
         slot
         schema
         (fun snapshot ->
-            let root = snapshot.AsObject()
-            let clock = root["Clock"].AsObject()
-            clock["Current"] <- JsonNode.Parse """{"Day":1,"Week":1,"Month":1,"Season":1}"""
-            clock["PendingEvents"] <- JsonNode.Parse "[]"
+            if beforeAgenda then
+                let root = snapshot.AsObject()
+                let clock = root["Clock"].AsObject()
+                clock["Current"] <- JsonNode.Parse """{"Day":1,"Week":1,"Month":1,"Season":1}"""
+                clock["PendingEvents"] <- JsonNode.Parse "[]"
 
-            let state = root["State"].AsObject()
+                let state = root["State"].AsObject()
 
-            for name in
-                [ "Rivalries"
-                  "InternationalRecords"
-                  "Situations"
-                  "NextSituationId"
-                  "ManagerMilestones" ] do
-                removeField state name
+                for name in
+                    [ "Rivalries"
+                      "InternationalRecords"
+                      "Situations"
+                      "NextSituationId"
+                      "ManagerMilestones" ] do
+                    removeField state name
 
-            if released then
-                removeField state "FormerPlayers"
+                if released then
+                    removeField state "FormerPlayers"
 
-            for knowledge in mapValues (state["Market"].AsObject()["Knowledge"]) do
-                removeField (knowledge.AsObject()) "Evidence")
+                for knowledge in mapValues (state["Market"].AsObject()["Knowledge"]) do
+                    removeField (knowledge.AsObject()) "Evidence")
         (fun key node ->
-            if key.StartsWith("club:", StringComparison.Ordinal) then
+            if key.StartsWith("competition:", StringComparison.Ordinal) then
+                for fixture in mapValues (node.AsObject()["Fixtures"]) do
+                    removeField (fixture.AsObject()) "Review"
+            elif not beforeAgenda then
+                ()
+            elif key.StartsWith("club:", StringComparison.Ordinal) then
                 let club = node.AsObject()
 
                 for name in
@@ -193,7 +200,27 @@ let private richCareer () : GameState =
                             ObservedOn = gs.CurrentDate
                             Sources = []
                             ReportKey = "report-1"
-                            Evidence = [ "form"; "age" ] } ] } }
+                            Evidence = [ "form"; "age" ] } ] }
+        Competitions =
+            gs.Competitions
+            |> Map.map (fun _ competition ->
+                { competition with
+                    Fixtures =
+                        competition.Fixtures
+                        |> Map.map (fun _ fixture ->
+                            { fixture with
+                                Review = Some(MatchReview.build (fun _ -> None) []) }) }) }
+
+/// A match played before schema 14 keeps its record and has no review.
+let private withoutReviews (state: GameState) : GameState =
+    { state with
+        Competitions =
+            state.Competitions
+            |> Map.map (fun _ competition ->
+                { competition with
+                    Fixtures =
+                        competition.Fixtures
+                        |> Map.map (fun _ fixture -> { fixture with Review = None }) }) }
 
 let private expectedHistory (date: DateTime) (player: Player) : PlayerSpell list =
     let spell club youth =
@@ -214,6 +241,8 @@ let private expectedHistory (date: DateTime) (player: Player) : PlayerSpell list
 /// What a career saved at `original` must load as, written without the migration code: fields added since the
 /// given schema hold their defaults and everything else is unchanged. `keepReleased` is true for schema 12.
 let private expectedAfter (keepReleased: bool) (original: GameState) : GameState =
+    let original = withoutReviews original
+
     { original with
         FormerPlayers = (if keepReleased then original.FormerPlayers else Map.empty)
         Rivalries = Map.empty
@@ -334,10 +363,25 @@ let private developmentSchemaTests =
             Expect.equal loaded.Notices [ Db.SchemaMigrated(12, Db.CurrentSchema) ] "the migration is reported"
             Expect.equal loaded.State (expectedAfter true original) "archive and retired players are kept"
 
+let private reviewSchemaTests =
+    testCase "a schema 13 save loads with every match review empty and nothing else changed"
+    <| fun _ ->
+        let root = tempRoot ()
+        let slot = "before-review"
+        let original = richCareer ()
+        save root slot original (clock 1UL)
+        downgradeTo 13 root slot
+
+        match loadWith SaveMigrations.steps root slot with
+        | Error error -> failtestf "the schema 13 save did not load: %A" error
+        | Ok loaded ->
+            Expect.equal loaded.Notices [ Db.SchemaMigrated(13, Db.CurrentSchema) ] "the migration is reported"
+            Expect.equal loaded.State (withoutReviews original) "only the reviews are reset"
+
 let private migrationStepTests =
     testCase "each migration step is needed: without it the matching fixture is refused"
     <| fun _ ->
-        for schema in [ 11; 12 ] do
+        for schema in [ 11; 12; 13 ] do
             let root = tempRoot ()
             let slot = $"step-{schema}"
             save root slot (richCareer ()) (clock 1UL)
@@ -444,6 +488,7 @@ let tests =
         "SaveMigrations"
         [ releasedSchemaTests
           developmentSchemaTests
+          reviewSchemaTests
           migrationStepTests
           nationalTeamTests
           configDriftTests

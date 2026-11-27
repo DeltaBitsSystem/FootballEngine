@@ -187,7 +187,7 @@ module ObservationTests =
                   let plain = PlayerDecision.choose ctx second ClubSide.Home 1 0<subtick> rng
                   Expect.equal observed plain "detail capture consumes no RNG"
 
-                  let markers world =
+                  let markers (world: World) =
                       world.Home.PendingActions
                       |> Seq.map (fun pair -> pair.Key, pair.Value)
                       |> Seq.sortBy fst

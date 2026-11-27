@@ -371,10 +371,45 @@ type TranslationKey =
     | ResultRecorded
     | ResultAwaitingConfirmation
     | ConfirmMatchResult
-    | MatchFacts
     | OpenLastResult
     | ReturnHome
     | ReviewCalendar
+    | ReportComparison
+    | ReportPossession
+    | ReportShots
+    | ReportOnTarget
+    | ReportPasses
+    | ReportPassAccuracy
+    | ReportCrosses
+    | ReportTackles
+    | ReportInterceptions
+    | ReportSaves
+    | ReportCorners
+    | ReportFouls
+    | ReportOffsides
+    | ReportYellows
+    | ReportReds
+    | ReportShotMap
+    | ReportShotMapHint
+    | ReportLegendGoal
+    | ReportLegendSaved
+    | ReportLegendMissed
+    | ReportLegendBlocked
+    | ReportLegendWoodwork
+    | ReportHeatMap
+    | ReportHeatMapHint
+    | ReportTimeline
+    | ReportQuiet
+    | ReportGoal
+    | ReportGoalAssisted
+    | ReportOwnGoal
+    | ReportBooked
+    | ReportSentOff
+    | ReportSubstitution
+    | ReportPlayer
+    | ReportTouches
+    | ReportGoals
+    | ReportAssists
     | CausesTitle
     | CauseWatch
     | CauseNone
@@ -439,7 +474,6 @@ type TranslationKey =
     | PlayerChoice
     | UndoLineup
     | SuggestLineup
-    | MatchEstimateHint
     | SaveAfterMatch
     | TransferMarket
     | LeaveMatchWarning
@@ -863,10 +897,49 @@ module Localization =
           "Partido terminado · pendiente de registrar",
           "Match finished · awaiting confirmation"
           TranslationKey.ConfirmMatchResult, "Registrar resultado y continuar", "Record result and continue"
-          TranslationKey.MatchFacts, "Hechos del partido", "Match facts"
           TranslationKey.OpenLastResult, "Revisar último resultado", "Review last result"
           TranslationKey.ReturnHome, "Volver a Hoy", "Back to Today"
           TranslationKey.ReviewCalendar, "Ver calendario", "View calendar"
+          TranslationKey.ReportComparison, "Comparación", "Comparison"
+          TranslationKey.ReportPossession, "Posesión", "Possession"
+          TranslationKey.ReportShots, "Remates", "Shots"
+          TranslationKey.ReportOnTarget, "Al arco", "On target"
+          TranslationKey.ReportPasses, "Pases", "Passes"
+          TranslationKey.ReportPassAccuracy, "Precisión de pase", "Pass accuracy"
+          TranslationKey.ReportCrosses, "Centros", "Crosses"
+          TranslationKey.ReportTackles, "Quites", "Tackles"
+          TranslationKey.ReportInterceptions, "Intercepciones", "Interceptions"
+          TranslationKey.ReportSaves, "Atajadas", "Saves"
+          TranslationKey.ReportCorners, "Córners", "Corners"
+          TranslationKey.ReportFouls, "Faltas", "Fouls"
+          TranslationKey.ReportOffsides, "Fuera de juego", "Offsides"
+          TranslationKey.ReportYellows, "Amarillas", "Yellow cards"
+          TranslationKey.ReportReds, "Rojas", "Red cards"
+          TranslationKey.ReportShotMap, "Mapa de remates", "Shot map"
+          TranslationKey.ReportShotMapHint,
+          "El tamaño de cada punto es su xG. Pasá el mouse para ver quién remató.",
+          "Each dot's size is its xG. Hover to see who took it."
+          TranslationKey.ReportLegendGoal, "Gol", "Goal"
+          TranslationKey.ReportLegendSaved, "Atajado", "Saved"
+          TranslationKey.ReportLegendMissed, "Afuera", "Off target"
+          TranslationKey.ReportLegendBlocked, "Bloqueado", "Blocked"
+          TranslationKey.ReportLegendWoodwork, "Palo", "Woodwork"
+          TranslationKey.ReportHeatMap, "Mapa de calor · {team}", "Heat map · {team}"
+          TranslationKey.ReportHeatMapHint,
+          "Toques de pelota; el equipo ataca hacia la derecha.",
+          "Ball touches; the team attacks to the right."
+          TranslationKey.ReportTimeline, "Cronología", "Timeline"
+          TranslationKey.ReportQuiet, "Sin goles, tarjetas ni cambios.", "No goals, cards or substitutions."
+          TranslationKey.ReportGoal, "Gol de {player}", "Goal: {player}"
+          TranslationKey.ReportGoalAssisted, "Gol de {player} (asist. {assist})", "Goal: {player} (assist {assist})"
+          TranslationKey.ReportOwnGoal, "Gol en contra de {player}", "Own goal: {player}"
+          TranslationKey.ReportBooked, "Amarilla a {player}", "Yellow card: {player}"
+          TranslationKey.ReportSentOff, "Roja a {player}", "Red card: {player}"
+          TranslationKey.ReportSubstitution, "Entra {in}, sale {out}", "{in} on, {out} off"
+          TranslationKey.ReportPlayer, "Jugador", "Player"
+          TranslationKey.ReportTouches, "Toques", "Touches"
+          TranslationKey.ReportGoals, "Goles", "Goals"
+          TranslationKey.ReportAssists, "Asist.", "Assists"
           TranslationKey.CausesTitle, "Por qué terminó así", "Why it ended this way"
           TranslationKey.CauseWatch, "Ver jugada", "Watch"
           TranslationKey.CauseNone,
@@ -874,8 +947,8 @@ module Localization =
           "No single cause explains this result: it came down to fine margins."
           TranslationKey.CauseYourTeam, "Tu equipo", "Your team"
           TranslationKey.CauseTired,
-          "{team} dejó en cancha a {player}, agotado desde el {minute}', y después recibió {goals}.",
-          "{team} kept {player} on, exhausted from {minute}', and conceded {goals} after that."
+          "{team} dejó en cancha a {player}, agotado desde el {minute}, y después recibió {goals}.",
+          "{team} kept {player} on, exhausted from {minute}, and conceded {goals} after that."
           TranslationKey.CauseClinical,
           "{team} marcó {goals} con apenas {xg} de xG: definió por encima de sus ocasiones.",
           "{team} scored {goals} from only {xg} xG: finishing beyond its chances."
@@ -977,9 +1050,6 @@ module Localization =
           "{name} · {position} · suitability {stars}★ · fitness {fitness}%"
           TranslationKey.UndoLineup, "Deshacer", "Undo"
           TranslationKey.SuggestLineup, "Elegir once sugerido", "Use suggested lineup"
-          TranslationKey.MatchEstimateHint,
-          "Remates contados en los eventos; xG estimado por el motor. Miden la calidad de las ocasiones creadas.",
-          "Shots counted from events; xG estimated by the engine. They measure the quality of the chances created."
           TranslationKey.SaveAfterMatch,
           "Registra el resultado antes de guardar la carrera. El partido en curso solo se conserva durante esta sesión.",
           "Record the result before saving the career. The active match is only retained during this session."

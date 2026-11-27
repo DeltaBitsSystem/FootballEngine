@@ -534,6 +534,7 @@ module CareerJourney =
     let private causesPanel
         gs
         fixture
+        (clock: FootballEngine.Core.Match.ReportClock)
         (causes: FootballEngine.Core.Match.RankedCause list)
         hasRecording
         matchId
@@ -564,7 +565,7 @@ module CareerJourney =
                                           )
                                       )) ]
                         TextBlock.create
-                            [ TextBlock.text (CausePhrases.sentence gs fixture cause.Cause)
+                            [ TextBlock.text (CausePhrases.sentence gs fixture clock cause.Cause)
                               TextBlock.fontSize 16.0
                               TextBlock.foreground Theme.TextMain
                               TextBlock.textWrapping TextWrapping.Wrap
@@ -592,13 +593,13 @@ module CareerJourney =
 
             let hasRecording = Map.containsKey matchId state.WorldClock.MatchExecutions
 
-            let score, events =
+            let score, matchReview =
                 match pending, fixture with
-                | Some result, _ -> $"{result.HomeScore} – {result.AwayScore}", result.Events
+                | Some result, _ -> $"{result.HomeScore} – {result.AwayScore}", Some result.Review
                 | None, Some fixture when fixture.Played ->
                     $"{fixture.HomeScore |> Option.defaultValue 0} – {fixture.AwayScore |> Option.defaultValue 0}",
-                    fixture.Events
-                | _ -> "—", []
+                    fixture.Review
+                | _ -> "—", None
 
             ScrollViewer.create
                 [ ScrollViewer.content (
@@ -617,17 +618,6 @@ module CareerJourney =
                                         | Some fixture -> text 22.0 Theme.TextMain (fixtureTitle gs fixture)
                                         | None -> ()
                                         text 40.0 Theme.TextMain score
-                                        text 14.0 Theme.TextSub (tr TranslationKey.MatchFacts)
-                                        match CareerFlow.shotFacts state matchId events with
-                                        | Some(homeShots, awayShots, homeXg, awayXg) ->
-                                            text
-                                                16.0
-                                                Theme.TextMain
-                                                ($"{tr TranslationKey.MatchShots}: {homeShots} – {awayShots}")
-
-                                            text 16.0 Theme.TextMain ($"xG: {homeXg:F2} – {awayXg:F2}")
-                                            text 12.0 Theme.TextMuted (tr TranslationKey.MatchEstimateHint)
-                                        | None -> ()
                                         match state.Match.Error with
                                         | Some error -> text 13.0 Theme.Warning error
                                         | None -> ()
@@ -657,15 +647,18 @@ module CareerJourney =
                                                           ))
                                               button (tr TranslationKey.ReturnHome) false true (fun () ->
                                                   dispatch (Navigate Route.Home)) ] ]
-                                  match fixture with
-                                  | Some fixture when not events.IsEmpty ->
+                                  match fixture, matchReview with
+                                  | Some fixture, Some matchReview ->
                                       causesPanel
                                           gs
                                           fixture
-                                          (CareerFlow.causes state matchId events)
+                                          matchReview.Report.Clock
+                                          matchReview.Causes
                                           hasRecording
                                           matchId
                                           dispatch
+
+                                      yield! MatchReportView.sections gs fixture matchReview.Report
                                   | _ -> () ] ]
                   ) ]
             :> IView

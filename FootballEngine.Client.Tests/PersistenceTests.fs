@@ -996,7 +996,7 @@ let activeMarketTests =
         | Error error -> failtestf "active market could not be loaded: %A" error
 
 let playedMatchHistoryTests =
-    testCase "played fixture retains scored goals and typed pass events"
+    testCase "played fixture retains scored goals, typed pass events and its review"
     <| fun _ ->
         let root = tempRoot ()
         let date = DateTime(2027, 1, 1)
@@ -1034,7 +1034,13 @@ let playedMatchHistoryTests =
               Played = true
               HomeScore = Some 1
               AwayScore = Some 0
-              Events = events }
+              Events = events
+              Review =
+                Some(
+                    FootballEngine.Core.Match.MatchReview.build
+                        (fun _ -> Some FootballEngine.Core.Match.ClubSide.Home)
+                        events
+                ) }
 
         let competition: Competition =
             { Id = 1

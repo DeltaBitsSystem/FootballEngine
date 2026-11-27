@@ -43,7 +43,8 @@ module FixtureGen =
           Played = false
           HomeScore = None
           AwayScore = None
-          Events = [] }
+          Events = []
+          Review = None }
 
     let private singleRoundRobinPairs (clubIds: ClubId list) : (int * ClubId * ClubId) list =
         let teams =

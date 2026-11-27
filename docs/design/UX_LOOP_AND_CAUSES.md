@@ -74,9 +74,30 @@ practice (it did not exist for anyone).
   the sentence is shown without the button. The old "the score alone does not explain the result" line is
   removed.
 
+## 3. The match report
+
+**Problem.** The post-match page had a score and causes, but no numbers: no comparison, passes, shot map or heat
+map. The stored record cannot provide them. It leaves out every foot contact and the restart steps to keep saves
+small, and the shot event records where the ball ended, not where it was struck.
+
+**Design.**
+
+- `MatchReport.build` is a pure function of the full event list and each player's side. It reads team totals
+  (possession by live time, shots, xG, passes, crosses, tackles, saves, cards, corners, offsides), a 12x8 touch grid
+  per side, every shot at the spot of the shooter's latest kick, a timeline of goals, cards and substitutions, and a
+  line per player. Coordinates are each side's own: it always attacks +X.
+- Minutes are the scoreboard's. The engine emits `PlayClockChanged` whenever the play clock stops or restarts, so the
+  report converts any event tick to "63'" or "45+2'" without counting half-time or stoppages.
+- `MatchReview = { Report; Causes }` is built once, at the final whistle, from every event and the lineups
+  (`MatchOutcome.review`). It travels on `MatchJobResult.Review` and is stored on `MatchFixture.Review`. The client
+  reads it and never rebuilds it. A match the background model resolved without ticks has no review, and nor does a
+  match saved before schema 14.
+
 ## Maintenance rules
 
 - New route: add it to `Route`, the page dispatcher and `destinationOf`. The compiler lists all three.
 - New cause: add the case to `MatchCause`, its detector to `MatchCauses`, and its sentence to
   `CausePhrases`. The phrase match has no wildcard.
 - A cause must be provable from events. If the fact it needs is not an event, the engine emits it first.
+- New report figure: add it to `TeamReport` or `PlayerLine`, read it in `MatchReport.build`, and show it in
+  `MatchReportView`. A figure the engine does not emit is not shown as zero: it is not shown.

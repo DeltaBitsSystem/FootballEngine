@@ -32,13 +32,16 @@ module MatchCausesTests =
           at seconds (EventData.Goal(side, Some(PlayerId scorer), None, xG)) ]
 
     let private award id kind side =
-        EventData.RestartAwarded
+        EventData.RestartPlanned
             { Id = RestartId id
               Cause = RestartCause.MatchStart
               Kind = kind
               Side = side
-              X = 0.0<meter>
-              Y = 0.0<meter> }
+              Spot = { X = 0.0<meter>; Y = 0.0<meter> }
+              Executor = PlayerId 9
+              Targets = [||]
+              Action = RestartAction.RestartPass(PlayerId 10)
+              AwardTick = 0<subtick> }
 
     let private unwrap result =
         match result with
@@ -134,6 +137,22 @@ module MatchCausesTests =
 
                   let ordinary = [ yield! goal 10 ClubSide.Home 5 0.5; shot 30 7 0.3 ]
                   Expect.isEmpty (causes ordinary) "0.8 xG for one goal is ordinary finishing"
+
+              testCase "own goals are the rival's error, never the scoring side's finishing"
+              <| fun () ->
+                  // Two away goals off home players, from loose balls with no shot: 0 xG and nothing finished.
+                  let events =
+                      [ at 10 (EventData.Goal(ClubSide.Away, Some(PlayerId 4), None, 0.0))
+                        at 20 (EventData.Goal(ClubSide.Away, Some(PlayerId 5), None, 0.0))
+                        shot 30 101 0.2 ]
+
+                  let finishing =
+                      causes events
+                      |> List.filter (function
+                          | Finishing _ -> true
+                          | _ -> false)
+
+                  Expect.isEmpty finishing "own goals do not make the away side clinical"
 
               testCase "wasteful finishing is shown at the best chance missed"
               <| fun () ->
@@ -272,7 +291,7 @@ module MatchCausesTests =
                         at 20 (EventData.ConditionCritical(ClubSide.Home, PlayerId 8, 55))
                         at 30 (EventData.SubstitutionApplied(PlayerId 7, PlayerId 30)) ]
 
-                  let sideOf = MatchCauses.sidesOf events
+                  let sideOf = MatchReport.sidesOf events
                   Expect.equal (sideOf (PlayerId 7)) (Some ClubSide.Away) "had the ball for away"
                   Expect.equal (sideOf (PlayerId 8)) (Some ClubSide.Home) "reported tired for home"
                   Expect.equal (sideOf (PlayerId 30)) (Some ClubSide.Away) "replaced an away player"

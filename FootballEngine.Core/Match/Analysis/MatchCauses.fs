@@ -115,13 +115,10 @@ module MatchCauses =
                       At = goals.Head.Tick })
 
     let private finishing (record: Record) =
+        // The report decides whose shot each one was, so a goal off a defender counts for the side that scored it.
         let shots =
-            record.Events
-            |> List.choose (fun e ->
-                match e.Data with
-                | EventData.Shot(shooter, _, xG, _, _, _) ->
-                    record.SideOf shooter |> Option.map (fun side -> e.Tick, side, xG)
-                | _ -> None)
+            (MatchReport.build record.SideOf record.Events).Shots
+            |> List.map (fun shot -> shot.At, shot.Side, shot.XG)
 
         // A goal is resolved on the tick of the shot that scored it.
         let scoredOn side tick =
@@ -131,7 +128,16 @@ module MatchCauses =
         |> List.choose (fun side ->
             let own = shots |> List.filter (fun (_, s, _) -> s = side)
             let xG = own |> List.sumBy (fun (_, _, value) -> value)
-            let goals = record.Goals |> List.filter (fun g -> g.Side = side) |> List.length
+            // An own goal is the rival's error, not this side's finishing.
+            let ownGoal (g: Goal) =
+                g.Scorer
+                |> Option.exists (fun p -> record.SideOf p |> Option.exists (fun s -> s <> side))
+
+            let goals =
+                record.Goals
+                |> List.filter (fun g -> g.Side = side && not (ownGoal g))
+                |> List.length
+
             let gap = float goals - xG
 
             if abs gap < finishingGap then
@@ -177,7 +183,7 @@ module MatchCauses =
             record.Events
             |> List.choose (fun e ->
                 match e.Data with
-                | EventData.RestartAwarded award -> Some(award.Id, award)
+                | EventData.RestartPlanned plan -> Some(plan.Id, plan)
                 | _ -> None)
             |> Map.ofList
 
@@ -266,7 +272,11 @@ module MatchCauses =
             | _ -> None)
         |> List.distinct
         |> List.choose (fun player ->
-            let scored = record.Goals |> List.filter (fun g -> g.Scorer = Some player)
+            // An own goal is not the substitute's goal, even when he put it in.
+            let scored =
+                record.Goals
+                |> List.filter (fun g -> g.Scorer = Some player && record.SideOf player = Some g.Side)
+
             let assisted = record.Goals |> List.filter (fun g -> g.Assist = Some player)
 
             match scored @ assisted |> List.sortBy _.Tick, record.SideOf player with
@@ -307,34 +317,6 @@ module MatchCauses =
                       Weight = contributoryWeight * float goals.Length
                       At = (fst goals.Head).Tick })
 
-    /// The side each player played for, read from the record itself so a later transfer cannot move him: whoever
-    /// had the ball or was reported tired names his side, and a substitute takes the side of the man he replaced.
-    let sidesOf (events: MatchEvent list) : PlayerId -> ClubSide option =
-        let known =
-            events
-            |> List.choose (fun e ->
-                match e.Data with
-                | EventData.Possession(side, player) -> Some(player, side)
-                | EventData.ConditionCritical(side, player, _) -> Some(player, side)
-                | _ -> None)
-            |> List.distinctBy fst
-            |> Map.ofList
-
-        let sides =
-            events
-            |> List.sortBy _.Tick
-            |> List.fold
-                (fun (acc: Map<PlayerId, ClubSide>) e ->
-                    match e.Data with
-                    | EventData.SubstitutionApplied(out, incoming) when not (acc.ContainsKey incoming) ->
-                        match Map.tryFind out acc with
-                        | Some side -> Map.add incoming side acc
-                        | None -> acc
-                    | _ -> acc)
-                known
-
-        fun player -> Map.tryFind player sides
-
     /// The causes of a finished match, strongest first. `sideOf` names the side each player played for.
     let analyse (sideOf: PlayerId -> ClubSide option) (events: MatchEvent list) : RankedCause list =
         let events = events |> List.sortBy _.Tick
@@ -365,3 +347,15 @@ module MatchCauses =
         |> List.collect (fun detect -> detect record)
         |> List.sortBy (fun c -> -c.Weight, c.At)
         |> List.truncate maxCauses
+
+/// What the post-match page shows. Built once at the final whistle from every event, because the stored record
+/// leaves out the touches and restart steps the heat maps, shot origins and set-piece causes are read from.
+type MatchReview =
+    { Report: MatchReport
+      Causes: RankedCause list }
+
+module MatchReview =
+
+    let build (sideOf: PlayerId -> ClubSide option) (events: MatchEvent list) : MatchReview =
+        { Report = MatchReport.build sideOf events
+          Causes = MatchCauses.analyse sideOf events }

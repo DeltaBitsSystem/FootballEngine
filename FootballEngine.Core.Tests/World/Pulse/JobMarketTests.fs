@@ -57,7 +57,8 @@ module JobMarketTests =
                   Played = true
                   HomeScore = Some hs
                   AwayScore = Some aws
-                  Events = [] })
+                  Events = []
+                  Review = None })
 
         let comp = gs.Competitions[cid]
 

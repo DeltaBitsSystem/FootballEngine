@@ -141,6 +141,7 @@ type EventKind =
     | PenaltyAppealDenied
     | AerialDuel
     | PlayerDown
+    | PlayClock
 
 module EventFlags =
 
@@ -200,6 +201,7 @@ module EventFlags =
             | EventKind.PenaltyAppealDenied -> 48
             | EventKind.AerialDuel -> 49
             | EventKind.PlayerDown -> 50
+            | EventKind.PlayClock -> 51
 
         { Bits = 1UL <<< bit }
 
@@ -267,7 +269,6 @@ type EventData =
     | Card of player: PlayerId * card: CardColor
     | SetPiece of kind: SetPieceKind * side: ClubSide
     | SetPieceAt of kind: SetPieceKind * side: ClubSide * x: float<meter> * y: float<meter>
-    | RestartAwarded of RestartAward
     | RestartPlanned of plan: RestartPlan
     | RestartAuthorized of id: RestartId
     | RestartCommandIssued of id: RestartId * actor: PlayerId
@@ -315,6 +316,9 @@ type EventData =
     | PenaltyAppealDenied of fouler: PlayerId * fouled: PlayerId
     /// Two players contested a flight in the air; the winner is the one who met it, the loser the one who did not.
     | AerialDuel of winner: PlayerId * loser: PlayerId
+    /// The play clock stopped or started again; `at` is its reading, so the record can show every moment as the
+    /// minute the scoreboard showed.
+    | PlayClockChanged of running: bool * at: int<subtick>
 
 type MatchEvent = { Tick: int<subtick>; Data: EventData }
 
@@ -603,17 +607,11 @@ module MatchEvent =
             hashFloat h y
         | EventData.PenaltyAppealDenied(fouler, fouled) -> hashPlayer (hashPlayer (fnv h 53UL) fouler) fouled
         | EventData.AerialDuel(winner, loser) -> hashPlayer (hashPlayer (fnv h 54UL) winner) loser
+        | EventData.PlayClockChanged(running, at) -> fnv (hashBool (fnv h 56UL) running) (uint64 (uint32 (int at)))
         | EventData.Card(player, card) -> hashCardColor (hashPlayer (fnv h 5UL) player) card
         | EventData.SetPiece(kind, side) -> hashSide (hashSetPiece (fnv h 6UL) kind) side
         | EventData.SetPieceAt(kind, side, x, y) ->
             hashFloat (hashFloat (hashSide (hashSetPiece (fnv h 35UL) kind) side) x) y
-        | EventData.RestartAwarded award ->
-            let h = fnv h 36UL
-            let h = fnv h (RestartId.value award.Id)
-            let h = hashSetPiece h award.Kind
-            let h = hashSide h award.Side
-            let h = hashFloat h award.X
-            hashFloat h award.Y
         | EventData.RestartPlanned plan -> hashPlayer (fnv (fnv h 37UL) (RestartId.value plan.Id)) plan.Executor
         | EventData.RestartAuthorized id -> fnv (fnv h 38UL) (RestartId.value id)
         | EventData.RestartCommandIssued(id, actor) -> hashPlayer (fnv (fnv h 39UL) (RestartId.value id)) actor
@@ -748,7 +746,6 @@ module MatchEvent =
         | EventData.SetPieceAt(SetPieceKind.KickOff, _, _, _) -> EventKind.KickOff
         | EventData.SetPiece _
         | EventData.SetPieceAt _ -> EventKind.SetPieceAwarded
-        | EventData.RestartAwarded _ -> EventKind.SetPieceAwarded
         | EventData.RestartPlanned _ -> EventKind.SetPieceAwarded
         | EventData.RestartAuthorized _ -> EventKind.SetPieceAwarded
         | EventData.RestartCommandIssued _ -> EventKind.SetPieceAwarded
@@ -792,6 +789,7 @@ module MatchEvent =
         | EventData.FootStrikeCancelled _ -> EventKind.FootStrikeCancelled
         | EventData.PenaltyAppealDenied _ -> EventKind.PenaltyAppealDenied
         | EventData.AerialDuel _ -> EventKind.AerialDuel
+        | EventData.PlayClockChanged _ -> EventKind.PlayClock
 
     /// EventData has no mutable identity. This deterministic key gives the
     /// structural reducer a stable idempotence boundary until the causal ledger
@@ -833,10 +831,11 @@ module MatchEvent =
         | EventData.Foul(_, _, severity, _, _) -> sprintf "Foul: %A" severity
         | EventData.PenaltyAppealDenied(fouler, fouled) -> sprintf "Penalty appeal denied: %A on %A" fouler fouled
         | EventData.AerialDuel(winner, loser) -> sprintf "Aerial duel: %A beats %A" winner loser
+        | EventData.PlayClockChanged(running, at) ->
+            sprintf "Play clock %s at %d" (if running then "runs" else "stops") (int at)
         | EventData.Card(_, card) -> sprintf "Card: %A" card
         | EventData.SetPiece(kind, _) -> sprintf "SetPiece: %A" kind
         | EventData.SetPieceAt(kind, _, x, y) -> sprintf "SetPiece: %A at %.1f,%.1f" kind x y
-        | EventData.RestartAwarded award -> sprintf "Restart awarded: %A" award.Kind
         | EventData.RestartPlanned _ -> "Restart planned"
         | EventData.RestartAuthorized _ -> "Restart authorized"
         | EventData.RestartCommandIssued _ -> "Restart command issued"
