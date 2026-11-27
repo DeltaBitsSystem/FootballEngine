@@ -1167,6 +1167,7 @@ module ConfigValidation =
           yield! inMeters "SetPiece.Layout.PenaltyRunUpWidth" 0.0 5.0 l.PenaltyRunUpWidth
           yield! inMeters "SetPiece.Layout.DirectFreeKickRunUpDepth" 0.0 10.0 l.DirectFreeKickRunUpDepth
           yield! inMeters "SetPiece.Layout.DirectFreeKickRunUpWidth" 0.0 5.0 l.DirectFreeKickRunUpWidth
+          yield! inMeters "SetPiece.Layout.DroppedBallStandoff" 0.3 3.0 l.DroppedBallStandoff
           yield! inMeters "SetPiece.Layout.PenaltyArcMaxWidth" 0.0 33.0 l.PenaltyArcMaxWidth
           // The ring must stay inside the 9.15 m centre circle.
           yield! inMeters "SetPiece.Layout.ShootoutCircleRadius" 1.0 9.0 l.ShootoutCircleRadius
@@ -1479,6 +1480,18 @@ module ConfigValidation =
               yield "SetPiece.ThrowInReceiverInset must be in (0, 15] m"
           if s.DroppedBallDistance < 1.0<meter> || s.DroppedBallDistance > 10.0<meter> then
               yield "SetPiece.DroppedBallDistance must be in [1, 10] m"
+
+          if
+              s.DroppedBallReleaseHeight < 0.3<meter>
+              || s.DroppedBallReleaseHeight > 2.0<meter>
+          then
+              yield "SetPiece.DroppedBallReleaseHeight must be in [0.3, 2] m"
+
+          if
+              s.DroppedBallLiftSpeed < 0.2<meterPerSecond>
+              || s.DroppedBallLiftSpeed > 10.0<meterPerSecond>
+          then
+              yield "SetPiece.DroppedBallLiftSpeed must be in [0.2, 10] m/s"
           yield! validateSetPieceTakers s.Takers
           yield! validateSetPieceLayout s.Layout ]
 
@@ -1684,7 +1697,48 @@ module ConfigValidation =
           if r.ZoneFactor < 0.0 || r.ZoneFactor > 1.0 then
               yield "Referee.ZoneFactor must be in [0, 1]"
           if r.BoxContactAwardChance < 0.0 || r.BoxContactAwardChance > 1.0 then
-              yield "Referee.BoxContactAwardChance must be in [0, 1]" ]
+              yield "Referee.BoxContactAwardChance must be in [0, 1]"
+
+          if
+              r.OfficialRunSpeed < 1.0<meterPerSecond>
+              || r.OfficialRunSpeed > 10.0<meterPerSecond>
+          then
+              yield "Referee.OfficialRunSpeed must be in [1, 10] m/s"
+
+          if
+              r.OfficialAcceleration < 0.5<meterPerSecondSquared>
+              || r.OfficialAcceleration > 10.0<meterPerSecondSquared>
+          then
+              yield "Referee.OfficialAcceleration must be in [0.5, 10] m/s2"
+
+          if
+              r.OfficialTurnRate < 0.5<radianPerSecond>
+              || r.OfficialTurnRate > 20.0<radianPerSecond>
+          then
+              yield "Referee.OfficialTurnRate must be in [0.5, 20] rad/s"
+
+          if
+              r.OfficialFacePlaySpeed < 0.0<meterPerSecond>
+              || r.OfficialFacePlaySpeed > r.OfficialRunSpeed
+          then
+              yield "Referee.OfficialFacePlaySpeed must be in [0, OfficialRunSpeed]"
+
+          for name, value in
+              [ "RefereeTrailBehind", r.RefereeTrailBehind
+                "RefereeTrailSide", r.RefereeTrailSide
+                "RefereeRestartBehind", r.RefereeRestartBehind
+                "RefereeRestartSide", r.RefereeRestartSide ] do
+              if value < 0.0<meter> || value > 20.0<meter> then
+                  yield sprintf "Referee.%s must be in [0, 20] m" name
+
+          if r.RefereeDropReach < 0.2<meter> || r.RefereeDropReach > 1.5<meter> then
+              yield "Referee.RefereeDropReach must be in [0.2, 1.5] m"
+
+          if
+              r.RefereeDropTolerance < 0.01<meter>
+              || r.RefereeDropTolerance > r.RefereeDropReach
+          then
+              yield "Referee.RefereeDropTolerance must be in [0.01 m, RefereeDropReach]" ]
 
     let validateManager (m: ManagerConfig) : string list =
         [ if m.MaxSubs < 0 || m.MaxSubs > 7 then

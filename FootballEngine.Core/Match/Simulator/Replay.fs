@@ -11,7 +11,7 @@ module Replay =
     let private magic = 0x33525046
 
     [<Literal>]
-    let formatVersion = 16
+    let formatVersion = 17
 
     [<Literal>]
     let blockSize = 32
@@ -47,6 +47,12 @@ module Replay =
             FarAssistantX: float32
             FarAssistantY: float32
             RefereeSignal: byte
+            /// Body facing of the referee and the near and far assistants; the viewer draws them facing play.
+            RefereeFacing: float32
+            NearAssistantFacing: float32
+            FarAssistantFacing: float32
+            /// Pitch X direction the referee's signal points, toward the goal the awarded side attacks; 0 without one.
+            RefereePoints: sbyte
             /// The player lying injured while play is stopped for him, or -1; the viewer frames him, not the ball.
             Down: int
             HomeX: float32[]
@@ -187,6 +193,13 @@ module Replay =
           FarAssistantX = float32 world.Officials.FarAssistant.X
           FarAssistantY = float32 world.Officials.FarAssistant.Y
           RefereeSignal = signal
+          RefereeFacing = float32 world.Officials.Referee.Facing
+          NearAssistantFacing = float32 world.Officials.NearAssistant.Facing
+          FarAssistantFacing = float32 world.Officials.FarAssistant.Facing
+          RefereePoints =
+            match world.Officials.Signal with
+            | RefereeSignal.RestartDirection(_, side) -> if MatchMath.goalX side > 0.0<meter> then 1y else -1y
+            | _ -> 0y
           Down =
             match world.State.Flow with
             | MatchFlow.InjuryPause(_, ValueSome(PlayerId value)) -> value
@@ -437,6 +450,10 @@ module Replay =
         writePosition writer snapshot.NearAssistantX snapshot.NearAssistantY
         writePosition writer snapshot.FarAssistantX snapshot.FarAssistantY
         writer.Write snapshot.RefereeSignal
+        writer.Write snapshot.RefereeFacing
+        writer.Write snapshot.NearAssistantFacing
+        writer.Write snapshot.FarAssistantFacing
+        writer.Write snapshot.RefereePoints
         writer.Write snapshot.Down
 
         for i in 0 .. homeSlotCount - 1 do
@@ -693,6 +710,10 @@ module Replay =
         let nearAssistantX, nearAssistantY = readPosition reader
         let farAssistantX, farAssistantY = readPosition reader
         let refereeSignal = reader.ReadByte()
+        let refereeFacing = reader.ReadSingle()
+        let nearAssistantFacing = reader.ReadSingle()
+        let farAssistantFacing = reader.ReadSingle()
+        let refereePoints = reader.ReadSByte()
         let down = reader.ReadInt32()
         let homeCount = homePlayerIds.Length
         let awayCount = awayPlayerIds.Length
@@ -781,6 +802,10 @@ module Replay =
           FarAssistantX = farAssistantX
           FarAssistantY = farAssistantY
           RefereeSignal = refereeSignal
+          RefereeFacing = refereeFacing
+          NearAssistantFacing = nearAssistantFacing
+          FarAssistantFacing = farAssistantFacing
+          RefereePoints = refereePoints
           Down = down
           HomeX = homeX
           HomeY = homeY

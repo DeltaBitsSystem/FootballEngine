@@ -75,6 +75,44 @@ module PoseEvaluation =
         if normal.LengthSquared() > 1e-8f then
             ConstraintSolve.orient rig world arm (Vector3.Normalize normal) direction
 
+    /// Both palms on the sides of the ball he holds out, across his shoulders.
+    let internal holdBall (rig: RigDefinition) (world: Matrix4x4[]) actor (ball: Vector3) (radius: float32) =
+        let across =
+            world[rig.LeftArm.Upper].Translation - world[rig.RightArm.Upper].Translation
+
+        let lateral = Vector3.Normalize(Vector3(across.X, 0.0f, across.Z))
+
+        ConstraintSolve.limb (rig, world, actor, MotionEffector.LeftHand, rig.LeftArm, ball + lateral * radius)
+        |> ignore
+
+        ConstraintSolve.limb (rig, world, actor, MotionEffector.RightHand, rig.RightArm, ball - lateral * radius)
+        |> ignore
+
+        orientHand rig world rig.LeftArm (-lateral)
+        orientHand rig world rig.RightArm lateral
+
+    /// The arm on the side of the direction is held out straight along it, palm down.
+    let internal pointArm (rig: RigDefinition) (world: Matrix4x4[]) actor (direction: Vector3) =
+        let across =
+            world[rig.LeftArm.Upper].Translation - world[rig.RightArm.Upper].Translation
+
+        let struct (arm, effector) =
+            if Vector3.Dot(direction, across) > 0.0f then
+                struct (rig.LeftArm, MotionEffector.LeftHand)
+            else
+                struct (rig.RightArm, MotionEffector.RightHand)
+
+        let shoulder = world[arm.Upper].Translation
+        let elbow = world[arm.Lower].Translation
+
+        let reach =
+            Vector3.Distance(shoulder, elbow)
+            + Vector3.Distance(elbow, world[arm.End].Translation)
+        // Just short of full extension, so the two-bone solve keeps a defined elbow plane.
+        let target = shoulder + Vector3.Normalize direction * reach * 0.97f
+        ConstraintSolve.limb (rig, world, actor, effector, arm, target) |> ignore
+        orientHand rig world arm (-Vector3.UnitY)
+
     let private smoothstep (u: float32) =
         let u = Math.Clamp(u, 0.0f, 1.0f)
         u * u * (3.0f - 2.0f * u)
@@ -413,7 +451,7 @@ module PoseEvaluation =
             (-Vector3.UnitX)
             Vector3.UnitX
 
-        BodyFall.clampPitch config plan.Body (MotionTime.value time) scratch.World
+        BodyFall.clampPitch config rig plan.Body (MotionTime.value time) scratch.World
         ConstraintSolve.correctives rig scratch.World
         BodyFall.applyStagger config rig plan.Body (MotionTime.value time) facing scratch.World
 

@@ -89,12 +89,12 @@
         <Compile Include="Match3D\PitchMarkings.fs"/>
         <Compile Include="Match3D\AthleteMaterial.fs"/>
         <Compile Include="Match3D\CharacterAsset.fs"/>
+        <Compile Include="Match3D\Scene\SceneTypes.fs"/>
         <Compile Include="Match3D\MotionPalette.fs"/>
         <Compile Include="Match3D\SurfaceTexturePack.fs"/>
         <Compile Include="Match3D\HdrLighting.fs"/>
         <Compile Include="Match3D\StadiumEnvironment.fs"/>
         <Compile Include="Match3D\ViewerQuality.fs"/>
-        <Compile Include="Match3D\Scene\SceneTypes.fs"/>
         <Compile Include="Match3D\Scene\SceneBuilder.fs"/>
         <Compile Include="Match3D\Scene\UniformLayout.fs"/>
         <Compile Include="Match3D\Scene\DrawList.fs"/>

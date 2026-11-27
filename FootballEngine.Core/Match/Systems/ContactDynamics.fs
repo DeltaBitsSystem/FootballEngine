@@ -557,7 +557,7 @@ module ContactDynamics =
         let mutable best = ValueNone
         let mutable ballEnd = ball
 
-        if ball.GKHoldSince.IsNone then
+        if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
             ballEnd <- BallDynamics.integrate ctx.Config.Ball duration world.State.Tick ball
 
         let ballTravel =
@@ -2248,7 +2248,7 @@ module ContactDynamics =
                 | ValueNone ->
                     advancePlayers ctx world scratch remaining
 
-                    if ball.GKHoldSince.IsNone then
+                    if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
                         ball <- ballEnd
 
                     tickElapsed <- tickElapsed + remaining
@@ -2277,7 +2277,7 @@ module ContactDynamics =
                     if advanceBy > 0.0 then
                         advancePlayers ctx world scratch advanceBy
 
-                        if ball.GKHoldSince.IsNone then
+                        if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
                             ball <- BallDynamics.integrate ctx.Ctx.Config.Ball advanceBy world.State.Tick ball
 
                         tickElapsed <- tickElapsed + advanceBy
@@ -2370,7 +2370,7 @@ module ContactDynamics =
                 // Saturation constrains the implicated bodies; unrelated bodies and the ball still consume the subtick.
                 advancePlayers ctx world scratch remaining
 
-                if ball.GKHoldSince.IsNone then
+                if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
                     ball <- BallDynamics.integrate ctx.Ctx.Config.Ball remaining world.State.Tick ball
 
         let originalBallPosition = world.State.Ball.Position
@@ -2454,7 +2454,7 @@ module ContactDynamics =
                         else
                             BodySupport.NoBodySupport }
 
-        if ball.GKHoldSince.IsNone then
+        if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
             ball <-
                 { ball with
                     PreviousPosition = ValueSome originalBallPosition }

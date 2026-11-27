@@ -94,6 +94,13 @@ type MotionRootSample =
         Active: bool
     }
 
+/// The officials animate through the same motion boundary as the players, under ids no roster uses.
+module OfficialActor =
+    let referee = PlayerId -1
+    let nearAssistant = PlayerId -2
+    let farAssistant = PlayerId -3
+    let isOfficial (PlayerId id) = id < 0
+
 type MotionBoundary =
     { Tick: int<subtick>
       Roots: MotionRootSample[]

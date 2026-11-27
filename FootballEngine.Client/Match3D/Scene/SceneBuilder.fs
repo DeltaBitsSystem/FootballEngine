@@ -116,6 +116,15 @@ module SceneBuilder =
                 | Some player -> playerTransform player
                 | None -> hidden
 
+        // A frame from a source without officials leaves their roots hidden rather than failing the scene.
+        for index = 0 to min SceneRoot.officialCount input.Frame.Officials.Length - 1 do
+            let official = input.Frame.Officials[index]
+            let yaw = float32 official.Facing + MathF.PI / 2.0f
+
+            transforms[SceneRoot.officialFirst + index] <-
+                Matrix4x4.CreateRotationY(yaw)
+                * Matrix4x4.CreateTranslation(Vector3(float32 official.Position.X, 0.0f, -float32 official.Position.Y))
+
         let ball = input.Frame.Ball
         let ballRadius = float32 ball.Radius
         let ballScale = ballRadius / input.BallMeshRadius
@@ -186,7 +195,7 @@ module SceneBuilder =
 
     /// Pure: the same input always yields the same frame, and nothing from a previous call leaks into the next.
     let build (input: SceneInput) : Result<SceneFrame, SceneError> =
-        if input.JointPalettes.Length <> SceneRoot.playerCount * input.JointCount then
+        if input.JointPalettes.Length <> SceneRoot.paletteSlots * input.JointCount then
             Error(InvalidPalettes "procedural palette cardinality does not match the canonical rig")
         else
             seatPlayers input.Frame.Players

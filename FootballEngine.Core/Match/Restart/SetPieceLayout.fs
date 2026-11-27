@@ -758,7 +758,23 @@ module SetPieceLayout =
         let cfg = ctx.Config.SetPiece
         let clearance = float cfg.DroppedBallDistance + float cfg.TargetTolerance
 
-        put marks taker (target taker RestartRole.Executor spot ValueNone)
+        let standoff = float cfg.Layout.DroppedBallStandoff
+
+        let dx, dy =
+            float taker.SeatPos.X - float spot.X, float taker.SeatPos.Y - float spot.Y
+
+        let length = sqrt (dx * dx + dy * dy)
+
+        // On the side he comes from; standing on the spot itself he faces play, his own goal behind him.
+        let ux, uy =
+            if length > 1e-3 then
+                dx / length, dy / length
+            else
+                -MatchMath.goalDirection side, 0.0
+
+        let wait = clampPoint (float spot.X + ux * standoff) (float spot.Y + uy * standoff)
+
+        put marks taker (target taker RestartRole.Executor wait ValueNone)
 
         // The dropped ball is played to the nearest team-mate; he is held at the law's distance like everyone else.
         let teammate =

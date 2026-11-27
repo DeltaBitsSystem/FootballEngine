@@ -11,7 +11,14 @@ module SceneRoot =
     let ball = 22
     let stadium = 23
     let carrierMarker = 24
-    let count = 25
+    /// Referee, near assistant and far assistant, after the fixed slots so the stadium and marker contracts hold.
+    let officialFirst = 25
+    let officialCount = 3
+    let count = 28
+    /// Joint palettes are packed: the players' slots, then the officials' straight after, skipping the fixed roots
+    /// between them, which carry no skeleton.
+    let paletteSlots = playerCount + officialCount
+    let officialPalette = playerCount
     /// Kit vertices carry this instead of a slot: their transform comes from the instance storage buffer.
     let instanced = System.UInt32.MaxValue
 

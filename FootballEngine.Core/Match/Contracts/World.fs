@@ -175,7 +175,26 @@ type RefereeSignal =
     | RestartDirection of SetPieceKind * ClubSide
 
 [<Struct>]
-type MatchOfficial = { X: float<meter>; Y: float<meter> }
+type MatchOfficial =
+    {
+        X: float<meter>
+        Y: float<meter>
+        Vx: float<meterPerSecond>
+        Vy: float<meterPerSecond>
+        /// Radians in the pitch frame, the same convention as a player's body facing.
+        Facing: float
+        /// Stride clock in [0, 1), the same contract as a player's gait phase, so the viewer animates him alike.
+        Gait: float32
+    }
+
+module MatchOfficial =
+    let standing (x: float<meter>) (y: float<meter>) =
+        { X = x
+          Y = y
+          Vx = 0.0<meterPerSecond>
+          Vy = 0.0<meterPerSecond>
+          Facing = 0.0
+          Gait = 0.0f }
 
 [<Struct>]
 type OfficialsState =

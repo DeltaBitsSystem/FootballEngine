@@ -307,6 +307,7 @@ type WebGpuStadiumRenderer
             (stadiumSystem :> IViewerSystem)
             :: ([ ViewerSystems.ball ctx
                   ViewerSystems.players ctx character
+                  ViewerSystems.officials ctx character
                   ViewerSystems.carrierMarker ctx ]
                 |> List.map (fun system -> owner.Own(unwrap system)))
 

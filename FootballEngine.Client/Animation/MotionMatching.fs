@@ -1373,7 +1373,8 @@ type MotionMatcher
             facing: float32,
             scratch: PoseScratch,
             palette: Matrix4x4[],
-            offset: int
+            offset: int,
+            ?gesture: OfficialGesture
         ) : MatchedPose voption =
         let actor = plan.Root.Actor
         let stature = plan.Root.Morphology.Height / 1.8f
@@ -1651,7 +1652,12 @@ type MotionMatcher
                 ConstraintSolve.limb (rig, world, actor, MotionEffector.RightHand, rig.RightArm, rightTarget)
                 |> ignore
 
-            BodyFall.clampPitch animation plan.Body now world
+            match defaultArg gesture OfficialGesture.NoGesture with
+            | OfficialGesture.HoldBall(ball, radius) -> PoseEvaluation.holdBall rig world actor ball radius
+            | OfficialGesture.PointArm direction -> PoseEvaluation.pointArm rig world actor direction
+            | OfficialGesture.NoGesture -> ()
+
+            BodyFall.clampPitch animation rig plan.Body now world
             ConstraintSolve.correctives rig world
             BodyFall.applyStagger animation rig plan.Body now facing world
 

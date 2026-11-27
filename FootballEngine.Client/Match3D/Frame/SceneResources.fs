@@ -307,7 +307,11 @@ type SceneResources
             let source =
                 ShaderLibrary.compose
                     [ cameraUniform
-                      stadiumSource.Replace("CHARACTER_JOINT_COUNT", $"{character.JointCount}u")
+                      stadiumSource
+                          .Replace("CHARACTER_JOINT_COUNT", $"{character.JointCount}u")
+                          .Replace("OFFICIAL_FIRST_ROOT", $"{SceneRoot.officialFirst}u")
+                          .Replace("OFFICIAL_ROOT_COUNT", $"{SceneRoot.officialCount}u")
+                          .Replace("OFFICIAL_PALETTE_SLOT", $"{SceneRoot.officialPalette}u")
                       environmentLighting
                       shadowLighting
                       AthleteMaterial.shaderConstants
@@ -371,7 +375,7 @@ type SceneResources
             owner.Own cameraBuffer |> ignore
 
             let joints =
-                Array.create (SceneRoot.playerCount * character.JointCount) Matrix4x4.Identity
+                Array.create (SceneRoot.paletteSlots * character.JointCount) Matrix4x4.Identity
 
             let! jointBuffer =
                 GpuBuffer<Matrix4x4>

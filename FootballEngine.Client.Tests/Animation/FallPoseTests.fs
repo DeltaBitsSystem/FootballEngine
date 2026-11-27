@@ -56,6 +56,10 @@ module FallPoseTests =
     let private groundTick = contactTick + 18
     let private finishTick = groundTick + 40 + 36
 
+    /// The viewer's get-up is longer than Core's tail: it starts on the hands while Core still has the body down.
+    let private riseTick (finish: int) =
+        finish - int (MathF.Round(config.FallGetUpSeconds / config.TickSeconds))
+
     /// The viewer's horizontal push (x, z) reaches Core as (x, -z), the inverse of MotionInput.vector.
     let private impulse (push: Vector2) = Vector3(push.X, -push.Y, 0.0f)
 
@@ -215,7 +219,7 @@ module FallPoseTests =
                   Expect.isGreaterThanOrEqual (lowestNode lying) -1e-4f "no node sinks into the pitch")
               testCase "the body lies still between the ground and the get-up" (fun _ ->
                   Expect.isLessThan
-                      (maxDifference (world 40.0) (world 60.0))
+                      (maxDifference (world (float groundTick + 2.0)) (world (float (riseTick finishTick) - 2.0)))
                       1e-4f
                       "a lying body does not drift while it lies")
               testCase "the get-up lifts the head back up" (fun _ ->
@@ -382,7 +386,7 @@ module FallPoseTests =
                       let rig = rig.Force()
 
                       // The runtime keeps a recent window, as the viewer does, so each check is fed up to its moment.
-                      for at in [ groundTick + 40; groundTick + lie / 2; groundTick + lie - 10 ] do
+                      for at in [ groundTick + 40; groundTick + lie / 2; riseTick ends - 10 ] do
                           let world = worldOf path (solo [| record |] at) (float at)
 
                           Expect.isLessThan
@@ -395,6 +399,52 @@ module FallPoseTests =
                               0.35f
                               $"the hips are still down {at - groundTick} subticks after the fall") ]
 
+    /// The get-up is staged: on the hands, into a crouch, then upright. A body lifted off the pitch as a plank would
+    /// have its hands in the air and its hips high while the head was still low.
+    let private getUpTests =
+        testList
+            "get-up"
+            [ for path, label in [ Procedural, "procedural"; Matched, "matched" ] do
+                  for push, landing in [ Vector2(1.0f, 0.0f), "prone"; Vector2(-1.0f, 0.0f), "supine" ] do
+                      let runtime = solo [| fallRecord push |] 120
+                      let rig = rig.Force()
+                      let start = float (riseTick finishTick)
+                      let span = float finishTick - start
+                      let at (r: float32) = start + span * float r
+                      let world (r: float32) = worldOf path runtime (at r)
+
+                      testCase
+                          $"the hands hold the body up from the pitch while it rises ({label}, {landing})"
+                          (fun _ ->
+                              for r in [ 0.15f; 0.3f; 0.45f; 0.6f ] do
+                                  let pose = world r
+
+                                  for hand in [ rig.LeftArm.End; rig.RightArm.End ] do
+                                      Expect.isLessThan
+                                          pose[hand].Translation.Y
+                                          0.25f
+                                          $"a hand is on the pitch at {r} of the get-up")
+
+                      testCase $"the hips stay low until the crouch is reached ({label}, {landing})" (fun _ ->
+                          for r in [ 0.2f; 0.4f; config.FallTuckShare - 0.05f ] do
+                              Expect.isLessThan
+                                  (world r).[rig.Pelvis].Translation.Y
+                                  0.65f
+                                  $"the hips are not lifted off the pitch at {r} of the get-up")
+
+                      testCase $"the head only rises through the get-up ({label}, {landing})" (fun _ ->
+                          let heads =
+                              [ for i in 0..20 -> (world (float32 i / 20.0f)).[rig.Head].Translation.Y ]
+
+                          heads
+                          |> List.pairwise
+                          |> List.iter (fun (a, b) ->
+                              // Shifting the weight from the arms onto the knees dips the head a few centimetres, as it
+                              // does for a player; a fall back to the pitch is several times that.
+                              Expect.isGreaterThan (b + 0.12f) a "the head does not drop back while getting up")
+
+                          Expect.isGreaterThan (List.last heads) 1.4f "the head is up at the end") ]
+
     let tests =
         testList
             "FallPose"
@@ -403,4 +453,5 @@ module FallPoseTests =
               directionTests
               staggerTests
               otherActorTests
-              stoppageTests ]
+              stoppageTests
+              getUpTests ]

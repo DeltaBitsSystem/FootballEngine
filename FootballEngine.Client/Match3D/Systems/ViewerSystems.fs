@@ -112,6 +112,22 @@ module ViewerSystems =
 
         meshSystem context batches (uint32 SceneRoot.playerCount) DynamicCaster SceneLayer
 
+    /// The officials are the same athlete; their copy of the mesh starts at their roots, and the shader dresses them.
+    let officials context (character: CharacterAssetData) =
+        let batches =
+            character.Batches
+            |> Array.map (fun batch ->
+                let vertices =
+                    batch.Vertices
+                    |> Array.map (fun vertex ->
+                        { vertex with
+                            RootIndex = uint32 SceneRoot.officialFirst })
+
+                batch.MaterialName + " officials", vertices, batch.Indices)
+            |> List.ofArray
+
+        meshSystem context batches (uint32 SceneRoot.officialCount) DynamicCaster SceneLayer
+
     let private carrierMarkerMesh () =
         let vertices = ResizeArray<GpuVertex>()
         let indices = ResizeArray<uint32>()

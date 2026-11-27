@@ -109,6 +109,16 @@ module MatchWorld =
         | Some pending -> pending.Impulse.StrikeKind = StrikeKind.Restart SetPieceKind.ThrowIn
         | None -> false
 
+    /// Law 8.2: the referee holds a dropped ball until the restart is authorized; then it falls under its own physics.
+    let holdsDrop (world: World) : bool =
+        match world.State.Flow with
+        | MatchFlow.Restart restart when restart.Kind = SetPieceKind.DroppedBall ->
+            match restart.Phase with
+            | RestartPhase.Awarded
+            | RestartPhase.Positioning -> true
+            | _ -> false
+        | _ -> false
+
     let isActiveSlot occupancy =
         match occupancy with
         | OccupancyKind.Active _ -> true
@@ -408,3 +418,49 @@ module Gait =
             ContactFoot.Right
         else
             ContactFoot.Left
+
+/// The stands the officials move to. The stepper moves them there and the restart controller waits for them, so
+/// both read one definition.
+module OfficialStand =
+    /// Beside the dropped-ball spot, on the far side from the player receiving it, so he steps in to the ball the
+    /// referee holds out.
+    let drop (ctx: MatchContext) (world: World) (restart: RestartState) : struct (float * float) =
+        let reach = float ctx.Config.Referee.RefereeDropReach
+        let sx, sy = float restart.Spot.X, float restart.Spot.Y
+
+        let fromReceiver =
+            match restart.Plan with
+            | Some plan ->
+                match MatchWorld.slotOf ctx plan.Side plan.Executor with
+                | ValueSome slot ->
+                    let frame = (MatchWorld.team world plan.Side).Frame
+                    let dx, dy = sx - float frame.PosX[slot], sy - float frame.PosY[slot]
+                    let distance = sqrt (dx * dx + dy * dy)
+
+                    if distance > 1e-3 then
+                        ValueSome(struct (dx / distance, dy / distance))
+                    else
+                        ValueNone
+                | ValueNone -> ValueNone
+            | None -> ValueNone
+
+        let struct (ux, uy) =
+            match fromReceiver with
+            | ValueSome away -> away
+            // Before a receiver is named he is taken to come from his own goal's side, facing play.
+            | ValueNone ->
+                if float (MatchMath.ownGoalX restart.Side) >= sx then
+                    struct (-1.0, 0.0)
+                else
+                    struct (1.0, 0.0)
+
+        let x, y = MatchMath.pitchClamp (sx + ux * reach) (sy + uy * reach)
+        struct (x, y)
+
+    let atDrop (ctx: MatchContext) (world: World) (restart: RestartState) =
+        let struct (x, y) = drop ctx world restart
+
+        let dx, dy =
+            x - float world.Officials.Referee.X, y - float world.Officials.Referee.Y
+
+        sqrt (dx * dx + dy * dy) <= float ctx.Config.Referee.RefereeDropTolerance

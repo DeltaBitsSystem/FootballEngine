@@ -65,7 +65,7 @@ let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
       TimeSeconds = 12.5
       Frame = frame
       JointPalettes =
-        Array.init (SceneRoot.playerCount * jointCount) (fun index ->
+        Array.init (SceneRoot.paletteSlots * jointCount) (fun index ->
             Matrix4x4.CreateTranslation(float32 index, 0.0f, 0.0f))
       JointCount = jointCount
       BallMeshRadius = 0.11f
@@ -209,17 +209,17 @@ let tests =
               Expect.stringContains (mismatches[0]) "sunRadiance" "the report must name the drifted member")
 
           testCase "uniform element indices equal the hand-derived WGSL byte offsets divided by four" (fun _ ->
-              // Worked out by hand from the Camera struct: a 64-byte matrix, then 25 matrices (1600 bytes), then vectors.
+              // Worked out by hand from the Camera struct: a 64-byte matrix, then 28 matrices (1792 bytes), then vectors.
               Expect.equal UniformLayout.viewProjection 0 "viewProjection at byte 0"
               Expect.equal UniformLayout.rootTransforms 16 "rootTransforms at byte 64"
-              Expect.equal UniformLayout.position 416 "position at byte 1664"
-              Expect.equal UniformLayout.sunAndEnvironment 420 "sunAndEnvironment at byte 1680"
-              Expect.equal UniformLayout.sunRadiance 424 "sunRadiance at byte 1696"
-              Expect.equal UniformLayout.lightViewProjection 428 "lightViewProjection at byte 1712"
-              Expect.equal UniformLayout.inverseViewProjection 444 "inverseViewProjection at byte 1776"
-              Expect.equal UniformLayout.boardPerimeter 460 "boardPerimeter at byte 1840"
-              Expect.equal UniformLayout.boardFascia 464 "boardFascia at byte 1856"
-              Expect.equal UniformLayout.elementCount 468 "the struct is 1872 bytes")
+              Expect.equal UniformLayout.position 464 "position at byte 1856"
+              Expect.equal UniformLayout.sunAndEnvironment 468 "sunAndEnvironment at byte 1872"
+              Expect.equal UniformLayout.sunRadiance 472 "sunRadiance at byte 1888"
+              Expect.equal UniformLayout.lightViewProjection 476 "lightViewProjection at byte 1904"
+              Expect.equal UniformLayout.inverseViewProjection 492 "inverseViewProjection at byte 1968"
+              Expect.equal UniformLayout.boardPerimeter 508 "boardPerimeter at byte 2032"
+              Expect.equal UniformLayout.boardFascia 512 "boardFascia at byte 2048"
+              Expect.equal UniformLayout.elementCount 516 "the struct is 2064 bytes")
 
           testCase "packCamera writes every named field at its layout offset" (fun _ ->
               let camera: CameraState =
@@ -301,7 +301,10 @@ let tests =
                   (Vector3(-7.0f, 0.0f, -2.0f))
                   "away slot 10 is root 21"
 
-              let hidden = [ 1..10 ] @ [ 12..20 ]
+              let hidden =
+                  [ 1..10 ]
+                  @ [ 12..20 ]
+                  @ [ SceneRoot.officialFirst .. SceneRoot.officialFirst + SceneRoot.officialCount - 1 ]
 
               for root in hidden do
                   Expect.isLessThan
@@ -320,6 +323,44 @@ let tests =
                   (translationOf scene.RootTransforms[SceneRoot.carrierMarker])
                   (Vector3(3.0f, 0.0f, -4.0f))
                   "the marker follows the carrier")
+
+          testCase "the referee and both assistants stand at their own roots, facing as the frame says" (fun _ ->
+              let official x y facing assistant : RenderOfficial =
+                  { Position = { X = x; Y = y }
+                    Facing = facing
+                    Signal = OfficialSignal.NoSignal
+                    Points = 0.0
+                    IsAssistant = assistant }
+
+              let frame =
+                  { renderFrame carrierPlayers standardBall with
+                      Officials =
+                          [| official 5.0 6.0 0.0 false
+                             official 20.0 -34.0 (Math.PI / 2.0) true
+                             official -15.0 34.0 Math.PI true |] }
+
+              let scene = expectBuilt (sceneInput ViewerCamera.Broadcast frame)
+
+              let expected =
+                  [ Vector3(5.0f, 0.0f, -6.0f)
+                    Vector3(20.0f, 0.0f, 34.0f)
+                    Vector3(-15.0f, 0.0f, -34.0f) ]
+
+              for index, position in List.indexed expected do
+                  let root = scene.RootTransforms[SceneRoot.officialFirst + index]
+                  Expect.isLessThan (Vector3.Distance(translationOf root, position)) 1e-4f $"official {index} root"
+
+              // Pitch facing 0 looks down +X; the yaw puts the model's forward (+Z) there, as for a player.
+              let forward =
+                  Vector3.TransformNormal(Vector3.UnitZ, scene.RootTransforms[SceneRoot.officialFirst])
+
+              Expect.isGreaterThan forward.X 0.999f "the referee faces +X when his facing is 0"
+
+              for root in [ SceneRoot.ball; SceneRoot.stadium; SceneRoot.carrierMarker ] do
+                  Expect.isFalse
+                      ([ SceneRoot.officialFirst .. SceneRoot.officialFirst + SceneRoot.officialCount - 1 ]
+                       |> List.contains root)
+                      $"root {root} keeps its fixed contract")
 
           testCase "a carrier drives the camera focus and a loose ball drives it otherwise" (fun _ ->
               let carried =

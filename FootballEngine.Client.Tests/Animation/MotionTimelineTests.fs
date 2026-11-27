@@ -307,30 +307,37 @@ module MotionTimelineTests =
                       allocated
                       0L
                       "ingestion only; producer arrays and checkpoint serialization are measured separately")
-              testCase "live historical windows and pose buffers fit the two MiB managed state budget" (fun _ ->
-                  let identity = identity ()
-                  let rig = rig.Value
-                  let before = GC.GetAllocatedBytesForCurrentThread()
-                  let live = MotionRuntime(config, identity)
-                  let historical = MotionRuntime(config, identity, historical = true)
-                  let scratch = PoseScratch rig
-                  let palettes = Array.create (22 * rig.JointNodes.Length) Matrix4x4.Identity
-                  let allocated = GC.GetAllocatedBytesForCurrentThread() - before
-                  GC.KeepAlive live
-                  GC.KeepAlive historical
-                  GC.KeepAlive scratch
-                  GC.KeepAlive palettes
-                  Expect.equal live.RetentionTicks 256 "live history contract is not reduced to fit the budget"
+              testCase
+                  "live historical windows and pose buffers fit the two MiB per twenty-two actors state budget"
+                  (fun _ ->
+                      let identity = identity ()
+                      let rig = rig.Value
+                      let before = GC.GetAllocatedBytesForCurrentThread()
+                      let live = MotionRuntime(config, identity)
+                      let historical = MotionRuntime(config, identity, historical = true)
+                      let scratch = PoseScratch rig
 
-                  Expect.equal
-                      historical.RetentionTicks
-                      config.RecoveryWindowTicks
-                      "historical headroom is independently bounded"
+                      let palettes =
+                          Array.create (SceneRoot.paletteSlots * rig.JointNodes.Length) Matrix4x4.Identity
 
-                  Expect.isLessThanOrEqual
-                      allocated
-                      (2L * 1024L * 1024L)
-                      "both windows, all runtime buffers and CPU pose scratch/palettes; excludes archive and sporting producer")
+                      let allocated = GC.GetAllocatedBytesForCurrentThread() - before
+                      GC.KeepAlive live
+                      GC.KeepAlive historical
+                      GC.KeepAlive scratch
+                      GC.KeepAlive palettes
+                      Expect.equal live.RetentionTicks 256 "live history contract is not reduced to fit the budget"
+
+                      Expect.equal
+                          historical.RetentionTicks
+                          config.RecoveryWindowTicks
+                          "historical headroom is independently bounded"
+
+                      // The budget was two MiB for the twenty-two players; the three officials animate through the same
+                      // runtime, so it grows by their share and no more: the cost per actor is held, not loosened.
+                      Expect.isLessThanOrEqual
+                          allocated
+                          (2L * 1024L * 1024L * int64 config.MaxActors / 22L)
+                          "both windows, all runtime buffers and CPU pose scratch/palettes; excludes archive and sporting producer")
               testCase
                   "invalid input is rejected atomically and retired generations consume sequence without acquiring limbs"
                   (fun _ ->

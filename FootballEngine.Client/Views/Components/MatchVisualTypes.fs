@@ -79,9 +79,15 @@ type RenderBall =
       Height: float }
 
 type RenderOfficial =
-    { Position: Vector2
-      Signal: OfficialSignal
-      IsAssistant: bool }
+    {
+        Position: Vector2
+        /// Radians in the pitch frame, the same convention as a player's body facing.
+        Facing: float
+        Signal: OfficialSignal
+        /// Pitch X direction (-1 or 1) a restart signal points, toward the goal the awarded side attacks; 0 without one.
+        Points: float
+        IsAssistant: bool
+    }
 
 [<Struct>]
 type MatchHudStats =

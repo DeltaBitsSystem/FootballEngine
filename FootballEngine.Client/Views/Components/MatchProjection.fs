@@ -236,13 +236,19 @@ module MatchProjection =
 
         let officials =
             [| { Position = Vector2.create (float snapshot.RefereeX) (float snapshot.RefereeY)
+                 Facing = float snapshot.RefereeFacing
                  Signal = signalOfCode snapshot.RefereeSignal
+                 Points = float snapshot.RefereePoints
                  IsAssistant = false }
                { Position = Vector2.create (float snapshot.NearAssistantX) (float snapshot.NearAssistantY)
+                 Facing = float snapshot.NearAssistantFacing
                  Signal = OfficialSignal.NoSignal
+                 Points = 0.0
                  IsAssistant = true }
                { Position = Vector2.create (float snapshot.FarAssistantX) (float snapshot.FarAssistantY)
+                 Facing = float snapshot.FarAssistantFacing
                  Signal = OfficialSignal.NoSignal
+                 Points = 0.0
                  IsAssistant = true } |]
 
         let players = Array.append homePlayers awayPlayers
@@ -401,9 +407,18 @@ module MatchInterp =
         let officials =
             Array.map2
                 (fun (a: RenderOfficial) (b: RenderOfficial) ->
+                    let turn = atan2 (sin (b.Facing - a.Facing)) (cos (b.Facing - a.Facing))
+
+                    // Officials run at a steady pace between snapshots; easing to rest at each one, as a zero-velocity
+                    // Hermite does, would make their stride pulse.
                     { a with
-                        Position = hermiteVec2 a.Position Vector2.zero b.Position Vector2.zero t dt
-                        Signal = if t < 0.5 then a.Signal else b.Signal })
+                        Position =
+                            Vector2.create
+                                (a.Position.X + (b.Position.X - a.Position.X) * t)
+                                (a.Position.Y + (b.Position.Y - a.Position.Y) * t)
+                        Facing = a.Facing + turn * t
+                        Signal = if t < 0.5 then a.Signal else b.Signal
+                        Points = if t < 0.5 then a.Points else b.Points })
                 frame0.Officials
                 frame1.Officials
 

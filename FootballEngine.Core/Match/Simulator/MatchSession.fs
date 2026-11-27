@@ -59,6 +59,31 @@ module MatchSession =
                   Morphology = (MatchWorld.profileOf session.Input.Context side slot).Morphology
                   Active = MatchWorld.isActiveSlot frame.Occupancy[slot] })
 
+        let ball =
+            let position = session.World.State.Ball.Position
+
+            System.Numerics.Vector3(
+                float32 position.X,
+                float32 position.Y,
+                float32 (position.Z + session.World.State.Ball.Radius)
+            )
+
+        let official actor (o: MatchOfficial) =
+            { Actor = actor
+              Generation = 0
+              Position = System.Numerics.Vector3(float32 o.X, float32 o.Y, 0.0f)
+              Velocity = System.Numerics.Vector3(float32 o.Vx, float32 o.Vy, 0.0f)
+              Facing = float32 o.Facing
+              AngularVelocity = 0.0f
+              // Officials do not tire in the engine, so they move with a fresh player's gait.
+              Condition = 1.0f
+              GaitPhase = o.Gait
+              AttentionTarget = ValueSome ball
+              Morphology = PhysicalMorphology.standard
+              Active = true }
+
+        let officials = session.World.Officials
+
         match session.World.Motion.Read(session.MotionCursor, session.World.State.Tick, session.MotionScratch) with
         | Error error -> Error(InvalidAdvanceBoundary(sprintf "motion journal recovery required: %A" error))
         | Ok(struct (cursor, count)) ->
@@ -67,9 +92,12 @@ module MatchSession =
             Ok
                 { Tick = session.World.State.Tick
                   Roots =
-                    Array.append
-                        (captureTeam ClubSide.Home session.World.Home)
-                        (captureTeam ClubSide.Away session.World.Away)
+                    Array.concat
+                        [ captureTeam ClubSide.Home session.World.Home
+                          captureTeam ClubSide.Away session.World.Away
+                          [| official OfficialActor.referee officials.Referee
+                             official OfficialActor.nearAssistant officials.NearAssistant
+                             official OfficialActor.farAssistant officials.FarAssistant |] ]
                   Evidence =
                     if count = 0 then
                         [||]

@@ -13,6 +13,8 @@ module RestartPlanner =
     /// A taker of a direct free kick or a penalty stands back at a run-up mark and must walk to the ball.
     let needsRunUp (plan: RestartPlan) : bool =
         plan.Kind = SetPieceKind.Penalty
+        // The receiver waits clear of the referee and steps in once the dropped ball has landed.
+        || plan.Kind = SetPieceKind.DroppedBall
         || (plan.Kind = SetPieceKind.FreeKick
             && (match plan.Action with
                 | RestartAction.RestartShot _ -> true

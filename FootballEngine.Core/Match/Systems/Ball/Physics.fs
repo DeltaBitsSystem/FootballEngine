@@ -208,8 +208,12 @@ module BallPhysics =
         fun ctx rng world _ ->
             let ball = world.State.Ball
 
-            // A held throw is in the hands: it does not fall from the release height until it is let go.
-            if ball.GKHoldSince.IsSome || MatchWorld.holdsThrow ball then
+            // A held throw or dropped ball is in the hands: it does not fall from the release height until it is let go.
+            if
+                ball.GKHoldSince.IsSome
+                || MatchWorld.holdsThrow ball
+                || MatchWorld.holdsDrop world
+            then
                 rng
             else
                 let updated =

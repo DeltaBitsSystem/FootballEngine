@@ -5,36 +5,149 @@ namespace FootballEngine.Core.Match
 /// would change every match produced from the same seed.
 module Stepper =
 
-    let private updateOfficials (world: World) =
-        let ball = world.State.Ball.Position
+    let private wrapAngle (angle: float) =
+        let turn = 2.0 * System.Math.PI
+        angle - turn * floor ((angle + System.Math.PI) / turn)
 
-        let refereeX, refereeY, signal =
+    /// One step toward a stand at bounded speed: he accelerates to his run speed and brakes to stop on the stand
+    /// (v^2 = 2ad), so a far stand is reached at a run and a near one at a walk.
+    let private moveOfficial
+        (ctx: SystemContext)
+        (dt: float)
+        (lookX: float)
+        (lookY: float)
+        (targetX: float)
+        (targetY: float)
+        (official: MatchOfficial)
+        : MatchOfficial =
+        let cfg = ctx.Ctx.Config.Referee
+        let accel = float cfg.OfficialAcceleration
+        let dx, dy = targetX - float official.X, targetY - float official.Y
+        let distance = sqrt (dx * dx + dy * dy)
+        let wanted = min (float cfg.OfficialRunSpeed) (sqrt (2.0 * accel * distance))
+
+        let wx, wy =
+            if distance > 1e-6 then
+                dx / distance * wanted, dy / distance * wanted
+            else
+                0.0, 0.0
+
+        let vx0, vy0 = float official.Vx, float official.Vy
+        let cx, cy = wx - vx0, wy - vy0
+        let change = sqrt (cx * cx + cy * cy)
+        let limit = accel * dt
+
+        let vx, vy =
+            if change > limit then
+                vx0 + cx / change * limit, vy0 + cy / change * limit
+            else
+                wx, wy
+
+        let speed = sqrt (vx * vx + vy * vy)
+
+        // A step that would carry him past the stand ends on it, so the braking never oscillates about it.
+        let x, y, vx, vy =
+            if speed * dt >= distance then
+                targetX, targetY, 0.0, 0.0
+            else
+                float official.X + vx * dt, float official.Y + vy * dt, vx, vy
+
+        let speed = sqrt (vx * vx + vy * vy)
+
+        let desired =
+            if speed > float cfg.OfficialFacePlaySpeed then
+                atan2 vy vx
+            else
+                atan2 (lookY - y) (lookX - x)
+
+        let turn = wrapAngle (desired - official.Facing)
+        let maxTurn = float cfg.OfficialTurnRate * dt
+
+        let cycles =
+            Gait.cyclesPerSecond ctx.Ctx.Config.Gait PhysicalMorphology.standard speed
+
+        let gait = float32 (Gait.wrap (float official.Gait + cycles * dt))
+
+        { X = x * 1.0<meter>
+          Y = y * 1.0<meter>
+          Vx = vx * 1.0<meterPerSecond>
+          Vy = vy * 1.0<meterPerSecond>
+          Facing = wrapAngle (official.Facing + MatchMath.clamp (-maxTurn) maxTurn turn)
+          // Single precision can round a phase just below one up to one, outside the published range.
+          Gait = if gait >= 1.0f then 0.0f else gait }
+
+    /// Law 11 is judged level with the second-last defender or the ball, whichever is nearer the goal line. Each
+    /// assistant holds that line for the goal at the end of his half, and never crosses halfway.
+    let private offsideLine (world: World) (goalSign: float) =
+        let defending =
+            if float (MatchMath.ownGoalX ClubSide.Home) * goalSign > 0.0 then
+                ClubSide.Home
+            else
+                ClubSide.Away
+
+        let frame = (MatchWorld.team world defending).Frame
+        let mutable deepest = -infinity
+        let mutable second = -infinity
+
+        for slot = 0 to frame.Occupancy.Length - 1 do
+            if MatchWorld.isActiveSlot frame.Occupancy[slot] then
+                let depth = goalSign * float frame.PosX[slot]
+
+                if depth > deepest then
+                    second <- deepest
+                    deepest <- depth
+                elif depth > second then
+                    second <- depth
+
+        let ball = goalSign * float world.State.Ball.Position.X
+        goalSign * min (float Pitch.HalfLength) (max 0.0 (max second ball))
+
+    let private updateOfficials (ctx: SystemContext) (world: World) =
+        let referee = ctx.Ctx.Config.Referee
+        let ball = world.State.Ball.Position
+        let dt = 1.0 / float ctx.Clock.SubTicksPerSecond
+
+        let struct (refereeX, refereeY, signal) =
             match world.State.Flow with
+            | MatchFlow.Restart restart when restart.Kind = SetPieceKind.DroppedBall ->
+                let struct (x, y) = OfficialStand.drop ctx.Ctx world restart
+                struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
             // The award already fixes kind, side and spot, so the referee points before any plan exists.
             | MatchFlow.Restart restart ->
-                let lateral = if restart.Spot.Y >= 0.0<meter> then -4.0 else 4.0
+                let side = float referee.RefereeRestartSide
+
+                let lateral = if restart.Spot.Y >= 0.0<meter> then -side else side
 
                 let x, y =
-                    MatchMath.pitchClamp (float restart.Spot.X - 5.0) (float restart.Spot.Y + lateral)
+                    MatchMath.pitchClamp
+                        (float restart.Spot.X - float referee.RefereeRestartBehind)
+                        (float restart.Spot.Y + lateral)
 
-                x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side)
+                struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
             | _ ->
-                let x, y = MatchMath.pitchClamp (float ball.X - 7.0) (float ball.Y + 5.0)
-                x, y, RefereeSignal.NoSignal
+                let x, y =
+                    MatchMath.pitchClamp
+                        (float ball.X - float referee.RefereeTrailBehind)
+                        (float ball.Y + float referee.RefereeTrailSide)
 
-        let assistantX =
-            MatchMath.clamp (-(float Pitch.HalfLength)) (float Pitch.HalfLength) (float ball.X)
+                struct (x, y, RefereeSignal.NoSignal)
+
+        let officials = world.Officials
+        let lookX, lookY = float ball.X, float ball.Y
 
         world.Officials <-
-            { Referee =
-                { X = refereeX * 1.0<meter>
-                  Y = refereeY * 1.0<meter> }
+            { Referee = moveOfficial ctx dt lookX lookY refereeX refereeY officials.Referee
               NearAssistant =
-                { X = assistantX * 1.0<meter>
-                  Y = -Pitch.HalfWidth }
+                moveOfficial ctx dt lookX lookY (offsideLine world 1.0) (-float Pitch.HalfWidth) officials.NearAssistant
               FarAssistant =
-                { X = assistantX * 1.0<meter>
-                  Y = Pitch.HalfWidth }
+                moveOfficial
+                    ctx
+                    dt
+                    lookX
+                    lookY
+                    (offsideLine world (-1.0))
+                    (float Pitch.HalfWidth)
+                    officials.FarAssistant
               Signal = signal }
 
     let private stoppageFingerprint (world: World) : int =
@@ -366,7 +479,7 @@ module Stepper =
                 { world.State with
                     Momentum = world.State.Momentum * 0.9995 }
 
-        updateOfficials world
+        updateOfficials ctx world
 
         world.State <-
             { world.State with

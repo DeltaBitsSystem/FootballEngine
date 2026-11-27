@@ -160,7 +160,7 @@ module ThrowInArmTests =
              | Error error -> failtestf "motion database failed validation: %A" error)
 
     /// The shipped matcher drives the body, so the throw-in is judged on its output with the same runtime plans.
-    let private matchedWorld (runtime: MotionRuntime) (time: float) =
+    let private matchedWorldWith (gesture: OfficialGesture) (runtime: MotionRuntime) (time: float) =
         let rig, db = shipped.Force()
 
         // The matcher's chain cache is not thread-safe and the tests run in parallel, so each evaluation owns one.
@@ -183,11 +183,15 @@ module ThrowInArmTests =
                 MotionInput.facing plan.Root.Facing,
                 scratch,
                 palette,
-                0
+                0,
+                gesture
             )
         with
-        | ValueSome _ -> scratch.World
+        | ValueSome _ -> Array.copy scratch.World
         | ValueNone -> failtest "the matcher had no pose"
+
+    let private matchedWorld runtime time =
+        matchedWorldWith OfficialGesture.NoGesture runtime time
 
     let poseTests =
         testList
@@ -397,4 +401,72 @@ module ThrowInArmTests =
                       0.02f
                       "the left boot still reaches its strike point during the throw-in") ]
 
-    let tests = testList "ThrowInArms" [ poseTests; matcherTests ]
+    /// The referee's gestures override the captured arms only: a dropped ball in both hands, a signal along one arm.
+    let gestureTests =
+        testList
+            "OfficialGestures"
+            [ testCase "a referee holding a dropped ball has a palm on each side of it, at the ball" (fun _ ->
+                  let rig, _ = shipped.Force()
+                  let ball = Vector3(0.0f, 1.11f, 0.4f)
+                  let radius = 0.11f
+
+                  let world =
+                      matchedWorldWith (OfficialGesture.HoldBall(ball, radius)) (plainRuntime ()) 30.0
+
+                  let baseline = matchedWorld (plainRuntime ()) 30.0
+                  let left = hand rig world rig.LeftArm
+                  let right = hand rig world rig.RightArm
+
+                  let across =
+                      world[rig.LeftArm.Upper].Translation - world[rig.RightArm.Upper].Translation
+
+                  let lateral = Vector3.Normalize(Vector3(across.X, 0.0f, across.Z))
+
+                  Expect.isLessThan
+                      (Vector3.Distance(left, ball + lateral * radius))
+                      0.03f
+                      "the left palm is on the ball"
+
+                  Expect.isLessThan
+                      (Vector3.Distance(right, ball - lateral * radius))
+                      0.03f
+                      "the right palm is on the ball"
+
+                  Expect.isGreaterThan
+                      (Vector3.Distance(left, hand rig baseline rig.LeftArm))
+                      0.1f
+                      "the hold departs from the captured arms, so the check is not met by the clip alone")
+
+              testCase
+                  "a signal holds the arm on its side straight along it and leaves the other arm to the clip"
+                  (fun _ ->
+                      let rig, _ = shipped.Force()
+                      let baseline = matchedWorld (plainRuntime ()) 30.0
+
+                      let across =
+                          baseline[rig.LeftArm.Upper].Translation
+                          - baseline[rig.RightArm.Upper].Translation
+
+                      // Out to his left and slightly up: the left arm points, the right keeps the captured pose.
+                      let direction =
+                          Vector3.Normalize(Vector3.Normalize(across) + Vector3(0.0f, 0.3f, 0.0f))
+
+                      let world =
+                          matchedWorldWith (OfficialGesture.PointArm direction) (plainRuntime ()) 30.0
+
+                      let shoulder = world[rig.LeftArm.Upper].Translation
+                      let reach = hand rig world rig.LeftArm - shoulder
+
+                      Expect.isGreaterThan
+                          (Vector3.Dot(Vector3.Normalize reach, direction))
+                          0.97f
+                          "the left arm lies along the signal"
+
+                      Expect.isGreaterThan (reach.Length()) 0.45f "the arm is held out, not bent at the elbow"
+
+                      Expect.isLessThan
+                          (Vector3.Distance(hand rig world rig.RightArm, hand rig baseline rig.RightArm))
+                          1e-3f
+                          "the other arm is left to the captured motion") ]
+
+    let tests = testList "ThrowInArms" [ poseTests; matcherTests; gestureTests ]

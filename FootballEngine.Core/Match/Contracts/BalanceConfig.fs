@@ -508,6 +508,8 @@ type SetPieceLayoutConfig =
         /// The direct free-kick taker's run-up mark: this far behind the ball on the line to goal, and to the side.
         DirectFreeKickRunUpDepth: float<meter>
         DirectFreeKickRunUpWidth: float<meter>
+        /// The dropped-ball receiver waits this far from the spot on his own side, and steps in once the ball lands.
+        DroppedBallStandoff: float<meter>
         /// The arc is spread over this half width either side of the goal's centre line.
         PenaltyArcMaxWidth: float<meter>
         /// Radius of the ring in the centre circle where every player not kicking waits during a shootout (Law 10.3).
@@ -691,6 +693,11 @@ type SetPieceConfig =
         ThrowInReceiverInset: float<meter>
         /// Law 8.2: opponents of the player receiving a dropped ball stand at least this far from the spot.
         DroppedBallDistance: float<meter>
+        /// Law 8.2: the referee drops the ball, and it is in play once it touches the ground. It is held this high
+        /// until the restart is authorized, and nobody may play it before it lands.
+        DroppedBallReleaseHeight: float<meter>
+        /// How fast the referee lifts the ball from the ground to that height once he stands at it.
+        DroppedBallLiftSpeed: float<meterPerSecond>
         /// Corner and crossed free kick: the arrival height at the runner's point, and the pace of the delivery.
         CrossArrivalMin: float<meter>
         CrossArrivalMax: float<meter>
@@ -874,6 +881,25 @@ type RefereeConfig =
         /// the box is judged against a clearer standard than in midfield; measured 1.83 box fouls a match against
         /// about 0.3 penalties in top leagues, so about one in six box contacts is given.
         BoxContactAwardChance: float
+        /// The officials run like players, not teleport: a top speed, and an acceleration that also brakes them
+        /// onto their stand.
+        OfficialRunSpeed: float<meterPerSecond>
+        OfficialAcceleration: float<meterPerSecondSquared>
+        OfficialTurnRate: float<radianPerSecond>
+        /// Under this speed an official faces the ball; above it he faces where he runs.
+        OfficialFacePlaySpeed: float<meterPerSecond>
+        /// Where the referee stands in open play: this far behind the ball along the pitch and this far to its side,
+        /// off the line between the ball and the goals.
+        RefereeTrailBehind: float<meter>
+        RefereeTrailSide: float<meter>
+        /// Where he stands for a restart he has signalled: behind the spot and to the side away from the touchline.
+        RefereeRestartBehind: float<meter>
+        RefereeRestartSide: float<meter>
+        /// From the dropped-ball spot to the referee holding it, on the side away from the player receiving it.
+        RefereeDropReach: float<meter>
+        /// How close to that stand he must be before the dropped ball is authorized: he holds it out, so he has to
+        /// be at it.
+        RefereeDropTolerance: float<meter>
     }
 
 /// Manager behaviour — substitution windows and thresholds. (was ManagerConfig +
@@ -1838,6 +1864,10 @@ module BalanceConfig =
           ThrowInReceiverInset = 3.0<meter>
           // Law 8.2: opponents of the player receiving a dropped ball stand at least this far from the spot.
           DroppedBallDistance = 4.0<meter>
+          // About hip height: a referee drops the ball from his hands with his arms forward, not from above his head.
+          DroppedBallReleaseHeight = 1.0<meter>
+          // Picking a ball up and holding it out takes about half a second.
+          DroppedBallLiftSpeed = 2.0<meterPerSecond>
           // A corner arrives at head height so a runner can meet it without jumping above his reach.
           CrossArrivalMin = 1.6<meter>
           CrossArrivalMax = 2.4<meter>
@@ -1995,6 +2025,8 @@ module BalanceConfig =
               // A free-kick taker stands 2.5 m behind the ball, outside the decoy's 2 m, so he walks through the ball.
               DirectFreeKickRunUpDepth = 2.5<meter>
               DirectFreeKickRunUpWidth = 1.0<meter>
+              // Clear of the referee holding the ball out on the other side, and one step from the ball.
+              DroppedBallStandoff = 1.0<meter>
               PenaltyArcMaxWidth = 18.0<meter>
               // Inside the 9.15 m circle with room for twenty players a stride apart.
               ShootoutCircleRadius = 6.0<meter>
@@ -2219,7 +2251,22 @@ module BalanceConfig =
           PromisingAttackFactor = 0.2
           ZoneFactor = 0.2
           // Measured: ~1.83 box fouls a match against ~0.3 penalties in top leagues, so about one box contact in six.
-          BoxContactAwardChance = 0.16 }
+          BoxContactAwardChance = 0.16
+          // Elite referees reach about 7 m/s in sprints and accelerate like an outfield player at a jog.
+          OfficialRunSpeed = 6.5<meterPerSecond>
+          OfficialAcceleration = 3.0<meterPerSecondSquared>
+          OfficialTurnRate = 5.0<radianPerSecond>
+          OfficialFacePlaySpeed = 2.5<meterPerSecond>
+          // The diagonal system: trailing play by a few metres keeps the ball and the players between him and an
+          // assistant, without standing in a passing lane.
+          RefereeTrailBehind = 7.0<meter>
+          RefereeTrailSide = 5.0<meter>
+          RefereeRestartBehind = 5.0<meter>
+          RefereeRestartSide = 4.0<meter>
+          // Held out in both hands at chest height: farther than this, his arms cannot reach the ball.
+          RefereeDropReach = 0.4<meter>
+          // Within a hand's width of the stand, so the ball he releases is the one in his hands.
+          RefereeDropTolerance = 0.15<meter> }
 
     let defaultManager: ManagerConfig =
         { MaxSubs = 5

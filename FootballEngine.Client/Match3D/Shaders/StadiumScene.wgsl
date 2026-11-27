@@ -24,6 +24,16 @@ const KIT_LED: u32 = 33u;
 const RIB_FADE_START = 0.11;
 const RIB_FADE_END = 0.20;
 const JOINT_COUNT: u32 = CHARACTER_JOINT_COUNT;
+const OFFICIAL_FIRST: u32 = OFFICIAL_FIRST_ROOT;
+const OFFICIAL_COUNT: u32 = OFFICIAL_ROOT_COUNT;
+const OFFICIAL_PALETTE: u32 = OFFICIAL_PALETTE_SLOT;
+// Linear-space peak of the home atlas's kit colour on each tile; the official kit keeps the atlas's folds and shading
+// as a ratio to it.
+const HOME_JERSEY_PEAK = 0.552;
+const HOME_SHORTS_PEAK = 0.0395;
+// Laws of the Game: the officials wear colours apart from both teams; yellow over black is the common choice.
+const OFFICIAL_SHIRT = vec3<f32>(0.79, 0.72, 0.012);
+const OFFICIAL_DARK = vec3<f32>(0.012, 0.012, 0.014);
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -49,6 +59,7 @@ struct VertexOutput {
     @location(7) @interpolate(flat) tint: vec3<f32>,
     // Metres along the LED run at this screen's left edge, and that run's panel length (BoardRuns).
     @location(8) @interpolate(flat) run: vec2<f32>,
+    @location(9) @interpolate(flat) official: u32,
 }
 
 // Kit pieces are authored glTF y-up; the layout places them in Blender's z-up frame exactly like the look-dev
@@ -96,7 +107,9 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     var localPosition = vec4<f32>(input.position, 1.0);
     var localNormal = vec4<f32>(input.normal, 0.0);
     if dot(input.weights, vec4<f32>(1.0)) > 0.0 {
-        let base = root * JOINT_COUNT;
+        // Palettes are packed: the officials' follow the players' without the fixed roots between them.
+        let palette = select(root, root - OFFICIAL_FIRST + OFFICIAL_PALETTE, root >= OFFICIAL_FIRST);
+        let base = palette * JOINT_COUNT;
         let skin = joints[base + u32(input.joints.x)] * input.weights.x
                  + joints[base + u32(input.joints.y)] * input.weights.y
                  + joints[base + u32(input.joints.z)] * input.weights.z
@@ -114,7 +127,10 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     output.clipPosition = camera.viewProjection * world;
     output.normal = normalize((model * localNormal).xyz);
     output.color = input.color;
-    let awayKit = dot(input.weights, vec4<f32>(1.0)) > 0.0 && root >= 11u;
+    let official = root >= OFFICIAL_FIRST && root < OFFICIAL_FIRST + OFFICIAL_COUNT;
+    // Officials read the home tiles and are recoloured in the fragment stage.
+    let awayKit = dot(input.weights, vec4<f32>(1.0)) > 0.0 && root >= 11u && !official;
+    output.official = select(0u, 1u, official);
     output.uv = input.uv + vec2<f32>(0.0, select(0.0, 0.5, awayKit));
     output.world = world.xyz;
     output.textured = select(0u, 1u, dot(input.weights, vec4<f32>(1.0)) > 0.0);
@@ -302,6 +318,24 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
     return KitShading(lit, alpha);
 }
 
+// Only the kit colour is replaced: white trim, skin and boots keep the atlas, and the kit's folds survive as the
+// ratio of each texel's peak to the tile's kit peak.
+fn officialKit(albedo: vec3<f32>, material: u32) -> vec3<f32> {
+    let peak = max(albedo.r, max(albedo.g, albedo.b));
+    let chroma = peak - min(albedo.r, min(albedo.g, albedo.b));
+    let kit = smoothstep(0.3, 0.5, chroma / max(peak, 0.0001));
+    if material == ATHLETE_JERSEY {
+        return mix(albedo, OFFICIAL_SHIRT * clamp(peak / HOME_JERSEY_PEAK, 0.4, 1.3), kit);
+    }
+    if material == ATHLETE_SOCKS {
+        return mix(albedo, OFFICIAL_DARK * clamp(peak / HOME_JERSEY_PEAK, 0.4, 1.3), kit);
+    }
+    if material == ATHLETE_SHORTS {
+        return mix(albedo, OFFICIAL_DARK * clamp(peak / HOME_SHORTS_PEAK, 0.4, 1.3), kit);
+    }
+    return albedo;
+}
+
 fn sceneColour(input: VertexOutput) -> vec4<f32> {
     let normal = normalize(input.normal);
     let dpdxWorld = dpdx(input.world);
@@ -309,7 +343,10 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
     let duvdx = dpdx(input.uv);
     let duvdy = dpdy(input.uv);
     if input.textured != 0u {
-        let albedo = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
+        var albedo = textureSampleGrad(athleteAlbedo, athleteSampler, input.uv, duvdx, duvdy);
+        if input.official != 0u {
+            albedo = vec4<f32>(officialKit(albedo.rgb, input.surface), albedo.a);
+        }
         let detail = textureSampleGrad(athleteDetail, athleteSampler, input.uv, duvdx, duvdy);
         // The differential tangent frame follows the deformed mesh without importing a second skinning palette.
         let perpendicularX = cross(dpdyWorld, normal);

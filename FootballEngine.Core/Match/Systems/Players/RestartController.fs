@@ -307,7 +307,15 @@ module RestartController =
                         plan.Id,
                         RestartPlanChangeReason.ParticipantInvalidated unplanned.Value
                     ) }
-        elif validation.Valid && setUp ctx world restart plan watch then
+        // The referee holds a dropped ball out in his hands, so it is not released before he stands at it holding
+        // it at the release height.
+        elif
+            validation.Valid
+            && setUp ctx world restart plan watch
+            && (plan.Kind <> SetPieceKind.DroppedBall
+                || OfficialStand.atDrop ctx.Ctx world restart
+                   && world.State.Ball.Position.Z >= ctx.Ctx.Config.SetPiece.DroppedBallReleaseHeight)
+        then
             setRestart
                 world
                 { restart with
@@ -422,6 +430,42 @@ module RestartController =
                 | _ -> None)
         | _ -> Array.empty
 
+    /// Law 8.2: the ball lies where play stopped until the referee reaches it; he then picks it up and holds it out
+    /// at the release height until the restart is authorized.
+    let private holdDrop (ctx: SystemContext) (world: World) (restart: RestartState) =
+        let cfg = ctx.Ctx.Config.SetPiece
+        let position = world.State.Ball.Position
+
+        let z =
+            if OfficialStand.atDrop ctx.Ctx world restart then
+                let lift =
+                    cfg.DroppedBallLiftSpeed * (1.0<second> / float ctx.Clock.SubTicksPerSecond)
+
+                min cfg.DroppedBallReleaseHeight (position.Z + lift)
+            else
+                position.Z
+
+        if
+            position.Z <> z
+            || position.Vx <> 0.0<meterPerSecond>
+            || position.Vy <> 0.0<meterPerSecond>
+            || position.Vz <> 0.0<meterPerSecond>
+        then
+            MatchWorld.updateBall world (fun ball ->
+                { ball with
+                    Position =
+                        { position with
+                            Z = z
+                            Vx = 0.0<meterPerSecond>
+                            Vy = 0.0<meterPerSecond>
+                            Vz = 0.0<meterPerSecond> } })
+
+    /// He then lets it fall, and it is in play only once it touches the ground, so the receiver is not sent to it
+    /// before. Ball physics carries the fall; a ball rising again has already bounced off the ground.
+    let private dropLanded (world: World) : bool =
+        let position = world.State.Ball.Position
+        position.Z <= 0.0<meter> || position.Vz > 0.0<meterPerSecond>
+
     let step: SystemStep =
         fun ctx rng world buffer ->
             let mutable rng = rng
@@ -429,7 +473,15 @@ module RestartController =
             match world.State.Flow with
             | MatchFlow.Restart restart ->
                 match restart.Phase, restart.Plan with
+                | (RestartPhase.Awarded | RestartPhase.Positioning), _ when restart.Kind = SetPieceKind.DroppedBall ->
+                    holdDrop ctx world restart
+
+                    match restart.Phase, restart.Plan with
+                    | RestartPhase.Positioning, Some plan -> authorize ctx world restart plan buffer
+                    | _ -> ()
                 | RestartPhase.Positioning, Some plan -> authorize ctx world restart plan buffer
+                | RestartPhase.Authorized, Some plan when plan.Kind = SetPieceKind.DroppedBall && not (dropLanded world) ->
+                    ()
                 | RestartPhase.Authorized, Some plan -> rng <- issue ctx rng world restart plan buffer
                 | RestartPhase.AwaitingContact, Some plan ->
                     for ev in buffer.Applied do

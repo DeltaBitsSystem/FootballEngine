@@ -10,8 +10,52 @@ open FootballEngine.Client.Views.Components
 /// captured database drives the body and the planner only supplies roots, ball tasks and gaze.
 type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher: MotionMatcher option) =
     let scratch = PoseScratch(rig)
-    let palettes = Array.create (22 * rig.JointNodes.Length) Matrix4x4.Identity
+
+    let palettes =
+        Array.create (SceneRoot.paletteSlots * rig.JointNodes.Length) Matrix4x4.Identity
+
     let mutable residuals = 0UL
+
+    /// The referee's arms read the restart he has given: both hands on a dropped ball he holds out, one arm up for
+    /// an indirect free kick, and one arm out toward the attacked goal for the restarts that go one way.
+    let refereeGesture (frame: RenderFrame) (root: Vector3) (facing: float32) (referee: RenderOfficial) =
+        let ball = frame.Ball
+        let radius = float32 ball.Radius
+
+        let local point =
+            MotionInput.localPoint root facing point
+
+        let direction (viewer: Vector3) = local (root + Vector3.Normalize viewer)
+
+        match referee.Signal with
+        | OfficialSignal.RestartDirection RestartVisual.DroppedBall ->
+            let dx = ball.Position.X - referee.Position.X
+            let dy = ball.Position.Y - referee.Position.Y
+
+            // In his hands until he lets go: off the ground, not yet falling, and within his reach.
+            if ball.Height > 0.2 && ball.VelocityZ > -0.05 && dx * dx + dy * dy < 1.0 then
+                let centre =
+                    Vector3(float32 ball.Position.X, radius + float32 ball.Height, -float32 ball.Position.Y)
+
+                OfficialGesture.HoldBall(local centre, radius)
+            else
+                OfficialGesture.NoGesture
+        | OfficialSignal.RestartDirection RestartVisual.IndirectFreeKick ->
+            OfficialGesture.PointArm(direction Vector3.UnitY)
+        | OfficialSignal.RestartDirection RestartVisual.FreeKick
+        | OfficialSignal.RestartDirection RestartVisual.Corner
+        | OfficialSignal.RestartDirection RestartVisual.GoalKick
+        | OfficialSignal.RestartDirection RestartVisual.Penalty
+        | OfficialSignal.RestartDirection RestartVisual.ThrowIn when referee.Points <> 0.0 ->
+            // Slightly above level, as a referee holds a signal so the players can see it.
+            OfficialGesture.PointArm(direction (Vector3(float32 referee.Points, 0.3f, 0.0f)))
+        | _ -> OfficialGesture.NoGesture
+
+    // In SceneRoot order: referee, near assistant, far assistant, the order the projection lists them.
+    let officialActors =
+        [| OfficialActor.referee
+           OfficialActor.nearAssistant
+           OfficialActor.farAssistant |]
 
     let emptyPlan =
         SupportPlanner.initialize
@@ -33,49 +77,85 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
     member _.RigHash = rig.Hash
     member _.ResidualCount = residuals
 
-    member _.Evaluate(source: IMotionPlanSource, frame: RenderFrame, time: MotionTime) =
+    /// Returns false when the source has no plan for the actor at this time.
+    member private _.Pose
+        (source: IMotionPlanSource, time: MotionTime, actor, slot: int, root: Vector3, bodyFacing, gesture)
+        =
+        let mutable plan = emptyPlan
+
+        if source.TryCopyPlan(actor, time, &plan) then
+            let facing = MotionInput.facing (float32 bodyFacing)
+            let offset = slot * rig.JointNodes.Length
+
+            let struct (posed, left, right) =
+                match matcher with
+                | Some matcher ->
+                    match matcher.Evaluate(source, plan, time, root, facing, scratch, palettes, offset, gesture) with
+                    | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
+                    | ValueNone -> struct (false, ValueNone, ValueNone)
+                | None ->
+                    let struct (left, right) =
+                        PoseEvaluation.evaluateInto (config, rig, plan, time, root, facing, scratch, palettes, offset)
+
+                    struct (true, left, right)
+
+            if left.IsSome then
+                residuals <- residuals + 1UL
+
+            if right.IsSome then
+                residuals <- residuals + 1UL
+
+            posed
+        else
+            false
+
+    member this.Evaluate(source: IMotionPlanSource, frame: RenderFrame, time: MotionTime) =
         let mutable ready = true
 
         for player in frame.Players do
             if not player.IsSidelined then
-                let mutable plan = emptyPlan
+                let slot = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
 
-                if source.TryCopyPlan(PlayerId player.Id, time, &plan) then
-                    let slot = (if player.IsHome then 0 else 11) + player.VisualSlot
+                let root =
+                    Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
 
-                    let root =
-                        Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
+                let posed =
+                    this.Pose(
+                        source,
+                        time,
+                        PlayerId player.Id,
+                        slot,
+                        root,
+                        player.BodyFacing,
+                        OfficialGesture.NoGesture
+                    )
 
-                    let facing = MotionInput.facing (float32 player.BodyFacing)
-                    let offset = slot * rig.JointNodes.Length
-
-                    let struct (left, right) =
-                        match matcher with
-                        | Some matcher ->
-                            match matcher.Evaluate(source, plan, time, root, facing, scratch, palettes, offset) with
-                            | ValueSome pose -> struct (pose.LeftResidual, pose.RightResidual)
-                            | ValueNone ->
-                                ready <- false
-                                struct (ValueNone, ValueNone)
-                        | None ->
-                            PoseEvaluation.evaluateInto (
-                                config,
-                                rig,
-                                plan,
-                                time,
-                                root,
-                                facing,
-                                scratch,
-                                palettes,
-                                offset
-                            )
-
-                    if left.IsSome then
-                        residuals <- residuals + 1UL
-
-                    if right.IsSome then
-                        residuals <- residuals + 1UL
-                else
+                if not posed then
                     ready <- false
+
+        // Readiness waits on the players only: an official whose plan is not yet there keeps his last pose for a
+        // frame rather than holding the whole match back.
+        for index = 0 to min officialActors.Length frame.Officials.Length - 1 do
+            let official = frame.Officials[index]
+            let root = Vector3(float32 official.Position.X, 0.0f, -float32 official.Position.Y)
+
+            let facing = MotionInput.facing (float32 official.Facing)
+
+            let gesture =
+                if index = 0 then
+                    refereeGesture frame root facing official
+                else
+                    OfficialGesture.NoGesture
+
+            this.Pose(
+                source,
+                time,
+                officialActors[index],
+                SceneRoot.officialPalette + index,
+                root,
+                official.Facing,
+                gesture
+            )
+            |> ignore
 
         ready

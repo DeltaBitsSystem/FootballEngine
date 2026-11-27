@@ -86,6 +86,16 @@ type HandOverlay =
       Finish: float32
       Ball: Vector3 }
 
+/// The arm gestures an official makes over his captured motion. Points are in the actor's local frame, as the solved
+/// pose is.
+[<Struct>]
+type OfficialGesture =
+    | NoGesture
+    /// Both hands on the ball he holds out for a dropped ball.
+    | HoldBall of ball: Vector3 * radius: float32
+    /// One arm straight along the direction: the way a restart goes, or up for an indirect free kick.
+    | PointArm of direction: Vector3
+
 module HandOverlay =
     let empty =
         { TaskId = 0UL
