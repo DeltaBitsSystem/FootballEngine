@@ -31,8 +31,21 @@ module GK =
                 let mutable best = -1
                 let mutable bestD = 10000.0
 
+                let ball = world.State.Ball.Position
+
                 for s2 in MatchWorld.activeSlots frame do
-                    if s2 <> 0 then
+                    if
+                        s2 <> 0
+                        && not (
+                            MatchMath.passEntersOwnGoalArea
+                                side
+                                ball.X
+                                ball.Y
+                                (MatchWorld.posX frame s2)
+                                (MatchWorld.posY frame s2)
+                                cfg.Actions.PassOwnGoalAreaOverrun
+                        )
+                    then
                         let tx = MatchWorld.posX frame s2
                         let ty = MatchWorld.posY frame s2
                         let nearOpp = MatchWorld.opponentsNear ctx.Ctx world side tx ty 4.0

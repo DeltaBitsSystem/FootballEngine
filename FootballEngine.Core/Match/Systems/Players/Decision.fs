@@ -162,6 +162,15 @@ module PlayerDecision =
                 && (frame.LaneClear.[s2] || lofted)
                 && frame.FaceCone.[s2]
                 && not (
+                    MatchMath.passEntersOwnGoalArea
+                        side
+                        world.State.Ball.Position.X
+                        world.State.Ball.Position.Y
+                        reachX
+                        reachY
+                        ctx.Config.Actions.PassOwnGoalAreaOverrun
+                )
+                && not (
                     offsideRiskFromLine
                         (offsideLine + e.OffsideReadMargin * MatchMath.goalDirection side)
                         side

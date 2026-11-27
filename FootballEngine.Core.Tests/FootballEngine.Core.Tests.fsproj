@@ -55,6 +55,7 @@
     <Compile Include="Systems\Players\OfficialsTests.fs"/>
     <Compile Include="Systems\Players\RestartWaitTests.fs"/>
     <Compile Include="Systems\Players\ReactionCoherenceTests.fs"/>
+    <Compile Include="Systems\Players\OwnGoalSafetyTests.fs"/>
     <Compile Include="Systems\Players\DeliberationTests.fs"/>
     <Compile Include="Systems\Players\Actions\PassTests.fs"/>
     <Compile Include="Systems\Players\Actions\ShootoutTests.fs"/>

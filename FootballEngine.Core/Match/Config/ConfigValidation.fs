@@ -934,6 +934,12 @@ module ConfigValidation =
               yield "Actions.MaxPassExecutionDistance must be finite and positive"
 
           if
+              not (System.Double.IsFinite(float a.PassOwnGoalAreaOverrun))
+              || a.PassOwnGoalAreaOverrun < 0.0<meter>
+          then
+              yield "Actions.PassOwnGoalAreaOverrun must be finite and non-negative"
+
+          if
               a.LoftedPassMinDistance <= 0.0<meter>
               || a.LoftedPassDistance < a.LoftedPassMinDistance
               || a.LoftedPassDistance > a.MaxPassExecutionDistance
@@ -1630,7 +1636,14 @@ module ConfigValidation =
               not (System.Double.IsFinite(float p.GkRushDistance))
               || p.GkRushDistance < 0.0<meter>
           then
-              yield "Positioning.GkRushDistance must be finite and non-negative" ]
+              yield "Positioning.GkRushDistance must be finite and non-negative"
+
+          if
+              not (System.Double.IsFinite(float p.OwnGoalStandoff))
+              || p.OwnGoalStandoff < 0.0<meter>
+              || p.OwnGoalStandoff > Pitch.PenaltyAreaDepth
+          then
+              yield "Positioning.OwnGoalStandoff must be in [0, penalty area depth]" ]
 
     let validateIntercept (c: InterceptConfig) : string list =
         [ // Control radius <0.5 would be feet only, >10 would be telekinesis

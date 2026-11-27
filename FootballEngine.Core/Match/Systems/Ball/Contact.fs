@@ -222,13 +222,9 @@ module BallContact =
                     |> ValueOption.exists (fun slot -> (MatchWorld.profileOf ctx.Ctx side slot).IsGK)
                 | ValueNone -> false
 
-            // A parry is a save even though the ball stays loose; what happens to the rebound is a new phase.
-            if keeper && not controlled && record.SurfaceA = ContactSurface.ContactHand then
-                emit (EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.Position.X, ball.Position.Y))
-                emit (EventData.Save(record.Actor, shooter))
-                resolveTrajectory ()
-            elif keeper && not controlled then
-                // Off his legs or body the shot may still go in, so the save waits for where the rebound ends.
+            // Parried or off his legs or body, the shot may still go in, so the save waits for where the rebound ends:
+            // held, out of play, struck again or in the net.
+            if keeper && not controlled then
                 MatchWorld.updateBall world (fun current ->
                     { current with
                         ShotStoppedBy = Some record.Actor })

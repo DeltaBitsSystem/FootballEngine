@@ -367,6 +367,8 @@ type ActionsConfig =
         /// Extra arrival speed per metre: longer passes are driven so defenders get less time to close them.
         PassArrivalSpeedGain: float
         MaxPassExecutionDistance: float<meter>
+        /// How far past its receiver a pass is followed when checking it against the passer's own goal area.
+        PassOwnGoalAreaOverrun: float<meter>
         /// A clearance with the foot: how far up the pitch and how far toward its flank it is sent, the height it
         /// comes down to there, and how hard it is struck.
         FootClearanceMinDistance: float<meter>
@@ -1129,6 +1131,9 @@ type PositioningConfig =
         GkDepthRatio: float
         /// Ball distance from the goal centre under which a defending keeper leaves his angle to attack the ball.
         GkRushDistance: float<meter>
+        /// Closest an outfield player's open-play destination comes to his own goal line. Intents aimed at the ball
+        /// itself (pressing, containing, carrying, chasing, receiving) and set pieces are not held back by it.
+        OwnGoalStandoff: float<meter>
     }
 
 /// RoboCup InterceptTable horizon: control radius and step budget.
@@ -1744,6 +1749,10 @@ module BalanceConfig =
           PassArrivalSpeed = 9.0<meterPerSecond>
           PassArrivalSpeedGain = 0.12
           MaxPassExecutionDistance = 65.0<meter>
+          // Players never pass across their own six-yard box or play a ball a miss would roll into their own net: a
+          // fumbled reception or a deflection there is a goal. A ball a team-mate fails to control is usually dead
+          // or gathered by the keeper within a few strides of him.
+          PassOwnGoalAreaOverrun = 10.0<meter>
           // A defender's clearance is hit long and high with the laces, usually 40-55 m and toward the touchline.
           FootClearanceMinDistance = 40.0<meter>
           FootClearanceMaxDistance = 55.0<meter>
@@ -2231,7 +2240,11 @@ module BalanceConfig =
           GkDepthRatio = 0.2
           // A carrier allowed into the six yard box shoots past a keeper still two metres off his line; inside about
           // 12 m keepers come off it to smother the ball or force the shot early.
-          GkRushDistance = 8.0<meter> }
+          GkRushDistance = 8.0<meter>
+          // Spots behind the ball or between it and the goal, read deep in a side's own half, fall on the goal line.
+          // A player sent there receives with his back to his own net and any loose touch goes in; defenders hold
+          // the edge of the goal area and leave the line to the keeper.
+          OwnGoalStandoff = 5.5<meter> }
 
     let defaultIntercept: InterceptConfig =
         { ControlRadius = 2.5<meter>

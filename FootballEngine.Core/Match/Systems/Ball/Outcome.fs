@@ -26,15 +26,12 @@ module BallOutcome =
             |> ValueOption.exists (fun slot -> (MatchWorld.profileOf ctx side slot).IsGK)
         | ValueNone -> false
 
-    let private detectOwnGoal (ctx: SystemContext) (world: World) shooter scoringSide =
-        let defenderSide = MatchWorld.oppOf scoringSide
-
-        match MatchWorld.lastTouchSide ctx.Ctx world with
-        | ValueSome side when side = defenderSide ->
-            match world.State.Ball.LastTouch with
-            | Some defender -> Some defender, None
-            | None -> Some shooter, None
-        | _ -> Some shooter, None
+    /// A shot still on its way in is the shooter's goal even off the keeper or a defender, as the scorers' convention
+    /// has it: their touch did not make it a goal. A team-mate who redirected it scored it himself.
+    let private shotScorer (ctx: SystemContext) (world: World) shooter =
+        match world.State.Ball.LastTouch with
+        | Some toucher when MatchWorld.sideOfPlayer ctx.Ctx toucher = MatchWorld.sideOfPlayer ctx.Ctx shooter -> toucher
+        | _ -> shooter
 
     let private shotExitResult (ctx: SystemContext) (world: World) shooter defendingSide =
         match world.State.Ball.LastTouch with
@@ -73,9 +70,8 @@ module BallOutcome =
                         ball.Position })
 
     /// The ball keeps its velocity so it carries into the net during the goal pause; the kickoff places it again.
-    let private resolveGoal (ctx: SystemContext) (world: World) tick buffer scorerCandidate xG scoringSide =
-        let scorer, assist = detectOwnGoal ctx world scorerCandidate scoringSide
-        emit world tick buffer (EventData.Goal(scoringSide, scorer, assist, xG))
+    let private resolveGoal (world: World) tick buffer scorer xG scoringSide =
+        emit world tick buffer (EventData.Goal(scoringSide, Some scorer, None, xG))
         emit world tick buffer (EventData.MomentumShift scoringSide)
 
         world.State <-
@@ -125,7 +121,7 @@ module BallOutcome =
             restartIndirectGoalDenied ctx world tick buffer scoringSide
         elif isInGoal crossing.Position then
             emit world tick buffer (EventData.Shot(shooter, ShotResult.OnTarget false, xG, speed, x, y))
-            resolveGoal ctx world tick buffer shooter xG scoringSide
+            resolveGoal world tick buffer (shotScorer ctx world shooter) xG scoringSide
         else
             emitShotExit ctx world tick buffer shooter speed xG x y defenderSide
 
@@ -288,11 +284,12 @@ module BallOutcome =
                         restartIndirectGoalDenied ctx world tick buffer crossing.Side
                     | _ when isInGoal crossing.Position ->
                         // The Laws score any ball wholly over the line inside the frame: headers, deflections and
-                        // own goals count as much as shots.
+                        // own goals count as much as shots. With no shot on its way, whoever touched it last put it
+                        // in, a defender included.
                         match ball.LastTouch with
                         | Some toucher ->
                             shotCrossed <- true
-                            resolveGoal ctx world tick buffer toucher 0.0 crossing.Side
+                            resolveGoal world tick buffer toucher 0.0 crossing.Side
                         | None -> ()
                     | _ -> ()
                 | None -> ()

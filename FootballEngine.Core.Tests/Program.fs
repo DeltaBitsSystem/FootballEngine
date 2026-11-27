@@ -80,6 +80,7 @@ let main argv =
     // `--fast` (scripts/test.fsx --fast) leaves them out for the edit loop and never certifies a change.
     let fullOnly =
         [ FootballEngine.Core.Tests.Diagnostics.Gate0Tests.tests
+          FootballEngine.Core.Tests.Systems.Players.OwnGoalSafetyTests.matchTests
           FootballEngine.Core.Tests.Contracts.MotionEvidenceTests.tests
           FootballEngine.Core.Tests.Contracts.ObservationTests.tests
           determinismTests
@@ -152,6 +153,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Players.OfficialsTests.tests
           FootballEngine.Core.Tests.Systems.Players.RestartWaitTests.tests
           FootballEngine.Core.Tests.Systems.Players.ReactionCoherenceTests.tests
+          FootballEngine.Core.Tests.Systems.Players.OwnGoalSafetyTests.tests
           FootballEngine.Core.Tests.Systems.Players.DeliberationTests.tests
           passTests
           shootoutTests

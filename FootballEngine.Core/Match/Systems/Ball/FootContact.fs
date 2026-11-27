@@ -735,6 +735,33 @@ module BallFootContact =
                             Point = contactPoint
                             BallCenter = centre world.State.Ball }
 
+                    // A strike that plays the rebound of a stopped or blocked shot ends that shot: it was saved or
+                    // blocked, and the new strike starts its own story.
+                    match world.State.Ball.Trajectory with
+                    | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
+                        let ball = world.State.Ball
+
+                        let shot result =
+                            buffer.Events.Add
+                                { Tick = tick
+                                  Data = EventData.Shot(shooter, result, xG, speed, ball.Position.X, ball.Position.Y) }
+
+                        match ball.ShotStoppedBy with
+                        | Some keeper ->
+                            shot (ShotResult.OnTarget true)
+
+                            buffer.Events.Add
+                                { Tick = tick
+                                  Data = EventData.Save(keeper, shooter) }
+                        | None when
+                            MatchWorld.lastTouchSide ctx.Ctx world
+                            |> ValueOption.exists (fun side ->
+                                ValueSome side <> MatchWorld.sideOfPlayer ctx.Ctx shooter)
+                            ->
+                            shot ShotResult.Blocked
+                        | None -> ()
+                    | _ -> ()
+
                     BallPhysics.applyImpulse world impulse pending.Trajectory arrivalGate
 
                     publish

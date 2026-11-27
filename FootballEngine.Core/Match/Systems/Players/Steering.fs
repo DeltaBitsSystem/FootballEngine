@@ -355,10 +355,12 @@ module PlayerSteering =
                         / 8.0
                         |> MatchMath.clamp 0.2 1.0
 
-                    let next = MatchMath.clamp01 (c - decay * running)
-                    frame.Condition.[slot] <- float32 next
+                    let stored = float32 (MatchMath.clamp01 (c - decay * running))
+                    let next = float stored
+                    frame.Condition.[slot] <- stored
 
-                    // Reported on the crossing, not while below, so the record says when he was spent.
+                    // Reported on the crossing, not while below, so the record says when he was spent. The crossing is
+                    // read from the stored single, or a value rounded back up over the signal crosses it again.
                     if c >= signal && next < signal then
                         buffer.Events.Add
                             { Tick = tick

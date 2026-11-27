@@ -241,7 +241,21 @@ module PlayerIntent =
         let shapeY = float team.Shape.TargetsY.[slot]
         let dir = MatchMath.goalDirection side
 
-        let setRoleIntent frame slot kind tx ty tick =
+        // Every open-play destination passes here, so the goal line is kept clear once for all of them rather than in
+        // each system that computes a spot behind the ball.
+        let ownGoal = float (MatchMath.ownGoalX side)
+        let standoff = float ctx.Config.Positioning.OwnGoalStandoff
+
+        let setRoleIntent frame slot kind (tx: float32) ty tick =
+            let tx =
+                match kind with
+                | IntentCode.Press
+                | IntentCode.Contain
+                | IntentCode.BallCarry -> tx
+                | _ when p.IsGK -> tx
+                | _ when dir * (float tx - ownGoal) < standoff -> float32 (ownGoal + dir * standoff)
+                | _ -> tx
+
             setIntent frame slot kind tx ty tick ctx.Config.Movement.CommittedRunDuration
 
         let transitionTask =

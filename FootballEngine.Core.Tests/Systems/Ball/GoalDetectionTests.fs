@@ -88,7 +88,9 @@ module GoalDetectionTests =
               Player = None }
           ControlAfter = control }
 
-    let private applyPhysicalTouch (world: World) (actor: PlayerId) (control: ContactControlSnapshot) =
+    let private applyRecordedTouch (world: World) (actor: PlayerId) (record: ContactRecord) =
+        let control = record.ControlAfter
+
         let side =
             MatchWorld.sideOfPlayer ctx actor |> ValueOption.defaultValue ClubSide.Away
 
@@ -109,10 +111,25 @@ module GoalDetectionTests =
 
         buf.Events.Add
             { Tick = world.State.Tick
-              Data = EventData.PhysicalContact(physicalRecord actor control) }
+              Data = EventData.PhysicalContact record }
 
         BallContact.step sctx (Rng.ofSeed 0UL) world buf |> ignore
         side, buf
+
+    let private applyPhysicalTouch (world: World) (actor: PlayerId) (control: ContactControlSnapshot) =
+        applyRecordedTouch world actor (physicalRecord actor control)
+
+    let private uncontrolledBall =
+        { Kind = ContactControlKind.UncontrolledBall
+          Side = None
+          Player = None }
+
+    let private scorerOf (buf: EventBuffer) =
+        buf.Events
+        |> Seq.tryPick (fun event ->
+            match event.Data with
+            | EventData.Goal(_, scorer, _, _) -> scorer
+            | _ -> None)
 
     let private placeAllFar (world: World) =
         for side in [ ClubSide.Home; ClubSide.Away ] do
@@ -281,6 +298,73 @@ module GoalDetectionTests =
                            | EventData.SetPiece(SetPieceKind.Corner, ClubSide.Home) -> true
                            | _ -> false))
                       "the defending last touch awards the attacking corner")
+
+              testCase "a shot in off a defender is the shooter's goal, not an own goal" (fun _ ->
+                  let world = TestBuilders.minimalWorld ()
+                  let defender = ctx.AwayLineup.Profiles.[3].Id
+                  let previous = spatial (defLine - 0.5<meter>) 0.5<meter> 0.0<meter>
+                  let current = spatial (defLine + 0.2<meter>) 0.5<meter> 0.0<meter>
+                  configureShot world previous current shooter
+                  applyPhysicalTouch world defender uncontrolledBall |> ignore
+                  let outcomeEvents = buffer ()
+                  BallOutcome.step sctx (Rng.ofSeed 0UL) world outcomeEvents |> ignore
+
+                  Expect.equal (scorerOf outcomeEvents) (Some shooter) "the deflection did not make it a goal")
+
+              testCase "a shot the keeper parries into his own net is the shooter's goal and no save" (fun _ ->
+                  let world = TestBuilders.minimalWorld ()
+                  let goalkeeper = ctx.AwayLineup.Profiles.[0].Id
+                  let previous = spatial (defLine - 0.5<meter>) 0.5<meter> 0.0<meter>
+                  let current = spatial (defLine + 0.2<meter>) 0.5<meter> 0.0<meter>
+                  configureShot world previous current shooter
+
+                  let parry =
+                      { physicalRecord goalkeeper uncontrolledBall with
+                          SurfaceA = ContactSurface.ContactHand }
+
+                  let _, contactEvents = applyRecordedTouch world goalkeeper parry
+                  let outcomeEvents = buffer ()
+                  BallOutcome.step sctx (Rng.ofSeed 0UL) world outcomeEvents |> ignore
+
+                  Expect.isFalse (hasScoreEvent contactEvents) "a parry decides nothing until the rebound ends"
+                  Expect.equal (scorerOf outcomeEvents) (Some shooter) "the shooter scored"
+
+                  Expect.isFalse
+                      (outcomeEvents.Events
+                       |> Seq.exists (fun event ->
+                           match event.Data with
+                           | EventData.Save _ -> true
+                           | _ -> false))
+                      "a shot that went in was not saved")
+
+              testCase "a loose ball a defender plays into his own net is his own goal" (fun _ ->
+                  let world = TestBuilders.minimalWorld ()
+                  let defender = ctx.AwayLineup.Profiles.[3].Id
+                  let previous = spatial (defLine - 0.5<meter>) 0.5<meter> 0.0<meter>
+                  let current = spatial (defLine + 0.2<meter>) 0.5<meter> 0.0<meter>
+                  configureShot world previous current defender
+
+                  world.State <-
+                      { world.State with
+                          Ball =
+                              { world.State.Ball with
+                                  Trajectory = None
+                                  Control = BallControl.Free } }
+
+                  let outcomeEvents = buffer ()
+                  BallOutcome.step sctx (Rng.ofSeed 0UL) world outcomeEvents |> ignore
+
+                  match
+                      outcomeEvents.Events
+                      |> Seq.tryPick (fun e ->
+                          match e.Data with
+                          | EventData.Goal(side, scorer, _, _) -> Some(side, scorer)
+                          | _ -> None)
+                  with
+                  | Some(side, scorer) ->
+                      Expect.equal side ClubSide.Home "the goal counts for the attackers"
+                      Expect.equal scorer (Some defender) "the defender who played it in is the scorer of an own goal"
+                  | None -> failtest "a ball over the line inside the frame is a goal")
 
               testCase "goalkeeper deflection records a save only after the shot exits" (fun _ ->
                   let world = TestBuilders.minimalWorld ()

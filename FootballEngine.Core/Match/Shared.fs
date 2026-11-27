@@ -92,6 +92,51 @@ module MatchMath =
             fieldX, clamp (-(float Pitch.HalfWidth)) (float Pitch.HalfWidth) (float y) * 1.0<meter>
         | SetPieceKind.Penalty -> goalX side - Pitch.PenaltySpotDistance * goalDirection side, 0.0<meter>
 
+    /// Whether a pass from (ox, oy) to (rx, ry), followed `overrun` metres past the receiver for a ball he fails to
+    /// control, runs into `side`'s own goal area. A ball that starts inside it is only refused when it heads for the
+    /// goal line: the keeper and his defenders must still be able to play it out. Liang-Barsky clipping of the path
+    /// against the area's rectangle.
+    let passEntersOwnGoalArea
+        (side: ClubSide)
+        (ox: float<meter>)
+        (oy: float<meter>)
+        (rx: float<meter>)
+        (ry: float<meter>)
+        (overrun: float<meter>)
+        : bool =
+        let line = float (ownGoalX side)
+        let edge = line + goalDirection side * float Pitch.GoalAreaDepth
+        let xMin, xMax = min line edge, max line edge
+        let yMax = float Pitch.GoalAreaHalfWidth
+        let length = max 1e-6 (dist ox oy rx ry)
+        let ox, oy = float ox, float oy
+        let ux, uy = (float rx - ox) / length, (float ry - oy) / length
+        let inside = ox >= xMin && ox <= xMax && abs oy <= yMax
+
+        if inside then
+            ux * goalDirection side < 0.0
+        else
+            let reach = length + float overrun
+            let dx, dy = ux * reach, uy * reach
+            let mutable t0 = 0.0
+            let mutable t1 = 1.0
+            let mutable crosses = true
+
+            for p, q in [ -dx, ox - xMin; dx, xMax - ox; -dy, oy + yMax; dy, yMax - oy ] do
+                if crosses then
+                    if abs p < 1e-12 then
+                        if q < 0.0 then
+                            crosses <- false
+                    else
+                        let r = q / p
+
+                        if p < 0.0 then t0 <- max t0 r else t1 <- min t1 r
+
+                        if t0 > t1 then
+                            crosses <- false
+
+            crosses
+
     /// One xG formula for the whole engine: the carrier's belief (Decision),
     /// the shot's strike value (Shot), and the planner's expectation must
     /// agree, or decisions would chase a number physics never delivers.
