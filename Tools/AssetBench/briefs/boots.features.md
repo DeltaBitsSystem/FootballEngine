@@ -71,7 +71,7 @@ the renderer has no per-player LODs (LOD0 44,716 of 45,000 triangles passes).
 
 ## CG tells to avoid
 
-- a bare foot shape showing through (toes, ankle bones, Achilles tendon) — the reason the upper is lofted and the heel
+- a bare foot shape showing through (toes, ankle bones, Achilles tendon); this is why the upper is lofted and the heel
   is a fitted cup;
 - a flat level collar like a slipper; a jagged cut edge;
 - laces as a regular ladder of round rods floating above the upper;

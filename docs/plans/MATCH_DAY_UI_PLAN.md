@@ -6,7 +6,7 @@ Build the best live football-management match experience: a real-time coaching w
 
 This is not a replay viewer with management controls attached. Match Day is a live operating environment. The user watches the team think, diagnoses what is happening, intervenes through tactics and substitutions, and sees the consequences emerge from the simulation.
 
-The quality target is above Football Manager in clarity, causality and interaction. The interface must feel authored, broadcast-grade and unmistakably FootballEngine, not like a dashboard assembled from generic cards.
+The quality target is above commercial management games in clarity, causality and interaction. The interface must feel authored, broadcast-grade and unmistakably FootballEngine, not like a dashboard assembled from generic cards.
 
 This document replaces the previous Match Viewer plan. There is no backward-compatible replay UI, timeline, scrubbing workflow or legacy playback toolbar in the target product.
 

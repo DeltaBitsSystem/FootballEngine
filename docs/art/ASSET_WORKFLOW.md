@@ -1,6 +1,6 @@
 # Asset workflow
 
-How a visual asset goes from idea to the game without becoming slop. The rule behind every step: **whoever makes
+How a visual asset goes from an idea to the game without ending up generic or unfinished. The rule behind every step: **whoever makes
 an asset never certifies it**. The bench measures it, a separate reviewer judges it, and the game's own renderer
 shows it.
 

@@ -1,39 +1,42 @@
 # Roadmap
 
-Where FootballEngine is going. The first public demo is planned for January 2027. That date is a goal, not a deadline: the demo ships when it feels finished.
+What we are working on and in what order. The first public demo is planned for January 2027; it ships when it is ready, not on the date.
 
-## The demo has to make you feel five things
+## The demo
 
-* **Rivals adapt.** "The other manager read me and I had to change."
-* **Matches turn on key moments.** "I made a change at the right moment and turned it around."
-* **A living world.** "There is always something to discover."
-* **The mod editor.** "I can build my own league."
-* **Your project.** "My club finally plays the way I want."
+A player who tries the demo should come away able to say these things:
+
+* "The other manager read how I play, and I had to change."
+* "I made a substitution at the right moment and turned the match around."
+* "There is always something left to find in this world."
+* "I built my own league."
+* "My club finally plays the way I want."
 
 ## Done
 
-* Deterministic match engine with 22 thinking players, real ball physics and held-out calibration.
-* 3D match viewer with five cameras.
-* Career loop: calendar, squad, tactics, training, scouting, transfers, finances, board and news.
+* A deterministic match engine with 22 players who decide for themselves, ball physics, and calibration checked on seeds the tuning never used.
+* A 3D match viewer with five cameras and replays.
+* The career loop: calendar, squad, tactics, training, scouting, transfers, finances, board and news.
 * Rival managers with personalities who study you between matches.
-* Key-moment pacing: the match stops for chances and manager signals instead of the clock.
-* Mod editor for countries, leagues, clubs, kits and squads, with publishing and a local library.
+* Match pacing around key moments: the match stops for chances and for the signals a manager reacts to.
+* A mod editor for countries, leagues, clubs, kits and squads, with checks, publishing and a local library.
+* A post-match report with the causes of the result.
 
 ## Next
 
-* **Rivals that adapt during the match,** not only before it.
-* **An open-world feel.** People with history, places with character, situations that ask for a decision, a manager who grows, secrets to find.
-* **People who remember.** Morale and promises as real state, with consequences you can trace.
-* **Original 3D assets.** Replace the generated players, animations, stadium and crowd with our own work.
-* **Polish.** Every page reviewed for clarity, one way to do each thing, and English and Spanish everywhere.
+* Rival managers who change their plan during the match, not only before it.
+* A world with more in it: people with a history, places with character, situations that ask you for a decision, a manager who grows.
+* Morale and promises as real state, so people react to what you did and you can trace why.
+* Original 3D players, animation, stadium and crowd to replace the current work in progress.
+* A pass over every page: clear wording, one way to do each thing, English and Spanish everywhere.
 
 ## Later
 
 * National teams.
-* Full youth system.
+* A full youth system.
 * Press conferences.
 * Online play, once single player is solid.
 
-## How progress is measured
+## How we decide something is done
 
-Each item closes with a test or a measured result, never by eye. Long saves of ten or more seasons run as tests, which the deterministic engine makes cheap.
+Each item closes with a test or a measurement, not by eye. Long saves of ten or more seasons run as tests, which the deterministic engine makes cheap.

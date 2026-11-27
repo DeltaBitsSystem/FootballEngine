@@ -2,7 +2,7 @@
 
 Thanks for your interest. This guide explains how the game is built and why, so you can find where a change belongs before you write it. FootballEngine is in active development and the design moves fast, so open an issue before starting anything large.
 
-[AGENTS.md](AGENTS.md) holds the complete rules. Design notes in `docs/` are mostly in Spanish.
+[AGENTS.md](AGENTS.md) holds the complete rules, and [docs/README.md](docs/README.md) lists the rest of the documentation. Design notes and plans in `docs/` are mostly in Spanish.
 
 ## Setup
 
@@ -162,6 +162,10 @@ A pure refactor must not change the hash. A behaviour change will, and should be
 **A balance value.** Add the field and a default with its reason in `Contracts/BalanceConfig.fs`, then validate it in `Config/ConfigValidation.fs`.
 
 **A UI page.** Add the route in `Routing/Route.fs`, the view in `Views/Pages`, a slice if it needs state, and check it with the screenshot tool (`--shots`) in both languages.
+
+## Documentation
+
+If a change makes a guide wrong, fix the guide in the same PR. [docs/WRITING.md](docs/WRITING.md) explains how we write: plain sentences, claims backed by something you can check, and an honest account of what is missing.
 
 ## Pull requests
 

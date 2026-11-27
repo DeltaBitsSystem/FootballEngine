@@ -25,7 +25,7 @@ Each area separates three things:
 4. [The world around the match](#4-the-world-around-the-match)
 5. [The match engine](#5-the-match-engine)
 6. [The match viewer](#6-the-match-viewer)
-7. [Using the GPU to its full potential](#7-using-the-gpu-to-its-full-potential)
+7. [The GPU](#7-the-gpu)
 8. [Principles](#8-principles)
 9. [Making decisions](#9-making-decisions)
 10. [Where things live](#10-where-things-live)
@@ -34,13 +34,13 @@ Each area separates three things:
 
 ## 1. The goal
 
-**Build something that does not exist yet, and make it the standard by which football management games are judged.**
+A management game where the result of a match comes out of the football that was played, and where you can see how.
 
-That standard is not reached with more menus, more attributes or a closer imitation of real statistics. It is reached with **collective intelligence that emerges**: players who read the game, teams that think as a unit, and managers who shape that unit with every decision. Drama, momentum and results are consequences of that system. They are never inputs to it.
+More menus, more attributes or closer imitation of real statistics do not get us there. What does is collective behaviour that emerges from the parts: players who read the game, teams that act as a unit, and managers who shape that unit with every decision. Drama, momentum and results come out of that system; nothing feeds them in from outside.
 
 ### One goal, explained
 
-You lose 2–1. The winning goal came down your right side.
+You lose 2 to 1. The winning goal came down your right side.
 
 1. Their winger got past your full back.
 2. Your full back was late because they were exhausted. They saw the run late, chose badly and could not recover.
@@ -48,9 +48,9 @@ You lose 2–1. The winning goal came down your right side.
 4. You left them on because the match looked under control: you had the ball, the territory and the better chances.
 5. The rival manager saw that flank weakening before you did, and attacked it.
 
-Nobody wrote that story. Each link came from a system doing its own job, and the chain is the result. Just as important, you can discover it: the signs were visible while it happened, you had the chance to act, and afterwards you can follow the goal back to your decision.
+No system wrote that story. Each link came from a system doing its own job. You can also find it afterwards: the signs were visible while it happened, you had the chance to act, and afterwards you can follow the goal back to your decision.
 
-This example is the measure of the whole project. The engine must be able to produce the chain, the manager must be able to change it, and the viewer must be able to show it. **The chain does not hold yet.** The sections below say where it breaks today.
+We judge the project against this example. The engine has to be able to produce the chain, the manager has to be able to change it, and the viewer has to be able to show it. Today the chain does not hold; the sections below say where it breaks.
 
 ### Realism and fun
 
@@ -207,7 +207,7 @@ In the current stage, conversations and promises stay behind preparation, traini
 
 ### Mods come first
 
-**The mod editor has absolute priority.** The game ships its own world, and players must be able to build and share theirs. Systems are driven by content, so a league somebody made gets the same intelligence, stadiums and stories as the world we ship.
+The mod editor comes first. The game ships its own world, and players must be able to build and share theirs. Systems are driven by content, so a league somebody made gets the same intelligence, stadiums and stories as the world we ship.
 
 **Today**
 
@@ -223,7 +223,7 @@ In the current stage, conversations and promises stay behind preparation, traini
 
 ### One match, however you play it
 
-Simulated at full speed, watched live, archived or replayed, a match is played by the same systems in the same order. **A system must not know or care whether anyone is watching.** Watching can record more evidence, but it can never change what happens.
+Simulated at full speed, watched live, archived or replayed, a match is played by the same systems in the same order. A system does not know whether anyone is watching. Watching can record more evidence, but it can never change what happens.
 
 The same input, commands and seed produce the same match. This is what makes replays, tests and explanations trustworthy. Identical results across processor architectures are not promised today.
 
@@ -267,7 +267,7 @@ A corner is something you watch develop, not a function that returns a result. I
 
 ## 6. The match viewer
 
-The engine and the viewer are inseparable. **An engine that simulates beautifully and cannot be read does not meet the goal.** A viewer that looks wonderful and invents what it shows does not either.
+The engine and the viewer are judged together. A simulation nobody can read does not meet the goal, and neither does a viewer that shows things the engine never decided.
 
 ### The contract
 
@@ -305,11 +305,11 @@ The viewer must answer three questions: **what is happening, why, and what can I
 
 ---
 
-## 7. Using the GPU to its full potential
+## 7. The GPU
 
-The viewer renders with WebGPU. That is far more than a better way to draw: it gives explicit control of modern graphics hardware, programmable rendering, very large numbers of instances and general purpose compute. **We intend to use all of it wherever it gives a real advantage to the game we are building.**
+The viewer renders with WebGPU, which gives explicit control of the graphics hardware: programmable rendering, large numbers of instances and general purpose compute. We use it where it does something for the game.
 
-The rule is the one that applies to every technology here: **the right tool and the right code for each problem.** If the GPU solves it better, use it fully. If the CPU, a precomputed asset or a simpler technique solves it better, use that. A capability is never adopted to show it off, and never avoided out of habit.
+If the GPU solves a problem better, it gets the work. If the CPU, a precomputed asset or a simpler technique solves it better, that wins. A feature is not adopted to show it off, and not avoided out of habit.
 
 ### What decides where work runs
 
@@ -437,8 +437,3 @@ You do not need this section to understand the vision. It is the bridge from the
 | Rendering and shaders | `FootballEngine.Client/Match3D/` |
 | Animation | `FootballEngine.Client/Animation/` |
 
----
-
-*The code converges toward this vision. The vision does not shrink to fit the code.*
-
-*The system is never finished. That is the idea.*

@@ -1,6 +1,6 @@
 # Match Viewer Asset Licenses
 
-The player sprite generator is implemented in this repository. Its entry in `manifest.json` identifies its source and the project's internal license reference; the repository currently has no standalone root `LICENSE` file, so distribution rights still need a project-level legal confirmation.
+The code is GPL 3.0 (root `LICENSE`). This file covers the viewer's assets: where each one comes from and under what terms.
 
 The match stadium is generated at runtime for each home club from the original stadium kit below
 (`Match3D/StadiumLayout.fs`, `Match3D/StadiumGeometry.fs`). The earlier unattested `stadium.glb` has been removed from

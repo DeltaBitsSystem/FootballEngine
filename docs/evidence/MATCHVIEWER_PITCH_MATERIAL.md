@@ -1,6 +1,6 @@
 # Pitch turf and markings — realistic broadcast material
 
-2026-10-06. Scope: **grass and painted field lines only**. FIFA/EA Sports is an art-direction reference, not a source of assets or a claim of identical visual quality.
+2026-10-06. Scope: **grass and painted field lines only**. Televised football is the art-direction reference; no third-party game assets are used and no equal visual quality is claimed.
 
 ## Implemented
 

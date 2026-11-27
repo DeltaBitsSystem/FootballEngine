@@ -2,7 +2,7 @@
 
 ## Outcome and scope
 
-Replace tethered dribbling, immediate foot strikes and clock-invented visual rotation with deterministic physical motion and an explicit contact timeline shared by engine and viewer. Keep one current contract; bump the replay format and reject older versions rather than retaining a legacy branch. Sporting results remain Core-owned. FIFA is a quality reference, not an unverified claim of superiority.
+Replace tethered dribbling, immediate foot strikes and clock-invented visual rotation with deterministic physical motion and an explicit contact timeline shared by engine and viewer. Keep one current contract; bump the replay format and reject older versions rather than retaining a legacy branch. Sporting results remain Core-owned. Televised football is the quality reference; no superiority is claimed.
 
 ## Existing failures
 
