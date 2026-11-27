@@ -191,6 +191,74 @@ module InjuryTests =
                       Expect.isTrue dropped "play restarted with a dropped ball"
                       Expect.isFalse (active ()) "he is carried off as play restarts")
 
+              testCase "nobody stands on an injured player while he lies on the pitch" (fun _ ->
+                  // A player braking onto the edge of the clearance may overrun it by a stride's fraction, and one
+                  // running past may brush it; staying there for a second sample is standing on him.
+                  let clear =
+                      float (TestBuilders.defaultCtx ()).Config.Movement.DownedBodyClearance - 0.3
+
+                  let mutable lingering = []
+                  let mutable observed = 0
+
+                  for seed in [ 9UL; 26UL; 41UL ] do
+                      let session = session seed 1.0
+                      let ctx = session.Input.Context
+
+                      let pause =
+                          SimulationClock.secondsToSubTicks
+                              SimulationClock.defaultClock
+                              ctx.Config.Match.InjuryPauseDuration
+
+                      // Players near the fall need a few seconds to walk clear; from then on the body is left alone.
+                      let settledBelow = pause - 200<subtick>
+                      let mutable near = Set.empty
+
+                      while session.World.State.Flow <> MatchFlow.MatchEnded do
+                          match session.World.State.Flow with
+                          | MatchFlow.InjuryPause(remaining, ValueSome pid) when int remaining < int settledBelow ->
+                              match MatchWorld.sideOfPlayer ctx pid with
+                              | ValueSome side ->
+                                  match MatchWorld.slotOf ctx side pid with
+                                  | ValueSome slot ->
+                                      observed <- observed + 1
+                                      let mutable nowNear = Set.empty
+                                      let body = (MatchWorld.team session.World side).Frame
+                                      let bx = float body.PosX.[slot]
+                                      let by = float body.PosY.[slot]
+
+                                      for otherSide in MatchWorld.sides do
+                                          let frame = (MatchWorld.team session.World otherSide).Frame
+
+                                          for o in MatchWorld.activeSlots frame do
+                                              // Only a player on his feet can stand on the body; the man who
+                                              // went down with him in the challenge lies where he fell.
+                                              if
+                                                  (otherSide <> side || o <> slot)
+                                                  && frame.ContactState.[o].Status <> BodyContactStatus.BodyFalling
+                                              then
+                                                  let dx = float frame.PosX.[o] - bx
+                                                  let dy = float frame.PosY.[o] - by
+                                                  let d = sqrt (dx * dx + dy * dy)
+
+                                                  if d < clear then
+                                                      nowNear <- nowNear.Add(otherSide, o)
+
+                                                      if near.Contains(otherSide, o) then
+                                                          lingering <- (seed, otherSide, o, d) :: lingering
+
+                                      near <- nowNear
+                                  | ValueNone -> ()
+                              | ValueNone -> ()
+                          | _ -> near <- Set.empty
+
+                          MatchSession.advanceTo (session.World.State.Tick + 40<subtick>) session
+                          |> unwrap
+                          |> ignore
+
+                  Expect.isGreaterThan observed 0 "some injury stoppage was observed after the players settled"
+
+                  Expect.isEmpty lingering "no player stays on the lying body for a second")
+
               testCase "with no injury chance a fair fall never ends a match" (fun _ ->
                   let events = session 9UL 0.0 |> playFor 30
                   Expect.isEmpty (injuries events) "no injuries"

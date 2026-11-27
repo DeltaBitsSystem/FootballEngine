@@ -90,6 +90,78 @@ module PlayerSteering =
                 |> List.tryFind (fun c -> c <> (0.0, 0.0) && onPitch c && toward c <= straight)
                 |> Option.defaultValue first
 
+    /// A target on top of a player lying on the pitch is moved to the edge of his clearance on the player's own side,
+    /// so nobody stands on a fallen body, nor walks across it to a target beyond.
+    let private clearOfDowned (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) (tx: float) (ty: float) =
+        let radius = float ctx.Config.Movement.DownedBodyClearance
+        let own = (MatchWorld.team world side).Frame
+        let px = float own.PosX.[slot]
+        let py = float own.PosY.[slot]
+        let mutable x = tx
+        let mutable y = ty
+
+        for otherSide in MatchWorld.sides do
+            let other = (MatchWorld.team world otherSide).Frame
+
+            for o in MatchWorld.activeSlots other do
+                if
+                    (otherSide <> side || o <> slot)
+                    && other.ContactState.[o].Status = BodyContactStatus.BodyFalling
+                then
+                    let bx = float other.PosX.[o]
+                    let by = float other.PosY.[o]
+                    let ox = x - bx
+                    let oy = y - by
+
+                    let sx0 = px - bx
+                    let sy0 = py - by
+                    let px2 = sx0 * sx0 + sy0 * sy0
+                    // The nearest point to the body on the way to the target: a path through the body is turned
+                    // round its side instead.
+                    let wx = x - px
+                    let wy = y - py
+                    let w2 = wx * wx + wy * wy
+
+                    let along =
+                        if w2 > 1e-9 then
+                            MatchMath.clamp 0.0 1.0 (-(sx0 * wx + sy0 * wy) / w2)
+                        else
+                            0.0
+
+                    let cx = sx0 + wx * along
+                    let cy = sy0 + wy * along
+                    let c2 = cx * cx + cy * cy
+
+                    if px2 >= radius * radius && along > 0.0 && along < 1.0 && c2 < radius * radius then
+                        let c = sqrt c2
+
+                        let ux, uy =
+                            if c > 1e-3 then
+                                cx / c, cy / c
+                            else
+                                let w = sqrt w2
+                                -wy / w, wx / w
+
+                        x <- bx + ux * radius * 1.1
+                        y <- by + uy * radius * 1.1
+                    elif ox * ox + oy * oy < radius * radius || px2 < radius * radius then
+                        let sx = px - bx
+                        let sy = py - by
+                        let n = sqrt (sx * sx + sy * sy)
+
+                        // A player exactly on the body has no side of his own; the target's side is the way out.
+                        let ux, uy =
+                            if n > 1e-3 then
+                                sx / n, sy / n
+                            else
+                                let d = sqrt (ox * ox + oy * oy)
+                                if d > 1e-3 then ox / d, oy / d else 1.0, 0.0
+
+                        x <- bx + ux * radius
+                        y <- by + uy * radius
+
+        struct (x, y)
+
     let private stepPlayer
         (ctx: MatchContext)
         (clock: SimulationClock)
@@ -114,6 +186,7 @@ module PlayerSteering =
                     frame.SteerExit.[slot] <- ExitTrigger.Expired
                     float frame.SteerShapeX.[slot], float frame.SteerShapeY.[slot], false
 
+        let struct (tx, ty) = clearOfDowned ctx world side slot tx ty
         let px = float frame.PosX.[slot]
         let py = float frame.PosY.[slot]
 
@@ -125,6 +198,47 @@ module PlayerSteering =
                 ->
                 plan.Executor = team.RosterIds.[slot]
             | _ -> false
+
+        // Only around a mark the laws leave open: a kick-off holds each side in its half, a penalty and a goal kick
+        // keep players out of the area, and a dropped ball has one player at it.
+        let swaying =
+            match world.State.Flow with
+            | MatchFlow.Restart { Plan = Some plan; Phase = phase } ->
+                (phase = RestartPhase.Positioning || phase = RestartPhase.Authorized)
+                && (match plan.Kind with
+                    | SetPieceKind.ThrowIn
+                    | SetPieceKind.Corner
+                    | SetPieceKind.FreeKick
+                    | SetPieceKind.IndirectFreeKick -> true
+                    | _ -> false)
+                && not restartExecutor
+                && frame.SteerIntent.Kind.[slot] = IntentCode.SetPieceRun
+                && (tx - px) * (tx - px) + (ty - py) * (ty - py) < float cfg.SetPieceIdleSway ** 2.0 * 4.0
+            | _ -> false
+
+        // The sway is tangential to the ball, so it can only take a player further from the kick, never closer.
+        let tx, ty =
+            if swaying then
+                let ballX = float world.State.Ball.Position.X
+                let ballY = float world.State.Ball.Position.Y
+                let rx = tx - ballX
+                let ry = ty - ballY
+                let r = sqrt (rx * rx + ry * ry)
+
+                if r > 1.0 then
+                    let seconds = float tick / float clock.SubTicksPerSecond
+
+                    let phase =
+                        2.0 * System.Math.PI * seconds / float cfg.SetPieceIdlePeriod
+                        + float slot * 1.7
+                        + (if side = ClubSide.Home then 0.0 else 0.9)
+
+                    let offset = float cfg.SetPieceIdleSway * sin phase
+                    tx - ry / r * offset, ty + rx / r * offset
+                else
+                    tx, ty
+            else
+                tx, ty
 
         frame.TargetFacing.[slot] <-
             let targetDx = tx - px

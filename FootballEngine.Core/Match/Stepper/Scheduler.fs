@@ -58,7 +58,9 @@ module FlowGate =
     let all = 0x7FF
     // Bit numbers are fixed by bitOf below; the three gates only name the flows the old When* wrappers allowed.
     let live = 1 <<< 1
-    let movementAllowed = (1 <<< 1) ||| (1 <<< 5)
+    // Players keep moving through an injury stoppage, so those beside the fall walk clear of the body instead of
+    // standing frozen on it until the restart.
+    let movementAllowed = (1 <<< 1) ||| (1 <<< 4) ||| (1 <<< 5)
     // A decided shootout kick still travels into the net or away during the pause before the next.
     let ballDead = (1 <<< 2) ||| (1 <<< 3) ||| (1 <<< 9)
 

@@ -545,6 +545,15 @@ module ConfigValidation =
               yield "Movement.ReactiveRadius must be in [0.5, 10] m"
           if m.SetPieceAvoidRadius < 0.5<meter> || m.SetPieceAvoidRadius > 5.0<meter> then
               yield "Movement.SetPieceAvoidRadius must be in [0.5, 5] m"
+
+          if m.DownedBodyClearance < 0.5<meter> || m.DownedBodyClearance > 3.0<meter> then
+              yield "Movement.DownedBodyClearance must be in [0.5, 3] m"
+
+          if m.SetPieceIdleSway < 0.0<meter> || m.SetPieceIdleSway > 2.0<meter> then
+              yield "Movement.SetPieceIdleSway must be in [0, 2] m"
+
+          if m.SetPieceIdlePeriod < 2.0<second> || m.SetPieceIdlePeriod > 30.0<second> then
+              yield "Movement.SetPieceIdlePeriod must be in [2, 30] s"
           if m.ConditionImpactThreshold < 0.0 || m.ConditionImpactThreshold > 1.0 then
               yield "Movement.ConditionImpactThreshold must be in [0, 1]"
           if m.IntentFloor < 0.0 || m.IntentFloor > 1.0 then

@@ -73,6 +73,11 @@ type MovementConfig =
         ReactiveRadius: float<meter>
         /// A set-piece run sidesteps any body closer than this that stands ahead on its path.
         SetPieceAvoidRadius: float<meter>
+        /// No player's target lies closer than this to a body lying on the pitch.
+        DownedBodyClearance: float<meter>
+        /// A player waiting at his mark for a restart sways around the ball by up to this much, over this period.
+        SetPieceIdleSway: float<meter>
+        SetPieceIdlePeriod: float<second>
         ConditionImpactThreshold: float
         IntentFloor: float
         IntentHysteresis: float
@@ -1499,6 +1504,13 @@ module BalanceConfig =
           // Two bodies meet at ~0.5 m; starting the sidestep a stride earlier lets a defender leaving the corner
           // flag walk round the taker walking in, instead of the two pressing chest to chest until full time.
           SetPieceAvoidRadius = 1.5<meter>
+          // A lying body is about 1.8 m long with the root at the hips: 1.2 m keeps a standing player's feet off his
+          // head and legs while still letting a team-mate stand beside him.
+          DownedBodyClearance = 1.2<meter>
+          // Players waiting for a kick shuffle and jockey for position instead of standing as statues; under a
+          // metre over several seconds reads as that, and moving round the ball never brings anyone nearer to it.
+          SetPieceIdleSway = 0.6<meter>
+          SetPieceIdlePeriod = 8.0<second>
           ConditionImpactThreshold = 0.1
           IntentFloor = 0.2
           IntentHysteresis = 0.05
