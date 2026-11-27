@@ -1,0 +1,160 @@
+module FootballEngine.Client.Tests.NavigationTests
+
+open Expecto
+open FootballEngine
+open FootballEngine.Components
+open FootballEngine.Domain
+open FootballEngine.Core.Match
+open FootballEngine.Routing
+
+let private played (gs: GameState) =
+    let matchId, fixture =
+        gs.Competitions
+        |> Map.toSeq
+        |> Seq.collect (fun (_, competition) -> competition.Fixtures |> Map.toSeq)
+        |> Seq.filter (fun (_, fixture) -> MatchFixture.involves gs.UserClubId fixture)
+        |> Seq.minBy (fun (_, fixture) -> fixture.ScheduledDate)
+
+    let competitions =
+        gs.Competitions
+        |> Map.map (fun _ competition ->
+            match Map.tryFind matchId competition.Fixtures with
+            | Some _ ->
+                { competition with
+                    Fixtures =
+                        Map.add
+                            matchId
+                            { fixture with
+                                Played = true
+                                HomeScore = Some 1
+                                AwayScore = Some 2 }
+                            competition.Fixtures }
+            | None -> competition)
+
+    matchId, fixture, { gs with Competitions = competitions }
+
+let private everyCase () =
+    [ Navigation.Today
+      Navigation.Inbox
+      Navigation.News
+      Navigation.Squad
+      Navigation.Tactics
+      Navigation.Training
+      Navigation.Fixtures
+      Navigation.LastMatch
+      Navigation.Transfers
+      Navigation.Scouting
+      Navigation.Finances
+      Navigation.Board
+      Navigation.Settings ]
+
+let private withLocale action =
+    let before = Localization.active ()
+
+    try
+        for locale in [ Locale.Es; Locale.En ] do
+            Localization.setActive locale
+            action locale
+    finally
+        Localization.setActive before
+
+let tests =
+    testList
+        "FootballEngine.Client.NavigationTests"
+        [ testCase "every sidebar entry leads to a route that lights up that same entry"
+          <| fun _ ->
+              let _, _, gs = played (LiveMatchTests.scheduledCareer () |> snd)
+
+              for item in Navigation.menuItems do
+                  match Navigation.target gs item.Destination with
+                  | Some route ->
+                      Expect.equal (Navigation.destinationOf route) (Some item.Destination) $"{item.Destination}"
+                  | None -> failtestf "%A has no target in a career with a played match" item.Destination
+
+          testCase "the sidebar lists every entry once and no two entries lead to the same place"
+          <| fun _ ->
+              let _, _, gs = played (LiveMatchTests.scheduledCareer () |> snd)
+              let destinations = Navigation.menuItems |> List.map _.Destination
+              Expect.equal (List.sort destinations) (List.sort (everyCase ())) "each case is one entry"
+
+              let routes =
+                  Navigation.menuItems
+                  |> List.choose (fun item -> Navigation.target gs item.Destination)
+
+              Expect.equal (List.distinct routes).Length routes.Length "one way to reach each page"
+
+          testCase "the last match entry opens the newest played match and is hidden before the first one"
+          <| fun _ ->
+              let gs = LiveMatchTests.scheduledCareer () |> snd
+              Expect.isNone (Navigation.target gs Navigation.LastMatch) "nothing played yet"
+
+              let matchId, _, playedGs = played gs
+
+              Expect.equal
+                  (Navigation.target playedGs Navigation.LastMatch)
+                  (Some(Route.Match(matchId, MatchPhase.Postmatch)))
+                  "its post-match page"
+
+          testCase "every cause reads as a full sentence in both languages, naming the manager's team as his"
+          <| fun _ ->
+              let _, fixture, gs = played (LiveMatchTests.scheduledCareer () |> snd)
+
+              let userSide =
+                  if fixture.HomeClubId = gs.UserClubId then
+                      ClubSide.Home
+                  else
+                      ClubSide.Away
+
+              let rivalSide =
+                  if userSide = ClubSide.Home then
+                      ClubSide.Away
+                  else
+                      ClubSide.Home
+
+              let rivalId =
+                  if fixture.HomeClubId = gs.UserClubId then
+                      fixture.AwayClubId
+                  else
+                      fixture.HomeClubId
+
+              let somebody = gs.Players |> Map.toSeq |> Seq.head |> fst
+
+              let causes side =
+                  [ MatchCause.TiredAndKept(side, PlayerId somebody, 2400<subtick> * 70, 2)
+                    MatchCause.Finishing(side, 3, 0.9)
+                    MatchCause.Finishing(side, 0, 2.1)
+                    MatchCause.Woodwork(side, 1)
+                    MatchCause.SetPieceGoals(side, 2)
+                    MatchCause.ManDown(side, PlayerId somebody, 1)
+                    MatchCause.PlanChange(side, ManagerShift.ChaseGame, 1)
+                    MatchCause.SubstituteDecided(side, PlayerId somebody, 1, 0)
+                    MatchCause.WingCrosses(side, 2) ]
+
+              withLocale (fun locale ->
+                  let yours = Localization.resolve TranslationKey.CauseYourTeam []
+
+                  for cause in causes userSide do
+                      let text = CausePhrases.sentence gs fixture cause
+                      Expect.isTrue (text.StartsWith yours || text.Contains yours) $"{locale} {cause}: {text}"
+                      Expect.isFalse (text.Contains "{") $"{locale} {cause} has no unfilled placeholder"
+
+                  for cause in causes rivalSide do
+                      let text = CausePhrases.sentence gs fixture cause
+                      Expect.stringContains text gs.Clubs[rivalId].Name $"{locale} {cause} names the rival"
+                      Expect.isFalse (text.Contains yours) $"{locale} {cause} is not the manager's")
+
+              withLocale (fun locale ->
+                  if locale = Locale.En then
+                      let tired =
+                          CausePhrases.sentence
+                              gs
+                              fixture
+                              (MatchCause.TiredAndKept(userSide, PlayerId somebody, 2400<subtick> * 70, 2))
+
+                      Expect.stringContains tired "71'" "minute counted from 1 like the match clock"
+                      Expect.stringContains tired "2 goals" "plural"
+
+                      Expect.stringContains
+                          (CausePhrases.sentence gs fixture (MatchCause.Woodwork(userSide, 1)))
+                          "1 shot."
+                          "singular") ]

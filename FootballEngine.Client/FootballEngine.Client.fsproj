@@ -50,6 +50,7 @@
         <Compile Include="Shots\Shots.fs"/>
         <Compile Include="Views\Shared\DslExtensions.fs"/>
         <Compile Include="Views\Shared\Localization.fs"/>
+        <Compile Include="Views\Shared\CausePhrases.fs"/>
         <Compile Include="Views\Theme.fs"/>
         <Compile Include="Views\Shared\ClubIdentity.fs"/>
         <Compile Include="Views\Shared\Formatters.fs"/>

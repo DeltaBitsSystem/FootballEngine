@@ -41,15 +41,16 @@ type TranslationKey =
     | Squad
     | Tactics
     | Training
-    | Staff
+    | Prepare
+    | Play
+    | Market
+    | Club
+    | LastMatch
+    | Transfers
     | Scouting
-    | Shortlist
-    | Negotiations
     | Finances
     | Board
-    | Youth
     | Calendar
-    | Competitions
     | News
     | Settings
     | SaveStatusSaving
@@ -374,7 +375,32 @@ type TranslationKey =
     | OpenLastResult
     | ReturnHome
     | ReviewCalendar
-    | RecordedEvents
+    | CausesTitle
+    | CauseWatch
+    | CauseNone
+    | CauseYourTeam
+    | CauseTired
+    | CauseClinical
+    | CauseWasteful
+    | CauseWoodwork
+    | CauseSetPieces
+    | CauseManDown
+    | CausePlanChange
+    | CauseSubstitute
+    | CauseWing
+    | CauseGoalsOne
+    | CauseGoalsMany
+    | CauseShotsOne
+    | CauseShotsMany
+    | CauseAssistsOne
+    | CauseAssistsMany
+    | ShiftChaseGame
+    | ShiftAllOut
+    | ShiftProtectLead
+    | ShiftWeatherStorm
+    | ShiftTakeInitiative
+    | ShiftBackToPlan
+    | ShiftRedCardReshape
     | MarkReviewed
     | MarkReviewedHint
     | InboxAll
@@ -453,15 +479,16 @@ module Localization =
           TranslationKey.Squad, "Plantel", "Squad"
           TranslationKey.Tactics, "Táctica", "Tactics"
           TranslationKey.Training, "Entrenamiento", "Training"
-          TranslationKey.Staff, "Staff", "Staff"
+          TranslationKey.Prepare, "Preparar", "Prepare"
+          TranslationKey.Play, "Jugar", "Play"
+          TranslationKey.Market, "Mercado", "Market"
+          TranslationKey.Club, "Club", "Club"
+          TranslationKey.LastMatch, "Último partido", "Last match"
+          TranslationKey.Transfers, "Fichajes", "Transfers"
           TranslationKey.Scouting, "Scouting", "Scouting"
-          TranslationKey.Shortlist, "Lista", "Shortlist"
-          TranslationKey.Negotiations, "Negociaciones", "Negotiations"
           TranslationKey.Finances, "Finanzas", "Finances"
           TranslationKey.Board, "Directiva", "Board"
-          TranslationKey.Youth, "Cantera", "Youth"
           TranslationKey.Calendar, "Calendario", "Calendar"
-          TranslationKey.Competitions, "Competiciones", "Competitions"
           TranslationKey.News, "Noticias", "News"
           TranslationKey.Settings, "Ajustes", "Settings"
           TranslationKey.SaveStatusSaving, "Guardando", "Saving"
@@ -840,9 +867,50 @@ module Localization =
           TranslationKey.OpenLastResult, "Revisar último resultado", "Review last result"
           TranslationKey.ReturnHome, "Volver a Hoy", "Back to Today"
           TranslationKey.ReviewCalendar, "Ver calendario", "View calendar"
-          TranslationKey.RecordedEvents,
-          "{count} eventos registrados. El marcador no explica por sí solo las causas del resultado.",
-          "{count} events recorded. The score alone does not explain what caused the result."
+          TranslationKey.CausesTitle, "Por qué terminó así", "Why it ended this way"
+          TranslationKey.CauseWatch, "Ver jugada", "Watch"
+          TranslationKey.CauseNone,
+          "Ninguna causa sola explica este resultado: se decidió por detalles.",
+          "No single cause explains this result: it came down to fine margins."
+          TranslationKey.CauseYourTeam, "Tu equipo", "Your team"
+          TranslationKey.CauseTired,
+          "{team} dejó en cancha a {player}, agotado desde el {minute}', y después recibió {goals}.",
+          "{team} kept {player} on, exhausted from {minute}', and conceded {goals} after that."
+          TranslationKey.CauseClinical,
+          "{team} marcó {goals} con apenas {xg} de xG: definió por encima de sus ocasiones.",
+          "{team} scored {goals} from only {xg} xG: finishing beyond its chances."
+          TranslationKey.CauseWasteful,
+          "{team} generó {xg} de xG y marcó {goals}: perdonó ocasiones claras.",
+          "{team} created {xg} xG and scored {goals}: clear chances went begging."
+          TranslationKey.CauseWoodwork, "{team} estrelló {shots} en los palos.", "{team} hit the woodwork with {shots}."
+          TranslationKey.CauseSetPieces,
+          "{team} marcó {goals} de pelota parada.",
+          "{team} scored {goals} from set pieces."
+          TranslationKey.CauseManDown,
+          "{team} se quedó con diez por la roja a {player} y recibió {goals} después.",
+          "{team} went down to ten when {player} was sent off and conceded {goals} after."
+          TranslationKey.CausePlanChange,
+          "{team} cambió el plan para {shift} y marcó {goals} después.",
+          "{team} changed the plan to {shift} and scored {goals} after."
+          TranslationKey.CauseSubstitute,
+          "{player} entró desde el banco y fue decisivo para {team}: {goals} y {assists}.",
+          "{player} came off the bench and decided it for {team}: {goals} and {assists}."
+          TranslationKey.CauseWing,
+          "{team} marcó {goals} con centros desde la misma banda.",
+          "{team} scored {goals} from crosses down the same wing."
+          TranslationKey.CauseGoalsOne, "1 gol", "1 goal"
+          TranslationKey.CauseGoalsMany, "{count} goles", "{count} goals"
+          TranslationKey.CauseShotsOne, "1 remate", "1 shot"
+          TranslationKey.CauseShotsMany, "{count} remates", "{count} shots"
+          TranslationKey.CauseAssistsOne, "1 asistencia", "1 assist"
+          TranslationKey.CauseAssistsMany, "{count} asistencias", "{count} assists"
+          TranslationKey.ShiftChaseGame, "ir a buscar el partido", "chase the game"
+          TranslationKey.ShiftAllOut, "ir con todo", "go all out"
+          TranslationKey.ShiftProtectLead, "cuidar la ventaja", "protect the lead"
+          TranslationKey.ShiftWeatherStorm, "aguantar el temporal", "ride out the storm"
+          TranslationKey.ShiftTakeInitiative, "tomar la iniciativa", "take the initiative"
+          TranslationKey.ShiftBackToPlan, "volver al plan", "go back to the plan"
+          TranslationKey.ShiftRedCardReshape, "reordenarse tras la roja", "reshape after the red card"
           TranslationKey.MarkReviewed, "Marcar como revisado", "Mark reviewed"
           TranslationKey.MarkReviewedHint,
           "Solo marca el mensaje como revisado. No acepta ofertas ni ejecuta decisiones por ti.",
@@ -910,8 +978,8 @@ module Localization =
           TranslationKey.UndoLineup, "Deshacer", "Undo"
           TranslationKey.SuggestLineup, "Elegir once sugerido", "Use suggested lineup"
           TranslationKey.MatchEstimateHint,
-          "Remates contados en los eventos; xG estimado por el motor. Indican producción de ocasiones, no una explicación causal completa.",
-          "Shots counted from events; xG estimated by the engine. They indicate chance production, not a complete causal explanation."
+          "Remates contados en los eventos; xG estimado por el motor. Miden la calidad de las ocasiones creadas.",
+          "Shots counted from events; xG estimated by the engine. They measure the quality of the chances created."
           TranslationKey.SaveAfterMatch,
           "Registra el resultado antes de guardar la carrera. El partido en curso solo se conserva durante esta sesión.",
           "Record the result before saving the career. The active match is only retained during this session."

@@ -14,8 +14,24 @@ open FootballEngine.Routing
 open Material.Icons
 
 module Navigation =
+    /// One case per sidebar entry. A route lights up the entry `destinationOf` names for it, and nothing else.
+    type Destination =
+        | Today
+        | Inbox
+        | News
+        | Squad
+        | Tactics
+        | Training
+        | Fixtures
+        | LastMatch
+        | Transfers
+        | Scouting
+        | Finances
+        | Board
+        | Settings
+
     type NavItem =
-        { Route: Route
+        { Destination: Destination
           Label: TranslationKey
           Icon: MaterialIconKind }
 
@@ -23,99 +39,85 @@ module Navigation =
         { Title: TranslationKey
           Items: NavItem list }
 
+    let private entry destination label icon =
+        { Destination = destination
+          Label = label
+          Icon = icon }
+
+    /// Sections follow the main loop: prepare, play and read the result, then the market and the club.
     let menuSections: NavSection list =
         [ { Title = TranslationKey.Today
             Items =
-              [ { Route = Route.Home
-                  Label = TranslationKey.Today
-                  Icon = IconName.home }
-                { Route = Route.Inbox(InboxRoute None)
-                  Label = TranslationKey.Inbox
-                  Icon = IconName.inbox } ] }
-          { Title = TranslationKey.Squad
+              [ entry Today TranslationKey.Today IconName.home
+                entry Inbox TranslationKey.Inbox IconName.inbox
+                entry News TranslationKey.News IconName.bullhorn ] }
+          { Title = TranslationKey.Prepare
             Items =
-              [ { Route = Route.Squad SquadRoute.All
-                  Label = TranslationKey.Squad
-                  Icon = IconName.squad }
-                { Route = Route.Tactics TacticsRoute.Overview
-                  Label = TranslationKey.Tactics
-                  Icon = IconName.tactics }
-                { Route = Route.Training TrainingRoute.Overview
-                  Label = TranslationKey.Training
-                  Icon = PlayerIcon.stamina }
-                { Route = Route.Staff StaffRoute.AllStaff
-                  Label = TranslationKey.Staff
-                  Icon = ClubIcon.staff } ] }
-          { Title = TranslationKey.Shortlist
+              [ entry Squad TranslationKey.Squad IconName.squad
+                entry Tactics TranslationKey.Tactics IconName.tactics
+                entry Training TranslationKey.Training PlayerIcon.stamina ] }
+          { Title = TranslationKey.Play
             Items =
-              [ { Route = Route.Scouting ScoutingRoute.Overview
-                  Label = TranslationKey.Scouting
-                  Icon = ClubIcon.scouting }
-                { Route = Route.Transfers TransferRoute.Watchlist
-                  Label = TranslationKey.Shortlist
-                  Icon = IconName.filter }
-                { Route = Route.Transfers TransferRoute.Negotiations
-                  Label = TranslationKey.Negotiations
-                  Icon = ClubIcon.transfer } ] }
-          { Title = TranslationKey.Finances
+              [ entry Fixtures TranslationKey.Calendar IconName.calendar
+                entry LastMatch TranslationKey.LastMatch MatchEvent.goal ] }
+          { Title = TranslationKey.Market
             Items =
-              [ { Route = Route.Finances FinanceRoute.Overview
-                  Label = TranslationKey.Finances
-                  Icon = ClubIcon.finances }
-                { Route = Route.Board
-                  Label = TranslationKey.Board
-                  Icon = IconName.bullhorn }
-                { Route = Route.Youth
-                  Label = TranslationKey.Youth
-                  Icon = IconName.school } ] }
-          { Title = TranslationKey.Calendar
+              [ entry Transfers TranslationKey.Transfers ClubIcon.transfer
+                entry Scouting TranslationKey.Scouting ClubIcon.scouting ] }
+          { Title = TranslationKey.Club
             Items =
-              [ { Route = Route.Calendar
-                  Label = TranslationKey.Calendar
-                  Icon = IconName.calendar }
-                { Route = Route.Competitions
-                  Label = TranslationKey.Competitions
-                  Icon = IconName.league }
-                { Route = Route.News
-                  Label = TranslationKey.News
-                  Icon = IconName.bullhorn } ] } ]
+              [ entry Finances TranslationKey.Finances ClubIcon.finances
+                entry Board TranslationKey.Board IconName.league ] } ]
 
     /// Settings sits apart at the foot of the sidebar: it configures the game, it is not a place in the club.
-    let settingsItem: NavItem =
-        { Route = Route.Settings SettingsRoute.Overview
-          Label = TranslationKey.Settings
-          Icon = IconName.settings }
+    let settingsItem: NavItem = entry Settings TranslationKey.Settings IconName.settings
+
+    /// Every route is listed, with no wildcard, so a new route does not compile until it names its entry.
+    let destinationOf (route: Route) : Destination option =
+        match route with
+        | Route.Home -> Some Today
+        | Route.Inbox _ -> Some Inbox
+        | Route.News -> Some News
+        | Route.Squad _ -> Some Squad
+        | Route.Tactics _ -> Some Tactics
+        | Route.Training _ -> Some Training
+        | Route.Calendar -> Some Fixtures
+        | Route.Match(_, MatchPhase.Postmatch) -> Some LastMatch
+        | Route.Match _ -> Some Fixtures
+        | Route.Transfers _ -> Some Transfers
+        | Route.Scouting _ -> Some Scouting
+        | Route.Finances _ -> Some Finances
+        | Route.Board -> Some Board
+        | Route.Settings _ -> Some Settings
+        | Route.Loading
+        | Route.Setup
+        | Route.ModEditor -> None
+
+    /// Where an entry leads. Only the last match depends on the career: it is hidden until one is played.
+    let target (gs: GameState) (destination: Destination) : Route option =
+        match destination with
+        | Today -> Some Route.Home
+        | Inbox -> Some(Route.Inbox(InboxRoute None))
+        | News -> Some Route.News
+        | Squad -> Some(Route.Squad SquadRoute.All)
+        | Tactics -> Some(Route.Tactics TacticsRoute.Overview)
+        | Training -> Some(Route.Training TrainingRoute.Overview)
+        | Fixtures -> Some Route.Calendar
+        | LastMatch ->
+            CareerFlow.lastResult gs
+            |> Option.map (fun (id, _) -> Route.Match(id, MatchPhase.Postmatch))
+        | Transfers -> Some(Route.Transfers TransferRoute.Market)
+        | Scouting -> Some(Route.Scouting ScoutingRoute.Overview)
+        | Finances -> Some(Route.Finances FinanceRoute.Overview)
+        | Board -> Some Route.Board
+        | Settings -> Some(Route.Settings SettingsRoute.Overview)
 
     let menuItems = (menuSections |> List.collect _.Items) @ [ settingsItem ]
 
 module Sidebar =
-    let private sameDestination (left: Route) (right: Route) =
-        match left, right with
-        | Route.Home, Route.Home
-        | Route.Calendar, Route.Calendar
-        | Route.Competitions, Route.Competitions
-        | Route.News, Route.News
-        | Route.Board, Route.Board
-        | Route.Youth, Route.Youth
-        | Route.Inbox _, Route.Inbox _
-        | Route.Squad _, Route.Squad _
-        | Route.Staff _, Route.Staff _
-        | Route.Tactics _, Route.Tactics _
-        | Route.Training _, Route.Training _
-        | Route.Scouting _, Route.Scouting _
-        | Route.Transfers TransferRoute.Market, Route.Transfers(TransferRoute.Player _)
-        | Route.Transfers TransferRoute.Watchlist, Route.Transfers TransferRoute.Watchlist
-        | Route.Transfers TransferRoute.IncomingOffers, Route.Transfers TransferRoute.IncomingOffers
-        | Route.Transfers TransferRoute.Negotiations, Route.Transfers TransferRoute.Negotiations
-        | Route.Transfers TransferRoute.Negotiations, Route.Transfers(TransferRoute.Negotiation _)
-        | Route.Transfers TransferRoute.Negotiations, Route.Transfers(TransferRoute.Offer _)
-        | Route.Transfers TransferRoute.History, Route.Transfers TransferRoute.History
-        | Route.Finances _, Route.Finances _
-        | Route.Settings _, Route.Settings _ -> true
-        | _ -> left = right
-
     let private navButton
         (item: Navigation.NavItem)
+        (route: Route)
         (isActive: bool)
         (badgeCount: int option)
         (dispatch: Msg -> unit)
@@ -139,7 +141,7 @@ module Sidebar =
               Button.margin (12.0, 1.0)
               Button.horizontalAlignment HorizontalAlignment.Stretch
               Button.horizontalContentAlignment HorizontalAlignment.Stretch
-              Button.onClick (fun _ -> dispatch (Navigate item.Route))
+              Button.onClick (fun _ -> dispatch (Navigate route))
               Button.content (
                   DockPanel.create
                       [ DockPanel.lastChildFill true
@@ -262,17 +264,23 @@ module Sidebar =
 
                 GameState.unreadInboxCount gs,
                 Navigation.menuItems
-                |> List.filter (fun item -> Route.canNavigate isEmployed item.Route),
+                |> List.choose (fun navItem ->
+                    Navigation.target gs navItem.Destination
+                    |> Option.filter (Route.canNavigate isEmployed)
+                    |> Option.map (fun route -> navItem.Destination, route))
+                |> Map.ofList,
                 Some gs
-            | _ -> 0, [], None
+            | _ -> 0, Map.empty, None
+
+        let current = Navigation.destinationOf state.Navigation.Current
 
         let item (navItem: Navigation.NavItem) =
             let badge =
-                match navItem.Route with
-                | Route.Inbox _ -> Some unreadCount
+                match navItem.Destination with
+                | Navigation.Inbox -> Some unreadCount
                 | _ -> None
 
-            navButton navItem (sameDestination navItem.Route state.Navigation.Current) badge dispatch
+            navButton navItem visibleItems[navItem.Destination] (current = Some navItem.Destination) badge dispatch
 
         Border.create
             [ Border.width 240.0
@@ -292,7 +300,7 @@ module Sidebar =
                                         | _, Some gs -> clubCard gs dispatch
                                         | _, None -> UI.display "Football Engine" 22.0 Theme.TextMain
                                     ) ]
-                              if List.contains Navigation.settingsItem visibleItems then
+                              if visibleItems.ContainsKey Navigation.Settings then
                                   Border.create
                                       [ DockPanel.dock Dock.Bottom
                                         Border.padding (0.0, 8.0, 0.0, 16.0)
@@ -310,7 +318,7 @@ module Sidebar =
                                                         let sectionItems =
                                                             section.Items
                                                             |> List.filter (fun navItem ->
-                                                                List.contains navItem visibleItems)
+                                                                visibleItems.ContainsKey navItem.Destination)
 
                                                         if not sectionItems.IsEmpty then
                                                             Border.create

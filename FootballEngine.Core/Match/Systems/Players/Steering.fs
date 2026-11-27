@@ -320,9 +320,16 @@ module PlayerSteering =
         then
             frame.SteerExit.[slot] <- ExitTrigger.ReachedTarget
 
-    let private decayCondition (ctx: MatchContext) (clock: SimulationClock) (world: World) : unit =
+    let private decayCondition
+        (ctx: MatchContext)
+        (clock: SimulationClock)
+        (world: World)
+        (tick: int<subtick>)
+        (buffer: EventBuffer)
+        : unit =
         let dt = float (SimulationClock.dt clock)
         let cfg = ctx.Config.Movement
+        let signal = cfg.FatigueSignalCondition
         let decay = float cfg.ConditionDecayPerSecond * dt
         let recover = float cfg.RecoveryPerSecond * dt
 
@@ -331,7 +338,8 @@ module PlayerSteering =
             && world.State.Clock.Phase <> ClockPhase.HalfTime
 
         for side in MatchWorld.sides do
-            let frame = (MatchWorld.team world side).Frame
+            let team = MatchWorld.team world side
+            let frame = team.Frame
 
             for slot in MatchWorld.activeSlots frame do
                 let c = float frame.Condition.[slot]
@@ -347,12 +355,19 @@ module PlayerSteering =
                         / 8.0
                         |> MatchMath.clamp 0.2 1.0
 
-                    frame.Condition.[slot] <- float32 (MatchMath.clamp01 (c - decay * running))
+                    let next = MatchMath.clamp01 (c - decay * running)
+                    frame.Condition.[slot] <- float32 next
+
+                    // Reported on the crossing, not while below, so the record says when he was spent.
+                    if c >= signal && next < signal then
+                        buffer.Events.Add
+                            { Tick = tick
+                              Data = EventData.ConditionCritical(side, team.RosterIds[slot], int (round (next * 100.0))) }
                 elif c < 1.0 then
                     frame.Condition.[slot] <- float32 (min 1.0 (c + recover))
 
     let step: SystemStep =
-        fun ctx rng world _ ->
+        fun ctx rng world buffer ->
             let tick = world.State.Tick
 
             for side in MatchWorld.sides do
@@ -361,5 +376,5 @@ module PlayerSteering =
                 for slot in MatchWorld.activeSlots frame do
                     stepPlayer ctx.Ctx ctx.Clock world side slot tick
 
-            decayCondition ctx.Ctx ctx.Clock world
+            decayCondition ctx.Ctx ctx.Clock world tick buffer
             rng

@@ -147,6 +147,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Players.DuelContactTests.tests
           FootballEngine.Core.Tests.Systems.Players.TackleFoulTests.tests
           FootballEngine.Core.Tests.Systems.Players.InjuryTests.tests
+          FootballEngine.Core.Tests.Systems.MatchCausesTests.tests
           FootballEngine.Core.Tests.Systems.Players.OfficialsTests.tests
           FootballEngine.Core.Tests.Systems.Players.RestartWaitTests.tests
           FootballEngine.Core.Tests.Systems.Players.ReactionCoherenceTests.tests

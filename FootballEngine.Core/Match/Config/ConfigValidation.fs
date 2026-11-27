@@ -541,6 +541,8 @@ module ConfigValidation =
               yield "Movement.ConditionDecayPerSecond must be in [0, 0.01]"
           if m.RecoveryPerSecond < 0.0 || m.RecoveryPerSecond > 0.1 then
               yield "Movement.RecoveryPerSecond must be in [0, 0.1]"
+          if m.FatigueSignalCondition <= 0.0 || m.FatigueSignalCondition >= 1.0 then
+              yield "Movement.FatigueSignalCondition must be in (0, 1)"
           if m.ReactiveRadius < 0.5<meter> || m.ReactiveRadius > 10.0<meter> then
               yield "Movement.ReactiveRadius must be in [0.5, 10] m"
           if m.SetPieceAvoidRadius < 0.5<meter> || m.SetPieceAvoidRadius > 5.0<meter> then

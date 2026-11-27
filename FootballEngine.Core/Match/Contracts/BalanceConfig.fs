@@ -70,6 +70,8 @@ type MovementConfig =
         FatigueSpeedDecay: float
         ConditionDecayPerSecond: float
         RecoveryPerSecond: float
+        /// Condition under which a player is reported as exhausted (ConditionCritical), once per match.
+        FatigueSignalCondition: float
         ReactiveRadius: float<meter>
         /// A set-piece run sidesteps any body closer than this that stands ahead on its path.
         SetPieceAvoidRadius: float<meter>
@@ -1504,6 +1506,9 @@ module BalanceConfig =
           FatigueSpeedDecay = 0.4
           ConditionDecayPerSecond = 0.00006
           RecoveryPerSecond = 0.01
+          // Under the 0.65 at which a manager replaces a tired player in a level game: past it, the player is
+          // spent by any manager's standard, so the report never fires on a merely tiring player.
+          FatigueSignalCondition = 0.6
           ReactiveRadius = 3.0<meter>
           // Two bodies meet at ~0.5 m; starting the sidestep a stride earlier lets a defender leaving the corner
           // flag walk round the taker walking in, instead of the two pressing chest to chest until full time.

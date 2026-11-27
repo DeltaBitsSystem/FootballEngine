@@ -528,6 +528,56 @@ module CareerJourney =
             :> IView
         | _ -> Border.create [] :> IView
 
+    /// A replay opens this long before the moment, so the play that led to it is seen too.
+    let private causeLeadSeconds = 8
+
+    let private causesPanel
+        gs
+        fixture
+        (causes: FootballEngine.Core.Match.RankedCause list)
+        hasRecording
+        matchId
+        dispatch
+        =
+        let row (cause: FootballEngine.Core.Match.RankedCause) : IView =
+            DockPanel.create
+                [ DockPanel.lastChildFill true
+                  DockPanel.children
+                      [ if hasRecording then
+                            Button.create
+                                [ DockPanel.dock Dock.Right
+                                  Button.margin (12.0, 0.0, 0.0, 0.0)
+                                  Button.verticalAlignment VerticalAlignment.Center
+                                  Button.content (tr TranslationKey.CauseWatch)
+                                  Button.onClick (fun _ ->
+                                      let lead =
+                                          causeLeadSeconds
+                                          * FootballEngine.Core.Match.SimulationClock.defaultClock.SubTicksPerSecond
+                                          * 1<FootballEngine.Core.Match.subtick>
+
+                                      dispatch (
+                                          LiveMsg(
+                                              LiveMsg.OpenReplay(
+                                                  matchId,
+                                                  max 0<FootballEngine.Core.Match.subtick> (cause.At - lead)
+                                              )
+                                          )
+                                      )) ]
+                        TextBlock.create
+                            [ TextBlock.text (CausePhrases.sentence gs fixture cause.Cause)
+                              TextBlock.fontSize 16.0
+                              TextBlock.foreground Theme.TextMain
+                              TextBlock.textWrapping TextWrapping.Wrap
+                              TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
+
+        panel
+            (tr TranslationKey.CausesTitle)
+            [ match causes with
+              | [] -> text 15.0 Theme.TextSub (tr TranslationKey.CauseNone)
+              | causes ->
+                  for cause in causes do
+                      row cause ]
+
     let review (state: State) matchId dispatch =
         match state.Mode with
         | InGame(gs, _) ->
@@ -578,12 +628,6 @@ module CareerJourney =
                                             text 16.0 Theme.TextMain ($"xG: {homeXg:F2} – {awayXg:F2}")
                                             text 12.0 Theme.TextMuted (tr TranslationKey.MatchEstimateHint)
                                         | None -> ()
-                                        text
-                                            13.0
-                                            Theme.TextSub
-                                            (Localization.resolve
-                                                TranslationKey.RecordedEvents
-                                                [ "count", string events.Length ])
                                         match state.Match.Error with
                                         | Some error -> text 13.0 Theme.Warning error
                                         | None -> ()
@@ -612,7 +656,17 @@ module CareerJourney =
                                                               )
                                                           ))
                                               button (tr TranslationKey.ReturnHome) false true (fun () ->
-                                                  dispatch (Navigate Route.Home)) ] ] ] ]
+                                                  dispatch (Navigate Route.Home)) ] ]
+                                  match fixture with
+                                  | Some fixture when not events.IsEmpty ->
+                                      causesPanel
+                                          gs
+                                          fixture
+                                          (CareerFlow.causes state matchId events)
+                                          hasRecording
+                                          matchId
+                                          dispatch
+                                  | _ -> () ] ]
                   ) ]
             :> IView
         | _ -> Border.create [] :> IView

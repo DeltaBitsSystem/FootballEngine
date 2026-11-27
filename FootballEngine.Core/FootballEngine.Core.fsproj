@@ -122,6 +122,7 @@
      <Compile Include="Match\Simulator\MatchSession.fs"/>
      <Compile Include="Match\Simulator\MatchAdapter.fs"/>
      <Compile Include="Match\Simulator\Simulator.fs"/>
+    <Compile Include="Match\Analysis\MatchCauses.fs"/>
     <Compile Include="Match\Systems\Ball\Dynamics.fs"/>
     <Compile Include="Match\Systems\Ball\Physics.fs"/>
     <Compile Include="Match\Systems\Ball\Flight.fs"/>

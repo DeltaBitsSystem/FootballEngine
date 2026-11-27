@@ -1,0 +1,314 @@
+namespace FootballEngine.Core.Tests.Systems
+
+open Expecto
+open FootballEngine.Core.Match
+open FootballEngine.Core.Tests.Infrastructure
+
+/// The post-match causes are readings of the record: each one must appear exactly when the events prove it,
+/// and never from events that only look alike.
+module MatchCausesTests =
+
+    let private second = 40<subtick>
+
+    let private at (seconds: int) data =
+        { Tick = seconds * second; Data = data }
+
+    // Home players are 1..49, away players 100 and up, as in the test lineups.
+    let private sideOf (PlayerId id) =
+        if id <= 0 then None
+        elif id < 100 then Some ClubSide.Home
+        else Some ClubSide.Away
+
+    let private analyse = MatchCauses.analyse sideOf
+    let private causes events = analyse events |> List.map _.Cause
+
+    let private shot seconds player xG =
+        at
+            seconds
+            (EventData.Shot(PlayerId player, ShotResult.OffTarget, xG, 20.0<meterPerSecond>, 40.0<meter>, 0.0<meter>))
+
+    let private goal seconds side scorer xG =
+        [ shot seconds scorer xG
+          at seconds (EventData.Goal(side, Some(PlayerId scorer), None, xG)) ]
+
+    let private award id kind side =
+        EventData.RestartAwarded
+            { Id = RestartId id
+              Cause = RestartCause.MatchStart
+              Kind = kind
+              Side = side
+              X = 0.0<meter>
+              Y = 0.0<meter> }
+
+    let private unwrap result =
+        match result with
+        | Ok value -> value
+        | Error error -> failtestf "unexpected error: %A" error
+
+    let private matchEvents (signal: float) =
+        let defaults = TestBuilders.defaultCtx ()
+
+        let balance =
+            { defaults.Config with
+                Movement =
+                    { defaults.Config.Movement with
+                        FatigueSignalCondition = signal } }
+
+        let input =
+            { MatchId = 11UL
+              Context = { defaults with Config = balance }
+              Seed = 11UL
+              EffectiveConfig = EffectiveConfig.fromBalance balance |> unwrap
+              EngineVersion = "tests" }
+
+        let session =
+            MatchSession.create Scheduler.systems input MatchRunMode.Fast |> unwrap
+
+        let limit = 20 * 60 * 40 * 1<subtick>
+
+        while session.World.State.Flow <> MatchFlow.MatchEnded
+              && session.World.State.Tick < limit do
+            MatchSession.advanceTo (session.World.State.Tick + 400<subtick>) session
+            |> unwrap
+            |> ignore
+
+        session, List.ofSeq session.Events
+
+    let tests =
+        testList
+            "FootballEngine.Core.Systems.MatchCausesTests"
+            [ testCase "an exhausted player left on explains the goals conceded after he tired"
+              <| fun () ->
+                  let events =
+                      [ at 100 (EventData.ConditionCritical(ClubSide.Home, PlayerId 3, 58))
+                        yield! goal 50 ClubSide.Away 101 0.4
+                        yield! goal 200 ClubSide.Away 102 0.4 ]
+
+                  let ranked = analyse events
+
+                  let tired =
+                      ranked
+                      |> List.find (fun c ->
+                          match c.Cause with
+                          | TiredAndKept _ -> true
+                          | _ -> false)
+
+                  // Only the goal after he tired counts, and the clip is that goal.
+                  Expect.equal tired.Cause (TiredAndKept(ClubSide.Home, PlayerId 3, 100 * second, 1)) "cause"
+                  Expect.equal tired.At (200 * second) "shown at the goal conceded after"
+
+              testCase "an exhausted player who was replaced explains nothing"
+              <| fun () ->
+                  let events =
+                      [ at 100 (EventData.ConditionCritical(ClubSide.Home, PlayerId 3, 58))
+                        at 150 (EventData.SubstitutionApplied(PlayerId 3, PlayerId 20))
+                        yield! goal 200 ClubSide.Away 102 0.4 ]
+
+                  Expect.isFalse
+                      (causes events
+                       |> List.exists (function
+                           | TiredAndKept _ -> true
+                           | _ -> false))
+                      "the manager fixed it before the goal"
+
+              testCase "finishing is named only when goals and xG differ by a goal"
+              <| fun () ->
+                  let clinical =
+                      [ yield! goal 10 ClubSide.Home 5 0.05
+                        yield! goal 20 ClubSide.Home 6 0.3
+                        shot 30 7 0.2 ]
+
+                  let ranked = analyse clinical
+
+                  let finishing =
+                      ranked
+                      |> List.pick (fun c ->
+                          match c.Cause with
+                          | Finishing(side, goals, xG) -> Some(side, goals, xG, c.At)
+                          | _ -> None)
+
+                  let side, goals, xG, shownAt = finishing
+                  Expect.equal (side, goals) (ClubSide.Home, 2) "two goals"
+                  Expect.floatClose Accuracy.high xG 0.55 "xG of every home shot"
+                  Expect.equal shownAt (10 * second) "the least likely goal is the one shown"
+
+                  let ordinary = [ yield! goal 10 ClubSide.Home 5 0.5; shot 30 7 0.3 ]
+                  Expect.isEmpty (causes ordinary) "0.8 xG for one goal is ordinary finishing"
+
+              testCase "wasteful finishing is shown at the best chance missed"
+              <| fun () ->
+                  let events = [ shot 10 101 0.3; shot 20 102 0.7; shot 30 103 0.4 ]
+
+                  match analyse events with
+                  | [ { Cause = Finishing(ClubSide.Away, 0, xG)
+                        At = shownAt } ] ->
+                      Expect.floatClose Accuracy.high xG 1.4 "xG"
+                      Expect.equal shownAt (20 * second) "best miss"
+                  | other -> failtestf "expected one wasteful-finishing cause, got %A" other
+
+              testCase "only goals straight from a corner, free kick or penalty are set-piece goals"
+              <| fun () ->
+                  let events =
+                      [ at 0 (award 1UL SetPieceKind.Corner ClubSide.Home)
+                        at 10 (EventData.RestartCompleted(RestartId 1UL))
+                        yield! goal 15 ClubSide.Home 9 0.3
+                        at 100 (award 2UL SetPieceKind.ThrowIn ClubSide.Home)
+                        at 110 (EventData.RestartCompleted(RestartId 2UL))
+                        yield! goal 112 ClubSide.Home 9 0.3
+                        at 200 (award 3UL SetPieceKind.FreeKick ClubSide.Home)
+                        at 210 (EventData.RestartCompleted(RestartId 3UL))
+                        yield! goal 240 ClubSide.Home 9 0.3 ]
+
+                  Expect.contains (causes events) (SetPieceGoals(ClubSide.Home, 1)) "only the corner goal"
+
+              testCase "a red card explains the goals the ten conceded"
+              <| fun () ->
+                  let events =
+                      [ yield! goal 50 ClubSide.Away 101 0.6
+                        at 100 (EventData.RedCardIssued(PlayerId 4))
+                        yield! goal 300 ClubSide.Away 101 0.6 ]
+
+                  Expect.contains (causes events) (ManDown(ClubSide.Home, PlayerId 4, 1)) "one goal after the card"
+
+              testCase "a change of plan takes the goals until the side's next change"
+              <| fun () ->
+                  let events =
+                      [ at 100 (EventData.ManagerShift(ClubSide.Away, ManagerShift.ChaseGame))
+                        yield! goal 200 ClubSide.Away 101 0.6
+                        at 300 (EventData.ManagerShift(ClubSide.Away, ManagerShift.ProtectLead))
+                        yield! goal 400 ClubSide.Away 101 0.6
+                        yield! goal 500 ClubSide.Away 101 0.6 ]
+
+                  let found = causes events
+                  Expect.contains found (PlanChange(ClubSide.Away, ManagerShift.ChaseGame, 1)) "first plan"
+                  Expect.contains found (PlanChange(ClubSide.Away, ManagerShift.ProtectLead, 2)) "second plan"
+
+              testCase "a substitute's goal or assist decided the match"
+              <| fun () ->
+                  let events =
+                      [ at 100 (EventData.SubstitutionApplied(PlayerId 8, PlayerId 21))
+                        shot 200 21 0.6
+                        at 200 (EventData.Goal(ClubSide.Home, Some(PlayerId 21), None, 0.6))
+                        shot 300 9 0.6
+                        at 300 (EventData.Goal(ClubSide.Home, Some(PlayerId 9), Some(PlayerId 21), 0.6)) ]
+
+                  Expect.contains
+                      (causes events)
+                      (SubstituteDecided(ClubSide.Home, PlayerId 21, 1, 1))
+                      "goal and assist"
+
+              testCase "the woodwork belongs to the side that attacked the goal struck"
+              <| fun () ->
+                  let events =
+                      [ at
+                            10
+                            (EventData.Woodwork(ClubSide.Away, GoalFramePart.Post, 52.5<meter>, 3.6<meter>, 1.0<meter>)) ]
+
+                  Expect.equal (causes events) [ MatchCause.Woodwork(ClubSide.Home, 1) ] "home hit the away goal's post"
+
+              testCase "two cross goals from one wing are a pattern, one from each wing is not"
+              <| fun () ->
+                  let cross seconds y =
+                      at seconds (EventData.CrossAttempt(PlayerId 2, 30.0<meter>, y * 1.0<meter>))
+
+                  let sameWing =
+                      [ cross 98 30.0
+                        yield! goal 100 ClubSide.Home 9 0.3
+                        cross 298 28.0
+                        yield! goal 300 ClubSide.Home 9 0.3 ]
+
+                  Expect.contains (causes sameWing) (WingCrosses(ClubSide.Home, 2)) "same wing"
+
+                  let bothWings =
+                      [ cross 98 30.0
+                        yield! goal 100 ClubSide.Home 9 0.3
+                        cross 298 -28.0
+                        yield! goal 300 ClubSide.Home 9 0.3 ]
+
+                  Expect.isFalse
+                      (causes bothWings
+                       |> List.exists (function
+                           | WingCrosses _ -> true
+                           | _ -> false))
+                      "one goal per wing"
+
+              testCase "at most three causes, strongest first"
+              <| fun () ->
+                  let events =
+                      [ at 0 (award 1UL SetPieceKind.Corner ClubSide.Home)
+                        at 5 (EventData.RestartCompleted(RestartId 1UL))
+                        yield! goal 8 ClubSide.Home 9 0.05
+                        at 0 (award 2UL SetPieceKind.Corner ClubSide.Home)
+                        at 500 (EventData.RestartCompleted(RestartId 2UL))
+                        yield! goal 505 ClubSide.Home 9 0.05
+                        at
+                            20
+                            (EventData.Woodwork(
+                                ClubSide.Home,
+                                GoalFramePart.Crossbar,
+                                -52.5<meter>,
+                                0.0<meter>,
+                                2.4<meter>
+                            ))
+                        at 40 (EventData.RedCardIssued(PlayerId 101))
+                        yield! goal 600 ClubSide.Home 10 0.05 ]
+
+                  let ranked = analyse events
+                  Expect.equal ranked.Length MatchCauses.maxCauses "truncated"
+
+                  Expect.isTrue
+                      (ranked |> List.pairwise |> List.forall (fun (a, b) -> a.Weight >= b.Weight))
+                      "sorted by weight"
+
+                  Expect.equal
+                      ranked.Head.Cause
+                      (Finishing(ClubSide.Home, 3, 0.15000000000000002))
+                      "the biggest gap leads"
+
+              testCase "a player's side comes from the record, and a substitute inherits it"
+              <| fun () ->
+                  let events =
+                      [ at 10 (EventData.Possession(ClubSide.Away, PlayerId 7))
+                        at 20 (EventData.ConditionCritical(ClubSide.Home, PlayerId 8, 55))
+                        at 30 (EventData.SubstitutionApplied(PlayerId 7, PlayerId 30)) ]
+
+                  let sideOf = MatchCauses.sidesOf events
+                  Expect.equal (sideOf (PlayerId 7)) (Some ClubSide.Away) "had the ball for away"
+                  Expect.equal (sideOf (PlayerId 8)) (Some ClubSide.Home) "reported tired for home"
+                  Expect.equal (sideOf (PlayerId 30)) (Some ClubSide.Away) "replaced an away player"
+                  Expect.equal (sideOf (PlayerId 99)) None "never in the record"
+
+              testCase "the engine reports a player once each time his condition falls below the signal"
+              <| fun () ->
+                  // A signal just under full condition makes every starter cross it in the opening minutes.
+                  let session, events = matchEvents 0.995
+
+                  let reports =
+                      events
+                      |> List.choose (fun e ->
+                          match e.Data with
+                          | EventData.ConditionCritical(side, player, condition) -> Some(side, player, condition)
+                          | _ -> None)
+
+                  Expect.isGreaterThanOrEqual reports.Length 22 "every starter crossed it"
+
+                  for side, player, condition in reports do
+                      let team = MatchWorld.team session.World side
+                      Expect.isTrue (Array.contains player team.RosterIds) $"{player} reported for his own side"
+                      Expect.isLessThan condition 100 "reported below the signal"
+
+                  // Condition only falls during play, so without a half-time recovery nobody crosses twice.
+                  Expect.equal
+                      (reports |> List.distinctBy (fun (_, p, _) -> p) |> List.length)
+                      reports.Length
+                      "once per player in the first twenty minutes"
+
+                  let _, quiet = matchEvents 0.01
+
+                  Expect.isFalse
+                      (quiet
+                       |> List.exists (fun e ->
+                           match e.Data with
+                           | EventData.ConditionCritical _ -> true
+                           | _ -> false))
+                      "nobody reaches a signal at 1% condition" ]

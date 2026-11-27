@@ -8,10 +8,6 @@ type SquadRoute =
     | ByPosition
     | Detail of PlayerId
 
-type StaffRoute =
-    | AllStaff
-    | Detail of StaffId
-
 type TacticsRoute =
     | Overview
     | Draft
@@ -70,23 +66,15 @@ type Route =
     | Home
     | Inbox of InboxRoute
     | Squad of SquadRoute
-    | Club of ClubId
-    | Staff of StaffRoute
     | Tactics of TacticsRoute
     | Training of TrainingRoute
     | Scouting of ScoutingRoute
     | Transfers of TransferRoute
     | Finances of FinanceRoute
     | Calendar
-    | Competitions
-    | Competition of CompetitionId
-    | Fixture of MatchId
     | Match of MatchId * MatchPhase
-    | MatchEvent of int
     | Board
-    | Youth
     | News
-    | SeasonClose
     | Settings of SettingsRoute
     | ModEditor
 
@@ -99,12 +87,10 @@ module Route =
         | Route.Squad _
         | Route.Tactics _
         | Route.Training _
-        | Route.Staff _
         | Route.Scouting _
         | Route.Transfers _
         | Route.Finances _
         | Route.Board
-        | Route.Youth
         | Route.Calendar -> true
         | _ -> false
 
@@ -126,9 +112,6 @@ module Route =
         | Route.Squad SquadRoute.All -> "/squad"
         | Route.Squad SquadRoute.ByPosition -> "/squad/by-position"
         | Route.Squad(SquadRoute.Detail id) -> $"/squad/%d{id}"
-        | Route.Club id -> $"/club/%d{id}"
-        | Route.Staff StaffRoute.AllStaff -> "/staff"
-        | Route.Staff(StaffRoute.Detail id) -> $"/staff/%d{id}"
         | Route.Tactics TacticsRoute.Overview -> "/tactics"
         | Route.Tactics TacticsRoute.Draft -> "/tactics/draft"
         | Route.Tactics(TacticsRoute.Plan id) -> $"/tactics/plan/%d{id}"
@@ -149,18 +132,12 @@ module Route =
         | Route.Finances FinanceRoute.Overview -> "/finances"
         | Route.Finances(FinanceRoute.Operation id) -> "/finances/operation/" + Uri.EscapeDataString id
         | Route.Calendar -> "/calendar"
-        | Route.Competitions -> "/competitions"
-        | Route.Competition id -> $"/competition/%d{id}"
-        | Route.Fixture id -> $"/fixture/%d{id}"
         | Route.Match(id, Prematch) -> $"/match/%d{id}/prematch"
         | Route.Match(id, Live) -> $"/match/%d{id}/live"
         | Route.Match(id, Replay) -> $"/match/%d{id}/replay"
         | Route.Match(id, Postmatch) -> $"/match/%d{id}/postmatch"
-        | Route.MatchEvent id -> $"/match-event/%d{id}"
         | Route.Board -> "/board"
-        | Route.Youth -> "/youth"
         | Route.News -> "/news"
-        | Route.SeasonClose -> "/season-close"
         | Route.Settings SettingsRoute.Overview -> "/settings"
         | Route.Settings(SettingsRoute.Category category) -> $"/settings/%A{category}"
         | Route.ModEditor -> "/mods"
@@ -182,9 +159,6 @@ module Route =
         | [ "squad" ] -> Some(Route.Squad SquadRoute.All)
         | [ "squad"; "by-position" ] -> Some(Route.Squad SquadRoute.ByPosition)
         | [ "squad"; id ] -> parseInt id |> Option.map (SquadRoute.Detail >> Route.Squad)
-        | [ "club"; id ] -> parseInt id |> Option.map Route.Club
-        | [ "staff" ] -> Some(Route.Staff StaffRoute.AllStaff)
-        | [ "staff"; id ] -> parseInt id |> Option.map (StaffRoute.Detail >> Route.Staff)
         | [ "tactics" ] -> Some(Route.Tactics TacticsRoute.Overview)
         | [ "tactics"; "draft" ] -> Some(Route.Tactics TacticsRoute.Draft)
         | [ "tactics"; "plan"; id ] -> parseInt id |> Option.map (TacticsRoute.Plan >> Route.Tactics)
@@ -209,9 +183,6 @@ module Route =
         | [ "finances" ] -> Some(Route.Finances FinanceRoute.Overview)
         | [ "finances"; "operation"; id ] -> Some(Route.Finances(FinanceRoute.Operation(Uri.UnescapeDataString id)))
         | [ "calendar" ] -> Some Route.Calendar
-        | [ "competitions" ] -> Some Route.Competitions
-        | [ "competition"; id ] -> parseInt id |> Option.map Route.Competition
-        | [ "fixture"; id ] -> parseInt id |> Option.map Route.Fixture
         | [ "match"; id ] -> parseInt id |> Option.map (fun value -> Route.Match(value, Replay))
         | [ "match"; id; phase ] ->
             match parseInt id, phase with
@@ -220,11 +191,8 @@ module Route =
             | Some value, "replay" -> Some(Route.Match(value, Replay))
             | Some value, "postmatch" -> Some(Route.Match(value, Postmatch))
             | _ -> None
-        | [ "match-event"; id ] -> parseInt id |> Option.map Route.MatchEvent
         | [ "board" ] -> Some Route.Board
-        | [ "youth" ] -> Some Route.Youth
         | [ "news" ] -> Some Route.News
-        | [ "season-close" ] -> Some Route.SeasonClose
         | [ "settings" ] -> Some(Route.Settings SettingsRoute.Overview)
         | [ "settings"; category ] ->
             let parsed =

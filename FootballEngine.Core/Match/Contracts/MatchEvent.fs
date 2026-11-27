@@ -293,7 +293,8 @@ type EventData =
     | KickOff of side: ClubSide
     | HalfTime
     | FullTime
-    | ConditionCritical of player: PlayerId * condition: int
+    /// A player's condition fell below the fatigue signal; emitted once per player, `condition` in percent.
+    | ConditionCritical of side: ClubSide * player: PlayerId * condition: int
     | RedCardIssued of player: PlayerId
     | ShootoutGoal of side: ClubSide
     | Offside of player: PlayerId
@@ -688,8 +689,8 @@ module MatchEvent =
         | EventData.KickOff side -> hashSide (fnv h 17UL) side
         | EventData.HalfTime -> fnv h 18UL
         | EventData.FullTime -> fnv h 19UL
-        | EventData.ConditionCritical(player, condition) ->
-            fnv (hashPlayer (fnv h 20UL) player) (uint64 (uint32 condition))
+        | EventData.ConditionCritical(side, player, condition) ->
+            fnv (hashPlayer (hashSide (fnv h 20UL) side) player) (uint64 (uint32 condition))
         | EventData.RedCardIssued player -> hashPlayer (fnv h 21UL) player
         | EventData.ShootoutGoal side -> hashSide (fnv h 22UL) side
         | EventData.Offside player -> hashPlayer (fnv h 23UL) player
@@ -867,7 +868,7 @@ module MatchEvent =
         | EventData.KickOff side -> sprintf "KickOff: %A" side
         | EventData.HalfTime -> "Half time"
         | EventData.FullTime -> "Full time"
-        | EventData.ConditionCritical(_, condition) -> sprintf "Condition critical %d" condition
+        | EventData.ConditionCritical(_, _, condition) -> sprintf "Condition critical %d" condition
         | EventData.RedCardIssued _ -> "Red card issued"
         | EventData.ShootoutGoal side -> sprintf "Shootout goal: %A" side
         | EventData.Offside _ -> "Offside"

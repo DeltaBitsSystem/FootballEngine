@@ -45,33 +45,6 @@ module Views =
             | _ -> 1600.0
 
     let mainView (state: State) dispatch =
-        let unavailableRoute route : IView =
-            Border.create
-                [ Border.padding 32.0
-                  Border.child (
-                      StackPanel.create
-                          [ StackPanel.spacing 8.0
-                            StackPanel.children
-                                [ TextBlock.create
-                                      [ TextBlock.text "This destination is not available in this build."
-                                        TextBlock.fontSize 18.0
-                                        TextBlock.foreground Theme.TextMain ]
-                                  TextBlock.create
-                                      [ TextBlock.text (Route.toPath route)
-                                        TextBlock.fontSize 12.0
-                                        TextBlock.foreground Theme.TextMuted ]
-                                  Button.create
-                                      [ Button.background Theme.Accent
-                                        Button.borderThickness 0.0
-                                        Button.padding (14.0, 8.0)
-                                        Button.cornerRadius Theme.RadiusMd
-                                        Button.onClick (fun _ -> dispatch GoBack)
-                                        Button.content (
-                                            TextBlock.create
-                                                [ TextBlock.text "Back"; TextBlock.foreground Theme.BgSidebar ]
-                                        ) ] ] ]
-                  ) ]
-
         let unemployed =
             match state.Mode with
             | InGame(_, NotEmployed) -> true
@@ -102,7 +75,6 @@ module Views =
             | Route.Match(id, MatchPhase.Postmatch) -> CareerJourney.review state id dispatch
             | Route.Match _ -> MatchDayView.view state dispatch
             | Route.ModEditor -> ModEditor.view state dispatch
-            | route -> unavailableRoute route
 
         let shellVisible =
             match state.Mode, state.Navigation.Current with

@@ -87,6 +87,32 @@ module CareerFlow =
         not (Set.isEmpty (Set.difference (pending after) (pending before)))
         || not (Set.isEmpty (Set.difference (unavailable after) (unavailable before)))
 
+    /// The causes of a recorded match. The lineups name each side when the match input is still held; older
+    /// results fall back to the record itself, which is enough for every player who touched the ball.
+    let causes (state: State) matchId (events: FootballEngine.Core.Match.MatchEvent list) =
+        let fromRecord = FootballEngine.Core.Match.MatchCauses.sidesOf events
+
+        let fromLineups =
+            state.Match.PendingResult
+            |> Option.filter (fun result -> result.MatchId = matchId)
+            |> Option.map _.Input
+            |> Option.orElseWith (fun () -> state.WorldClock.MatchExecutions |> Map.tryFind matchId |> Option.map fst)
+            |> Option.map (fun input ->
+                let sideOf side (lineup: FootballEngine.Core.Match.Lineup) =
+                    lineup.Profiles |> Array.map (fun profile -> profile.Id, side)
+
+                Array.append
+                    (sideOf FootballEngine.Core.Match.ClubSide.Home input.Context.HomeLineup)
+                    (sideOf FootballEngine.Core.Match.ClubSide.Away input.Context.AwayLineup)
+                |> Map.ofArray)
+
+        let sideOf player =
+            fromLineups
+            |> Option.bind (Map.tryFind player)
+            |> Option.orElseWith (fun () -> fromRecord player)
+
+        FootballEngine.Core.Match.MatchCauses.analyse sideOf events
+
     let shotFacts (state: State) matchId (events: FootballEngine.Core.Match.MatchEvent list) =
         let input =
             state.Match.PendingResult
