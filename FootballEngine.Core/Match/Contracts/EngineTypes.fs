@@ -93,15 +93,19 @@ type ContactControlSnapshot =
 
 [<Struct>]
 type BodyContactState =
-    { Support: BodySupport
-      Stability: float32
-      PerturbationX: float32
-      PerturbationY: float32
-      AngularPerturbation: float32
-      Status: BodyContactStatus
-      EnteredAt: int<subtick>
-      ExitsAt: int<subtick>
-      LastContactAt: int<subtick> }
+    {
+        Support: BodySupport
+        Stability: float32
+        PerturbationX: float32
+        PerturbationY: float32
+        AngularPerturbation: float32
+        Status: BodyContactStatus
+        EnteredAt: int<subtick>
+        ExitsAt: int<subtick>
+        LastContactAt: int<subtick>
+        /// Last contact from an opponent; a body felled only by a team-mate is an accident, not a reason to stop play.
+        LastOpponentContactAt: int<subtick>
+    }
 
 module BodyContactState =
 
@@ -114,7 +118,8 @@ module BodyContactState =
           Status = BodyContactStatus.BodyStable
           EnteredAt = 0<subtick>
           ExitsAt = 0<subtick>
-          LastContactAt = 0<subtick> }
+          LastContactAt = 0<subtick>
+          LastOpponentContactAt = -1<subtick> }
 
 type ContactAction =
     { Id: ActionId

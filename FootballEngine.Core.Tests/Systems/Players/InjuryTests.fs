@@ -259,6 +259,65 @@ module InjuryTests =
 
                   Expect.isEmpty lingering "no player stays on the lying body for a second")
 
+              testCase "a fall from a collision with a team-mate never stops play as an injury" (fun _ ->
+                  let mutable injuries = 0
+                  let mutable accidental = 0
+                  let mutable wrong = []
+
+                  for seed in [ 9UL; 26UL; 41UL ] do
+                      let session = session seed 1.0
+                      let ctx = session.Input.Context
+                      let mutable cursor = 0
+
+                      // Applying an injury releases the player's slot, so the contact state is recorded every tick
+                      // instead of read back after the event.
+                      let seen = System.Collections.Generic.Dictionary<PlayerId, int<subtick>>()
+
+                      let lastOpponentContact pid =
+                          match seen.TryGetValue pid with
+                          | true, at -> at
+                          | _ -> -1<subtick>
+
+                      // Stepped one subtick at a time, so the contact state read is the one of the tick that fell.
+                      while session.World.State.Flow <> MatchFlow.MatchEnded do
+                          MatchSession.advanceTo (session.World.State.Tick + 1<subtick>) session
+                          |> unwrap
+                          |> ignore
+
+                          for side in MatchWorld.sides do
+                              let team = MatchWorld.team session.World side
+                              let lineup = MatchWorld.lineup ctx side
+
+                              for slot in MatchWorld.activeSlots team.Frame do
+                                  if slot < lineup.SlotCount then
+                                      let at = team.Frame.ContactState.[slot].LastOpponentContactAt
+
+                                      if at >= 0<subtick> then
+                                          seen[team.RosterIds.[slot]] <- at
+
+                          while cursor < session.Events.Count do
+                              let ev = session.Events[cursor]
+
+                              match ev.Data with
+                              | EventData.Injury(pid, _) ->
+                                  injuries <- injuries + 1
+
+                                  if lastOpponentContact pid <> ev.Tick then
+                                      wrong <- (seed, pid, ev.Tick) :: wrong
+                              | EventData.PlayerDown(pid, ValueNone) when lastOpponentContact pid <> ev.Tick ->
+                                  accidental <- accidental + 1
+                              | _ -> ()
+
+                              cursor <- cursor + 1
+
+                  Expect.isGreaterThan injuries 0 "the corpus has injuries to judge"
+
+                  Expect.isGreaterThan accidental 0 "players still go down in accidents, so the rule is not vacuous"
+
+                  Expect.isEmpty
+                      wrong
+                      $"every injury came from a contact by an opponent on the tick he fell: %A{wrong}")
+
               testCase "with no injury chance a fair fall never ends a match" (fun _ ->
                   let events = session 9UL 0.0 |> playFor 30
                   Expect.isEmpty (injuries events) "no injuries"

@@ -1009,6 +1009,7 @@ module ContactDynamics =
         (world: World)
         (scratch: ContactScratch)
         index
+        (byOpponent: bool)
         impulseX
         impulseY
         angularImpulse
@@ -1056,6 +1057,11 @@ module ContactDynamics =
                 EnteredAt = if changed then world.State.Tick else old.EnteredAt
                 ExitsAt = exitsAt
                 LastContactAt = world.State.Tick
+                LastOpponentContactAt =
+                    if byOpponent then
+                        world.State.Tick
+                    else
+                        old.LastOpponentContactAt
                 Support =
                     if
                         nextStatus = BodyContactStatus.BodyFalling
@@ -1137,8 +1143,9 @@ module ContactDynamics =
         scratch.StartX[b] <- scratch.StartX[b] + nx * correctionB
         scratch.StartY[b] <- scratch.StartY[b] + ny * correctionB
 
-        updateBodyResponse ctx.Ctx world scratch a (-impulseX) (-impulseY) (tangentImpulse * 0.02)
-        updateBodyResponse ctx.Ctx world scratch b impulseX impulseY (tangentImpulse * 0.02)
+        let opponents = scratch.Sides[a] <> scratch.Sides[b]
+        updateBodyResponse ctx.Ctx world scratch a opponents (-impulseX) (-impulseY) (tangentImpulse * 0.02)
+        updateBodyResponse ctx.Ctx world scratch b opponents impulseX impulseY (tangentImpulse * 0.02)
 
         let actionA, actionB =
             actionFor ctx.Ctx world scratch a, actionFor ctx.Ctx world scratch b
@@ -1269,8 +1276,8 @@ module ContactDynamics =
         scratch.VelocityY[tackler] <- scratch.VelocityY[tackler] - impulseY * inverseTackler
         scratch.VelocityX[victim] <- scratch.VelocityX[victim] + impulseX * inverseVictim
         scratch.VelocityY[victim] <- scratch.VelocityY[victim] + impulseY * inverseVictim
-        updateBodyResponse ctx.Ctx world scratch tackler (-impulseX) (-impulseY) 0.0
-        updateBodyResponse ctx.Ctx world scratch victim impulseX impulseY normalImpulse
+        updateBodyResponse ctx.Ctx world scratch tackler true (-impulseX) (-impulseY) 0.0
+        updateBodyResponse ctx.Ctx world scratch victim true impulseX impulseY normalImpulse
         let recordId = ContactId world.NextContactId
         world.NextContactId <- world.NextContactId + 1UL
 
@@ -1510,7 +1517,7 @@ module ContactDynamics =
                 LastStrike = MatchWorld.touchStrike ball profile.Id }
 
         let oldState = frame.ContactState[slot]
-        updateBodyResponse ctx.Ctx world scratch index (-impulseX) (-impulseY) 0.0
+        updateBodyResponse ctx.Ctx world scratch index false (-impulseX) (-impulseY) 0.0
         let currentState = frame.ContactState[slot]
         let action = actionAt frame slot
         let controlBefore = contactControl ball
@@ -2061,10 +2068,12 @@ module ContactDynamics =
                         float ((h ^^^ (h >>> 29)) >>> 11) / 9007199254740992.0
 
                     // Only a fair challenge in open play: after a foul the restart is the free kick, and the injury
-                    // pause would replace it. Keepers are left out because their replacement must be a keeper.
+                    // pause would replace it. Keepers are left out because their replacement must be a keeper. A fall
+                    // from a collision with a team-mate is no challenge: he gets up and play goes on.
                     let injured =
                         falls
                         && foul.IsNone
+                        && state.LastOpponentContactAt = tick
                         && world.State.Flow = MatchFlow.Live
                         && (MatchWorld.profileOf ctx.Ctx side slot).Role <> SlotRole.Goalkeeper
                         && fallHash 0xD6E8FEB86659FD93UL < cfg.FallInjuryChance
