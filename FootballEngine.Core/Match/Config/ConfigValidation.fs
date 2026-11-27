@@ -1747,7 +1747,16 @@ module ConfigValidation =
               r.RefereeDropTolerance < 0.01<meter>
               || r.RefereeDropTolerance > r.RefereeDropReach
           then
-              yield "Referee.RefereeDropTolerance must be in [0.01 m, RefereeDropReach]" ]
+              yield "Referee.RefereeDropTolerance must be in [0.01 m, RefereeDropReach]"
+
+          if r.AssistantOutside < 0.5<meter> || r.AssistantOutside > 4.0<meter> then
+              yield "Referee.AssistantOutside must be in [0.5, 4] m"
+
+          if
+              r.AssistantRestartClearance <= r.AssistantOutside
+              || r.AssistantRestartClearance > 10.0<meter>
+          then
+              yield "Referee.AssistantRestartClearance must be in (AssistantOutside, 10] m" ]
 
     let validateManager (m: ManagerConfig) : string list =
         [ if m.MaxSubs < 0 || m.MaxSubs > 7 then

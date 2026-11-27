@@ -905,6 +905,10 @@ type RefereeConfig =
         /// How close to that stand he must be before the dropped ball is authorized: he holds it out, so he has to
         /// be at it.
         RefereeDropTolerance: float<meter>
+        /// The assistants run this far outside their touchline.
+        AssistantOutside: float<meter>
+        /// At a restart an assistant stands at least this far from the ball.
+        AssistantRestartClearance: float<meter>
     }
 
 /// Manager behaviour — substitution windows and thresholds. (was ManagerConfig +
@@ -2278,7 +2282,12 @@ module BalanceConfig =
           // Held out in both hands at chest height: farther than this, his arms cannot reach the ball.
           RefereeDropReach = 0.4<meter>
           // Within a hand's width of the stand, so the ball he releases is the one in his hands.
-          RefereeDropTolerance = 0.15<meter> }
+          RefereeDropTolerance = 0.15<meter>
+          // Off the field of play, as assistants run: on the touchline itself the offside line at a corner, which is
+          // the goal line, put him on the ball at the flag.
+          AssistantOutside = 1.5<meter>
+          // Room for a corner taker's run-up from outside the pitch, as the referee's restart stand keeps.
+          AssistantRestartClearance = 4.0<meter> }
 
     let defaultManager: ManagerConfig =
         { MaxSubs = 5

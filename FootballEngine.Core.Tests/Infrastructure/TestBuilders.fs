@@ -435,8 +435,14 @@ module TestBuilders =
                   NextKickAt = 0<subtick> } }
           Officials =
             { Referee = MatchOfficial.standing 0.0<meter> 0.0<meter>
-              NearAssistant = MatchOfficial.standing 0.0<meter> (-Pitch.HalfWidth)
-              FarAssistant = MatchOfficial.standing 0.0<meter> Pitch.HalfWidth
+              NearAssistant =
+                MatchOfficial.standing
+                    0.0<meter>
+                    (-(Pitch.HalfWidth + BalanceConfig.defaultConfig.Referee.AssistantOutside))
+              FarAssistant =
+                MatchOfficial.standing
+                    0.0<meter>
+                    (Pitch.HalfWidth + BalanceConfig.defaultConfig.Referee.AssistantOutside)
               Signal = RefereeSignal.NoSignal }
           Home = makeTeamWorld ctx.HomeLineup
           Away =

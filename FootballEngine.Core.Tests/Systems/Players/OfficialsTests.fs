@@ -208,14 +208,58 @@ module OfficialsTests =
 
                           let near = session.World.Officials.NearAssistant
                           let far = session.World.Officials.FarAssistant
-                          Expect.equal near.Y (-Pitch.HalfWidth) "the near assistant stays on his touchline"
-                          Expect.equal far.Y Pitch.HalfWidth "the far assistant stays on his touchline"
+                          let line = Pitch.HalfWidth + cfg.AssistantOutside
+                          Expect.equal near.Y (-line) "the near assistant stays on his line outside the touchline"
+                          Expect.equal far.Y line "the far assistant stays on his line outside the touchline"
                           Expect.isGreaterThanOrEqual (float near.X) 0.0 "the near assistant stays in his half"
                           Expect.isLessThanOrEqual (float far.X) 0.0 "the far assistant stays in his half"
 
                       Expect.isGreaterThan restarts 0 "the run went through restarts, where the old stands jumped"
                       // A control on the measure itself: the officials did run, so a bound of zero would have failed.
                       Expect.isGreaterThan farthest (0.5 * maxStep) "the officials moved at speed during the run")
+
+              testCase "no official stands on the ball at a restart, at both ends of the pitch" (fun _ ->
+                  let session = session 3UL 0.0
+                  let mutable byLeftGoal = 0
+                  let mutable byRightGoal = 0
+                  let mutable onBall = []
+
+                  while session.World.State.Flow <> MatchFlow.MatchEnded do
+                      MatchSession.advanceTo (session.World.State.Tick + 40<subtick>) session
+                      |> unwrap
+                      |> ignore
+
+                      match session.World.State.Flow with
+                      | MatchFlow.Restart restart when restart.Kind <> SetPieceKind.DroppedBall ->
+                          for name, official in officials session.World do
+                              let speed = sqrt (float (official.Vx * official.Vx + official.Vy * official.Vy))
+
+                              // Once he has stopped he is at his stand; on the way there he may pass the ball.
+                              if speed < 0.1 then
+                                  let gap =
+                                      sqrt (
+                                          float (
+                                              (official.X - restart.Spot.X) * (official.X - restart.Spot.X)
+                                              + (official.Y - restart.Spot.Y) * (official.Y - restart.Spot.Y)
+                                          )
+                                      )
+
+                                  if
+                                      name = "referee"
+                                      && (restart.Kind = SetPieceKind.Corner || restart.Kind = SetPieceKind.GoalKick)
+                                  then
+                                      if restart.Spot.X < 0.0<meter> then
+                                          byLeftGoal <- byLeftGoal + 1
+                                      else
+                                          byRightGoal <- byRightGoal + 1
+
+                                  if gap < 3.0 then
+                                      onBall <- (name, restart.Kind, restart.Spot.X, restart.Spot.Y, gap) :: onBall
+                      | _ -> ()
+
+                  Expect.isGreaterThan byLeftGoal 0 "restarts by one goal were seen"
+                  Expect.isGreaterThan byRightGoal 0 "restarts by the other goal were seen"
+                  Expect.isEmpty onBall $"no official stands on the ball: %A{onBall}")
 
               testCase
                   "the referee holds a dropped ball out at his stand, and it is played only after it lands"

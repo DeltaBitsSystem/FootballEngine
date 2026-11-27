@@ -239,8 +239,9 @@ module MatchFactory =
         { State = state
           Officials =
             { Referee = MatchOfficial.standing 0.0<meter> 0.0<meter>
-              NearAssistant = MatchOfficial.standing 0.0<meter> (-Pitch.HalfWidth)
-              FarAssistant = MatchOfficial.standing 0.0<meter> Pitch.HalfWidth
+              NearAssistant =
+                MatchOfficial.standing 0.0<meter> (-(Pitch.HalfWidth + ctx.Config.Referee.AssistantOutside))
+              FarAssistant = MatchOfficial.standing 0.0<meter> (Pitch.HalfWidth + ctx.Config.Referee.AssistantOutside)
               Signal = RefereeSignal.NoSignal }
           Home = home
           Away = away

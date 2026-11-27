@@ -118,10 +118,16 @@ module Stepper =
 
                 let lateral = if restart.Spot.Y >= 0.0<meter> then -side else side
 
+                // He stands off the spot toward the middle of the pitch: a fixed direction put him beyond the goal
+                // line at a corner or goal kick by that goal, clamped back onto the ball.
+                let inward =
+                    if restart.Spot.X >= 0.0<meter> then
+                        -float referee.RefereeRestartBehind
+                    else
+                        float referee.RefereeRestartBehind
+
                 let x, y =
-                    MatchMath.pitchClamp
-                        (float restart.Spot.X - float referee.RefereeRestartBehind)
-                        (float restart.Spot.Y + lateral)
+                    MatchMath.pitchClamp (float restart.Spot.X + inward) (float restart.Spot.Y + lateral)
 
                 struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
             | _ ->
@@ -134,19 +140,42 @@ module Stepper =
 
         let officials = world.Officials
         let lookX, lookY = float ball.X, float ball.Y
+        let assistantY = float Pitch.HalfWidth + float referee.AssistantOutside
+
+        // At a corner or a throw on his side the offside line runs through the ball; he gives the taker room by
+        // stepping back along his line toward halfway.
+        let clearOfRestart (x: float) (y: float) =
+            match world.State.Flow with
+            | MatchFlow.Restart restart ->
+                let clearance = float referee.AssistantRestartClearance
+                let dy = y - float restart.Spot.Y
+                let reach = clearance * clearance - dy * dy
+
+                if reach > 0.0 && abs (x - float restart.Spot.X) < sqrt reach then
+                    float restart.Spot.X - float (sign restart.Spot.X) * sqrt reach
+                else
+                    x
+            | _ -> x
 
         world.Officials <-
             { Referee = moveOfficial ctx dt lookX lookY refereeX refereeY officials.Referee
               NearAssistant =
-                moveOfficial ctx dt lookX lookY (offsideLine world 1.0) (-float Pitch.HalfWidth) officials.NearAssistant
+                moveOfficial
+                    ctx
+                    dt
+                    lookX
+                    lookY
+                    (clearOfRestart (offsideLine world 1.0) (-assistantY))
+                    (-assistantY)
+                    officials.NearAssistant
               FarAssistant =
                 moveOfficial
                     ctx
                     dt
                     lookX
                     lookY
-                    (offsideLine world (-1.0))
-                    (float Pitch.HalfWidth)
+                    (clearOfRestart (offsideLine world (-1.0)) assistantY)
+                    assistantY
                     officials.FarAssistant
               Signal = signal }
 
