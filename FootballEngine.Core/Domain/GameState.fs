@@ -141,7 +141,7 @@ module GameState =
     let getSquad (clubId: ClubId) (gs: GameState) : Player list =
         gs.Clubs
         |> Map.tryFind clubId
-        |> Option.map (fun club -> club.PlayerIds |> List.choose gs.Players.TryFind)
+        |> Option.map (fun club -> club.Squad |> List.choose gs.Players.TryFind)
         |> Option.defaultValue []
 
     let getUserSquad (gs: GameState) : Player list = getSquad gs.UserClubId gs

@@ -110,6 +110,7 @@
      <Compile Include="World\AiMarketTests.fs"/>
      <Compile Include="World\CompetitionProgressTests.fs"/>
     <Compile Include="World\WorldInvariantsTests.fs"/>
+    <Compile Include="World\RosterTests.fs"/>
     <Compile Include="World\SeasonCalendarTests.fs"/>
     <Compile Include="World\WorldAgendaTests.fs"/>
     <Compile Include="World\WorldAdvanceTests.fs"/>

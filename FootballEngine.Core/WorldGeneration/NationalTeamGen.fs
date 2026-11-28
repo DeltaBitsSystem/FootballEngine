@@ -87,7 +87,7 @@ module NationalTeamGen =
               Kind = ClubKind.NationalTeam code
               Nationality = code
               Reputation = reputationOf config code players
-              PlayerIds = []
+              Squad = []
               StaffIds = [ staffId ]
               // A squad has no contracts and no gate, so its finance is never read; the empty ledger says so.
               Finance = Finance.initial Money.zero

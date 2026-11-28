@@ -52,7 +52,7 @@ module MarketStories =
             let squadOf clubId =
                 state.Clubs
                 |> Map.tryFind clubId
-                |> Option.map (fun club -> club.PlayerIds |> List.choose state.Players.TryFind)
+                |> Option.map (fun club -> club.Squad |> List.choose state.Players.TryFind)
                 |> Option.defaultValue []
 
             // The seller's squad no longer holds him, so he is re-added to judge whether he was a star there.

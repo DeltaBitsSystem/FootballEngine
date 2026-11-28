@@ -66,6 +66,13 @@ module NationalTeams =
         | [] -> gs
         | _ -> NewsDesk.publish WorldPulseConfig.defaultWorldPulse date candidates gs
 
+    let private dissolveCallUps (gs: GameState) : GameState =
+        gs.Clubs
+        |> Map.filter (fun _ club -> Club.isNationalTeam club)
+        |> Map.keys
+        |> List.ofSeq
+        |> List.fold (fun state clubId -> Roster.dissolveCallUp clubId state) gs
+
     /// One squad's call-up list. Players of the user's club are news; the squad's lineup is rebuilt for them.
     let private callUpClub (date: DateTime) (club: Club) (state: GameState) : GameState =
         match nationOf club with
@@ -74,10 +81,7 @@ module NationalTeams =
             let squad =
                 selectSquad WorldEngineConfig.defaultWorldEngine.NationalTeams code state
 
-            let state =
-                { state with
-                    Clubs = state.Clubs |> Map.add club.Id { club with PlayerIds = squad } }
-                |> LineupOps.ensureForClub club.Id
+            let state = Roster.callUp club.Id squad state |> LineupOps.ensureForClub club.Id
 
             let news: NewsCandidate list =
                 squad
@@ -133,7 +137,7 @@ module NationalTeams =
             |> Set.ofSeq
 
         nationalTeams gs
-        |> List.filter (fun club -> playingToday.Contains club.Id && club.PlayerIds.IsEmpty)
+        |> List.filter (fun club -> playingToday.Contains club.Id && club.Squad.IsEmpty)
         |> List.fold (fun (state: GameState) club -> callUpClub date club state) gs
 
     /// The window's matches are read from the fixtures the match phase settled. A cap goes to each player of a side's
@@ -224,13 +228,7 @@ module NationalTeams =
             let counted =
                 played |> List.fold (fun state fixture -> creditFixture date fixture state) gs
 
-            { counted with
-                Clubs =
-                    counted.Clubs
-                    |> Map.map (fun _ club ->
-                        match club.Kind with
-                        | ClubKind.NationalTeam _ -> { club with PlayerIds = [] }
-                        | ClubKind.Professional -> club) }
+            dissolveCallUps counted
 
     /// Runs on the day's agenda, before the day's matches: the window's first day calls the squads up, and a tournament
     /// match calls up the squads that play it.
@@ -292,10 +290,4 @@ module NationalTeams =
             gs
         |> fun state ->
             // The tournament is the last thing a squad is called for: once its caps are counted, the squads are released.
-            { state with
-                Clubs =
-                    state.Clubs
-                    |> Map.map (fun _ club ->
-                        match club.Kind with
-                        | ClubKind.NationalTeam _ -> { club with PlayerIds = [] }
-                        | ClubKind.Professional -> club) }
+            dissolveCallUps state

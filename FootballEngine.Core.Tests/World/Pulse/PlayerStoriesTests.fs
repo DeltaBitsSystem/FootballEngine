@@ -27,7 +27,7 @@ module PlayerStoriesTests =
     let private start (gs: GameState) = gs.CurrentDate.Date
 
     let private squadOf club (gs: GameState) =
-        gs.Clubs[club].PlayerIds |> List.choose gs.Players.TryFind
+        gs.Clubs[club].Squad |> List.choose gs.Players.TryFind
 
     let private ranked club gs =
         squadOf club gs
@@ -618,12 +618,12 @@ module PlayerStoriesTests =
                           None
 
                   Expect.equal after.Players[pid].Affiliation Retired "marked retired"
-                  Expect.isFalse (List.contains pid after.Clubs[club].PlayerIds) "left the squad"
+                  Expect.isFalse (List.contains pid after.Clubs[club].Squad) "left the squad"
                   Expect.isFalse ((elevenOf club after).Contains pid) "and the lineup"
                   Expect.equal (elevenOf club after).Count 11 "whose hole is refilled so the club can still play"
                   Expect.equal (retiredNews pid after) [ config.RetireHardAge ] "announced with his age"
                   Expect.isNone after.Players[pid].Unrest "no lingering grievance"
-                  Expect.isTrue (List.contains pid before.Clubs[club].PlayerIds) "he was in the squad before"
+                  Expect.isTrue (List.contains pid before.Clubs[club].Squad) "he was in the squad before"
 
               testCase "an ageing player below his club's median retires; the club's best does not"
               <| fun _ ->

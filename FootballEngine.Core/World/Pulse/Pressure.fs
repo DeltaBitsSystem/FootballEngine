@@ -119,7 +119,7 @@ module Pressure =
         (gs: GameState)
         : GameState * Staff =
         let club = gs.Clubs[clubId]
-        let squad = club.PlayerIds |> List.choose gs.Players.TryFind
+        let squad = club.Squad |> List.choose gs.Players.TryFind
 
         let formation =
             coach.Attributes.Coaching.PreferredFormation

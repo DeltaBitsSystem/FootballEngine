@@ -111,7 +111,7 @@ module LineupOps =
         match GameState.headCoach clubId gs with
         | None -> gs
         | Some coach ->
-            let squad = club.PlayerIds |> List.choose gs.Players.TryFind
+            let squad = club.Squad |> List.choose gs.Players.TryFind
 
             let isComplete =
                 coach.Attributes.Coaching.Lineup

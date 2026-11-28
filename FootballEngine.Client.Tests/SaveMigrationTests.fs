@@ -115,16 +115,17 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
         schema
         (fun snapshot ->
             // Schema 15 replaced the operation pipeline with the market's record of completed transfers.
-            let snapshotRoot = snapshot.AsObject()
-            let gameState = snapshotRoot["State"].AsObject()
-            let market = gameState["Market"].AsObject()
-            let queues = gameState["PulseQueues"].AsObject()
-            removeField market "Completed"
-            market["Operations"] <- JsonNode.Parse("[]")
-            market["NextOperationId"] <- JsonNode.Parse("1")
+            if schema <= 14 then
+                let snapshotRoot = snapshot.AsObject()
+                let gameState = snapshotRoot["State"].AsObject()
+                let market = gameState["Market"].AsObject()
+                let queues = gameState["PulseQueues"].AsObject()
+                removeField market "Completed"
+                market["Operations"] <- JsonNode.Parse("[]")
+                market["NextOperationId"] <- JsonNode.Parse("1")
 
-            for transfer in queues["Transfers"].AsArray() do
-                removeField (transfer.AsObject()) "Date"
+                for transfer in queues["Transfers"].AsArray() do
+                    removeField (transfer.AsObject()) "Date"
 
             if beforeAgenda then
                 let root = snapshot.AsObject()
@@ -148,6 +149,12 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
                 for knowledge in mapValues (state["Market"].AsObject()["Knowledge"]) do
                     removeField (knowledge.AsObject()) "Evidence")
         (fun key node ->
+            // Schema 16 renamed a club's player list to its squad.
+            if key.StartsWith("club:", StringComparison.Ordinal) then
+                let club = node.AsObject()
+                club["PlayerIds"] <- club["Squad"].DeepClone()
+                removeField club "Squad"
+
             if key.StartsWith("competition:", StringComparison.Ordinal) then
                 if schema <= 13 then
                     for fixture in mapValues (node.AsObject()["Fixtures"]) do
@@ -423,7 +430,7 @@ let private transferRecordSchemaTests =
 let private migrationStepTests =
     testCase "each migration step is needed: without it the matching fixture is refused"
     <| fun _ ->
-        for schema in [ 11; 12; 13; 14 ] do
+        for schema in [ 11; 12; 13; 14; 15 ] do
             let root = tempRoot ()
             let slot = $"step-{schema}"
             save root slot (richCareer ()) (clock 1UL)
@@ -440,6 +447,21 @@ let private migrationStepTests =
             match loadWith SaveMigrations.steps root slot with
             | Ok _ -> ()
             | other -> failtestf "schema %d did not load with the real steps: %A" schema other
+
+let private schema15Tests =
+    testCase "a schema 15 save loads with each club's players in the squad, in the same order"
+    <| fun _ ->
+        let root = tempRoot ()
+        let slot = "before-squad"
+        let original = richCareer ()
+        save root slot original (clock 1UL)
+        downgradeTo 15 root slot
+
+        match loadWith SaveMigrations.steps root slot with
+        | Error error -> failtestf "the schema 15 save did not load: %A" error
+        | Ok loaded ->
+            Expect.equal loaded.Notices [ Db.SchemaMigrated(15, Db.CurrentSchema) ] "the migration is reported"
+            Expect.equal loaded.State original "every squad keeps its players and their order"
 
 let private nationalTeamTests =
     testCase "a migrated career has no national squads until the season roll creates them"
@@ -532,6 +554,7 @@ let tests =
           developmentSchemaTests
           reviewSchemaTests
           transferRecordSchemaTests
+          schema15Tests
           migrationStepTests
           nationalTeamTests
           configDriftTests

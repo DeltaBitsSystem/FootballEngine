@@ -119,15 +119,7 @@ module Population =
                     | Error _ -> gs
                 | None -> gs
 
-            marketed.Players.TryFind playerId
-            |> Option.map (fun player ->
-                { marketed with
-                    Players =
-                        marketed.Players.Add(
-                            playerId,
-                            { player with
-                                Affiliation = Contracted(clubId, { Salary = salary; ExpiryYear = expiry }) }
-                        ) })
+            Some(Roster.renewContract playerId { Salary = salary; ExpiryYear = expiry } marketed)
 
     /// The verdict on every expiring player of an AI club, read from the state before the roll. Renewals and the
     /// season's report both take it from here, so the report counts the decisions the renewals made. `season` and
@@ -392,20 +384,22 @@ module Population =
             |> List.fold (fun (m: Map<PlayerId, FormerPlayer>) (id, record) -> Map.add id record m) gs.FormerPlayers
 
         let retired =
-            gs.Players
-            |> Map.map (fun id p ->
-                if retiredIds.Contains id then
-                    { p with
-                        Affiliation = Retired
-                        Unrest = None
-                        UnrestWeeks = 0
-                        BenchWeeks = 0
-                        TransferListed = false }
-                else
-                    p)
+            (gs, retirees)
+            ||> List.fold (fun state p ->
+                let retiredState = Roster.retire p.Id state
 
-        { gs with
-            Players = retired
+                { retiredState with
+                    Players =
+                        retiredState.Players
+                        |> Map.add
+                            p.Id
+                            { retiredState.Players[p.Id] with
+                                Unrest = None
+                                UnrestWeeks = 0
+                                BenchWeeks = 0
+                                TransferListed = false } })
+
+        { retired with
             FormerPlayers = records
             PendingNegotiations =
                 gs.PendingNegotiations

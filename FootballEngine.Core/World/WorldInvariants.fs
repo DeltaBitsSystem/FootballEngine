@@ -21,11 +21,13 @@ module WorldInvariants =
           Entity = entity
           Detail = detail }
 
+    // playerTwoClubs and squadAffiliation are regression checks: Roster is the single writer of squads and affiliations,
+    // so neither must ever fire. They stay because a second writer is cheap to add and costly to find.
     let private playerTwoClubs (gs: GameState) =
         gs.Clubs
         |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.toList
-        |> List.collect (fun (clubId, club) -> club.PlayerIds |> List.map (fun pid -> pid, clubId))
+        |> List.collect (fun (clubId, club) -> club.Squad |> List.map (fun pid -> pid, clubId))
         |> List.groupBy fst
         |> List.sortBy fst
         |> List.choose (fun (pid, entries) ->
@@ -41,7 +43,7 @@ module WorldInvariants =
         [ for clubId, club in
               Map.toList gs.Clubs
               |> List.filter (fun (_, c) -> c.Kind = ClubKind.Professional) do
-              for pid in club.PlayerIds do
+              for pid in club.Squad do
                   match Map.tryFind pid gs.Players with
                   | None ->
                       yield
@@ -62,7 +64,7 @@ module WorldInvariants =
         |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.toList
         |> List.choose (fun (clubId, club) ->
-            let count = club.PlayerIds.Length
+            let count = club.Squad.Length
 
             if count < config.MinSquad || count > config.MaxSquad then
                 Some(

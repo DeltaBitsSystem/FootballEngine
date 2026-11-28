@@ -167,7 +167,7 @@ module RivalManagersTests =
     /// The rival's club reduced to twelve interchangeable players, so what the coach picks can only follow tiredness.
     let private twelveFor (s: Scenario) (levels: int list) (condition: int list) : Scenario * Player list =
         let club = s.State.Clubs[s.Rival]
-        let ids = club.PlayerIds |> List.truncate 12
+        let ids = club.Squad |> List.truncate 12
 
         let players =
             List.zip3 ids levels condition
@@ -177,7 +177,7 @@ module RivalManagersTests =
 
         let state =
             { s.State with
-                Clubs = s.State.Clubs |> Map.add s.Rival { club with PlayerIds = ids }
+                Clubs = s.State.Clubs |> Map.add s.Rival { club with Squad = ids }
                 Players = (s.State.Players, players) ||> List.fold (fun acc p -> acc |> Map.add p.Id p) }
 
         { s with State = state }, players

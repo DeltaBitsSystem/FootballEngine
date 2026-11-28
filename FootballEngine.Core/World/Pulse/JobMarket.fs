@@ -160,7 +160,7 @@ module JobMarket =
 
                 Career.hire date manager.Id club.Id offer.Salary (date.Year + offer.ContractYears) cleared
                 |> Result.map (fun hired ->
-                    let squad = club.PlayerIds |> List.choose hired.Players.TryFind
+                    let squad = club.Squad |> List.choose hired.Players.TryFind
 
                     let formation =
                         manager.Attributes.Coaching.PreferredFormation

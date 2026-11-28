@@ -230,7 +230,7 @@ module NationalTeamTests =
                   Expect.equal codes (Set.ofList [ "TST"; "TSV" ]) "both countries field a squad"
 
                   for club in gs.Clubs.Values |> Seq.filter isNational do
-                      Expect.isEmpty club.PlayerIds "a squad holds only the current call-up list"
+                      Expect.isEmpty club.Squad "a squad holds only the current call-up list"
 
                   let tooMany =
                       NationalTeamGen.eligibleCountries

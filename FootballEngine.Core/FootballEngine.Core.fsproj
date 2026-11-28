@@ -54,6 +54,7 @@
     <Compile Include="Domain\Situation.fs"/>
     <Compile Include="Domain\DataLock.fs"/>
     <Compile Include="Domain\GameState.fs"/>
+    <Compile Include="Domain\Roster.fs"/>
     <Compile Include="Domain\Academy.fs"/>
     <Compile Include="Domain\Career.fs"/>
     <Compile Include="Domain\Market.fs"/>

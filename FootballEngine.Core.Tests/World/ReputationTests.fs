@@ -50,7 +50,7 @@ module ReputationTests =
                       Id = (ClubId id)
                       Name = $"Club {i}"
                       Reputation = 9000 - i * 400
-                      PlayerIds = []
+                      Squad = []
                       StaffIds = []
                       Board = { Patience = 50; Ambition = 50 } } ]
 
@@ -632,8 +632,7 @@ module ReputationTests =
                               gs0.Clubs
                               |> Map.map (fun id c ->
                                   if id = clubId then
-                                      { c with
-                                          PlayerIds = kept |> List.map _.Id }
+                                      { c with Squad = kept |> List.map _.Id }
                                   else
                                       c) }
 

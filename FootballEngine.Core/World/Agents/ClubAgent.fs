@@ -163,6 +163,4 @@ module YouthGen =
 
                         PlayerGen.createYouthProspect nextId pos clubId countryData state.Season skill academied)
 
-                { state with
-                    Players = state.Players |> Map.add raw.Id raw
-                    Clubs = state.Clubs |> Map.add clubId (Club.addPlayer raw.Id state.Clubs[clubId]) }
+                Roster.addGenerated clubId raw state

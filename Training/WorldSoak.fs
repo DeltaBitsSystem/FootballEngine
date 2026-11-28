@@ -213,7 +213,7 @@ module WorldSoak =
 
         let squadsCalled (state: GameState) =
             state.Clubs.Values
-            |> Seq.filter (fun club -> club.Kind <> ClubKind.Professional && not club.PlayerIds.IsEmpty)
+            |> Seq.filter (fun club -> club.Kind <> ClubKind.Professional && not club.Squad.IsEmpty)
             |> Seq.length
 
         while failure.IsNone
@@ -304,7 +304,7 @@ module WorldSoak =
 
             for club in gs.Clubs.Values do
                 if club.Kind <> ClubKind.Professional then
-                    for pid in club.PlayerIds do
+                    for pid in club.Squad do
                         calledUp.Add pid |> ignore
 
             if inSeasonWindow gs.CurrentDate then
@@ -395,7 +395,7 @@ module WorldSoak =
                 | _ -> false)
 
         let clubs = gs.Clubs |> Map.values |> List.ofSeq
-        let squads = clubs |> List.map (fun c -> float c.PlayerIds.Length)
+        let squads = clubs |> List.map (fun c -> float c.Squad.Length)
         let skills = contracted |> List.map (fun p -> float p.CurrentSkill)
         let ages = contracted |> List.map (fun p -> float (Player.age gs.CurrentDate p))
 

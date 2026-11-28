@@ -113,17 +113,17 @@ module WorldInvariantsTests =
                   let gs = fresh ()
 
                   let (_, clubA), (idB, clubB) =
-                      match clubList gs |> List.filter (fun (_, c) -> not c.PlayerIds.IsEmpty) with
+                      match clubList gs |> List.filter (fun (_, c) -> not c.Squad.IsEmpty) with
                       | a :: b :: _ -> a, b
                       | _ -> failtest "fresh world needs two clubs with players"
 
-                  let pid = List.head clubA.PlayerIds
+                  let pid = List.head clubA.Squad
 
                   let broken =
                       withClub
                           idB
                           { clubB with
-                              PlayerIds = pid :: clubB.PlayerIds }
+                              Squad = pid :: clubB.Squad }
                           gs
 
                   let repaired = withClub idB clubB gs
@@ -132,8 +132,8 @@ module WorldInvariantsTests =
               testCase "SQUAD-AFFILIATION is reported when a squad lists a player missing from the world"
               <| fun _ ->
                   let gs = fresh ()
-                  let _, club = clubList gs |> List.find (fun (_, c) -> not c.PlayerIds.IsEmpty)
-                  let pid = List.head club.PlayerIds
+                  let _, club = clubList gs |> List.find (fun (_, c) -> not c.Squad.IsEmpty)
+                  let pid = List.head club.Squad
 
                   let broken =
                       { gs with
@@ -145,7 +145,7 @@ module WorldInvariantsTests =
               <| fun _ ->
                   let gs = fresh ()
                   let clubId, club = clubList gs |> List.head
-                  let broken = withClub clubId { club with PlayerIds = [] } gs
+                  let broken = withClub clubId { club with Squad = [] } gs
                   assertReported "SQUAD-SIZE" broken gs
 
               testCase "NO-GOALKEEPER is reported when a squad has no player at GK"

@@ -110,7 +110,8 @@ let main argv =
           FootballEngine.Core.Tests.World.Pulse.JobMarketTests.tests
           FootballEngine.Core.Tests.World.Pulse.PlayerStoriesTests.tests
           FootballEngine.Core.Tests.World.Pulse.SeasonCeremonyTests.tests
-          FootballEngine.Core.Tests.World.WorldAdvanceTests.tests ]
+          FootballEngine.Core.Tests.World.WorldAdvanceTests.tests
+          FootballEngine.Core.Tests.World.RosterTests.seasonTests ]
 
     let everyRun =
         [ FootballEngine.Core.Tests.World.QuickMatchTests.tests
@@ -196,6 +197,7 @@ let main argv =
           FootballEngine.Core.Tests.World.CompetitionProgressTests.tests
           c07Tests
           FootballEngine.Core.Tests.World.WorldInvariantsTests.tests
+          FootballEngine.Core.Tests.World.RosterTests.tests
           FootballEngine.Core.Tests.World.SeasonCalendarTests.tests
           FootballEngine.Core.Tests.World.NationalTeamTests.tests
           FootballEngine.Core.Tests.World.WorldAgendaTests.tests

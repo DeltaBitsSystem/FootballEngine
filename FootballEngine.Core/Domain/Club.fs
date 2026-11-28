@@ -53,7 +53,9 @@ type Club =
         Kind: ClubKind
         Nationality: CountryCode
         Reputation: int
-        PlayerIds: PlayerId list
+        /// The players who train and play for the club now. A loaned-in player is listed here while his contract stays
+        /// with his owner, and a national team lists its call-up. Written only by the Roster module.
+        Squad: PlayerId list
         StaffIds: StaffId list
         Finance: ClubFinance
         Morale: int
@@ -84,7 +86,7 @@ module Club =
 
     let averageSkill (players: Map<PlayerId, Player>) (club: Club) =
         let skills =
-            club.PlayerIds
+            club.Squad
             |> List.choose (fun pid -> players |> Map.tryFind pid |> Option.map _.CurrentSkill)
 
         match skills with
@@ -96,14 +98,6 @@ module Club =
         match squad |> List.map _.CurrentSkill |> List.sort with
         | [] -> 0
         | sorted -> sorted[sorted.Length / 2]
-
-    let addPlayer (playerId: PlayerId) (club: Club) =
-        { club with
-            PlayerIds = playerId :: (club.PlayerIds |> List.filter ((<>) playerId)) }
-
-    let removePlayer (playerId: PlayerId) (club: Club) =
-        { club with
-            PlayerIds = club.PlayerIds |> List.filter ((<>) playerId) }
 
     let setObjective (objective: BoardObjective) (club: Club) =
         { club with BoardObjective = objective }

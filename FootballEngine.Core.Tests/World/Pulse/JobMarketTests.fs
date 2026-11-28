@@ -303,7 +303,7 @@ module JobMarketTests =
                       Expect.equal hired.Staff[incumbent.Id].Status StaffStatus.Unemployed "predecessor leaves"
                       Expect.isFalse (List.contains incumbent.Id hired.Clubs[offer.ClubId].StaffIds) "staff list"
                       Expect.isTrue (List.contains hired.UserStaffId hired.Clubs[offer.ClubId].StaffIds) "user listed"
-                      let squad = hired.Clubs[offer.ClubId].PlayerIds |> Set.ofList
+                      let squad = hired.Clubs[offer.ClubId].Squad |> Set.ofList
 
                       let starters =
                           hired.Staff[hired.UserStaffId].Attributes.Coaching.Lineup.Value.Slots

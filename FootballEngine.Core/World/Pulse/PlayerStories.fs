@@ -27,7 +27,7 @@ module PlayerStories =
     let private squadOf (clubId: ClubId) (gs: GameState) : Player list =
         gs.Clubs
         |> Map.tryFind clubId
-        |> Option.map (fun club -> club.PlayerIds |> List.choose gs.Players.TryFind)
+        |> Option.map (fun club -> club.Squad |> List.choose gs.Players.TryFind)
         |> Option.defaultValue []
 
     /// Skill then id, so equal-skill players rank the same on every run.
@@ -384,7 +384,7 @@ module PlayerStories =
         let clubMedians =
             previous.Clubs
             |> Map.map (fun _ club ->
-                club.PlayerIds
+                club.Squad
                 |> List.choose gs.Players.TryFind
                 |> List.map _.CurrentSkill
                 |> median)
@@ -393,7 +393,7 @@ module PlayerStories =
         let worldMedian =
             previous.Clubs
             |> Map.values
-            |> Seq.collect _.PlayerIds
+            |> Seq.collect _.Squad
             |> Seq.choose gs.Players.TryFind
             |> Seq.map _.CurrentSkill
             |> List.ofSeq
@@ -403,7 +403,7 @@ module PlayerStories =
             previous.Clubs
             |> Map.tryFind clubId
             |> Option.map (fun club ->
-                club.PlayerIds
+                club.Squad
                 |> List.choose gs.Players.TryFind
                 |> bySkill
                 |> List.truncate config.StarSaleTopRank
@@ -438,18 +438,21 @@ module PlayerStories =
 
         let retiredIds = retirees |> List.map (fun (p, _, _) -> p.Id) |> Set.ofList
 
-        let retiredPlayers =
-            (gs.Players, retirees)
-            ||> List.fold (fun players (p, _, _) ->
-                Map.add
-                    p.Id
-                    { p with
-                        Affiliation = Retired
-                        Unrest = None
-                        UnrestWeeks = 0
-                        BenchWeeks = 0
-                        TransferListed = false }
-                    players)
+        let retiredState =
+            (gs, retirees)
+            ||> List.fold (fun state (p, _, _) ->
+                let retired = Roster.retire p.Id state
+
+                { retired with
+                    Players =
+                        retired.Players
+                        |> Map.add
+                            p.Id
+                            { retired.Players[p.Id] with
+                                Unrest = None
+                                UnrestWeeks = 0
+                                BenchWeeks = 0
+                                TransferListed = false } })
 
         let affectedClubs =
             retirees
@@ -457,19 +460,13 @@ module PlayerStories =
             |> List.append (
                 gs.Clubs
                 |> Map.toList
-                |> List.filter (fun (_, club) -> club.PlayerIds |> List.exists retiredIds.Contains)
+                |> List.filter (fun (_, club) -> club.Squad |> List.exists retiredIds.Contains)
                 |> List.map fst
             )
             |> List.distinct
 
         let withoutRetirees =
-            { gs with
-                Players = retiredPlayers
-                Clubs =
-                    gs.Clubs
-                    |> Map.map (fun _ club ->
-                        { club with
-                            PlayerIds = club.PlayerIds |> List.filter (retiredIds.Contains >> not) })
+            { retiredState with
                 // A retired player must not be signed through a negotiation that was already open.
                 PendingNegotiations =
                     gs.PendingNegotiations
@@ -561,7 +558,7 @@ module PlayerStories =
             previous.Clubs
             |> Map.toList
             |> List.collect (fun (clubId, club) ->
-                club.PlayerIds
+                club.Squad
                 |> List.choose previous.Players.TryFind
                 |> bySkill
                 |> List.truncate 3

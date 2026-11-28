@@ -58,7 +58,7 @@ module MatchContextBuilder =
     let private eligibleForMatch (club: Club) (player: Player) : bool =
         let squadMember =
             match club.Kind with
-            | ClubKind.NationalTeam _ -> List.contains player.Id club.PlayerIds
+            | ClubKind.NationalTeam _ -> List.contains player.Id club.Squad
             | ClubKind.Professional -> Player.clubOf player = Some club.Id
 
         squadMember && player.Status = Available
@@ -95,7 +95,7 @@ module MatchContextBuilder =
                     let starterSet = starterIds |> Set.ofList
 
                     let benchPlayers =
-                        club.PlayerIds
+                        club.Squad
                         |> List.distinct
                         |> List.choose (fun playerId -> gs.Players |> Map.tryFind playerId)
                         |> List.filter (fun player ->
@@ -146,7 +146,7 @@ module MatchContextBuilder =
                           StarterCount = starterData.Length }
 
                     let roster =
-                        club.PlayerIds
+                        club.Squad
                         |> List.distinct
                         |> List.choose (fun playerId -> gs.Players |> Map.tryFind playerId)
 

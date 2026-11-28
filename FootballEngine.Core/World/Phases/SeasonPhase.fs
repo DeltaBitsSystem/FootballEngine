@@ -27,27 +27,7 @@ module SeasonPhase =
     /// Frees every player whose contract ran out in the closing season. The roll has already moved `Season` on, so the
     /// closing season is passed in rather than read from the state.
     let private processContracts (closingSeason: int) (gs: GameState) : GameState =
-        { gs with
-            Players =
-                gs.Players
-                |> Map.map (fun _ p ->
-                    match p.Affiliation with
-                    | Contracted(_, c) when c.ExpiryYear <= closingSeason ->
-                        { p with Affiliation = FreeAgent }
-                        |> PlayerSpells.moveTo gs.CurrentDate None false
-                    | _ -> p)
-            Clubs =
-                gs.Clubs
-                |> Map.map (fun clubId club ->
-                    let active =
-                        gs.Players
-                        |> Map.toList
-                        |> List.choose (fun (_, p) ->
-                            match p.Affiliation with
-                            | Contracted(cid, c) when cid = clubId && c.ExpiryYear > closingSeason -> Some p.Id
-                            | _ -> None)
-
-                    { club with PlayerIds = active }) }
+        Roster.expireContracts closingSeason (PlayerSpells.moveTo gs.CurrentDate None false) gs
 
     let private distributeRevenue (gs: GameState) : GameState =
         Economy.creditCompetitionPrizes WorldEngineConfig.defaultWorldEngine.Economy gs

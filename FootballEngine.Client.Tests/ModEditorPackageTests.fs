@@ -177,7 +177,7 @@ let tests =
                       |> List.map snd
                       |> List.find (fun c -> c.Name = originalClub0)
 
-                  let squad = club.PlayerIds |> List.map (fun id -> state.Players[id])
+                  let squad = club.Squad |> List.map (fun id -> state.Players[id])
                   let k = squad |> List.find (fun p -> p.Name = keeper.Name)
                   let s = squad |> List.find (fun p -> p.Name = striker.Name)
                   Expect.equal (k.CurrentSkill, k.PotentialSkill) (156, 160) "keeper skills double the rating"

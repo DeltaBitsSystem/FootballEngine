@@ -69,17 +69,6 @@ module TransferMarket =
                       Options = []
                       Clauses = [] }
 
-                let updatedPlayer =
-                    { player with
-                        Affiliation =
-                            Contracted(
-                                clubId,
-                                { Salary = salary
-                                  ExpiryYear = now.Year + years }
-                            ) }
-
-                let updatedClub = club |> Club.addPlayer playerId
-
                 let market =
                     { game.Market with
                         Contracts = game.Market.Contracts.Add(contractId, contract)
@@ -90,9 +79,12 @@ module TransferMarket =
                             :: game.Market.Events }
 
                 Ok
-                    { game with
-                        Players = game.Players.Add(playerId, updatedPlayer)
-                        Clubs = game.Clubs.Add(clubId, updatedClub)
+                    { Roster.sign
+                          clubId
+                          { Salary = salary
+                            ExpiryYear = now.Year + years }
+                          playerId
+                          game with
                         Market = market }
         | Some _, Some _ -> fail (InvalidOperation "Only a youth prospect of the club can be promoted")
         | _ -> fail (InvalidOperation "Player or club not found")
@@ -133,16 +125,12 @@ module TransferMarket =
 
     let startLoanInGame (loan: LoanAgreement) (game: GameState) : Result<GameState, TransferReason> =
         match game.Players.TryFind loan.Player, game.Clubs.TryFind loan.Origin, game.Clubs.TryFind loan.Destination with
-        | Some player, Some origin, Some destination when Player.clubOf player = Some loan.Origin ->
+        | Some player, Some _, Some _ when Player.clubOf player = Some loan.Origin ->
             match startLoan loan game.Market with
             | Error reason -> Error reason
             | Ok market ->
-                let origin' = Club.removePlayer loan.Player origin
-                let destination' = Club.addPlayer loan.Player destination
-
                 Ok
-                    { game with
-                        Clubs = game.Clubs.Add(loan.Origin, origin').Add(loan.Destination, destination')
+                    { Roster.loanOut loan.Player loan.Destination game with
                         Market = market }
         | _ -> Error(InvalidOperation "Loan player and clubs do not match the contract")
 
@@ -162,13 +150,9 @@ module TransferMarket =
             match
                 endLoan now playerId game.Market, game.Clubs.TryFind loan.Origin, game.Clubs.TryFind loan.Destination
             with
-            | Ok market, Some origin, Some destination ->
-                let destination' = Club.removePlayer playerId destination
-                let origin' = Club.addPlayer playerId origin
-
+            | Ok market, Some _, Some _ ->
                 Ok
-                    { game with
-                        Clubs = game.Clubs.Add(loan.Origin, origin').Add(loan.Destination, destination')
+                    { Roster.loanBack playerId game with
                         Market = market }
             | Error reason, _, _ -> Error reason
             | _ -> Error(InvalidOperation "Loan club not found")

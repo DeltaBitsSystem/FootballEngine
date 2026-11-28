@@ -24,7 +24,7 @@ module MarketStoriesTests =
     let private day (gs: GameState) = gs.CurrentDate.Date
 
     let private squadOf club (gs: GameState) =
-        gs.Clubs[club].PlayerIds |> List.choose gs.Players.TryFind
+        gs.Clubs[club].Squad |> List.choose gs.Players.TryFind
 
     let private ranked club gs =
         squadOf club gs |> PlayerStories.bySkill
@@ -46,22 +46,12 @@ module MarketStoriesTests =
 
     /// What the market leaves behind when a transfer completes: new affiliation, both squads and the pulse record.
     let private moved (pid: PlayerId) (from: ClubId) (toClub: ClubId) (fee: Money) (gs: GameState) =
-        { gs with
-            Clubs =
-                gs.Clubs
-                |> Map.add from (Club.removePlayer pid gs.Clubs[from])
-                |> Map.add toClub (Club.addPlayer pid gs.Clubs[toClub])
-            Players =
-                Map.add
-                    pid
-                    { gs.Players[pid] with
-                        Affiliation =
-                            Contracted(
-                                toClub,
-                                { Salary = 1000m<eur>
-                                  ExpiryYear = 2040 }
-                            ) }
-                    gs.Players
+        { Roster.sign
+              toClub
+              { Salary = 1000m<eur>
+                ExpiryYear = 2040 }
+              pid
+              gs with
             PulseQueues =
                 PulseQueues.recordTransfer
                     { Player = pid

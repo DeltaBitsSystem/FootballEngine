@@ -114,7 +114,7 @@ module AiMarketTests =
           Name = $"Club {id}"
           Nationality = "ARG"
           Reputation = reputation
-          PlayerIds = players
+          Squad = players
           StaffIds = []
           Finance =
             { Finance.initial cash with
@@ -323,11 +323,9 @@ module AiMarketTests =
                   Expect.equal buyerPaid feeAsk "the buyer pays the ask"
                   Expect.equal sellerReceived feeAsk "the seller receives the same amount"
 
-                  Expect.isFalse
-                      (done'.Clubs[(ClubId 1)].PlayerIds |> List.contains targetId)
-                      "the seller's list lost him"
+                  Expect.isFalse (done'.Clubs[(ClubId 1)].Squad |> List.contains targetId) "the seller's list lost him"
 
-                  Expect.isTrue (done'.Clubs[(ClubId 2)].PlayerIds |> List.contains targetId) "the buyer's list has him"
+                  Expect.isTrue (done'.Clubs[(ClubId 2)].Squad |> List.contains targetId) "the buyer's list has him"
 
                   let wage =
                       Finance.annualWage (done'.Players[targetId] |> Player.contractOf |> Option.get).Salary
@@ -612,8 +610,8 @@ module AiMarketTests =
                   | other -> failtestf "the failed deal collapses, got %A" other
 
                   Expect.equal (Player.clubOf after.Players[targetId]) (Some(ClubId 1)) "the player never moved"
-                  Expect.equal after.Clubs[(ClubId 1)].PlayerIds seller.PlayerIds "the seller's list is unchanged"
-                  Expect.equal after.Clubs[(ClubId 2)].PlayerIds buyer.PlayerIds "the buyer's list is unchanged"
+                  Expect.equal after.Clubs[(ClubId 1)].Squad seller.Squad "the seller's list is unchanged"
+                  Expect.equal after.Clubs[(ClubId 2)].Squad buyer.Squad "the buyer's list is unchanged"
                   Expect.equal after.Clubs[(ClubId 2)].Finance.Cash buyer.Finance.Cash "no money moved"
 
               testCase "a short club signs a free agent for its most urgent position on a Monday"
@@ -646,7 +644,7 @@ module AiMarketTests =
                       (Some(ClubId 2))
                       "the keeper joins the short club"
 
-                  Expect.isTrue (signed.Clubs[(ClubId 2)].PlayerIds |> List.contains (PlayerId 70)) "and is on its list"
+                  Expect.isTrue (signed.Clubs[(ClubId 2)].Squad |> List.contains (PlayerId 70)) "and is on its list"
 
               testCase "surplus is listed when a window opens and released when it closes"
               <| fun _ ->
@@ -681,7 +679,7 @@ module AiMarketTests =
                   let released = SquadUpkeep.run market closing
 
                   Expect.equal
-                      released.Clubs[(ClubId 1)].PlayerIds.Length
+                      released.Clubs[(ClubId 1)].Squad.Length
                       market.TargetSquadMax
                       "the club is back at its ceiling"
 

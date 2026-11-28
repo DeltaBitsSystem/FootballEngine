@@ -63,7 +63,7 @@ module AuthoredPlayersTests =
             |> List.map snd
             |> List.find (fun c -> c.Name = clubName)
 
-        club, club.PlayerIds |> List.map (fun id -> state.Players[id])
+        club, club.Squad |> List.map (fun id -> state.Players[id])
 
     // Mirrors ClubGen.minimumSquad (30 players); a change there is a deliberate squad-size decision.
     let private minimumPerPosition =
@@ -148,7 +148,7 @@ module AuthoredPlayersTests =
                   Expect.equal striker.PotentialSkill 180 "potential 90 doubles"
                   Expect.equal striker.PreferredFoot Left "explicit foot kept"
                   Expect.equal striker.Nationality "ARG" "explicit nationality kept"
-                  Expect.equal club.PlayerIds.Head keeper.Id "authored players come first in file order"
+                  Expect.equal club.Squad.Head keeper.Id "authored players come first in file order"
 
               testCase "the squad still covers the minimum per position and generates one fewer authored position"
               <| fun _ ->

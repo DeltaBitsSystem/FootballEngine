@@ -152,23 +152,20 @@ module Transfer =
                 |> Option.map _.Salary
                 |> Option.defaultValue Money.zero
 
-            let updatedPlayer =
-                { player with
-                    Affiliation =
-                        Contracted(
-                            buyerId,
-                            { Salary = salary
-                              ExpiryYear = gs.Season + years }
-                        )
-                    Morale = min 100 (player.Morale + 10) }
-                |> PlayerSpells.moveTo gs.CurrentDate (Some buyerId) false
+            let signed =
+                Roster.sign
+                    buyerId
+                    { Salary = salary
+                      ExpiryYear = gs.Season + years }
+                    playerId
+                    gs
 
             let withBuyer =
-                gs.Clubs
+                signed.Clubs
                 |> Map.change
                     buyerId
                     (Option.map (fun club ->
-                        { Club.addPlayer playerId club with
+                        { club with
                             Finance =
                                 { club.Finance with
                                     WageCommitment = club.Finance.WageCommitment + Finance.annualWage salary } }))
@@ -180,16 +177,21 @@ module Transfer =
                     |> Map.change
                         sellerId
                         (Option.map (fun club ->
-                            { Club.removePlayer playerId club with
+                            { club with
                                 Finance =
                                     { club.Finance with
                                         WageCommitment =
                                             club.Finance.WageCommitment - Finance.annualWage previousSalary } }))
                 | _ -> withBuyer
 
-            { gs with
+            let updatedPlayer =
+                { signed.Players[playerId] with
+                    Morale = min 100 (player.Morale + 10) }
+                |> PlayerSpells.moveTo gs.CurrentDate (Some buyerId) false
+
+            { signed with
                 Clubs = withSeller
-                Players = gs.Players |> Map.add playerId updatedPlayer }
+                Players = signed.Players |> Map.add playerId updatedPlayer }
         | _ -> gs
 
     /// A free agent joins a club for no fee. It is recorded like any other completed transfer, so the market's own
@@ -311,27 +313,28 @@ module Transfer =
                     |> Option.map (fun contract -> Finance.annualWage contract.Salary)
                     |> Option.defaultValue Money.zero
 
+                let released = Roster.release playerId gs
+
                 let clubs =
                     match Player.clubOf player with
                     | Some clubId ->
-                        gs.Clubs
+                        released.Clubs
                         |> Map.change
                             clubId
                             (Option.map (fun club ->
-                                { Club.removePlayer playerId club with
+                                { club with
                                     Finance =
                                         { club.Finance with
                                             WageCommitment = club.Finance.WageCommitment - wage } }))
-                    | None -> gs.Clubs
+                    | None -> released.Clubs
 
-                { gs with
+                { released with
                     Clubs = clubs
                     Players =
-                        gs.Players
+                        released.Players
                         |> Map.add
                             playerId
-                            ({ player with
-                                Affiliation = FreeAgent
+                            ({ released.Players[playerId] with
                                 TransferListed = false }
                              |> PlayerSpells.moveTo gs.CurrentDate None false) }
             | FreeAgent

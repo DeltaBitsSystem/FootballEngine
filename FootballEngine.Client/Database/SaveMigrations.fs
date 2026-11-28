@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12 the population development format.
     [<Literal>]
-    let CurrentSchema = 15
+    let CurrentSchema = 16
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -249,9 +249,24 @@ module SaveMigrations =
             return save
         }
 
-    /// Released saves are schema 11. Schemas 12 to 14 exist only in development builds; all of them load.
+    // Schema 15 -> 16: a club's list of players is its squad, written only by the Roster module. The values are the
+    // same ids in the same order; only the field's name changes.
+    let private migrate15To16 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        save
+        |> editChunks "club" (fun _ club ->
+            result {
+                let! ids = field club "PlayerIds"
+                do! removeField club "PlayerIds"
+                return! addField club "Squad" (ids.DeepClone())
+            })
+
+    /// Released saves are schema 11. Schemas 12 to 15 exist only in development builds; all of them load.
     let steps: SaveMigration list =
-        [ 11, migrate11To12; 12, migrate12To13; 13, migrate13To14; 14, migrate14To15 ]
+        [ 11, migrate11To12
+          12, migrate12To13
+          13, migrate13To14
+          14, migrate14To15
+          15, migrate15To16 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =
