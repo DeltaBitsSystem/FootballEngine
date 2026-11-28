@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.papua-new-guinea",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.papua-new-guinea",
+  "title": "Papua New Guinea",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Papua New Guinea: National Premier Division, Provincial First Division, District Second Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 128,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/png.json",
+      "sha256": "2136c7a055e1e899f964028aa4314dcdfff1c6961d11e04839bfa2d3a23526fd"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "b47f88287dec24686f5bcbaea371c6f7c4623894b37df7050984c9d9bc2e9f4a"
+}

@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.ghana",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.ghana",
+  "title": "Ghana",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Ghana: Ghana National Top Division, Ghana National Second Division, Ghana Regional Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 118,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/gha.json",
+      "sha256": "46c41477d8073cdced3dd718418e903603af6b51206425e83392b971799dc07a"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "2053ec0e971a2a9d00e8641529fc8a5c274dc823d9c400d690e736dbc780bac3"
+}

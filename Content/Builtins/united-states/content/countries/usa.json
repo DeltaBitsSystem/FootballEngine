@@ -1,0 +1,823 @@
+{
+  "id": "builtin.united-states:country/usa",
+  "kind": "country",
+  "schema": 1,
+  "code": "USA",
+  "confederation": "CONCACAF",
+  "nameKey": "builtin.united-states:country/usa.name",
+  "domain": {
+    "Country": {
+      "Code": "USA",
+      "Name": "United States",
+      "Confederation": "CONCACAF",
+      "Flag": "🇺🇸"
+    },
+    "Names": {
+      "FirstNames": [
+        "James",
+        "John",
+        "Robert",
+        "Michael",
+        "William",
+        "David",
+        "Richard",
+        "Joseph",
+        "Thomas",
+        "Charles",
+        "Christopher",
+        "Daniel",
+        "Matthew",
+        "Anthony",
+        "Mark",
+        "Donald",
+        "Steven",
+        "Paul",
+        "Andrew",
+        "Joshua",
+        "Kenneth",
+        "Kevin",
+        "Brian",
+        "George",
+        "Timothy",
+        "Ronald",
+        "Edward",
+        "Jason",
+        "Jeffrey",
+        "Ryan",
+        "Jacob",
+        "Nicholas",
+        "Eric",
+        "Jonathan",
+        "Stephen",
+        "Justin",
+        "Scott",
+        "Brandon",
+        "Benjamin",
+        "Samuel",
+        "Gregory",
+        "Alexander",
+        "Patrick",
+        "Tyler",
+        "Aaron",
+        "Adam",
+        "Nathan",
+        "Zachary",
+        "Kyle",
+        "Noah",
+        "Ethan",
+        "Jeremy",
+        "Christian",
+        "Austin",
+        "Sean",
+        "Dylan",
+        "Jordan",
+        "Jesse",
+        "Bryan",
+        "Gabriel",
+        "Logan",
+        "Mason",
+        "Elijah",
+        "Wyatt",
+        "Caleb",
+        "Hunter",
+        "Cody",
+        "Dakota",
+        "Marcus",
+        "Terrence",
+        "Darius",
+        "Jamal",
+        "DeAndre",
+        "Malik",
+        "Isaiah",
+        "Xavier",
+        "Carlos",
+        "Luis",
+        "Jose",
+        "Juan",
+        "Miguel",
+        "Alejandro",
+        "Diego",
+        "Andre",
+        "Omar"
+      ],
+      "LastNames": [
+        "Smith",
+        "Johnson",
+        "Williams",
+        "Brown",
+        "Jones",
+        "Garcia",
+        "Miller",
+        "Davis",
+        "Rodriguez",
+        "Martinez",
+        "Hernandez",
+        "Lopez",
+        "Gonzalez",
+        "Wilson",
+        "Anderson",
+        "Thomas",
+        "Taylor",
+        "Moore",
+        "Jackson",
+        "Martin",
+        "Lee",
+        "Perez",
+        "Thompson",
+        "White",
+        "Harris",
+        "Sanchez",
+        "Clark",
+        "Ramirez",
+        "Lewis",
+        "Robinson",
+        "Walker",
+        "Young",
+        "Allen",
+        "King",
+        "Wright",
+        "Scott",
+        "Torres",
+        "Nguyen",
+        "Hill",
+        "Flores",
+        "Green",
+        "Adams",
+        "Nelson",
+        "Baker",
+        "Hall",
+        "Rivera",
+        "Campbell",
+        "Mitchell",
+        "Carter",
+        "Roberts",
+        "Gomez",
+        "Phillips",
+        "Evans",
+        "Turner",
+        "Diaz",
+        "Parker",
+        "Cruz",
+        "Edwards",
+        "Collins",
+        "Reyes",
+        "Stewart",
+        "Morris",
+        "Morales",
+        "Murphy",
+        "Cook",
+        "Rogers",
+        "Gutierrez",
+        "Ortiz",
+        "Morgan",
+        "Cooper",
+        "Peterson",
+        "Bailey",
+        "Reed",
+        "Kelly",
+        "Howard",
+        "Ramos",
+        "Kim",
+        "Cox",
+        "Ward",
+        "Richardson",
+        "Watson",
+        "Brooks",
+        "Chavez",
+        "Wood",
+        "James",
+        "Bennett",
+        "Gray",
+        "Mendoza",
+        "Ruiz",
+        "Hughes",
+        "Price",
+        "Alvarez",
+        "Castillo",
+        "Sanders",
+        "Patel",
+        "Myers",
+        "Long",
+        "Ross",
+        "Foster",
+        "Jimenez"
+      ]
+    },
+    "LeagueNames": [
+      "National First Division",
+      "National Second Division",
+      "National Third Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:3"
+        ],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:3"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "New York SC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#009A44",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Los Angeles SC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Chicago Athletic",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Houston United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Phoenix Strikers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Philadelphia Athletic",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "San Antonio Strikers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Athletic Club San Diego",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Dallas Strikers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "San Jose United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Austin SC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Jacksonville Strikers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Athletic Club Fort Worth",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Columbus SC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Athletic Club Charlotte",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Athletic Club San Francisco",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#E4002B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Indianapolis United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Seattle Athletic",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Denver FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Washington United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Boston Athletic",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "El Paso Athletic",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Nashville United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Detroit FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Athletic Club Oklahoma City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Portland FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#1E90FF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Las Vegas SC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Memphis FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Louisville SC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Baltimore Athletic",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Athletic Club Milwaukee",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Albuquerque Athletic",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Tucson United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Fresno SC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Mesa United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Sacramento United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Atlanta SC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Kansas City Strikers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Colorado Springs FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#5B2C83",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Athletic Club Omaha",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Raleigh Athletic",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Miami United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Long Beach Strikers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Athletic Club Virginia Beach",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Oakland Strikers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Minneapolis Athletic",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Athletic Club Tulsa",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Tampa Athletic",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Arlington FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "New Orleans FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Wichita SC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Cleveland Strikers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Bakersfield FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Aurora Athletic",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Anaheim United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Honolulu FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Nationwide Challenge Cup",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

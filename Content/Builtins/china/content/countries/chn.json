@@ -1,0 +1,682 @@
+{
+  "id": "builtin.china:country/chn",
+  "kind": "country",
+  "schema": 1,
+  "code": "CHN",
+  "confederation": "AFC",
+  "nameKey": "builtin.china:country/chn.name",
+  "domain": {
+    "Country": {
+      "Code": "CHN",
+      "Name": "China",
+      "Confederation": "AFC",
+      "Flag": "🇨🇳"
+    },
+    "Names": {
+      "FirstNames": [
+        "Wei",
+        "Jun",
+        "Lei",
+        "Yang",
+        "Hao",
+        "Ming",
+        "Jie",
+        "Tao",
+        "Bin",
+        "Chao",
+        "Peng",
+        "Qiang",
+        "Kai",
+        "Long",
+        "Yong",
+        "Feng",
+        "Gang",
+        "Hui",
+        "Xin",
+        "Yu",
+        "Bo",
+        "Cheng",
+        "Dong",
+        "Fei",
+        "Guang",
+        "Haoran",
+        "Jian",
+        "Jiacheng",
+        "Jiahao",
+        "Jiawei",
+        "Jinhao",
+        "Junjie",
+        "Liang",
+        "Ning",
+        "Rui",
+        "Shuai",
+        "Wenbo",
+        "Xiang",
+        "Xiaoming",
+        "Yifan",
+        "Yuxuan",
+        "Zeyu",
+        "Zhiyuan",
+        "Ziyi",
+        "Hongbo",
+        "Haitao",
+        "Zhen",
+        "Dawei",
+        "Guoqiang",
+        "Jianguo",
+        "Kang",
+        "Lin",
+        "Mingyu",
+        "Yichen",
+        "Zhenyu",
+        "Zihan",
+        "Haotian",
+        "Siyuan",
+        "Bowen",
+        "Tianyu"
+      ],
+      "LastNames": [
+        "Wang",
+        "Li",
+        "Zhang",
+        "Liu",
+        "Chen",
+        "Yang",
+        "Huang",
+        "Zhao",
+        "Wu",
+        "Zhou",
+        "Xu",
+        "Sun",
+        "Ma",
+        "Zhu",
+        "Hu",
+        "Guo",
+        "He",
+        "Lin",
+        "Gao",
+        "Luo",
+        "Zheng",
+        "Liang",
+        "Xie",
+        "Song",
+        "Tang",
+        "Han",
+        "Feng",
+        "Deng",
+        "Cao",
+        "Peng",
+        "Zeng",
+        "Xiao",
+        "Tian",
+        "Dong",
+        "Yuan",
+        "Pan",
+        "Yu",
+        "Jiang",
+        "Cai",
+        "Jia",
+        "Ding",
+        "Wei",
+        "Xue",
+        "Ye",
+        "Yan",
+        "Lu",
+        "Su",
+        "Shi",
+        "Fu",
+        "Qiu",
+        "Ren",
+        "Mao",
+        "Dai",
+        "Kong",
+        "Hou",
+        "Cheng",
+        "Qian",
+        "Xiong",
+        "Qin",
+        "Wen",
+        "Gu",
+        "Meng",
+        "Lei",
+        "Tan"
+      ]
+    },
+    "LeagueNames": [
+      "National Premier League",
+      "National Advancement League",
+      "National Development League"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Shanghai FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#C8102E",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Beijing United FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Chongqing FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Shenzhen Football Club",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Guangzhou United FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Tianjin City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Chengdu City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Wuhan Football Club",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Nanjing City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Xi'an City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Hangzhou City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Suzhou City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#111111",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Qingdao United FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Dalian FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Shenyang Football Club",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Harbin City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Changsha FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#1E90FF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Kunming City FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Zhengzhou City FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Jinan FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Fuzhou FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Xiamen Football Club",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Hefei United FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Nanning FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Changchun City FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Shijiazhuang FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Taiyuan City FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Hohhot City FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Urumqi Football Club",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Lanzhou City FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Dongguan United FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Foshan Football Club",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Ningbo United FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Wuxi Football Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Zhuhai City FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Nantong FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Yantai Football Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Weifang United FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Zibo City FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Tangshan FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Baoding United FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Luoyang United FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Xuzhou City FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Wenzhou Football Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Shantou FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Zhongshan Football Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Jiangmen United FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Huizhou FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Halves"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "National Knockout Trophy",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

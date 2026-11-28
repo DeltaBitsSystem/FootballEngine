@@ -1,0 +1,565 @@
+{
+  "id": "builtin.honduras:country/hon",
+  "kind": "country",
+  "schema": 1,
+  "code": "HON",
+  "confederation": "CONCACAF",
+  "nameKey": "builtin.honduras:country/hon.name",
+  "domain": {
+    "Country": {
+      "Code": "HON",
+      "Name": "Honduras",
+      "Confederation": "CONCACAF",
+      "Flag": "🇭🇳"
+    },
+    "Names": {
+      "FirstNames": [
+        "José",
+        "Carlos",
+        "Luis",
+        "Jorge",
+        "Juan",
+        "Marvin",
+        "Wilmer",
+        "Josué",
+        "Edwin",
+        "Denil",
+        "Jairo",
+        "Roger",
+        "Jonathan",
+        "Óscar",
+        "Mario",
+        "Kevin",
+        "Anthony",
+        "Brayan",
+        "Elder",
+        "Germán",
+        "Rigoberto",
+        "Ramón",
+        "Rafael",
+        "Julio",
+        "Ever",
+        "Henry",
+        "Noel",
+        "Maynor",
+        "Douglas",
+        "Milton",
+        "Walter",
+        "Ricardo",
+        "Armando",
+        "Ángel",
+        "Ariel",
+        "Alexis",
+        "Denis",
+        "Emilio",
+        "Fredy",
+        "Gerson",
+        "Hugo",
+        "Iván",
+        "Javier",
+        "Kelvin",
+        "Leonel",
+        "Nelson",
+        "Orbin",
+        "Pedro",
+        "Rony",
+        "Reinaldo",
+        "Sergio",
+        "Santos",
+        "Tomás",
+        "Yustin",
+        "Yeison",
+        "Wilfredo",
+        "Samuel",
+        "Samir",
+        "Roberto",
+        "Franklin",
+        "Eddy",
+        "Allan",
+        "Diego",
+        "Dennis",
+        "Cristian",
+        "Daniel",
+        "Elvin",
+        "Eduardo",
+        "Mauricio",
+        "Marlon",
+        "Moisés",
+        "Nahum",
+        "Melvin",
+        "Gabriel",
+        "Fabricio",
+        "Esteban",
+        "Bryan",
+        "Heber",
+        "Alex"
+      ],
+      "LastNames": [
+        "Martínez",
+        "Hernández",
+        "López",
+        "García",
+        "Rodríguez",
+        "Flores",
+        "Reyes",
+        "Mejía",
+        "Bonilla",
+        "Cruz",
+        "Pineda",
+        "Castillo",
+        "Lara",
+        "Zelaya",
+        "Rivera",
+        "Sánchez",
+        "Villanueva",
+        "Ramos",
+        "Ordóñez",
+        "Maradiaga",
+        "Discua",
+        "Mendoza",
+        "Euceda",
+        "Turcios",
+        "Argueta",
+        "Borjas",
+        "Cárcamo",
+        "Escobar",
+        "Fuentes",
+        "Gálvez",
+        "Gómez",
+        "Guevara",
+        "Lanza",
+        "Medina",
+        "Membreño",
+        "Moncada",
+        "Montes",
+        "Nolasco",
+        "Orellana",
+        "Padilla",
+        "Paz",
+        "Pérez",
+        "Ramírez",
+        "Rosales",
+        "Sierra",
+        "Suazo",
+        "Trejo",
+        "Valladares",
+        "Vásquez",
+        "Vargas",
+        "Velásquez",
+        "Zúniga",
+        "Alvarado",
+        "Aguilar",
+        "Chávez",
+        "Espinal",
+        "Girón",
+        "Canales",
+        "Lagos",
+        "Bustillo",
+        "Callejas",
+        "Coello",
+        "Cabrera",
+        "Batres",
+        "Amador",
+        "Benítez",
+        "Barahona",
+        "Caballero"
+      ]
+    },
+    "LeagueNames": [
+      "Primera División Nacional",
+      "Segunda División Nacional",
+      "Tercera División Nacional"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Club Social Tegucigalpa",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#F47A20",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Social Comayagüela",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Atlético San Pedro Sula",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Unión Choloma",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Social La Ceiba",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Deportivo El Progreso",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Villanueva",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Atlético La Lima",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Atlético Comayagua",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Choluteca",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Unión Danlí",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Deportivo Puerto Cortés",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Siguatepeque",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Atlético Juticalpa",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Social Santa Rosa de Copán",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Tela FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Social Olanchito",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Unión Catacamas",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#E4002B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Unión Trujillo",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Yoro",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Atlético Tocoa",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Social Gracias",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#E4002B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Nacaome FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#009A44",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Atlético Santa Bárbara",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "La Esperanza FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#E4002B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Atlético Marcala",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Ocotepeque",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Deportivo Roatán",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Puerto Lempira",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#1E90FF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Atlético San Lorenzo",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Amapala",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Valle de Ángeles FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Santa Lucía FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Talanga",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Copa de Campeones Nacionales",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

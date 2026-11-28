@@ -1,0 +1,503 @@
+{
+  "id": "builtin.fiji:country/fij",
+  "kind": "country",
+  "schema": 1,
+  "code": "FIJ",
+  "confederation": "OFC",
+  "nameKey": "builtin.fiji:country/fij.name",
+  "domain": {
+    "Country": {
+      "Code": "FIJ",
+      "Name": "Fiji",
+      "Confederation": "OFC",
+      "Flag": "🇫🇯"
+    },
+    "Names": {
+      "FirstNames": [
+        "Josefa",
+        "Semi",
+        "Laisenia",
+        "Epeli",
+        "Sitiveni",
+        "Waisea",
+        "Isikeli",
+        "Jone",
+        "Viliame",
+        "Jope",
+        "Nemani",
+        "Setareki",
+        "Ilaisa",
+        "Tomasi",
+        "Timoci",
+        "Sakiusa",
+        "Joeli",
+        "Peni",
+        "Apisai",
+        "Akuila",
+        "Maika",
+        "Kalivati",
+        "Vilikesa",
+        "Savenaca",
+        "Osea",
+        "Iosefa",
+        "Taniela",
+        "Filimone",
+        "Meli",
+        "Vereniki",
+        "Ravinesh",
+        "Rajendra",
+        "Mohammed",
+        "Ashwin",
+        "Vikash",
+        "Sanjay",
+        "Nitesh",
+        "Kamal",
+        "Ajay",
+        "Rohit",
+        "Sunil",
+        "Vijay",
+        "Manoj",
+        "Anil",
+        "Krishna",
+        "Ronil",
+        "Akash",
+        "Shiraz",
+        "Ashneel",
+        "Kishore",
+        "Arvind",
+        "Dinesh",
+        "Ramesh",
+        "Rajesh",
+        "Shailesh",
+        "Nikhil",
+        "Mohit",
+        "Sanil",
+        "Ravneel",
+        "Shiv",
+        "Vineel"
+      ],
+      "LastNames": [
+        "Nadolo",
+        "Dakuwaqa",
+        "Tuisova",
+        "Matavesi",
+        "Radrodro",
+        "Vosarogo",
+        "Veitokani",
+        "Naevo",
+        "Nalaga",
+        "Tagicakibau",
+        "Qiliho",
+        "Lewaqai",
+        "Waqa",
+        "Rokotuivuna",
+        "Vunivalu",
+        "Naivalu",
+        "Tuilau",
+        "Ratubaba",
+        "Vakatale",
+        "Nayacalevu",
+        "Rokobiu",
+        "Mataitoga",
+        "Koroi",
+        "Tukana",
+        "Kolinisau",
+        "Naisua",
+        "Cakau",
+        "Nawai",
+        "Veisamasama",
+        "Tabaiwalu",
+        "Singh",
+        "Prasad",
+        "Kumar",
+        "Chand",
+        "Lal",
+        "Naidu",
+        "Sharma",
+        "Narayan",
+        "Khan",
+        "Reddy",
+        "Patel",
+        "Pillay",
+        "Goundar",
+        "Sami",
+        "Chetty",
+        "Maharaj",
+        "Mudaliar",
+        "Chandra",
+        "Nand",
+        "Raj",
+        "Kaur",
+        "Ali",
+        "Hussain",
+        "Sahib",
+        "Deo",
+        "Ram",
+        "Mani",
+        "Lingam",
+        "Naicker",
+        "Prakash",
+        "Ahmed",
+        "Hassan",
+        "Kishan",
+        "Mohammed"
+      ]
+    },
+    "LeagueNames": [
+      "Viti Premier Division",
+      "Viti First Division",
+      "Viti Second Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Suva Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#C8102E",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Nasinu Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#009A44",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Lautoka United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Nadi City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Labasa Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Nausori United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ba United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Lami United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Sigatoka City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Navua United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tavua Rovers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Samabula Rovers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Raiwaqa City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tamavua City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Nabua Sports Club",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Vatukoula United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Rakiraki City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Savusavu United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Levuka Rovers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Pacific Harbour United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#1E90FF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Nakasi Sports Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Laucala Beach United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Flagstaff United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Vatuwaqa FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Namaka Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Korovou FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deuba Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Sabeto Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#1E90FF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Seaqaqa FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#1E90FF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Nabouwalu Sports Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Viti Knockout Cup",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

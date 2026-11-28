@@ -1,0 +1,726 @@
+{
+  "id": "builtin.mexico:country/mex",
+  "kind": "country",
+  "schema": 1,
+  "code": "MEX",
+  "confederation": "CONCACAF",
+  "nameKey": "builtin.mexico:country/mex.name",
+  "domain": {
+    "Country": {
+      "Code": "MEX",
+      "Name": "Mexico",
+      "Confederation": "CONCACAF",
+      "Flag": "🇲🇽"
+    },
+    "Names": {
+      "FirstNames": [
+        "José",
+        "Juan",
+        "Luis",
+        "Carlos",
+        "Jesús",
+        "Miguel",
+        "Jorge",
+        "Francisco",
+        "Alejandro",
+        "Javier",
+        "Roberto",
+        "Ricardo",
+        "Fernando",
+        "Raúl",
+        "Sergio",
+        "Antonio",
+        "Eduardo",
+        "Pedro",
+        "Manuel",
+        "Rafael",
+        "Arturo",
+        "Enrique",
+        "Hugo",
+        "Diego",
+        "Andrés",
+        "Gerardo",
+        "Mario",
+        "Alberto",
+        "Adrián",
+        "Óscar",
+        "Ángel",
+        "Víctor",
+        "Daniel",
+        "Emilio",
+        "Ramón",
+        "Gustavo",
+        "Héctor",
+        "Julio",
+        "Israel",
+        "Iván",
+        "Omar",
+        "Cristian",
+        "Edgar",
+        "Erick",
+        "Jonathan",
+        "Brayan",
+        "Kevin",
+        "Abraham",
+        "Isaac",
+        "Santiago",
+        "Mateo",
+        "Sebastián",
+        "Emiliano",
+        "Leonardo",
+        "Ismael",
+        "Rodrigo",
+        "Ulises",
+        "Gael",
+        "Aldo",
+        "Joel",
+        "Ernesto",
+        "Salvador",
+        "Armando",
+        "Gilberto",
+        "Rogelio",
+        "Alfredo",
+        "Joaquín",
+        "Tomás",
+        "Mauricio",
+        "Esteban",
+        "Gabriel",
+        "Ignacio",
+        "Benjamín",
+        "Germán",
+        "Lorenzo",
+        "Cuauhtémoc",
+        "Nicolás",
+        "Rubén"
+      ],
+      "LastNames": [
+        "Hernández",
+        "García",
+        "Martínez",
+        "López",
+        "González",
+        "Rodríguez",
+        "Pérez",
+        "Sánchez",
+        "Ramírez",
+        "Cruz",
+        "Flores",
+        "Gómez",
+        "Morales",
+        "Vázquez",
+        "Reyes",
+        "Jiménez",
+        "Torres",
+        "Díaz",
+        "Castillo",
+        "Romero",
+        "Ortiz",
+        "Ruiz",
+        "Mendoza",
+        "Aguilar",
+        "Ríos",
+        "Medina",
+        "Guerrero",
+        "Cortés",
+        "Salazar",
+        "Herrera",
+        "Contreras",
+        "Vega",
+        "Delgado",
+        "Navarro",
+        "Estrada",
+        "Valdez",
+        "Ibarra",
+        "Campos",
+        "Chávez",
+        "Silva",
+        "Ramos",
+        "Domínguez",
+        "Núñez",
+        "Fuentes",
+        "Villanueva",
+        "Acosta",
+        "Carrillo",
+        "Márquez",
+        "Maldonado",
+        "Espinoza",
+        "Mora",
+        "Hidalgo",
+        "Solís",
+        "Rojas",
+        "Orozco",
+        "Serrano",
+        "Trejo",
+        "Vargas",
+        "Villegas",
+        "Bautista",
+        "Sandoval",
+        "Pacheco",
+        "Figueroa",
+        "Luna",
+        "Soto",
+        "Olvera",
+        "Coronado",
+        "Lara",
+        "Beltrán",
+        "Cano"
+      ]
+    },
+    "LeagueNames": [
+      "Primera Liga Nacional",
+      "Liga Nacional de Ascenso",
+      "Liga Regional Preferente"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Club Ciudad de México",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ecatepec de Morelos FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Guadalajara",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Deportivo Puebla",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Ciudad Juárez",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Tijuana",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#F47A20",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Deportivo León",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Zapopan FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#C8102E",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Deportivo Monterrey",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#5B2C83",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Nezahualcóyotl FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFB81C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Deportivo Chihuahua",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Naucalpan de Juárez",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Mérida FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo San Luis Potosí",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Aguascalientes FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Hermosillo",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Saltillo",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Mexicali",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Atlético Culiacán",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Querétaro",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Morelia FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Deportivo Tlalnepantla de Baz",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Toluca",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Cancún",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Unión Reynosa",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Atlético Tuxtla Gutiérrez",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Xalapa",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Veracruz FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Deportivo Villahermosa",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Durango",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Tampico",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Acapulco",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Oaxaca de Juárez",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Cuernavaca",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#C8102E",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Irapuato FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Atlético Mazatlán",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Celaya",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Atlético Matamoros",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Unión Ciudad Obregón",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Nuevo Laredo",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Tepic",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Atlético Uruapan",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#009A44",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Pachuca",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Deportivo San Pedro Tlaquepaque",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Deportivo Tonalá",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Zamora",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Deportivo Los Mochis",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Ciudad Victoria",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Colima FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Campeche FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Copa Nacional de Clubes",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

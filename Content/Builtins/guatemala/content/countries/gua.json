@@ -1,0 +1,570 @@
+{
+  "id": "builtin.guatemala:country/gua",
+  "kind": "country",
+  "schema": 1,
+  "code": "GUA",
+  "confederation": "CONCACAF",
+  "nameKey": "builtin.guatemala:country/gua.name",
+  "domain": {
+    "Country": {
+      "Code": "GUA",
+      "Name": "Guatemala",
+      "Confederation": "CONCACAF",
+      "Flag": "🇬🇹"
+    },
+    "Names": {
+      "FirstNames": [
+        "Carlos",
+        "José",
+        "Juan",
+        "Luis",
+        "Edwin",
+        "Marvin",
+        "Erick",
+        "Jonathan",
+        "Byron",
+        "Walter",
+        "Mario",
+        "Otto",
+        "Julio",
+        "Rudy",
+        "Rubén",
+        "Ricardo",
+        "Ronald",
+        "Óscar",
+        "Miguel",
+        "Héctor",
+        "Ángel",
+        "Josué",
+        "Kevin",
+        "Nery",
+        "Edgar",
+        "Edson",
+        "Dennis",
+        "Allan",
+        "Wilson",
+        "Gerson",
+        "Elder",
+        "Erwin",
+        "Jairo",
+        "Rolando",
+        "Selvin",
+        "Sergio",
+        "Samuel",
+        "Fredy",
+        "Gustavo",
+        "Ernesto",
+        "Eduardo",
+        "Esteban",
+        "Francisco",
+        "Roberto",
+        "Manuel",
+        "Pedro",
+        "Santos",
+        "Tomás",
+        "Víctor",
+        "Joel",
+        "Moisés",
+        "Mynor",
+        "Milton",
+        "Nelson",
+        "Lester",
+        "Herberth",
+        "Cristian",
+        "Diego",
+        "Daniel",
+        "Andrés",
+        "Abner",
+        "Gabriel",
+        "Axel",
+        "Brayan",
+        "Hugo",
+        "Otoniel"
+      ],
+      "LastNames": [
+        "Ramírez",
+        "Morales",
+        "Pérez",
+        "García",
+        "Hernández",
+        "López",
+        "Méndez",
+        "González",
+        "Rodríguez",
+        "Cifuentes",
+        "Xicay",
+        "Tzoc",
+        "Ajú",
+        "Chávez",
+        "Castillo",
+        "Juárez",
+        "Alvarado",
+        "Barrios",
+        "Coronado",
+        "Donis",
+        "Estrada",
+        "Figueroa",
+        "Gálvez",
+        "Girón",
+        "Herrera",
+        "Jerez",
+        "León",
+        "Lemus",
+        "Mazariegos",
+        "Mejía",
+        "Monzón",
+        "Muñoz",
+        "Ochoa",
+        "Orellana",
+        "Palma",
+        "Pineda",
+        "Quiroa",
+        "Recinos",
+        "Rivera",
+        "Rosales",
+        "Salazar",
+        "Samayoa",
+        "Sandoval",
+        "Sosa",
+        "Tiul",
+        "Tum",
+        "Tzul",
+        "Valdez",
+        "Vásquez",
+        "Velásquez",
+        "Yax",
+        "Zacarías",
+        "Zamora",
+        "Zetina",
+        "Lam",
+        "Ixcot",
+        "Gómez",
+        "Cruz",
+        "Mendoza",
+        "Soto",
+        "Ortiz",
+        "Rojas",
+        "Pacheco",
+        "Reyes",
+        "Ruiz",
+        "Ventura"
+      ]
+    },
+    "LeagueNames": [
+      "Primera División Nacional",
+      "Liga Nacional de Ascenso",
+      "Liga Regional Preferente"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Club Deportivo Guatemala City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Social Deportivo Mixco",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Deportivo Villa Nueva",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Quetzaltenango",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#009A44",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Sociedad Deportiva Escuintla",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Chinautla",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Chimaltenango",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#1E90FF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Coatepeque",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Social Deportivo Huehuetenango",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Deportivo Puerto Barrios",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Deportivo Antigua Guatemala",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Deportivo Jalapa",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Atlético Cobán",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Mazatenango FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Atlético Chiquimula",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#C8102E",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Zacapa FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Sociedad Deportiva Retalhuleu",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Social Deportivo Totonicapán",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Social Deportivo Sololá",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Santa Cruz del Quiché FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Jutiapa",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Santa Lucía Cotzumalguapa FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Sociedad Deportiva Amatitlán",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Social Deportivo San Pedro Sacatepéquez",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo San Juan Sacatepéquez",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Atlético Villa Canales",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo San Miguel Petapa",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Deportivo Santa Catarina Pinula",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Sociedad Deportiva Puerto San José",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Social Deportivo Malacatán",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Esquipulas FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#E4002B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Río Hondo",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Deportivo Livingston",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Flores FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo San Marcos",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tecún Umán FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Hoops"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Copa de la Federación",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

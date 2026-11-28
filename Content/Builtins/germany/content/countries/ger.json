@@ -1,0 +1,758 @@
+{
+  "id": "builtin.germany:country/ger",
+  "kind": "country",
+  "schema": 1,
+  "code": "GER",
+  "confederation": "UEFA",
+  "nameKey": "builtin.germany:country/ger.name",
+  "domain": {
+    "Country": {
+      "Code": "GER",
+      "Name": "Germany",
+      "Confederation": "UEFA",
+      "Flag": "🇩🇪"
+    },
+    "Names": {
+      "FirstNames": [
+        "Lukas",
+        "Leon",
+        "Jonas",
+        "Maximilian",
+        "Felix",
+        "Paul",
+        "Ben",
+        "Finn",
+        "Elias",
+        "Noah",
+        "Jan",
+        "Tim",
+        "Niklas",
+        "Moritz",
+        "Julian",
+        "Tobias",
+        "Florian",
+        "Sebastian",
+        "Daniel",
+        "Michael",
+        "Thomas",
+        "Andreas",
+        "Markus",
+        "Stefan",
+        "Christian",
+        "Matthias",
+        "Alexander",
+        "Philipp",
+        "Simon",
+        "Kevin",
+        "Dennis",
+        "Patrick",
+        "Tom",
+        "Lennart",
+        "Henrik",
+        "Ole",
+        "Jannik",
+        "Erik",
+        "Johannes",
+        "Emil",
+        "Anton",
+        "Karim",
+        "Mehmet",
+        "Yusuf",
+        "Emre",
+        "Ali",
+        "Ahmet",
+        "Can",
+        "Mustafa",
+        "Ibrahim",
+        "Serkan",
+        "Samuel",
+        "David",
+        "Sven",
+        "Jens",
+        "Dominik",
+        "Rafael",
+        "Kai",
+        "Hannes",
+        "Marvin"
+      ],
+      "LastNames": [
+        "Müller",
+        "Schmidt",
+        "Schneider",
+        "Fischer",
+        "Weber",
+        "Meyer",
+        "Wagner",
+        "Becker",
+        "Schulz",
+        "Hoffmann",
+        "Schäfer",
+        "Koch",
+        "Bauer",
+        "Richter",
+        "Klein",
+        "Wolf",
+        "Schröder",
+        "Neumann",
+        "Schwarz",
+        "Zimmermann",
+        "Braun",
+        "Krüger",
+        "Hofmann",
+        "Hartmann",
+        "Lange",
+        "Schmitt",
+        "Werner",
+        "Schmitz",
+        "Krause",
+        "Meier",
+        "Lehmann",
+        "Schmid",
+        "Schulze",
+        "Maier",
+        "Köhler",
+        "Herrmann",
+        "König",
+        "Walter",
+        "Mayer",
+        "Huber",
+        "Kaiser",
+        "Fuchs",
+        "Peters",
+        "Lang",
+        "Scholz",
+        "Möller",
+        "Weiß",
+        "Jung",
+        "Hahn",
+        "Vogel",
+        "Yılmaz",
+        "Kaya",
+        "Demir",
+        "Şahin",
+        "Çelik",
+        "Öztürk",
+        "Keller",
+        "Frank",
+        "Berger",
+        "Winkler"
+      ]
+    },
+    "LeagueNames": [
+      "Nationale Erste Liga",
+      "Nationale Zweite Liga",
+      "Landesliga Nationale"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:3"
+        ],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:3"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "FC Berlin",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "TSV Hamburg",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FSV München",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "VfB Köln",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#5B2C83",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "TSV Frankfurt am Main",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FC Stuttgart",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "SV Düsseldorf",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FSV Leipzig",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "VfB Dortmund",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "TSV Essen",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FSV Bremen",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "SV Dresden",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "VfB Hannover",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "VfB Nürnberg",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "SV Duisburg",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "SC Bochum",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "SV Wuppertal",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "VfB Bielefeld",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#F47A20",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "SC Bonn",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "VfB Münster",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "TSV Karlsruhe",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "TSV Mannheim",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FSV Augsburg",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "FC Wiesbaden",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FC Gelsenkirchen",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "TSV Mönchengladbach",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#009A44",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "SV Braunschweig",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "FSV Chemnitz",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "FSV Kiel",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "SV Aachen",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "FSV Halle (Saale)",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "FC Magdeburg",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "FC Freiburg im Breisgau",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#E4002B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "SC Krefeld",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "SC Lübeck",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "SV Oberhausen",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "VfB Erfurt",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "VfB Mainz",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "VfB Rostock",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#C8102E",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "SV Kassel",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "FC Hagen",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "VfB Hamm",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "SV Saarbrücken",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "TSV Mülheim an der Ruhr",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "VfB Potsdam",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "SV Ludwigshafen am Rhein",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "SC Oldenburg",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFB81C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "TSV Leverkusen",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FC Osnabrück",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FSV Solingen",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "TSV Heidelberg",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "FSV Herne",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "FC Neuss",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#1E90FF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "SC Darmstadt",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "FSV Paderborn",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "TSV Regensburg",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Deutscher Landespokal",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

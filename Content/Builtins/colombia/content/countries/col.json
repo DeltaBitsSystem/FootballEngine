@@ -1,0 +1,742 @@
+{
+  "id": "builtin.colombia:country/col",
+  "kind": "country",
+  "schema": 1,
+  "code": "COL",
+  "confederation": "CONMEBOL",
+  "nameKey": "builtin.colombia:country/col.name",
+  "domain": {
+    "Country": {
+      "Code": "COL",
+      "Name": "Colombia",
+      "Confederation": "CONMEBOL",
+      "Flag": "🇨🇴"
+    },
+    "Names": {
+      "FirstNames": [
+        "Juan",
+        "Carlos",
+        "José",
+        "Andrés",
+        "Jorge",
+        "Luis",
+        "Jhon",
+        "Diego",
+        "Camilo",
+        "Daniel",
+        "Santiago",
+        "Sebastián",
+        "Miguel",
+        "Alejandro",
+        "Felipe",
+        "Julián",
+        "Hernán",
+        "Wilmar",
+        "Edwin",
+        "Freddy",
+        "Óscar",
+        "Fabián",
+        "Harold",
+        "Mateo",
+        "Jefferson",
+        "Brayan",
+        "Kevin",
+        "Dayro",
+        "Duvan",
+        "Yimmi",
+        "Yeison",
+        "Dorlan",
+        "Edison",
+        "Abel",
+        "Faustino",
+        "Nelson",
+        "Wilson",
+        "Mauricio",
+        "Jairo",
+        "Ricardo",
+        "Hugo",
+        "Iván",
+        "Rafael",
+        "Gustavo",
+        "Germán",
+        "Ramiro",
+        "Rodolfo",
+        "Jaime",
+        "Gabriel",
+        "Eduardo",
+        "Esteban",
+        "Manuel",
+        "Samuel",
+        "Tomás",
+        "Emanuel",
+        "Johan",
+        "Cristian",
+        "Stiven",
+        "Nicolás",
+        "Sergio",
+        "Leonardo",
+        "Ever",
+        "Yulian",
+        "Rubén",
+        "Adrián",
+        "Hernando",
+        "Alfonso",
+        "Álvaro",
+        "Gerardo",
+        "Armando",
+        "Julio",
+        "Pedro",
+        "Marco",
+        "Lucas",
+        "Mario",
+        "Jesús",
+        "Efraín"
+      ],
+      "LastNames": [
+        "García",
+        "Rodríguez",
+        "Martínez",
+        "López",
+        "Gómez",
+        "Hernández",
+        "Ramírez",
+        "Torres",
+        "Díaz",
+        "Vargas",
+        "Castro",
+        "Ruiz",
+        "Moreno",
+        "Muñoz",
+        "Álvarez",
+        "Romero",
+        "Herrera",
+        "Suárez",
+        "Rojas",
+        "Gutiérrez",
+        "Peña",
+        "Ortiz",
+        "Cárdenas",
+        "Ospina",
+        "Restrepo",
+        "Valencia",
+        "Escobar",
+        "Arango",
+        "Londoño",
+        "Giraldo",
+        "Gaviria",
+        "Mosquera",
+        "Cuesta",
+        "Quintero",
+        "Murillo",
+        "Mejía",
+        "Palacios",
+        "Caicedo",
+        "Cortés",
+        "Bustos",
+        "Perea",
+        "Zapata",
+        "Angulo",
+        "Benítez",
+        "Villa",
+        "Sánchez",
+        "Aguirre",
+        "Vega",
+        "Lozano",
+        "Pineda",
+        "Ocampo",
+        "Montoya",
+        "Granados",
+        "Ibarra",
+        "Mendoza",
+        "Serna",
+        "Orozco",
+        "Hurtado",
+        "Tovar",
+        "Rivera",
+        "Velásquez",
+        "Pérez",
+        "Parra",
+        "Sierra",
+        "Osorio",
+        "Cano",
+        "Vélez"
+      ]
+    },
+    "LeagueNames": [
+      "Liga Nacional de Primera",
+      "Liga Nacional de Ascenso",
+      "Liga Regional de Fútbol"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Deportivo Bogotá",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Medellín FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#5B2C83",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Cali FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Atlético Barranquilla",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Cartagena",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Cúcuta FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Soledad FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Bucaramanga FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Soacha",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Deportivo Santa Marta",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Atlético Ibagué",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Villavicencio",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Bello FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00843D",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Pereira",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Deportivo Valledupar",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Atlético Montería",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Manizales FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Deportivo Pasto",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Neiva",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Atlético Armenia",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Sincelejo",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Deportivo Popayán",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Floridablanca FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#009A44",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Dosquebradas",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Atlético Palmira",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Deportes Envigado",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#1E90FF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Atlético Itagüí",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Atlético Tuluá",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Deportes Buenaventura",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#111111",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Rionegro FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Deportes Barrancabermeja",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Tunja",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Girardot",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Sogamoso FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Deportivo Zipaquirá",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Facatativá FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Chía",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Cajicá",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#E4002B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Atlético Maicao",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Riohacha",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Florencia",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Atlético Quibdó",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Yopal FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Apartadó FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Malambo FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#5B2C83",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Girón",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Deportes Cartago",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#E4002B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Sabaneta",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes La Ceja",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Duitama",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Chinchiná",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Fusagasugá",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Halves"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Copa de la Nación",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

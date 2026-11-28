@@ -1,0 +1,587 @@
+{
+  "id": "builtin.england:country/eng",
+  "kind": "country",
+  "schema": 1,
+  "code": "ENG",
+  "confederation": "UEFA",
+  "nameKey": "builtin.england:country/eng.name",
+  "domain": {
+    "Country": {
+      "Code": "ENG",
+      "Name": "England",
+      "Confederation": "UEFA",
+      "Flag": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
+    },
+    "Names": {
+      "FirstNames": [
+        "Harry",
+        "Jack",
+        "George",
+        "Charlie",
+        "James",
+        "Thomas",
+        "Oliver",
+        "William",
+        "Noah",
+        "Jude",
+        "Mason",
+        "Declan",
+        "Ben",
+        "Luke",
+        "Marcus",
+        "Harvey",
+        "Cole",
+        "Kyle",
+        "Liam",
+        "Ethan",
+        "Aaron",
+        "Ryan",
+        "Connor",
+        "Kieran",
+        "Jordan",
+        "Tyler",
+        "Reece",
+        "Trent",
+        "Curtis",
+        "Callum"
+      ],
+      "LastNames": [
+        "Smith",
+        "Jones",
+        "Williams",
+        "Brown",
+        "Taylor",
+        "Davies",
+        "Wilson",
+        "Evans",
+        "Thomas",
+        "Johnson",
+        "Walker",
+        "Alexander",
+        "Rice",
+        "Foden",
+        "Palmer",
+        "Saka",
+        "Kane",
+        "Bellingham",
+        "Sterling",
+        "Mount",
+        "Gallagher",
+        "Trippier",
+        "Maguire",
+        "Shaw"
+      ]
+    },
+    "LeagueNames": [
+      "Premier League",
+      "Championship",
+      "English Regional Third Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2",
+          "PP:1"
+        ],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:3"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Man City",
+        "LeagueLevel": 0,
+        "Reputation": 9800
+      },
+      {
+        "Name": "Arsenal",
+        "LeagueLevel": 0,
+        "Reputation": 9600
+      },
+      {
+        "Name": "Liverpool",
+        "LeagueLevel": 0,
+        "Reputation": 9700
+      },
+      {
+        "Name": "Aston Villa",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Tottenham",
+        "LeagueLevel": 0,
+        "Reputation": 9200
+      },
+      {
+        "Name": "Chelsea",
+        "LeagueLevel": 0,
+        "Reputation": 9300
+      },
+      {
+        "Name": "Newcastle",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Man Utd",
+        "LeagueLevel": 0,
+        "Reputation": 9500
+      },
+      {
+        "Name": "West Ham",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Brighton",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Bournemouth",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Wolves",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Fulham",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Crystal Palace",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Everton",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Brentford",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Nottm Forest",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Leicester",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Ipswich",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Southampton",
+        "LeagueLevel": 0,
+        "Reputation": null
+      },
+      {
+        "Name": "Burnley",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Luton",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Sheffield Utd",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Leeds",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "West Brom",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Norwich",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Hull City",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Middlesbrough",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Coventry",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Preston",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Bristol City",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Cardiff",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Swansea",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Watford",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Sunderland",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Millwall",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "QPR",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Stoke City",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Blackburn",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Portsmouth",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Derby County",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Oxford Utd",
+        "LeagueLevel": 1,
+        "Reputation": null
+      },
+      {
+        "Name": "Bradford Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Plymouth FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#C8102E",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Milton Keynes Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#6CACE4",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Reading Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Northampton Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Peterborough Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "York Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Warrington United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Bolton FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Southend-on-Sea Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#F47A20",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Huddersfield FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Wakefield FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Gillingham City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Exeter Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Colchester City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Blackpool FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Wigan City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Stockport Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Bath United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#009A44",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Doncaster Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Rotherham Town",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Chelmsford FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#C8102E",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Crawley United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Eastbourne FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "FA Cup",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      },
+      {
+        "Name": "League Cup",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

@@ -1,0 +1,663 @@
+{
+  "id": "builtin.chile:country/chi",
+  "kind": "country",
+  "schema": 1,
+  "code": "CHI",
+  "confederation": "CONMEBOL",
+  "nameKey": "builtin.chile:country/chi.name",
+  "domain": {
+    "Country": {
+      "Code": "CHI",
+      "Name": "Chile",
+      "Confederation": "CONMEBOL",
+      "Flag": "🇨🇱"
+    },
+    "Names": {
+      "FirstNames": [
+        "Sebastián",
+        "Matías",
+        "Nicolás",
+        "Benjamín",
+        "Vicente",
+        "Felipe",
+        "Joaquín",
+        "Martín",
+        "Diego",
+        "Cristóbal",
+        "Ignacio",
+        "Rodrigo",
+        "Gonzalo",
+        "Francisco",
+        "Javier",
+        "Alejandro",
+        "Claudio",
+        "Patricio",
+        "Cristián",
+        "Mauricio",
+        "Rafael",
+        "Esteban",
+        "Andrés",
+        "Tomás",
+        "Maximiliano",
+        "Agustín",
+        "Bastián",
+        "Ricardo",
+        "Iván",
+        "Hernán",
+        "Jorge",
+        "Luis",
+        "Víctor",
+        "Eduardo",
+        "Pablo",
+        "Marcelo",
+        "Sergio",
+        "Carlos",
+        "José",
+        "Manuel",
+        "Lucas",
+        "Emilio",
+        "Renato",
+        "Fernando",
+        "Gabriel",
+        "Mario",
+        "Óscar",
+        "Miguel",
+        "Alexis",
+        "Arturo",
+        "Ramón",
+        "Enzo",
+        "Gerardo",
+        "Hugo",
+        "Leonardo",
+        "Mauro",
+        "Rubén",
+        "Alonso",
+        "Bruno",
+        "Lautaro",
+        "Thiago",
+        "Daniel"
+      ],
+      "LastNames": [
+        "Muñoz",
+        "González",
+        "Rojas",
+        "Díaz",
+        "Pérez",
+        "Soto",
+        "Contreras",
+        "Silva",
+        "Martínez",
+        "Sepúlveda",
+        "Morales",
+        "Rodríguez",
+        "López",
+        "Fuentes",
+        "Hernández",
+        "Torres",
+        "Araya",
+        "Flores",
+        "Espinoza",
+        "Valenzuela",
+        "Castillo",
+        "Tapia",
+        "Reyes",
+        "Gutiérrez",
+        "Castro",
+        "Pizarro",
+        "Álvarez",
+        "Vásquez",
+        "Sánchez",
+        "Fernández",
+        "Ramírez",
+        "Carrasco",
+        "Gómez",
+        "Cortés",
+        "Herrera",
+        "Núñez",
+        "Jara",
+        "Vergara",
+        "Vidal",
+        "Figueroa",
+        "Riquelme",
+        "Bravo",
+        "Miranda",
+        "Campos",
+        "Vega",
+        "Navarro",
+        "Lagos",
+        "Ortiz",
+        "Saavedra",
+        "Poblete",
+        "Ponce",
+        "Carvajal",
+        "Henríquez",
+        "Olivares",
+        "Escobar",
+        "Zúñiga",
+        "Cifuentes",
+        "Bustos",
+        "Pino",
+        "Aguilera",
+        "Mardones",
+        "Ojeda",
+        "Pinto"
+      ]
+    },
+    "LeagueNames": [
+      "Liga Nacional de Primera",
+      "Liga de Ascenso Nacional",
+      "Liga Regional de Fútbol"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Santiago FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#C8102E",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Unión Puente Alto",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Deportivo Antofagasta",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Viña del Mar",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Social Valparaíso",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Temuco FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00843D",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Unión Rancagua",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Talca FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Social Concepción",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Social Arica",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Iquique",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Social La Serena",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Social Coquimbo",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Social Chillán",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Los Ángeles",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Social Puerto Montt",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Social Calama",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Osorno",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Quilpué",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Club Deportivo Valdivia",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Talcahuano FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFB81C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Deportes San Bernardo",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Villa Alemana FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Unión Coronel",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Deportes Curicó",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Copiapó",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Punta Arenas FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Quillota",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Social Melipilla",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Ovalle FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Linares FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Cauquenes FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#1E90FF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Los Andes FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Social San Felipe",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Social Angol",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ancud FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Castro",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Deportes Coyhaique",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Deportivo Lota",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#C8102E",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Talagante",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00843D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportes Peñaflor",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Deportivo Maipú",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Deportivo La Florida",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Unión Ñuñoa",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Pudahuel",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Deportes Renca",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#E4002B",
+          "Pattern": "Stripes"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Copa Nacional Chilena",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

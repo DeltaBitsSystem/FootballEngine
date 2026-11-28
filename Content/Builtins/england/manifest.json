@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.england",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.england",
+  "title": "England",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in England: Premier League \u002B Championship",
+  "dependencies": [],
+  "precedence": {
+    "layer": 103,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/eng.json",
+      "sha256": "7ff6178b2468ffbbd13ffab67ad3f6d764f78e69f86bd60060ac9b63bb4c2db9"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "c09aeb4a0b58fbce6d9d81ea5f39f43db470e8b4ec8cb62d8ce38cdefa3cd0e2"
+}

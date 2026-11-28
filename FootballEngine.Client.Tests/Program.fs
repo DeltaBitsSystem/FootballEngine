@@ -27,6 +27,7 @@ let main argv =
               tacticsTests
               ModEditorTests.tests
               ModEditorPackageTests.tests
+              BuiltinWorldTests.tests
               LiveMatchTests.tests
               KeyMomentsTests.tests
               NavigationTests.tests

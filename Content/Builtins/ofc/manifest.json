@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.ofc",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.ofc",
+  "title": "OFC",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in OFC: Oceania Champions Cup",
+  "dependencies": [],
+  "precedence": {
+    "layer": 127,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/oceania-champions-cup.json",
+      "sha256": "9c86f5eb4109ce8c5035b71d7dec176462d62198c487cda119ee057bbfbb07d3"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "68310c78be44a73576f3b36427ccb65968fc494b8524bfafb5c2917485f20b5b"
+}

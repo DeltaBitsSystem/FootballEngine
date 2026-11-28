@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.japan",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.japan",
+  "title": "Japan",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Japan: National Premier Division, National Promotion Division, National Regional Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 122,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/jpn.json",
+      "sha256": "c7d1bcd6f7f68237d674fb94c11951a0df2503b8c91f59424d16ec5e08d04fda"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "60983d7695534cdfcd2dd094576064ebc4d1640994f6250cfcc96863fd5814ab"
+}

@@ -1,0 +1,767 @@
+{
+  "id": "builtin.nigeria:country/nga",
+  "kind": "country",
+  "schema": 1,
+  "code": "NGA",
+  "confederation": "CAF",
+  "nameKey": "builtin.nigeria:country/nga.name",
+  "domain": {
+    "Country": {
+      "Code": "NGA",
+      "Name": "Nigeria",
+      "Confederation": "CAF",
+      "Flag": "🇳🇬"
+    },
+    "Names": {
+      "FirstNames": [
+        "Chukwuemeka",
+        "Chinedu",
+        "Emeka",
+        "Ikechukwu",
+        "Obinna",
+        "Uche",
+        "Nnamdi",
+        "Chidi",
+        "Ifeanyi",
+        "Chukwudi",
+        "Kelechi",
+        "Chijioke",
+        "Ebuka",
+        "Tochukwu",
+        "Chibuike",
+        "Chika",
+        "Olumide",
+        "Adebayo",
+        "Olusegun",
+        "Oluwaseun",
+        "Tunde",
+        "Femi",
+        "Segun",
+        "Kayode",
+        "Ayodele",
+        "Babatunde",
+        "Oluwafemi",
+        "Taiwo",
+        "Ibrahim",
+        "Musa",
+        "Abubakar",
+        "Aliyu",
+        "Sani",
+        "Usman",
+        "Yusuf",
+        "Bello",
+        "Mohammed",
+        "Hassan",
+        "Ahmed",
+        "Suleiman",
+        "Nasiru",
+        "Garba",
+        "Hamza",
+        "Abdullahi",
+        "Idris",
+        "Shehu",
+        "Umar",
+        "Danladi",
+        "Ado",
+        "Ibe",
+        "Okechukwu",
+        "Ugochukwu",
+        "Chima",
+        "Ndubuisi",
+        "Ikenna",
+        "Nonso",
+        "Emmanuel",
+        "Victor",
+        "Godwin",
+        "Samuel",
+        "Daniel",
+        "Peter",
+        "Joseph",
+        "Michael",
+        "Solomon"
+      ],
+      "LastNames": [
+        "Okafor",
+        "Eze",
+        "Nwankwo",
+        "Obi",
+        "Chukwu",
+        "Ibe",
+        "Nnamdi",
+        "Okoro",
+        "Adeyemi",
+        "Balogun",
+        "Ogunleye",
+        "Adebayo",
+        "Olawale",
+        "Ajayi",
+        "Oyelaran",
+        "Bankole",
+        "Akinola",
+        "Ogunbiyi",
+        "Abiola",
+        "Fashola",
+        "Ojo",
+        "Ibrahim",
+        "Mohammed",
+        "Abubakar",
+        "Yakubu",
+        "Garba",
+        "Danjuma",
+        "Bello",
+        "Aliyu",
+        "Musa",
+        "Sani",
+        "Usman",
+        "Hassan",
+        "Lawal",
+        "Adamu",
+        "Sule",
+        "Maina",
+        "Okon",
+        "Udoh",
+        "Ekpo",
+        "Essien",
+        "Inyang",
+        "Bassey",
+        "Effiong",
+        "Akpan",
+        "Ekanem",
+        "Nwosu",
+        "Onyeka",
+        "Ugwu",
+        "Anyanwu",
+        "Ezeh",
+        "Okeke",
+        "Ogbu",
+        "Ndukwe",
+        "Iroegbu",
+        "Sadiq",
+        "Dauda",
+        "Kabir",
+        "Lawan",
+        "Ogundipe",
+        "Oladipo",
+        "Olatunji",
+        "Adeleke",
+        "Afolabi"
+      ]
+    },
+    "LeagueNames": [
+      "National Premier Division",
+      "National Second Division",
+      "National Third Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:3"
+        ],
+        "Relegation": [
+          "AR:3"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:3"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Lagos Rangers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Kano United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Ibadan Stars",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#E4002B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Abuja United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Port Harcourt FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Kaduna Rangers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Benin City United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#E4002B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Maiduguri Stars",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Zaria United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Aba Rangers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Jos Tigers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ilorin FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Enugu Stars",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Abeokuta Rangers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#E4002B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Onitsha Stars",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Warri Rangers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Sokoto United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Calabar Rangers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Owerri Tigers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#C8102E",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ogbomosho Stars",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Oyo United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Iwo Rangers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Akure Rangers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ado-Ekiti United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Uyo Rangers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Katsina FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#C8102E",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Bauchi Tigers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Gombe Stars",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Minna Tigers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Makurdi United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Lokoja United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Yola United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Asaba Rangers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Umuahia United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Awka FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Nnewi Stars",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Ikorodu United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Ikeja Stars",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Surulere Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Osogbo United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ilesa Rangers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ede FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Gusau Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Birnin Kebbi FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Jalingo Rangers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Abakaliki Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ikot Ekpene Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#E4002B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ondo Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Lafia Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Bida Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Eket Rangers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Damaturu Rangers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Agbor Tigers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Sapele Rangers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ughelli United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Shaki United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Sash"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "National Federation Cup",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

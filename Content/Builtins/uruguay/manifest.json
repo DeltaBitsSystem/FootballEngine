@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.uruguay",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.uruguay",
+  "title": "Uruguay",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Uruguay: Liga Nacional de Primera, Liga Nacional de Ascenso, Liga Regional de Ascenso",
+  "dependencies": [],
+  "precedence": {
+    "layer": 134,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/uru.json",
+      "sha256": "b6001108b2063ed5db55447cb5b9ca991ad8f340c21a5fddfac426e42cbe10c5"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "fbfb18421a338a38eb4c3e4d635d9e4f246939ec47cdd7aabd226c95cb80c207"
+}

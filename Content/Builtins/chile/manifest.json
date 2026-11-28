@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.chile",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.chile",
+  "title": "Chile",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Chile: Liga Nacional de Primera, Liga de Ascenso Nacional, Liga Regional de F\u00FAtbol",
+  "dependencies": [],
+  "precedence": {
+    "layer": 109,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/chi.json",
+      "sha256": "0d4e1389ef72dae29f95aa5204aab08e17fda280047d2117d20285dcfab04523"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "f97e518a6f021ea7ddddc51dd902414a3bb4912f4c3f318a801eb0e68465eb0e"
+}

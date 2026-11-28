@@ -1,0 +1,444 @@
+{
+  "id": "builtin.vanuatu:country/van",
+  "kind": "country",
+  "schema": 1,
+  "code": "VAN",
+  "confederation": "OFC",
+  "nameKey": "builtin.vanuatu:country/van.name",
+  "domain": {
+    "Country": {
+      "Code": "VAN",
+      "Name": "Vanuatu",
+      "Confederation": "OFC",
+      "Flag": "🇻🇺"
+    },
+    "Names": {
+      "FirstNames": [
+        "Jean-Claude",
+        "Pierre",
+        "Patrick",
+        "Pascal",
+        "Jimmy",
+        "Alick",
+        "Ronald",
+        "Lloyd",
+        "Moses",
+        "Willie",
+        "Kalo",
+        "Tom",
+        "Ben",
+        "Eric",
+        "Yves",
+        "Jacques",
+        "Olivier",
+        "Alain",
+        "Laurent",
+        "John",
+        "Peter",
+        "Michael",
+        "Joseph",
+        "David",
+        "Samuel",
+        "Paul",
+        "Daniel",
+        "Robert",
+        "Charles",
+        "Ralph",
+        "Raymond",
+        "Gerard",
+        "Franck",
+        "Hubert",
+        "Marcel",
+        "Fred",
+        "Bernard",
+        "Serge",
+        "Joel",
+        "Nelson",
+        "Hosea",
+        "Gideon",
+        "Isaac",
+        "Noah",
+        "Thomas",
+        "Edward",
+        "Richard",
+        "Vincent",
+        "Lucien",
+        "Gilbert",
+        "Maxime",
+        "Stephen",
+        "Andrew",
+        "Philip",
+        "Eli",
+        "Jerome",
+        "Christophe",
+        "Benjamin",
+        "Abel",
+        "Ivan",
+        "Joe",
+        "Kenneth",
+        "Gregory",
+        "Brian",
+        "Julien"
+      ],
+      "LastNames": [
+        "Kalsakau",
+        "Tari",
+        "Nakou",
+        "Mahit",
+        "Tasso",
+        "Wara",
+        "Tabi",
+        "Vuti",
+        "Bule",
+        "Shem",
+        "Iavro",
+        "Pakoa",
+        "Malon",
+        "Lamothe",
+        "Gaston",
+        "Leger",
+        "Moli",
+        "Garnier",
+        "Leroux",
+        "Morel",
+        "Renault",
+        "Bernard",
+        "Dupont",
+        "Kalmanu",
+        "Nalo",
+        "Tavoa",
+        "Tavi",
+        "Kaltangi",
+        "Vira",
+        "Iamo",
+        "Ngwele",
+        "Stevens",
+        "Thomas",
+        "Brown",
+        "Smith",
+        "Johnson",
+        "Wilson",
+        "Taylor",
+        "Williams",
+        "Harris",
+        "Morris",
+        "Mackenzie",
+        "Clark",
+        "Scott",
+        "Hill",
+        "Watson",
+        "Ross",
+        "Grant",
+        "Bell",
+        "Young",
+        "King",
+        "Gordon",
+        "Lewis",
+        "Foster",
+        "Walsh",
+        "Kaiser",
+        "Maltau",
+        "Vanuatu",
+        "Tavuli",
+        "Sese",
+        "Ravu"
+      ]
+    },
+    "LeagueNames": [
+      "National Premier Division",
+      "Provincial First Division",
+      "Island Second Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Port Vila United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Luganville City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Mele Stars",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Freshwater United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Pango FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Erakor City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Malapoa United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#111111",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Blacksands Stars",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#5B2C83",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Tagabe FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Teouma City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Lakatoro Youth",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Isangel Youth",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Lenakel Stars",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#1E90FF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Norsup Stars",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Sola Stars",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Saratamata Youth",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Craig Cove FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Port Olry United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Tanna City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Malekula FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Pentecost FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Ambrym FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#6CACE4",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ambae FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Gaua Stars",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Hoops"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Coupe Nationale",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

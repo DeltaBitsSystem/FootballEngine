@@ -1,0 +1,565 @@
+{
+  "id": "builtin.australia:country/aus",
+  "kind": "country",
+  "schema": 1,
+  "code": "AUS",
+  "confederation": "AFC",
+  "nameKey": "builtin.australia:country/aus.name",
+  "domain": {
+    "Country": {
+      "Code": "AUS",
+      "Name": "Australia",
+      "Confederation": "AFC",
+      "Flag": "🇦🇺"
+    },
+    "Names": {
+      "FirstNames": [
+        "Jack",
+        "Oliver",
+        "William",
+        "Noah",
+        "Thomas",
+        "James",
+        "Lachlan",
+        "Liam",
+        "Ethan",
+        "Mason",
+        "Jackson",
+        "Hunter",
+        "Cooper",
+        "Harrison",
+        "Kai",
+        "Mitchell",
+        "Aiden",
+        "Connor",
+        "Ryan",
+        "Joshua",
+        "Daniel",
+        "Matthew",
+        "Samuel",
+        "Lucas",
+        "Mohamed",
+        "Ali",
+        "Omar",
+        "Nikolai",
+        "Luka",
+        "Marko",
+        "Nikola",
+        "Dimitri",
+        "Giorgos",
+        "Carlo",
+        "Mateo",
+        "Diego",
+        "Hugo",
+        "Jai",
+        "Arjun",
+        "Rohan",
+        "Aarav",
+        "Dylan",
+        "Brodie",
+        "Tyler",
+        "Jordan",
+        "Callum",
+        "Blake",
+        "Bailey",
+        "Nathan",
+        "Sebastian",
+        "Kieran",
+        "Sean",
+        "Patrick",
+        "Declan",
+        "Sione",
+        "Tevita",
+        "Kwame",
+        "Emeka",
+        "Yusuf",
+        "Hassan",
+        "Joel",
+        "Alexander"
+      ],
+      "LastNames": [
+        "Smith",
+        "Jones",
+        "Williams",
+        "Brown",
+        "Wilson",
+        "Taylor",
+        "Johnson",
+        "White",
+        "Martin",
+        "Anderson",
+        "Thompson",
+        "Nguyen",
+        "Thomas",
+        "Walker",
+        "Harris",
+        "Lee",
+        "Ryan",
+        "Robinson",
+        "Kelly",
+        "King",
+        "Davis",
+        "Wright",
+        "Campbell",
+        "Murphy",
+        "Clarke",
+        "Mitchell",
+        "Chen",
+        "Singh",
+        "Patel",
+        "Khan",
+        "Papadopoulos",
+        "Kovac",
+        "Rossi",
+        "Russo",
+        "Ferrari",
+        "Romano",
+        "Costa",
+        "Silva",
+        "Santos",
+        "Byrne",
+        "O'Brien",
+        "Sullivan",
+        "Fitzgerald",
+        "McDonald",
+        "Stewart",
+        "Hughes",
+        "Edwards",
+        "Evans",
+        "Cooper",
+        "Morris",
+        "Bell",
+        "Reid",
+        "Hall",
+        "Ward",
+        "Watson",
+        "Gray",
+        "Haddad",
+        "Khoury",
+        "Saab",
+        "Tran",
+        "Pham",
+        "Le",
+        "Vukovic",
+        "Jovanovic",
+        "Kostic"
+      ]
+    },
+    "LeagueNames": [
+      "National Premier Division",
+      "National Championship Division",
+      "National Development Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Sydney Wanderers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Melbourne FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Brisbane United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Perth Wanderers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Adelaide Wanderers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Gold Coast City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Newcastle City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Canberra City FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Sunshine Coast Sporting Club",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Wollongong Wanderers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Hobart United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Geelong FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Townsville Sporting Club",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Cairns Wanderers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Toowoomba United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Darwin Wanderers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Ballarat FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#C8102E",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Bendigo FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Launceston United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Mackay Sporting Club",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Rockhampton FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Albury City FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#00205B",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Bundaberg Sporting Club",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Coffs Harbour FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Wagga Wagga Wanderers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Hervey Bay Sporting Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Mildura Wanderers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Shepparton Wanderers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#F47A20",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Gladstone FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tamworth City FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Orange City FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Dubbo Sporting Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Bunbury Wanderers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#E4002B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Geraldton United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Kalgoorlie FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Port Macquarie Sporting Club",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Halves"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "National Knockout Cup",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

@@ -1,0 +1,578 @@
+{
+  "id": "builtin.costa-rica:country/crc",
+  "kind": "country",
+  "schema": 1,
+  "code": "CRC",
+  "confederation": "CONCACAF",
+  "nameKey": "builtin.costa-rica:country/crc.name",
+  "domain": {
+    "Country": {
+      "Code": "CRC",
+      "Name": "Costa Rica",
+      "Confederation": "CONCACAF",
+      "Flag": "🇨🇷"
+    },
+    "Names": {
+      "FirstNames": [
+        "José",
+        "Luis",
+        "Carlos",
+        "Jorge",
+        "Juan",
+        "Manuel",
+        "Francisco",
+        "Roberto",
+        "Rafael",
+        "Mario",
+        "Alejandro",
+        "Andrés",
+        "Diego",
+        "Daniel",
+        "Fernando",
+        "Ricardo",
+        "Esteban",
+        "Keylor",
+        "Bryan",
+        "Joel",
+        "Brandon",
+        "Johan",
+        "Jonathan",
+        "Josué",
+        "Marco",
+        "Ronald",
+        "Óscar",
+        "Randall",
+        "Allan",
+        "Warner",
+        "Celso",
+        "Gerardo",
+        "Gabriel",
+        "Sebastián",
+        "Mauricio",
+        "Edgar",
+        "Heiner",
+        "Aarón",
+        "David",
+        "Michael",
+        "Kevin",
+        "Jairo",
+        "Yeltsin",
+        "Cristian",
+        "Elías",
+        "Leonardo",
+        "Ian",
+        "Ariel",
+        "Nelson",
+        "Ronny",
+        "Kendall",
+        "Christopher",
+        "Anthony",
+        "Jeison",
+        "Steven",
+        "Dylan",
+        "Ignacio",
+        "Gustavo",
+        "Hernán",
+        "Pablo",
+        "Wílmar",
+        "Yeferson",
+        "Emmanuel",
+        "Adrián",
+        "Nicolás",
+        "Samuel",
+        "Tomás",
+        "Alexis",
+        "Marcelo",
+        "Douglas",
+        "Gerson"
+      ],
+      "LastNames": [
+        "Rodríguez",
+        "Jiménez",
+        "Hernández",
+        "Vargas",
+        "Mora",
+        "Solano",
+        "Campos",
+        "Chaves",
+        "Rojas",
+        "Araya",
+        "Ramírez",
+        "Quesada",
+        "Sánchez",
+        "Fallas",
+        "Alvarado",
+        "Brenes",
+        "Castro",
+        "Salas",
+        "Oviedo",
+        "Naranjo",
+        "Arias",
+        "Badilla",
+        "Cordero",
+        "Valverde",
+        "Gómez",
+        "Zúñiga",
+        "Barrantes",
+        "Murillo",
+        "Aguilar",
+        "Montero",
+        "Villalobos",
+        "Mendoza",
+        "Soto",
+        "Bonilla",
+        "Rivera",
+        "Morales",
+        "Calderón",
+        "Corrales",
+        "Gamboa",
+        "Vega",
+        "Rivas",
+        "Umaña",
+        "Carvajal",
+        "Villegas",
+        "Picado",
+        "Sandí",
+        "Guevara",
+        "Espinoza",
+        "Alfaro",
+        "Acuña",
+        "Retana",
+        "Cruz",
+        "Monge",
+        "Herrera",
+        "Porras",
+        "Segura",
+        "Camacho",
+        "Barboza",
+        "Zamora",
+        "Elizondo",
+        "Lara",
+        "Blanco",
+        "Ureña",
+        "Hidalgo",
+        "Pérez",
+        "Madrigal",
+        "Mejía",
+        "Ugalde",
+        "Jara"
+      ]
+    },
+    "LeagueNames": [
+      "Liga Nacional Primera",
+      "Liga de Ascenso Nacional",
+      "Liga Regional Preferente"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": [
+          "AR:2"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:2"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Unión San José",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Sport Desamparados",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Sport Alajuela",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Goicoechea",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Heredia FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Tibás",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Cartago",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#C8102E",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "San Isidro de El General FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Deportivo Limón",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Unión Puntarenas",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#5B2C83",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Escazú",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Deportivo Santa Ana",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Deportivo Curridabat",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#111111",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Hatillo FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Club Sport Alajuelita",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Coronado FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#00205B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Moravia FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Paraíso",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Liberia",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Club Sport Turrialba",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Club Deportivo Nicoya",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Guápiles",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Deportivo Grecia",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "San Ramón FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Sport Palmares",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Sport Naranjo",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Deportivo Atenas",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#1E90FF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Deportivo Esparza",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Orotina",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "San Carlos FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Club Deportivo Upala",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Club Sport Santa Cruz",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Filadelfia",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Quepos",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Asociación Deportiva Jacó",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Siquirres FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Copa Central de Campeones",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.china",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.china",
+  "title": "China",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in China: National Premier League, National Advancement League, National Development League",
+  "dependencies": [],
+  "precedence": {
+    "layer": 110,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/chn.json",
+      "sha256": "4de9df3b1c12fda11aee3b6c48af16c7b7985a36c04aa4229db1291215eb541f"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "d62a906953302b0632591b16036160f4923ddd2019d49fedac17356ad35f8187"
+}

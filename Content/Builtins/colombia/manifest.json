@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.colombia",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.colombia",
+  "title": "Colombia",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Colombia: Liga Nacional de Primera, Liga Nacional de Ascenso, Liga Regional de F\u00FAtbol",
+  "dependencies": [],
+  "precedence": {
+    "layer": 111,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/col.json",
+      "sha256": "f3abd9a748f1e5c05ec4a09ec4fe1bd773b307fa452ec86cef0ad6156006d2f5"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "b66785461f21675e6be0c97017e9d02acb8d6eb99c66941470efc7bfcda5a06c"
+}

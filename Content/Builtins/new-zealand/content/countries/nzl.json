@@ -1,0 +1,502 @@
+{
+  "id": "builtin.new-zealand:country/nzl",
+  "kind": "country",
+  "schema": 1,
+  "code": "NZL",
+  "confederation": "OFC",
+  "nameKey": "builtin.new-zealand:country/nzl.name",
+  "domain": {
+    "Country": {
+      "Code": "NZL",
+      "Name": "New Zealand",
+      "Confederation": "OFC",
+      "Flag": "🇳🇿"
+    },
+    "Names": {
+      "FirstNames": [
+        "Liam",
+        "Noah",
+        "Oliver",
+        "William",
+        "Jack",
+        "Leo",
+        "Lachlan",
+        "Hunter",
+        "Cooper",
+        "Ryan",
+        "Ben",
+        "James",
+        "Thomas",
+        "Samuel",
+        "Finn",
+        "Isaac",
+        "Hamish",
+        "Callum",
+        "Angus",
+        "Connor",
+        "Joshua",
+        "Nathan",
+        "Sam",
+        "Matthew",
+        "Daniel",
+        "Aaron",
+        "Tom",
+        "Kyle",
+        "Jordan",
+        "Tyler",
+        "Dylan",
+        "Ethan",
+        "Lucas",
+        "Mason",
+        "Logan",
+        "Michael",
+        "Andrew",
+        "George",
+        "Harry",
+        "Sebastian",
+        "Jake",
+        "Corey",
+        "Tane",
+        "Wiremu",
+        "Hemi",
+        "Rawiri",
+        "Tamati",
+        "Hone",
+        "Pita",
+        "Manaia",
+        "Rewi",
+        "Tama",
+        "Matiu",
+        "Sione",
+        "Tevita",
+        "Viliami",
+        "Siaosi",
+        "Semisi",
+        "Paora",
+        "Koa",
+        "Rangi",
+        "Mikaere",
+        "Hohepa"
+      ],
+      "LastNames": [
+        "Smith",
+        "Wilson",
+        "Brown",
+        "Taylor",
+        "Anderson",
+        "Thompson",
+        "Walker",
+        "Robertson",
+        "Campbell",
+        "Stewart",
+        "Murray",
+        "Scott",
+        "Clark",
+        "Hill",
+        "Baker",
+        "Mitchell",
+        "Morrison",
+        "Reid",
+        "Ross",
+        "McKenzie",
+        "Fraser",
+        "Paterson",
+        "Douglas",
+        "Hunt",
+        "Cameron",
+        "Kennedy",
+        "Bell",
+        "Young",
+        "King",
+        "Murphy",
+        "Walsh",
+        "Ngata",
+        "Hohepa",
+        "Parata",
+        "Kingi",
+        "Ruru",
+        "Tamihana",
+        "Pohatu",
+        "Te Aho",
+        "Waaka",
+        "Pene",
+        "Tuilagi",
+        "Fuimaono",
+        "Sopoaga",
+        "Taufa",
+        "Tupou",
+        "Filipo",
+        "Vaega",
+        "Pulu",
+        "Patel",
+        "Singh",
+        "De Jong",
+        "Van Dyk",
+        "Rangi",
+        "Tane",
+        "Wihongi",
+        "Kahu",
+        "Ormsby",
+        "Gillies",
+        "Hartnell",
+        "Cotterill"
+      ]
+    },
+    "LeagueNames": [
+      "National Premier Division",
+      "Regional First Division",
+      "Provincial Second Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Auckland Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Wellington FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Christchurch Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Hamilton FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tauranga City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Dunedin Wanderers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Manukau Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Lower Hutt Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Palmerston North FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Hastings FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Napier Wanderers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Rotorua Wanderers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#8A8D8F",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Nelson FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#C8102E",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Porirua FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "New Plymouth FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Whangarei Wanderers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Invercargill FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Upper Hutt Wanderers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Whanganui United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Gisborne Wanderers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Papakura City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Pukekohe Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Timaru Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Blenheim FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Masterton United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#111111",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Taupo Wanderers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Whakatane FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Ashburton FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Levin FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Cambridge United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "National Knockout Cup",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

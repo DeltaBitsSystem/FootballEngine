@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.afc",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.afc",
+  "title": "AFC",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in AFC: Asian Champions Cup",
+  "dependencies": [],
+  "precedence": {
+    "layer": 106,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/asian-champions-cup.json",
+      "sha256": "3487a29a5329570b09ad681be5672ae140f286eb8a1efda94e7a6fff9be53c8f"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "bdab67085c04d4c5a646d3d17f1a6bfd1bc6f09a9fc8b30182da10fa624a0fa6"
+}

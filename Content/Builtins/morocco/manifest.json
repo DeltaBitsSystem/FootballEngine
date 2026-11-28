@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.morocco",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.morocco",
+  "title": "Morocco",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Morocco: Premi\u00E8re Division Nationale, Deuxi\u00E8me Division Nationale, Troisi\u00E8me Division R\u00E9gionale",
+  "dependencies": [],
+  "precedence": {
+    "layer": 124,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/mar.json",
+      "sha256": "647a298d445882dc525ed92c99e0e4cb5d99e0f7185b9ed4233c34a7bacd55df"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "5c3a9fa1e1275c3f6a84bb8b945ce40af97d5256b1da08b0d33fc362fdcec4e2"
+}

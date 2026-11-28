@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.egypt",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.egypt",
+  "title": "Egypt",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Egypt: Al Dawri Al Mumtaz, Al Dawri Al Ula, Al Dawri Al Thalitha",
+  "dependencies": [],
+  "precedence": {
+    "layer": 114,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/egy.json",
+      "sha256": "31f0ab21ab077f1aa97ec2273432e76d16a08ff3ed13542abf63cf4d9445a383"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "2bef379064d70e9f0d1139aef71a3367d2b091e5b2aced3891ca5a88ed5896b3"
+}

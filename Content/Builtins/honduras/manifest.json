@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.honduras",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.honduras",
+  "title": "Honduras",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Honduras: Primera Divisi\u00F3n Nacional, Segunda Divisi\u00F3n Nacional, Tercera Divisi\u00F3n Nacional",
+  "dependencies": [],
+  "precedence": {
+    "layer": 120,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/hon.json",
+      "sha256": "617bfd75b19e0038d8780841be4be14e66442e92e78f113f5d1e8e9112beb94a"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "d4dc3b974a400adffee7da258e63840a894b21250588508d36e0b2953105fd98"
+}

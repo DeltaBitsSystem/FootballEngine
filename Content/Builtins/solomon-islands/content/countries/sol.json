@@ -1,0 +1,501 @@
+{
+  "id": "builtin.solomon-islands:country/sol",
+  "kind": "country",
+  "schema": 1,
+  "code": "SOL",
+  "confederation": "OFC",
+  "nameKey": "builtin.solomon-islands:country/sol.name",
+  "domain": {
+    "Country": {
+      "Code": "SOL",
+      "Name": "Solomon Islands",
+      "Confederation": "OFC",
+      "Flag": "🇸🇧"
+    },
+    "Names": {
+      "FirstNames": [
+        "John",
+        "Peter",
+        "James",
+        "Joseph",
+        "Moses",
+        "Samuel",
+        "Elijah",
+        "David",
+        "Thomas",
+        "Gideon",
+        "Jacob",
+        "Alfred",
+        "Felix",
+        "Francis",
+        "Eric",
+        "Clement",
+        "Edwin",
+        "Nelson",
+        "Jimmy",
+        "Lloyd",
+        "Freddy",
+        "Ruben",
+        "Dennis",
+        "Patrick",
+        "Benjamin",
+        "Wilson",
+        "Stanley",
+        "Richard",
+        "Henry",
+        "Robert",
+        "Christopher",
+        "Aaron",
+        "Simon",
+        "Titus",
+        "Bernard",
+        "Victor",
+        "Leslie",
+        "Lawrence",
+        "Matthew",
+        "Robin",
+        "Leon",
+        "Ezekiel",
+        "Clifford",
+        "Norman",
+        "Solomon",
+        "Andrew",
+        "Michael",
+        "Paul",
+        "Stephen",
+        "Philip",
+        "Martin",
+        "Raymond",
+        "Hosea",
+        "Ronnie",
+        "Terry",
+        "Derrick",
+        "Dixon",
+        "Alick",
+        "Kelvin",
+        "Ricky",
+        "Benson",
+        "Lionel"
+      ],
+      "LastNames": [
+        "Pitakaka",
+        "Sikua",
+        "Tuhaika",
+        "Sipolo",
+        "Sade",
+        "Lilo",
+        "Oti",
+        "Rore",
+        "Kuka",
+        "Sulu",
+        "Tutuo",
+        "Soaki",
+        "Fa'arodo",
+        "Iro",
+        "Ini",
+        "Rano",
+        "Teke",
+        "Maenu'u",
+        "Lui",
+        "Gina",
+        "Vaeno",
+        "Taylor",
+        "Bennett",
+        "Ross",
+        "Marshall",
+        "Kelly",
+        "Mason",
+        "Watts",
+        "Jacobs",
+        "Wood",
+        "Harris",
+        "Simpson",
+        "Palmer",
+        "Dixon",
+        "Lewis",
+        "Hughes",
+        "Walker",
+        "Bell",
+        "Peters",
+        "Lawson",
+        "Ford",
+        "Grant",
+        "Fraser",
+        "Hunter",
+        "Johnson",
+        "Brown",
+        "Tahinao",
+        "Sanau",
+        "Kaotu",
+        "Nanau",
+        "Fanua",
+        "Hiriasi",
+        "Mateo",
+        "Ngava",
+        "Rapasa",
+        "Siale",
+        "Tavala",
+        "Vakuo",
+        "Wate",
+        "Haro",
+        "Ghiro"
+      ]
+    },
+    "LeagueNames": [
+      "National Premier Division",
+      "Provincial First Division",
+      "Island Second Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Honiara United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Kukum FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Ranadi FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tuvaruhu Sports",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#F47A20",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "White River Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Mataniko Sports",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Kola Ridge United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Panatina Rovers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Kakabona United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Lunga United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#E4002B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Gizo City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Auki Sports",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#FFB81C",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Noro United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#E4002B",
+          "Secondary": "#FFB81C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Kohimarama City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Naha United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Tetere Rovers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#E4002B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Aola United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tenaru Rovers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Munda FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#7A1F3D",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Kirakira Sports",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Tulagi Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Lata FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Buala United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Malu'u FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Savo FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#5B2C83",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Taro Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00205B",
+          "Secondary": "#1E90FF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Yandina City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Marau Rovers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#0B3B8C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Vavaya Sports",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#6CACE4",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Ulawa FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Band"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Nasonal Kap",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

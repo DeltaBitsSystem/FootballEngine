@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.saudi-arabia",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.saudi-arabia",
+  "title": "Saudi Arabia",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Saudi Arabia: Kingdom Premier Division, Kingdom First Division, Kingdom Second Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 129,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/ksa.json",
+      "sha256": "c9a226964177b6fe9e87492071575ded0e5bd4ead6395c1f3292c0cdc5b2607a"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "737d4d47784f769305e5f414aa142083ec12f43be8fa9ac6699eb723ca56aa27"
+}

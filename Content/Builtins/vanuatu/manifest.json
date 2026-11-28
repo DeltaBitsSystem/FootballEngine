@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.vanuatu",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.vanuatu",
+  "title": "Vanuatu",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Vanuatu: National Premier Division, Provincial First Division, Island Second Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 135,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/van.json",
+      "sha256": "8c69db9842c21025ff6d402e3fcd7ccdb843711fa4d218247b92c9848a729f15"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "824fefcc103da1ffce8da74431620a576ef5565cbc6350019ae3f90d5e13d841"
+}

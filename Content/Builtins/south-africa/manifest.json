@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.south-africa",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.south-africa",
+  "title": "South Africa",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in South Africa: National Premier Division, Provincial First Division, Regional Second Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 131,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/rsa.json",
+      "sha256": "c073b97782940f7eef7b6b81ef1209cad0419b636240860e3da8bb9441685436"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "419ce8ed3b318e3cd9bc5f9867e2e3a269aed8399a8f6586fd03827ac29c92b3"
+}

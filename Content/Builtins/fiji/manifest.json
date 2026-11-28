@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.fiji",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.fiji",
+  "title": "Fiji",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Fiji: Viti Premier Division, Viti First Division, Viti Second Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 115,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/fij.json",
+      "sha256": "9186bac64277090e5f2d776c550d32cfec7061f34c3a80289b81d43e282608c5"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "faa749fd4b86b1af3b67f8896f4c985f7137f0e1733f53ce5c766c8f810c3f5c"
+}

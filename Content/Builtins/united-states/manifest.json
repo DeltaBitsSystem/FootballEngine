@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.united-states",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.united-states",
+  "title": "United States",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in United States: National First Division, National Second Division, National Third Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 133,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/usa.json",
+      "sha256": "3beb0e57174b40d7a504e8fc422860b838329bcdbd3a7ffb85d49c3b561c749f"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "d082cfa6b8118db1eb7b7e8b42cf9d62ed803c3e3d36732cd5e82b645e221319"
+}

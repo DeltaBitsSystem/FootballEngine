@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.argentina",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.argentina",
+  "title": "Argentina",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Argentina: Liga Profesional \u002B Primera Nacional",
+  "dependencies": [],
+  "precedence": {
+    "layer": 100,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/arg.json",
+      "sha256": "1747d5b187ae9fee84818e60352eed68a4838691a32659432510e53ff8a01b87"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "a892e2f0da3e4d376b0c938fdd3e36e9f27372f92a64467b464a9a0c263b032e"
+}

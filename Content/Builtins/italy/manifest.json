@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.italy",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.italy",
+  "title": "Italy",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Italy: Serie Nazionale, Serie Cadetta, Serie Interregionale",
+  "dependencies": [],
+  "precedence": {
+    "layer": 121,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/ita.json",
+      "sha256": "8a8b5ce3584182546c68f44db98127e38dad7f29a6d4d8b75dfc48b2821be3d7"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "3c61952a44db2e948da69c36551a47cd1befea391605192c4ec76d99122acc3a"
+}

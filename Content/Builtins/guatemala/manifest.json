@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.guatemala",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.guatemala",
+  "title": "Guatemala",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Guatemala: Primera Divisi\u00F3n Nacional, Liga Nacional de Ascenso, Liga Regional Preferente",
+  "dependencies": [],
+  "precedence": {
+    "layer": 119,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/gua.json",
+      "sha256": "c4f28efe993c8fe15a3cad206caf2168d25f875714fcabbc56c8ebd600949486"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "974ae55807cb25bc7198791c65b30e40218463708cc7e5325b3259a141e5bb3e"
+}

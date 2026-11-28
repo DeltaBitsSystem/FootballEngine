@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.caf",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.caf",
+  "title": "CAF",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in CAF: African Champions Cup",
+  "dependencies": [],
+  "precedence": {
+    "layer": 108,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/african-champions-cup.json",
+      "sha256": "953926f83a9ea02e2ace2124164a621844b213a8838cc7ea81acbdaa3b134c5e"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "d98b6c92308672a49e3c74f1d925bbe1ba8e394a48b7c363deb9c19863159d95"
+}

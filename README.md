@@ -136,7 +136,7 @@ You can start a career, play a season, watch your matches in 3D and replay them.
 | Viewer | Five cameras, generated stadiums, animated players | Crowd, slow motion, weather, night games, club badges, Windows support |
 | Mods | Create, edit, check and publish worlds locally | Sharing online, deeper competition editing |
 
-The players, animations and stadium are built in Blender and still look unfinished up close. The built in leagues use real club names for testing; the released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.
+The players, animations and stadium are built in Blender and still look unfinished up close. The built in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil use real club names in their top two divisions for testing; every other club is invented and named after a real place. The released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.
 
 The [roadmap](ROADMAP.md) lists what comes next. The [architecture vision](docs/ARCHITECTURE_VISION.md) goes through each area in detail, gaps included.
 

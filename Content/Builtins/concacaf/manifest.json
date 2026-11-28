@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.concacaf",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.concacaf",
+  "title": "CONCACAF",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in CONCACAF: North and Central American Champions Cup",
+  "dependencies": [],
+  "precedence": {
+    "layer": 112,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/north-and-central-american-champions-cup.json",
+      "sha256": "179b15400149a4abefc26efdd6499fe47c668bb275a64447ff3f298f1161acd9"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "2af0392ed37ac2b61bea8219b92947b18bbad6db9c8f9b1b5535147b7124aa8c"
+}

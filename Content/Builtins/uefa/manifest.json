@@ -1,0 +1,41 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.uefa",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.uefa",
+  "title": "UEFA",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "UEFA international competitions",
+  "dependencies": [],
+  "precedence": {
+    "layer": 105,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/uefa-champions-league.json",
+      "sha256": "05c8f3808d495ae01c32cfcecf5bdc31cc5e2019e586003eba043b197df6c289"
+    },
+    {
+      "path": "content/competitions/uefa-europa-league.json",
+      "sha256": "541b0e4f70657242e34c1b586e6d0114e83888681744da87d25971bc8e6cc96c"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "b979b9c626d331adeb5f46d0e8b5cb35ee2b41c535ac4eca7d6a074f5b3b1f97"
+}

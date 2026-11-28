@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.new-zealand",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.new-zealand",
+  "title": "New Zealand",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in New Zealand: National Premier Division, Regional First Division, Provincial Second Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 125,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/nzl.json",
+      "sha256": "e6e5b332dac51d2e6b5cae537c6840fec253258c4483a6663cd07d7a981f2a6b"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "bf92d671415e1ad020b46e4903fd7a8258968682331baaeb7f9d7370a48adbad"
+}

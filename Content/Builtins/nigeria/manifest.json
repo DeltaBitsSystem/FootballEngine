@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.nigeria",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.nigeria",
+  "title": "Nigeria",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Nigeria: National Premier Division, National Second Division, National Third Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 126,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/nga.json",
+      "sha256": "8b8de64e2ecc22f63e2d58de5a152e1b57eb1d8f7e5aa79feab8a71615013d92"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "6d42d42a80352cc9518ae3fd9311921565acf904db140cab7e9f0048b0c4d21a"
+}

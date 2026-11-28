@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.costa-rica",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.costa-rica",
+  "title": "Costa Rica",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Costa Rica: Liga Nacional Primera, Liga de Ascenso Nacional, Liga Regional Preferente",
+  "dependencies": [],
+  "precedence": {
+    "layer": 113,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/crc.json",
+      "sha256": "e9180bacbdd9a50c7977e6f85e7319645741d270cfe6d4dafe29a77b16148deb"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "188c714a9d995ebf601e80cb38adec5daf2d7a96ad06e64fa331290f8e26f3eb"
+}

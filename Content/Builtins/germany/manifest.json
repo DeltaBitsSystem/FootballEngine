@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.germany",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.germany",
+  "title": "Germany",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Germany: Nationale Erste Liga, Nationale Zweite Liga, Landesliga Nationale",
+  "dependencies": [],
+  "precedence": {
+    "layer": 117,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/ger.json",
+      "sha256": "de4232ecd75560950f948a80916998e417b27eaa661fca63cf2c73da4b53cccb"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "3841de8c7043873ef49218d04af8691582d677fd7b9168bdd1c90969542c37b7"
+}

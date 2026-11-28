@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.solomon-islands",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.solomon-islands",
+  "title": "Solomon Islands",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Solomon Islands: National Premier Division, Provincial First Division, Island Second Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 130,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/sol.json",
+      "sha256": "f3f611473f44bcf5634b733ed90eaa65e24c44750868ff99dbc168d98b2a868b"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "e4de480502b368213cfa92bc08b2b78b483faf4b7d4d18cb49fdfc5da09e8fcd"
+}

@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.australia",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.australia",
+  "title": "Australia",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Australia: National Premier Division, National Championship Division, National Development Division",
+  "dependencies": [],
+  "precedence": {
+    "layer": 107,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/aus.json",
+      "sha256": "5f3c4026e769e21aa7a9b858bdb55e84cca2102bd97532a89bf32d71dc0df154"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "203b62e5c618b70dac94489ed8c0b6a5592eaa8ef5e88854350a660d8ac399cf"
+}

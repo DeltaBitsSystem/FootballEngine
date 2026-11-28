@@ -50,6 +50,7 @@
     <Compile Include="StadiumGeometryTests.fs" />
     <Compile Include="StadiumDetailTests.fs" />
     <Compile Include="BoardsTests.fs" />
+    <Compile Include="BuiltinWorldTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.spain",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.spain",
+  "title": "Spain",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Spain: LaLiga \u002B LaLiga Hypermotion",
+  "dependencies": [],
+  "precedence": {
+    "layer": 104,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/esp.json",
+      "sha256": "e32459813df2e71211212ddaa99dfaefbbb1a919d018ca6bc0c78fe5ed9e7401"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "95466f12db9000b403265f64f09a74e4f5ff4593b917e9c5753991482f16c27f"
+}

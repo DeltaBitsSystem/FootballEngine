@@ -1,0 +1,29 @@
+{
+  "id": "builtin.ofc:competition/oceania-champions-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.ofc:competition/oceania-champions-cup.name",
+  "domain": {
+    "Name": "Oceania Champions Cup",
+    "Confederation": "OFC",
+    "Format": "GTK:2;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "LeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 2,
+        "CompetitionName": null,
+        "Slots": null
+      },
+      {
+        "Kind": "TitleHolder",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": null,
+        "Slots": null
+      }
+    ]
+  }
+}

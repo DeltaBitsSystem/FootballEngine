@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.mexico",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.mexico",
+  "title": "Mexico",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Mexico: Primera Liga Nacional, Liga Nacional de Ascenso, Liga Regional Preferente",
+  "dependencies": [],
+  "precedence": {
+    "layer": 123,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/mex.json",
+      "sha256": "2d85c4ac17582fd990b4d6bddaecda1547c721ee7b382b2ffbecf40cacf607a7"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "f34ebaf1d8aec4f3c3d02088e5f74ebdd6c41d3834f6a25efe7deabbd710cafe"
+}

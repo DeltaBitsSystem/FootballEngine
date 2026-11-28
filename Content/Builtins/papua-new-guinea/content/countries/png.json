@@ -1,0 +1,500 @@
+{
+  "id": "builtin.papua-new-guinea:country/png",
+  "kind": "country",
+  "schema": 1,
+  "code": "PNG",
+  "confederation": "OFC",
+  "nameKey": "builtin.papua-new-guinea:country/png.name",
+  "domain": {
+    "Country": {
+      "Code": "PNG",
+      "Name": "Papua New Guinea",
+      "Confederation": "OFC",
+      "Flag": "🇵🇬"
+    },
+    "Names": {
+      "FirstNames": [
+        "Peter",
+        "John",
+        "Joseph",
+        "Michael",
+        "Paul",
+        "James",
+        "Thomas",
+        "Daniel",
+        "Samuel",
+        "Elijah",
+        "Moses",
+        "Joshua",
+        "David",
+        "Simon",
+        "Stephen",
+        "Andrew",
+        "Philip",
+        "Martin",
+        "Raphael",
+        "Emmanuel",
+        "Ephraim",
+        "Gideon",
+        "Titus",
+        "Isaac",
+        "Kila",
+        "Kopi",
+        "Gabriel",
+        "Ruben",
+        "Anton",
+        "Ivan",
+        "Vincent",
+        "Benny",
+        "Tony",
+        "Kevin",
+        "Kenny",
+        "Ronald",
+        "Lawrence",
+        "Anthony",
+        "Francis",
+        "Bernard",
+        "Wesley",
+        "Aaron",
+        "Gerald",
+        "Clement",
+        "Max",
+        "Jerry",
+        "Nixon",
+        "Lucas",
+        "Leo",
+        "Ben",
+        "Jack",
+        "Robert",
+        "Dennis",
+        "Patrick",
+        "Frank",
+        "Edwin",
+        "Henry",
+        "Sylvester",
+        "Luke",
+        "Matthew",
+        "Nelson"
+      ],
+      "LastNames": [
+        "Kaupa",
+        "Kundu",
+        "Kawi",
+        "Wari",
+        "Kisi",
+        "Mori",
+        "Gigimo",
+        "Kaiwa",
+        "Korowa",
+        "Sipo",
+        "Tawa",
+        "Ulo",
+        "Kenake",
+        "Ilam",
+        "Nanau",
+        "Tokura",
+        "Yaura",
+        "Gorio",
+        "Kepa",
+        "Kamo",
+        "Anis",
+        "Olanare",
+        "Toto",
+        "Bogai",
+        "Kukuna",
+        "Lalo",
+        "Mogi",
+        "Kolo",
+        "Gaza",
+        "Moi",
+        "Smith",
+        "Brown",
+        "Johnson",
+        "Williams",
+        "Taylor",
+        "Thomas",
+        "Wilson",
+        "Morris",
+        "Murray",
+        "Mackenzie",
+        "Campbell",
+        "Clark",
+        "Douglas",
+        "Ross",
+        "King",
+        "Scott",
+        "Hill",
+        "Chan",
+        "Lee",
+        "Wong",
+        "Lim",
+        "Tau",
+        "Pato",
+        "Kila",
+        "Vagi",
+        "Ako",
+        "Naru",
+        "Haro",
+        "Dikana",
+        "Gelu",
+        "Ambo"
+      ]
+    },
+    "LeagueNames": [
+      "National Premier Division",
+      "Provincial First Division",
+      "District Second Division"
+    ],
+    "LeagueRules": [
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": [
+          "AR:1"
+        ]
+      },
+      {
+        "PointsForWin": 3,
+        "PointsForDraw": 1,
+        "Tiebreakers": [
+          "GD",
+          "GS",
+          "H2H"
+        ],
+        "Promotion": [
+          "AP:1"
+        ],
+        "Relegation": []
+      }
+    ],
+    "Clubs": [
+      {
+        "Name": "Port Moresby United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#0B3B8C",
+          "Secondary": "#F47A20",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Lae City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Hohola Strikers",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Mount Hagen City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#C8102E",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Madang FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#E4002B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Wewak City",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Goroka United",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#5B2C83",
+          "Secondary": "#6CACE4",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Gerehu FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#009A44",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Waigani FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Kokopo FC",
+        "LeagueLevel": 0,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Boroko Lions",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Band"
+        }
+      },
+      {
+        "Name": "Arawa Strikers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Mendi Strikers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFD100",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Kimbe FC",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#1E90FF",
+          "Secondary": "#00205B",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Popondetta City",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#F47A20",
+          "Secondary": "#111111",
+          "Pattern": "Stripes"
+        }
+      },
+      {
+        "Name": "Alotau United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFB81C",
+          "Secondary": "#00843D",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Vanimo United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Kavieng Strikers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Rabaul United",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#00843D",
+          "Secondary": "#FFD100",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Lorengau Strikers",
+        "LeagueLevel": 1,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#C8102E",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Buka City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#009A44",
+          "Pattern": "Hoops"
+        }
+      },
+      {
+        "Name": "Daru United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Sash"
+        }
+      },
+      {
+        "Name": "Kerema Strikers",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#8A8D8F",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Gordons FC",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFD100",
+          "Secondary": "#111111",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Tokarara City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#7A1F3D",
+          "Secondary": "#FFD100",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Korobosea City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#FFFFFF",
+          "Secondary": "#E4002B",
+          "Pattern": "Halves"
+        }
+      },
+      {
+        "Name": "Badili United",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#009A44",
+          "Secondary": "#FFFFFF",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Top Town City",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#6CACE4",
+          "Secondary": "#00205B",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Butibam Lions",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#111111",
+          "Secondary": "#FFB81C",
+          "Pattern": "Plain"
+        }
+      },
+      {
+        "Name": "Malahang Lions",
+        "LeagueLevel": 2,
+        "Reputation": null,
+        "Kit": {
+          "Primary": "#C8102E",
+          "Secondary": "#FFB81C",
+          "Pattern": "Sash"
+        }
+      }
+    ],
+    "Cups": [
+      {
+        "Name": "Nasinal Kap",
+        "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
+      }
+    ]
+  }
+}

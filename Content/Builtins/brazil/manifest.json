@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.brazil",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.brazil",
+  "title": "Brazil",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Brazil: Serie A \u002B Serie B",
+  "dependencies": [],
+  "precedence": {
+    "layer": 101,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/bra.json",
+      "sha256": "e31096d7ca23624bfb26335e9362f7ae3c01dcfda4679de3bd4e3cf4349b155d"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "4514f04cdc8bdaffa7558e105f530a7f2cb3525715bbaf9f15998e095fde7a21"
+}

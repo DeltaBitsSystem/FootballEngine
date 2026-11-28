@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.france",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.france",
+  "title": "France",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in France: Division Nationale \u00C9lite, Division Nationale Promotion, Division R\u00E9gionale d\u0027Honneur",
+  "dependencies": [],
+  "precedence": {
+    "layer": 116,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/fra.json",
+      "sha256": "51ae75343365c1af2fb703c821b8d24146872266bd933ccbab35d434a55cd1b1"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "f2ed4d6277b04bf00f63330dafc1fa744aefc8c5e0bf7673b424efcffffb87d0"
+}

@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.south-korea",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.south-korea",
+  "title": "South Korea",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in South Korea: National Premier League, National Challenge League, National Amateur League",
+  "dependencies": [],
+  "precedence": {
+    "layer": 132,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/countries/kor.json",
+      "sha256": "7d0f653f3173fae3b17ee1ac4663b6cf49cead39bcaae9bdd57efeb080727141"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "d61317f4a5ff9fe5eb03e137491bf99539e153c630a75c156da5f5db1cf674cd"
+}

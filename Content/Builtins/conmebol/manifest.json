@@ -1,0 +1,41 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.conmebol",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.conmebol",
+  "title": "CONMEBOL",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "CONMEBOL international competitions",
+  "dependencies": [],
+  "precedence": {
+    "layer": 102,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/copa-libertadores.json",
+      "sha256": "9bc08550b4b6689da247082c8624cd77ff37b291d52267e7faddb000a3a22c8b"
+    },
+    {
+      "path": "content/competitions/copa-sudamericana.json",
+      "sha256": "8f593c8de10441db537ff775893013048718d770b9c90922e54edc631dbe639a"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "fc31d025a28a17811ee646ad045508279739e914955419fd952ee4a0b0110173"
+}
