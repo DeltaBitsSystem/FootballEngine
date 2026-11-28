@@ -40,7 +40,7 @@ module SituationTests =
                 gs.Players
                 |> Map.map (fun _ p ->
                     { p with
-                        Morale = 80
+                        Mood = { p.Mood with Morale = 80 }
                         Birthday =
                             match p.Affiliation with
                             | YouthProspect club when club = userClub -> DateTime(1990, 1, 1)
@@ -157,17 +157,30 @@ module SituationTests =
               <| fun _ ->
                   let gs = isolate (baseWorld ())
                   let pid = (userSquadContracted gs).Head.Id
-                  let low = gs |> withPlayer pid (fun p -> { p with Morale = 30 })
+
+                  let low =
+                      gs
+                      |> withPlayer pid (fun p ->
+                          { p with
+                              Mood = { p.Mood with Morale = 30 } })
+
                   Expect.isTrue (kindsOf (raise low) |> List.exists (isLeave pid)) "morale 30 asks"
 
-                  let near = gs |> withPlayer pid (fun p -> { p with Morale = 45 })
+                  let near =
+                      gs
+                      |> withPlayer pid (fun p ->
+                          { p with
+                              Mood = { p.Mood with Morale = 45 } })
+
                   Expect.isFalse (kindsOf (raise near) |> List.exists (isLeave pid)) "morale 45 does not"
 
                   // A league game is not a knockout tie, so it must not hold the leave back.
                   let leagueWeek =
                       gs
                       |> withFixture (MatchId 990_001) gs.UserClubId (opponentOf gs) (day0.AddDays 3.0)
-                      |> withPlayer pid (fun p -> { p with Morale = 30 })
+                      |> withPlayer pid (fun p ->
+                          { p with
+                              Mood = { p.Mood with Morale = 30 } })
 
                   Expect.isTrue
                       (kindsOf (raise leagueWeek) |> List.exists (isLeave pid))
@@ -310,7 +323,13 @@ module SituationTests =
 
                   let tired =
                       squad
-                      |> List.fold (fun acc pid -> acc |> withPlayer pid (fun p -> { p with Morale = 20 })) gs
+                      |> List.fold
+                          (fun acc pid ->
+                              acc
+                              |> withPlayer pid (fun p ->
+                                  { p with
+                                      Mood = { p.Mood with Morale = 20 } }))
+                          gs
 
                   let first = Situations.apply config pulse weekStart [] day0 tired |> fst
                   Expect.equal first.Situations.Length 1 "one situation on the day"
@@ -337,7 +356,7 @@ module SituationTests =
                   let twice = Situations.answer config sit.Id SituationChoice.RefuseDemand once
                   let answered = twice.Situations |> List.find (fun s -> s.Id = sit.Id)
                   Expect.equal answered.Resolved (Some SituationChoice.RaiseSalary) "the first answer stands"
-                  Expect.equal twice.Players[pid].Morale once.Players[pid].Morale "no second consequence"
+                  Expect.equal twice.Players[pid].Mood.Morale once.Players[pid].Mood.Morale "no second consequence"
 
                   let answersMessage = twice.Inbox |> List.find (fun m -> m.Id = sit.MessageId)
                   Expect.equal answersMessage.ActionTaken (Some true) "the message is marked acted on"
@@ -416,7 +435,7 @@ module SituationTests =
                   let broken = Situations.apply config pulse [] [] due promised |> fst
 
                   Expect.equal
-                      broken.Players[pid].Unrest
+                      broken.Players[pid].Mood.Unrest
                       (Some UnrestReason.ContractStalled)
                       "not renewed, the grievance comes back"
 
@@ -430,7 +449,7 @@ module SituationTests =
                                   | other -> other })
 
                   let kept = Situations.apply config pulse [] [] due renewed |> fst
-                  Expect.equal kept.Players[pid].Unrest None "renewed, the promise holds"
+                  Expect.equal kept.Players[pid].Mood.Unrest None "renewed, the promise holds"
 
               testCase "hidden academies are chosen by the seed, one per country, and stay inside the configured range"
               <| fun _ ->

@@ -74,7 +74,7 @@ module ManagerCommands =
 
         match rule with
         | U21Develop when age <= 21 -> Some(TrainingPlans.defaultPlanFor p.Position age)
-        | RestTired when p.Condition < config.RestBelowCondition -> Some Rest
+        | RestTired when p.Fitness.Condition < config.RestBelowCondition -> Some Rest
         | RestStarters when (starters gs).Contains p.Id -> Some Rest
         | AllPerform -> Some Perform
         | _ -> None

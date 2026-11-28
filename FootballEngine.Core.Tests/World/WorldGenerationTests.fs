@@ -782,7 +782,7 @@ module WorldGenerationTests =
                           && club.ManagerSince = Some startDate)
                       "every club starts with configured pressure state"
 
-                  Expect.all world.Players.Values (fun p -> p.Unrest.IsNone) "nobody starts unhappy"
+                  Expect.all world.Players.Values (fun p -> p.Mood.Unrest.IsNone) "nobody starts unhappy"
 
                   match
                       WorldScheduler.executeDayWithBalance (

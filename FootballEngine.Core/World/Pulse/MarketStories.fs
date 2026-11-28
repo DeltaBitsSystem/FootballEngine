@@ -18,7 +18,7 @@ module MarketStories =
                     Map.add
                         clubId
                         { club with
-                            FansMood = Math.Clamp(club.FansMood + delta, 0, 100) }
+                            FansMood = Scale.clamp100 (club.FansMood + delta) }
                         gs.Clubs }
         | None -> gs
 
@@ -32,10 +32,12 @@ module MarketStories =
     /// A new arrival starts clean: grievances belonged to the old club.
     let private settle (player: Player) : Player =
         { player with
-            Unrest = None
-            UnrestWeeks = 0
-            BenchWeeks = 0
-            TransferListed = false }
+            Mood =
+                { player.Mood with
+                    Unrest = None
+                    UnrestWeeks = 0
+                    BenchWeeks = 0
+                    TransferListed = false } }
 
     let private applyTransfer
         (config: WorldPulseConfig)
@@ -135,13 +137,15 @@ module MarketStories =
             if roll < config.RumourChance then
                 // Interest only unsettles someone the club depends on, and never overrides a grievance he already has.
                 let state =
-                    if player.Unrest.IsNone && PlayerStories.isRegular config state player then
+                    if player.Mood.Unrest.IsNone && PlayerStories.isRegular config state player then
                         { state with
                             Players =
                                 Map.add
                                     player.Id
                                     { player with
-                                        Unrest = Some UnrestReason.BiggerClubInterest }
+                                        Mood =
+                                            { player.Mood with
+                                                Unrest = Some UnrestReason.BiggerClubInterest } }
                                     state.Players }
                     else
                         state

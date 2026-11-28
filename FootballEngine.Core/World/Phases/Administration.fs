@@ -138,7 +138,9 @@ module Administration =
                         if contract.Salary > limit then
                             { p with
                                 Affiliation = Contracted(owner, { contract with Salary = limit })
-                                Unrest = Some UnrestReason.ContractStalled }
+                                Mood =
+                                    { p.Mood with
+                                        Unrest = Some UnrestReason.ContractStalled } }
                         else
                             p
                     | _ -> p) }

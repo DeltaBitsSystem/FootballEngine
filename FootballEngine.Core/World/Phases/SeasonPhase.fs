@@ -42,8 +42,10 @@ module SeasonPhase =
                 gs.Players
                 |> Map.map (fun _ p ->
                     { p with
-                        Condition = 100
-                        Morale = clamp 40 100 (p.Morale + 10)
+                        Fitness = { p.Fitness with Condition = 100 }
+                        Mood =
+                            { p.Mood with
+                                Morale = clamp 40 100 (p.Mood.Morale + 10) }
                         Status =
                             match p.Status with
                             | Injured(_, until) when until <= nextSeasonStart -> Available

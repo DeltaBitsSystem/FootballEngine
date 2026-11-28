@@ -70,6 +70,6 @@ module TacticsSlice =
                 else
                     starters |> List.averageBy (fun p -> float (f p)) |> int
 
-            {| Fitness = avg _.MatchFitness
+            {| Fitness = avg _.Fitness.MatchFitness
                Skill = avg _.CurrentSkill
-               Morale = avg _.Morale |}
+               Morale = avg _.Mood.Morale |}

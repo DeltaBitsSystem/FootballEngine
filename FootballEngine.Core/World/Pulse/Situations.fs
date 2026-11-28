@@ -69,7 +69,9 @@ module Situations =
                 delta
 
         { p with
-            Morale = PlayerHealth.clamp (p.Morale + amount) }
+            Mood =
+                { p.Mood with
+                    Morale = Scale.clamp100 (p.Mood.Morale + amount) } }
 
     let private updatePlayerIn (pid: PlayerId) (update: Player -> Player) (gs: GameState) : GameState =
         match gs.Players.TryFind pid with
@@ -130,7 +132,7 @@ module Situations =
         else
             userSquad gs
             |> List.filter (fun p ->
-                p.Morale < config.LeaveMoraleBelow
+                p.Mood.Morale < config.LeaveMoraleBelow
                 && p.Status = Available
                 && not (openFor p.Id gs))
             |> List.map (fun p -> SituationKind.FamilyLeave p.Id)
@@ -383,8 +385,12 @@ module Situations =
             let state =
                 gs
                 |> updatePlayerIn pid (fun p ->
-                    { shifted shield config.WageRefuseMorale p with
-                        Unrest = Some UnrestReason.ContractStalled })
+                    let shiftedP = shifted shield config.WageRefuseMorale p
+
+                    { shiftedP with
+                        Mood =
+                            { shiftedP.Mood with
+                                Unrest = Some UnrestReason.ContractStalled } })
 
             outcome state false None
 
@@ -541,8 +547,12 @@ module Situations =
                             updatePlayerIn
                                 pid
                                 (fun p ->
-                                    { shifted (shieldOf config acc) config.StallMorale p with
-                                        Unrest = Some UnrestReason.ContractStalled })
+                                    let shiftedP = shifted (shieldOf config acc) config.StallMorale p
+
+                                    { shiftedP with
+                                        Mood =
+                                            { shiftedP.Mood with
+                                                Unrest = Some UnrestReason.ContractStalled } })
                                 acc
                         | _ -> acc
 
@@ -563,7 +573,7 @@ module Situations =
                                         |> Map.add
                                             club.Id
                                             { club with
-                                                FansMood = Math.Clamp(club.FansMood + config.TipLeakFansMood, 0, 100) } }
+                                                FansMood = Scale.clamp100 (club.FansMood + config.TipLeakFansMood) } }
                             | None -> acc
                         else
                             acc

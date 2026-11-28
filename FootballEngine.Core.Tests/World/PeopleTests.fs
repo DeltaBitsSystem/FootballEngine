@@ -49,8 +49,10 @@ module PeopleTests =
                     { Salary = 100_000m<eur>
                       ExpiryYear = 2040 }
                 )
-            TransferListed = false
-            Unrest = None }
+            Mood =
+                { player.Mood with
+                    TransferListed = false
+                    Unrest = None } }
 
     let private accepted (status: PlayerResponse) =
         match status with

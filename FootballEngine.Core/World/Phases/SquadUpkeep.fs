@@ -30,7 +30,11 @@ module SquadUpkeep =
                 |> List.fold
                     (fun players id ->
                         players
-                        |> Map.change id (Option.map (fun p -> { p with TransferListed = true })))
+                        |> Map.change
+                            id
+                            (Option.map (fun p ->
+                                { p with
+                                    Mood = { p.Mood with TransferListed = true } })))
                     state.Players }
 
     /// The players a club gives up: lowest value first, oldest among equal value, and never the last keepers.

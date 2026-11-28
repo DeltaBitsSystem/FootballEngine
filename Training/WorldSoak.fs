@@ -1180,11 +1180,11 @@ module WorldSoak =
             |> Seq.choose (fun id -> before.Players.TryFind id)
             |> Seq.map (fun p ->
                 let kind =
-                    match p.Unrest with
+                    match p.Mood.Unrest with
                     | Some reason -> sprintf "%A" reason
                     | None -> "none"
 
-                if p.TransferListed then kind + "+listed" else kind)
+                if p.Mood.TransferListed then kind + "+listed" else kind)
             |> Seq.countBy id
             |> Seq.sortBy fst
             |> Seq.map (fun (k, n) -> sprintf "%s=%d" k n)

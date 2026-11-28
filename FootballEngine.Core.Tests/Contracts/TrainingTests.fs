@@ -102,11 +102,17 @@ module TrainingTests =
           Technical = baseTech
           Mental = baseMental
           Goalkeeping = baseGk
-          Condition = condition
-          Fatigue = 0
-          MatchFitness = fitness
-          RecentLoad = 0
-          Morale = 70
+          Fitness =
+            { Condition = condition
+              Fatigue = 0
+              MatchFitness = fitness
+              RecentLoad = 0 }
+          Mood =
+            { Morale = 70
+              Unrest = None
+              BenchWeeks = 0
+              UnrestWeeks = 0
+              TransferListed = false }
           Status = status
           CurrentSkill = skill
           PotentialSkill = potential
@@ -114,10 +120,6 @@ module TrainingTests =
           Affiliation = affiliation
           TrainingPlan = plan
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
-          Unrest = None
-          BenchWeeks = 0
-          UnrestWeeks = 0
-          TransferListed = false
           SeasonStartSkill = 0 }
 
     let private contracted (id: int) pos age plan condition fitness skill potential =
@@ -520,14 +522,14 @@ module TrainingTests =
                   let drained = contracted 1 ST 25 (Develop Finishing) 3 99 70 70
                   let trainedDrained = TrainingPhaseEngine.trainPlayer quiet date None false drained
 
-                  Expect.equal trainedDrained.Condition 0 "condition floors at zero instead of going negative"
-                  Expect.equal trainedDrained.MatchFitness 100 "fitness ceilings at a hundred"
+                  Expect.equal trainedDrained.Fitness.Condition 0 "condition floors at zero instead of going negative"
+                  Expect.equal trainedDrained.Fitness.MatchFitness 100 "fitness ceilings at a hundred"
 
                   let rested = contracted 2 ST 25 Rest 95 1 70 70
                   let trainedRested = TrainingPhaseEngine.trainPlayer quiet date None false rested
 
-                  Expect.equal trainedRested.Condition 100 "a nearly fresh player cannot over-recover"
-                  Expect.equal trainedRested.MatchFitness 0 "idleness cannot push fitness below zero"
+                  Expect.equal trainedRested.Fitness.Condition 100 "a nearly fresh player cannot over-recover"
+                  Expect.equal trainedRested.Fitness.MatchFitness 0 "idleness cannot push fitness below zero"
               }
 
               test "injuryChance rises as condition falls" {
@@ -721,11 +723,16 @@ module TrainingTests =
                   let idle = after.Players[(PlayerId 2)]
                   let awayPlayed = after.Players[(PlayerId 3)]
 
-                  Expect.equal played.Condition (80 - cfg.PostMatchConditionCost) "ninety minutes cost legs"
-                  Expect.equal played.MatchFitness (70 + cfg.PostMatchFitnessGain) "and build sharpness"
-                  Expect.equal idle.Condition 80 "the bench keeps its legs"
-                  Expect.equal idle.MatchFitness (70 - cfg.IdleFitnessLoss) "but loses rhythm"
-                  Expect.equal awayPlayed.Condition (80 - cfg.PostMatchConditionCost) "away starters pay the same price"
+                  Expect.equal played.Fitness.Condition (80 - cfg.PostMatchConditionCost) "ninety minutes cost legs"
+                  Expect.equal played.Fitness.MatchFitness (70 + cfg.PostMatchFitnessGain) "and build sharpness"
+                  Expect.equal idle.Fitness.Condition 80 "the bench keeps its legs"
+                  Expect.equal idle.Fitness.MatchFitness (70 - cfg.IdleFitnessLoss) "but loses rhythm"
+
+                  Expect.equal
+                      awayPlayed.Fitness.Condition
+                      (80 - cfg.PostMatchConditionCost)
+                      "away starters pay the same price"
+
                   Expect.equal after.Players[(PlayerId 4)] bystander "clubs outside the fixture are untouched"
               }
 
@@ -780,20 +787,20 @@ module TrainingTests =
 
                   let after = MatchOutcome.applyPostMatchLoad baseTraining [| outcome |] gs
 
-                  Expect.equal after.Players[(PlayerId 1)].Condition 80 "an unused saved starter is not charged"
+                  Expect.equal after.Players[(PlayerId 1)].Fitness.Condition 80 "an unused saved starter is not charged"
 
                   Expect.equal
-                      after.Players[(PlayerId 1)].MatchFitness
+                      after.Players[(PlayerId 1)].Fitness.MatchFitness
                       (70 - baseTraining.IdleFitnessLoss)
                       "the unused player loses rhythm"
 
                   Expect.equal
-                      after.Players[(PlayerId 2)].Condition
+                      after.Players[(PlayerId 2)].Fitness.Condition
                       (80 - baseTraining.PostMatchConditionCost)
                       "the actual substitute is charged"
 
                   Expect.equal
-                      after.Players[(PlayerId 2)].MatchFitness
+                      after.Players[(PlayerId 2)].Fitness.MatchFitness
                       (70 + baseTraining.PostMatchFitnessGain)
                       "the actual substitute gains sharpness"
 
@@ -817,12 +824,12 @@ module TrainingTests =
                   Expect.equal after.Players[(PlayerId 2)] drifter "a free agent answers to no training ground"
 
                   Expect.equal
-                      after.Players[(PlayerId 1)].Condition
+                      after.Players[(PlayerId 1)].Fitness.Condition
                       (50 + quiet.RestConditionGain)
                       "the pro recovers on schedule"
 
                   Expect.equal
-                      after.Players[(PlayerId 1)].MatchFitness
+                      after.Players[(PlayerId 1)].Fitness.MatchFitness
                       (90 - quiet.RestFitnessLoss)
                       "while losing a little edge"
               }
@@ -915,10 +922,14 @@ module TrainingTests =
 
                   Expect.equal
                       preview.ConditionDelta
-                      (trained.Condition - player.Condition)
+                      (trained.Fitness.Condition - player.Fitness.Condition)
                       "the UI preview and the week agree on legs"
 
-                  Expect.equal preview.FitnessDelta (trained.MatchFitness - player.MatchFitness) "and on sharpness"
+                  Expect.equal
+                      preview.FitnessDelta
+                      (trained.Fitness.MatchFitness - player.Fitness.MatchFitness)
+                      "and on sharpness"
+
                   Expect.equal preview.Target "Finishing" "the preview names the targeted group"
 
                   let previewRec = TrainingPhaseEngine.preview cfg date None true player
@@ -926,12 +937,12 @@ module TrainingTests =
 
                   Expect.equal
                       previewRec.ConditionDelta
-                      (trainedRec.Condition - player.Condition)
+                      (trainedRec.Fitness.Condition - player.Fitness.Condition)
                       "the recovery-week bonus is previewed exactly"
 
                   Expect.equal
                       previewRec.FitnessDelta
-                      (trainedRec.MatchFitness - player.MatchFitness)
+                      (trainedRec.Fitness.MatchFitness - player.Fitness.MatchFitness)
                       "recovery never touches sharpness"
               }
 

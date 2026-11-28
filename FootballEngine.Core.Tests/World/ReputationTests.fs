@@ -602,7 +602,7 @@ module ReputationTests =
                       Expect.equal contract.Salary ceiling "salary cut to the ceiling"
 
                       Expect.equal
-                          after.Players[player.Id].Unrest
+                          after.Players[player.Id].Mood.Unrest
                           (Some UnrestReason.ContractStalled)
                           "cut player has a grievance"
                   | _ -> failtest "the player stays under contract"

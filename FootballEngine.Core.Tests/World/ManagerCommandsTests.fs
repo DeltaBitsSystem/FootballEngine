@@ -29,7 +29,9 @@ module ManagerCommandsTests =
                 |> Map.add
                     player.Id
                     { player with
-                        Condition = condition
+                        Fitness =
+                            { player.Fitness with
+                                Condition = condition }
                         TrainingPlan = Perform } }
 
     let private planOf (id: PlayerId) (gs: GameState) = gs.Players[id].TrainingPlan

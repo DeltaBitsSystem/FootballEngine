@@ -87,7 +87,9 @@ let main args =
                     (PlayerId 1)
                     (Option.map (fun player ->
                         { player with
-                            Morale = player.Morale + 1 })) }
+                            Mood =
+                                { player.Mood with
+                                    Morale = player.Mood.Morale + 1 } })) }
 
     let smallChange = measure (fun () -> runSave changed)
 

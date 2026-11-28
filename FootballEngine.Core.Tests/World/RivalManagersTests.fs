@@ -161,7 +161,7 @@ module RivalManagersTests =
             Technical = setInts value p.Technical
             Mental = setInts value p.Mental
             Goalkeeping = setInts value p.Goalkeeping
-            Condition = 100
+            Fitness = { p.Fitness with Condition = 100 }
             Status = Available }
 
     /// The rival's club reduced to twelve interchangeable players, so what the coach picks can only follow tiredness.
@@ -172,8 +172,12 @@ module RivalManagersTests =
         let players =
             List.zip3 ids levels condition
             |> List.map (fun (id, level, cond) ->
-                { levelled level s.State.Players[id] with
-                    Condition = cond })
+                let leveled = levelled level s.State.Players[id]
+
+                { leveled with
+                    Fitness =
+                        { leveled.Fitness with
+                            Condition = cond } })
 
         let state =
             { s.State with

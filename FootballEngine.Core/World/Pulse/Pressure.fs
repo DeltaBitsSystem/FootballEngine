@@ -291,7 +291,7 @@ module Pressure =
                             let penalised =
                                 { club with
                                     BoardConfidence =
-                                        Math.Clamp(club.BoardConfidence - economy.CrisisConfidencePenalty, 0, 100) }
+                                        Scale.clamp100 (club.BoardConfidence - economy.CrisisConfidencePenalty) }
 
                             { state with
                                 Clubs = state.Clubs |> Map.add clubId penalised },

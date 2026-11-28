@@ -263,7 +263,7 @@ module GamePlanner =
         : LineupSlot list =
         let score (p: Player) (role: Position) =
             TacticalSuitability.stars p role
-            * (1.0 - cfg.RotationWeight * reading * (1.0 - float p.Condition / 100.0))
+            * (1.0 - cfg.RotationWeight * reading * (1.0 - float p.Fitness.Condition / 100.0))
 
         fillSlots score (FormationData.getFormation formation) players
         |> List.map (fun (slot, p) -> { slot with PlayerId = Some p.Id })

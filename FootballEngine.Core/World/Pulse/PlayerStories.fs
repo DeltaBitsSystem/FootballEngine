@@ -90,7 +90,7 @@ module PlayerStories =
 
         let interested =
             regular
-            && p.Unrest = Some UnrestReason.BiggerClubInterest
+            && p.Mood.Unrest = Some UnrestReason.BiggerClubInterest
             && interest.Contains p.Id
 
         let benched =
@@ -120,37 +120,39 @@ module PlayerStories =
         let benchWeeks =
             match eleven with
             // Without a lineup there is no evidence either way, so the count is left alone.
-            | None -> p.BenchWeeks
+            | None -> p.Mood.BenchWeeks
             | Some starters when starters.Contains p.Id -> 0
             | Some _ ->
                 if regular && p.Status = Available then
-                    p.BenchWeeks + 1
+                    p.Mood.BenchWeeks + 1
                 else
                     0
 
         let cause = causeOf config date interest regular benchWeeks p
-        let weeks = if cause.IsSome then p.UnrestWeeks + 1 else 0
+        let weeks = if cause.IsSome then p.Mood.UnrestWeeks + 1 else 0
         let request = cause.IsSome && weeks = config.TransferRequestWeeks
 
         let updated =
             { p with
-                BenchWeeks = benchWeeks
-                Unrest = cause
-                UnrestWeeks = weeks
-                Morale =
-                    if cause.IsSome then
-                        PlayerHealth.clamp (p.Morale - config.UnrestMoralePerWeek)
-                    else
-                        p.Morale
-                TransferListed =
-                    match cause with
-                    | None -> false
-                    | Some _ -> p.TransferListed || request }
+                Mood =
+                    { p.Mood with
+                        BenchWeeks = benchWeeks
+                        Unrest = cause
+                        UnrestWeeks = weeks
+                        Morale =
+                            if cause.IsSome then
+                                Scale.clamp100 (p.Mood.Morale - config.UnrestMoralePerWeek)
+                            else
+                                p.Mood.Morale
+                        TransferListed =
+                            match cause with
+                            | None -> false
+                            | Some _ -> p.Mood.TransferListed || request } }
 
         // Announced when the contract grievance begins, not every week it lasts.
         let contractMonths =
             match cause, Player.contractOf p with
-            | Some UnrestReason.ContractStalled, Some contract when p.Unrest <> cause ->
+            | Some UnrestReason.ContractStalled, Some contract when p.Mood.Unrest <> cause ->
                 Some(max 0 (monthsLeft date contract))
             | _ -> None
 
@@ -222,7 +224,10 @@ module PlayerStories =
             gs.Players
             |> Map.filter (fun _ p ->
                 (Player.contractOf p).IsNone
-                && (p.Unrest.IsSome || p.UnrestWeeks > 0 || p.BenchWeeks > 0 || p.TransferListed))
+                && (p.Mood.Unrest.IsSome
+                    || p.Mood.UnrestWeeks > 0
+                    || p.Mood.BenchWeeks > 0
+                    || p.Mood.TransferListed))
 
         { gs with
             Players =
@@ -231,10 +236,12 @@ module PlayerStories =
                     Map.add
                         id
                         { p with
-                            Unrest = None
-                            UnrestWeeks = 0
-                            BenchWeeks = 0
-                            TransferListed = false }
+                            Mood =
+                                { p.Mood with
+                                    Unrest = None
+                                    UnrestWeeks = 0
+                                    BenchWeeks = 0
+                                    TransferListed = false } }
                         players) }
 
     // ---- breakout ----------------------------------------------------------------------------------------------
@@ -448,10 +455,12 @@ module PlayerStories =
                             p.Id
                             (Option.map (fun row ->
                                 { row with
-                                    Unrest = None
-                                    UnrestWeeks = 0
-                                    BenchWeeks = 0
-                                    TransferListed = false })) })
+                                    Mood =
+                                        { row.Mood with
+                                            Unrest = None
+                                            UnrestWeeks = 0
+                                            BenchWeeks = 0
+                                            TransferListed = false } })) })
 
         let affectedClubs =
             retirees
@@ -562,7 +571,7 @@ module PlayerStories =
                 |> bySkill
                 |> List.truncate 3
                 |> List.filter (fun p ->
-                    (p.Unrest.IsSome || p.TransferListed)
+                    (p.Mood.Unrest.IsSome || p.Mood.TransferListed)
                     && (gs.Players
                         |> Map.tryFind p.Id
                         |> Option.exists (fun n -> n.Affiliation = FreeAgent)))

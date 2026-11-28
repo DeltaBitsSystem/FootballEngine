@@ -93,7 +93,7 @@ module PlayerView =
                                                     Localization.resolve
                                                         TranslationKey.PlayerAgeMorale
                                                         [ "age", string (Player.age currentDate p)
-                                                          "morale", string p.Morale ]
+                                                          "morale", string p.Mood.Morale ]
                                                 )
                                                 TextBlock.fontSize 13.0
                                                 TextBlock.foreground Theme.TextMuted ] ] ]
@@ -106,7 +106,7 @@ module PlayerView =
                                               [ TextBlock.text (tr TranslationKey.PlayerCondition)
                                                 TextBlock.fontSize 12.0
                                                 TextBlock.foreground Theme.TextMuted ]
-                                          bar (float p.Condition) 100.0 (conditionColor p.Condition) 6.0 ] ]
+                                          bar (float p.Fitness.Condition) 100.0 (conditionColor p.Fitness.Condition) 6.0 ] ]
                               TextBlock.create
                                   [ Grid.column 6
                                     TextBlock.text $"€{int (Player.playerValue p.CurrentSkill / 1_000_000m<eur>)}M"
@@ -282,7 +282,7 @@ module PlayerView =
                                                                                                             )
                                                                                                             "morale",
                                                                                                             string
-                                                                                                                p.Morale ]
+                                                                                                                p.Mood.Morale ]
                                                                                                   )
                                                                                                   TextBlock.fontSize
                                                                                                       14.0
@@ -302,11 +302,11 @@ module PlayerView =
                                                                         Theme.Accent
                                                                     figure
                                                                         TranslationKey.PlayerCondition
-                                                                        $"{p.Condition}%%"
-                                                                        (conditionColor p.Condition)
+                                                                        $"{p.Fitness.Condition}%%"
+                                                                        (conditionColor p.Fitness.Condition)
                                                                     figure
                                                                         TranslationKey.PlayerMatchFitness
-                                                                        $"{p.MatchFitness}%%"
+                                                                        $"{p.Fitness.MatchFitness}%%"
                                                                         Theme.TextMain
                                                                     figure
                                                                         TranslationKey.PlayerContract

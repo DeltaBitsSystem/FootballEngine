@@ -31,8 +31,8 @@ module MatchContextBuilder =
         let w = float32 t.ReadinessConditionWeight
 
         let mixed =
-            w * (float32 p.Condition / 100.0f)
-            + (1.0f - w) * (float32 p.MatchFitness / 100.0f)
+            w * (float32 p.Fitness.Condition / 100.0f)
+            + (1.0f - w) * (float32 p.Fitness.MatchFitness / 100.0f)
 
         float32 t.ReadinessFloor + (1.0f - float32 t.ReadinessFloor) * mixed
 
@@ -169,13 +169,15 @@ module MatchContextBuilder =
                     let starters =
                         starterData
                         |> List.mapi (fun index (_, player) ->
-                            participantOf profiles.[index] (float32 player.Condition / 100.0f))
+                            participantOf profiles.[index] (float32 player.Fitness.Condition / 100.0f))
                         |> Array.ofList
 
                     let substitutes =
                         benchPlayers
                         |> List.mapi (fun index player ->
-                            participantOf profiles.[starterData.Length + index] (float32 player.Condition / 100.0f))
+                            participantOf
+                                profiles.[starterData.Length + index]
+                                (float32 player.Fitness.Condition / 100.0f))
                         |> Array.ofList
 
                     Some(

@@ -746,11 +746,17 @@ let private handBuiltPlayer =
           Kicking = 1
           OneOnOne = 1
           AerialReach = 1 }
-      Condition = 100
-      Fatigue = 0
-      MatchFitness = 100
-      RecentLoad = 0
-      Morale = 70
+      Fitness =
+        { Condition = 100
+          Fatigue = 0
+          MatchFitness = 100
+          RecentLoad = 0 }
+      Mood =
+        { Morale = 70
+          Unrest = None
+          BenchWeeks = 0
+          UnrestWeeks = 0
+          TransferListed = false }
       Status = Available
       CurrentSkill = 70
       PotentialSkill = 75
@@ -763,10 +769,6 @@ let private handBuiltPlayer =
         )
       TrainingPlan = Perform
       ExperienceModifiers = ExperienceModifiers.defaultModifiers
-      Unrest = None
-      BenchWeeks = 0
-      UnrestWeeks = 0
-      TransferListed = false
       SeasonStartSkill = 0 }
 
 
@@ -836,10 +838,12 @@ let fullStateTests =
         // seeds other tests in this suite rely on.
         let restless =
             { handBuiltPlayer with
-                Unrest = Some UnrestReason.LackOfMinutes
-                BenchWeeks = 5
-                UnrestWeeks = 2
-                TransferListed = true
+                Mood =
+                    { handBuiltPlayer.Mood with
+                        Unrest = Some UnrestReason.LackOfMinutes
+                        BenchWeeks = 5
+                        UnrestWeeks = 2
+                        TransferListed = true }
                 SeasonStartSkill = 61 }
 
         let queues =

@@ -207,15 +207,15 @@ module Training =
             if squad.IsEmpty then
                 0
             else
-                squad |> List.averageBy (fun p -> float p.Condition) |> int
+                squad |> List.averageBy (fun p -> float p.Fitness.Condition) |> int
 
         let avgFit =
             if squad.IsEmpty then
                 0
             else
-                squad |> List.averageBy (fun p -> float p.MatchFitness) |> int
+                squad |> List.averageBy (fun p -> float p.Fitness.MatchFitness) |> int
 
-        let tired = squad |> List.filter (fun p -> p.Condition < 65) |> List.length
+        let tired = squad |> List.filter (fun p -> p.Fitness.Condition < 65) |> List.length
         let injured = squad |> List.filter TrainingPlans.isRehab |> List.length
         let ratings = TrainingPhaseEngine.coachingOf gs gs.UserClubId
 
@@ -233,7 +233,7 @@ module Training =
             |> List.filter (fun p -> xi.Contains p.Id)
             |> function
                 | [] -> None
-                | starters -> Some(starters |> List.averageBy (fun p -> float p.Condition) |> int)
+                | starters -> Some(starters |> List.averageBy (fun p -> float p.Fitness.Condition) |> int)
 
         let congestionBanner =
             if congestion >= 2 then
@@ -327,7 +327,7 @@ module Training =
         (onClick: unit -> unit)
         : IView =
         let chipText, chipColor = TrainingPresenter.planChipText p
-        let condColor = TrainingPresenter.batteryColor p.Condition
+        let condColor = TrainingPresenter.batteryColor p.Fitness.Condition
         let isXi = ctx.Xi.Contains p.Id
 
         let gap = max 0 (p.PotentialSkill - p.CurrentSkill)
@@ -412,18 +412,18 @@ module Training =
                                     StackPanel.margin (12.0, 0.0, 0.0, 0.0)
                                     StackPanel.children
                                         [ TextBlock.create
-                                              [ TextBlock.text $"COND {p.Condition}"
+                                              [ TextBlock.text $"COND {p.Fitness.Condition}"
                                                 TextBlock.fontSize 9.0
                                                 TextBlock.fontWeight FontWeight.Bold
                                                 TextBlock.foreground condColor
                                                 TextBlock.horizontalAlignment HorizontalAlignment.Right ]
-                                          miniBar p.Condition condColor 90.0 ] ]
+                                          miniBar p.Fitness.Condition condColor 90.0 ] ]
                               TextBlock.create
                                   [ Grid.column 3
-                                    TextBlock.text (sprintf "%d%%" p.MatchFitness)
+                                    TextBlock.text (sprintf "%d%%" p.Fitness.MatchFitness)
                                     TextBlock.fontSize 11.0
                                     TextBlock.fontWeight FontWeight.Bold
-                                    TextBlock.foreground (TrainingPresenter.batteryColor p.MatchFitness)
+                                    TextBlock.foreground (TrainingPresenter.batteryColor p.Fitness.MatchFitness)
                                     TextBlock.verticalAlignment VerticalAlignment.Center
                                     TextBlock.margin (12.0, 0.0, 0.0, 0.0) ]
                               TextBlock.create
@@ -673,8 +673,8 @@ module Training =
                                     TextBlock.foreground Theme.TextMuted
                                     TextBlock.margin (0.0, 2.0, 0.0, 14.0) ]
                               rehabBanner
-                              batteryRow "CONDITION" player.Condition
-                              batteryRow "SHARPNESS" player.MatchFitness
+                              batteryRow "CONDITION" player.Fitness.Condition
+                              batteryRow "SHARPNESS" player.Fitness.MatchFitness
                               batteryRow
                                   "POTENTIAL"
                                   (if player.PotentialSkill = 0 then
@@ -779,7 +779,7 @@ module Training =
                                                                                       0
                                                                                       (min
                                                                                           100
-                                                                                          (player.Condition
+                                                                                          (player.Fitness.Condition
                                                                                            + prev.ConditionDelta))
                                                                               ))
                                                                       ) ]

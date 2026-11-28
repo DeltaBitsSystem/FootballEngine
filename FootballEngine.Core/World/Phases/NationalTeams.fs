@@ -41,7 +41,7 @@ module NationalTeams =
                     | PlayerStatus.Injured _ -> false
                     | PlayerStatus.Available
                     | PlayerStatus.Suspended _ -> true))
-            |> Seq.map (fun player -> player, float player.CurrentSkill * float player.Condition / 100.0)
+            |> Seq.map (fun player -> player, float player.CurrentSkill * float player.Fitness.Condition / 100.0)
             |> Seq.sortBy (fun (player, score) -> -score, player.Id)
             |> List.ofSeq
 

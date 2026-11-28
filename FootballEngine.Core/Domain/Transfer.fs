@@ -39,7 +39,7 @@ module TransferNegotiation =
     /// A seller in crisis asks less again, since the buyer knows the club has to sell.
     let askingPrice (config: MarketConfig) (sellerInCrisis: bool) (rank: int) (p: Player) : Money =
         let multiplier =
-            if p.TransferListed || sellerInCrisis then
+            if p.Mood.TransferListed || sellerInCrisis then
                 config.ListedSellMultiplier
             elif rank < config.ImportantSellRank then
                 config.ImportantSellMultiplier
@@ -102,8 +102,8 @@ module TransferNegotiation =
             homecoming
             || (match seller, p.Affiliation with
                 | Some s, Contracted _ ->
-                    p.TransferListed
-                    || p.Unrest.IsSome
+                    p.Mood.TransferListed
+                    || p.Mood.Unrest.IsSome
                     || buyer.Reputation >= s.Reputation - config.PlayerReputationGap
                 | _ -> true)
 
@@ -186,7 +186,9 @@ module Transfer =
 
             let updatedPlayer (signedPlayer: Player) =
                 { signedPlayer with
-                    Morale = min 100 (player.Morale + 10) }
+                    Mood =
+                        { signedPlayer.Mood with
+                            Morale = min 100 (player.Mood.Morale + 10) } }
                 |> PlayerSpells.moveTo gs.CurrentDate (Some buyerId) false
 
             { signed with
@@ -336,7 +338,9 @@ module Transfer =
                             playerId
                             (Option.map (fun releasedPlayer ->
                                 { releasedPlayer with
-                                    TransferListed = false }
+                                    Mood =
+                                        { releasedPlayer.Mood with
+                                            TransferListed = false } }
                                 |> PlayerSpells.moveTo gs.CurrentDate None false)) }
             | FreeAgent
             | Retired -> gs

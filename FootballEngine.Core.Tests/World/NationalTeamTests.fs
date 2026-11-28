@@ -263,7 +263,7 @@ module NationalTeamTests =
                   Expect.isGreaterThanOrEqual keepers squadConfig.MinGoalkeepers "the squad carries its keepers"
 
                   let score (p: Player) =
-                      float p.CurrentSkill * float p.Condition / 100.0
+                      float p.CurrentSkill * float p.Fitness.Condition / 100.0
 
                   let eligibleOutfield =
                       gs.Players.Values

@@ -91,13 +91,15 @@ module Tactics =
         let conditionColor =
             player
             |> Option.map (fun p ->
-                if p.MatchFitness >= 75 then Theme.Success
-                elif p.MatchFitness >= 50 then Theme.Warning
+                if p.Fitness.MatchFitness >= 75 then Theme.Success
+                elif p.Fitness.MatchFitness >= 50 then Theme.Warning
                 else Theme.Danger)
             |> Option.defaultValue "#10ffffff"
 
         let conditionText =
-            player |> Option.map (fun p -> $"{p.MatchFitness}%%") |> Option.defaultValue ""
+            player
+            |> Option.map (fun p -> $"{p.Fitness.MatchFitness}%%")
+            |> Option.defaultValue ""
 
         let skillText =
             player |> Option.map (fun p -> string p.CurrentSkill) |> Option.defaultValue ""
@@ -632,7 +634,7 @@ module Tactics =
 
     let private selectionInfoRow (p: Player) (slotRole: Position option) (dispatch: AppMsgs.Msg -> unit) =
         let col = Theme.positionColor p.Position
-        let fitCol = PlayerPresenter.fitnessColor p.MatchFitness
+        let fitCol = PlayerPresenter.fitnessColor p.Fitness.MatchFitness
 
         let suitPos = slotRole |> Option.defaultValue p.Position
         let stars = TacticalSuitability.stars p suitPos
@@ -709,7 +711,7 @@ module Tactics =
                                                 Border.cornerRadius 2.5
                                                 Border.verticalAlignment VerticalAlignment.Center ]
                                           TextBlock.create
-                                              [ TextBlock.text (sprintf "%d%%" p.MatchFitness)
+                                              [ TextBlock.text (sprintf "%d%%" p.Fitness.MatchFitness)
                                                 TextBlock.foreground fitCol
                                                 TextBlock.fontSize 9.0
                                                 TextBlock.fontWeight FontWeight.Bold
@@ -953,7 +955,7 @@ module Tactics =
                     GameState.getUserSquad gs
                     |> List.filter (fun player -> player.Status = Available)
                     |> List.sortBy (fun player ->
-                        -TacticalSuitability.stars player slot.Role, -player.MatchFitness, player.Id)
+                        -TacticalSuitability.stars player slot.Role, -player.Fitness.MatchFitness, player.Id)
                     |> List.toArray
 
                 let labels =
@@ -964,7 +966,7 @@ module Tactics =
                             [ "name", player.Name
                               "position", string player.Position
                               "stars", (TacticalSuitability.stars player slot.Role).ToString("0.0")
-                              "fitness", string player.MatchFitness ])
+                              "fitness", string player.Fitness.MatchFitness ])
 
                 [ TextBlock.create
                       [ TextBlock.text (Localization.resolve TranslationKey.ChooseForSlot [ "role", string slot.Role ])

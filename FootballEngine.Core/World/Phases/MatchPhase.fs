@@ -206,7 +206,7 @@ module MatchOutcome =
                 |> Map.map (fun id c ->
                     if id = homeId || id = awayId then
                         { c with
-                            Morale = clamp 0 100 (c.Morale + clubDelta id) }
+                            Morale = Scale.clamp100 (c.Morale + clubDelta id) }
                     else
                         c)
             Players =
@@ -215,7 +215,9 @@ module MatchOutcome =
                     match Player.clubOf p with
                     | Some cid when cid = homeId || cid = awayId ->
                         { p with
-                            Morale = clamp 0 100 (p.Morale + playerDelta cid) }
+                            Mood =
+                                { p.Mood with
+                                    Morale = Scale.clamp100 (p.Mood.Morale + playerDelta cid) } }
                     | _ -> p) }
 
     let fixtureToCompMap (gs: GameState) =
@@ -544,13 +546,17 @@ module MatchOutcome =
                     |> Map.map (fun pid p ->
                         if Set.contains pid played then
                             { p with
-                                Condition = max 0 (p.Condition - cfg.PostMatchConditionCost)
-                                MatchFitness = min 100 (p.MatchFitness + cfg.PostMatchFitnessGain) }
+                                Fitness =
+                                    { p.Fitness with
+                                        Condition = max 0 (p.Fitness.Condition - cfg.PostMatchConditionCost)
+                                        MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain) } }
                         else
                             match Player.clubOf p with
                             | Some cid when Set.contains cid involved ->
                                 { p with
-                                    MatchFitness = max 0 (p.MatchFitness - cfg.IdleFitnessLoss) }
+                                    Fitness =
+                                        { p.Fitness with
+                                            MatchFitness = max 0 (p.Fitness.MatchFitness - cfg.IdleFitnessLoss) } }
                             | _ -> p) }
 
 module MatchPhase =

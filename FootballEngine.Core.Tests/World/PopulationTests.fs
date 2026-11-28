@@ -75,8 +75,10 @@ module PopulationTests =
                         Birthday = DateTime(gs.Season - age, 1, 1)
                         CurrentSkill = skill
                         Status = Available
-                        Unrest = None
-                        TransferListed = false
+                        Mood =
+                            { p.Mood with
+                                Unrest = None
+                                TransferListed = false }
                         Affiliation =
                             Contracted(
                                 club,
@@ -157,7 +159,9 @@ module PopulationTests =
                           unhappy
                           (fun p ->
                               { p with
-                                  Unrest = Some UnrestReason.LackOfMinutes })
+                                  Mood =
+                                      { p.Mood with
+                                          Unrest = Some UnrestReason.LackOfMinutes } })
                           gs
 
                   let rolled =
@@ -725,8 +729,10 @@ module PopulationTests =
                           pid
                           (fun p ->
                               { p with
-                                  Unrest = Some UnrestReason.ContractStalled
-                                  UnrestWeeks = 4 })
+                                  Mood =
+                                      { p.Mood with
+                                          Unrest = Some UnrestReason.ContractStalled
+                                          UnrestWeeks = 4 } })
                           gs
 
                   let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
@@ -736,8 +742,8 @@ module PopulationTests =
                       (Some(gs.Season + 3))
                       "the stall is what the renewal resolves, so he signs"
 
-                  Expect.isNone after.Players[pid].Unrest "the renewal clears the stall"
-                  Expect.equal after.Players[pid].UnrestWeeks 0 "and the weeks of unrest with it"
+                  Expect.isNone after.Players[pid].Mood.Unrest "the renewal clears the stall"
+                  Expect.equal after.Players[pid].Mood.UnrestWeeks 0 "and the weeks of unrest with it"
 
               testCase "a regular unsettled by interest elsewhere still refuses the renewal and keeps his unrest"
               <| fun _ ->
@@ -751,7 +757,9 @@ module PopulationTests =
                           pid
                           (fun p ->
                               { p with
-                                  Unrest = Some UnrestReason.BiggerClubInterest })
+                                  Mood =
+                                      { p.Mood with
+                                          Unrest = Some UnrestReason.BiggerClubInterest } })
                           gs
 
                   let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
@@ -762,7 +770,7 @@ module PopulationTests =
                       "interest elsewhere refuses the terms"
 
                   Expect.equal
-                      after.Players[pid].Unrest
+                      after.Players[pid].Mood.Unrest
                       (Some UnrestReason.BiggerClubInterest)
                       "the unrest stays, since nothing resolved it"
 
@@ -852,9 +860,11 @@ module PopulationTests =
                           pid
                           (fun p ->
                               { p with
-                                  Unrest = Some UnrestReason.ContractStalled
-                                  UnrestWeeks = 3
-                                  TransferListed = true })
+                                  Mood =
+                                      { p.Mood with
+                                          Unrest = Some UnrestReason.ContractStalled
+                                          UnrestWeeks = 3
+                                          TransferListed = true } })
                           gs
 
                   let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
@@ -864,8 +874,8 @@ module PopulationTests =
                       (Some(gs.Season + 3))
                       "the stall and the request it caused are resolved by the renewal"
 
-                  Expect.isNone after.Players[pid].Unrest "the renewal clears the stall"
-                  Expect.isFalse after.Players[pid].TransferListed "and the listing it caused"
+                  Expect.isNone after.Players[pid].Mood.Unrest "the renewal clears the stall"
+                  Expect.isFalse after.Players[pid].Mood.TransferListed "and the listing it caused"
 
               testCase "a listed regular with interest elsewhere still refuses the renewal"
               <| fun _ ->
@@ -879,8 +889,10 @@ module PopulationTests =
                           pid
                           (fun p ->
                               { p with
-                                  Unrest = Some UnrestReason.BiggerClubInterest
-                                  TransferListed = true })
+                                  Mood =
+                                      { p.Mood with
+                                          Unrest = Some UnrestReason.BiggerClubInterest
+                                          TransferListed = true } })
                           gs
 
                   let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
@@ -890,7 +902,7 @@ module PopulationTests =
                       (Some gs.Season)
                       "a listing with other unrest refuses the terms"
 
-                  Expect.isTrue after.Players[pid].TransferListed "the listing stays with the player who wants out"
+                  Expect.isTrue after.Players[pid].Mood.TransferListed "the listing stays with the player who wants out"
 
               testCase
                   "renewals fit the room left by the wages that run on: the best two of three wanted renew, and the old rule renews fewer"
@@ -921,8 +933,10 @@ module PopulationTests =
                                   { q with
                                       CurrentSkill = skill
                                       Birthday = DateTime(season - age, 1, 1)
-                                      Unrest = None
-                                      TransferListed = false
+                                      Mood =
+                                          { q.Mood with
+                                              Unrest = None
+                                              TransferListed = false }
                                       Affiliation =
                                           Contracted(
                                               club,
@@ -1159,7 +1173,7 @@ module PopulationTests =
                                           | Contracted(c, ct) when q.Id = target ->
                                               { q with
                                                   Birthday = DateTime(season - 28, 1, 1)
-                                                  Unrest = None
+                                                  Mood = { q.Mood with Unrest = None }
                                                   Affiliation = Contracted(c, { ct with ExpiryYear = season }) }
                                           | Contracted(c, ct) ->
                                               { q with
@@ -1222,7 +1236,7 @@ module PopulationTests =
                                           Finance = { c.Finance with Cash = cash } })) }
 
                   let listedOf (gs: GameState) =
-                      GameState.getSquad club gs |> List.filter (fun p -> p.TransferListed)
+                      GameState.getSquad club gs |> List.filter (fun p -> p.Mood.TransferListed)
 
                   let crisis = SquadUpkeep.run market (withCash -1_000_000_000m<eur>) |> listedOf
                   let healthy = SquadUpkeep.run market (withCash 40_000_000m<eur>) |> listedOf

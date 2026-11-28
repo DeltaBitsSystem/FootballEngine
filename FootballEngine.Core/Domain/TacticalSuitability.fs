@@ -114,7 +114,7 @@ module TacticalSuitability =
     let stars (p: Player) (pos: Position) : float = rating p pos / 20.0 * 5.0
 
     let private score (p: Player) (pos: Position) : float =
-        stars p pos * (0.7 + 0.3 * float p.MatchFitness / 100.0)
+        stars p pos * (0.7 + 0.3 * float p.Fitness.MatchFitness / 100.0)
 
     /// Greedy best XI for the given slots: each slot takes the best remaining
     /// player by suitability blended with sharpness. Deterministic by slot order.

@@ -17,7 +17,6 @@ open FootballEngine.World
 /// rolls use the shared deterministic stream in Map key order.
 module TrainingPhaseEngine =
 
-    let private clamp01 (v: int) = max 0 (min 100 v)
 
     let private ageMult (cfg: TrainingConfig) (age: int) : float =
         if age <= 18 then cfg.AgeMultU18
@@ -336,11 +335,11 @@ module TrainingPhaseEngine =
             | Some Perform -> "Maintenance"
             | Some Rest -> "Recovery"
 
-        { GrowthPct = growthChanceWith cfg age tilt plan gap p.Condition r * 100.0
+        { GrowthPct = growthChanceWith cfg age tilt plan gap p.Fitness.Condition r * 100.0
           Target = target
           ConditionDelta = condDelta + (if recoveryWeek then cfg.RecoveryConditionGain else 0)
           FitnessDelta = fitDelta
-          InjuryPct = injuryChanceWith cfg planAdd p.Condition r.Physio * 100.0 }
+          InjuryPct = injuryChanceWith cfg planAdd p.Fitness.Condition r.Physio * 100.0 }
 
     let preview
         (cfg: TrainingConfig)
@@ -360,7 +359,7 @@ module TrainingPhaseEngine =
         (p: Player)
         : Player =
         let gap = p.PotentialSkill - p.CurrentSkill
-        let chance = growthChanceWith cfg age tilt plan gap p.Condition ratings
+        let chance = growthChanceWith cfg age tilt plan gap p.Fitness.Condition ratings
         let roll = rollProbability ()
 
         match plan with
@@ -408,22 +407,28 @@ module TrainingPhaseEngine =
         let condDelta, fitDelta = batteryDeltas cfg plan
 
         { p with
-            Condition = clamp01 (p.Condition + condDelta)
-            MatchFitness = clamp01 (p.MatchFitness + fitDelta) }
+            Fitness =
+                { p.Fitness with
+                    Condition = Scale.clamp100 (p.Fitness.Condition + condDelta)
+                    MatchFitness = Scale.clamp100 (p.Fitness.MatchFitness + fitDelta) } }
 
     let private applyHealthTransition (plan: IndividualPlan option) (p: Player) : Player =
         let transition = Training.healthTransition plan
 
         { p with
-            Fatigue = clamp01 (p.Fatigue + transition.FatigueDelta)
-            RecentLoad = clamp01 (p.RecentLoad + transition.LoadDelta) }
+            Fitness =
+                { p.Fitness with
+                    Fatigue = Scale.clamp100 (p.Fitness.Fatigue + transition.FatigueDelta)
+                    RecentLoad = Scale.clamp100 (p.Fitness.RecentLoad + transition.LoadDelta) } }
 
     let private applyRecoveryEmphasis (cfg: TrainingConfig) (p: Player) : Player =
         { p with
-            Condition = clamp01 (p.Condition + cfg.RecoveryConditionGain) }
+            Fitness =
+                { p.Fitness with
+                    Condition = Scale.clamp100 (p.Fitness.Condition + cfg.RecoveryConditionGain) } }
 
     let private maybeInjure (cfg: TrainingConfig) (planAdd: float) (physio: int) (date: DateTime) (p: Player) : Player =
-        if rollProbability () < injuryChanceWith cfg planAdd p.Condition physio then
+        if rollProbability () < injuryChanceWith cfg planAdd p.Fitness.Condition physio then
             { p with
                 Status = Injured(InjurySeverity.Minor, date.AddDays(7.0)) }
         else
@@ -540,12 +545,14 @@ module TrainingPhaseEngine =
                                 | Some(Develop _) -> cfg.DevelopInjuryAdd
                                 | _ -> 0.0
 
-                            let tiredness = 1.0 - float p.Condition / 100.0
+                            let tiredness = 1.0 - float p.Fitness.Condition / 100.0
                             let weeklyRisk = cfg.BaseInjuryRisk + tiredness * cfg.TiredInjuryScale + planAdd
                             let cumulative = 1.0 - (1.0 - weeklyRisk) ** float weeks
 
                             { p with
-                                Condition = clamp01 (p.Condition - costOf plan * weeks)
+                                Fitness =
+                                    { p.Fitness with
+                                        Condition = Scale.clamp100 (p.Fitness.Condition - costOf plan * weeks) }
                                 Status =
                                     if
                                         seeded

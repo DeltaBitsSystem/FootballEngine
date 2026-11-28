@@ -87,11 +87,17 @@ module AiMarketTests =
               Kicking = 1
               OneOnOne = 1
               AerialReach = 1 }
-          Condition = 100
-          Fatigue = 0
-          MatchFitness = 100
-          RecentLoad = 0
-          Morale = 70
+          Fitness =
+            { Condition = 100
+              Fatigue = 0
+              MatchFitness = 100
+              RecentLoad = 0 }
+          Mood =
+            { Morale = 70
+              Unrest = None
+              BenchWeeks = 0
+              UnrestWeeks = 0
+              TransferListed = false }
           Status = Available
           CurrentSkill = skill
           PotentialSkill = skill
@@ -103,10 +109,6 @@ module AiMarketTests =
                  Contracted(clubId, { Salary = salary; ExpiryYear = 2028 }))
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
-          Unrest = None
-          BenchWeeks = 0
-          UnrestWeeks = 0
-          TransferListed = false
           SeasonStartSkill = skill }
 
     let private mkClub (id: ClubId) (reputation: int) (cash: Money) (players: PlayerId list) : Club =
@@ -667,7 +669,7 @@ module AiMarketTests =
 
                   let listed =
                       opened.Players.Values
-                      |> Seq.filter (fun p -> p.TransferListed && Player.clubOf p = Some(ClubId 1))
+                      |> Seq.filter (fun p -> p.Mood.TransferListed && Player.clubOf p = Some(ClubId 1))
                       |> Seq.length
 
                   Expect.equal listed (big.Length - market.TargetSquadMax) "the surplus is listed"
@@ -795,7 +797,7 @@ module AiMarketTests =
 
                   let listed =
                       after.Players.Values
-                      |> Seq.filter (fun p -> p.TransferListed && Player.clubOf p = Some(ClubId 2))
+                      |> Seq.filter (fun p -> p.Mood.TransferListed && Player.clubOf p = Some(ClubId 2))
                       |> Seq.map _.Id
                       |> List.ofSeq
 

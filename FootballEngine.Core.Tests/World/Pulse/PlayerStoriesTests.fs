@@ -61,11 +61,13 @@ module PlayerStoriesTests =
                                       ExpiryYear = (start gs).Year + 5 }
                                 )
                             Status = Available
-                            Morale = 60
-                            Unrest = None
-                            BenchWeeks = 0
-                            UnrestWeeks = 0
-                            TransferListed = false })
+                            Mood =
+                                { x.Mood with
+                                    Morale = 60
+                                    Unrest = None
+                                    BenchWeeks = 0
+                                    UnrestWeeks = 0
+                                    TransferListed = false } })
                     state)
             gs
 
@@ -153,33 +155,41 @@ module PlayerStoriesTests =
               <| fun _ ->
                   let s = scene (aiClub world.Value) world.Value
                   let before = weeks (config.UnrestBenchWeeks - 1) (benched s)
-                  Expect.equal before.Players[s.Star].BenchWeeks (config.UnrestBenchWeeks - 1) "counting"
-                  Expect.isNone before.Players[s.Star].Unrest "one week short"
+                  Expect.equal before.Players[s.Star].Mood.BenchWeeks (config.UnrestBenchWeeks - 1) "counting"
+                  Expect.isNone before.Players[s.Star].Mood.Unrest "one week short"
 
                   let at = weeks config.UnrestBenchWeeks (benched s)
-                  Expect.equal at.Players[s.Star].Unrest (Some UnrestReason.LackOfMinutes) "at the threshold"
-                  Expect.equal at.Players[s.Star].UnrestWeeks 1 "unrest starts counting"
+                  Expect.equal at.Players[s.Star].Mood.Unrest (Some UnrestReason.LackOfMinutes) "at the threshold"
+                  Expect.equal at.Players[s.Star].Mood.UnrestWeeks 1 "unrest starts counting"
 
               testCase "starting again resets the count so the threshold needs a fresh run"
               <| fun _ ->
                   let s = scene (aiClub world.Value) world.Value
                   let sat = weeks 2 (benched s)
-                  Expect.equal sat.Players[s.Star].BenchWeeks 2 "two weeks out"
+                  Expect.equal sat.Players[s.Star].Mood.BenchWeeks 2 "two weeks out"
 
                   let back = weeks 1 (swap s.Club s.Sub s.Star sat)
-                  Expect.equal back.Players[s.Star].BenchWeeks 0 "reset by starting"
+                  Expect.equal back.Players[s.Star].Mood.BenchWeeks 0 "reset by starting"
 
                   let again = weeks (config.UnrestBenchWeeks - 1) (swap s.Club s.Star s.Sub back)
-                  Expect.isNone again.Players[s.Star].Unrest "the earlier two weeks do not carry over"
+                  Expect.isNone again.Players[s.Star].Mood.Unrest "the earlier two weeks do not carry over"
 
               testCase "a player outside the top ranks never gets unrest however long he sits"
               <| fun _ ->
                   let s = scene (aiClub world.Value) world.Value
-                  let gs = setPlayer s.Sub (fun p -> { p with BenchWeeks = 10 }) s.State
+
+                  let gs =
+                      setPlayer
+                          s.Sub
+                          (fun p ->
+                              { p with
+                                  Mood = { p.Mood with BenchWeeks = 10 } })
+                          s.State
+
                   let after = weeks (config.UnrestBenchWeeks * 2) gs
-                  Expect.isNone after.Players[s.Sub].Unrest "not a regular"
-                  Expect.equal after.Players[s.Sub].BenchWeeks 0 "benching is normal for him"
-                  Expect.equal after.Players[s.Sub].Morale 60 "no morale cost"
+                  Expect.isNone after.Players[s.Sub].Mood.Unrest "not a regular"
+                  Expect.equal after.Players[s.Sub].Mood.BenchWeeks 0 "benching is normal for him"
+                  Expect.equal after.Players[s.Sub].Mood.Morale 60 "no morale cost"
 
               testCase "an injured regular is not 'frozen out'"
               <| fun _ ->
@@ -194,7 +204,7 @@ module PlayerStoriesTests =
                           (benched s)
 
                   let after = weeks (config.UnrestBenchWeeks + 2) hurt
-                  Expect.isNone after.Players[s.Star].Unrest "unavailable players do not count their absence" ]
+                  Expect.isNone after.Players[s.Star].Mood.Unrest "unavailable players do not count their absence" ]
 
     let private unrestTests =
         let scenario (club: ClubId) =
@@ -209,11 +219,22 @@ module PlayerStoriesTests =
                   let begins = config.UnrestBenchWeeks
                   let one = weeks begins gs
                   let two = weeks (begins + 1) gs
-                  Expect.equal one.Players[s.Star].Morale (60 - config.UnrestMoralePerWeek) "first unrest week"
-                  Expect.equal two.Players[s.Star].Morale (60 - 2 * config.UnrestMoralePerWeek) "second unrest week"
+                  Expect.equal one.Players[s.Star].Mood.Morale (60 - config.UnrestMoralePerWeek) "first unrest week"
 
-                  let low = setPlayer s.Star (fun p -> { p with Morale = 1 }) gs
-                  Expect.equal (weeks (begins + 1) low).Players[s.Star].Morale 0 "never below the morale floor"
+                  Expect.equal
+                      two.Players[s.Star].Mood.Morale
+                      (60 - 2 * config.UnrestMoralePerWeek)
+                      "second unrest week"
+
+                  let low =
+                      setPlayer
+                          s.Star
+                          (fun p ->
+                              { p with
+                                  Mood = { p.Mood with Morale = 1 } })
+                          gs
+
+                  Expect.equal (weeks (begins + 1) low).Players[s.Star].Mood.Morale 0 "never below the morale floor"
 
               testCase "a transfer request is made once, at the configured week, and the player becomes listed"
               <| fun _ ->
@@ -221,15 +242,15 @@ module PlayerStoriesTests =
                   let begins = config.UnrestBenchWeeks
                   let early = weeks (begins + config.TransferRequestWeeks - 2) gs
                   Expect.isEmpty (requests s.Star early) "not yet"
-                  Expect.isFalse early.Players[s.Star].TransferListed "not listed yet"
+                  Expect.isFalse early.Players[s.Star].Mood.TransferListed "not listed yet"
 
                   let at = weeks (begins + config.TransferRequestWeeks - 1) gs
                   Expect.equal (requests s.Star at) [ UnrestReason.LackOfMinutes ] "one request with its cause"
-                  Expect.isTrue at.Players[s.Star].TransferListed "listed for the market"
+                  Expect.isTrue at.Players[s.Star].Mood.TransferListed "listed for the market"
 
                   let later = weeks (begins + config.TransferRequestWeeks + 5) gs
                   Expect.equal (requests s.Star later).Length 1 "never repeated while the unrest lasts"
-                  Expect.isTrue later.Players[s.Star].TransferListed "stays listed"
+                  Expect.isTrue later.Players[s.Star].Mood.TransferListed "stays listed"
 
               testCase "the user's inbox hears about his own player's request, an AI club's request stays out of it"
               <| fun _ ->
@@ -264,7 +285,7 @@ module PlayerStoriesTests =
                   let listed =
                       (weeks (config.UnrestBenchWeeks + config.TransferRequestWeeks - 1) gs).Players[s.Star]
 
-                  Expect.isTrue listed.TransferListed "precondition"
+                  Expect.isTrue listed.Mood.TransferListed "precondition"
 
                   let seller =
                       { gs.Clubs[s.Club] with
@@ -285,8 +306,10 @@ module PlayerStoriesTests =
 
                   let settled =
                       { listed with
-                          TransferListed = false
-                          Unrest = None }
+                          Mood =
+                              { listed.Mood with
+                                  TransferListed = false
+                                  Unrest = None } }
 
                   Expect.equal
                       (TransferNegotiation.playerResponse
@@ -306,7 +329,8 @@ module PlayerStoriesTests =
                               PeopleConfig.defaults
                               buyer
                               (Some seller)
-                              { listed with Unrest = None }
+                              { listed with
+                                  Mood = { listed.Mood with Unrest = None } }
                               demand
                        with
                        | ContractOffered _ -> true
@@ -317,14 +341,14 @@ module PlayerStoriesTests =
               <| fun _ ->
                   let s, gs = scenario (aiClub world.Value)
                   let unhappy = weeks (config.UnrestBenchWeeks + config.TransferRequestWeeks - 1) gs
-                  Expect.isTrue unhappy.Players[s.Star].TransferListed "precondition"
+                  Expect.isTrue unhappy.Players[s.Star].Mood.TransferListed "precondition"
 
                   let calm = weeks 1 (swap s.Club s.Sub s.Star unhappy)
                   let p = calm.Players[s.Star]
-                  Expect.isNone p.Unrest "unrest gone"
-                  Expect.equal p.UnrestWeeks 0 "counter reset"
-                  Expect.equal p.BenchWeeks 0 "bench counter reset"
-                  Expect.isFalse p.TransferListed "no longer for sale" ]
+                  Expect.isNone p.Mood.Unrest "unrest gone"
+                  Expect.equal p.Mood.UnrestWeeks 0 "counter reset"
+                  Expect.equal p.Mood.BenchWeeks 0 "bench counter reset"
+                  Expect.isFalse p.Mood.TransferListed "no longer for sale" ]
 
     let private contractTests =
         let expiring (s: Scene) pid =
@@ -353,7 +377,7 @@ module PlayerStoriesTests =
                   Expect.isLessThanOrEqual months config.ContractWarningMonths "scenario really is inside the window"
 
                   let after = weeks 4 gs
-                  Expect.equal after.Players[s.Star].Unrest (Some UnrestReason.ContractStalled) "stalled"
+                  Expect.equal after.Players[s.Star].Mood.Unrest (Some UnrestReason.ContractStalled) "stalled"
                   Expect.equal (running s.Star after).Length 1 "announced once over four weeks"
                   Expect.equal (fst (running s.Star after).Head) s.Club "for his club"
 
@@ -379,16 +403,16 @@ module PlayerStoriesTests =
                       (PlayerStories.monthsLeft (start far) (Player.contractOf far.Players[s.Star]).Value > config.ContractWarningMonths)
                       "scenario is outside the window"
 
-                  Expect.isNone (weeks 2 far).Players[s.Star].Unrest "plenty of contract left"
+                  Expect.isNone (weeks 2 far).Players[s.Star].Mood.Unrest "plenty of contract left"
                   let reserve = weeks 2 (expiring s s.Sub)
-                  Expect.isNone reserve.Players[s.Sub].Unrest "a reserve is not worried"
+                  Expect.isNone reserve.Players[s.Sub].Mood.Unrest "a reserve is not worried"
                   Expect.isEmpty (running s.Sub reserve) "and is not news"
 
               testCase "renewing before the unrest turns into anything clears it"
               <| fun _ ->
                   let s = scene (aiClub world.Value) world.Value
                   let stalled = weeks 1 (expiring s s.Star)
-                  Expect.equal stalled.Players[s.Star].Unrest (Some UnrestReason.ContractStalled) "precondition"
+                  Expect.equal stalled.Players[s.Star].Mood.Unrest (Some UnrestReason.ContractStalled) "precondition"
 
                   let renewed =
                       setPlayer
@@ -404,8 +428,8 @@ module PlayerStoriesTests =
                           stalled
 
                   let after = weeks 1 renewed
-                  Expect.isNone after.Players[s.Star].Unrest "renewal ends the grievance"
-                  Expect.equal after.Players[s.Star].UnrestWeeks 0 "counter reset"
+                  Expect.isNone after.Players[s.Star].Mood.Unrest "renewal ends the grievance"
+                  Expect.equal after.Players[s.Star].Mood.UnrestWeeks 0 "counter reset"
 
               testCase "the user's inbox gets an informational contract message"
               <| fun _ ->
@@ -622,7 +646,7 @@ module PlayerStoriesTests =
                   Expect.isFalse ((elevenOf club after).Contains pid) "and the lineup"
                   Expect.equal (elevenOf club after).Count 11 "whose hole is refilled so the club can still play"
                   Expect.equal (retiredNews pid after) [ config.RetireHardAge ] "announced with his age"
-                  Expect.isNone after.Players[pid].Unrest "no lingering grievance"
+                  Expect.isNone after.Players[pid].Mood.Unrest "no lingering grievance"
                   Expect.isTrue (List.contains pid before.Clubs[club].Squad) "he was in the squad before"
 
               testCase "an ageing player below his club's median retires; the club's best does not"

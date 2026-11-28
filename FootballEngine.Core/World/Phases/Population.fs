@@ -163,10 +163,10 @@ module Population =
                 // is resolved with it, so neither refuses. Any other unrest refuses, and so does a listing the club made
                 // with no unrest behind it: those players want out, not new terms.
                 let refusesTerms =
-                    match p.Unrest with
+                    match p.Mood.Unrest with
                     | Some UnrestReason.ContractStalled -> false
                     | Some _ -> true
-                    | None -> p.TransferListed
+                    | None -> p.Mood.TransferListed
 
                 let verdict =
                     if age > config.RenewMaxAge then TooOld
@@ -248,9 +248,11 @@ module Population =
                                                         p.Id
                                                         (Option.map (fun q ->
                                                             { q with
-                                                                Unrest = None
-                                                                UnrestWeeks = 0
-                                                                TransferListed = false })) }
+                                                                Mood =
+                                                                    { q.Mood with
+                                                                        Unrest = None
+                                                                        UnrestWeeks = 0
+                                                                        TransferListed = false } })) }
 
                                         calm, room - wage
                                     | None -> state, room)
@@ -398,10 +400,12 @@ module Population =
                             p.Id
                             (Option.map (fun row ->
                                 { row with
-                                    Unrest = None
-                                    UnrestWeeks = 0
-                                    BenchWeeks = 0
-                                    TransferListed = false })) })
+                                    Mood =
+                                        { row.Mood with
+                                            Unrest = None
+                                            UnrestWeeks = 0
+                                            BenchWeeks = 0
+                                            TransferListed = false } })) })
 
         { retired with
             FormerPlayers = records

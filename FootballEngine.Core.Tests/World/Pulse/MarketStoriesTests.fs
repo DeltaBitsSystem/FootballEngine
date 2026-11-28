@@ -135,15 +135,17 @@ module MarketStoriesTests =
                           pid
                           (fun p ->
                               { p with
-                                  Unrest = Some UnrestReason.LackOfMinutes
-                                  UnrestWeeks = 5
-                                  BenchWeeks = 6
-                                  TransferListed = true })
+                                  Mood =
+                                      { p.Mood with
+                                          Unrest = Some UnrestReason.LackOfMinutes
+                                          UnrestWeeks = 5
+                                          BenchWeeks = 6
+                                          TransferListed = true } })
                           gs
 
                   let p = (run wide (day gs) (moved pid seller buyer 1m<eur> unhappy)).Players[pid]
-                  Expect.isNone p.Unrest "no unrest"
-                  Expect.equal (p.UnrestWeeks, p.BenchWeeks, p.TransferListed) (0, 0, false) "counters"
+                  Expect.isNone p.Mood.Unrest "no unrest"
+                  Expect.equal (p.Mood.UnrestWeeks, p.Mood.BenchWeeks, p.Mood.TransferListed) (0, 0, false) "counters"
 
               testCase "the user transfer path records the completed move for the pulse"
               <| fun _ ->
@@ -247,20 +249,22 @@ module MarketStoriesTests =
               <| fun _ ->
                   let gs, weak, strong, star, reserve, negotiation, withN = scene ()
                   let after = run always (day gs) (withN (negotiation strong weak star.Id))
-                  Expect.equal after.Players[star.Id].Unrest (Some UnrestReason.BiggerClubInterest) "regular"
+                  Expect.equal after.Players[star.Id].Mood.Unrest (Some UnrestReason.BiggerClubInterest) "regular"
 
                   let reserved = run always (day gs) (withN (negotiation strong weak reserve.Id))
                   Expect.isNonEmpty (rumours reserve.Id reserved) "the whisper still happens"
-                  Expect.isNone reserved.Players[reserve.Id].Unrest "but a reserve is not unsettled"
+                  Expect.isNone reserved.Players[reserve.Id].Mood.Unrest "but a reserve is not unsettled"
 
                   let busy =
                       withN (negotiation strong weak star.Id)
                       |> setPlayer star.Id (fun p ->
                           { p with
-                              Unrest = Some UnrestReason.ContractStalled })
+                              Mood =
+                                  { p.Mood with
+                                      Unrest = Some UnrestReason.ContractStalled } })
 
                   Expect.equal
-                      (run always (day gs) busy).Players[star.Id].Unrest
+                      (run always (day gs) busy).Players[star.Id].Mood.Unrest
                       (Some UnrestReason.ContractStalled)
                       "existing grievance kept"
 
@@ -283,11 +287,11 @@ module MarketStoriesTests =
                                         { negotiation strong weak star.Id with
                                             Stage = OfferMade 100m<eur> } ] }
 
-                  Expect.equal stillOn.Players[star.Id].Unrest (Some UnrestReason.BiggerClubInterest) "bid alive"
+                  Expect.equal stillOn.Players[star.Id].Mood.Unrest (Some UnrestReason.BiggerClubInterest) "bid alive"
 
                   Expect.isLessThan
-                      stillOn.Players[star.Id].Morale
-                      rumoured.Players[star.Id].Morale
+                      stillOn.Players[star.Id].Mood.Morale
+                      rumoured.Players[star.Id].Mood.Morale
                       "and it costs morale"
 
                   let ended =
@@ -302,7 +306,7 @@ module MarketStoriesTests =
                                         { negotiation strong weak star.Id with
                                             Stage = RejectedByClub(100m<eur>, "no") } ] }
 
-                  Expect.isNone ended.Players[star.Id].Unrest "bid failed, interest gone"
-                  Expect.equal ended.Players[star.Id].UnrestWeeks 0 "counter reset" ]
+                  Expect.isNone ended.Players[star.Id].Mood.Unrest "bid failed, interest gone"
+                  Expect.equal ended.Players[star.Id].Mood.UnrestWeeks 0 "counter reset" ]
 
     let tests = testList "MarketStories" [ transferTests; rumourTests ]

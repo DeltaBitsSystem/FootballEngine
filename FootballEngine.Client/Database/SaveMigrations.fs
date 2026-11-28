@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12 the population development format.
     [<Literal>]
-    let CurrentSchema = 17
+    let CurrentSchema = 18
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -141,9 +141,15 @@ module SaveMigrations =
     // retired players have no club, so they start with no history.
     let private addPlayerHistory (date: DateTime) (player: JsonObject) : Result<unit, string> =
         result {
-            // The typed decoder needs the field, so an empty history is added first and replaced once it is known.
-            do! addField player "History" (toNode (List.empty<PlayerSpell>))
-            let! decoded = attempt (fun () -> JsonCodec.deserialize<Player> (player.ToJsonString()))
+            // Read only the two fields the history needs: the typed Player no longer matches a schema 12 chunk.
+            let! skill =
+                field player "CurrentSkill"
+                |> Result.bind (fun node -> attempt (fun () -> node.GetValue<int>()))
+
+            let! affiliationNode = field player "Affiliation"
+
+            let! affiliation =
+                attempt (fun () -> JsonCodec.deserialize<PlayerAffiliation> (affiliationNode.ToJsonString()))
 
             let openSpell (club: ClubId) (youth: bool) : PlayerSpell =
                 { Club = club
@@ -152,16 +158,16 @@ module SaveMigrations =
                   Appearances = 0
                   Goals = 0
                   Youth = youth
-                  SkillAtJoin = decoded.CurrentSkill }
+                  SkillAtJoin = skill }
 
             let spells =
-                match decoded.Affiliation with
+                match affiliation with
                 | Contracted(club, _) -> [ openSpell club false ]
                 | YouthProspect club -> [ openSpell club true ]
                 | FreeAgent
                 | Retired -> []
 
-            player["History"] <- toNode spells
+            return! addField player "History" (toNode spells)
         }
 
     // Schema 12 -> 13: the agenda clock (ab45b72), board and expectations (62fa860), rivalries (f1d2eac),
@@ -349,14 +355,43 @@ module SaveMigrations =
                     })
         }
 
-    /// Released saves are schema 11. Schemas 12 to 16 exist only in development builds; all of them load.
+    // Schema 17 -> 18: a player's body state and his mood are the records Fitness and Mood instead of nine flat fields.
+    // The values are the same; only where they sit in the JSON changes.
+    let private nestFields (owner: JsonObject) (name: string) (fields: string list) : Result<unit, string> =
+        result {
+            let nested = JsonObject()
+
+            do!
+                fields
+                |> List.map (fun fieldName ->
+                    field owner fieldName
+                    |> Result.map (fun node -> nested.Add(fieldName, (if isNull node then null else node.DeepClone()))))
+                |> collect
+                |> Result.map ignore
+
+            for fieldName in fields do
+                do! removeField owner fieldName
+
+            do! addField owner name (nested :> JsonNode)
+        }
+
+    let private migrate17To18 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        save
+        |> editChunks "player" (fun _ player ->
+            result {
+                do! nestFields player "Fitness" [ "Condition"; "Fatigue"; "MatchFitness"; "RecentLoad" ]
+                do! nestFields player "Mood" [ "Morale"; "Unrest"; "BenchWeeks"; "UnrestWeeks"; "TransferListed" ]
+            })
+
+    /// Released saves are schema 11. Schemas 12 to 17 exist only in development builds; all of them load.
     let steps: SaveMigration list =
         [ 11, migrate11To12
           12, migrate12To13
           13, migrate13To14
           14, migrate14To15
           15, migrate15To16
-          16, migrate16To17 ]
+          16, migrate16To17
+          17, migrate17To18 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =
