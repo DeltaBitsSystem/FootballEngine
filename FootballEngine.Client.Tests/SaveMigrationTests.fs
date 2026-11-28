@@ -178,8 +178,8 @@ let private richCareer () : GameState =
                         { club.Finance with
                             Archive =
                                 [ { Month = gs.CurrentDate
-                                    Income = 100m
-                                    Expenses = 40m
+                                    Income = 100m<eur>
+                                    Expenses = 40m<eur>
                                     Entries = 2 } ] } })
         Rivalries =
             Map.ofList
@@ -195,7 +195,7 @@ let private richCareer () : GameState =
                           { Player = known.Id
                             CurrentSkillRange = (40, 50)
                             PotentialRange = (50, 60)
-                            WageRange = (1000m, 2000m)
+                            WageRange = (1000m<eur>, 2000m<eur>)
                             Confidence = 0.5
                             ObservedOn = gs.CurrentDate
                             Sources = []

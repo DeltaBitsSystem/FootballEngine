@@ -82,7 +82,7 @@ module WorldCostTests =
               Reputation = 100
               PlayerIds = players |> List.map _.Id
               StaffIds = []
-              Finance = Finance.initial 100_000m
+              Finance = Finance.initial 100_000m<eur>
               Morale = 60
               BoardObjective = LeagueObjective MidTable
               CoordinationMemory = CoordinationMemory.defaultMemory
@@ -177,7 +177,10 @@ module WorldCostTests =
                   Expect.equal start.DayOfWeek DayOfWeek.Monday "the window starts on a Monday"
 
                   let after =
-                      world start [ player (PlayerId 1) (ClubId 1) 700m; player (PlayerId 2) (ClubId 1) 1400m ]
+                      world
+                          start
+                          [ player (PlayerId 1) (ClubId 1) 700m<eur>
+                            player (PlayerId 2) (ClubId 1) 1400m<eur> ]
                       |> runDays 14
 
                   let finance = clubOf after
@@ -185,7 +188,7 @@ module WorldCostTests =
                   // Two Mondays in the window, each paying 700 + 1400 once and crediting one week of income.
                   Expect.equal
                       finance.Cash
-                      (100_000m + 2m * weeklyIncome - 2m * 2_100m)
+                      (100_000m<eur> + 2m * weeklyIncome - 2m * 2_100m<eur>)
                       "two weekly bills are paid and two weeks of income are credited"
 
                   Expect.equal finance.Obligations.Length 2 "one obligation per Monday, not one per player per day"
@@ -195,19 +198,25 @@ module WorldCostTests =
                   Expect.equal start.DayOfWeek DayOfWeek.Tuesday "the window starts on a Tuesday"
 
                   let after =
-                      world start [ player (PlayerId 1) (ClubId 1) 700m; player (PlayerId 2) (ClubId 1) 1400m ]
+                      world
+                          start
+                          [ player (PlayerId 1) (ClubId 1) 700m<eur>
+                            player (PlayerId 2) (ClubId 1) 1400m<eur> ]
                       |> runDays 6
 
                   let finance = clubOf after
 
-                  Expect.equal finance.Cash 100_000m "no Monday means no wage"
+                  Expect.equal finance.Cash 100_000m<eur> "no Monday means no wage"
                   Expect.isEmpty finance.Obligations "nothing is owed"
               }
               test "the finance record stays bounded over a long career" {
                   let start = DateTime(2026, 11, 23)
 
                   let after =
-                      world start [ player (PlayerId 1) (ClubId 1) 700m; player (PlayerId 2) (ClubId 1) 1400m ]
+                      world
+                          start
+                          [ player (PlayerId 1) (ClubId 1) 700m<eur>
+                            player (PlayerId 2) (ClubId 1) 1400m<eur> ]
                       |> runDays 400
 
                   let finance = clubOf after
@@ -227,12 +236,12 @@ module WorldCostTests =
                       "records retained after 400 days fit the retention window, not the career length"
 
                   // Mondays from offset 0 through offset 399 of the run: 58 weekly bills of 2,100 and 58 weeks of income.
-                  let paid = 58m * 2_100m
+                  let paid = 58m * 2_100m<eur>
                   let earned = 58m * weeklyIncome
 
                   Expect.equal
                       finance.Cash
-                      (100_000m + earned - paid)
+                      (100_000m<eur> + earned - paid)
                       "cash still reflects every weekly bill and every week of income"
 
                   let archivedExpenses = finance.Archive |> List.sumBy _.Expenses

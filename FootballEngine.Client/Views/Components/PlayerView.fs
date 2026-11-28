@@ -109,7 +109,7 @@ module PlayerView =
                                           bar (float p.Condition) 100.0 (conditionColor p.Condition) 6.0 ] ]
                               TextBlock.create
                                   [ Grid.column 6
-                                    TextBlock.text $"€{int (Player.playerValue p.CurrentSkill / 1_000_000m)}M"
+                                    TextBlock.text $"€{int (Player.playerValue p.CurrentSkill / 1_000_000m<eur>)}M"
                                     TextBlock.fontSize 13.0
                                     TextBlock.foreground Theme.TextSub
                                     TextBlock.horizontalAlignment HorizontalAlignment.Right

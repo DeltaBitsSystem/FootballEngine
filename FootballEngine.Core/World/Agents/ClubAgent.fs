@@ -11,7 +11,7 @@ open FootballEngine.World
 type ClubFinanceIntent =
     | BypassAcceptOffer of NegotiationId
     | ForwardOfferToManager of NegotiationId
-    | AssignSeasonBudget of ClubId * transferBudget: decimal * wageBudget: decimal
+    | AssignSeasonBudget of ClubId * transferBudget: Money * wageBudget: Money
 
 module ClubAgent =
 
@@ -46,7 +46,7 @@ module ClubAgent =
         | ClubView(club, _budget, _squad, incomingNegotiations) ->
             incomingNegotiations
             |> List.map (fun (neg, player) ->
-                let marketValue = Player.playerValue player.CurrentSkill |> decimal
+                let marketValue = Player.playerValue player.CurrentSkill
 
                 let fee =
                     match neg.Stage with
@@ -54,7 +54,7 @@ module ClubAgent =
                     | CounterReceived(fee, _)
                     | AwaitingPlayerResponse(fee, _)
                     | Agreed(fee, _, _) -> fee
-                    | _ -> 0m
+                    | _ -> Money.zero
 
                 let payload =
                     if fee >= marketValue * 2.0m then

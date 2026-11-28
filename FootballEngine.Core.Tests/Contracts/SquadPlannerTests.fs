@@ -179,10 +179,10 @@ module SquadPlannerTests =
                   let targets =
                       [ { PlayerId = (PlayerId 10)
                           Priority = 1.0
-                          MaxFee = 10_000_000m }
+                          MaxFee = 10_000_000m<eur> }
                         { PlayerId = (PlayerId 11)
                           Priority = 1.0
-                          MaxFee = 10_000_000m } ]
+                          MaxFee = 10_000_000m<eur> } ]
 
                   let kept =
                       SquadPlanner.refineTargets defaultTransfer now squad Map.empty pool targets
@@ -192,11 +192,15 @@ module SquadPlannerTests =
               }
 
               test "urgent positional gaps allow a capped overpay" {
-                  let fee = SquadPlanner.cappedFee defaultTransfer (NeedsPosition ST) 10_000_000m
-                  Expect.equal fee (10_000_000m * (1.0m + defaultTransfer.OverpayTolerance)) "gap signing may overpay"
+                  let fee = SquadPlanner.cappedFee defaultTransfer (NeedsPosition ST) 10_000_000m<eur>
+
+                  Expect.equal
+                      fee
+                      (10_000_000m<eur> * (1.0m + defaultTransfer.OverpayTolerance))
+                      "gap signing may overpay"
 
                   let upgrade =
-                      SquadPlanner.cappedFee defaultTransfer (NeedsQualityUpgrade ST) 10_000_000m
+                      SquadPlanner.cappedFee defaultTransfer (NeedsQualityUpgrade ST) 10_000_000m<eur>
 
-                  Expect.equal upgrade 10_000_000m "upgrade must respect market value"
+                  Expect.equal upgrade 10_000_000m<eur> "upgrade must respect market value"
               } ]

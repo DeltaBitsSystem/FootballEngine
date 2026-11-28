@@ -29,7 +29,7 @@ module SquadPresenter =
 
         let totalWages =
             players
-            |> List.sumBy (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m)
+            |> List.sumBy (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>)
 
         let avgSkill =
             if players.IsEmpty then
@@ -37,7 +37,7 @@ module SquadPresenter =
             else
                 players |> List.averageBy (fun p -> float p.CurrentSkill)
 
-        { TotalValue = $"€{int (totalValue / 1_000_000m)}M"
+        { TotalValue = $"€{int (totalValue / 1_000_000m<eur>)}M"
           AvgSkill = $"%.0f{avgSkill}"
           TotalWages = $"€{totalWages / 1_000_000m:N1}M"
           SquadSize = string players.Length }

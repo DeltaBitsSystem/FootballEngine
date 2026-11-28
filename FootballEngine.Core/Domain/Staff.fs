@@ -86,7 +86,7 @@ type StaffStatus =
 
 type StaffContract =
     { ClubId: ClubId
-      Salary: decimal
+      Salary: Money
       ExpiryYear: int }
 
 /// The football a coach believes in: it picks his base plan and the formation he prefers. Qualified access keeps

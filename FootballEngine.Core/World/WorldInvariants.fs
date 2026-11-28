@@ -99,11 +99,11 @@ module WorldInvariants =
                 |> List.sumBy (fun p ->
                     match Player.contractOf p with
                     | Some contract -> Finance.annualWage contract.Salary
-                    | None -> 0m)
+                    | None -> Money.zero)
 
             let limit = -(decimal config.InsolvencyWageYears * annualBill)
 
-            if annualBill > 0m && club.Finance.Cash < limit then
+            if annualBill > Money.zero && club.Finance.Cash < limit then
                 Some(
                     violation
                         "INSOLVENT"

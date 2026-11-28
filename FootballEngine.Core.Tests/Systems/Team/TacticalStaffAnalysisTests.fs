@@ -69,7 +69,12 @@ module TacticalStaffAnalysisTests =
           CurrentSkill = 120
           PotentialSkill = 150
           Reputation = 50
-          Affiliation = Contracted((ClubId 1), { Salary = 10000m; ExpiryYear = 2030 })
+          Affiliation =
+            Contracted(
+                (ClubId 1),
+                { Salary = 10000m<eur>
+                  ExpiryYear = 2030 }
+            )
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           Unrest = None

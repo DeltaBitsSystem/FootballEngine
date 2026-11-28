@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open FootballEngine.Core.Match
 open FootballEngine.World
 open ModEditorTypes
@@ -75,8 +77,8 @@ module AppTypes =
 
     type PendingOffer =
         { PlayerId: PlayerId
-          Fee: decimal
-          Salary: decimal }
+          Fee: Money
+          Salary: Money }
 
     type TransferState =
         { ActiveTab: TransferTab

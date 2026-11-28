@@ -45,7 +45,7 @@ module MarketStoriesTests =
             Clubs = Map.add id (f gs.Clubs[id]) gs.Clubs }
 
     /// What the market leaves behind when a transfer completes: new affiliation, both squads and the pulse record.
-    let private moved (pid: PlayerId) (from: ClubId) (toClub: ClubId) (fee: decimal) (gs: GameState) =
+    let private moved (pid: PlayerId) (from: ClubId) (toClub: ClubId) (fee: Money) (gs: GameState) =
         { gs with
             Clubs =
                 gs.Clubs
@@ -55,7 +55,12 @@ module MarketStoriesTests =
                 Map.add
                     pid
                     { gs.Players[pid] with
-                        Affiliation = Contracted(toClub, { Salary = 1000m; ExpiryYear = 2040 }) }
+                        Affiliation =
+                            Contracted(
+                                toClub,
+                                { Salary = 1000m<eur>
+                                  ExpiryYear = 2040 }
+                            ) }
                     gs.Players
             PulseQueues =
                 PulseQueues.recordTransfer
@@ -104,7 +109,7 @@ module MarketStoriesTests =
               testCase "a fee under the threshold makes no news"
               <| fun _ ->
                   let seller, buyer, pid, gs = scene 6
-                  let gs = moved pid seller buyer (config.TransferNewsMinFee - 1m) gs
+                  let gs = moved pid seller buyer (config.TransferNewsMinFee - 1m<eur>) gs
                   let after = run wide (day gs) gs
                   Expect.isEmpty (transferred pid after) "too small to matter"
                   Expect.isEmpty after.PulseQueues.Transfers "still consumed"
@@ -112,22 +117,22 @@ module MarketStoriesTests =
               testCase "selling a top-three player angers the seller's fans; selling a squad player does not"
               <| fun _ ->
                   let seller, buyer, star, gs = scene 0
-                  let after = run wide (day gs) (moved star seller buyer 1m gs)
+                  let after = run wide (day gs) (moved star seller buyer 1m<eur> gs)
                   Expect.equal after.Clubs[seller].FansMood (50 - config.FansStarSalePenalty) "star sale"
 
                   let seller, buyer, filler, gs = scene config.StarSaleTopRank
-                  let after = run wide (day gs) (moved filler seller buyer 1m gs)
+                  let after = run wide (day gs) (moved filler seller buyer 1m<eur> gs)
                   Expect.equal after.Clubs[seller].FansMood 50 "outside the top three"
 
               testCase "signing someone better than the buyer's top three delights its fans; a lesser signing does not"
               <| fun _ ->
                   let seller, buyer, pid, gs = scene 8
                   let marquee = setPlayer pid (fun p -> { p with CurrentSkill = 200 }) gs
-                  let after = run wide (day gs) (moved pid seller buyer 1m marquee)
+                  let after = run wide (day gs) (moved pid seller buyer 1m<eur> marquee)
                   Expect.equal after.Clubs[buyer].FansMood (50 + config.FansMarqueeBoost) "marquee signing"
 
                   let weak = setPlayer pid (fun p -> { p with CurrentSkill = 1 }) gs
-                  let after = run wide (day gs) (moved pid seller buyer 1m weak)
+                  let after = run wide (day gs) (moved pid seller buyer 1m<eur> weak)
                   Expect.equal after.Clubs[buyer].FansMood 50 "ordinary signing"
 
               testCase "a transferred player starts clean: unrest, counters and listing are dropped"
@@ -145,7 +150,7 @@ module MarketStoriesTests =
                                   TransferListed = true })
                           gs
 
-                  let p = (run wide (day gs) (moved pid seller buyer 1m unhappy)).Players[pid]
+                  let p = (run wide (day gs) (moved pid seller buyer 1m<eur> unhappy)).Players[pid]
                   Expect.isNone p.Unrest "no unrest"
                   Expect.equal (p.UnrestWeeks, p.BenchWeeks, p.TransferListed) (0, 0, false) "counters"
 
@@ -156,7 +161,7 @@ module MarketStoriesTests =
                   let player = ranked seller.Id gs |> List.item 4
 
                   let done' =
-                      match Transfer.complete buyer seller player 1000m 500m 3 gs with
+                      match Transfer.complete buyer seller player 1000m<eur> 500m<eur> 3 gs with
                       | Ok state -> state
                       | Error reason -> failtestf "the transfer should complete: %s" reason
 
@@ -165,7 +170,7 @@ module MarketStoriesTests =
                       [ { Player = player.Id
                           From = Some seller.Id
                           To = buyer.Id
-                          Fee = 1000m } ]
+                          Fee = 1000m<eur> } ]
                       "recorded with parties and fee" ]
 
     let private rumourTests =
@@ -284,7 +289,7 @@ module MarketStoriesTests =
                                   Map.ofList
                                       [ 5,
                                         { negotiation strong weak star.Id with
-                                            Stage = OfferMade 100m } ] }
+                                            Stage = OfferMade 100m<eur> } ] }
 
                   Expect.equal stillOn.Players[star.Id].Unrest (Some UnrestReason.BiggerClubInterest) "bid alive"
 
@@ -303,7 +308,7 @@ module MarketStoriesTests =
                                   Map.ofList
                                       [ 5,
                                         { negotiation strong weak star.Id with
-                                            Stage = RejectedByClub(100m, "no") } ] }
+                                            Stage = RejectedByClub(100m<eur>, "no") } ] }
 
                   Expect.isNone ended.Players[star.Id].Unrest "bid failed, interest gone"
                   Expect.equal ended.Players[star.Id].UnrestWeeks 0 "counter reset" ]

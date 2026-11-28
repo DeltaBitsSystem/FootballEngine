@@ -131,7 +131,11 @@ module TrainingTests =
             skill
             potential
             Available
-            (Contracted(ClubId(id * 100), { Salary = 10000m; ExpiryYear = 2030 }))
+            (Contracted(
+                ClubId(id * 100),
+                { Salary = 10000m<eur>
+                  ExpiryYear = 2030 }
+            ))
 
     let private makeCoach (id: int) (clubId: ClubId) (lineup: Lineup option) : Staff =
         { Id = StaffId id
@@ -181,7 +185,7 @@ module TrainingTests =
           Contract =
             Some
                 { ClubId = clubId
-                  Salary = 10000m
+                  Salary = 10000m<eur>
                   ExpiryYear = 2030 }
           Status = Active
           TrophiesWon = 0
@@ -195,7 +199,7 @@ module TrainingTests =
           Reputation = 50
           PlayerIds = List.map PlayerId playerIds
           StaffIds = []
-          Finance = Finance.initial 1_000_000m
+          Finance = Finance.initial 1_000_000m<eur>
           Morale = 60
           BoardObjective = LeagueObjective MidTable
           CoordinationMemory = CoordinationMemory.defaultMemory
@@ -669,19 +673,39 @@ module TrainingTests =
 
                   let starter =
                       { contracted 1 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation =
+                              Contracted(
+                                  ClubId 1,
+                                  { Salary = 10000m<eur>
+                                    ExpiryYear = 2030 }
+                              ) }
 
                   let bench =
                       { contracted 2 MC 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation =
+                              Contracted(
+                                  ClubId 1,
+                                  { Salary = 10000m<eur>
+                                    ExpiryYear = 2030 }
+                              ) }
 
                   let rival =
                       { contracted 3 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(ClubId 2, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation =
+                              Contracted(
+                                  ClubId 2,
+                                  { Salary = 10000m<eur>
+                                    ExpiryYear = 2030 }
+                              ) }
 
                   let bystander =
                       { contracted 4 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(ClubId 3, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation =
+                              Contracted(
+                                  ClubId 3,
+                                  { Salary = 10000m<eur>
+                                    ExpiryYear = 2030 }
+                              ) }
 
                   let gs =
                       makeGameState
@@ -725,11 +749,21 @@ module TrainingTests =
               test "applyPostMatchLoad charges actual participants once" {
                   let starter =
                       { contracted 1 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation =
+                              Contracted(
+                                  ClubId 1,
+                                  { Salary = 10000m<eur>
+                                    ExpiryYear = 2030 }
+                              ) }
 
                   let substitute =
                       { contracted 2 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation =
+                              Contracted(
+                                  ClubId 1,
+                                  { Salary = 10000m<eur>
+                                    ExpiryYear = 2030 }
+                              ) }
 
                   let gs =
                       makeGameState

@@ -7,7 +7,7 @@ open FootballEngine.Core.Match
 open FootballEngine.Domain
 open FootballEngine.World
 
-type ManagerIntent = InitiateTransfer of buyerClubId: ClubId * PlayerId * maxFee: decimal
+type ManagerIntent = InitiateTransfer of buyerClubId: ClubId * PlayerId * maxFee: Money
 
 module ManagerAgent =
 

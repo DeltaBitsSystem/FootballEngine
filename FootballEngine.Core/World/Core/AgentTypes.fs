@@ -9,7 +9,7 @@ type AgentId =
     | ManagerAgentId of ClubId
 
 type AgentView =
-    | ClubView of club: Club * budget: decimal * squad: Player list * incomingNegotiations: (Negotiation * Player) list
+    | ClubView of club: Club * budget: Money * squad: Player list * incomingNegotiations: (Negotiation * Player) list
     | ManagerView of clubId: ClubId * targets: TransferTarget list
 
 type Intent<'T> =

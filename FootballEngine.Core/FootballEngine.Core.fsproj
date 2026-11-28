@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <Compile Include="Shared\Ids.fs"/>
+    <Compile Include="Shared\Money.fs"/>
     <Compile Include="Match\Contracts\Units.fs"/>
     <Compile Include="Match\Contracts\EngineTypes.fs"/>
     <Compile Include="Match\Contracts\MatchEvent.fs"/>

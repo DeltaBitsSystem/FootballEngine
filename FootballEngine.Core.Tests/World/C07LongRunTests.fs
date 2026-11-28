@@ -26,7 +26,7 @@ module C07LongRunTests =
           Reputation = 100
           PlayerIds = []
           StaffIds = []
-          Finance = Finance.initial 1_000_000m
+          Finance = Finance.initial 1_000_000m<eur>
           Morale = 60
           BoardObjective = LeagueObjective MidTable
           CoordinationMemory = CoordinationMemory.defaultMemory
@@ -217,7 +217,12 @@ module C07LongRunTests =
           CurrentSkill = 80
           PotentialSkill = 100
           Reputation = 400
-          Affiliation = Contracted((ClubId 1), { Salary = 1000m; ExpiryYear = 2030 })
+          Affiliation =
+            Contracted(
+                (ClubId 1),
+                { Salary = 1000m<eur>
+                  ExpiryYear = 2030 }
+            )
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           Unrest = None

@@ -6,7 +6,7 @@ open FootballEngine.Domain
 
 type Conflict<'Intent> =
     | SameTarget of Intent<'Intent> * Intent<'Intent>
-    | BudgetExceeded of ClubId * decimal * Intent<'Intent> list
+    | BudgetExceeded of ClubId * Money * Intent<'Intent> list
     | LogicViolation of string * Intent<'Intent>
 
 type Resolution<'Intent> =

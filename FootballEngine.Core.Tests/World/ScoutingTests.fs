@@ -48,7 +48,7 @@ module WorldScoutingTests =
                 (ScoutingAssignmentId assignmentId)
                 (PlayerTarget playerId)
                 scoutId
-                0m
+                0m<eur>
                 day0
                 (day0.AddDays(float days))
 
@@ -287,7 +287,7 @@ module WorldScoutingTests =
                           (ScoutingAssignmentId 1)
                           (PlayerTarget player.Id)
                           scoutId
-                          1000m
+                          1000m<eur>
                           day0
                           (day0.AddDays 7.0)
 
@@ -296,7 +296,7 @@ module WorldScoutingTests =
                   match TransferMarket.chargeScouting user assignment gs with
                   | Error error -> failtestf "charge refused: %A" error
                   | Ok charged ->
-                      Expect.equal charged.Clubs.[user].Finance.Cash (cashBefore - 1000m) "the fee leaves the cash"
+                      Expect.equal charged.Clubs.[user].Finance.Cash (cashBefore - 1000m<eur>) "the fee leaves the cash"
 
                       match TransferMarket.chargeScouting user assignment charged with
                       | Error error -> failtestf "second charge refused: %A" error

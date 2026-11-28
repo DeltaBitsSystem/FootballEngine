@@ -362,7 +362,7 @@ module WorldGen =
           Contract =
             Some
                 { ClubId = clubId
-                  Salary = 50_000m
+                  Salary = 50_000m<eur>
                   ExpiryYear = year + 3 }
           Status = Active
           TrophiesWon = 0

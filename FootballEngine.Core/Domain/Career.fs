@@ -85,7 +85,7 @@ module Career =
         (date: DateTime)
         (staffId: StaffId)
         (clubId: ClubId)
-        (salary: decimal)
+        (salary: Money)
         (expiryYear: int)
         (gs: GameState)
         : Result<GameState, string> =

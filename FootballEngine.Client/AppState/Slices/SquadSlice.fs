@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open FootballEngine.Domain
 open FootballEngine.AppTypes
 open AppMsgs
@@ -28,7 +30,7 @@ module SquadSlice =
 
             let totalWages =
                 players
-                |> List.sumBy (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m)
+                |> List.sumBy (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>)
 
             let avgSkill =
                 if players.IsEmpty then

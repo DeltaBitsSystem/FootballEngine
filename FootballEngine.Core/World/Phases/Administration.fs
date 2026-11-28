@@ -11,18 +11,20 @@ open FootballEngine.World
 module Administration =
 
     /// The annual bill of the club's own contracts: the figure insolvency is measured against.
-    let annualBill (gs: GameState) (clubId: ClubId) : decimal =
+    let annualBill (gs: GameState) (clubId: ClubId) : Money =
         GameState.getSquad clubId gs
         |> List.filter (fun p -> Player.clubOf p = Some clubId)
         |> List.sumBy (fun p ->
             match Player.contractOf p with
             | Some contract -> Finance.annualWage contract.Salary
-            | None -> 0m)
+            | None -> Money.zero)
 
     /// Insolvent is cash below the same number of years of wages the world invariants report (InsolvencyWageYears).
     let isInsolvent (config: WorldEngineConfig) (gs: GameState) (clubId: ClubId) (club: Club) : bool =
         let bill = annualBill gs clubId
-        bill > 0m && club.Finance.Cash < -(decimal config.InsolvencyWageYears * bill)
+
+        bill > Money.zero
+        && club.Finance.Cash < -(decimal config.InsolvencyWageYears * bill)
 
     /// A month's accounts close on its last day, the only day a club's insolvency is judged.
     let isMonthEnd (date: DateTime) : bool =
@@ -148,9 +150,11 @@ module Administration =
     /// or above the reserve.
     let private takeover (date: DateTime) (clubId: ClubId) (finance: ClubFinance) : ClubFinance =
         let shortfall = finance.BoardPolicy.MinimumCashReserve - finance.Cash
-        let injection = Math.Ceiling(shortfall * 100m) / 100m
 
-        if injection > 0m then
+        let injection =
+            Money.ofDecimal (Math.Ceiling(Money.toDecimal shortfall * 100m) / 100m)
+
+        if injection > Money.zero then
             Finance.recordRevenue
                 date
                 $"takeover:{ClubId.value clubId}:{date:yyyyMMdd}"

@@ -31,11 +31,11 @@ module JobMarket =
             | _ -> None)
         |> Set.ofList
 
-    let private salaryAt (clubId: ClubId) (gs: GameState) : decimal =
+    let private salaryAt (clubId: ClubId) (gs: GameState) : Money =
         GameState.headCoach clubId gs
         |> Option.bind _.Contract
         |> Option.map _.Salary
-        |> Option.defaultValue 50_000m
+        |> Option.defaultValue 50_000m<eur>
 
     /// Ordered best-first. Crisis boards come first; with none, the reachable clubs whose boards are least happy;
     /// with none reachable at all, the most modest clubs, so an unemployed career is never a dead end.

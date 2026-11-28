@@ -81,8 +81,8 @@ let private sampleKinds: NewsKind list =
       NewsKind.Breakout(p 1, c 1)
       NewsKind.Retirement(p 1, 37)
       NewsKind.Rumour(p 1, c 1, c 2)
-      NewsKind.TransferDone(p 1, Some(c 1), c 2, 12_500_000m)
-      NewsKind.TransferDone(p 1, None, c 2, 0m)
+      NewsKind.TransferDone(p 1, Some(c 1), c 2, 12_500_000m<eur>)
+      NewsKind.TransferDone(p 1, None, c 2, 0m<eur>)
       NewsKind.Award(AwardKind.TopScorer, Some(p 1), None, k 1)
       NewsKind.Award(AwardKind.ManagerOfSeason, None, Some(s 1), k 1)
       NewsKind.Promotion(c 1, k 1)
@@ -92,7 +92,7 @@ let private sampleKinds: NewsKind list =
       NewsKind.Released(p 1, c 1)
       NewsKind.LeftOnFree(p 1, c 1)
       NewsKind.WindowOpened WindowKind.Summer
-      NewsKind.DeadlineSummary(WindowKind.Winter, 4, 12_000_000m, c 1)
+      NewsKind.DeadlineSummary(WindowKind.Winter, 4, 12_000_000m<eur>, c 1)
       NewsKind.SeasonPreview(k 1, [ c 1; c 2; c 3 ], Some 5)
       NewsKind.LeagueFinale(k 1, c 1, c 2, true)
       NewsKind.MatchdayPreview(k 1, c 1, c 2, 1, 4)
@@ -199,12 +199,12 @@ let tests =
               let it =
                   item
                       0
-                      (NewsKind.TransferDone(PlayerId 1, Some(ClubId 1), ClubId 2, 12_500_000m))
+                      (NewsKind.TransferDone(PlayerId 1, Some(ClubId 1), ClubId 2, 12_500_000m<eur>))
                       NewsScope.World
                       NewsImportance.Major
 
               let headline, body = withLocale Locale.En (fun () -> NewsText.render emptyState it)
-              Expect.isTrue ((headline + body).Contains(Formatters.money 12_500_000m)) "fee shown"
+              Expect.isTrue ((headline + body).Contains(Formatters.money 12_500_000m<eur>)) "fee shown"
 
           testCase "the weekly stories read places as English ordinals and a single point in the singular"
           <| fun _ ->

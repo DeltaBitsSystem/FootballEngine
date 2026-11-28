@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 
 type Currency = EUR
@@ -14,7 +16,7 @@ type FinancialAccount =
 
 type LedgerPosting =
     { Account: FinancialAccount
-      Amount: decimal }
+      Amount: Money }
 
 type LedgerEntry =
     { Id: uint64
@@ -23,7 +25,7 @@ type LedgerEntry =
       Cause: string
       Debits: LedgerPosting list
       Credits: LedgerPosting list
-      Amount: decimal
+      Amount: Money
       Currency: Currency
       Counterparty: string option }
 
@@ -39,40 +41,40 @@ type FinancialObligation =
       Counterparty: string
       Description: string
       DueDate: DateTime
-      Amount: decimal
+      Amount: Money
       Currency: Currency
       Condition: string
       State: ObligationState
-      AccruedAmount: decimal
-      PaidAmount: decimal }
+      AccruedAmount: Money
+      PaidAmount: Money }
 
 type Reservation =
     { Id: string
       Reason: string
-      Amount: decimal
+      Amount: Money
       CreatedOn: DateTime }
 
 type Facility =
     { Id: string
       Name: string
       Capacity: int
-      MaintenancePerDay: decimal
-      ConstructionCost: decimal
+      MaintenancePerDay: Money
+      ConstructionCost: Money
       StartDate: DateTime option
       CompletionDate: DateTime option
       Active: bool }
 
 type BoardPolicy =
-    { MaximumDebt: decimal
-      MinimumCashReserve: decimal
-      TransferApprovalLimit: decimal
-      WageApprovalLimit: decimal }
+    { MaximumDebt: Money
+      MinimumCashReserve: Money
+      TransferApprovalLimit: Money
+      WageApprovalLimit: Money }
 
 type CashForecast =
     { HorizonDays: int
-      ExpectedCash: decimal
-      ExpectedIncome: decimal
-      ExpectedCosts: decimal
+      ExpectedCash: Money
+      ExpectedIncome: Money
+      ExpectedCosts: Money
       Risks: string list }
 
 type FinancialEvent =
@@ -84,16 +86,16 @@ type FinancialEvent =
 
 type FinanceMonth =
     { Month: DateTime
-      Income: decimal
-      Expenses: decimal
+      Income: Money
+      Expenses: Money
       Entries: int }
 
 type ClubFinance =
-    { Cash: decimal
-      TransferBudget: decimal
-      WageBudget: decimal
-      WageCommitment: decimal
-      Debt: decimal
+    { Cash: Money
+      TransferBudget: Money
+      WageBudget: Money
+      WageCommitment: Money
+      Debt: Money
       Reservations: Reservation list
       Obligations: FinancialObligation list
       Ledger: LedgerEntry list
@@ -106,18 +108,18 @@ type ClubFinance =
 
 module Finance =
 
-    let private roundMoney amount =
-        Decimal.Round(amount, 2, MidpointRounding.ToEven)
+    let private roundMoney (amount: Money) : Money =
+        Money.ofDecimal (Decimal.Round(Money.toDecimal amount, 2, MidpointRounding.ToEven))
 
-    let initial (cash: decimal) =
+    let initial (cash: Money) =
         let transfer = roundMoney (cash * 0.65m)
         let wage = roundMoney (cash - transfer)
 
         { Cash = roundMoney cash
           TransferBudget = transfer
           WageBudget = wage
-          WageCommitment = 0m
-          Debt = 0m
+          WageCommitment = Money.zero
+          Debt = Money.zero
           Reservations = []
           Obligations = []
           Ledger = []
@@ -127,8 +129,8 @@ module Finance =
           Forecast =
             { HorizonDays = 30
               ExpectedCash = roundMoney cash
-              ExpectedIncome = 0m
-              ExpectedCosts = 0m
+              ExpectedIncome = Money.zero
+              ExpectedCosts = Money.zero
               Risks = [] }
           BoardPolicy =
             { MaximumDebt = cash * 0.25m
@@ -146,13 +148,13 @@ module Finance =
     // Contract salaries and wage budgets are compared in one unit: a year of weekly pay.
     let weeksPerYear = 52m
 
-    let annualWage (weekly: decimal) = weekly * weeksPerYear
+    let annualWage (weekly: Money) = weekly * weeksPerYear
 
     // Debt beyond the board's limit is a crisis; the limit itself is set from expected income at season start.
     let inCrisis (finance: ClubFinance) =
         finance.Cash < -finance.BoardPolicy.MaximumDebt
 
-    let private total (postings: LedgerPosting list) =
+    let private total (postings: LedgerPosting list) : Money =
         postings |> List.sumBy _.Amount |> roundMoney
 
     let private post
@@ -166,7 +168,7 @@ module Finance =
         =
         let debitTotal, creditTotal = total debits, total credits
 
-        if debitTotal <= 0m || debitTotal <> creditTotal then
+        if debitTotal <= Money.zero || debitTotal <> creditTotal then
             Error "Ledger entry is not balanced"
         else
             let cashDebit =
@@ -193,7 +195,7 @@ module Finance =
                     NextLedgerId = finance.NextLedgerId + 1UL }
 
     let approveBudget date operationId reason transferBudget wageBudget finance =
-        if transferBudget < 0m || wageBudget < 0m then
+        if transferBudget < Money.zero || wageBudget < Money.zero then
             Error "Budget authorization cannot be negative"
         else
             Ok
@@ -207,7 +209,7 @@ module Finance =
                     Events = BudgetApproved(operationId, reason) :: finance.Events }
 
     let reserveTransfer date reservationId reason amount finance =
-        if amount <= 0m then
+        if amount <= Money.zero then
             Error "Reservation amount must be positive"
         elif availableForTransfers finance < amount then
             Error "Transfer capacity is already committed"

@@ -29,14 +29,14 @@ module FinancePhase =
         (description: string)
         (counterparty: string)
         (condition: string)
-        (amount: decimal)
+        (amount: Money)
         (clubId: ClubId)
         (gs: GameState)
         : GameState =
         match gs.Clubs |> Map.tryFind clubId with
         | None -> gs
         // The ledger rejects an empty entry, so a club with no contracted salary has nothing to post.
-        | Some _ when amount <= 0m -> gs
+        | Some _ when amount <= Money.zero -> gs
         | Some club ->
             let obligationId =
                 $"{idPrefix}:{ClubId.value clubId}:{gs.CurrentDate.Date:yyyyMMdd}"
@@ -50,8 +50,8 @@ module FinancePhase =
                   Currency = EUR
                   Condition = condition
                   State = ObligationCommitted
-                  AccruedAmount = 0m
-                  PaidAmount = 0m }
+                  AccruedAmount = Money.zero
+                  PaidAmount = Money.zero }
 
             let finance =
                 club.Finance

@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open FootballEngine.Domain
 
 /// Turns structured news facts into prose. Core stores facts only; every word the player reads is chosen here.
@@ -341,7 +343,7 @@ module NewsText =
                 |> Option.defaultValue (es' "el mercado libre" "free agency")
 
             let feeText =
-                if fee <= 0m then
+                if fee <= 0m<eur> then
                     es' "gratis" "on a free"
                 else
                     Formatters.money fee
@@ -445,7 +447,7 @@ module NewsText =
             [ "window", windowWord window ]
         | NewsKind.DeadlineSummary(window, deals, fee, buyer) ->
             let feeText =
-                if fee <= 0m then
+                if fee <= 0m<eur> then
                     es' "sin coste" "at no cost"
                 else
                     Formatters.money fee

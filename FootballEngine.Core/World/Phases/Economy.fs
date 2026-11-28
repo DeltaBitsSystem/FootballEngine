@@ -30,13 +30,13 @@ module Economy =
         |> Option.map fst
         |> Option.defaultValue Int32.MaxValue
 
-    let broadcastPerWeek (config: EconomyConfig) (level: int) : decimal = atLevel config.BroadcastPerWeek level
+    let broadcastPerWeek (config: EconomyConfig) (level: int) : Money = atLevel config.BroadcastPerWeek level
 
-    let sponsorshipPerWeek (config: EconomyConfig) (club: Club) : decimal =
+    let sponsorshipPerWeek (config: EconomyConfig) (club: Club) : Money =
         config.SponsorPerReputationPerWeek * decimal club.Reputation
 
     /// Prize for a finish with `below` clubs under it in a league at `level`.
-    let meritFor (config: EconomyConfig) (level: int) (below: int) : decimal =
+    let meritFor (config: EconomyConfig) (level: int) (below: int) : Money =
         atLevel config.MeritBase level
         + decimal below * atLevel config.MeritPerPositionAbove level
 
@@ -87,10 +87,10 @@ module Economy =
         Math.Round(capacity config homeReputation * fill, MidpointRounding.AwayFromZero)
         |> int
 
-    let ticketPrice (config: EconomyConfig) (reputation: int) : decimal =
+    let ticketPrice (config: EconomyConfig) (reputation: int) : Money =
         config.TicketBase + config.TicketPerReputation * decimal reputation
 
-    let private gateAtFill (config: EconomyConfig) (reputation: int) (fill: float) : decimal =
+    let private gateAtFill (config: EconomyConfig) (reputation: int) (fill: float) : Money =
         let seats =
             Math.Round(capacity config reputation * fill, MidpointRounding.AwayFromZero)
 
@@ -103,24 +103,24 @@ module Economy =
         (fansMood: int)
         (cupTie: bool)
         (rivalry: bool)
-        : decimal =
+        : Money =
         decimal (attendance config homeReputation awayReputation fansMood cupTie rivalry)
         * ticketPrice config homeReputation
 
     /// The weekly salaries each club's contracts hold, one total per club.
-    let weeklyPlayerBills (gs: GameState) : Map<ClubId, decimal> =
+    let weeklyPlayerBills (gs: GameState) : Map<ClubId, Money> =
         gs.Players
         |> Map.fold
             (fun bills _ player ->
                 match player.Affiliation with
                 | Contracted(clubId, contract) ->
                     bills
-                    |> Map.change clubId (fun total -> Some(defaultArg total 0m + contract.Salary))
+                    |> Map.change clubId (fun total -> Some(defaultArg total Money.zero + contract.Salary))
                 | _ -> bills)
             Map.empty
 
     // A national squad's coach is paid by the federation, not by a club's ledger, so national squads book no staff bills.
-    let weeklyStaffBills (gs: GameState) : Map<ClubId, decimal> =
+    let weeklyStaffBills (gs: GameState) : Map<ClubId, Money> =
         gs.Staff
         |> Map.fold
             (fun bills _ staff ->
@@ -131,12 +131,12 @@ module Economy =
                     |> Option.exists (fun club -> club.Kind = ClubKind.Professional)
                     ->
                     bills
-                    |> Map.change contract.ClubId (fun total -> Some(defaultArg total 0m + contract.Salary))
+                    |> Map.change contract.ClubId (fun total -> Some(defaultArg total Money.zero + contract.Salary))
                 | _ -> bills)
             Map.empty
 
     /// Cash as it stood before today's postings, rebuilt from today's ledger entries so no state is stored between days.
-    let cashBeforeToday (date: DateTime) (finance: ClubFinance) : decimal =
+    let cashBeforeToday (date: DateTime) (finance: ClubFinance) : Money =
         let cashOf (postings: LedgerPosting list) =
             postings
             |> List.filter (fun p -> p.Account = CashAccount)
@@ -154,12 +154,12 @@ module Economy =
         (operationId: string)
         (reason: string)
         (account: string)
-        (amount: decimal)
+        (amount: Money)
         (clubId: ClubId)
         (gs: GameState)
         : GameState =
         // The ledger rejects an empty entry, so a club with nothing to receive has nothing to post.
-        if amount <= 0m then
+        if amount <= Money.zero then
             gs
         else
             match Map.tryFind clubId gs.Clubs with
@@ -254,7 +254,7 @@ module Economy =
                     state
             | _ -> state)
 
-    let private expectedFor (config: EconomyConfig) (leagues: Map<ClubId, int * int>) (club: Club) : decimal =
+    let private expectedFor (config: EconomyConfig) (leagues: Map<ClubId, int * int>) (club: Club) : Money =
         let level, size =
             leagues |> Map.tryFind club.Id |> Option.defaultValue (Int32.MaxValue, 0)
 
@@ -262,32 +262,38 @@ module Economy =
         let gate = gateAtFill config club.Reputation config.FillBase
 
         // A club outside every league earns no prize, so merit is only counted for a club that has a table to finish in.
-        let merit = if size = 0 then 0m else meritFor config level (size / 2)
+        let merit =
+            if size = 0 then
+                Money.zero
+            else
+                meritFor config level (size / 2)
 
         Finance.weeksPerYear * weekly
         + decimal config.HomeMatchesEstimate * gate
         + merit
 
     /// What a club can count on in a season: broadcast, sponsorship, a season's home gates and a mid-table prize.
-    let expectedAnnualRevenue (config: EconomyConfig) (gs: GameState) (clubId: ClubId) : decimal =
+    let expectedAnnualRevenue (config: EconomyConfig) (gs: GameState) (clubId: ClubId) : Money =
         match Map.tryFind clubId gs.Clubs with
-        | None -> 0m
+        | None -> Money.zero
         | Some club -> expectedFor config (leagueIndex gs) club
 
     /// The weekly upkeep of each professional club's ground, training centre and academy: a share of its expected
     /// income, so a bigger club runs bigger facilities. A national squad has no facilities of its own.
-    let weeklyFacilitiesBills (config: EconomyConfig) (gs: GameState) : Map<ClubId, decimal> =
+    let weeklyFacilitiesBills (config: EconomyConfig) (gs: GameState) : Map<ClubId, Money> =
         let leagues = leagueIndex gs
 
         gs.Clubs
         |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.map (fun _ club ->
-            Decimal.Round(
-                expectedFor config leagues club * decimal config.FacilitiesRevenueShare
-                / Finance.weeksPerYear,
-                2
+            Money.ofDecimal (
+                Decimal.Round(
+                    Money.toDecimal (expectedFor config leagues club * decimal config.FacilitiesRevenueShare)
+                    / Finance.weeksPerYear,
+                    2
+                )
             ))
-        |> Map.filter (fun _ amount -> amount > 0m)
+        |> Map.filter (fun _ amount -> amount > Money.zero)
 
     /// How a club stands with its money: Strained is cash under zero, Crisis is debt past the board's limit.
     type CrisisLevel =
@@ -297,7 +303,7 @@ module Economy =
 
     let crisisLevel (club: Club) : CrisisLevel =
         if Finance.inCrisis club.Finance then Crisis
-        elif club.Finance.Cash < 0m then Strained
+        elif club.Finance.Cash < Money.zero then Strained
         else Healthy
 
     /// Sets the season's spending limits from expected income; run at world generation and at each season start.
@@ -313,7 +319,7 @@ module Economy =
 
                 let transferCash =
                     max
-                        0m
+                        Money.zero
                         ((club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
                          * decimal config.TransferCashShare)
 
@@ -326,9 +332,9 @@ module Economy =
                     match level with
                     | Healthy ->
                         decimal config.SurplusWageShare
-                        * max 0m (club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
+                        * max Money.zero (club.Finance.Cash - club.Finance.BoardPolicy.MinimumCashReserve)
                     | Strained
-                    | Crisis -> 0m
+                    | Crisis -> Money.zero
 
                 // The board's risk policy: an ambitious board budgets above its plan, betting on the results the money
                 // buys, and a cautious one below it. A board in crisis has no appetite left, so its policy can only cut.
@@ -358,7 +364,8 @@ module Economy =
                 { club with
                     Finance =
                         { finance with
-                            WageCommitment = Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue 0m)
+                            WageCommitment =
+                                Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue Money.zero)
                             BoardPolicy =
                                 { finance.BoardPolicy with
                                     MaximumDebt = expected * decimal config.DebtLimitRevenueShare } } })
@@ -377,4 +384,4 @@ module Economy =
                         Finance =
                             { club.Finance with
                                 WageCommitment =
-                                    Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue 0m) } }) }
+                                    Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue Money.zero) } }) }

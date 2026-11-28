@@ -469,7 +469,7 @@ module Home =
             [ statCard
                   (Localization.resolve TranslationKey.StatCash [])
                   (Localization.resolve TranslationKey.StatCash [])
-                  $"€{int (userTeam.Finance.Cash / 1_000_000m)}M"
+                  $"€{int (userTeam.Finance.Cash / 1_000_000m<eur>)}M"
                   ClubIcon.finances
                   (Localization.resolve TranslationKey.StatCashSub [])
               statCard

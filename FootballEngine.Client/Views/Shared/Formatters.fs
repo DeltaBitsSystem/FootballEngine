@@ -1,17 +1,21 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
 module Formatters =
 
     // Single currency symbol app-wide: Home/Squad/Transfers mixed € and $.
-    let money (v: decimal) : string =
+    let money (amount: Money) : string =
+        let v = Money.toDecimal amount
+
         if v >= 1_000_000m then $"€{v / 1_000_000m:F1}M"
         elif v >= 1_000m then $"€{v / 1_000m:F0}K"
         else $"€{v:F0}"
 
-    let salary (v: decimal) : string = $"{money v}/wk"
+    let salary (v: Money) : string = $"{money v}/wk"
 
     let age (currentDate: DateTime) (p: Player) : int = Player.age currentDate p
 

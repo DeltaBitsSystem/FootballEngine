@@ -25,7 +25,7 @@ module TransferSupervisor =
     /// The user's club is the one the player manages; a sacked user's club is run by the AI like any other.
     let private isUser (managed: ClubId option) (clubId: ClubId) = managed = Some clubId
 
-    let private offerMessage (state: GameState) (buyer: Club) (player: Player) (fee: decimal) =
+    let private offerMessage (state: GameState) (buyer: Club) (player: Player) (fee: Money) =
         let body =
             $"{buyer.Name} have bid {fee:N0} for {player.Name}. Answer in the Transfers page, Incoming tab."
 
@@ -85,7 +85,7 @@ module TransferSupervisor =
         (buyerId: ClubId)
         (seller: Club)
         (player: Player)
-        (fee: decimal)
+        (fee: Money)
         =
         let squad = contractedSquad seller.Id state
 
@@ -115,8 +115,8 @@ module TransferSupervisor =
         (buyer: Club)
         (seller: Club)
         (player: Player)
-        (fee: decimal)
-        (salary: decimal)
+        (fee: Money)
+        (salary: Money)
         (years: int)
         (neg: Negotiation)
         : GameState * Negotiation option =
@@ -255,7 +255,7 @@ module TransferSupervisor =
             let fee (n: Negotiation) =
                 match n.Stage with
                 | OfferMade f -> f
-                | _ -> 0m
+                | _ -> Money.zero
 
             match bids |> List.sortBy (fun n -> -(fee n), n.BuyerClubId) with
             | _ :: losers -> losers |> List.map _.Id

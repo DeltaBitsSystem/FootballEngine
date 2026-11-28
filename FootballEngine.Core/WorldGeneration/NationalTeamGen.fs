@@ -90,7 +90,7 @@ module NationalTeamGen =
               PlayerIds = []
               StaffIds = [ staffId ]
               // A squad has no contracts and no gate, so its finance is never read; the empty ledger says so.
-              Finance = Finance.initial 0m
+              Finance = Finance.initial Money.zero
               Morale = 60
               BoardObjective = BoardObjective.LeagueObjective LeagueObjective.MidTable
               CoordinationMemory = CoordinationMemory.defaultMemory

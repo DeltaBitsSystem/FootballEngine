@@ -180,7 +180,7 @@ module WorldInvariantsTests =
                           { club with
                               Finance =
                                   { club.Finance with
-                                      Cash = -1_000_000_000m } }
+                                      Cash = -1_000_000_000m<eur> } }
                           gs
 
                   assertReported "INSOLVENT" broken gs

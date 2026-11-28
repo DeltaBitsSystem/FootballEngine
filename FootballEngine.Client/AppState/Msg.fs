@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open FootballEngine.Data
 open FootballEngine.Domain
 
@@ -59,13 +61,13 @@ module AppMsgs =
         | PlayerSelect of PlayerId
         | WatchToggle of PlayerId
         | PageChange of int
-        | MakeOffer of playerId: PlayerId * fee: decimal * salary: decimal
+        | MakeOffer of playerId: PlayerId * fee: Money * salary: Money
         | SubmitOffer
         | WithdrawOffer of negotiationId: int
         | AcceptIncomingOffer of negotiationId: int
         | RejectIncomingOffer of negotiationId: int
         | ClearNegotiation of negotiationId: int
-        | CounterOffer of negotiationId: int * newFee: decimal * newSalary: decimal option
+        | CounterOffer of negotiationId: int * newFee: Money * newSalary: Money option
         | SelectScoutingPlayer of PlayerId option
         | SelectScoutingScout of StaffId option
         | SetScoutingCost of string

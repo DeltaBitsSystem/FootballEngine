@@ -3,12 +3,12 @@ namespace FootballEngine.Domain
 open FootballEngine
 
 type ContractOption =
-    | PlayerOption of System.DateTime * decimal
-    | ClubOption of System.DateTime * decimal
-    | BuyOption of System.DateTime * decimal
+    | PlayerOption of System.DateTime * Money
+    | ClubOption of System.DateTime * Money
+    | BuyOption of System.DateTime * Money
 
 type ContractClause =
-    | ReleaseClause of decimal
+    | ReleaseClause of Money
     | SellOnPercentage of decimal
     | RecallFromLoan of System.DateTime
 
@@ -18,8 +18,8 @@ type MarketContract =
       Player: PlayerId
       Starts: System.DateTime
       Ends: System.DateTime
-      Salary: decimal
-      Bonuses: decimal
+      Salary: Money
+      Bonuses: Money
       Role: ContractRole
       MinutesPromised: int
       Options: ContractOption list
@@ -33,7 +33,7 @@ type LoanAgreement =
       Ends: System.DateTime
       WageShareOrigin: decimal
       WageShareDestination: decimal
-      BuyOption: decimal option
+      BuyOption: Money option
       RecallDate: System.DateTime option }
 
 type RegistrationStatus =
@@ -69,8 +69,8 @@ type TransferOperation =
       Player: PlayerId
       Buyer: ClubId
       Seller: ClubId option
-      Fee: decimal
-      Salary: decimal
+      Fee: Money
+      Salary: Money
       ContractYears: int
       Role: ContractRole
       MinutesPromised: int

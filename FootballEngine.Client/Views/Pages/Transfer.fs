@@ -344,7 +344,7 @@ module Transfers =
 
             | NegotiationStage.AwaitingPlayerResponse(fee, salary) ->
                 let currentSalary =
-                    Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m
+                    Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>
 
                 StackPanel.create
                     [ StackPanel.spacing 12.0
@@ -553,7 +553,7 @@ module Transfers =
                                                                     Formatters.salary (
                                                                         Player.contractOf p
                                                                         |> Option.map _.Salary
-                                                                        |> Option.defaultValue 0m
+                                                                        |> Option.defaultValue 0m<eur>
                                                                     )
                                                                 )
                                                                 TextBlock.fontSize 15.0
@@ -892,14 +892,14 @@ module Transfers =
             |> Seq.sortBy _.Id
             |> List.ofSeq
 
-        let statusOf (stage: NegotiationStage) : decimal * string * string =
+        let statusOf (stage: NegotiationStage) : Money * string * string =
             match stage with
             | NegotiationStage.OfferMade fee -> fee, tr "Espera tu respuesta" "Awaiting your answer", Theme.Warning
             | NegotiationStage.AwaitingPlayerResponse(fee, _) ->
                 fee, tr "Espera al jugador" "Waiting player", Theme.Accent
             | NegotiationStage.Agreed(fee, _, _) -> fee, tr "Acordado" "Agreed", Theme.Accent
             | NegotiationStage.CounterReceived(fee, _) -> fee, tr "Contraoferta" "Counter received", Theme.AccentAlt
-            | _ -> 0m, tr "Aproximación" "Approaching", Theme.TextMuted
+            | _ -> 0m<eur>, tr "Aproximación" "Approaching", Theme.TextMuted
 
         if incoming.IsEmpty then
             UI.emptyState
@@ -1345,7 +1345,7 @@ module Transfers =
                     | NegotiationStage.RejectedByClub(f, _)
                     | NegotiationStage.RejectedByPlayer(f, _, _)
                     | NegotiationStage.Agreed(f, _, _) -> f
-                    | _ -> 0m
+                    | _ -> Money.zero
 
                 if active.IsEmpty then
                     UI.emptyState ClubIcon.transfer "No outgoing offers" "Make an offer from the market to see it here"

@@ -42,8 +42,8 @@ module TransferMarket =
         (buyer: Club)
         (seller: Club option)
         (player: Player)
-        (fee: decimal)
-        (salary: decimal)
+        (fee: Money)
+        (salary: Money)
         (years: int)
         (role: ContractRole)
         (minutes: int)
@@ -51,7 +51,7 @@ module TransferMarket =
         : Result<MarketState, TransferReason> =
         if not (TransferWindow.isOpen now cfg.Window) && not cfg.AllowPreContracts then
             fail TransferWindowClosed
-        elif fee < 0m || salary <= 0m || years <= 0 || minutes < 0 then
+        elif fee < Money.zero || salary <= Money.zero || years <= 0 || minutes < 0 then
             fail (InvalidOperation "Non-positive transfer terms")
         elif playerCommitted state player.Id then
             fail PlayerAlreadyCommitted
@@ -92,8 +92,8 @@ module TransferMarket =
         (buyer: Club)
         (seller: Club option)
         (player: Player)
-        (fee: decimal)
-        (salary: decimal)
+        (fee: Money)
+        (salary: Money)
         (years: int)
         (role: ContractRole)
         (minutes: int)
@@ -119,8 +119,8 @@ module TransferMarket =
     let counter
         (now: DateTime)
         (id: TransferOperationId)
-        (fee: decimal)
-        (salary: decimal)
+        (fee: Money)
+        (salary: Money)
         (state: MarketState)
         : Result<MarketState, TransferReason> =
         match state.Operations.TryFind id with
@@ -128,7 +128,7 @@ module TransferMarket =
             op.Status = TransferOperationStatus.Submitted
             || op.Status = TransferOperationStatus.Countered
             ->
-            if fee < 0m || salary <= 0m then
+            if fee < Money.zero || salary <= Money.zero then
                 fail (InvalidOperation "Counteroffer has invalid terms")
             else
                 Ok
@@ -243,8 +243,8 @@ module TransferMarket =
                               Currency = EUR
                               Condition = "Confirmed transfer"
                               State = ObligationCommitted
-                              AccruedAmount = 0m
-                              PaidAmount = 0m }
+                              AccruedAmount = Money.zero
+                              PaidAmount = Money.zero }
                     )
                     |> Result.bind (
                         Finance.settleObligation now ($"transfer:{id}:payment") "Transfer completed" ($"transfer:{id}")
@@ -265,7 +265,7 @@ module TransferMarket =
                           Starts = now
                           Ends = now.AddYears(op.ContractYears)
                           Salary = op.Salary
-                          Bonuses = 0m
+                          Bonuses = Money.zero
                           Role = op.Role
                           MinutesPromised = op.MinutesPromised
                           Options = []
@@ -319,12 +319,12 @@ module TransferMarket =
         (now: DateTime)
         (contractId: ContractId)
         (ends: DateTime)
-        (salary: decimal)
+        (salary: Money)
         (minutes: int)
         (state: MarketState)
         =
         match state.Contracts.TryFind contractId with
-        | Some c when ends > c.Ends && salary > 0m && minutes >= 0 ->
+        | Some c when ends > c.Ends && salary > Money.zero && minutes >= 0 ->
             Ok
                 { state with
                     Contracts =
@@ -345,7 +345,7 @@ module TransferMarket =
         (now: DateTime)
         (clubId: ClubId)
         (playerId: PlayerId)
-        (salary: decimal)
+        (salary: Money)
         (years: int)
         (role: ContractRole)
         (minutes: int)
@@ -354,7 +354,7 @@ module TransferMarket =
         match game.Players.TryFind playerId, game.Clubs.TryFind clubId with
         | Some player, Some club when
             player.Affiliation = YouthProspect clubId
-            && salary > 0m
+            && salary > Money.zero
             && years > 0
             && minutes >= 0
             ->
@@ -370,7 +370,7 @@ module TransferMarket =
                       Starts = now
                       Ends = now.AddYears years
                       Salary = salary
-                      Bonuses = 0m
+                      Bonuses = Money.zero
                       Role = role
                       MinutesPromised = minutes
                       Options = []
@@ -430,7 +430,7 @@ module TransferMarket =
                     | ReleaseClause fee -> Some fee
                     | _ -> None)
             with
-            | Some fee when fee > 0m ->
+            | Some fee when fee > Money.zero ->
                 Ok
                     { state with
                         Events =
@@ -502,7 +502,7 @@ module TransferMarket =
         (now: DateTime)
         (contractId: ContractId)
         (ends: DateTime)
-        (salary: decimal)
+        (salary: Money)
         (minutes: int)
         (game: GameState)
         : Result<GameState, TransferReason> =
@@ -534,7 +534,7 @@ module TransferMarket =
         : Result<GameState, TransferReason> =
         match game.Clubs.TryFind clubId with
         | None -> fail (InvalidOperation "Club not found")
-        | Some _ when assignment.Cost <= 0m -> Ok game
+        | Some _ when assignment.Cost <= Money.zero -> Ok game
         | Some club when
             club.Finance.Obligations
             |> List.exists (fun o -> o.Id = $"scouting:{assignment.Id}" && o.State <> ObligationCancelled)
@@ -554,8 +554,8 @@ module TransferMarket =
                   Currency = EUR
                   Condition = "Commissioned scouting"
                   State = ObligationCommitted
-                  AccruedAmount = 0m
-                  PaidAmount = 0m }
+                  AccruedAmount = Money.zero
+                  PaidAmount = Money.zero }
 
             club.Finance
             |> Finance.commitObligation

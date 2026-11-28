@@ -98,8 +98,8 @@ module SquadUpkeep =
                     |> fun ids -> setListed ids current)
             state
 
-    let private salaryOf (p: Player) : decimal =
-        Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m
+    let private salaryOf (p: Player) : Money =
+        Player.contractOf p |> Option.map _.Salary |> Option.defaultValue Money.zero
 
     /// Weekly on a Monday: a club in crisis lists for sale its highest earners above the club's median salary, until
     /// their wages reach CrisisListWageShare of its annual wage bill. A sale is the only lever a club in trouble has
@@ -117,7 +117,7 @@ module SquadUpkeep =
 
                     let median =
                         match squad |> List.map salaryOf |> List.sort with
-                        | [] -> 0m
+                        | [] -> Money.zero
                         | sorted -> sorted[sorted.Length / 2]
 
                     let target =
@@ -129,12 +129,12 @@ module SquadUpkeep =
                         |> List.filter (fun p -> salaryOf p > median)
                         |> List.sortBy (fun p -> -(salaryOf p), p.Id)
                         |> List.fold
-                            (fun (acc: PlayerId list, total: decimal) p ->
+                            (fun (acc: PlayerId list, total: Money) p ->
                                 if total >= target then
                                     acc, total
                                 else
                                     p.Id :: acc, total + Finance.annualWage (salaryOf p))
-                            ([], 0m)
+                            ([], Money.zero)
                         |> fst
 
                     setListed picked current
@@ -159,7 +159,7 @@ module SquadUpkeep =
         let room =
             match gs.Clubs |> Map.tryFind clubId with
             | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
-            | None -> 0m
+            | None -> Money.zero
 
         let keepers =
             gs
@@ -207,7 +207,7 @@ module SquadUpkeep =
             let room =
                 match gs.Clubs |> Map.tryFind clubId with
                 | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
-                | None -> 0m
+                | None -> Money.zero
 
             gs
             |> GameState.freeAgents
@@ -259,7 +259,7 @@ module SquadUpkeep =
                         let room =
                             match gs.Clubs |> Map.tryFind clubId with
                             | Some club -> club.Finance.WageBudget - club.Finance.WageCommitment
-                            | None -> 0m
+                            | None -> Money.zero
 
                         let affordable (p: Player) =
                             p.Status = Available

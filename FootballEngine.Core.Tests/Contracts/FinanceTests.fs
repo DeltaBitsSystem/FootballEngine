@@ -18,25 +18,25 @@ module FinanceTests =
           Currency = EUR
           Condition = "Approved work"
           State = ObligationCommitted
-          AccruedAmount = 0m
-          PaidAmount = 0m }
+          AccruedAmount = 0m<eur>
+          PaidAmount = 0m<eur> }
 
     // Old and recent operations on both sides of a February 1 cutoff, with one open and one settled bill.
     let private journal () =
-        Finance.initial 100_000m
+        Finance.initial 100_000m<eur>
         |> Finance.recordRevenue
             (DateTime(2026, 1, 10))
             "gate-jan-1"
             "Ticket sales"
             "Tickets"
-            10_000m
+            10_000m<eur>
             (Some "supporters")
         |> Result.bind (
             Finance.commitObligation
                 (DateTime(2026, 1, 12))
                 "op-paid"
                 "Kit paid"
-                (obligation "paid-jan" 2_000m (DateTime(2026, 1, 12)))
+                (obligation "paid-jan" 2_000m<eur> (DateTime(2026, 1, 12)))
         )
         |> Result.bind (Finance.settleObligation (DateTime(2026, 1, 13)) "op-pay" "Kit payment" "paid-jan")
         |> Result.bind (
@@ -44,16 +44,20 @@ module FinanceTests =
                 (DateTime(2026, 1, 15))
                 "op-open"
                 "Facility approved"
-                (obligation "open-jan" 3_000m (DateTime(2026, 1, 31)))
+                (obligation "open-jan" 3_000m<eur> (DateTime(2026, 1, 31)))
         )
-        |> Result.bind (Finance.recordRevenue (DateTime(2026, 1, 20)) "gate-jan-2" "Ticket sales" "Tickets" 5_000m None)
-        |> Result.bind (Finance.recordRevenue (DateTime(2026, 3, 5)) "gate-mar" "Ticket sales" "Tickets" 7_000m None)
+        |> Result.bind (
+            Finance.recordRevenue (DateTime(2026, 1, 20)) "gate-jan-2" "Ticket sales" "Tickets" 5_000m<eur> None
+        )
+        |> Result.bind (
+            Finance.recordRevenue (DateTime(2026, 3, 5)) "gate-mar" "Ticket sales" "Tickets" 7_000m<eur> None
+        )
 
     let tests =
         testList
             "FootballEngine.Core.Contracts.Finance"
             [ test "ledger entries remain balanced and preserve causal fields" {
-                  let finance = Finance.initial 1_000_000m
+                  let finance = Finance.initial 1_000_000m<eur>
 
                   let result =
                       Finance.recordRevenue
@@ -61,14 +65,14 @@ module FinanceTests =
                           "gate-1"
                           "Ticket sales"
                           "Tickets"
-                          25_000m
+                          25_000m<eur>
                           (Some "supporters")
                           finance
 
                   match result with
                   | Error error -> failtest error
                   | Ok next ->
-                      Expect.equal next.Cash 1_025_000m "cash follows the receipt"
+                      Expect.equal next.Cash 1_025_000m<eur> "cash follows the receipt"
                       Expect.equal next.Ledger.Length 1 "one operation creates one entry"
                       let entry = next.Ledger.Head
                       Expect.equal entry.OperationId "gate-1" "operation remains traceable"
@@ -79,14 +83,16 @@ module FinanceTests =
                           "debits equal credits"
               }
               test "reservations reject overcommit and release capacity" {
-                  let finance = Finance.initial 100_000m
+                  let finance = Finance.initial 100_000m<eur>
 
                   let first =
-                      Finance.reserveTransfer (DateTime(2026, 9, 1)) "offer-1" "player offer" 60_000m finance
+                      Finance.reserveTransfer (DateTime(2026, 9, 1)) "offer-1" "player offer" 60_000m<eur> finance
 
                   let second =
                       first
-                      |> Result.bind (Finance.reserveTransfer (DateTime(2026, 9, 1)) "offer-2" "another offer" 10_000m)
+                      |> Result.bind (
+                          Finance.reserveTransfer (DateTime(2026, 9, 1)) "offer-2" "another offer" 10_000m<eur>
+                      )
 
                   Expect.isError second "capacity is not overcommitted"
 
@@ -104,15 +110,15 @@ module FinanceTests =
                   let date = DateTime(2026, 9, 1)
 
                   let result =
-                      Finance.initial 100_000m
-                      |> Finance.commitObligation date "op-1" "Facility approved" (obligation "due-1" 10_000m date)
+                      Finance.initial 100_000m<eur>
+                      |> Finance.commitObligation date "op-1" "Facility approved" (obligation "due-1" 10_000m<eur> date)
                       |> Result.bind (Finance.settleObligation date "op-2" "Facility paid" "due-1")
                       |> Result.bind (Finance.settleObligation date "op-2" "Facility paid" "due-1")
 
                   match result with
                   | Error error -> failtest error
                   | Ok finance ->
-                      Expect.equal finance.Cash 90_000m "payment affects cash once"
+                      Expect.equal finance.Cash 90_000m<eur> "payment affects cash once"
                       Expect.equal (finance.Ledger.Length) 2 "accrual and payment are separate entries"
                       Expect.equal finance.Obligations.Head.State ObligationPaid "obligation reaches paid"
                       Expect.isOk (Finance.validate finance) "ledger invariant holds"
@@ -121,17 +127,17 @@ module FinanceTests =
                   let date = DateTime(2026, 9, 1)
 
                   let finance =
-                      Finance.initial 100_000m
+                      Finance.initial 100_000m<eur>
                       |> Finance.commitObligation
                           date
                           "op-1"
                           "Maintenance approved"
-                          (obligation "due-1" 20_000m (date.AddDays 10.0))
-                      |> Result.defaultValue (Finance.initial 100_000m)
+                          (obligation "due-1" 20_000m<eur> (date.AddDays 10.0))
+                      |> Result.defaultValue (Finance.initial 100_000m<eur>)
 
                   let forecast = Finance.forecast finance
-                  Expect.equal forecast.ExpectedCash 80_000m "forecast reserves future cost"
-                  Expect.equal forecast.ExpectedCosts 20_000m "forecast reports the risk amount"
+                  Expect.equal forecast.ExpectedCash 80_000m<eur> "forecast reserves future cost"
+                  Expect.equal forecast.ExpectedCosts 20_000m<eur> "forecast reports the risk amount"
               }
               test "world day settlement reaches the single finance phase" {
                   let club =
@@ -141,7 +147,7 @@ module FinanceTests =
                         Reputation = 100
                         PlayerIds = []
                         StaffIds = []
-                        Finance = Finance.initial 100_000m
+                        Finance = Finance.initial 100_000m<eur>
                         Morale = 60
                         BoardObjective = LeagueObjective MidTable
                         CoordinationMemory = CoordinationMemory.defaultMemory
@@ -220,13 +226,13 @@ module FinanceTests =
 
                       Expect.equal compacted.Cash finance.Cash "compaction never moves cash"
                       Expect.equal compacted.Ledger.Length 1 "only the March receipt is recent"
-                      Expect.equal compacted.Ledger.Head.Amount 7_000m "the recent receipt is untouched"
+                      Expect.equal compacted.Ledger.Head.Amount 7_000m<eur> "the recent receipt is untouched"
 
                       Expect.equal compacted.Archive.Length 1 "January is the only compacted month"
                       let january = compacted.Archive.Head
                       Expect.equal january.Month (DateTime(2026, 1, 1)) "the archive is keyed by month"
-                      Expect.equal january.Income 15_000m "income is the two January receipts"
-                      Expect.equal january.Expenses 5_000m "expenses are the two January commitments"
+                      Expect.equal january.Income 15_000m<eur> "income is the two January receipts"
+                      Expect.equal january.Expenses 5_000m<eur> "expenses are the two January commitments"
                       Expect.equal january.Entries 5 "every removed entry is counted, settlements included"
 
                       Expect.equal

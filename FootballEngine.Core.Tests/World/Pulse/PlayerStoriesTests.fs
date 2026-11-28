@@ -57,7 +57,7 @@ module PlayerStoriesTests =
                             Affiliation =
                                 Contracted(
                                     club,
-                                    { Salary = 1000m
+                                    { Salary = 1000m<eur>
                                       ExpiryYear = (start gs).Year + 5 }
                                 )
                             Status = Available
@@ -281,7 +281,7 @@ module PlayerStoriesTests =
                   let demand =
                       match Player.contractOf listed with
                       | Some contract -> contract.Salary * 2m
-                      | None -> 0m
+                      | None -> 0m<eur>
 
                   let settled =
                       { listed with
@@ -334,7 +334,12 @@ module PlayerStoriesTests =
                 pid
                 (fun p ->
                     { p with
-                        Affiliation = Contracted(s.Club, { Salary = 1000m; ExpiryYear = year }) })
+                        Affiliation =
+                            Contracted(
+                                s.Club,
+                                { Salary = 1000m<eur>
+                                  ExpiryYear = year }
+                            ) })
                 s.State
 
         testList
@@ -362,7 +367,12 @@ module PlayerStoriesTests =
                           s.Star
                           (fun p ->
                               { p with
-                                  Affiliation = Contracted(s.Club, { Salary = 1000m; ExpiryYear = year }) })
+                                  Affiliation =
+                                      Contracted(
+                                          s.Club,
+                                          { Salary = 1000m<eur>
+                                            ExpiryYear = year }
+                                      ) })
                           s.State
 
                   Expect.isTrue
@@ -388,7 +398,7 @@ module PlayerStoriesTests =
                                   Affiliation =
                                       Contracted(
                                           s.Club,
-                                          { Salary = 2000m
+                                          { Salary = 2000m<eur>
                                             ExpiryYear = (start s.State).Year + 4 }
                                       ) })
                           stalled
@@ -704,7 +714,9 @@ module PlayerStoriesTests =
                         "retire ages",
                         { config with
                             RetireHardAge = config.RetireMinAge }
-                        "fee", { config with TransferNewsMinFee = -1m }
+                        "fee",
+                        { config with
+                            TransferNewsMinFee = -1m<eur> }
                         "top rank", { config with StarSaleTopRank = 0 }
                         "penalty",
                         { config with

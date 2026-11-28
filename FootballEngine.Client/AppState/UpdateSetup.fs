@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open System
 open Elmish
 open FootballEngine.Domain
@@ -60,7 +62,7 @@ module UpdateSetup =
                 |> Option.map (fun current -> { current with ClubId = clubId })
                 |> Option.defaultValue
                     { ClubId = clubId
-                      Salary = 50_000m
+                      Salary = 50_000m<eur>
                       ExpiryYear = gameState.Season + 3 }
 
             Ok

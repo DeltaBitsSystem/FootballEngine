@@ -38,11 +38,11 @@ module AiMarketTests =
             Contract =
                 Some
                     { ClubId = clubId
-                      Salary = 100_000m
+                      Salary = 100_000m<eur>
                       ExpiryYear = 2030 }
             Status = Active }
 
-    let private mkPlayer (id: int) (clubId: ClubId) (position: Position) (skill: int) (salary: decimal) : Player =
+    let private mkPlayer (id: int) (clubId: ClubId) (position: Position) (skill: int) (salary: Money) : Player =
         { Id = PlayerId id
           History = []
           Name = $"Player {id}"
@@ -109,7 +109,7 @@ module AiMarketTests =
           TransferListed = false
           SeasonStartSkill = skill }
 
-    let private mkClub (id: ClubId) (reputation: int) (cash: decimal) (players: PlayerId list) : Club =
+    let private mkClub (id: ClubId) (reputation: int) (cash: Money) (players: PlayerId list) : Club =
         { Id = id
           Name = $"Club {id}"
           Nationality = "ARG"
@@ -118,8 +118,8 @@ module AiMarketTests =
           StaffIds = []
           Finance =
             { Finance.initial cash with
-                TransferBudget = 30_000_000m
-                WageBudget = 1_000_000_000m }
+                TransferBudget = 30_000_000m<eur>
+                WageBudget = 1_000_000_000m<eur> }
           Morale = 70
           BoardObjective = LeagueObjective MidTable
           CoordinationMemory = CoordinationMemory.defaultMemory
@@ -203,13 +203,13 @@ module AiMarketTests =
     let private secondStrikerId = PlayerId 5
 
     let private sellerPlayers =
-        [ mkPlayer 1 (ClubId 1) MC 150 1_000m
-          mkPlayer 2 (ClubId 1) DC 150 1_000m
-          mkPlayer 3 (ClubId 1) AMC 150 1_000m
-          mkPlayer (PlayerId.value targetId) (ClubId 1) ST 100 1_000m
-          mkPlayer (PlayerId.value secondStrikerId) (ClubId 1) ST 90 1_000m
-          mkPlayer 6 (ClubId 1) GK 80 1_000m
-          mkPlayer 7 (ClubId 1) GK 78 1_000m ]
+        [ mkPlayer 1 (ClubId 1) MC 150 1_000m<eur>
+          mkPlayer 2 (ClubId 1) DC 150 1_000m<eur>
+          mkPlayer 3 (ClubId 1) AMC 150 1_000m<eur>
+          mkPlayer (PlayerId.value targetId) (ClubId 1) ST 100 1_000m<eur>
+          mkPlayer (PlayerId.value secondStrikerId) (ClubId 1) ST 90 1_000m<eur>
+          mkPlayer 6 (ClubId 1) GK 80 1_000m<eur>
+          mkPlayer 7 (ClubId 1) GK 78 1_000m<eur> ]
         @ [ for i in 8..30 ->
                 let position =
                     match i % 7 with
@@ -221,32 +221,34 @@ module AiMarketTests =
                     | 5 -> MR
                     | _ -> DM
 
-                mkPlayer i (ClubId 1) position (60 + (i % 9)) 1_000m ]
+                mkPlayer i (ClubId 1) position (60 + (i % 9)) 1_000m<eur> ]
 
     // The buyer (club 2) has no striker: a positional gap the AI pass must answer on a Monday.
     let private buyerPlayers =
-        [ mkPlayer 40 (ClubId 2) GK 70 1_000m
-          mkPlayer 41 (ClubId 2) GK 70 1_000m
-          mkPlayer 42 (ClubId 2) DC 70 1_000m
-          mkPlayer 43 (ClubId 2) DC 70 1_000m
-          mkPlayer 44 (ClubId 2) DC 70 1_000m
-          mkPlayer 45 (ClubId 2) DL 70 1_000m
-          mkPlayer 46 (ClubId 2) DR 70 1_000m
-          mkPlayer 47 (ClubId 2) MC 70 1_000m
-          mkPlayer 48 (ClubId 2) MC 70 1_000m
-          mkPlayer 49 (ClubId 2) MC 70 1_000m
-          mkPlayer 50 (ClubId 2) ML 70 1_000m
-          mkPlayer 51 (ClubId 2) MR 70 1_000m
-          mkPlayer 52 (ClubId 2) AML 70 1_000m
-          mkPlayer 53 (ClubId 2) AMR 70 1_000m
-          mkPlayer 54 (ClubId 2) DM 70 1_000m
-          mkPlayer 55 (ClubId 2) DM 70 1_000m ]
+        [ mkPlayer 40 (ClubId 2) GK 70 1_000m<eur>
+          mkPlayer 41 (ClubId 2) GK 70 1_000m<eur>
+          mkPlayer 42 (ClubId 2) DC 70 1_000m<eur>
+          mkPlayer 43 (ClubId 2) DC 70 1_000m<eur>
+          mkPlayer 44 (ClubId 2) DC 70 1_000m<eur>
+          mkPlayer 45 (ClubId 2) DL 70 1_000m<eur>
+          mkPlayer 46 (ClubId 2) DR 70 1_000m<eur>
+          mkPlayer 47 (ClubId 2) MC 70 1_000m<eur>
+          mkPlayer 48 (ClubId 2) MC 70 1_000m<eur>
+          mkPlayer 49 (ClubId 2) MC 70 1_000m<eur>
+          mkPlayer 50 (ClubId 2) ML 70 1_000m<eur>
+          mkPlayer 51 (ClubId 2) MR 70 1_000m<eur>
+          mkPlayer 52 (ClubId 2) AML 70 1_000m<eur>
+          mkPlayer 53 (ClubId 2) AMR 70 1_000m<eur>
+          mkPlayer 54 (ClubId 2) DM 70 1_000m<eur>
+          mkPlayer 55 (ClubId 2) DM 70 1_000m<eur> ]
 
     let private clubsOf (seller: Club) (buyer: Club) = [ seller; buyer ]
 
     let private baseState (date: DateTime) (negotiations: Negotiation list) =
-        let seller = mkClub (ClubId 1) 1000 50_000_000m (sellerPlayers |> List.map _.Id)
-        let buyer = mkClub (ClubId 2) 1000 50_000_000m (buyerPlayers |> List.map _.Id)
+        let seller =
+            mkClub (ClubId 1) 1000 50_000_000m<eur> (sellerPlayers |> List.map _.Id)
+
+        let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (buyerPlayers |> List.map _.Id)
 
         mkState
             date
@@ -313,7 +315,7 @@ module AiMarketTests =
                   Expect.equal (Player.clubOf done'.Players[targetId]) (Some(ClubId 2)) "the player is now the buyer's"
 
                   let fee = Player.playerValue 100
-                  let feeAsk = decimal (float fee * 1.1)
+                  let feeAsk = Money.ofDecimal (decimal (Money.toFloat fee * 1.1))
 
                   let buyerPaid = moneyOf (ClubId 2) start - moneyOf (ClubId 2) done'
                   let sellerReceived = moneyOf (ClubId 1) done' - moneyOf (ClubId 1) start
@@ -335,7 +337,7 @@ module AiMarketTests =
                       (start.Clubs[(ClubId 2)].Finance.WageCommitment)
                       "the buyer's wage commitment rises with the contract"
 
-                  Expect.isTrue (wage > 0m) "the new contract carries a salary"
+                  Expect.isTrue (wage > 0m<eur>) "the new contract carries a salary"
 
                   // The pulse reads this queue to write transfer news, so an AI-to-AI deal must land in it too.
                   Expect.equal
@@ -348,7 +350,7 @@ module AiMarketTests =
 
               testCase "a counter is accepted when it is within the buyer's ceiling and refused when it is not"
               <| fun _ ->
-                  let counterAt (counter: decimal) =
+                  let counterAt (counter: Money) =
                       let talk =
                           negotiation
                               1
@@ -368,13 +370,14 @@ module AiMarketTests =
                       next.PendingNegotiations[1].Stage
 
                   // The striker is a positional gap, so the buyer's ceiling is 1.25 of market value.
-                  let ceiling = decimal (float (Player.playerValue 100) * 1.25)
+                  let ceiling =
+                      Money.ofDecimal (decimal (Money.toFloat (Player.playerValue 100) * 1.25))
 
-                  match counterAt (decimal (float (Player.playerValue 100) * 1.1)) with
+                  match counterAt (Money.ofDecimal (decimal (Money.toFloat (Player.playerValue 100) * 1.1))) with
                   | AwaitingPlayerResponse(_, _) -> ()
                   | other -> failtestf "a counter under the ceiling should be accepted, got %A" other
 
-                  match counterAt (ceiling + 1m) with
+                  match counterAt (ceiling + 1m<eur>) with
                   | Collapsed "too expensive" -> ()
                   | other -> failtestf "a counter over the ceiling should be refused, got %A" other
 
@@ -395,10 +398,10 @@ module AiMarketTests =
                           (ClubId 3)
                           (ClubId 1)
                           targetId
-                          (OfferMade(decimal (float (Player.playerValue 100) * 1.05)))
+                          (OfferMade(Money.ofDecimal (decimal (Money.toFloat (Player.playerValue 100) * 1.05))))
                           (openMonday.AddDays 21.0)
 
-                  let rival = mkClub (ClubId 3) 1000 50_000_000m []
+                  let rival = mkClub (ClubId 3) 1000 50_000_000m<eur> []
 
                   let state =
                       { baseState openMonday [ low; high ] with
@@ -431,8 +434,8 @@ module AiMarketTests =
                       |> List.filter (fun p -> p.Id = targetId || p.Position <> ST)
                       |> List.truncate market.TargetSquadMin
 
-                  let seller = mkClub (ClubId 1) 1000 50_000_000m (trimmed |> List.map _.Id)
-                  let buyer = mkClub (ClubId 2) 1000 50_000_000m (buyerPlayers |> List.map _.Id)
+                  let seller = mkClub (ClubId 1) 1000 50_000_000m<eur> (trimmed |> List.map _.Id)
+                  let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (buyerPlayers |> List.map _.Id)
 
                   let atFloor =
                       mkState openMonday [ seller; buyer ] (trimmed @ buyerPlayers) [ coachFor (ClubId 2) ] [ bid ]
@@ -561,9 +564,9 @@ module AiMarketTests =
                         Condition = "Blocked"
                         State = ObligationCommitted
                         AccruedAmount = fee
-                        PaidAmount = 0m }
+                        PaidAmount = 0m<eur> }
 
-                  let buyer = mkClub (ClubId 2) 1000 50_000_000m (buyerPlayers |> List.map _.Id)
+                  let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (buyerPlayers |> List.map _.Id)
 
                   let buyerWithBlock =
                       { buyer with
@@ -571,7 +574,9 @@ module AiMarketTests =
                               { buyer.Finance with
                                   Obligations = [ blocked ] } }
 
-                  let seller = mkClub (ClubId 1) 1000 50_000_000m (sellerPlayers |> List.map _.Id)
+                  let seller =
+                      mkClub (ClubId 1) 1000 50_000_000m<eur> (sellerPlayers |> List.map _.Id)
+
                   let player = sellerPlayers[3]
 
                   let gs =
@@ -612,18 +617,18 @@ module AiMarketTests =
 
               testCase "a short club signs a free agent for its most urgent position on a Monday"
               <| fun _ ->
-                  let keeper = mkPlayer 70 (ClubId 0) GK 66 0m
+                  let keeper = mkPlayer 70 (ClubId 0) GK 66 0m<eur>
 
                   // The seller keeps its own keeper floor, so the only free keeper goes to the short club.
-                  let sellerKeepers = [ for i in 80..82 -> mkPlayer i (ClubId 1) GK 60 1_000m ]
+                  let sellerKeepers = [ for i in 80..82 -> mkPlayer i (ClubId 1) GK 60 1_000m<eur> ]
 
                   let squad =
                       buyerPlayers |> List.filter (fun p -> p.Position <> GK) |> List.truncate 20
 
-                  let short = mkClub (ClubId 2) 1000 50_000_000m (squad |> List.map _.Id)
+                  let short = mkClub (ClubId 2) 1000 50_000_000m<eur> (squad |> List.map _.Id)
 
                   let seller =
-                      mkClub (ClubId 1) 1000 50_000_000m ((sellerPlayers @ sellerKeepers) |> List.map _.Id)
+                      mkClub (ClubId 1) 1000 50_000_000m<eur> ((sellerPlayers @ sellerKeepers) |> List.map _.Id)
 
                   let gs =
                       mkState
@@ -644,15 +649,17 @@ module AiMarketTests =
 
               testCase "surplus is listed when a window opens and released when it closes"
               <| fun _ ->
-                  let extra = [ for i in 100..105 -> mkPlayer i (ClubId 1) DC (60 + (i % 5)) 1_000m ]
+                  let extra =
+                      [ for i in 100..105 -> mkPlayer i (ClubId 1) DC (60 + (i % 5)) 1_000m<eur> ]
+
                   let big = sellerPlayers @ extra
 
                   // The buyer has enough players that no short-club signing takes a released player on the closing day.
-                  let depth = [ for i in 200..209 -> mkPlayer i (ClubId 2) DM 70 1_000m ]
+                  let depth = [ for i in 200..209 -> mkPlayer i (ClubId 2) DM 70 1_000m<eur> ]
                   let squadOfBuyer = buyerPlayers @ depth
 
-                  let seller = mkClub (ClubId 1) 1000 50_000_000m (big |> List.map _.Id)
-                  let buyer = mkClub (ClubId 2) 1000 50_000_000m (squadOfBuyer |> List.map _.Id)
+                  let seller = mkClub (ClubId 1) 1000 50_000_000m<eur> (big |> List.map _.Id)
+                  let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (squadOfBuyer |> List.map _.Id)
 
                   let windowDay = DateTime(2026, 7, 1)
 
@@ -701,7 +708,7 @@ module AiMarketTests =
                                 | 4 -> ML
                                 | _ -> DM
 
-                            mkPlayer i (ClubId 2) position 75 1_000m ]
+                            mkPlayer i (ClubId 2) position 75 1_000m<eur> ]
                       |> List.map (fun p ->
                           if p.Id = (PlayerId 60) then
                               { p with
@@ -712,9 +719,9 @@ module AiMarketTests =
 
                   // Three keepers meet the club's floor, so the approach is about the striker and not a keeper gap.
                   let keepers =
-                      [ mkPlayer 40 (ClubId 2) GK 70 1_000m
-                        mkPlayer 41 (ClubId 2) GK 70 1_000m
-                        mkPlayer 72 (ClubId 2) GK 70 1_000m ]
+                      [ mkPlayer 40 (ClubId 2) GK 70 1_000m<eur>
+                        mkPlayer 41 (ClubId 2) GK 70 1_000m<eur>
+                        mkPlayer 72 (ClubId 2) GK 70 1_000m<eur> ]
 
                   let squad = keepers @ outfield
 
@@ -722,8 +729,8 @@ module AiMarketTests =
 
                   let pass (buyerSquad: Player list) =
                       let sellers = sellerPlayers
-                      let seller = mkClub (ClubId 1) 1000 50_000_000m (sellers |> List.map _.Id)
-                      let buyer = mkClub (ClubId 2) 1000 50_000_000m (buyerSquad |> List.map _.Id)
+                      let seller = mkClub (ClubId 1) 1000 50_000_000m<eur> (sellers |> List.map _.Id)
+                      let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (buyerSquad |> List.map _.Id)
 
                       let state =
                           mkState openMonday [ seller; buyer ] (sellers @ buyerSquad) [ coachFor (ClubId 2) ] []
@@ -766,14 +773,20 @@ module AiMarketTests =
                   // player beyond the best eighteen, and only him is listed.
                   let outfield =
                       [ for i in 42..72 ->
-                            mkPlayer i (ClubId 2) (if i % 2 = 0 then DC else MC) (if i >= 71 then 66 else 75) 1_000m ]
+                            mkPlayer
+                                i
+                                (ClubId 2)
+                                (if i % 2 = 0 then DC else MC)
+                                (if i >= 71 then 66 else 75)
+                                1_000m<eur> ]
 
                   let squad =
-                      [ mkPlayer 40 (ClubId 2) GK 70 1_000m; mkPlayer 41 (ClubId 2) GK 70 1_000m ]
+                      [ mkPlayer 40 (ClubId 2) GK 70 1_000m<eur>
+                        mkPlayer 41 (ClubId 2) GK 70 1_000m<eur> ]
                       @ outfield
 
-                  let seller = mkClub (ClubId 1) 1000 50_000_000m []
-                  let buyer = mkClub (ClubId 2) 1000 50_000_000m (squad |> List.map _.Id)
+                  let seller = mkClub (ClubId 1) 1000 50_000_000m<eur> []
+                  let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (squad |> List.map _.Id)
                   let state = mkState openMonday [ seller; buyer ] squad [ coachFor (ClubId 2) ] []
 
                   Expect.equal
@@ -810,7 +823,7 @@ module AiMarketTests =
                         SkillAtJoin = 70 }
 
                   let free (id: int) (history: PlayerSpell list) =
-                      { mkPlayer id (ClubId 1) DC 70 1_000m with
+                      { mkPlayer id (ClubId 1) DC 70 1_000m<eur> with
                           Birthday = old
                           Affiliation = FreeAgent
                           History = history }
@@ -819,7 +832,7 @@ module AiMarketTests =
                   let freedInside = free 902 [ spell (DateTime(2026, 8, 15)) ]
                   let generated = free 903 []
 
-                  let seller = mkClub (ClubId 1) 1000 50_000_000m []
+                  let seller = mkClub (ClubId 1) 1000 50_000_000m<eur> []
 
                   let state =
                       mkState closeDay [ seller ] [ sat; freedInside; generated ] [ coachFor (ClubId 1) ] []
@@ -850,21 +863,21 @@ module AiMarketTests =
                       [ for i in 0 .. count - 1 ->
                             // Three keepers is the club's floor: with fewer, signing takes the keeper path and never reaches fill.
                             let position = if i < 3 then GK else DC
-                            mkPlayer (1000 * ClubId.value clubId + i) clubId position 70 1_000m ]
+                            mkPlayer (1000 * ClubId.value clubId + i) clubId position 70 1_000m<eur> ]
 
                   let above =
-                      { mkPlayer 9001 (ClubId 0) DC 80 1_000m with
+                      { mkPlayer 9001 (ClubId 0) DC 80 1_000m<eur> with
                           Birthday = DateTime(2000, 1, 1)
                           Affiliation = FreeAgent }
 
                   let below =
-                      { mkPlayer 9002 (ClubId 0) DC 60 1_000m with
+                      { mkPlayer 9002 (ClubId 0) DC 60 1_000m<eur> with
                           Birthday = DateTime(2000, 1, 1)
                           Affiliation = FreeAgent }
 
                   let run (count: int) =
                       let squad = squadOf count (ClubId 2)
-                      let buyer = mkClub (ClubId 2) 1000 50_000_000m (squad |> List.map _.Id)
+                      let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (squad |> List.map _.Id)
 
                       let state =
                           mkState monday [ buyer ] (squad @ [ above; below ]) [ coachFor (ClubId 2) ] []
@@ -896,15 +909,15 @@ module AiMarketTests =
                   let monday = DateTime(2026, 7, 6)
 
                   let squad =
-                      [ for i in 0..25 -> mkPlayer (2000 + i) (ClubId 2) (if i < 3 then GK else DC) 70 1_000m ]
+                      [ for i in 0..25 -> mkPlayer (2000 + i) (ClubId 2) (if i < 3 then GK else DC) 70 1_000m<eur> ]
 
                   let freeAt (skill: int) =
-                      { mkPlayer 9010 (ClubId 0) DC skill 1_000m with
+                      { mkPlayer 9010 (ClubId 0) DC skill 1_000m<eur> with
                           Birthday = DateTime(2000, 1, 1)
                           Affiliation = FreeAgent }
 
                   let signs (skill: int) =
-                      let buyer = mkClub (ClubId 2) 1000 50_000_000m (squad |> List.map _.Id)
+                      let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> (squad |> List.map _.Id)
 
                       let state =
                           mkState monday [ buyer ] (squad @ [ freeAt skill ]) [ coachFor (ClubId 2) ] []
@@ -917,13 +930,13 @@ module AiMarketTests =
               testCase "an injury ends on its due date: the player is out the day before and available on the day"
               <| fun _ ->
                   let due = DateTime(2026, 7, 20)
-                  let squad = [ mkPlayer 1 (ClubId 2) DC 70 1_000m ]
+                  let squad = [ mkPlayer 1 (ClubId 2) DC 70 1_000m<eur> ]
 
                   let injured =
                       { squad.Head with
                           Status = Injured(InjurySeverity.Minor, due) }
 
-                  let buyer = mkClub (ClubId 2) 1000 50_000_000m [ (PlayerId 1) ]
+                  let buyer = mkClub (ClubId 2) 1000 50_000_000m<eur> [ (PlayerId 1) ]
 
                   let state =
                       mkState (due.AddDays -1.0) [ buyer ] [ injured ] [ coachFor (ClubId 2) ] []

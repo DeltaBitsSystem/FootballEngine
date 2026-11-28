@@ -11,7 +11,7 @@ type SquadNeed =
 type TransferTarget =
     { PlayerId: PlayerId
       Priority: float
-      MaxFee: decimal }
+      MaxFee: Money }
 
 /// AI transfer discipline: the bench-warmer invariant and value tolerance.
 [<Struct>]
@@ -27,7 +27,7 @@ type ManagerIntent =
       Needs: SquadNeed list
       Targets: TransferTarget list
       PlayersToSell: PlayerId list
-      BudgetAllocation: decimal }
+      BudgetAllocation: Money }
 
 module SquadAnalysis =
 
@@ -121,7 +121,7 @@ module TargetSelection =
         let target (priority: float) (p: Player) =
             { PlayerId = p.Id
               Priority = priority
-              MaxFee = Player.playerValue p.CurrentSkill |> decimal }
+              MaxFee = Player.playerValue p.CurrentSkill }
 
         needs
         |> List.collect (fun need ->

@@ -111,7 +111,8 @@ module Situations =
                 let rise = p.CurrentSkill - spell.SkillAtJoin
 
                 let underpaid =
-                    float contract.Salary < config.WageSalaryShare * float (Player.playerSalary p.CurrentSkill)
+                    Money.toFloat contract.Salary < config.WageSalaryShare
+                                                    * Money.toFloat (Player.playerSalary p.CurrentSkill)
 
                 if rise >= config.WageSkillRise && underpaid then
                     Some(SituationKind.WageDemand p.Id)
@@ -301,13 +302,13 @@ module Situations =
         | Some club ->
             let share =
                 config.BoardBudgetShare
-                * float (Economy.expectedAnnualRevenue economy gs clubId)
+                * Money.toFloat (Economy.expectedAnnualRevenue economy gs clubId)
 
             let updated =
                 { club with
                     Finance =
                         { club.Finance with
-                            TransferBudget = club.Finance.TransferBudget + decimal share }
+                            TransferBudget = club.Finance.TransferBudget + Money.ofDecimal (decimal share) }
                     BoardObjective = stepUp club.BoardObjective }
 
             Ok

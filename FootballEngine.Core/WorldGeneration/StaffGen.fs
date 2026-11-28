@@ -542,7 +542,7 @@ module StaffGen =
           Contract =
             Some
                 { ClubId = clubId
-                  Salary = normalFloat 20_000.0 8_000.0 5_000.0 150_000.0 |> decimal
+                  Salary = normalFloat 20_000.0 8_000.0 5_000.0 150_000.0 |> decimal |> Money.ofDecimal
                   ExpiryYear = year + normalInt 2.0 1.0 1 4 }
           Status = Active
           TrophiesWon = 0

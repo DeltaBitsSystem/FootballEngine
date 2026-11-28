@@ -86,7 +86,7 @@ module Population =
     let private applyContract
         (clubId: ClubId)
         (playerId: PlayerId)
-        (salary: decimal)
+        (salary: Money)
         (expiry: int)
         (gs: GameState)
         : GameState option =
@@ -209,13 +209,13 @@ module Population =
                         |> List.sumBy (fun p ->
                             Player.contractOf p
                             |> Option.map (fun c -> Finance.annualWage c.Salary)
-                            |> Option.defaultValue 0m)
+                            |> Option.defaultValue Money.zero)
 
                     let budget =
                         acc.Clubs
                         |> Map.tryFind clubId
                         |> Option.map (fun c -> c.Finance.WageBudget)
-                        |> Option.defaultValue 0m
+                        |> Option.defaultValue Money.zero
 
                     let offered =
                         squad
@@ -225,10 +225,11 @@ module Population =
                     let state, _ =
                         offered
                         |> List.fold
-                            (fun (state: GameState, room: decimal) (p: Player) ->
+                            (fun (state: GameState, room: Money) (p: Player) ->
                                 let age = Player.age date p
 
-                                let current = Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m
+                                let current =
+                                    Player.contractOf p |> Option.map _.Salary |> Option.defaultValue Money.zero
 
                                 let salary =
                                     max (decimal config.RenewRaise * current) (Player.playerSalary p.CurrentSkill)

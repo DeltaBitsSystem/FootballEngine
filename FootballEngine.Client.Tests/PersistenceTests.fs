@@ -623,18 +623,18 @@ let discriminatedUnionRoundtripTests =
         let date = DateTime(2027, 1, 1)
 
         let finance =
-            { Finance.initial 100000m with
+            { Finance.initial 100000m<eur> with
                 Obligations =
                     [ { Id = "stadium-maintenance"
                         Counterparty = "Stadium Services"
                         Description = "Pitch maintenance"
                         DueDate = date.AddDays 7.0
-                        Amount = 250m
+                        Amount = 250m<eur>
                         Currency = EUR
                         Condition = "scheduled"
                         State = ObligationCommitted
-                        AccruedAmount = 250m
-                        PaidAmount = 0m } ] }
+                        AccruedAmount = 250m<eur>
+                        PaidAmount = 0m<eur> } ] }
 
         let club =
             { Id = (ClubId 1)
@@ -759,7 +759,12 @@ let private handBuiltPlayer =
       CurrentSkill = 70
       PotentialSkill = 75
       Reputation = 1000
-      Affiliation = Contracted((ClubId 7), { Salary = 1000m; ExpiryYear = 2028 })
+      Affiliation =
+        Contracted(
+            (ClubId 7),
+            { Salary = 1000m<eur>
+              ExpiryYear = 2028 }
+        )
       TrainingPlan = Perform
       ExperienceModifiers = ExperienceModifiers.defaultModifiers
       Unrest = None
@@ -781,7 +786,7 @@ let fullStateTests =
               BuyerClubId = (ClubId 1)
               SellerClubId = (ClubId 2)
               PlayerId = (PlayerId 3)
-              Stage = CounterReceived(100m, 120m)
+              Stage = CounterReceived(100m<eur>, 120m<eur>)
               Deadline = date.AddDays 3.0 }
 
         let experience =
@@ -796,7 +801,7 @@ let fullStateTests =
               Reputation = 50
               PlayerIds = []
               StaffIds = []
-              Finance = Finance.initial 100000m
+              Finance = Finance.initial 100000m<eur>
               Morale = 60
               BoardObjective = LeagueObjective MidTable
               CoordinationMemory = CoordinationMemory.defaultMemory
@@ -817,7 +822,7 @@ let fullStateTests =
         let news =
             [ { Id = 2
                 Date = date
-                Kind = NewsKind.TransferDone((PlayerId 3), Some(ClubId 7), (ClubId 8), 12500000.5m)
+                Kind = NewsKind.TransferDone((PlayerId 3), Some(ClubId 7), (ClubId 8), 12500000.5m<eur>)
                 Importance = NewsImportance.Major
                 Scope = NewsScope.UserLeague
                 Clubs = [ (ClubId 7); ClubId 8 ]
@@ -850,7 +855,7 @@ let fullStateTests =
                 [ { Player = (PlayerId 3)
                     From = Some(ClubId 7)
                     To = (ClubId 8)
-                    Fee = 7250000.5m } ]
+                    Fee = 7250000.5m<eur> } ]
               NegotiationsSeen = Set.ofList [ 9; 12 ] }
 
         let retiree: FormerPlayer =
@@ -922,8 +927,8 @@ let activeMarketTests =
               Player = (PlayerId 7)
               Buyer = (ClubId 1)
               Seller = Some(ClubId 2)
-              Fee = 12500000m
-              Salary = 130000m
+              Fee = 12500000m<eur>
+              Salary = 130000m<eur>
               ContractYears = 4
               Role = Starter
               MinutesPromised = 2500
@@ -938,12 +943,14 @@ let activeMarketTests =
               Player = (PlayerId 7)
               Starts = date
               Ends = date.AddYears 4
-              Salary = 130000m
-              Bonuses = 20000m
+              Salary = 130000m<eur>
+              Bonuses = 20000m<eur>
               Role = Rotation
               MinutesPromised = 1600
-              Options = [ ClubOption(date.AddYears 3, 500000m); PlayerOption(date.AddYears 2, 250000m) ]
-              Clauses = [ ReleaseClause 30000000m; SellOnPercentage 15m ] }
+              Options =
+                [ ClubOption(date.AddYears 3, 500000m<eur>)
+                  PlayerOption(date.AddYears 2, 250000m<eur>) ]
+              Clauses = [ ReleaseClause 30000000m<eur>; SellOnPercentage 15m ] }
 
         let loan =
             { Player = (PlayerId 7)
@@ -953,17 +960,23 @@ let activeMarketTests =
               Ends = date.AddYears 1
               WageShareOrigin = 30m
               WageShareDestination = 70m
-              BuyOption = Some 8000000m
+              BuyOption = Some 8000000m<eur>
               RecallDate = Some(date.AddMonths 6) }
 
         let assignment =
-            ScoutingAssignment.assign assignmentId (PlayerTarget(PlayerId 7)) (StaffId 8) 500m date (date.AddDays 14.0)
+            ScoutingAssignment.assign
+                assignmentId
+                (PlayerTarget(PlayerId 7))
+                (StaffId 8)
+                500m<eur>
+                date
+                (date.AddDays 14.0)
 
         let knowledge =
             { Player = (PlayerId 7)
               CurrentSkillRange = 90, 115
               PotentialRange = 140, 175
-              WageRange = 80000m, 130000m
+              WageRange = 80000m<eur>, 130000m<eur>
               Confidence = 0.75
               ObservedOn = date
               Sources = [ (StaffId 8) ]
@@ -1262,7 +1275,7 @@ let chunkTests =
               Reputation = 50
               PlayerIds = []
               StaffIds = []
-              Finance = Finance.initial 100m
+              Finance = Finance.initial 100m<eur>
               Morale = 60
               BoardObjective = LeagueObjective MidTable
               CoordinationMemory = CoordinationMemory.defaultMemory
@@ -1639,7 +1652,7 @@ let generatedCareerTests =
                         ClubId = gs.Clubs.Keys |> Seq.max
                         Offered = gs.CurrentDate
                         Expires = gs.CurrentDate.AddDays 14.0
-                        Salary = 75_000m
+                        Salary = 75_000m<eur>
                         ContractYears = 2 } ]
                 NextJobOfferId = 8 }
 

@@ -20,7 +20,7 @@ type PlayerStatus =
     | Suspended of matchesBanned: int
     | Injured of InjurySeverity * until: DateTime
 
-type ContractInfo = { Salary: decimal; ExpiryYear: int }
+type ContractInfo = { Salary: Money; ExpiryYear: int }
 
 type PlayerAffiliation =
     | Contracted of clubId: ClubId * contract: ContractInfo
@@ -218,11 +218,11 @@ module Player =
         else
             years
 
-    let playerValue (skill: int) =
-        decimal (max 0 (skill - 30) |> fun x -> x * x * 800)
+    let playerValue (skill: int) : Money =
+        Money.ofDecimal (decimal (max 0 (skill - 30) |> fun x -> x * x * 800))
 
-    let playerSalary (skill: int) =
-        decimal (max 0 (skill - 20) |> fun x -> x * x * 5 + 500)
+    let playerSalary (skill: int) : Money =
+        Money.ofDecimal (decimal (max 0 (skill - 20) |> fun x -> x * x * 5 + 500))
 
     let clubOf (p: Player) : ClubId option =
         match p.Affiliation with

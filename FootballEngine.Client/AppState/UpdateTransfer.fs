@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open System.Threading.Tasks
 open Elmish
 open FootballEngine.Domain
@@ -75,7 +77,7 @@ module UpdateTransfer =
                         (nextScoutingId gs.Market)
                         (PlayerTarget playerId)
                         scoutId
-                        cost
+                        (Money.ofDecimal cost)
                         gs.CurrentDate
                         (gs.CurrentDate.AddDays(float days))
 
@@ -180,14 +182,7 @@ module UpdateTransfer =
 
             players, clubNameCache)
 
-    let private recordTransfer
-        (p: Player)
-        (buyer: Club)
-        (seller: Club)
-        (fee: decimal)
-        (season: int)
-        (t: TransferState)
-        =
+    let private recordTransfer (p: Player) (buyer: Club) (seller: Club) (fee: Money) (season: int) (t: TransferState) =
         { t with
             TransferHistory =
                 { PlayerId = p.Id
@@ -202,7 +197,7 @@ module UpdateTransfer =
         (p: Player)
         (buyer: Club)
         (seller: Club)
-        (fee: decimal)
+        (fee: Money)
         (_negId: int)
         (gs: GameState)
         (state: State)
@@ -222,8 +217,10 @@ module UpdateTransfer =
             Transfer = updatedTransfer }
         |> pushNotification
             NotificationIcons.win
-            "Transfer Complete"
-            $"{p.Name} signed for {buyer.Name} — fee: ${fee:N0}",
+            (tr "Fichaje cerrado" "Transfer complete")
+            (tr
+                $"{p.Name} firmó con {buyer.Name} por {Formatters.money fee}."
+                $"{p.Name} signed for {buyer.Name} for {Formatters.money fee}."),
         SimHelpers.saveCmdForState state gs state.WorldClock state.SaveSettings
 
     /// The user answers a rival's bid for one of their players; the player's own answer follows on a later day.

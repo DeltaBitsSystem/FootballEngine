@@ -36,19 +36,13 @@ module WorldAgendaTests =
         { world.Value with
             CurrentDate = date.AddDays -1.0 }
 
-    let private transfer
-        (id: int)
-        (status: TransferOperationStatus)
-        (fee: decimal)
-        (buyer: ClubId)
-        (updated: DateTime)
-        =
+    let private transfer (id: int) (status: TransferOperationStatus) (fee: Money) (buyer: ClubId) (updated: DateTime) =
         { Id = TransferOperationId id
           Player = PlayerId(9000 + id)
           Buyer = buyer
           Seller = None
           Fee = fee
-          Salary = 1_000m
+          Salary = 1_000m<eur>
           ContractYears = 3
           Role = ContractRole.Starter
           MinutesPromised = 0
@@ -238,11 +232,11 @@ module WorldAgendaTests =
                   let shut = at 2031 (9, 1)
 
                   let deals =
-                      [ transfer 1 TransferOperationStatus.Completed 2_000_000m (ClubId 10) (at 2031 (8, 3))
-                        transfer 2 TransferOperationStatus.Completed 7_000_000m (ClubId 11) (at 2031 (8, 20))
-                        transfer 3 TransferOperationStatus.Completed 4_000_000m (ClubId 12) (at 2031 (7, 15))
-                        transfer 4 TransferOperationStatus.Submitted 9_000_000m (ClubId 13) (at 2031 (8, 25))
-                        transfer 5 TransferOperationStatus.Completed 50_000_000m (ClubId 14) (at 2031 (1, 10)) ]
+                      [ transfer 1 TransferOperationStatus.Completed 2_000_000m<eur> (ClubId 10) (at 2031 (8, 3))
+                        transfer 2 TransferOperationStatus.Completed 7_000_000m<eur> (ClubId 11) (at 2031 (8, 20))
+                        transfer 3 TransferOperationStatus.Completed 4_000_000m<eur> (ClubId 12) (at 2031 (7, 15))
+                        transfer 4 TransferOperationStatus.Submitted 9_000_000m<eur> (ClubId 13) (at 2031 (8, 25))
+                        transfer 5 TransferOperationStatus.Completed 50_000_000m<eur> (ClubId 14) (at 2031 (1, 10)) ]
 
                   let gs =
                       { calendar 2031 shut with
@@ -260,7 +254,7 @@ module WorldAgendaTests =
 
                   Expect.equal
                       summaries
-                      [ WindowKind.Summer, 3, 7_000_000m, (ClubId 11), [ (ClubId 11) ], [ (PlayerId 9002) ] ]
+                      [ WindowKind.Summer, 3, 7_000_000m<eur>, (ClubId 11), [ (ClubId 11) ], [ (PlayerId 9002) ] ]
                       "three summer deals, the biggest by club 11"
 
               testCase "the league preview names the favourites and where the user club is expected to finish"

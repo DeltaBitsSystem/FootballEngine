@@ -9,7 +9,7 @@ type OfferStatus =
     | Pending
     | AcceptedByClub
     | RejectedByClub
-    | ContractOffered of salary: decimal * years: int
+    | ContractOffered of salary: Money * years: int
     | ContractRejectedByPlayer
     | Completed
     | Withdrawn
@@ -18,8 +18,8 @@ type TransferOffer =
     { Id: int
       PlayerId: PlayerId
       SellerClubId: ClubId
-      Fee: decimal
-      Salary: decimal
+      Fee: Money
+      Salary: Money
       Status: OfferStatus
       CreatedOnDate: DateTime }
 
@@ -28,13 +28,13 @@ type TransferRecord =
       PlayerName: string
       FromClubName: string
       ToClubName: string
-      Fee: decimal
+      Fee: Money
       Season: int }
 
 /// What a selling club answers to a fee that is on the table.
 type SellerVerdict =
     | AcceptFee
-    | CounterAt of asking: decimal
+    | CounterAt of asking: Money
     | RefuseFee of reason: string
 
 module TransferNegotiation =
@@ -50,7 +50,7 @@ module TransferNegotiation =
 
     /// The price a seller asks: market value scaled by how much the club needs the player, or by a listing or crisis.
     /// A seller in crisis asks less again, since the buyer knows the club has to sell.
-    let askingPrice (config: MarketConfig) (sellerInCrisis: bool) (rank: int) (p: Player) : decimal =
+    let askingPrice (config: MarketConfig) (sellerInCrisis: bool) (rank: int) (p: Player) : Money =
         let multiplier =
             if p.TransferListed || sellerInCrisis then
                 config.ListedSellMultiplier
@@ -67,10 +67,10 @@ module TransferNegotiation =
             else
                 multiplier
 
-        decimal (float (Player.playerValue p.CurrentSkill) * multiplier)
+        Money.ofDecimal (decimal (Money.toFloat (Player.playerValue p.CurrentSkill) * multiplier))
 
     /// A bid at or above the ask is taken; one within the floor earns a counter at the ask; anything lower is refused.
-    let sellerVerdict (config: MarketConfig) (asking: decimal) (fee: decimal) : SellerVerdict =
+    let sellerVerdict (config: MarketConfig) (asking: Money) (fee: Money) : SellerVerdict =
         if fee >= asking then
             AcceptFee
         elif fee >= decimal config.CounterFloor * asking then
@@ -86,9 +86,9 @@ module TransferNegotiation =
         remaining.Length < config.TargetSquadMin || keepers < config.MinGoalkeepers
 
     /// What he asks in wages: a contracted player wants a raise to change clubs, a free agent the market salary for his skill.
-    let demandOf (config: MarketConfig) (p: Player) : decimal =
+    let demandOf (config: MarketConfig) (p: Player) : Money =
         match p.Affiliation with
-        | Contracted(_, contract) -> decimal (float contract.Salary * config.RaiseDemandRatio)
+        | Contracted(_, contract) -> Money.ofDecimal (decimal (Money.toFloat contract.Salary * config.RaiseDemandRatio))
         | _ -> Player.playerSalary p.CurrentSkill
 
     /// A player accepts when his salary matches his demand. A contracted player wants a raise to change clubs, and
@@ -101,7 +101,7 @@ module TransferNegotiation =
         (buyer: Club)
         (seller: Club option)
         (p: Player)
-        (salary: decimal)
+        (salary: Money)
         : OfferStatus =
         let homecoming = PlayerSpells.isFormerHome people buyer.Id p
 
@@ -130,20 +130,23 @@ module TransferNegotiation =
 
     /// The wage a buyer offers: the market salary for the skill, raised to the demand of a contracted player, since
     /// a player who is not offered his demand never answers yes.
-    let offerSalary (config: MarketConfig) (p: Player) : decimal =
+    let offerSalary (config: MarketConfig) (p: Player) : Money =
         match Player.contractOf p with
-        | Some contract -> max (suggestedSalary p) (decimal (float contract.Salary * config.RaiseDemandRatio))
+        | Some contract ->
+            max
+                (suggestedSalary p)
+                (Money.ofDecimal (decimal (Money.toFloat contract.Salary * config.RaiseDemandRatio)))
         | None -> suggestedSalary p
 
     /// The wage a buyer offers. A player returning to a former home is offered his demand less the homecoming discount;
     /// everyone else gets `offerSalary`.
-    let offerSalaryFor (config: MarketConfig) (people: PeopleConfig) (buyerId: ClubId) (p: Player) : decimal =
+    let offerSalaryFor (config: MarketConfig) (people: PeopleConfig) (buyerId: ClubId) (p: Player) : Money =
         if PlayerSpells.isFormerHome people buyerId p then
             demandOf config p * decimal people.HomeSalaryDiscount
         else
             offerSalary config p
 
-    let canAfford (buyer: Club) (fee: decimal) (salary: decimal) =
+    let canAfford (buyer: Club) (fee: Money) (salary: Money) =
         Finance.availableForTransfers buyer.Finance >= fee * clubBudgetSafetyFactor
         && buyer.Finance.WageBudget - buyer.Finance.WageCommitment
            >= Finance.annualWage salary
@@ -152,13 +155,15 @@ module Transfer =
 
     /// The one place a player's contract and the club lists change together. Transfers and free-agent signings both
     /// go through it, so a player can never be listed by one club and contracted to another.
-    let signPlayer (buyerId: ClubId) (salary: decimal) (years: int) (playerId: PlayerId) (gs: GameState) : GameState =
+    let signPlayer (buyerId: ClubId) (salary: Money) (years: int) (playerId: PlayerId) (gs: GameState) : GameState =
         match gs.Players |> Map.tryFind playerId, gs.Clubs |> Map.containsKey buyerId with
         | Some player, true ->
             let previousClub = Player.clubOf player
 
             let previousSalary =
-                Player.contractOf player |> Option.map _.Salary |> Option.defaultValue 0m
+                Player.contractOf player
+                |> Option.map _.Salary
+                |> Option.defaultValue Money.zero
 
             let updatedPlayer =
                 { player with
@@ -206,8 +211,8 @@ module Transfer =
         (buyer: Club)
         (seller: Club)
         (player: Player)
-        (fee: decimal)
-        (salary: decimal)
+        (fee: Money)
+        (salary: Money)
         (years: int)
         (gs: GameState)
         : Result<GameState, string> =
@@ -225,8 +230,8 @@ module Transfer =
                   Currency = EUR
                   Condition = "Confirmed transfer"
                   State = ObligationCommitted
-                  AccruedAmount = 0m
-                  PaidAmount = 0m }
+                  AccruedAmount = Money.zero
+                  PaidAmount = Money.zero }
 
             let buyerFinance =
                 currentBuyer.Finance
@@ -259,7 +264,7 @@ module Transfer =
                 // A completed fee is spent from the season's authorization, so later bids see only what remains.
                 let spentBudget =
                     { bf with
-                        TransferBudget = max 0m (bf.TransferBudget - fee) }
+                        TransferBudget = max Money.zero (bf.TransferBudget - fee) }
 
                 let withFinance =
                     { gs with
@@ -294,7 +299,7 @@ module Transfer =
                 let wage =
                     Player.contractOf player
                     |> Option.map (fun contract -> Finance.annualWage contract.Salary)
-                    |> Option.defaultValue 0m
+                    |> Option.defaultValue Money.zero
 
                 let clubs =
                     match Player.clubOf player with

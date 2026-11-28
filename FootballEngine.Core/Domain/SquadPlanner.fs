@@ -73,7 +73,7 @@ module SquadPlanner =
 
     /// A genuine gap may be filled above market value; a pure upgrade must
     /// not be overpaid for — the role is already covered.
-    let cappedFee (cfg: TransferConfig) (need: SquadNeed) (baseFee: decimal) : decimal =
+    let cappedFee (cfg: TransferConfig) (need: SquadNeed) (baseFee: Money) : Money =
         match need with
         | NeedsPosition _
         | NeedsDepth _ -> baseFee * (1.0m + cfg.OverpayTolerance)

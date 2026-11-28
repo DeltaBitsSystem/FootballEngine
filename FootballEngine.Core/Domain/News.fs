@@ -84,7 +84,7 @@ type NewsKind =
     | Breakout of player: PlayerId * club: ClubId
     | Retirement of player: PlayerId * age: int
     | Rumour of player: PlayerId * from: ClubId * interested: ClubId
-    | TransferDone of player: PlayerId * from: ClubId option * toClub: ClubId * fee: decimal
+    | TransferDone of player: PlayerId * from: ClubId option * toClub: ClubId * fee: Money
     | Award of kind: AwardKind * player: PlayerId option * staff: StaffId option * competition: CompetitionId
     | Promotion of club: ClubId * competition: CompetitionId
     | Relegation of club: ClubId * competition: CompetitionId
@@ -106,7 +106,7 @@ type NewsKind =
     /// The window opens today; a story for the user's league, since every window is the league's business.
     | WindowOpened of window: WindowKind
     /// The day after a window shuts: its completed deals, and the biggest fee with the club that paid it.
-    | DeadlineSummary of window: WindowKind * deals: int * biggestFee: decimal * biggestBuyer: ClubId
+    | DeadlineSummary of window: WindowKind * deals: int * biggestFee: Money * biggestBuyer: ClubId
     /// The league's first round: the favourites by strength, and where the user's club is expected to finish if it is in the league.
     | SeasonPreview of competition: CompetitionId * favourites: ClubId list * userRank: int option
     /// The last round of a league. `titleRace` is true when the top two were within the race margin before that round.
@@ -172,7 +172,7 @@ type CompletedTransfer =
     { Player: PlayerId
       From: ClubId option
       To: ClubId
-      Fee: decimal }
+      Fee: Money }
 
 /// Facts produced by the simulation that the pulse consumes exactly once.
 type PulseQueues =

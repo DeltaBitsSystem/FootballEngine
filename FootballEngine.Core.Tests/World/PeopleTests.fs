@@ -43,7 +43,12 @@ module PeopleTests =
 
         { player with
             History = history
-            Affiliation = Contracted(club, { Salary = 100_000m; ExpiryYear = 2040 })
+            Affiliation =
+                Contracted(
+                    club,
+                    { Salary = 100_000m<eur>
+                      ExpiryYear = 2040 }
+                )
             TransferListed = false
             Unrest = None }
 
@@ -63,7 +68,7 @@ module PeopleTests =
                   let buyer = List.item 1 clubs
                   let player = GameState.getSquad seller.Id gs |> List.head
 
-                  let moved = Transfer.signPlayer buyer.Id 50_000m 3 player.Id gs
+                  let moved = Transfer.signPlayer buyer.Id 50_000m<eur> 3 player.Id gs
                   let history = moved.Players[player.Id].History
 
                   match history with

@@ -400,7 +400,7 @@ module NationalTeamTests =
                         ClubId = squad.Id
                         Offered = gs.CurrentDate
                         Expires = gs.CurrentDate.AddDays 30.0
-                        Salary = 60_000m
+                        Salary = 60_000m<eur>
                         ContractYears = 2 }
 
                   let state =

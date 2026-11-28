@@ -60,8 +60,8 @@ module PopulationTests =
                         { c with
                             Finance =
                                 { c.Finance with
-                                    WageBudget = 1_000_000_000m
-                                    WageCommitment = 0m } })) }
+                                    WageBudget = 1_000_000_000m<eur>
+                                    WageCommitment = 0m<eur> } })) }
 
     /// The club's best player made to expire this season, at a given age and skill; everything else about him is kept.
     let private expiringStar (club: ClubId) (age: int) (skill: int) (gs: GameState) : PlayerId * GameState =
@@ -80,7 +80,7 @@ module PopulationTests =
                         Affiliation =
                             Contracted(
                                 club,
-                                { Salary = 1000m
+                                { Salary = 1000m<eur>
                                   ExpiryYear = gs.Season }
                             ) })
                 gs
@@ -141,7 +141,7 @@ module PopulationTests =
 
                       Expect.equal
                           c.Salary
-                          (max (decimal population.RenewRaise * 1000m) (Player.playerSalary 200))
+                          (max (decimal population.RenewRaise * 1000m<eur>) (Player.playerSalary 200))
                           "a raise over the old wage or the market wage"
                   | None -> failtest "the renewed player still has a contract"
 
@@ -184,7 +184,7 @@ module PopulationTests =
                               Contract =
                                   Some
                                       { ClubId = gs0.UserClubId
-                                        Salary = 1000m
+                                        Salary = 1000m<eur>
                                         ExpiryYear = gs0.Season + 3 }
                               Status = Active }
 
@@ -435,7 +435,7 @@ module PopulationTests =
                               Contract =
                                   Some
                                       { ClubId = club
-                                        Salary = 1000m
+                                        Salary = 1000m<eur>
                                         ExpiryYear = gs0.Season - 1 } }
                           gs0
 
@@ -923,7 +923,12 @@ module PopulationTests =
                                       Birthday = DateTime(season - age, 1, 1)
                                       Unrest = None
                                       TransferListed = false
-                                      Affiliation = Contracted(club, { Salary = 1000m; ExpiryYear = season }) })
+                                      Affiliation =
+                                          Contracted(
+                                              club,
+                                              { Salary = 1000m<eur>
+                                                ExpiryYear = season }
+                                          ) })
                           state
 
                   let gs =
@@ -959,13 +964,13 @@ module PopulationTests =
                       |> List.sumBy (fun p ->
                           Player.contractOf gs.Players[p.Id]
                           |> Option.map (fun c -> Finance.annualWage c.Salary)
-                          |> Option.defaultValue 0m)
+                          |> Option.defaultValue 0m<eur>)
 
                   let wageOf (skill: int) =
-                      Finance.annualWage (max (decimal population.RenewRaise * 1000m) (Player.playerSalary skill))
+                      Finance.annualWage (max (decimal population.RenewRaise * 1000m<eur>) (Player.playerSalary skill))
 
-                  let budget = keptWage + wageOf 200 + wageOf 199 + 1m
-                  let allCommitted = keptWage + 5m * Finance.annualWage 1000m
+                  let budget = keptWage + wageOf 200 + wageOf 199 + 1m<eur>
+                  let allCommitted = keptWage + 5m * Finance.annualWage 1000m<eur>
 
                   let gs =
                       { gs with
@@ -986,8 +991,8 @@ module PopulationTests =
                       wanted
                       |> List.mapi (fun i _ -> 200 - i)
                       |> List.fold
-                          (fun (count: int, commit: decimal) skill ->
-                              let freed = commit - Finance.annualWage 1000m
+                          (fun (count: int, commit: Money) skill ->
+                              let freed = commit - Finance.annualWage 1000m<eur>
                               let wage = wageOf skill
 
                               if budget - freed < wage then
@@ -1093,8 +1098,8 @@ module PopulationTests =
                                       { c with
                                           Finance =
                                               { c.Finance with
-                                                  WageBudget = 0m
-                                                  WageCommitment = 0m } })) }
+                                                  WageBudget = 0m<eur>
+                                                  WageCommitment = 0m<eur> } })) }
 
                   let monday =
                       Seq.initInfinite (fun i -> DateTime(gs0.Season, 7, 1).AddDays(float i))
@@ -1142,7 +1147,7 @@ module PopulationTests =
 
                   let target = contracted[20].Id
 
-                  let prepared (cash: decimal) =
+                  let prepared (cash: Money) =
                       let base' =
                           contracted
                           |> List.fold
@@ -1176,15 +1181,15 @@ module PopulationTests =
                       Population.renewExpiring
                           population
                           season
-                          (prepared 40_000_000m).CurrentDate
-                          (prepared 40_000_000m)
+                          (prepared 40_000_000m<eur>).CurrentDate
+                          (prepared 40_000_000m<eur>)
 
                   let crisis =
                       Population.renewExpiring
                           population
                           season
-                          (prepared -1_000_000_000m).CurrentDate
-                          (prepared -1_000_000_000m)
+                          (prepared -1_000_000_000m<eur>).CurrentDate
+                          (prepared -1_000_000_000m<eur>)
 
                   Expect.equal
                       (contractOf target healthy |> Option.map _.ExpiryYear)
@@ -1205,7 +1210,7 @@ module PopulationTests =
                       Seq.initInfinite (fun i -> DateTime(gs0.Season, 10, 1).AddDays(float i))
                       |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
 
-                  let withCash (cash: decimal) =
+                  let withCash (cash: Money) =
                       { richClub club gs0 with
                           CurrentDate = monday
                           Clubs =
@@ -1219,25 +1224,25 @@ module PopulationTests =
                   let listedOf (gs: GameState) =
                       GameState.getSquad club gs |> List.filter (fun p -> p.TransferListed)
 
-                  let crisis = SquadUpkeep.run market (withCash -1_000_000_000m) |> listedOf
-                  let healthy = SquadUpkeep.run market (withCash 40_000_000m) |> listedOf
+                  let crisis = SquadUpkeep.run market (withCash -1_000_000_000m<eur>) |> listedOf
+                  let healthy = SquadUpkeep.run market (withCash 40_000_000m<eur>) |> listedOf
 
                   Expect.isNonEmpty crisis "the club in crisis lists players for sale"
                   Expect.isEmpty healthy "the healthy club lists none on an ordinary Monday"
 
                   let squad =
-                      GameState.getSquad club (withCash -1_000_000_000m)
+                      GameState.getSquad club (withCash -1_000_000_000m<eur>)
                       |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
                   let median =
                       squad
-                      |> List.map (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m)
+                      |> List.map (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>)
                       |> List.sort
                       |> fun xs -> xs[xs.Length / 2]
 
                   for p in crisis do
                       Expect.isGreaterThan
-                          (Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m)
+                          (Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>)
                           median
                           "only earners above the median are listed"
 

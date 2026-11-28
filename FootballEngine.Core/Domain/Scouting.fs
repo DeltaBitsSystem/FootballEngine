@@ -19,7 +19,7 @@ type ScoutingAssignment =
     { Id: ScoutingAssignmentId
       Target: ScoutingTarget
       Scout: StaffId
-      Cost: decimal
+      Cost: Money
       Started: DateTime
       Due: DateTime
       Status: ScoutingAssignmentStatus }
@@ -29,7 +29,7 @@ type PlayerKnowledge =
         Player: FootballEngine.PlayerId
         CurrentSkillRange: int * int
         PotentialRange: int * int
-        WageRange: decimal * decimal
+        WageRange: Money * Money
         Confidence: float
         ObservedOn: DateTime
         Sources: StaffId list

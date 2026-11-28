@@ -458,7 +458,7 @@ module ReputationTests =
     let private month = DateTime(2034, 10, 31)
 
     /// Strips every club's cash below the insolvency line and sets the club's money to `cash`.
-    let private setCash (clubId: ClubId) (cash: decimal) (gs: GameState) =
+    let private setCash (clubId: ClubId) (cash: Money) (gs: GameState) =
         setClub
             clubId
             (fun c ->
@@ -472,8 +472,9 @@ module ReputationTests =
         |> List.map fst
         |> List.find (fun id -> id <> gs.UserClubId)
 
-    let private insolventCash (gs: GameState) (clubId: ClubId) : decimal =
-        -(decimal config.InsolvencyWageYears * Administration.annualBill gs clubId) - 1m
+    let private insolventCash (gs: GameState) (clubId: ClubId) : Money =
+        -(decimal config.InsolvencyWageYears * Administration.annualBill gs clubId)
+        - 1m<eur>
 
     let private administrationTests =
         testList
@@ -553,7 +554,7 @@ module ReputationTests =
               <| fun _ ->
                   let gs0 = generated ()
                   let clubId = aiClub gs0
-                  let strained = setCash clubId -1m { gs0 with CurrentDate = month }
+                  let strained = setCash clubId -1m<eur> { gs0 with CurrentDate = month }
                   let after = Administration.apply config pulse strained
                   Expect.isNone after.Clubs[clubId].LastAdministration "strained is not insolvent"
 
@@ -652,8 +653,8 @@ module ReputationTests =
                                       { c with
                                           Finance =
                                               { c.Finance with
-                                                  WageBudget = 0m
-                                                  WageCommitment = 5_000_000m } }
+                                                  WageBudget = 0m<eur>
+                                                  WageCommitment = 5_000_000m<eur> } }
                                   else
                                       c) }
 

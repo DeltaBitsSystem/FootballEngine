@@ -11,7 +11,7 @@ type JobOffer =
       ClubId: ClubId
       Offered: DateTime
       Expires: DateTime
-      Salary: decimal
+      Salary: Money
       ContractYears: int }
 
 /// One of the user's own engine matches as a rival can study it: the plan he took in and how it ended. Only matches

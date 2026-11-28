@@ -59,7 +59,9 @@ module SituationTests =
             userSquadContracted gs |> List.sortByDescending _.CurrentSkill |> List.head
 
         let skill = 190
-        let salary = decimal (float (Player.playerSalary skill) * salaryShare)
+
+        let salary =
+            Money.ofDecimal (decimal (Money.toFloat (Player.playerSalary skill) * salaryShare))
 
         let gs =
             gs
@@ -521,7 +523,7 @@ module SituationTests =
                           { Player = prospect.Id
                             CurrentSkillRange = prospect.CurrentSkill, prospect.CurrentSkill
                             PotentialRange = prospect.PotentialSkill, prospect.PotentialSkill
-                            WageRange = 0m, 0m
+                            WageRange = 0m<eur>, 0m<eur>
                             Confidence = 0.5
                             ObservedOn = gs.CurrentDate
                             Sources = []

@@ -25,11 +25,12 @@ module EconomyTests =
     let private firstClub (gs: GameState) =
         gs.Clubs |> Map.toSeq |> Seq.head |> snd
 
-    let private levelEntry (values: decimal list) (level: int) = values[min level (values.Length - 1)]
+    let private levelEntry (values: Money list) (level: int) = values[min level (values.Length - 1)]
 
     let private referenceCapacity (reputation: int) = 8000.0 + 6.0 * float reputation
 
-    let private referenceTicket (reputation: int) = 20m + 0.006m * decimal reputation
+    let private referenceTicket (reputation: int) : Money =
+        20m<eur> + 0.006m<eur> * decimal reputation
 
     let private referenceFill (home: int) (away: int) (mood: int) (cup: bool) =
         let raw =
@@ -40,7 +41,7 @@ module EconomyTests =
 
         Math.Clamp(raw, 0.25, 1.0)
 
-    let private referenceGate (home: int) (away: int) (mood: int) (cup: bool) =
+    let private referenceGate (home: int) (away: int) (mood: int) (cup: bool) : Money =
         let seats =
             Math.Round(referenceCapacity home * referenceFill home away mood cup, MidpointRounding.AwayFromZero)
 
@@ -56,7 +57,7 @@ module EconomyTests =
         gs.Clubs[clubId].Finance.Ledger
         |> List.filter (fun entry -> entry.Credits |> List.exists (fun p -> p.Account = RevenueAccount account))
 
-    let private payFromCash (date: DateTime) (id: string) (amount: decimal) (finance: ClubFinance) : ClubFinance =
+    let private payFromCash (date: DateTime) (id: string) (amount: Money) (finance: ClubFinance) : ClubFinance =
         let obligation =
             { Id = id
               Counterparty = "test"
@@ -66,8 +67,8 @@ module EconomyTests =
               Currency = EUR
               Condition = "test"
               State = ObligationCommitted
-              AccruedAmount = 0m
-              PaidAmount = 0m }
+              AccruedAmount = 0m<eur>
+              PaidAmount = 0m<eur> }
 
         Finance.commitObligation date $"{id}-commit" "test commit" obligation finance
         |> Result.bind (Finance.settleObligation date $"{id}-settle" "test settle" id)
@@ -220,11 +221,15 @@ module EconomyTests =
                       |> List.sumBy _.Amount
 
                   let reference =
-                      Decimal.Round(
-                          Economy.expectedAnnualRevenue config start club.Id
-                          * decimal config.FacilitiesRevenueShare
-                          / 52m,
-                          2
+                      Money.ofDecimal (
+                          Decimal.Round(
+                              Money.toDecimal (
+                                  Economy.expectedAnnualRevenue config start club.Id
+                                  * decimal config.FacilitiesRevenueShare
+                              )
+                              / 52m,
+                              2
+                          )
                       )
 
                   let onMonday = FinancePhase.make.Run clock { start with CurrentDate = monday }
@@ -235,7 +240,7 @@ module EconomyTests =
                           { onMonday with
                               CurrentDate = monday.AddDays 1.0 }
 
-                  Expect.isGreaterThan reference 0m "the club has facilities to pay for"
+                  Expect.isGreaterThan reference 0m<eur> "the club has facilities to pay for"
                   Expect.equal (facilitiesDebits onMonday) reference "the Monday posts one week of upkeep"
                   Expect.equal (facilitiesDebits onTuesday) reference "a Tuesday posts no upkeep"
 
@@ -266,10 +271,10 @@ module EconomyTests =
                                   Ambition = 50 }
                           Finance =
                               { start.Clubs[clubId].Finance with
-                                  Cash = 40_000_000m
+                                  Cash = 40_000_000m<eur>
                                   BoardPolicy =
                                       { start.Clubs[clubId].Finance.BoardPolicy with
-                                          MinimumCashReserve = 2_000_000m } } }
+                                          MinimumCashReserve = 2_000_000m<eur> } } }
 
                   let gs =
                       { start with
@@ -302,21 +307,22 @@ module EconomyTests =
                   let ratio = decimal config.WageRevenueRatio
 
                   // Cash above the reserve (40M against 2M) also funds the wage budget, by the surplus share.
-                  let surplusWage = decimal config.SurplusWageShare * (40_000_000m - 2_000_000m)
+                  let surplusWage =
+                      decimal config.SurplusWageShare * (40_000_000m<eur> - 2_000_000m<eur>)
 
                   Expect.isTrue
-                      (abs (budgeted.WageBudget - (expected * ratio + surplusWage)) < 0.01m)
+                      (abs (budgeted.WageBudget - (expected * ratio + surplusWage)) < 0.01m<eur>)
                       $"wage budget is {ratio} of expected income plus the surplus share {expected}, was {budgeted.WageBudget}"
 
                   Expect.isTrue
-                      (abs (budgeted.TransferBudget - (40_000_000m - 2_000_000m) * 0.6m) < 0.01m)
+                      (abs (budgeted.TransferBudget - (40_000_000m<eur> - 2_000_000m<eur>) * 0.6m) < 0.01m<eur>)
                       "transfer budget is 60% of the cash above the reserve"
 
                   Expect.isTrue
                       (abs (
                           budgeted.BoardPolicy.MaximumDebt
                           - expected * decimal config.DebtLimitRevenueShare
-                      ) < 1m)
+                      ) < 1m<eur>)
                       "the debt limit is the configured share of expected income"
 
                   let weeklyPlayers =
@@ -324,7 +330,7 @@ module EconomyTests =
                       |> Seq.sumBy (fun p ->
                           match p.Affiliation with
                           | Contracted(cid, contract) when cid = clubId -> contract.Salary
-                          | _ -> 0m)
+                          | _ -> 0m<eur>)
 
                   Expect.equal budgeted.WageCommitment (52m * weeklyPlayers) "commitment is the annual contract bill"
 
@@ -333,7 +339,7 @@ module EconomyTests =
                   let start = generated ()
                   let clubId = (firstClub start).Id
 
-                  let withCash (cash: decimal) =
+                  let withCash (cash: Money) =
                       { start with
                           Clubs =
                               start.Clubs
@@ -350,18 +356,18 @@ module EconomyTests =
                                               Cash = cash
                                               BoardPolicy =
                                                   { start.Clubs[clubId].Finance.BoardPolicy with
-                                                      MinimumCashReserve = 2_000_000m } } } }
+                                                      MinimumCashReserve = 2_000_000m<eur> } } } }
 
                   let rich =
-                      (Economy.resetBudgets config (withCash 40_000_000m)).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config (withCash 40_000_000m<eur>)).Clubs[clubId].Finance.WageBudget
 
                   let poor =
-                      (Economy.resetBudgets config (withCash 2_000_000m)).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config (withCash 2_000_000m<eur>)).Clubs[clubId].Finance.WageBudget
 
                   Expect.isGreaterThan rich poor "the surplus adds to the wage budget"
 
                   Expect.isTrue
-                      (abs (rich - poor - decimal config.SurplusWageShare * 38_000_000m) < 0.01m)
+                      (abs (rich - poor - decimal config.SurplusWageShare * 38_000_000m<eur>) < 0.01m<eur>)
                       "the difference is exactly the surplus share of the cash above the reserve"
 
               testCase "a club at or below its reserve gets exactly the revenue-based wage budget"
@@ -383,16 +389,16 @@ module EconomyTests =
                                               Ambition = 50 }
                                       Finance =
                                           { start.Clubs[clubId].Finance with
-                                              Cash = 1_000_000m
+                                              Cash = 1_000_000m<eur>
                                               BoardPolicy =
                                                   { start.Clubs[clubId].Finance.BoardPolicy with
-                                                      MinimumCashReserve = 2_000_000m } } } }
+                                                      MinimumCashReserve = 2_000_000m<eur> } } } }
 
                   let budget = (Economy.resetBudgets config below).Clubs[clubId].Finance.WageBudget
                   let expected = Economy.expectedAnnualRevenue config below clubId
 
                   Expect.isTrue
-                      (abs (budget - expected * decimal config.WageRevenueRatio) < 0.01m)
+                      (abs (budget - expected * decimal config.WageRevenueRatio) < 0.01m<eur>)
                       "no surplus is drawn when the cash is under the reserve"
 
               testCase
@@ -401,7 +407,7 @@ module EconomyTests =
                   let start = generated ()
                   let clubId = (firstClub start).Id
 
-                  let withCash (cash: decimal) =
+                  let withCash (cash: Money) =
                       { start with
                           Clubs =
                               start.Clubs
@@ -418,10 +424,10 @@ module EconomyTests =
                                               Cash = cash
                                               BoardPolicy =
                                                   { start.Clubs[clubId].Finance.BoardPolicy with
-                                                      MinimumCashReserve = 2_000_000m } } } }
+                                                      MinimumCashReserve = 2_000_000m<eur> } } } }
 
-                  let healthy = withCash 40_000_000m
-                  let crisis = withCash -1_000_000_000m
+                  let healthy = withCash 40_000_000m<eur>
+                  let crisis = withCash -1_000_000_000m<eur>
                   let expected = Economy.expectedAnnualRevenue config healthy clubId
                   let revenueBudget = expected * decimal config.WageRevenueRatio
 
@@ -432,11 +438,14 @@ module EconomyTests =
                       (Economy.resetBudgets config crisis).Clubs[clubId].Finance.WageBudget
 
                   Expect.isTrue
-                      (abs (healthyBudget - (revenueBudget + decimal config.SurplusWageShare * 38_000_000m)) < 0.01m)
+                      (abs (
+                          healthyBudget
+                          - (revenueBudget + decimal config.SurplusWageShare * 38_000_000m<eur>)
+                      ) < 0.01m<eur>)
                       "the healthy twin gets its revenue budget and its surplus"
 
                   Expect.isTrue
-                      (abs (crisisBudget - revenueBudget * decimal config.CrisisWageCut) < 0.01m)
+                      (abs (crisisBudget - revenueBudget * decimal config.CrisisWageCut) < 0.01m<eur>)
                       "the club in crisis gets the revenue budget, cut, and no surplus"
 
                   Expect.isLessThan crisisBudget healthyBudget "the crisis budget is below the healthy one"
@@ -447,7 +456,7 @@ module EconomyTests =
                   let start = generated ()
                   let clubId = (firstClub start).Id
 
-                  let budgetWith (ambition: int) (cash: decimal) =
+                  let budgetWith (ambition: int) (cash: Money) =
                       let gs =
                           { start with
                               Clubs =
@@ -471,19 +480,19 @@ module EconomyTests =
                       Economy.expectedAnnualRevenue config start clubId
                       * decimal config.WageRevenueRatio
 
-                  let near (expected: decimal) (actual: decimal) = abs (actual - expected) < 0.01m
+                  let near (expected: Money) (actual: Money) = abs (actual - expected) < 0.01m<eur>
 
                   Expect.isTrue
-                      (near (plan * decimal (1.0 + config.AmbitionWageSpan)) (budgetWith 100 0m))
+                      (near (plan * decimal (1.0 + config.AmbitionWageSpan)) (budgetWith 100 0m<eur>))
                       "ambition 100 budgets the span above the plan"
 
                   Expect.isTrue
-                      (near (plan * decimal (1.0 - config.AmbitionWageSpan)) (budgetWith 0 0m))
+                      (near (plan * decimal (1.0 - config.AmbitionWageSpan)) (budgetWith 0 0m<eur>))
                       "ambition 0 budgets the span below the plan"
 
-                  Expect.isTrue (near plan (budgetWith 50 0m)) "ambition 50 budgets the plan"
+                  Expect.isTrue (near plan (budgetWith 50 0m<eur>)) "ambition 50 budgets the plan"
 
-                  let crisisCash = -1_000_000_000m
+                  let crisisCash = -1_000_000_000m<eur>
 
                   Expect.isTrue
                       (near (plan * decimal config.CrisisWageCut) (budgetWith 100 crisisCash))
@@ -501,36 +510,38 @@ module EconomyTests =
             [ testCase "is entered only when cash passes the board's debt limit"
               <| fun _ ->
                   let finance limit cash =
-                      { Finance.initial 0m with
+                      { Finance.initial 0m<eur> with
                           Cash = cash
                           BoardPolicy =
-                              { (Finance.initial 0m).BoardPolicy with
+                              { (Finance.initial 0m<eur>).BoardPolicy with
                                   MaximumDebt = limit } }
 
                   Expect.isFalse
-                      (Finance.inCrisis (finance 50_000_000m -40_000_000m))
+                      (Finance.inCrisis (finance 50_000_000m<eur> -40_000_000m<eur>))
                       "debt inside the limit is not a crisis"
 
-                  Expect.isTrue (Finance.inCrisis (finance 50_000_000m -60_000_000m)) "debt past the limit is a crisis"
+                  Expect.isTrue
+                      (Finance.inCrisis (finance 50_000_000m<eur> -60_000_000m<eur>))
+                      "debt past the limit is a crisis"
 
               testCase "is announced once, on the Monday it begins"
               <| fun _ ->
                   let start = generated ()
                   let clubId = (firstClub start).Id
-                  let limit = 50_000_000m
+                  let limit = 50_000_000m<eur>
 
                   let baseFinance =
-                      { Finance.initial 0m with
+                      { Finance.initial 0m<eur> with
                           BoardPolicy =
-                              { (Finance.initial 0m).BoardPolicy with
+                              { (Finance.initial 0m<eur>).BoardPolicy with
                                   MaximumDebt = limit } }
 
                   let sunday = monday.AddDays -1.0
 
                   let finance =
                       baseFinance
-                      |> payFromCash sunday "sunday-bill" 40_000_000m
-                      |> payFromCash monday "monday-bill" 60_000_000m
+                      |> payFromCash sunday "sunday-bill" 40_000_000m<eur>
+                      |> payFromCash monday "monday-bill" 60_000_000m<eur>
 
                   let club =
                       { start.Clubs[clubId] with
@@ -575,15 +586,17 @@ module EconomyTests =
                       { start.Clubs[clubId] with
                           Finance =
                               { start.Clubs[clubId].Finance with
-                                  TransferBudget = 100_000_000m
-                                  WageBudget = 3_000_000m
-                                  WageCommitment = 0m } }
+                                  TransferBudget = 100_000_000m<eur>
+                                  WageBudget = 3_000_000m<eur>
+                                  WageCommitment = 0m<eur> } }
 
                   // 52 weeks of 50k is 2.6M, inside the 3M budget; 100k a week needs 5.2M, which twelve weeks of room hides.
-                  Expect.isTrue (TransferNegotiation.canAfford club 0m 50_000m) "a salary that fits a year is accepted"
+                  Expect.isTrue
+                      (TransferNegotiation.canAfford club 0m<eur> 50_000m<eur>)
+                      "a salary that fits a year is accepted"
 
                   Expect.isFalse
-                      (TransferNegotiation.canAfford club 0m 100_000m)
+                      (TransferNegotiation.canAfford club 0m<eur> 100_000m<eur>)
                       "a salary that fits twelve weeks but not a year is refused" ]
 
     let private configTests =

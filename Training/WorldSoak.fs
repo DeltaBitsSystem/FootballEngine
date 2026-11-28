@@ -33,7 +33,7 @@ module WorldSoak =
             FreeSignings: int
             InvolvingUser: int
             Releases: int
-            Fees: decimal
+            Fees: Money
             ArrivalsPerClub: Map<ClubId, int>
             /// Days in the August-to-May window that carry a story about the user-league proxy.
             LeagueNewsDays: int
@@ -61,7 +61,7 @@ module WorldSoak =
         { State: GameState
           Clock: WorldClock
           Timing: SeasonTiming
-          Income: Dictionary<string, decimal>
+          Income: Dictionary<string, Money>
           Seen: Dictionary<ClubId, uint64> }
 
     let private findBuiltins () : string =
@@ -108,7 +108,7 @@ module WorldSoak =
         | n -> (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0
 
     // Ledger entries are counted once, on the day they are posted, because compaction folds old ones away.
-    let private tallyRevenue (income: Dictionary<string, decimal>) (seen: Dictionary<ClubId, uint64>) (gs: GameState) =
+    let private tallyRevenue (income: Dictionary<string, Money>) (seen: Dictionary<ClubId, uint64>) (gs: GameState) =
         for clubId, club in Map.toSeq gs.Clubs do
             let since =
                 match seen.TryGetValue clubId with
@@ -123,7 +123,7 @@ module WorldSoak =
                             let total =
                                 match income.TryGetValue name with
                                 | true, value -> value
-                                | _ -> 0m
+                                | _ -> Money.zero
 
                             income[name] <- total + posting.Amount
                         | _ -> ()
@@ -159,7 +159,7 @@ module WorldSoak =
         let coachesBefore = headCoaches start
         let nextStart = WorldInvariants.seasonStart config (start.Season + 1)
         let dayMs = ResizeArray<float>()
-        let income = Dictionary<string, decimal>()
+        let income = Dictionary<string, Money>()
         let seen = Dictionary<ClubId, uint64>()
         // Entries already posted before the season are not its income, so counting starts from the next ledger id.
         for clubId, club in Map.toSeq start.Clubs do
@@ -351,7 +351,7 @@ module WorldSoak =
             let fees =
                 match income.TryGetValue "Transfer fee" with
                 | true, value -> value
-                | _ -> 0m
+                | _ -> Money.zero
 
             let timing =
                 { Days = dayMs.Count
@@ -398,10 +398,12 @@ module WorldSoak =
         let squads = clubs |> List.map (fun c -> float c.PlayerIds.Length)
         let skills = contracted |> List.map (fun p -> float p.CurrentSkill)
         let ages = contracted |> List.map (fun p -> float (Player.age gs.CurrentDate p))
-        let cash = clubs |> List.map (fun c -> float c.Finance.Cash / 1e6) |> List.sort
+
+        let cash =
+            clubs |> List.map (fun c -> Money.toFloat c.Finance.Cash / 1e6) |> List.sort
 
         let negativeCash =
-            clubs |> List.filter (fun c -> c.Finance.Cash < 0m) |> List.length
+            clubs |> List.filter (fun c -> c.Finance.Cash < Money.zero) |> List.length
 
         let ledgerRows =
             clubs
@@ -479,13 +481,15 @@ module WorldSoak =
         |> List.sortBy fst
         |> List.iter (fun (level, members) ->
             let cash =
-                members |> List.map (fun (_, c) -> float c.Finance.Cash / 1e6) |> List.sort
+                members
+                |> List.map (fun (_, c) -> Money.toFloat c.Finance.Cash / 1e6)
+                |> List.sort
 
             let negative = cash |> List.filter (fun c -> c < 0.0) |> List.length
 
             let room =
                 members
-                |> List.map (fun (_, c) -> float (c.Finance.WageBudget - c.Finance.WageCommitment) / 1e6)
+                |> List.map (fun (_, c) -> Money.toFloat (c.Finance.WageBudget - c.Finance.WageCommitment) / 1e6)
                 |> List.sort
 
             // Wage bill over expected revenue is the ratio WageRevenueRatio has to exceed for a club to have room.
@@ -493,10 +497,14 @@ module WorldSoak =
                 members
                 |> List.map (fun (clubId, _) ->
                     let bill =
-                        Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue 0m)
+                        Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue Money.zero)
 
                     let expected = Economy.expectedAnnualRevenue config gs clubId
-                    if expected <= 0m then 0.0 else float (bill / expected))
+
+                    if expected <= Money.zero then
+                        0.0
+                    else
+                        float (bill / expected))
                 |> List.sort
 
             printfn
@@ -709,7 +717,7 @@ module WorldSoak =
             fillBand.Length
             withCandidate.Length
             withAffordable.Length
-            (aiClubs |> List.filter (fun c -> room c < 0m) |> List.length)
+            (aiClubs |> List.filter (fun c -> room c < Money.zero) |> List.length)
 
         printfn
             "  arrivals-gate season=%d (%s): aiClubs=%d withCoach=%d inCrisis=%d belowCeilingAll=%d belowCeilingContracted=%d withTargets=%d withPassingTargets=%d"
@@ -1131,7 +1139,7 @@ module WorldSoak =
             if gs.Clubs.IsEmpty then
                 0.0
             else
-                gs.Clubs.Values |> Seq.averageBy (fun c -> float c.Finance.Cash / 1e6)
+                gs.Clubs.Values |> Seq.averageBy (fun c -> Money.toFloat c.Finance.Cash / 1e6)
 
         printfn
             "  free-pool season=%d: n=%d age[%s] skill[%s] median=%.0f strongAndUnder32=%d meanCashM=%.1f"
@@ -1273,7 +1281,7 @@ module WorldSoak =
             timing.Transfers
             (timing.Transfers - timing.InvolvingUser)
             timing.InvolvingUser
-            (float timing.Fees / 1e6)
+            (Money.toFloat timing.Fees / 1e6)
             timing.FreeSignings
             timing.Releases
             perClub
@@ -1688,7 +1696,7 @@ module WorldSoak =
                         let incomeParts =
                             played.Income
                             |> Seq.sortBy _.Key
-                            |> Seq.map (fun kv -> sprintf "%s=%.1fM" kv.Key (float kv.Value / 1e6))
+                            |> Seq.map (fun kv -> sprintf "%s=%.1fM" kv.Key (Money.toFloat kv.Value / 1e6))
                             |> List.ofSeq
 
                         printfn

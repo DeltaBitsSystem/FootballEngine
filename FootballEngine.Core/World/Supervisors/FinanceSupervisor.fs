@@ -22,7 +22,7 @@ module FinanceSupervisor =
                         | OfferMade f
                         | CounterReceived(f, _)
                         | AwaitingPlayerResponse(f, _) -> f
-                        | _ -> Player.playerValue player.CurrentSkill |> decimal
+                        | _ -> Player.playerValue player.CurrentSkill
 
                     match state.Clubs |> Map.tryFind neg.BuyerClubId, state.Clubs |> Map.tryFind neg.SellerClubId with
                     | Some buyer, Some seller ->
@@ -71,7 +71,7 @@ module FinanceSupervisor =
                     |> List.sumBy (fun i ->
                         match i.Payload with
                         | AssignSeasonBudget(_, tb, _) -> tb
-                        | _ -> 0m)
+                        | _ -> Money.zero)
 
                 if totalSpend > Finance.availableForTransfers club.Finance then
                     Some(BudgetExceeded(clubId, totalSpend, group))

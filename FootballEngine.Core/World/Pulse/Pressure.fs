@@ -115,7 +115,7 @@ module Pressure =
         (date: DateTime)
         (clubId: ClubId)
         (coach: Staff)
-        (salary: decimal)
+        (salary: Money)
         (gs: GameState)
         : GameState * Staff =
         let club = gs.Clubs[clubId]
@@ -183,7 +183,7 @@ module Pressure =
         (depth: int)
         (clubId: ClubId)
         (excluded: Set<StaffId>)
-        (previousSalary: decimal option)
+        (previousSalary: Money option)
         (gs: GameState)
         : (GameState * Appointment list * Departure list) option =
         let engine = WorldEngineConfig.defaultWorldEngine
@@ -215,7 +215,7 @@ module Pressure =
                             coach.Contract
                             |> Option.map _.Salary
                             |> Option.orElse previousSalary
-                            |> Option.defaultValue 0m
+                            |> Option.defaultValue Money.zero
 
                         let next, hired = hire config date clubId coach salary state
 
@@ -242,7 +242,7 @@ module Pressure =
                     let salary =
                         previousSalary
                         |> Option.orElse (coach.Contract |> Option.map _.Salary)
-                        |> Option.defaultValue 0m
+                        |> Option.defaultValue Money.zero
 
                     let next, hired = hire config date clubId coach salary gs
                     next, [ { Seat = clubId; Hired = hired } ], [])

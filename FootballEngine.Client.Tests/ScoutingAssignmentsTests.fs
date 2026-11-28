@@ -56,7 +56,7 @@ let tests =
                       (ScoutingAssignmentId 1)
                       (PlayerTarget player.Id)
                       scout.Id
-                      0m
+                      0m<eur>
                       day0
                       (day0.AddDays 7.0)
 
@@ -65,7 +65,7 @@ let tests =
                       (ScoutingAssignmentId 2)
                       (PlayerTarget player.Id)
                       scout.Id
-                      0m
+                      0m<eur>
                       (day0.AddDays 7.0)
                       (day0.AddDays 14.0)
 

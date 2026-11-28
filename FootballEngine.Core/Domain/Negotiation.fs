@@ -8,12 +8,12 @@ type NegotiationId = NegotiationId of int
 
 type NegotiationStage =
     | Approaching
-    | OfferMade of fee: decimal
-    | RejectedByClub of fee: decimal * reason: string
-    | CounterReceived of fee: decimal * counter: decimal
-    | AwaitingPlayerResponse of fee: decimal * salary: decimal
-    | RejectedByPlayer of fee: decimal * salary: decimal * reason: string
-    | Agreed of fee: decimal * salary: decimal * years: int
+    | OfferMade of fee: Money
+    | RejectedByClub of fee: Money * reason: string
+    | CounterReceived of fee: Money * counter: Money
+    | AwaitingPlayerResponse of fee: Money * salary: Money
+    | RejectedByPlayer of fee: Money * salary: Money * reason: string
+    | Agreed of fee: Money * salary: Money * years: int
     | Collapsed of reason: string
 
 /// `Deadline` is the day a live negotiation lapses; once it closes (rejected, collapsed) it holds the day it closed,

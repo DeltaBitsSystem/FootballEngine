@@ -1,5 +1,7 @@
 namespace FootballEngine
 
+open FootballEngine
+
 open System
 open FootballEngine.AppTypes
 open FootballEngine.Domain
@@ -52,9 +54,9 @@ module CareerProjections =
           AvailablePlayers: int
           UnavailablePlayers: int
           TotalPlayers: int
-          TransferBudget: decimal
-          WageBudget: decimal
-          WageCommitment: decimal }
+          TransferBudget: Money
+          WageBudget: Money
+          WageCommitment: Money }
 
     type DecisionSubject =
         | InboxDecision of InboxMessage
@@ -66,7 +68,7 @@ module CareerProjections =
           Priority: int
           Subject: DecisionSubject
           Deadline: DateTime option
-          Cost: decimal option
+          Cost: Money option
           Route: Route }
 
     type LedgerDirection =
@@ -80,9 +82,9 @@ module CareerProjections =
 
     type CashFlowProjection =
         { Date: DateTime
-          Income: decimal
-          Expenses: decimal
-          Commitments: decimal }
+          Income: Money
+          Expenses: Money
+          Commitments: Money }
 
     type FinanceHealth =
         | Healthy
@@ -91,7 +93,7 @@ module CareerProjections =
 
     type FinanceProjection =
         { Finance: ClubFinance
-          AvailableForTransfers: decimal
+          AvailableForTransfers: Money
           ActiveObligations: FinancialObligation list
           Forecast: CashForecast
           Health: FinanceHealth
@@ -362,7 +364,7 @@ module CareerProjections =
                 if
                     activeObligations
                     |> List.exists (fun obligation -> obligation.State = ObligationOverdue)
-                    || availableTransfers < 0m
+                    || availableTransfers < 0m<eur>
                 then
                     ActionRequired
                 elif

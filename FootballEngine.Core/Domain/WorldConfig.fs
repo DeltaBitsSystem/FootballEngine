@@ -1,11 +1,13 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 /// World rules are domain data so the domain never depends on the match engine.
 [<Struct>]
 type WorldEconomyConfig =
     { BaseCurrency: string
       WeeklyWageReviewDays: int
-      MinimumReserve: decimal }
+      MinimumReserve: Money }
 
 [<Struct>]
 type DevelopmentConfig =
@@ -45,7 +47,7 @@ module WorldConfig =
         { Economy =
             { BaseCurrency = "EUR"
               WeeklyWageReviewDays = 7
-              MinimumReserve = 0m }
+              MinimumReserve = Money.zero }
           Development =
             { WeeklyTrainingDays = 7
               MaximumPotential = 200
@@ -68,7 +70,7 @@ module WorldConfig =
               yield "World.Economy.BaseCurrency must be non-empty"
           if config.Economy.WeeklyWageReviewDays < 1 then
               yield "World.Economy.WeeklyWageReviewDays must be >= 1"
-          if config.Economy.MinimumReserve < 0m then
+          if config.Economy.MinimumReserve < Money.zero then
               yield "World.Economy.MinimumReserve must be >= 0"
           if
               config.Development.WeeklyTrainingDays < 1
@@ -150,7 +152,7 @@ type WorldPulseConfig =
       GoalMilestones: int list
       RetireMinAge: int
       RetireHardAge: int
-      TransferNewsMinFee: decimal
+      TransferNewsMinFee: Money
       StarSaleTopRank: int
       FansStarSalePenalty: int
       FansMarqueeBoost: int
@@ -249,7 +251,7 @@ module WorldPulseConfig =
           RetireHardAge = 38
           // playerValue = 800 * (skill - 30)^2, so 5M is about skill 109: signings of players who matter, not
           // every squad filler moving between small clubs.
-          TransferNewsMinFee = 5_000_000m
+          TransferNewsMinFee = 5_000_000m<eur>
           StarSaleTopRank = 3
           FansStarSalePenalty = 8
           FansMarqueeBoost = 6
@@ -407,7 +409,7 @@ module WorldPulseConfig =
               yield "WorldPulse.GoalMilestones must be positive, ascending and distinct"
           if config.RetireMinAge < 30 || config.RetireHardAge <= config.RetireMinAge then
               yield "WorldPulse retirement ages must satisfy 30 <= RetireMinAge < RetireHardAge"
-          if config.TransferNewsMinFee < 0m then
+          if config.TransferNewsMinFee < Money.zero then
               yield "WorldPulse.TransferNewsMinFee must be >= 0"
           if config.StarSaleTopRank < 1 then
               yield "WorldPulse.StarSaleTopRank must be >= 1"
@@ -448,8 +450,8 @@ module WorldPulseConfig =
 /// serves every deeper level and every club outside a league.
 [<Struct>]
 type EconomyConfig =
-    { BroadcastPerWeek: decimal list
-      SponsorPerReputationPerWeek: decimal
+    { BroadcastPerWeek: Money list
+      SponsorPerReputationPerWeek: Money
       StadiumBaseCapacity: int
       StadiumCapacityPerReputation: float
       RivalReputationGap: float
@@ -458,11 +460,11 @@ type EconomyConfig =
       FillFansWeight: float
       FillRivalWeight: float
       FillCupBonus: float
-      TicketBase: decimal
-      TicketPerReputation: decimal
+      TicketBase: Money
+      TicketPerReputation: Money
       HomeMatchesEstimate: int
-      MeritBase: decimal list
-      MeritPerPositionAbove: decimal list
+      MeritBase: Money list
+      MeritPerPositionAbove: Money list
       WageRevenueRatio: float
       SurplusWageShare: float
       CrisisWageCut: float
@@ -477,10 +479,10 @@ module EconomyConfig =
     let defaultEconomy =
         { // Weekly TV money by league level, tuned with the world soak (`world 3`): the top flight was 1.3M, which left
           // the second tier's median club with too little cash; 1.17M and 0.84M keep both medians inside their bands.
-          BroadcastPerWeek = [ 1_170_000m; 840_000m; 150_000m ]
+          BroadcastPerWeek = [ 1_170_000m<eur>; 840_000m<eur>; 150_000m<eur> ]
           // Sponsorship follows standing. Tuned with the soak from 135: at 135 the top flight's median reached 2.04x its
           // start by season 3; at 67.5 the second tier's median fell to 0.9M and two clubs went insolvent.
-          SponsorPerReputationPerWeek = 115m
+          SponsorPerReputationPerWeek = 115m<eur>
           // Every club has at least this many seats, so a small club's gate is not a rounding error on its budget.
           StadiumBaseCapacity = 8000
           // Capacity grows with reputation: a 9999 club fills about 68k seats, a 500 club about 11k.
@@ -498,14 +500,14 @@ module EconomyConfig =
           // Knockout ties and finals sell out faster than league rounds.
           FillCupBonus = 0.05
           // A ticket costs a token amount for small clubs and about 80 at the top of the scale.
-          TicketBase = 20m
-          TicketPerReputation = 0.006m
+          TicketBase = 20m<eur>
+          TicketPerReputation = 0.006m<eur>
           // A 38-round league has 19 home matches and cups add a few; the budget plans on 20.
           HomeMatchesEstimate = 20
           // Paid to every finisher of a league, so a club that finishes last still earns the base prize of its level.
-          MeritBase = [ 10_000_000m; 3_000_000m; 500_000m ]
+          MeritBase = [ 10_000_000m<eur>; 3_000_000m<eur>; 500_000m<eur> ]
           // Each club finished below adds this to the prize, so the table pays a steady ladder rather than a cliff.
-          MeritPerPositionAbove = [ 500_000m; 150_000m; 30_000m ]
+          MeritPerPositionAbove = [ 500_000m<eur>; 150_000m<eur>; 30_000m<eur> ]
           // Players are the bulk of a squad's cost, so the wage budget is a fixed share of expected income; staff and
           // facilities (FacilitiesRevenueShare) are paid outside it, which is why the share is not 100%. At world start
           // the median club's player wage bill is about 0.76 of expected revenue; at 0.80 the free-agent pool filled
@@ -537,10 +539,10 @@ module EconomyConfig =
     let validate (config: EconomyConfig) : string list =
         [ if
               config.BroadcastPerWeek.IsEmpty
-              || config.BroadcastPerWeek |> List.exists (fun v -> v < 0m)
+              || config.BroadcastPerWeek |> List.exists (fun v -> v < Money.zero)
           then
               yield "WorldEngine.Economy.BroadcastPerWeek must be a non-empty list of amounts >= 0"
-          if config.SponsorPerReputationPerWeek < 0m then
+          if config.SponsorPerReputationPerWeek < Money.zero then
               yield "WorldEngine.Economy.SponsorPerReputationPerWeek must be >= 0"
           if config.StadiumBaseCapacity < 1 then
               yield "WorldEngine.Economy.StadiumBaseCapacity must be >= 1"
@@ -558,15 +560,18 @@ module EconomyConfig =
               || config.FillCupBonus < 0.0
           then
               yield "WorldEngine.Economy fill weights must be >= 0"
-          if config.TicketBase < 0m || config.TicketPerReputation < 0m then
+          if config.TicketBase < Money.zero || config.TicketPerReputation < Money.zero then
               yield "WorldEngine.Economy ticket prices must be >= 0"
           if config.HomeMatchesEstimate < 0 then
               yield "WorldEngine.Economy.HomeMatchesEstimate must be >= 0"
-          if config.MeritBase.IsEmpty || config.MeritBase |> List.exists (fun v -> v < 0m) then
+          if
+              config.MeritBase.IsEmpty
+              || config.MeritBase |> List.exists (fun v -> v < Money.zero)
+          then
               yield "WorldEngine.Economy.MeritBase must be a non-empty list of amounts >= 0"
           if
               config.MeritPerPositionAbove.IsEmpty
-              || config.MeritPerPositionAbove |> List.exists (fun v -> v < 0m)
+              || config.MeritPerPositionAbove |> List.exists (fun v -> v < Money.zero)
           then
               yield "WorldEngine.Economy.MeritPerPositionAbove must be a non-empty list of amounts >= 0"
           if config.WageRevenueRatio <= 0.0 || config.WageRevenueRatio > 1.0 then

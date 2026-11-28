@@ -62,7 +62,12 @@ module TransferMarketTests =
           CurrentSkill = 70
           PotentialSkill = 75
           Reputation = 1000
-          Affiliation = Contracted((ClubId 1), { Salary = 1000m; ExpiryYear = 2028 })
+          Affiliation =
+            Contracted(
+                (ClubId 1),
+                { Salary = 1000m<eur>
+                  ExpiryYear = 2028 }
+            )
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           Unrest = None
@@ -147,7 +152,7 @@ module TransferMarketTests =
                   let reservation =
                       { Id = "transfer:TransferOperationId 1"
                         Reason = "Confirmed transfer"
-                        Amount = 10000m
+                        Amount = 10000m<eur>
                         CreatedOn = now }
 
                   let operation =
@@ -155,8 +160,8 @@ module TransferMarketTests =
                         Player = (PlayerId 1)
                         Buyer = (ClubId 2)
                         Seller = Some(ClubId 1)
-                        Fee = 10000m
-                        Salary = 1000m
+                        Fee = 10000m<eur>
+                        Salary = 1000m<eur>
                         ContractYears = 3
                         Role = Starter
                         MinutesPromised = 900
@@ -170,10 +175,11 @@ module TransferMarketTests =
                           (ClubId 2)
                           "Buyer"
                           []
-                          { Finance.initial 100000m with
+                          { Finance.initial 100000m<eur> with
                               Reservations = [ reservation ] }
 
-                  let seller = club (ClubId 1) "Seller" [ (PlayerId 1) ] (Finance.initial 100000m)
+                  let seller =
+                      club (ClubId 1) "Seller" [ (PlayerId 1) ] (Finance.initial 100000m<eur>)
 
                   let cfg =
                       { Window =
@@ -198,7 +204,7 @@ module TransferMarketTests =
                           [ { Player = (PlayerId 1)
                               From = Some(ClubId 1)
                               To = (ClubId 2)
-                              Fee = 10000m } ]
+                              Fee = 10000m<eur> } ]
                           "the pulse is told exactly once, with the real fee"
 
                       match TransferMarket.complete now operation.Id cfg completed with

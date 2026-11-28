@@ -165,7 +165,7 @@ module MarketStories =
                 state, news
         | _ -> state, news
 
-    let private feeOf (stage: NegotiationStage) : decimal option =
+    let private feeOf (stage: NegotiationStage) : Money option =
         match stage with
         | NegotiationStage.OfferMade fee
         | NegotiationStage.CounterReceived(fee, _)
