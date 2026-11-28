@@ -302,7 +302,12 @@ module PressureTests =
                   let gs0 = baseWorld ()
                   let strong, weak = strongAndWeak gs0
                   let m = config.MinMatchesBeforeSack
-                  let rivalSheet = GameState.getLineup weak.Id gs0
+                  // Any other professional club's sheet will do; national teams carry none until a window opens.
+                  let rivalSheet =
+                      aiClubs gs0
+                      |> List.filter (fun c -> c.Id <> strong.Id && not (Club.isNationalTeam c))
+                      |> List.tryPick (fun c -> GameState.getLineup c.Id gs0)
+
                   Expect.isSome rivalSheet "the rival has a sheet to leave as a trap"
 
                   // A sheet naming another club's players is what a stale one would look like.

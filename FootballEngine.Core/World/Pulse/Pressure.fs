@@ -344,12 +344,20 @@ module Pressure =
                 fired.Clubs
                 |> Map.tryFind clubId
                 |> Option.map (fun club ->
+                    let squad = club.Squad |> List.choose fired.Players.TryFind
+
+                    let formation =
+                        existing.Attributes.Coaching.PreferredFormation
+                        |> Option.defaultValue (bestFormation squad)
+
                     { fired with
                         Clubs =
                             fired.Clubs
                             |> Map.add
                                 clubId
                                 { club with
+                                    // The sacked coach's sheet went with him; the coach who stays picks one for this squad.
+                                    TeamSheet = Some(autoLineup None squad formation)
                                     ManagerSince = Some date
                                     BoardConfidence = config.HoneymoonConfidence } },
                     [ { Seat = clubId; Hired = existing } ],
