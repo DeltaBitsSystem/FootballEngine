@@ -127,9 +127,7 @@ module UpdateSim =
                     prevSkills
                     prevStatus
 
-            let gs =
-                inboxMsgs
-                |> List.fold (fun acc msg -> GameState.addInboxMessage msg acc) result.GameState
+            let gs = ManagerCommands.deliver inboxMsgs result.GameState
 
             { nextState with
                 Mode = InGame(gs, managerEmployment gs)
@@ -150,7 +148,7 @@ module UpdateSim =
             InboxMessages.generateSeasonStartMessage result.NextSeasonGs.CurrentDate result.NextSeasonGs.Season
 
         let gsAfterSeasonStart =
-            GameState.addInboxMessage seasonStartMsg result.NextSeasonGs
+            ManagerCommands.deliver [ seasonStartMsg ] result.NextSeasonGs
 
         let stateWithInbox =
             match state.PrevUserClubSkills with
@@ -186,7 +184,7 @@ module UpdateSim =
 
                 let gs =
                     match seasonSummaryMsg with
-                    | Some msg -> GameState.addInboxMessage msg gsAfterSeasonStart
+                    | Some msg -> ManagerCommands.deliver [ msg ] gsAfterSeasonStart
                     | None -> gsAfterSeasonStart
 
                 { state with

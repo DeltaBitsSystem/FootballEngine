@@ -36,26 +36,24 @@ module UpdateTransfer =
         | OutgoingOffers -> Route.Transfers TransferRoute.Negotiations
         | TransferHistory -> Route.Transfers TransferRoute.History
 
-    let private scoutingStaff (gs: GameState) : FootballEngine.Domain.Staff list =
-        GameState.getStaff gs.UserClubId gs
-        |> List.filter (fun s ->
-            match s.Role with
-            | Scout
-            | RecruitmentAnalyst -> true
-            | _ -> false)
-        |> List.sortByDescending (fun s -> s.Knowledge.JudgingPlayerAbility)
-
-    let private nextScoutingId (market: MarketState) =
-        market.Assignments
-        |> Map.toList
-        |> List.choose (fun (ScoutingAssignmentId id, _) -> Some id)
-        |> List.fold (fun acc id -> max acc id) 0
-        |> fun id -> ScoutingAssignmentId(id + 1)
-
     let private scoutingError (message: string) (state: State) =
         state
         |> pushNotification NotificationIcons.error (tr "Encargo no creado" "Assignment not created") message,
         Cmd.none
+
+    let private market = WorldEngineConfig.defaultWorldEngine.Market
+    let private people = WorldEngineConfig.defaultWorldEngine.People
+
+    let private manage (command: ManagerCommand) (gs: GameState) : Result<GameState, ManagerError> =
+        ManagerCommands.handle WorldEngineConfig.defaultWorldEngine gs command
+
+    let private unavailableScouting =
+        tr "El jugador o el scout ya no están disponibles." "The player or scout is no longer available."
+
+    let private invalidScoutingTerms =
+        tr
+            "Seleccioná jugador, scout, costo válido y plazo mayor a cero."
+            "Pick a player, a scout, a valid cost and a deadline above zero."
 
     let private createScoutingAssignment (state: State) (gs: GameState) =
         let t = state.Transfer
@@ -66,62 +64,29 @@ module UpdateTransfer =
             System.Decimal.TryParse t.ScoutingCostText,
             System.Int32.TryParse t.ScoutingDaysText
         with
-        | Some playerId, Some scoutId, (true, cost), (true, days) when cost >= 0m && days > 0 ->
-            match gs.Players |> Map.tryFind playerId, gs.Staff |> Map.tryFind scoutId with
-            | Some _, Some scout when
-                List.exists (fun (s: FootballEngine.Domain.Staff) -> s.Id = scout.Id) (scoutingStaff gs)
-                ->
-                let assignment =
-                    ScoutingAssignment.assign
-                        (nextScoutingId gs.Market)
-                        (PlayerTarget playerId)
-                        scoutId
-                        (Money.ofDecimal cost)
-                        gs.CurrentDate
-                        (gs.CurrentDate.AddDays(float days))
+        | Some playerId, Some scoutId, (true, cost), (true, days) ->
+            match manage (AssignScouting(playerId, scoutId, Money.ofDecimal cost, days)) gs with
+            | Error(ScoutingRefused reason) -> scoutingError (string reason) state
+            | Error InvalidScoutingTerms -> scoutingError invalidScoutingTerms state
+            | Error _ -> scoutingError unavailableScouting state
+            | Ok newGs ->
+                let next =
+                    { state with
+                        Mode = InGame(newGs, managerEmployment newGs)
+                        Transfer =
+                            { t with
+                                ScoutingPlayerId = None
+                                ScoutingScoutId = None
+                                ScoutingCostText = ""
+                                ScoutingDaysText = "" } }
 
-                match TransferMarket.assignScouting assignment gs.UserClubId gs.Market with
-                | Error error -> scoutingError (string error) state
-                | Ok market ->
-                    let market =
-                        { market with
-                            Events =
-                                ScoutAssigned(assignment.Id, $"player:{PlayerId.value playerId}")
-                                :: market.Events }
-
-                    let newGs = { gs with Market = market }
-
-                    match TransferMarket.chargeScouting gs.UserClubId assignment newGs with
-                    | Error error -> scoutingError (string error) state
-                    | Ok newGs ->
-                        let next =
-                            { state with
-                                Mode = InGame(newGs, managerEmployment newGs)
-                                Transfer =
-                                    { t with
-                                        ScoutingPlayerId = None
-                                        ScoutingScoutId = None
-                                        ScoutingCostText = ""
-                                        ScoutingDaysText = "" } }
-
-                        next
-                        |> pushNotification
-                            ClubIcon.scouting
-                            (tr "Encargo creado" "Assignment created")
-                            (tr
-                                "El encargo quedó confirmado en el mercado."
-                                "The assignment is confirmed in the market."),
-                        SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
-            | _ ->
-                scoutingError
-                    (tr "El jugador o el scout ya no están disponibles." "The player or scout is no longer available.")
-                    state
-        | _ ->
-            scoutingError
-                (tr
-                    "Seleccioná jugador, scout, costo válido y plazo mayor a cero."
-                    "Pick a player, a scout, a valid cost and a deadline above zero.")
-                state
+                next
+                |> pushNotification
+                    ClubIcon.scouting
+                    (tr "Encargo creado" "Assignment created")
+                    (tr "El encargo quedó confirmado en el mercado." "The assignment is confirmed in the market."),
+                SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+        | _ -> scoutingError invalidScoutingTerms state
 
     let private buildClubNameCache (gs: GameState) : Map<PlayerId, string> =
         gs.Players
@@ -221,9 +186,6 @@ module UpdateTransfer =
                 $"{p.Name} firmó con {buyer.Name} por {Formatters.money fee}."
                 $"{p.Name} signed for {buyer.Name} for {Formatters.money fee}."),
         SimHelpers.saveCmdForState state gs state.WorldClock state.SaveSettings
-
-    let private market = WorldEngineConfig.defaultWorldEngine.Market
-    let private people = WorldEngineConfig.defaultWorldEngine.People
 
     /// Applies a market command; the rules live in `Transfers`, so a screen only decides what to tell the user.
     let private run (command: TransferCommand) (gs: GameState) : Result<GameState, TransferError> =
@@ -440,11 +402,10 @@ module UpdateTransfer =
 
         | RejectIncomingOffer negId -> withGame (answerIncomingOffer false negId state)
 
-        | ToggleShortlist playerId ->
+        | TransferMsg.ToggleShortlist playerId ->
             withGame (fun gs ->
                 let newGs =
-                    { gs with
-                        Market = ScoutingSlice.toggleShortlist gs.UserClubId playerId gs.Market }
+                    manage (ManagerCommand.ToggleShortlist playerId) gs |> Result.defaultValue gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },

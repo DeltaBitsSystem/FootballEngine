@@ -51,7 +51,11 @@ module WorldInvariants =
                               "SQUAD-AFFILIATION"
                               $"club:{ClubId.value clubId}"
                               $"player {PlayerId.value pid} is not in the world"
-                  | Some player when Player.clubOf player <> Some clubId ->
+                  // A loaned player plays in the destination squad while his contract stays with the origin.
+                  | Some player when
+                      Player.clubOf player <> Some clubId
+                      && (gs.Market.Loans |> Map.tryFind pid |> Option.map _.Destination) <> Some clubId
+                      ->
                       yield
                           violation
                               "SQUAD-AFFILIATION"

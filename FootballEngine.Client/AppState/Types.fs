@@ -175,13 +175,6 @@ module AppTypes =
           Score: int * int
           Stats: TeamStats * TeamStats }
 
-    /// One-click bulk rules for the squad list.
-    type TrainingBulk =
-        | U21Develop
-        | RestTired
-        | RestStarters
-        | AllPerform
-
     type InboxCategoryFilter =
         | AllInboxCategories
         | InboxCategory of InboxMessageCategory

@@ -170,6 +170,41 @@ module RosterTests =
                   Expect.equal (squadSet destination back) (squadSet destination gs) "destination squad restored"
                   expectDefinition "after loanBack" back
 
+              testCase "a season roll keeps a youth prospect and a loaned-in player in the right squads"
+              <| fun _ ->
+                  let gs = world.Force()
+                  let origin, destination = twoClubs gs
+                  let loanee = contractedAt origin gs
+                  let prospect = contractedAt destination gs
+
+                  let prepared =
+                      Roster.release prospect.Id gs
+                      |> Roster.enrolProspect destination prospect.Id
+                      |> Roster.loanOut loanee.Id destination
+                      |> withLoan (loanOf loanee.Id origin destination gs)
+
+                  Expect.isEmpty (seasonViolations prepared) "the setup itself is lawful"
+
+                  // Season 0 closes before any contract can run out, so only the rebuild itself is exercised.
+                  let rolled = Roster.expireContracts 0 id prepared
+
+                  Expect.contains rolled.Clubs[destination].Squad prospect.Id "the prospect stays in his club's squad"
+
+                  Expect.contains
+                      rolled.Clubs[destination].Squad
+                      loanee.Id
+                      "the loaned-in player stays in the destination"
+
+                  Expect.isFalse
+                      (squadSet origin rolled |> Set.contains loanee.Id)
+                      "and is not back in the origin squad"
+
+                  expectDefinition "after the roll" rolled
+                  Expect.isEmpty (seasonViolations rolled) "no squad violation after the roll"
+
+                  let expiring = Roster.expireContracts prepared.Season id prepared
+                  Expect.isEmpty (seasonViolations expiring) "no squad violation after expiries"
+
               testCase "a call-up fills a national squad without touching contracts, and dissolving empties it"
               <| fun _ ->
                   let gs = world.Force()

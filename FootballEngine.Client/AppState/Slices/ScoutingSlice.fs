@@ -35,18 +35,6 @@ module ScoutingSlice =
     let shortlist (gs: GameState) =
         gs.Market.Shortlists |> Map.tryFind gs.UserClubId |> Option.defaultValue []
 
-    let toggleShortlist (clubId: ClubId) (playerId: FootballEngine.PlayerId) (market: MarketState) =
-        let current = market.Shortlists |> Map.tryFind clubId |> Option.defaultValue []
-
-        let updated =
-            if List.contains playerId current then
-                current |> List.filter ((<>) playerId)
-            else
-                current @ [ playerId ]
-
-        { market with
-            Shortlists = market.Shortlists |> Map.add clubId updated }
-
     let status (row: AssignmentRow) =
         match row.Knowledge, row.Assignment.Status with
         | Some _, _ -> "Informe listo"

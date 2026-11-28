@@ -198,6 +198,7 @@ let main argv =
           c07Tests
           FootballEngine.Core.Tests.World.WorldInvariantsTests.tests
           FootballEngine.Core.Tests.World.RosterTests.tests
+          FootballEngine.Core.Tests.World.ManagerCommandsTests.tests
           FootballEngine.Core.Tests.World.SeasonCalendarTests.tests
           FootballEngine.Core.Tests.World.NationalTeamTests.tests
           FootballEngine.Core.Tests.World.WorldAgendaTests.tests

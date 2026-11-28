@@ -800,7 +800,7 @@ module Training =
         :> IView
 
     let private bulkBar (dispatch: Msg -> unit) =
-        let bulkButton (label: string) (rule: TrainingBulk) =
+        let bulkButton (label: string) (rule: TrainingRule) =
             Button.create
                 [ Button.content label
                   Button.fontSize 10.0

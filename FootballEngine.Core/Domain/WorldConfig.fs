@@ -1696,6 +1696,7 @@ type WorldEngineConfig =
       FinanceArchiveMonths: int
       MatchExecutionsKept: int
       InboxKept: int
+      RestBelowCondition: int
       CupMidweekDay: System.DayOfWeek
       ContinentalMidweekDay: System.DayOfWeek
       CupRoundGapDays: int
@@ -1751,6 +1752,9 @@ module WorldEngineConfig =
           MatchExecutionsKept = 120
           // Read history beyond a season is noise in the inbox; pending actions are kept whatever their age.
           InboxKept = 300
+          // Under 65 condition a player's sessions cost more than they build; the bulk "rest the tired" rule
+          // sends everyone below it to rest.
+          RestBelowCondition = 65
           // Saturdays belong to the league, so domestic cup rounds take the midweek slot.
           CupMidweekDay = System.DayOfWeek.Wednesday
           // Tuesday keeps continental ties off the domestic cup's night, so one club rarely has both on the same evening.
@@ -1819,6 +1823,8 @@ module WorldEngineConfig =
           yield! WorldSituationConfig.validate config.Situations
           yield! ScoutingConfig.validate config.Scouting
           yield! NationalTeamConfig.validate config.NationalTeams
+          if config.RestBelowCondition < 1 || config.RestBelowCondition > 100 then
+              yield "WorldEngine.RestBelowCondition must be in [1, 100]"
           if config.MinSquad < 11 then
               yield "WorldEngine.MinSquad must be >= 11"
           if config.MaxSquad < config.MinSquad then

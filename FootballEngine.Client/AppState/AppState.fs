@@ -341,6 +341,19 @@ module AppState =
             (fun result -> AppMsgs.GameLoaded(requestId, slot, result))
             (fun ex -> AppMsgs.GameLoaded(requestId, slot, Error(Corrupt(slot, ex.Message))))
 
+    let private manage (command: ManagerCommand) (gs: GameState) : Result<GameState, ManagerError> =
+        ManagerCommands.handle WorldEngineConfig.defaultWorldEngine gs command
+
+    /// A lineup edit the head coach cannot take (the club has none) leaves the game as it was.
+    let private editLineup (change: Lineup option -> Lineup option) (gs: GameState) : GameState =
+        match manage (SetLineup(change (GameState.getLineup gs.UserClubId gs))) gs with
+        | Ok next -> next
+        | Error _ -> gs
+
+    /// Commands whose refusal changes nothing the user could act on: the game stays as it was.
+    let private manageOrKeep (command: ManagerCommand) (gs: GameState) : GameState =
+        manage command gs |> Result.defaultValue gs
+
     let update (msg: Msg) (state: State) : State * Cmd<Msg> =
         let withGame (f: GameState -> State * Cmd<Msg>) =
             match state.Mode with
@@ -688,8 +701,7 @@ module AppState =
                 let state = pushTacticsHistory gs state
 
                 let newGs =
-                    GameState.updateLineup
-                        gs.UserClubId
+                    editLineup
                         (fun currentLineupOpt ->
                             let lineup =
                                 match currentLineupOpt with
@@ -716,8 +728,7 @@ module AppState =
             withGame (fun gs ->
                 let state = pushTacticsHistory gs state
 
-                let newGs =
-                    GameState.updateLineup gs.UserClubId (Option.map (fun l -> { l with Tactics = tactics })) gs
+                let newGs = editLineup (Option.map (fun l -> { l with Tactics = tactics })) gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },
@@ -728,8 +739,7 @@ module AppState =
                 let state = pushTacticsHistory gs state
 
                 let newGs =
-                    GameState.updateLineup
-                        gs.UserClubId
+                    editLineup
                         (Option.map (fun lineup ->
                             let instr =
                                 lineup.Instructions
@@ -766,8 +776,7 @@ module AppState =
                     { lineup with Slots = updatedSlots }
 
                 let newGs =
-                    GameState.updateLineup
-                        gs.UserClubId
+                    editLineup
                         (fun currentLineupOpt ->
                             let defaultLineup =
                                 { Formation = state.SelectedTactics
@@ -828,8 +837,7 @@ module AppState =
                 let picks = TacticalSuitability.quickPick slots squad
 
                 let newGs =
-                    GameState.updateLineup
-                        gs.UserClubId
+                    editLineup
                         (fun currentOpt ->
                             let current =
                                 currentOpt
@@ -865,7 +873,7 @@ module AppState =
                 match TacticsSlice.undoDraft state.Tactics.History with
                 | None -> state, Cmd.none
                 | Some(head, tail) ->
-                    let newGs = GameState.updateLineup gs.UserClubId (fun _ -> Some head) gs
+                    let newGs = editLineup (fun _ -> Some head) gs
 
                     { state with
                         Mode = InGame(newGs, managerEmployment newGs)
@@ -890,11 +898,7 @@ module AppState =
 
         | TrainingMsg(TrainingMsg.SetPlan(playerId, plan)) ->
             withGame (fun gs ->
-                let newGs =
-                    { gs with
-                        Players =
-                            gs.Players
-                            |> Map.change playerId (Option.map (fun p -> { p with TrainingPlan = plan })) }
+                let newGs = manageOrKeep (SetTrainingPlan(playerId, plan)) gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },
@@ -902,7 +906,7 @@ module AppState =
 
         | TrainingMsg(TrainingMsg.SetTeamEmphasis emphasis) ->
             withGame (fun gs ->
-                let newGs = { gs with TeamEmphasis = emphasis }
+                let newGs = manageOrKeep (SetTeamEmphasis emphasis) gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },
@@ -910,29 +914,7 @@ module AppState =
 
         | TrainingMsg(TrainingMsg.BulkApply rule) ->
             withGame (fun gs ->
-                let squad = GameState.getSquad gs.UserClubId gs
-
-                let starters =
-                    GameState.headCoach gs.UserClubId gs
-                    |> Option.bind (fun c -> c.Attributes.Coaching.Lineup)
-                    |> Option.map (fun lu -> lu.Slots |> List.choose _.PlayerId |> Set.ofList)
-                    |> Option.defaultValue Set.empty
-
-                let decide (p: Player) : IndividualPlan option =
-                    match rule with
-                    | U21Develop when Player.age gs.CurrentDate p <= 21 ->
-                        Some(TrainingPlans.defaultPlanFor p.Position (Player.age gs.CurrentDate p))
-                    | RestTired when p.Condition < 65 -> Some Rest
-                    | RestStarters when starters.Contains p.Id -> Some Rest
-                    | AllPerform -> Some Perform
-                    | _ -> None
-
-                let newPlayers =
-                    squad
-                    |> List.choose (fun p -> decide p |> Option.map (fun plan -> p.Id, { p with TrainingPlan = plan }))
-                    |> List.fold (fun acc (pid, p) -> acc |> Map.add pid p) gs.Players
-
-                let newGs = { gs with Players = newPlayers }
+                let newGs = manageOrKeep (ApplyTrainingRule rule) gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },
@@ -940,7 +922,7 @@ module AppState =
 
         | InboxMsg(InboxMsg.MarkAsRead messageId) ->
             withGame (fun gs ->
-                let newGs = GameState.markMessageAsRead messageId gs
+                let newGs = manageOrKeep (MarkMessageRead messageId) gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },
@@ -948,7 +930,7 @@ module AppState =
 
         | InboxMsg(InboxMsg.MarkActionTaken messageId) ->
             withGame (fun gs ->
-                let newGs = GameState.markMessageActionTaken messageId gs
+                let newGs = manageOrKeep (MarkMessageActionTaken messageId) gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },
@@ -989,7 +971,7 @@ module AppState =
 
         | InboxMsg(InboxMsg.SelectMessage messageId) ->
             withGame (fun gs ->
-                let newGs = GameState.markMessageAsRead messageId gs
+                let newGs = manageOrKeep (MarkMessageRead messageId) gs
 
                 let selected =
                     { state with

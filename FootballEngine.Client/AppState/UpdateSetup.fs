@@ -53,28 +53,6 @@ module UpdateSetup =
                     |> Option.exists (fun club -> club.Name = clubName))
             | _ -> None)
 
-    let private assignUserClub (clubId: ClubId) (gameState: GameState) : Result<GameState, string> =
-        match gameState.Staff |> Map.tryFind gameState.UserStaffId with
-        | None -> Error "The generated manager could not be found."
-        | Some manager ->
-            let contract =
-                manager.Contract
-                |> Option.map (fun current -> { current with ClubId = clubId })
-                |> Option.defaultValue
-                    { ClubId = clubId
-                      Salary = 50_000m<eur>
-                      ExpiryYear = gameState.Season + 3 }
-
-            Ok
-                { gameState with
-                    UserClubId = clubId
-                    Staff =
-                        gameState.Staff
-                        |> Map.add
-                            manager.Id
-                            { manager with
-                                Contract = Some contract } }
-
     let private saveSettingsForSetup (state: State) =
         match state.Setup.Difficulty with
         | None -> state.Settings.Save
@@ -119,14 +97,9 @@ module UpdateSetup =
                                 "The selected club is not available in the generated league. Choose another club."
                                 state
                         | Some clubId ->
-                            match assignUserClub clubId generated with
-                            | Error message -> setupError message state
-                            | Ok assigned ->
-                                let gameState =
-                                    { assigned with
-                                        TeamEmphasis =
-                                            state.Setup.ManagementStyle |> Option.defaultValue assigned.TeamEmphasis }
-
+                            match ManagerCommands.startCareer clubId state.Setup.ManagementStyle generated with
+                            | Error _ -> setupError "The generated manager could not be found." state
+                            | Ok gameState ->
                                 let saveSettings = saveSettingsForSetup state
                                 let clock = WorldClockOps.init ()
                                 let requestId = state.PersistenceRequestId + 1UL

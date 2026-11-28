@@ -472,7 +472,7 @@ module Scouting =
                                                 [ actionButton (t "Abrir oferta" "Make offer") (fun () ->
                                                       dispatch (TransferMsg(OpenScoutingOffer p.Id)))
                                                   actionButton (t "Quitar" "Remove") (fun () ->
-                                                      dispatch (TransferMsg(ToggleShortlist p.Id))) ] ] ] ]
+                                                      dispatch (TransferMsg(TransferMsg.ToggleShortlist p.Id))) ] ] ] ]
                       ) ])
 
         let shortlistPanel =

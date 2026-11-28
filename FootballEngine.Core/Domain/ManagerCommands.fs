@@ -1,0 +1,235 @@
+namespace FootballEngine.Domain
+
+open FootballEngine
+
+/// One-click bulk rules for the squad list.
+type TrainingRule =
+    | U21Develop
+    | RestTired
+    | RestStarters
+    | AllPerform
+
+/// Everything the user decides as manager. A screen sends one of these and shows the result; it never edits the career.
+type ManagerCommand =
+    | Transfer of TransferCommand
+    | SetTrainingPlan of PlayerId * IndividualPlan
+    | SetTeamEmphasis of TeamEmphasis
+    | ApplyTrainingRule of TrainingRule
+    | ToggleShortlist of PlayerId
+    | AssignScouting of player: PlayerId * scout: StaffId * cost: Money * days: int
+    | SetLineup of Lineup option
+    | MarkMessageRead of int
+    | MarkMessageActionTaken of int
+
+type ManagerError =
+    | TransferRefused of TransferError
+    | UnknownPlayer
+    | NotInYourSquad
+    | UnknownScout
+    | InvalidScoutingTerms
+    | ScoutingRefused of TransferReason
+    | NoHeadCoach
+    | UnknownMessage
+    | ManagerNotFound
+
+type ManagerEvent =
+    | TransferHandled of TransferEvent list
+    | TrainingPlansSet of (PlayerId * IndividualPlan) list
+    | TeamEmphasisSet of TeamEmphasis
+    | ShortlistAdded of PlayerId
+    | ShortlistRemoved of PlayerId
+    | ScoutingCommissioned of ScoutingAssignment
+    | LineupSet of Lineup option
+    | MessageRead of int
+    | MessageActionTaken of int
+
+/// The one door the manager's decisions go through: `decide` holds every rule and refusal, `evolve` only applies facts.
+module ManagerCommands =
+
+    let private scoutingStaff (gs: GameState) : Staff list =
+        GameState.getStaff gs.UserClubId gs
+        |> List.filter (fun s ->
+            match s.Role with
+            | Scout
+            | RecruitmentAnalyst -> true
+            | _ -> false)
+
+    let private nextScoutingId (market: MarketState) : ScoutingAssignmentId =
+        market.Assignments
+        |> Map.toList
+        |> List.map (fun (ScoutingAssignmentId id, _) -> id)
+        |> List.fold max 0
+        |> fun id -> ScoutingAssignmentId(id + 1)
+
+    let private shortlistOf (gs: GameState) : PlayerId list =
+        gs.Market.Shortlists |> Map.tryFind gs.UserClubId |> Option.defaultValue []
+
+    let private starters (gs: GameState) : Set<PlayerId> =
+        GameState.headCoach gs.UserClubId gs
+        |> Option.bind (fun c -> c.Attributes.Coaching.Lineup)
+        |> Option.map (fun lu -> lu.Slots |> List.choose _.PlayerId |> Set.ofList)
+        |> Option.defaultValue Set.empty
+
+    let private planUnderRule (config: WorldEngineConfig) (gs: GameState) (rule: TrainingRule) (p: Player) =
+        let age = Player.age gs.CurrentDate p
+
+        match rule with
+        | U21Develop when age <= 21 -> Some(TrainingPlans.defaultPlanFor p.Position age)
+        | RestTired when p.Condition < config.RestBelowCondition -> Some Rest
+        | RestStarters when (starters gs).Contains p.Id -> Some Rest
+        | AllPerform -> Some Perform
+        | _ -> None
+
+    let private inSquad (gs: GameState) (playerId: PlayerId) : Result<Player, ManagerError> =
+        match gs.Players |> Map.tryFind playerId with
+        | None -> Error UnknownPlayer
+        | Some p when Roster.squadOf gs.UserClubId gs |> List.exists (fun s -> s.Id = p.Id) -> Ok p
+        | Some _ -> Error NotInYourSquad
+
+    let private tryCommission
+        (gs: GameState)
+        (player: PlayerId)
+        (scout: StaffId)
+        (cost: Money)
+        (days: int)
+        : Result<ScoutingAssignment, ManagerError> =
+        if cost < Money.zero || days <= 0 then
+            Error InvalidScoutingTerms
+        elif not (gs.Players |> Map.containsKey player) then
+            Error UnknownPlayer
+        elif not (scoutingStaff gs |> List.exists (fun s -> s.Id = scout)) then
+            Error UnknownScout
+        else
+            let assignment =
+                ScoutingAssignment.assign
+                    (nextScoutingId gs.Market)
+                    (PlayerTarget player)
+                    scout
+                    cost
+                    gs.CurrentDate
+                    (gs.CurrentDate.AddDays(float days))
+
+            // The fee is checked against the cash now, so a refused commission leaves nothing half done.
+            TransferMarket.assignScouting assignment gs.UserClubId gs.Market
+            |> Result.bind (fun market ->
+                TransferMarket.chargeScouting gs.UserClubId assignment { gs with Market = market })
+            |> Result.map (fun _ -> assignment)
+            |> Result.mapError ScoutingRefused
+
+    let decide
+        (config: WorldEngineConfig)
+        (gs: GameState)
+        (command: ManagerCommand)
+        : Result<ManagerEvent list, ManagerError> =
+        match command with
+        | Transfer transfer ->
+            Transfers.decide config.Market config.People gs transfer
+            |> Result.mapError TransferRefused
+            |> Result.map (fun events -> [ TransferHandled events ])
+        | SetTrainingPlan(playerId, plan) ->
+            inSquad gs playerId
+            |> Result.map (fun _ -> [ TrainingPlansSet [ playerId, plan ] ])
+        | SetTeamEmphasis emphasis -> Ok [ TeamEmphasisSet emphasis ]
+        | ApplyTrainingRule rule ->
+            Roster.squadOf gs.UserClubId gs
+            |> List.choose (fun p -> planUnderRule config gs rule p |> Option.map (fun plan -> p.Id, plan))
+            |> fun plans -> Ok [ TrainingPlansSet plans ]
+        | ToggleShortlist playerId ->
+            if List.contains playerId (shortlistOf gs) then
+                Ok [ ShortlistRemoved playerId ]
+            elif gs.Players |> Map.containsKey playerId then
+                Ok [ ShortlistAdded playerId ]
+            else
+                Error UnknownPlayer
+        | AssignScouting(player, scout, cost, days) ->
+            tryCommission gs player scout cost days
+            |> Result.map (fun assignment -> [ ScoutingCommissioned assignment ])
+        | SetLineup lineup ->
+            match GameState.headCoach gs.UserClubId gs with
+            | Some _ -> Ok [ LineupSet lineup ]
+            | None -> Error NoHeadCoach
+        | MarkMessageRead id ->
+            if gs.Inbox |> List.exists (fun m -> m.Id = id) then
+                Ok [ MessageRead id ]
+            else
+                Error UnknownMessage
+        | MarkMessageActionTaken id ->
+            if gs.Inbox |> List.exists (fun m -> m.Id = id) then
+                Ok [ MessageActionTaken id ]
+            else
+                Error UnknownMessage
+
+    let private withShortlist (change: PlayerId list -> PlayerId list) (gs: GameState) : GameState =
+        { gs with
+            Market =
+                { gs.Market with
+                    Shortlists = gs.Market.Shortlists |> Map.add gs.UserClubId (change (shortlistOf gs)) } }
+
+    let evolve (config: WorldEngineConfig) (gs: GameState) (event: ManagerEvent) : GameState =
+        match event with
+        | TransferHandled events -> events |> List.fold (Transfers.evolve config.Market config.People) gs
+        | TrainingPlansSet plans ->
+            { gs with
+                Players =
+                    plans
+                    |> List.fold
+                        (fun players (id, plan) ->
+                            players |> Map.change id (Option.map (fun p -> { p with TrainingPlan = plan })))
+                        gs.Players }
+        | TeamEmphasisSet emphasis -> { gs with TeamEmphasis = emphasis }
+        | ShortlistAdded id -> withShortlist (fun current -> current @ [ id ]) gs
+        | ShortlistRemoved id -> withShortlist (List.filter ((<>) id)) gs
+        | ScoutingCommissioned assignment ->
+            match TransferMarket.assignScouting assignment gs.UserClubId gs.Market with
+            | Error _ -> gs
+            | Ok market ->
+                let subject =
+                    match assignment.Target with
+                    | PlayerTarget id -> $"player:{PlayerId.value id}"
+                    | PositionTarget _ -> "position"
+
+                let withEvent =
+                    { gs with
+                        Market =
+                            { market with
+                                Events = ScoutAssigned(assignment.Id, subject) :: market.Events } }
+
+                match TransferMarket.chargeScouting gs.UserClubId assignment withEvent with
+                | Ok charged -> charged
+                | Error _ -> gs
+        | LineupSet lineup -> GameState.setLineup gs.UserClubId lineup gs
+        | MessageRead id -> GameState.markMessageAsRead id gs
+        | MessageActionTaken id -> GameState.markMessageActionTaken id gs
+
+    let handle (config: WorldEngineConfig) (gs: GameState) (command: ManagerCommand) : Result<GameState, ManagerError> =
+        decide config gs command |> Result.map (List.fold (evolve config) gs)
+
+    /// The new career: the user takes the club and the manager's contract moves there. A manager the generator did
+    /// not produce is the only way this fails, and it is reported rather than papered over.
+    let startCareer (club: ClubId) (emphasis: TeamEmphasis option) (gs: GameState) : Result<GameState, ManagerError> =
+        match gs.Staff |> Map.tryFind gs.UserStaffId with
+        | None -> Error ManagerNotFound
+        | Some manager ->
+            let contract =
+                manager.Contract
+                |> Option.map (fun current -> { current with ClubId = club })
+                |> Option.defaultValue
+                    { ClubId = club
+                      Salary = 50_000m<eur>
+                      ExpiryYear = gs.Season + 3 }
+
+            Ok
+                { gs with
+                    UserClubId = club
+                    TeamEmphasis = emphasis |> Option.defaultValue gs.TeamEmphasis
+                    Staff =
+                        gs.Staff
+                        |> Map.add
+                            manager.Id
+                            { manager with
+                                Contract = Some contract } }
+
+    /// Messages the world addresses to the manager (development reports, season openers) arrive through here, so no
+    /// screen writes the inbox.
+    let deliver (messages: InboxMessage list) (gs: GameState) : GameState =
+        messages |> List.fold (fun state m -> GameState.addInboxMessage m state) gs

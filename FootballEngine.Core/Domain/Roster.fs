@@ -139,9 +139,11 @@ module Roster =
             | _ -> gs
         | None -> gs
 
-    /// The season roll frees every player whose contract ran out and rebuilds every squad from the contracts still in
-    /// force, so a list that drifted from the contracts cannot survive a season. `onExpired` lets the caller record the
-    /// move on the player's own history.
+    /// The season roll frees every player whose contract ran out and rebuilds each professional squad from what is
+    /// still in force: contracted or youth-prospect players of the club, minus those loaned out, plus those loaned in
+    /// (Market.Loans). A list that drifted cannot survive a season. Members who stay keep their place and new members
+    /// join at the head, as every other arrival does. A call-up list is dissolved because the roll ends the window it
+    /// was drawn for. `onExpired` lets the caller record the move on the player's own history.
     let expireContracts (closingSeason: int) (onExpired: Player -> Player) (gs: GameState) : GameState =
         let freed =
             gs.Players
@@ -150,17 +152,34 @@ module Roster =
                 | Contracted(_, c) when c.ExpiryYear <= closingSeason -> onExpired { p with Affiliation = FreeAgent }
                 | _ -> p)
 
+        let homeClub (p: Player) =
+            match p.Affiliation with
+            | Contracted(club, _)
+            | YouthProspect club -> Some club
+            | FreeAgent
+            | Retired -> None
+
+        let playsFor (clubId: ClubId) (p: Player) =
+            match homeClub p, gs.Market.Loans |> Map.tryFind p.Id with
+            | Some _, Some loan -> loan.Destination = clubId
+            | Some home, None -> home = clubId
+            | None, _ -> false
+
         { gs with
             Players = freed
             Clubs =
                 gs.Clubs
                 |> Map.map (fun clubId club ->
-                    let active =
-                        gs.Players
-                        |> Map.toList
-                        |> List.choose (fun (_, p) ->
-                            match p.Affiliation with
-                            | Contracted(cid, c) when cid = clubId && c.ExpiryYear > closingSeason -> Some p.Id
-                            | _ -> None)
+                    if Club.isNationalTeam club then
+                        { club with Squad = [] }
+                    else
+                        let members =
+                            freed |> Map.filter (fun _ p -> playsFor clubId p) |> Map.keys |> Set.ofSeq
 
-                    { club with Squad = active }) }
+                        let kept = club.Squad |> List.filter members.Contains
+                        let keptSet = Set.ofList kept
+
+                        let arrivals =
+                            members |> Set.filter (keptSet.Contains >> not) |> Set.toList |> List.rev
+
+                        { club with Squad = arrivals @ kept }) }

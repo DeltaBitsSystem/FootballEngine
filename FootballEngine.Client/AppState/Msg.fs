@@ -124,7 +124,7 @@ module AppMsgs =
         | ClearSelection
         | SetPlan of playerId: PlayerId * plan: IndividualPlan
         | SetTeamEmphasis of TeamEmphasis
-        | BulkApply of TrainingBulk
+        | BulkApply of TrainingRule
 
     type InboxMsg =
         | SelectMessage of messageId: int
