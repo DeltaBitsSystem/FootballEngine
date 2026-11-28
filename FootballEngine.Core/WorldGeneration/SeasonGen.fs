@@ -80,22 +80,30 @@ module SeasonGen =
                         let relegated = List.truncate count relegatedAll
                         let promoted = List.truncate count promotedAll
 
+                        // The membership is read from the accumulator, not the captured league: a middle division
+                        // swaps with the league above before the one below, and both swaps must land on it.
+                        let current id fallback =
+                            acc |> Map.tryFind id |> Option.defaultValue fallback
+
+                        let highNow = current highId highComp
+                        let lowNow = current lowId lowComp
+
                         if count = 0 then
                             acc
                         else
                             acc
                             |> Map.add
                                 highId
-                                { highComp with
+                                { highNow with
                                     ClubIds =
-                                        highComp.ClubIds
+                                        highNow.ClubIds
                                         |> List.filter (fun id -> not (List.contains id relegated))
                                         |> fun ids -> ids @ promoted }
                             |> Map.add
                                 lowId
-                                { lowComp with
+                                { lowNow with
                                     ClubIds =
-                                        lowComp.ClubIds
+                                        lowNow.ClubIds
                                         |> List.filter (fun id -> not (List.contains id promoted))
                                         |> fun ids -> ids @ relegated })
                 acc)
