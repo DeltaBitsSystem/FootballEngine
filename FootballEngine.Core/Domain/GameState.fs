@@ -75,7 +75,7 @@ type GameState =
         PrimaryCountry: CountryCode
         Inbox: InboxMessage list
         NextInboxId: int
-        PendingNegotiations: Map<int, Negotiation>
+        PendingNegotiations: Map<NegotiationId, Negotiation>
         NextNegotiationId: int
         Market: MarketState
         ProfileCache: Map<PlayerId, BehavioralProfile>

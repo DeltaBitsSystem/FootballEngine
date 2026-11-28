@@ -31,7 +31,7 @@ module AgendaStories =
     let private windowOpened (kind: WindowKind) : NewsCandidate =
         NewsKind.WindowOpened kind, NewsImportance.Notable, NewsScope.UserLeague, [], []
 
-    /// The window's deals are the completed operations dated inside it, read from the market's own records because the
+    /// The window's deals are the completed transfers dated inside it, read from the market's own records because the
     /// pulse queues are drained the day they are reported.
     let private windowSummary
         (market: MarketConfig)
@@ -43,21 +43,16 @@ module AgendaStories =
         let opens, closes = MarketConfig.windowAround market (date.AddDays -1.0)
 
         let deals =
-            gs.Market.Operations
-            |> Map.values
-            |> Seq.filter (fun op ->
-                op.Status = TransferOperationStatus.Completed
-                && op.Updated.Date >= opens.Date
-                && op.Updated.Date <= closes.Date)
-            |> List.ofSeq
+            gs.Market.Completed
+            |> List.filter (fun deal -> deal.Date.Date >= opens.Date && deal.Date.Date <= closes.Date)
 
-        match deals |> List.sortBy (fun op -> -op.Fee, op.Buyer) with
+        match deals |> List.sortBy (fun deal -> -deal.Fee, deal.To) with
         | [] -> []
         | biggest :: _ ->
-            [ NewsKind.DeadlineSummary(kind, deals.Length, biggest.Fee, biggest.Buyer),
+            [ NewsKind.DeadlineSummary(kind, deals.Length, biggest.Fee, biggest.To),
               NewsImportance.Notable,
               NewsScope.UserLeague,
-              [ biggest.Buyer ],
+              [ biggest.To ],
               [ biggest.Player ] ]
 
     /// Mean skill of a club's best regulars: the strength a preview ranks clubs by, so squad depth does not count.

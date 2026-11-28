@@ -94,7 +94,7 @@ module AppTypes =
           IsLoading: bool
           Page: int
           TransferHistory: TransferRecord list
-          ActiveNegotiationId: int option
+          ActiveNegotiationId: NegotiationId option
           PendingOffer: PendingOffer option
           ScoutingPlayerId: PlayerId option
           ScoutingScoutId: StaffId option

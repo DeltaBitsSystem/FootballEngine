@@ -66,7 +66,7 @@ open FootballEngine.Core.Tests.GameData.ModContractTests
 open FootballEngine.Core.Tests.GameData.ModResolutionTests
 open FootballEngine.Core.Tests.GameData.ModPackageIoTests
 open FootballEngine.Core.Tests.World.WorldKernelTests
-open FootballEngine.Core.Tests.World.TransferMarketTests
+open FootballEngine.Core.Tests.World.TransfersTests
 open FootballEngine.Core.Tests.World.AiMarketTests
 open FootballEngine.Core.Tests.World.CompetitionTests
 open FootballEngine.Core.Tests.World.C07LongRunTests
@@ -190,7 +190,7 @@ let main argv =
           FootballEngine.Core.Tests.GameData.ModResolutionTests.modResolutionTests
           FootballEngine.Core.Tests.GameData.ModPackageIoTests.tests
           worldKernelTests
-          FootballEngine.Core.Tests.World.TransferMarketTests.tests
+          FootballEngine.Core.Tests.World.TransfersTests.tests
           FootballEngine.Core.Tests.World.AiMarketTests.tests
           competitionTests
           FootballEngine.Core.Tests.World.CompetitionProgressTests.tests

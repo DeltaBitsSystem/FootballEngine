@@ -19,9 +19,6 @@ module TransferSupervisor =
     let endLoan (now: DateTime) (playerId: PlayerId) (state: GameState) =
         TransferMarket.endLoanInGame now playerId state
 
-    let private offerSubject (buyer: Club) (player: Player) =
-        $"Incoming offer: {player.Name} from {buyer.Name}"
-
     /// The user's club is the one the player manages; a sacked user's club is run by the AI like any other.
     let private isUser (managed: ClubId option) (clubId: ClubId) = managed = Some clubId
 
@@ -33,40 +30,11 @@ module TransferSupervisor =
             (Inbox.create
                 state.CurrentDate
                 "Transfer desk"
-                (offerSubject buyer player)
+                (Transfers.offerSubject buyer player)
                 body
                 InboxMessageCategory.Transfer
                 true)
             state
-
-    /// Marks the inbox entry of an incoming offer answered. The subject is derived from the same names, so it finds
-    /// the entry the offer created without the message having to store the negotiation id.
-    let private settleOffer (neg: Negotiation) (state: GameState) : GameState =
-        match state.Clubs |> Map.tryFind neg.BuyerClubId, state.Players |> Map.tryFind neg.PlayerId with
-        | Some buyer, Some player ->
-            let subject = offerSubject buyer player
-
-            let settled, done' =
-                state.Inbox
-                |> List.fold
-                    (fun (acc, found) m ->
-                        if
-                            not found
-                            && m.Category = InboxMessageCategory.Transfer
-                            && m.RequiresAction
-                            && m.ActionTaken.IsNone
-                            && m.Subject = subject
-                        then
-                            { m with ActionTaken = Some true } :: acc, true
-                        else
-                            m :: acc, found)
-                    ([], false)
-
-            if done' then
-                { state with Inbox = List.rev settled }
-            else
-                state
-        | _ -> state
 
     let private contractedSquad (clubId: ClubId) (state: GameState) : Player list =
         GameState.getSquad clubId state
@@ -102,11 +70,6 @@ module TransferSupervisor =
             | CounterAt ask -> CounterReceived(fee, ask)
             | RefuseFee reason -> NegotiationStage.RejectedByClub(fee, reason)
 
-    let private closeAs (date: DateTime) (stage: NegotiationStage) (neg: Negotiation) : Negotiation =
-        { neg with
-            Stage = stage
-            Deadline = date }
-
     /// A completed or refused deal leaves the state through here, so a deal never half-completes.
     let private finishDeal
         (market: MarketConfig)
@@ -128,11 +91,11 @@ module TransferSupervisor =
                  { neg with
                      Stage = Agreed(fee, salary, years) })
         elif not (canAfford buyer fee salary) then
-            (state, Some(closeAs date (Collapsed "funds") neg))
+            (state, Some(Transfers.closeAs date (Collapsed "funds") neg))
         else
             match Transfer.complete buyer seller player fee salary years state with
             | Ok next -> (next, None)
-            | Error _ -> (state, Some(closeAs date (Collapsed "funds") neg))
+            | Error _ -> (state, Some(Transfers.closeAs date (Collapsed "funds") neg))
 
     /// One daily stage for one negotiation. The stage is the only thing that changes for the negotiation itself;
     /// clubs and players change only when a deal completes.
@@ -141,7 +104,7 @@ module TransferSupervisor =
         (people: PeopleConfig)
         (balance: FootballEngine.Core.Match.BalanceConfig)
         (managed: ClubId option)
-        (losers: Set<int>)
+        (losers: Set<NegotiationId>)
         (state: GameState)
         (neg: Negotiation)
         : GameState * Negotiation option =
@@ -153,7 +116,7 @@ module TransferSupervisor =
             else
                 (state, Some neg)
         elif date.Date > neg.Deadline.Date then
-            (state, Some(closeAs date (Collapsed "deadline") neg))
+            (state, Some(Transfers.closeAs date (Collapsed "deadline") neg))
         else
             match
                 state.Clubs |> Map.tryFind neg.BuyerClubId,
@@ -162,7 +125,7 @@ module TransferSupervisor =
             with
             | Some buyer, Some seller, Some player ->
                 if Player.clubOf player <> Some seller.Id then
-                    (state, Some(closeAs date (Collapsed "player moved") neg))
+                    (state, Some(Transfers.closeAs date (Collapsed "player moved") neg))
                 else
                     match neg.Stage with
                     | Approaching ->
@@ -180,16 +143,17 @@ module TransferSupervisor =
 
                                 (next, Some { neg with Stage = OfferMade fee })
                             else
-                                (state, Some(closeAs date (Collapsed "funds") neg))
+                                (state, Some(Transfers.closeAs date (Collapsed "funds") neg))
 
                     | OfferMade fee ->
                         if isUser managed seller.Id then
                             if losers.Contains neg.Id then
-                                (state, Some(closeAs date (NegotiationStage.RejectedByClub(fee, "outbid")) neg))
+                                (state,
+                                 Some(Transfers.closeAs date (NegotiationStage.RejectedByClub(fee, "outbid")) neg))
                             else
                                 (state, Some neg)
                         elif losers.Contains neg.Id then
-                            (state, Some(closeAs date (NegotiationStage.RejectedByClub(fee, "outbid")) neg))
+                            (state, Some(Transfers.closeAs date (NegotiationStage.RejectedByClub(fee, "outbid")) neg))
                         else
                             let stage = evaluateBid market people state neg.BuyerClubId seller player fee
 
@@ -214,11 +178,11 @@ module TransferSupervisor =
                                 |> Option.map _.MaxFee
 
                             match ceiling with
-                            | None -> (state, Some(closeAs date (Collapsed "no longer a target") neg))
+                            | None -> (state, Some(Transfers.closeAs date (Collapsed "no longer a target") neg))
                             | Some maxFee when counter > maxFee ->
-                                (state, Some(closeAs date (Collapsed "too expensive") neg))
+                                (state, Some(Transfers.closeAs date (Collapsed "too expensive") neg))
                             | Some _ when not (canAfford buyer counter salary) ->
-                                (state, Some(closeAs date (Collapsed "funds") neg))
+                                (state, Some(Transfers.closeAs date (Collapsed "funds") neg))
                             | Some _ ->
                                 (state,
                                  Some
@@ -243,11 +207,11 @@ module TransferSupervisor =
                     | NegotiationStage.RejectedByPlayer _
                     | Collapsed _ -> (state, Some neg)
 
-            | _ -> (state, Some(closeAs date (Collapsed "gone") neg))
+            | _ -> (state, Some(Transfers.closeAs date (Collapsed "gone") neg))
 
     /// Bids for one player on one day: the seller weighs only the highest, ties going to the lower buyer id; every
     /// other bid of that day is outbid. Computed before any stage moves, so the order of the day cannot change it.
-    let private outbidLosers (negotiations: Negotiation list) : Set<int> =
+    let private outbidLosers (negotiations: Negotiation list) : Set<NegotiationId> =
         negotiations
         |> List.filter Negotiation.isOfferMade
         |> List.groupBy _.PlayerId
@@ -288,8 +252,9 @@ module TransferSupervisor =
                         && not (Negotiation.isOfferMade n)
                         && isUser managed neg.SellerClubId
                         ->
-                        settleOffer neg next
-                    | None when Negotiation.isOfferMade neg && isUser managed neg.SellerClubId -> settleOffer neg next
+                        Transfers.settleOffer neg next
+                    | None when Negotiation.isOfferMade neg && isUser managed neg.SellerClubId ->
+                        Transfers.settleOffer neg next
                     | _ -> next
 
                 match updated with
@@ -301,31 +266,8 @@ module TransferSupervisor =
                         PendingNegotiations = next.PendingNegotiations |> Map.remove neg.Id })
             state
 
-    /// The user's answer to an offer for one of their players. Accepting hands the bid to the player; rejecting ends it.
-    let answerOffer
-        (market: MarketConfig)
-        (people: PeopleConfig)
-        (accept: bool)
-        (negotiationId: int)
-        (state: GameState)
-        : GameState =
-        match state.PendingNegotiations |> Map.tryFind negotiationId with
-        | Some neg ->
-            match neg.Stage, state.Players |> Map.tryFind neg.PlayerId with
-            | OfferMade fee, Some player when isUser (GameState.managedClub state) neg.SellerClubId ->
-                let settled = settleOffer neg state
-
-                let updated =
-                    if accept then
-                        { neg with
-                            Stage = AwaitingPlayerResponse(fee, offerSalaryFor market people neg.BuyerClubId player) }
-                    else
-                        closeAs state.CurrentDate (NegotiationStage.RejectedByClub(fee, "rejected by the club")) neg
-
-                { settled with
-                    PendingNegotiations = settled.PendingNegotiations |> Map.add neg.Id updated }
-            | _ -> state
-        | None -> state
+    /// The user's answer to an offer for one of their players; the rule lives with the other market commands.
+    let answerOffer = Transfers.answerOffer
 
     let private applyIntent (market: MarketConfig) (state: GameState) (intent: Intent<ManagerIntent>) : GameState =
         match intent.Payload with
@@ -342,17 +284,13 @@ module TransferSupervisor =
             | Some _, Some player when not alreadyTalking && talks.Length < market.MaxOpenNegotiationsPerClub ->
                 match Player.clubOf player with
                 | Some sellerId when sellerId <> buyerId && state.Clubs.ContainsKey sellerId ->
-                    let neg =
-                        { Id = state.NextNegotiationId
-                          BuyerClubId = buyerId
-                          SellerClubId = sellerId
-                          PlayerId = pid
-                          Stage = Approaching
-                          Deadline = state.CurrentDate.AddDays(float market.NegotiationDays) }
-
-                    { state with
-                        PendingNegotiations = state.PendingNegotiations |> Map.add neg.Id neg
-                        NextNegotiationId = state.NextNegotiationId + 1 }
+                    Transfers.openNegotiation
+                        buyerId
+                        sellerId
+                        pid
+                        Approaching
+                        (state.CurrentDate.AddDays(float market.NegotiationDays))
+                        state
                 | _ -> state
             | _ -> state
 

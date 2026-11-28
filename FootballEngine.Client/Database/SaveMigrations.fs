@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12 the population development format.
     [<Literal>]
-    let CurrentSchema = 14
+    let CurrentSchema = 15
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -219,9 +219,39 @@ module SaveMigrations =
                     |> Result.map ignore
             })
 
-    /// Released saves are schema 11. Schemas 12 and 13 exist only in development builds; all of them load.
+    // Schema 14 -> 15: negotiations are the one transfer model. The parallel operation pipeline is gone (nothing ever
+    // fed it, so it holds nothing worth keeping) and the market records the transfers that completed. A transfer still
+    // waiting in the pulse queue takes the save's date, the closest day the save knows for it.
+    let private migrate14To15 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        result {
+            let! root = objectOf "snapshot" save.Snapshot
+            let! state = child root "State"
+            let! dateNode = field state "CurrentDate"
+            let! market = child state "Market"
+            do! removeField market "Operations"
+            do! removeField market "NextOperationId"
+            do! addField market "Completed" (toNode (List.empty<CompletedTransfer>))
+
+            let! queues = child state "PulseQueues"
+            let! transfers = field queues "Transfers"
+
+            do!
+                match transfers with
+                | :? JsonArray as entries ->
+                    [ for entry in entries -> entry ]
+                    |> List.map (fun entry ->
+                        objectOf "CompletedTransfer" entry
+                        |> Result.bind (fun record -> addField record "Date" (dateNode.DeepClone())))
+                    |> collect
+                    |> Result.map ignore
+                | _ -> Error "PulseQueues.Transfers is not a list"
+
+            return save
+        }
+
+    /// Released saves are schema 11. Schemas 12 to 14 exist only in development builds; all of them load.
     let steps: SaveMigration list =
-        [ 11, migrate11To12; 12, migrate12To13; 13, migrate13To14 ]
+        [ 11, migrate11To12; 12, migrate12To13; 13, migrate13To14; 14, migrate14To15 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

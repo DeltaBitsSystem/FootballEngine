@@ -31,8 +31,8 @@ type TransferRoute =
     | Watchlist
     | IncomingOffers
     | Negotiations
-    | Negotiation of int
-    | Offer of int
+    | Negotiation of NegotiationId
+    | Offer of NegotiationId
     | History
 
 type FinanceRoute =
@@ -128,8 +128,8 @@ module Route =
         | Route.Transfers TransferRoute.Watchlist -> "/transfers/watchlist"
         | Route.Transfers TransferRoute.IncomingOffers -> "/transfers/incoming"
         | Route.Transfers TransferRoute.Negotiations -> "/transfers/negotiations"
-        | Route.Transfers(TransferRoute.Negotiation id) -> $"/transfers/negotiation/%d{id}"
-        | Route.Transfers(TransferRoute.Offer id) -> $"/transfers/offer/%d{id}"
+        | Route.Transfers(TransferRoute.Negotiation id) -> $"/transfers/negotiation/%d{NegotiationId.value id}"
+        | Route.Transfers(TransferRoute.Offer id) -> $"/transfers/offer/%d{NegotiationId.value id}"
         | Route.Transfers TransferRoute.History -> "/transfers/history"
         | Route.Finances FinanceRoute.Overview -> "/finances"
         | Route.Finances(FinanceRoute.Operation id) -> "/finances/operation/" + Uri.EscapeDataString id
@@ -180,9 +180,13 @@ module Route =
         | [ "transfers"; "watchlist" ] -> Some(Route.Transfers TransferRoute.Watchlist)
         | [ "transfers"; "incoming" ] -> Some(Route.Transfers TransferRoute.IncomingOffers)
         | [ "transfers"; "negotiations" ] -> Some(Route.Transfers TransferRoute.Negotiations)
-        | [ "transfers"; "negotiation"; id ] -> parseInt id |> Option.map (TransferRoute.Negotiation >> Route.Transfers)
+        | [ "transfers"; "negotiation"; id ] ->
+            parseInt id
+            |> Option.map (NegotiationId >> TransferRoute.Negotiation >> Route.Transfers)
         | [ "transfers"; "history" ] -> Some(Route.Transfers TransferRoute.History)
-        | [ "transfers"; "offer"; id ] -> parseInt id |> Option.map (TransferRoute.Offer >> Route.Transfers)
+        | [ "transfers"; "offer"; id ] ->
+            parseInt id
+            |> Option.map (NegotiationId >> TransferRoute.Offer >> Route.Transfers)
         | [ "finances" ] -> Some(Route.Finances FinanceRoute.Overview)
         | [ "finances"; "operation"; id ] -> Some(Route.Finances(FinanceRoute.Operation(Uri.UnescapeDataString id)))
         | [ "calendar" ] -> Some Route.Calendar

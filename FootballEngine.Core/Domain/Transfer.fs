@@ -5,23 +5,10 @@ open FootballEngine
 open System
 
 
-type OfferStatus =
-    | Pending
-    | AcceptedByClub
-    | RejectedByClub
+/// What a player answers to the wage on the table.
+type PlayerResponse =
     | ContractOffered of salary: Money * years: int
     | ContractRejectedByPlayer
-    | Completed
-    | Withdrawn
-
-type TransferOffer =
-    { Id: int
-      PlayerId: PlayerId
-      SellerClubId: ClubId
-      Fee: Money
-      Salary: Money
-      Status: OfferStatus
-      CreatedOnDate: DateTime }
 
 type TransferRecord =
     { PlayerId: PlayerId
@@ -102,7 +89,7 @@ module TransferNegotiation =
         (seller: Club option)
         (p: Player)
         (salary: Money)
-        : OfferStatus =
+        : PlayerResponse =
         let homecoming = PlayerSpells.isFormerHome people buyer.Id p
 
         let salaryAccepted =
@@ -205,6 +192,25 @@ module Transfer =
                 Players = gs.Players |> Map.add playerId updatedPlayer }
         | _ -> gs
 
+    /// A free agent joins a club for no fee. It is recorded like any other completed transfer, so the market's own
+    /// record is the one place every signing is read from.
+    let signFreeAgent (buyerId: ClubId) (salary: Money) (years: int) (playerId: PlayerId) (gs: GameState) : GameState =
+        match gs.Players |> Map.tryFind playerId, gs.Clubs |> Map.containsKey buyerId with
+        | Some player, true ->
+            let signed = signPlayer buyerId salary years playerId gs
+
+            { signed with
+                Market =
+                    { signed.Market with
+                        Completed =
+                            { Player = playerId
+                              From = Player.clubOf player
+                              To = buyerId
+                              Fee = Money.zero
+                              Date = gs.CurrentDate }
+                            :: signed.Market.Completed } }
+        | _ -> gs
+
     /// Moves a player for a fee that is paid in full or not at all: any finance step that fails returns the state
     /// exactly as it was, so money and affiliation can never disagree.
     let complete
@@ -266,8 +272,18 @@ module Transfer =
                     { bf with
                         TransferBudget = max Money.zero (bf.TransferBudget - fee) }
 
+                let completed =
+                    { Player = player.Id
+                      From = Some seller.Id
+                      To = buyer.Id
+                      Fee = fee
+                      Date = gs.CurrentDate }
+
                 let withFinance =
                     { gs with
+                        Market =
+                            { gs.Market with
+                                Completed = completed :: gs.Market.Completed }
                         Clubs =
                             gs.Clubs
                             |> Map.add
@@ -275,13 +291,7 @@ module Transfer =
                                 { currentBuyer with
                                     Finance = spentBudget }
                             |> Map.add seller.Id { currentSeller with Finance = sf }
-                        PulseQueues =
-                            PulseQueues.recordTransfer
-                                { Player = player.Id
-                                  From = Some seller.Id
-                                  To = buyer.Id
-                                  Fee = fee }
-                                gs.PulseQueues }
+                        PulseQueues = PulseQueues.recordTransfer completed gs.PulseQueues }
 
                 Ok(signPlayer buyer.Id salary years player.Id withFinance)
             | Error reason, _

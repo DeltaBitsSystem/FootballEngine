@@ -36,20 +36,12 @@ module WorldAgendaTests =
         { world.Value with
             CurrentDate = date.AddDays -1.0 }
 
-    let private transfer (id: int) (status: TransferOperationStatus) (fee: Money) (buyer: ClubId) (updated: DateTime) =
-        { Id = TransferOperationId id
-          Player = PlayerId(9000 + id)
-          Buyer = buyer
-          Seller = None
+    let private transfer (id: int) (fee: Money) (buyer: ClubId) (date: DateTime) : CompletedTransfer =
+        { Player = PlayerId(9000 + id)
+          From = None
+          To = buyer
           Fee = fee
-          Salary = 1_000m<eur>
-          ContractYears = 3
-          Role = ContractRole.Starter
-          MinutesPromised = 0
-          Status = status
-          Reason = None
-          Created = updated
-          Updated = updated }
+          Date = date }
 
     let private result
         (id: int)
@@ -232,17 +224,16 @@ module WorldAgendaTests =
                   let shut = at 2031 (9, 1)
 
                   let deals =
-                      [ transfer 1 TransferOperationStatus.Completed 2_000_000m<eur> (ClubId 10) (at 2031 (8, 3))
-                        transfer 2 TransferOperationStatus.Completed 7_000_000m<eur> (ClubId 11) (at 2031 (8, 20))
-                        transfer 3 TransferOperationStatus.Completed 4_000_000m<eur> (ClubId 12) (at 2031 (7, 15))
-                        transfer 4 TransferOperationStatus.Submitted 9_000_000m<eur> (ClubId 13) (at 2031 (8, 25))
-                        transfer 5 TransferOperationStatus.Completed 50_000_000m<eur> (ClubId 14) (at 2031 (1, 10)) ]
+                      [ transfer 1 2_000_000m<eur> (ClubId 10) (at 2031 (8, 3))
+                        transfer 2 7_000_000m<eur> (ClubId 11) (at 2031 (8, 20))
+                        transfer 3 4_000_000m<eur> (ClubId 12) (at 2031 (7, 15))
+                        transfer 5 50_000_000m<eur> (ClubId 14) (at 2031 (1, 10)) ]
 
                   let gs =
                       { calendar 2031 shut with
                           Market =
                               { world.Value.Market with
-                                  Operations = deals |> List.map (fun op -> op.Id, op) |> Map.ofList } }
+                                  Completed = deals } }
 
                   let summaries =
                       AgendaStories.detect engine [ WindowCloses WindowKind.Summer ] shut gs

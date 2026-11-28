@@ -58,9 +58,9 @@ module ClubAgent =
 
                 let payload =
                     if fee >= marketValue * 2.0m then
-                        BypassAcceptOffer(NegotiationId neg.Id)
+                        BypassAcceptOffer neg.Id
                     else
-                        ForwardOfferToManager(NegotiationId neg.Id)
+                        ForwardOfferToManager neg.Id
 
                 { AgentId = ClubAgentId club.Id
                   Priority = 1

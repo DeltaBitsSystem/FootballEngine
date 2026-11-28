@@ -27,7 +27,7 @@ let routeTests =
           roundTrip (Route.Squad(SquadRoute.Detail(PlayerId 12)))
           roundTrip (Route.Transfers TransferRoute.IncomingOffers)
           roundTrip (Route.Transfers TransferRoute.Negotiations)
-          roundTrip (Route.Transfers(TransferRoute.Negotiation 8))
+          roundTrip (Route.Transfers(TransferRoute.Negotiation(NegotiationId 8)))
           roundTrip (Route.Finances(FinanceRoute.Operation "winter/fees"))
           roundTrip (Route.Settings(SettingsRoute.Category SettingsCategory.Simulation))
           roundTrip (Route.Match(MatchId 3, MatchPhase.Replay)) ]

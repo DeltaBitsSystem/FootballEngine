@@ -114,6 +114,18 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
         slot
         schema
         (fun snapshot ->
+            // Schema 15 replaced the operation pipeline with the market's record of completed transfers.
+            let snapshotRoot = snapshot.AsObject()
+            let gameState = snapshotRoot["State"].AsObject()
+            let market = gameState["Market"].AsObject()
+            let queues = gameState["PulseQueues"].AsObject()
+            removeField market "Completed"
+            market["Operations"] <- JsonNode.Parse("[]")
+            market["NextOperationId"] <- JsonNode.Parse("1")
+
+            for transfer in queues["Transfers"].AsArray() do
+                removeField (transfer.AsObject()) "Date"
+
             if beforeAgenda then
                 let root = snapshot.AsObject()
                 let clock = root["Clock"].AsObject()
@@ -137,8 +149,9 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
                     removeField (knowledge.AsObject()) "Evidence")
         (fun key node ->
             if key.StartsWith("competition:", StringComparison.Ordinal) then
-                for fixture in mapValues (node.AsObject()["Fixtures"]) do
-                    removeField (fixture.AsObject()) "Review"
+                if schema <= 13 then
+                    for fixture in mapValues (node.AsObject()["Fixtures"]) do
+                        removeField (fixture.AsObject()) "Review"
             elif not beforeAgenda then
                 ()
             elif key.StartsWith("club:", StringComparison.Ordinal) then
@@ -378,10 +391,39 @@ let private reviewSchemaTests =
             Expect.equal loaded.Notices [ Db.SchemaMigrated(13, Db.CurrentSchema) ] "the migration is reported"
             Expect.equal loaded.State (withoutReviews original) "only the reviews are reset"
 
+let private transferRecordSchemaTests =
+    testCase "a schema 14 save loads without the operation pipeline and dates its queued transfers"
+    <| fun _ ->
+        let root = tempRoot ()
+        let slot = "before-completed"
+        let original = richCareer ()
+
+        let queued: CompletedTransfer =
+            { Player = PlayerId 3
+              From = Some(ClubId 1)
+              To = ClubId 2
+              Fee = 100m<eur>
+              Date = original.CurrentDate }
+
+        let withQueue =
+            { original with
+                PulseQueues =
+                    { original.PulseQueues with
+                        Transfers = [ queued ] } }
+
+        save root slot withQueue (clock 1UL)
+        downgradeTo 14 root slot
+
+        match loadWith SaveMigrations.steps root slot with
+        | Error error -> failtestf "the schema 14 save did not load: %A" error
+        | Ok loaded ->
+            Expect.equal loaded.Notices [ Db.SchemaMigrated(14, Db.CurrentSchema) ] "the migration is reported"
+            Expect.equal loaded.State withQueue "the queued transfer takes the save's date"
+
 let private migrationStepTests =
     testCase "each migration step is needed: without it the matching fixture is refused"
     <| fun _ ->
-        for schema in [ 11; 12; 13 ] do
+        for schema in [ 11; 12; 13; 14 ] do
             let root = tempRoot ()
             let slot = $"step-{schema}"
             save root slot (richCareer ()) (clock 1UL)
@@ -489,6 +531,7 @@ let tests =
         [ releasedSchemaTests
           developmentSchemaTests
           reviewSchemaTests
+          transferRecordSchemaTests
           migrationStepTests
           nationalTeamTests
           configDriftTests

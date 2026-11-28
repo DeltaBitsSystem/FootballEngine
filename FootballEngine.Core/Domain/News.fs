@@ -172,7 +172,8 @@ type CompletedTransfer =
     { Player: PlayerId
       From: ClubId option
       To: ClubId
-      Fee: Money }
+      Fee: Money
+      Date: DateTime }
 
 /// Facts produced by the simulation that the pulse consumes exactly once.
 type PulseQueues =
@@ -182,7 +183,7 @@ type PulseQueues =
         /// Newest first.
         Transfers: CompletedTransfer list
         /// Negotiation ids already considered for rumours.
-        NegotiationsSeen: Set<int>
+        NegotiationsSeen: Set<NegotiationId>
     }
 
 module PulseQueues =

@@ -2,8 +2,13 @@ namespace FootballEngine.Domain
 
 type CountryCode = string
 type ContractId = ContractId of int
-type TransferOperationId = TransferOperationId of int
 type ScoutingAssignmentId = ScoutingAssignmentId of int
+
+[<Struct>]
+type NegotiationId = NegotiationId of int
+
+module NegotiationId =
+    let value (NegotiationId v) = v
 
 type ContractRole =
     | Starter

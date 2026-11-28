@@ -63,11 +63,11 @@ module AppMsgs =
         | PageChange of int
         | MakeOffer of playerId: PlayerId * fee: Money * salary: Money
         | SubmitOffer
-        | WithdrawOffer of negotiationId: int
-        | AcceptIncomingOffer of negotiationId: int
-        | RejectIncomingOffer of negotiationId: int
-        | ClearNegotiation of negotiationId: int
-        | CounterOffer of negotiationId: int * newFee: Money * newSalary: Money option
+        | WithdrawOffer of negotiationId: NegotiationId
+        | AcceptIncomingOffer of negotiationId: NegotiationId
+        | RejectIncomingOffer of negotiationId: NegotiationId
+        | ClearNegotiation of negotiationId: NegotiationId
+        | CounterOffer of negotiationId: NegotiationId * newFee: Money * newSalary: Money option
         | SelectScoutingPlayer of PlayerId option
         | SelectScoutingScout of StaffId option
         | SetScoutingCost of string

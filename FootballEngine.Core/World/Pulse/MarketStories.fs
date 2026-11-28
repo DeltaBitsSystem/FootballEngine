@@ -129,7 +129,7 @@ module MarketStories =
         with
         | Some buyer, Some seller, Some player when buyer.Reputation > seller.Reputation ->
             let roll =
-                PulseRandom.seedFor state.ExecutionSeed date "rumour" negotiation.Id
+                PulseRandom.seedFor state.ExecutionSeed date "rumour" (NegotiationId.value negotiation.Id)
                 |> PulseRandom.roll
 
             if roll < config.RumourChance then

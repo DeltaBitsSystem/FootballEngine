@@ -8,38 +8,8 @@ open FootballEngine.World.AgentTypes
 module TransferPhase =
 
     let makeWithBalance (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) : WorldPhase =
-        let marketConfig (now: DateTime) : TransferMarketConfig =
-            let opens, closes =
-                MarketConfig.windowAround WorldEngineConfig.defaultWorldEngine.Market now
-
-            { Window =
-                { TransferWindow.summer now.Year with
-                    Opens = opens
-                    Closes = closes }
-              RegistrationCloses = closes
-              AllowPreContracts = true }
-
-        let completeAgreedOperations state =
-            let completed =
-                state.Market.Operations
-                |> Map.toList
-                |> List.fold
-                    (fun current (id, operation) ->
-                        match operation.Status with
-                        | TransferOperationStatus.Agreed ->
-                            match
-                                TransferMarket.complete
-                                    current.CurrentDate
-                                    id
-                                    (marketConfig current.CurrentDate)
-                                    current
-                            with
-                            | Ok completed -> completed
-                            | Error _ -> current
-                        | _ -> current)
-                    state
-
-            completed.Market.Loans
+        let endExpiredLoans state =
+            state.Market.Loans
             |> Map.toList
             |> List.fold
                 (fun current (playerId, loan) ->
@@ -49,10 +19,10 @@ module TransferPhase =
                         | Error _ -> current
                     else
                         current)
-                completed
+                state
 
         { Tag = Transfer
-          Run = fun _ state -> completeAgreedOperations state }
+          Run = fun _ state -> endExpiredLoans state }
 
     let makeFromSave (saveOpt: FootballEngine.Settings.SaveSettings option) (state: GameState) : WorldPhase =
         let balance =

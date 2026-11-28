@@ -50,7 +50,7 @@ let private withIncomingBid () =
     let player = GameState.getSquad seller.Id gs |> List.head
 
     let negotiation =
-        { Id = gs.NextNegotiationId
+        { Id = Transfers.nextNegotiationId gs
           BuyerClubId = buyer.Id
           SellerClubId = seller.Id
           PlayerId = player.Id
@@ -71,7 +71,7 @@ let private withIncomingBid () =
     gs,
     negotiation
 
-let private stageOf (state: State) (negId: int) =
+let private stageOf (state: State) (negId: NegotiationId) =
     match state.Mode with
     | InGame(gs, _) -> gs.PendingNegotiations |> Map.tryFind negId |> Option.map _.Stage
     | _ -> None

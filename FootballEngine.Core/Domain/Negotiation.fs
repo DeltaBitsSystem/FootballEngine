@@ -4,8 +4,6 @@ open FootballEngine
 
 open System
 
-type NegotiationId = NegotiationId of int
-
 type NegotiationStage =
     | Approaching
     | OfferMade of fee: Money
@@ -19,7 +17,7 @@ type NegotiationStage =
 /// `Deadline` is the day a live negotiation lapses; once it closes (rejected, collapsed) it holds the day it closed,
 /// which is what the stale-negotiation pruning measures from.
 type Negotiation =
-    { Id: int
+    { Id: NegotiationId
       BuyerClubId: ClubId
       SellerClubId: ClubId
       PlayerId: PlayerId
@@ -40,25 +38,17 @@ module Negotiation =
         | OfferMade _ -> true
         | _ -> false
 
-type TransferWindow =
-    { Opens: DateTime
-      Closes: DateTime
-      ActiveNegotiations: Negotiation list
-      NextId: int }
+type TransferWindow = { Opens: DateTime; Closes: DateTime }
 
 module TransferWindow =
 
     let summer (season: int) =
         { Opens = DateTime(season, 6, 1)
-          Closes = DateTime(season, 8, 31)
-          ActiveNegotiations = []
-          NextId = 1 }
+          Closes = DateTime(season, 8, 31) }
 
     let winter (season: int) =
         { Opens = DateTime(season, 1, 1)
-          Closes = DateTime(season, 1, 31)
-          ActiveNegotiations = []
-          NextId = 1 }
+          Closes = DateTime(season, 1, 31) }
 
     let isOpen (date: DateTime) (window: TransferWindow) =
         date >= window.Opens && date <= window.Closes

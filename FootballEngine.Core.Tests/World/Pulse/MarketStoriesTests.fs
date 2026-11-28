@@ -67,7 +67,8 @@ module MarketStoriesTests =
                     { Player = pid
                       From = Some from
                       To = toClub
-                      Fee = fee }
+                      Fee = fee
+                      Date = gs.CurrentDate }
                     gs.PulseQueues }
 
     let private transferred pid gs =
@@ -170,7 +171,8 @@ module MarketStoriesTests =
                       [ { Player = player.Id
                           From = Some seller.Id
                           To = buyer.Id
-                          Fee = 1000m<eur> } ]
+                          Fee = 1000m<eur>
+                          Date = gs.CurrentDate } ]
                       "recorded with parties and fee" ]
 
     let private rumourTests =
@@ -183,7 +185,7 @@ module MarketStoriesTests =
             let reserve = (ranked weak.Id gs) |> List.last
 
             let negotiation (buyer: Club) (seller: Club) (pid: PlayerId) : Negotiation =
-                { Id = 5
+                { Id = NegotiationId 5
                   BuyerClubId = buyer.Id
                   SellerClubId = seller.Id
                   PlayerId = pid
@@ -247,7 +249,7 @@ module MarketStoriesTests =
                   let gs, weak, strong, star, _, negotiation, withN = scene ()
                   let n = withN (negotiation strong weak star.Id)
                   let first = run { wide with RumourChance = 0.0 } (day gs) n
-                  Expect.isTrue (first.PulseQueues.NegotiationsSeen.Contains 5) "remembered"
+                  Expect.isTrue (first.PulseQueues.NegotiationsSeen.Contains(NegotiationId 5)) "remembered"
                   let second = run always ((day gs).AddDays 30.0) first
                   Expect.isEmpty (rumours star.Id second) "a lost roll is not rerolled"
 
@@ -287,7 +289,7 @@ module MarketStoriesTests =
                           { rumoured with
                               PendingNegotiations =
                                   Map.ofList
-                                      [ 5,
+                                      [ NegotiationId 5,
                                         { negotiation strong weak star.Id with
                                             Stage = OfferMade 100m<eur> } ] }
 
@@ -306,7 +308,7 @@ module MarketStoriesTests =
                           { rumoured with
                               PendingNegotiations =
                                   Map.ofList
-                                      [ 5,
+                                      [ NegotiationId 5,
                                         { negotiation strong weak star.Id with
                                             Stage = RejectedByClub(100m<eur>, "no") } ] }
 

@@ -296,7 +296,7 @@ module PlayerStoriesTests =
                           (Some seller)
                           settled
                           demand)
-                      OfferStatus.ContractRejectedByPlayer
+                      PlayerResponse.ContractRejectedByPlayer
                       "a settled player stays out of reach"
 
                   Expect.isTrue
@@ -656,7 +656,7 @@ module PlayerStoriesTests =
                   let d = rollDate gs0
 
                   let negotiation =
-                      { Id = 77
+                      { Id = NegotiationId 77
                         BuyerClubId = gs0.UserClubId
                         SellerClubId = club
                         PlayerId = target.Id
@@ -670,7 +670,7 @@ module PlayerStoriesTests =
                                 { p with
                                     Birthday = d.AddYears(-config.RetireHardAge) })
                             gs0 with
-                          PendingNegotiations = Map.ofList [ 77, negotiation ] }
+                          PendingNegotiations = Map.ofList [ NegotiationId 77, negotiation ] }
 
                   let after = PlayerStories.seasonRoll wide gs { gs with CurrentDate = d }
 
@@ -678,7 +678,7 @@ module PlayerStoriesTests =
                       (GameState.freeAgents after |> Seq.exists (fun p -> p.Id = target.Id))
                       "not a free agent"
 
-                  Expect.isFalse (after.PendingNegotiations.ContainsKey 77) "negotiation cancelled"
+                  Expect.isFalse (after.PendingNegotiations.ContainsKey(NegotiationId 77)) "negotiation cancelled"
 
                   Expect.isNone (Player.clubOf after.Players[target.Id]) "no club"
 

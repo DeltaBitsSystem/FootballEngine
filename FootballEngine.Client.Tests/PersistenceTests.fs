@@ -782,7 +782,7 @@ let fullStateTests =
         let date = DateTime(2027, 1, 1)
 
         let negotiation =
-            { Id = 9
+            { Id = NegotiationId 9
               BuyerClubId = (ClubId 1)
               SellerClubId = (ClubId 2)
               PlayerId = (PlayerId 3)
@@ -855,8 +855,9 @@ let fullStateTests =
                 [ { Player = (PlayerId 3)
                     From = Some(ClubId 7)
                     To = (ClubId 8)
-                    Fee = 7250000.5m<eur> } ]
-              NegotiationsSeen = Set.ofList [ 9; 12 ] }
+                    Fee = 7250000.5m<eur>
+                    Date = date } ]
+              NegotiationsSeen = Set.ofList [ NegotiationId 9; NegotiationId 12 ] }
 
         let retiree: FormerPlayer =
             { Id = (PlayerId 40)
@@ -918,24 +919,15 @@ let activeMarketTests =
     <| fun _ ->
         let root = tempRoot ()
         let date = DateTime(2027, 1, 1)
-        let operationId = TransferOperationId 3
         let contractId = ContractId 4
         let assignmentId = ScoutingAssignmentId 5
 
-        let operation =
-            { Id = operationId
-              Player = (PlayerId 7)
-              Buyer = (ClubId 1)
-              Seller = Some(ClubId 2)
+        let completed =
+            { Player = (PlayerId 7)
+              From = Some(ClubId 2)
+              To = (ClubId 1)
               Fee = 12500000m<eur>
-              Salary = 130000m<eur>
-              ContractYears = 4
-              Role = Starter
-              MinutesPromised = 2500
-              Status = TransferOperationStatus.Rejected "board veto"
-              Reason = Some(TransferReason.RegistrationInvalid "quota")
-              Created = date
-              Updated = date.AddDays 1.0 }
+              Date = date.AddDays 1.0 }
 
         let contract =
             { Id = contractId
@@ -985,17 +977,14 @@ let activeMarketTests =
 
         let market =
             { MarketState.empty with
-                Operations = Map.ofList [ operationId, operation ]
+                Completed = [ completed ]
                 Contracts = Map.ofList [ contractId, contract ]
                 Loans = Map.ofList [ (PlayerId 7), loan ]
                 Assignments = Map.ofList [ assignmentId, assignment ]
                 Knowledge = Map.ofList [ (PlayerId 7), knowledge ]
                 Shortlists = Map.ofList [ (ClubId 1), [ (PlayerId 7); PlayerId 12 ] ]
                 Registrations = Map.ofList [ (PlayerId 7), RegistrationBlocked "work permit" ]
-                Events =
-                    [ OfferCountered(operationId, "counter")
-                      ContractRenewed(contractId, "renewed") ]
-                NextOperationId = 6
+                Events = [ LoanEnded((PlayerId 7), "loan"); ContractRenewed(contractId, "renewed") ]
                 NextContractId = 7 }
 
         let game =

@@ -10,7 +10,7 @@ module FinanceSupervisor =
 
     let private applyIntent (state: GameState) (intent: Intent<ClubFinanceIntent>) =
         match intent.Payload with
-        | BypassAcceptOffer(NegotiationId negId) ->
+        | BypassAcceptOffer negId ->
             match state.PendingNegotiations |> Map.tryFind negId with
             | Some neg ->
                 match state.Players |> Map.tryFind neg.PlayerId with
@@ -34,7 +34,7 @@ module FinanceSupervisor =
                     | _ -> state
                 | None -> state
             | None -> state
-        | ForwardOfferToManager(NegotiationId _) -> state
+        | ForwardOfferToManager _ -> state
         | AssignSeasonBudget(clubId, tb, wb) ->
             state.Clubs
             |> Map.tryFind clubId

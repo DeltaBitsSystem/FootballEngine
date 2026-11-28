@@ -184,6 +184,7 @@ module SeasonPhase =
         |> fun s ->
             { s with
                 Season = s.Season + 1
+                Market = MarketState.pruneCompleted (s.Season + 1) s.Market
                 CurrentDate = DateTime(s.Season + 1, 7, 1)
                 TrainingWeeksApplied = 0 }
         // Rivalries fade with the calendar: a season without meetings keeps only RivalryDecay of its heat.

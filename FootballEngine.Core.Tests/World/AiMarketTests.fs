@@ -190,7 +190,7 @@ module AiMarketTests =
         (stage: NegotiationStage)
         (deadline: DateTime)
         =
-        { Id = id
+        { Id = NegotiationId id
           BuyerClubId = buyer
           SellerClubId = seller
           PlayerId = pid
@@ -345,7 +345,8 @@ module AiMarketTests =
                       [ { Player = targetId
                           From = Some(ClubId 1)
                           To = (ClubId 2)
-                          Fee = feeAsk } ]
+                          Fee = feeAsk
+                          Date = done'.CurrentDate } ]
                       "the completed AI deal is recorded for the pulse"
 
               testCase "a counter is accepted when it is within the buyer's ceiling and refused when it is not"
@@ -367,7 +368,7 @@ module AiMarketTests =
                               balance
                               (baseState openMonday [ talk ])
 
-                      next.PendingNegotiations[1].Stage
+                      next.PendingNegotiations[NegotiationId 1].Stage
 
                   // The striker is a positional gap, so the buyer's ceiling is 1.25 of market value.
                   let ceiling =
@@ -409,11 +410,11 @@ module AiMarketTests =
 
                   let next = TransferSupervisor.advance market PeopleConfig.defaults balance state
 
-                  match next.PendingNegotiations[1].Stage with
+                  match next.PendingNegotiations[NegotiationId 1].Stage with
                   | RejectedByClub(_, "outbid") -> ()
                   | other -> failtestf "the lower bid should be outbid, got %A" other
 
-                  match next.PendingNegotiations[2].Stage with
+                  match next.PendingNegotiations[NegotiationId 2].Stage with
                   | CounterReceived(_, _) -> ()
                   | other -> failtestf "the higher bid should be weighed, got %A" other
 
@@ -441,7 +442,7 @@ module AiMarketTests =
                       mkState openMonday [ seller; buyer ] (trimmed @ buyerPlayers) [ coachFor (ClubId 2) ] [ bid ]
                       |> TransferSupervisor.advance market PeopleConfig.defaults balance
 
-                  match atFloor.PendingNegotiations[1].Stage with
+                  match atFloor.PendingNegotiations[NegotiationId 1].Stage with
                   | NegotiationStage.RejectedByClub(_, _) -> ()
                   | other -> failtestf "a sale at the squad floor should be refused, got %A" other
 
@@ -464,7 +465,7 @@ module AiMarketTests =
                           [ keeperBid ]
                       |> TransferSupervisor.advance market PeopleConfig.defaults balance
 
-                  match atKeepers.PendingNegotiations[2].Stage with
+                  match atKeepers.PendingNegotiations[NegotiationId 2].Stage with
                   | NegotiationStage.RejectedByClub(_, _) -> ()
                   | other -> failtestf "a sale that leaves one keeper should be refused, got %A" other
 
@@ -486,20 +487,20 @@ module AiMarketTests =
                           UserClubId = (ClubId 2)
                           UserStaffId = (StaffId 902) }
 
-                  match state.PendingNegotiations[1].Stage with
+                  match state.PendingNegotiations[NegotiationId 1].Stage with
                   | OfferMade _ -> ()
                   | other -> failtestf "the control starts at the offer, got %A" other
 
                   let answered = runDays 1 state
 
                   Expect.notEqual
-                      answered.PendingNegotiations[1].Stage
+                      answered.PendingNegotiations[NegotiationId 1].Stage
                       (OfferMade(Player.playerValue 100))
                       "answered within a day"
 
                   // Control: nothing but the advance moves an offer, so without it the bid would sit forever.
                   Expect.equal
-                      state.PendingNegotiations[1].Stage
+                      state.PendingNegotiations[NegotiationId 1].Stage
                       (OfferMade(Player.playerValue 100))
                       "an untouched offer keeps waiting"
 
@@ -516,14 +517,14 @@ module AiMarketTests =
                   let offered = runDays 1 state
 
                   Expect.equal
-                      offered.PendingNegotiations[1].Stage
+                      offered.PendingNegotiations[NegotiationId 1].Stage
                       (OfferMade(Player.playerValue 100))
                       "the bid is made"
 
                   let waiting = runDays 3 offered
 
                   Expect.equal
-                      waiting.PendingNegotiations[1].Stage
+                      waiting.PendingNegotiations[NegotiationId 1].Stage
                       (OfferMade(Player.playerValue 100))
                       "it waits for the user"
 
@@ -534,7 +535,7 @@ module AiMarketTests =
                   Expect.equal pending.Length 1 "one message asks the user for an answer"
 
                   let accepted =
-                      TransferSupervisor.answerOffer market PeopleConfig.defaults true 1 waiting
+                      TransferSupervisor.answerOffer market PeopleConfig.defaults true (NegotiationId 1) waiting
 
                   let moved = runDays 3 accepted
 
@@ -606,7 +607,7 @@ module AiMarketTests =
 
                   let after = TransferSupervisor.advance market PeopleConfig.defaults balance gs
 
-                  match after.PendingNegotiations[1].Stage with
+                  match after.PendingNegotiations[NegotiationId 1].Stage with
                   | Collapsed "funds" -> ()
                   | other -> failtestf "the failed deal collapses, got %A" other
 

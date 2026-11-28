@@ -102,10 +102,10 @@
     <Compile Include="GameData\ModResolutionTests.fs"/>
     <Compile Include="GameData\ModPackageIoTests.fs"/>
      <Compile Include="World\WorldKernelTests.fs"/>
-     <Compile Include="World\TransferMarketTests.fs"/>
      <Compile Include="World\CompetitionTests.fs"/>
      <Compile Include="World\C07LongRunTests.fs"/>
      <Compile Include="World\WorldGenerationTests.fs"/>
+     <Compile Include="World\TransfersTests.fs"/>
      <Compile Include="World\NationalTeamTests.fs"/>
      <Compile Include="World\AiMarketTests.fs"/>
      <Compile Include="World\CompetitionProgressTests.fs"/>

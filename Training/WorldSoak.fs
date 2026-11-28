@@ -459,7 +459,7 @@ module WorldSoak =
                     ledgerRows
                     gs.News.Length
                     gs.Inbox.Length
-                    gs.Market.Operations.Count
+                    gs.Market.Completed.Length
                     gs.PendingNegotiations.Count
                     clock.MatchExecutions.Count ]
 

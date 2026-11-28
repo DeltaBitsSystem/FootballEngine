@@ -52,7 +52,7 @@ module PeopleTests =
             TransferListed = false
             Unrest = None }
 
-    let private accepted (status: OfferStatus) =
+    let private accepted (status: PlayerResponse) =
         match status with
         | ContractOffered _ -> true
         | _ -> false

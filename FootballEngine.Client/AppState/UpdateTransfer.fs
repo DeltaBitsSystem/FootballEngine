@@ -8,7 +8,6 @@ open FootballEngine.Domain
 open FootballEngine.Domain.TransferNegotiation
 open FootballEngine.Icons
 open FootballEngine.Routing
-open FootballEngine.World.Supervisors
 open AppTypes
 open AppMsgs
 
@@ -223,18 +222,29 @@ module UpdateTransfer =
                 $"{p.Name} signed for {buyer.Name} for {Formatters.money fee}."),
         SimHelpers.saveCmdForState state gs state.WorldClock state.SaveSettings
 
-    /// The user answers a rival's bid for one of their players; the player's own answer follows on a later day.
-    let private answerIncomingOffer (accept: bool) (negId: int) (state: State) (gs: GameState) : State * Cmd<Msg> =
-        match gs.PendingNegotiations |> Map.tryFind negId with
-        | Some neg when Negotiation.isOfferMade neg && neg.SellerClubId = gs.UserClubId ->
-            let newGs =
-                TransferSupervisor.answerOffer
-                    WorldEngineConfig.defaultWorldEngine.Market
-                    WorldEngineConfig.defaultWorldEngine.People
-                    accept
-                    negId
-                    gs
+    let private market = WorldEngineConfig.defaultWorldEngine.Market
+    let private people = WorldEngineConfig.defaultWorldEngine.People
 
+    /// Applies a market command; the rules live in `Transfers`, so a screen only decides what to tell the user.
+    let private run (command: TransferCommand) (gs: GameState) : Result<GameState, TransferError> =
+        Transfers.handle market people gs command
+
+    let private commit (newGs: GameState) (state: State) : State =
+        { state with
+            Mode = InGame(newGs, managerEmployment newGs) }
+
+    let private save (newGs: GameState) (state: State) : Cmd<Msg> =
+        SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+
+    /// The user answers a rival's bid for one of their players; the player's own answer follows on a later day.
+    let private answerIncomingOffer
+        (accept: bool)
+        (negId: NegotiationId)
+        (state: State)
+        (gs: GameState)
+        : State * Cmd<Msg> =
+        match run (AnswerBid(negId, accept)) gs with
+        | Ok newGs ->
             let title, body =
                 if accept then
                     (tr "Oferta aceptada" "Offer accepted",
@@ -245,11 +255,8 @@ module UpdateTransfer =
                     (tr "Oferta rechazada" "Offer rejected",
                      tr "El club rival queda fuera de la negociación." "The rival club is out of the talks.")
 
-            { state with
-                Mode = InGame(newGs, managerEmployment newGs) }
-            |> pushNotification NotificationIcons.win title body,
-            SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
-        | _ -> state, Cmd.none
+            commit newGs state |> pushNotification NotificationIcons.win title body, save newGs state
+        | Error _ -> state, Cmd.none
 
     let handle (msg: TransferMsg) (state: State) : State * Cmd<Msg> =
         let t = state.Transfer
@@ -338,7 +345,7 @@ module UpdateTransfer =
 
         | PageChange p -> { state with State.Transfer.Page = p }, Cmd.none
 
-        | MakeOffer(playerId, fee, salary) ->
+        | TransferMsg.MakeOffer(playerId, fee, salary) ->
             { state with
                 Transfer =
                     { t with
@@ -357,135 +364,55 @@ module UpdateTransfer =
                 match t.PendingOffer with
                 | None -> state, Cmd.none
                 | Some draft ->
-                    match gs.Players |> Map.tryFind draft.PlayerId with
-                    | None -> state, Cmd.none
-                    | Some p ->
-                        let buyer = gs.Clubs[gs.UserClubId]
+                    match run (TransferCommand.MakeOffer(gs.UserClubId, draft.PlayerId, draft.Fee)) gs with
+                    | Ok newGs ->
+                        let negId = Transfers.nextNegotiationId gs
 
-                        match Player.clubOf p |> Option.bind (fun id -> gs.Clubs |> Map.tryFind id) with
-                        | None -> state, Cmd.none
-                        | Some seller ->
-                            let market = WorldEngineConfig.defaultWorldEngine.Market
-
-                            if not (MarketConfig.windowOpen market gs.CurrentDate) then
-                                state
-                                |> pushNotification
-                                    NotificationIcons.error
-                                    (tr "Mercado cerrado" "Market closed")
-                                    (tr "La ventana de fichajes está cerrada." "The transfer window is closed."),
-                                Cmd.none
-                            elif not (canAfford buyer draft.Fee (suggestedSalary p)) then
-                                { state with
-                                    State.Transfer.PendingOffer = Some { draft with Fee = draft.Fee } },
-                                Cmd.none
-                            else
-                                let neg =
-                                    { Id = gs.NextNegotiationId
-                                      BuyerClubId = buyer.Id
-                                      SellerClubId = seller.Id
-                                      PlayerId = p.Id
-                                      Stage = NegotiationStage.OfferMade draft.Fee
-                                      Deadline = gs.CurrentDate.AddDays(float market.NegotiationDays) }
-
-                                let newGs =
-                                    { gs with
-                                        PendingNegotiations = gs.PendingNegotiations |> Map.add neg.Id neg
-                                        NextNegotiationId = gs.NextNegotiationId + 1 }
-
-                                { state with
-                                    Mode = InGame(newGs, managerEmployment newGs)
-                                    Transfer =
-                                        { t with
-                                            PendingOffer = None
-                                            ActiveNegotiationId = Some neg.Id }
-                                    Navigation =
-                                        { Current = Route.Transfers(TransferRoute.Negotiation neg.Id)
-                                          Back = state.Navigation.Current :: state.Navigation.Back
-                                          Forward = [] } },
-                                SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings)
+                        { commit newGs state with
+                            Transfer =
+                                { t with
+                                    PendingOffer = None
+                                    ActiveNegotiationId = Some negId }
+                            Navigation =
+                                { Current = Route.Transfers(TransferRoute.Negotiation negId)
+                                  Back = state.Navigation.Current :: state.Navigation.Back
+                                  Forward = [] } },
+                        save newGs state
+                    | Error WindowClosed ->
+                        state
+                        |> pushNotification
+                            NotificationIcons.error
+                            (tr "Mercado cerrado" "Market closed")
+                            (tr "La ventana de fichajes está cerrada." "The transfer window is closed."),
+                        Cmd.none
+                    | Error _ -> state, Cmd.none)
 
         | WithdrawOffer negId ->
             withGame (fun gs ->
-                match gs.PendingNegotiations |> Map.tryFind negId with
-                | Some neg ->
-                    let updatedNeg =
-                        { neg with
-                            Stage = NegotiationStage.Collapsed "withdrawn"
-                            Deadline = gs.CurrentDate }
-
-                    let newGs =
-                        { gs with
-                            PendingNegotiations = gs.PendingNegotiations |> Map.add negId updatedNeg }
-
-                    { state with
-                        Mode = InGame(newGs, managerEmployment newGs)
+                match run (Withdraw negId) gs with
+                | Ok newGs ->
+                    { commit newGs state with
                         Transfer = { t with ActiveNegotiationId = None } },
-                    SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
-                | None -> state, Cmd.none)
+                    save newGs state
+                | Error _ -> state, Cmd.none)
 
         | ClearNegotiation negotiationId ->
             withGame (fun gs ->
-                match gs.PendingNegotiations |> Map.tryFind negotiationId with
-                | Some neg ->
-                    match neg.Stage with
-                    | NegotiationStage.RejectedByClub _
-                    | NegotiationStage.RejectedByPlayer _
-                    | NegotiationStage.Collapsed _ ->
-                        let newGs =
-                            { gs with
-                                PendingNegotiations = gs.PendingNegotiations |> Map.remove neg.Id }
-
-                        { state with
-                            Mode = InGame(newGs, managerEmployment newGs)
-                            Transfer = { t with ActiveNegotiationId = None } },
-                        SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
-                    | _ ->
-                        { state with
-                            Transfer = { t with ActiveNegotiationId = None } },
-                        Cmd.none
-                | None ->
+                match run (Clear negotiationId) gs with
+                | Ok newGs ->
+                    { commit newGs state with
+                        Transfer = { t with ActiveNegotiationId = None } },
+                    save newGs state
+                | Error _ ->
                     { state with
                         Transfer = { t with ActiveNegotiationId = None } },
                     Cmd.none)
 
         | CounterOffer(negId, newFee, newSalary) ->
             withGame (fun gs ->
-                match gs.PendingNegotiations |> Map.tryFind negId with
-                | Some neg ->
-                    let updatedNeg =
-                        match neg.Stage with
-                        | NegotiationStage.RejectedByPlayer(_, _, _) ->
-                            match newSalary with
-                            | Some salary ->
-                                { neg with
-                                    Stage = NegotiationStage.AwaitingPlayerResponse(newFee, salary) }
-                            | None ->
-                                { neg with
-                                    Stage = NegotiationStage.OfferMade newFee }
-                        | NegotiationStage.RejectedByClub _
-                        | NegotiationStage.CounterReceived _ ->
-                            { neg with
-                                Stage = NegotiationStage.OfferMade newFee }
-                        | NegotiationStage.AwaitingPlayerResponse(fee, _) ->
-                            match newSalary with
-                            | Some salary ->
-                                { neg with
-                                    Stage = NegotiationStage.AwaitingPlayerResponse(fee, salary) }
-                            | None ->
-                                { neg with
-                                    Stage = NegotiationStage.OfferMade newFee }
-                        | _ ->
-                            { neg with
-                                Stage = NegotiationStage.OfferMade newFee }
-
-                    let newGs =
-                        { gs with
-                            PendingNegotiations = gs.PendingNegotiations |> Map.add negId updatedNeg }
-
-                    { state with
-                        Mode = InGame(newGs, managerEmployment newGs) },
-                    SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
-                | None -> state, Cmd.none)
+                match run (Revise(negId, newFee, newSalary)) gs with
+                | Ok newGs -> commit newGs state, save newGs state
+                | Error _ -> state, Cmd.none)
 
         | SelectScoutingPlayer playerId ->
             { state with

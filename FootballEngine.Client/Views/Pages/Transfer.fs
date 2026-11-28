@@ -650,7 +650,11 @@ module Transfers =
                                                   UI.primaryButton "Make Offer" (Some ClubIcon.transfer) (fun _ ->
                                                       dispatch (
                                                           TransferMsg(
-                                                              MakeOffer(p.Id, suggestedFee p, suggestedSalary p)
+                                                              TransferMsg.MakeOffer(
+                                                                  p.Id,
+                                                                  suggestedFee p,
+                                                                  suggestedSalary p
+                                                              )
                                                           )
                                                       )) ] ] ] ]
                   ) ]
@@ -751,94 +755,6 @@ module Transfers =
                   ) ]
             |> View.withKey $"{page}"
             :> IView
-
-    let private offerStatusLabel (status: OfferStatus) =
-        match status with
-        | Pending -> "Pending", Theme.Warning
-        | AcceptedByClub -> "Club Accepted", Theme.Accent
-        | OfferStatus.RejectedByClub -> "Rejected", Theme.Danger
-        | ContractOffered _ -> "Negotiating", Theme.AccentAlt
-        | ContractRejectedByPlayer -> "Player Refused", Theme.Danger
-        | OfferStatus.Completed -> "Completed", Theme.Accent
-        | OfferStatus.Withdrawn -> "Withdrawn", Theme.TextMuted
-
-    let private offerRow
-        (offer: TransferOffer)
-        (players: Map<PlayerId, Player>)
-        (clubs: Map<ClubId, Club>)
-        (dispatch: Msg -> unit)
-        =
-        let playerName =
-            players
-            |> Map.tryFind offer.PlayerId
-            |> Option.map _.Name
-            |> Option.defaultValue "Unknown"
-
-        let sellerName =
-            clubs
-            |> Map.tryFind offer.SellerClubId
-            |> Option.map _.Name
-            |> Option.defaultValue "Unknown"
-
-        let label, color = offerStatusLabel offer.Status
-
-        Border.create
-            [ Border.padding (16.0, 12.0)
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.child (
-                  Grid.create
-                      [ Grid.columnDefinitions "*, Auto, Auto, Auto"
-                        Grid.margin 12.0
-                        Grid.children
-                            [ StackPanel.create
-                                  [ Grid.column 0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.spacing 2.0
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text playerName
-                                                TextBlock.fontSize 13.0
-                                                TextBlock.fontWeight FontWeight.SemiBold
-                                                TextBlock.foreground Theme.TextMain ]
-                                          TextBlock.create
-                                              [ TextBlock.text sellerName
-                                                TextBlock.fontSize 11.0
-                                                TextBlock.foreground Theme.TextMuted ] ] ]
-                              TextBlock.create
-                                  [ Grid.column 1
-                                    TextBlock.text (Formatters.money offer.Fee)
-                                    TextBlock.fontSize 12.0
-                                    TextBlock.fontWeight FontWeight.SemiBold
-                                    TextBlock.foreground Theme.TextSub
-                                    TextBlock.verticalAlignment VerticalAlignment.Center ]
-                              Border.create
-                                  [ Grid.column 2
-                                    Border.background (Theme.withAlpha "18" color)
-                                    Border.borderBrush (Theme.withAlpha "55" color)
-                                    Border.borderThickness 1.0
-                                    Border.cornerRadius 4.0
-                                    Border.padding (6.0, 3.0)
-                                    Border.verticalAlignment VerticalAlignment.Center
-                                    Border.child (
-                                        TextBlock.create
-                                            [ TextBlock.text label
-                                              TextBlock.fontSize 10.0
-                                              TextBlock.fontWeight FontWeight.Bold
-                                              TextBlock.foreground color ]
-                                    ) ]
-                              if offer.Status <> OfferStatus.Completed && offer.Status <> OfferStatus.Withdrawn then
-                                  Button.create
-                                      [ Grid.column 3
-                                        Button.padding (6.0, 4.0)
-                                        Button.background "Transparent"
-                                        Button.borderBrush Theme.Border
-                                        Button.borderThickness 1.0
-                                        Button.cornerRadius 6.0
-                                        Button.verticalAlignment VerticalAlignment.Center
-                                        Button.onClick (fun _ -> dispatch (TransferMsg(WithdrawOffer offer.Id)))
-                                        Button.content (Icons.iconSm IconName.close Theme.Danger) ] ] ]
-              ) ]
 
     let private historyRow (r: TransferRecord) =
         Border.create

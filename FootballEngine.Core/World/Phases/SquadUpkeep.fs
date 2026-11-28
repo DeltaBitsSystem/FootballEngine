@@ -349,7 +349,7 @@ module SquadUpkeep =
                         (fun gs _ ->
                             match signOne gs with
                             | Some p ->
-                                Transfer.signPlayer
+                                Transfer.signFreeAgent
                                     clubId
                                     (Player.playerSalary p.CurrentSkill)
                                     (contractYears market (Player.age date p))

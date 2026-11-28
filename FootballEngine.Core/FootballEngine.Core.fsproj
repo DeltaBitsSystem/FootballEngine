@@ -62,6 +62,7 @@
     <Compile Include="Domain\WorldNews.fs"/>
     <Compile Include="Domain\AutosaveQueue.fs"/>
     <Compile Include="Domain\Transfer.fs"/>
+    <Compile Include="Domain\Transfers.fs"/>
     <Compile Include="Domain\Manager.fs"/>
     <Compile Include="Domain\SquadPlanner.fs"/>
      <Compile Include="Domain\FormationData.fs"/>
