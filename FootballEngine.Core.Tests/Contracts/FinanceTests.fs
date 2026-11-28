@@ -1,5 +1,6 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
@@ -134,7 +135,7 @@ module FinanceTests =
               }
               test "world day settlement reaches the single finance phase" {
                   let club =
-                      { Id = 1
+                      { Id = (ClubId 1)
                         Name = "Test Club"
                         Nationality = "ARG"
                         Reputation = 100
@@ -167,14 +168,14 @@ module FinanceTests =
                         ManagerMilestones = Map.empty
                         Season = 2026
                         TrainingWeeksApplied = 0
-                        Clubs = Map [ 1, club ]
+                        Clubs = Map [ (ClubId 1), club ]
                         Players = Map.empty
                         Staff = Map.empty
                         Competitions = Map.empty
                         Countries = Map.empty
                         DataLock = TestDataLock.valid
-                        UserClubId = 1
-                        UserStaffId = 0
+                        UserClubId = (ClubId 1)
+                        UserStaffId = (StaffId 0)
                         PrimaryCountry = "ARG"
                         Inbox = []
                         NextInboxId = 1

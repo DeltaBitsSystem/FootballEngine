@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Infrastructure
 
+open FootballEngine
+
 open FootballEngine.Core.Match
 
 module TestBuilders =

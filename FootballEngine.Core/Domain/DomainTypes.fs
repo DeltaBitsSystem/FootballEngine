@@ -1,11 +1,6 @@
 namespace FootballEngine.Domain
 
-type PlayerId = int
-type ClubId = int
-type MatchId = int
-type CompetitionId = int
 type CountryCode = string
-type StaffId = int
 type ContractId = ContractId of int
 type TransferOperationId = TransferOperationId of int
 type ScoutingAssignmentId = ScoutingAssignmentId of int

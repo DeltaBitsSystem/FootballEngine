@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 open System
 
 type MatchAction =
@@ -164,7 +166,7 @@ type MatchResult =
       Trace: MatchTraceRef option }
 
 type MatchPlayerStats =
-    { PlayerId: FootballEngine.Domain.PlayerId
+    { PlayerId: FootballEngine.PlayerId
       GoalsScored: int
       AssistsGiven: int
       MinutesPlayed: int
@@ -176,7 +178,7 @@ type MatchPlayerStats =
 type MatchJobResult =
     { Input: MatchInput
       Commands: MatchCommand list
-      MatchId: int
+      MatchId: MatchId
       SourceRevision: uint64
       InputHash: uint64
       ResultHash: uint64
@@ -185,7 +187,7 @@ type MatchJobResult =
       EventsHash: uint64
       Events: MatchEvent list
       Review: MatchReview
-      InjuredPlayers: FootballEngine.Domain.PlayerId list
+      InjuredPlayers: FootballEngine.PlayerId list
       HomePlayerStats: MatchPlayerStats[]
       AwayPlayerStats: MatchPlayerStats[]
       Metrics: TeamStats * TeamStats

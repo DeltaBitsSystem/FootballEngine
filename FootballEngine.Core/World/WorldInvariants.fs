@@ -1,5 +1,7 @@
 namespace FootballEngine.World
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
@@ -30,7 +32,7 @@ module WorldInvariants =
             let clubs = entries |> List.map snd |> List.distinct |> List.sort
 
             if clubs.Length >= 2 then
-                Some(violation "PLAYER-TWO-CLUBS" $"player:{pid}" $"listed in clubs {clubs}")
+                Some(violation "PLAYER-TWO-CLUBS" $"player:{PlayerId.value pid}" $"listed in clubs {clubs}")
             else
                 None)
 
@@ -41,13 +43,18 @@ module WorldInvariants =
               |> List.filter (fun (_, c) -> c.Kind = ClubKind.Professional) do
               for pid in club.PlayerIds do
                   match Map.tryFind pid gs.Players with
-                  | None -> yield violation "SQUAD-AFFILIATION" $"club:{clubId}" $"player {pid} is not in the world"
+                  | None ->
+                      yield
+                          violation
+                              "SQUAD-AFFILIATION"
+                              $"club:{ClubId.value clubId}"
+                              $"player {PlayerId.value pid} is not in the world"
                   | Some player when Player.clubOf player <> Some clubId ->
                       yield
                           violation
                               "SQUAD-AFFILIATION"
-                              $"club:{clubId}"
-                              $"player {pid} is affiliated to {Player.clubOf player}"
+                              $"club:{ClubId.value clubId}"
+                              $"player {PlayerId.value pid} is affiliated to {Player.clubOf player |> Option.map ClubId.value}"
                   | Some _ -> () ]
 
     let private squadSize (config: WorldEngineConfig) (gs: GameState) =
@@ -61,7 +68,7 @@ module WorldInvariants =
                 Some(
                     violation
                         "SQUAD-SIZE"
-                        $"club:{clubId}"
+                        $"club:{ClubId.value clubId}"
                         $"{count} players, expected {config.MinSquad}..{config.MaxSquad}"
                 )
             else
@@ -78,7 +85,7 @@ module WorldInvariants =
             if hasKeeper then
                 None
             else
-                Some(violation "NO-GOALKEEPER" $"club:{clubId}" "no goalkeeper in the squad"))
+                Some(violation "NO-GOALKEEPER" $"club:{ClubId.value clubId}" "no goalkeeper in the squad"))
 
     let private insolvent (config: WorldEngineConfig) (gs: GameState) =
         gs.Clubs
@@ -100,7 +107,7 @@ module WorldInvariants =
                 Some(
                     violation
                         "INSOLVENT"
-                        $"club:{clubId}"
+                        $"club:{ClubId.value clubId}"
                         $"cash {club.Finance.Cash} below {limit} ({config.InsolvencyWageYears} years of wages)"
                 )
             else
@@ -120,8 +127,8 @@ module WorldInvariants =
                       yield
                           violation
                               "FIXTURE-OUTSIDE-SEASON"
-                              $"fixture:{fixture.Id}"
-                              $"{text} is outside season {comp.Season} of competition {comp.Id}" ]
+                              $"fixture:{MatchId.value fixture.Id}"
+                              $"{text} is outside season {comp.Season} of competition {CompetitionId.value comp.Id}" ]
 
     let private fixtureClash (gs: GameState) =
         gs.Competitions
@@ -137,7 +144,7 @@ module WorldInvariants =
 
             if fixtures.Length >= 2 then
                 let text = day.ToString "yyyy-MM-dd"
-                Some(violation "FIXTURE-CLASH" $"club:{clubId}" $"{text} has fixtures {fixtures}")
+                Some(violation "FIXTURE-CLASH" $"club:{ClubId.value clubId}" $"{text} has fixtures {fixtures}")
             else
                 None)
 
@@ -146,7 +153,12 @@ module WorldInvariants =
         |> Map.toList
         |> List.choose (fun (compId, comp) ->
             if not comp.ClubIds.IsEmpty && comp.Fixtures.IsEmpty then
-                Some(violation "EMPTY-COMPETITION" $"competition:{compId}" "has clubs but no fixtures")
+                Some(
+                    violation
+                        "EMPTY-COMPETITION"
+                        $"competition:{CompetitionId.value compId}"
+                        "has clubs but no fixtures"
+                )
             else
                 None)
 
@@ -170,7 +182,7 @@ module WorldInvariants =
                 Some(
                     violation
                         "LEAGUE-SIZE"
-                        $"competition:{compId}"
+                        $"competition:{CompetitionId.value compId}"
                         $"has {c.ClubIds.Length} clubs, started with {size}"
                 )
             | _ -> None)

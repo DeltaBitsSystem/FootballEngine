@@ -20,7 +20,7 @@ module Tactics =
 
     let private draggedId = ref<PlayerId option> None
 
-    let private startDrag (playerId: int) (_dispatch: AppMsgs.Msg -> unit) (args: PointerPressedEventArgs) =
+    let private startDrag (playerId: PlayerId) (_dispatch: AppMsgs.Msg -> unit) (args: PointerPressedEventArgs) =
         draggedId.Value <- Some playerId
 
         task {
@@ -61,7 +61,7 @@ module Tactics =
     // ── Player node on pitch (FM26-style) ─────────────────────────────
 
     let playerNode (player: Player option) (slot: LineupSlot) (state: State) (dispatch: AppMsgs.Msg -> unit) =
-        let pIdFijo = player |> Option.map _.Id |> Option.defaultValue -1
+        let pIdFijo = player |> Option.map _.Id |> Option.defaultValue (PlayerId -1)
         let isEmpty = player.IsNone
 
         let nodeCol =

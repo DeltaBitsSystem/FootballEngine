@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Pure planning and law validation for restarts. The controller publishes one
 /// result and every later system reads that result; no plan is rebuilt from
 /// moving intent or player positions.

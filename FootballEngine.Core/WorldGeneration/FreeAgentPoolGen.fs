@@ -1,6 +1,7 @@
 namespace FootballEngine.Generation
 
 open System
+open FootballEngine
 open FootballEngine.Domain
 
 /// The free-agent pool a world is born with. A summer window opens on the contracts that ended the day before, so a world
@@ -42,7 +43,8 @@ module FreeAgentPoolGen =
             let clubId = clubs[n % clubs.Length]
             let position = positions[n % positions.Length]
 
-            let player = PlayerGen.create (firstId + n) position clubId countryData level year
+            let player =
+                PlayerGen.create (PlayerId(firstId + n)) position clubId countryData level year
 
             { player with Affiliation = FreeAgent }
             |> PlayerSpells.moveTo gs.CurrentDate None false)

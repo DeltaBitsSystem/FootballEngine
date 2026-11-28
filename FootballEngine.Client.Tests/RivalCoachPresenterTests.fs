@@ -31,7 +31,7 @@ let private project es gs =
     |> Option.defaultWith (fun () -> failtest "the card was hidden")
 
 let private note approach : GamePlanNote =
-    { OpponentClubId = 0
+    { OpponentClubId = (ClubId 0)
       Date = DateTime(2026, 8, 1)
       Formation = F433
       Approach = approach

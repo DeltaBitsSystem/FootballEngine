@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open FootballEngine.Core.Match
 open FootballEngine.Domain
 
@@ -27,8 +29,6 @@ type MatchMetrics =
       IsAwayWin: bool }
 
 module MatchMetrics =
-
-    let private unwrapPid (FootballEngine.Core.Match.PlayerId n) = n
 
     let private sideOf (s: FootballEngine.Core.Match.ClubSide) (homeId: ClubId) (awayId: ClubId) : ClubId =
         match s with
@@ -60,7 +60,7 @@ module MatchMetrics =
                 (fun (sh, sa, sth, sta) ev ->
                     match ev.Data with
                     | EventData.Shot(shooter, result, _, _, _, _) ->
-                        let isHome = clubOfPlayer (unwrapPid shooter) = Some homeId
+                        let isHome = clubOfPlayer shooter = Some homeId
 
                         let onTarget =
                             match result with
@@ -80,7 +80,7 @@ module MatchMetrics =
                 (fun (ph, pa, pch, pca) ev ->
                     match ev.Data with
                     | EventData.Pass(passer, _, _, _, completed, _, _, _, _) ->
-                        let isHome = clubOfPlayer (unwrapPid passer) = Some homeId
+                        let isHome = clubOfPlayer passer = Some homeId
                         let done' = if completed then 1 else 0
 
                         if isHome then
@@ -96,7 +96,7 @@ module MatchMetrics =
                 (fun (dh, da) ev ->
                     match ev.Data with
                     | EventData.Dribble(dribbler, _, _, _) ->
-                        if clubOfPlayer (unwrapPid dribbler) = Some homeId then
+                        if clubOfPlayer dribbler = Some homeId then
                             (dh + 1, da)
                         else
                             (dh, da + 1)
@@ -119,7 +119,7 @@ module MatchMetrics =
                 (fun (fh, fa) ev ->
                     match ev.Data with
                     | EventData.Foul(fouler, _, _, _, _) ->
-                        if clubOfPlayer (unwrapPid fouler) = Some homeId then
+                        if clubOfPlayer fouler = Some homeId then
                             (fh + 1, fa)
                         else
                             (fh, fa + 1)

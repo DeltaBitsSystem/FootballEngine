@@ -10,7 +10,7 @@ open FootballEngine.Client.Views.Components
 open FootballEngine.LiveMatch
 
 let private player: RenderPlayer =
-    { Id = 1
+    { Id = (PlayerId 1)
       Position = Vector2.zero
       Height = 0.0
       VelocityZ = 0.0

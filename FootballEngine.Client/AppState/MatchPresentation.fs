@@ -186,7 +186,7 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
             | Some value -> Error value
             | None -> Ok())
 
-    member _.MotionPlan(actor: FootballEngine.Core.Match.PlayerId, time: MotionTime) =
+    member _.MotionPlan(actor: FootballEngine.PlayerId, time: MotionTime) =
         lock gate (fun () ->
             match motion with
             | Some runtime -> runtime.TryPlan(actor, time)

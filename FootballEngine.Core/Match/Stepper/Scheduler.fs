@@ -93,7 +93,7 @@ type CompiledSystem =
 /// built once instead of every tick; the tick owner fills the fields before it runs either half. Object fields
 /// are options because there is no honest placeholder before the first tick.
 [<AllowNullLiteral>]
-type TickScratch(cognition: CompiledSystem[], body: CompiledSystem[]) as this =
+type TickScratch(cognition: CompiledSystem[], body: CompiledSystem[]) =
     let mutable context: SystemContext voption = ValueNone
     let mutable world: World voption = ValueNone
     let mutable buffer: EventBuffer voption = ValueNone

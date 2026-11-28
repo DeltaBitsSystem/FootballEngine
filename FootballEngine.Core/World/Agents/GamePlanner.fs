@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Agents
 
+open FootballEngine
+
 open System
 open FootballEngine.Core.Match
 open FootballEngine.Domain
@@ -268,7 +270,7 @@ module GamePlanner =
 
     /// One seed per coach and fixture: the preview and the match draw the same numbers whoever asks first.
     let seedFor (gs: GameState) (fixture: MatchFixture) (coachId: StaffId) : uint64 =
-        MatchSeed.ofMatch (uint64 fixture.Id) (uint64 coachId) gs.ExecutionSeed
+        MatchSeed.ofMatch (uint64 (MatchId.value fixture.Id)) (uint64 (StaffId.value coachId)) gs.ExecutionSeed
 
     /// The plan the rival coach `clubId` takes into `fixture` against the user. None for the user's own club, for a
     /// fixture without the user, and when the coach cannot field eleven.

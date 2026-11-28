@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -8,7 +10,7 @@ open FootballEngine.World.Phases
 
 module CompetitionTests =
     let private league =
-        { Id = 1
+        { Id = (CompetitionId 1)
           Name = "Test League"
           BroadcastIdentity = BroadcastIdentity.generated "competition:test-league"
           Type =
@@ -22,7 +24,7 @@ module CompetitionTests =
             )
           Country = Some "TST"
           Season = 2026
-          ClubIds = [ 1; 2; 3; 4 ]
+          ClubIds = [ (ClubId 1); ClubId 2; ClubId 3; ClubId 4 ]
           Fixtures = Map.empty
           Standings = Map.empty
           KnockoutTies = Map.empty }
@@ -34,7 +36,7 @@ module CompetitionTests =
               <| fun _ ->
                   let fixtures, _ =
                       FixtureGen.forLeague
-                          1
+                          (CompetitionId 1)
                           league.ClubIds
                           (SeasonCalendar.leagueRoundDates
                               WorldEngineConfig.defaultWorldEngine
@@ -53,7 +55,7 @@ module CompetitionTests =
               <| fun _ ->
                   let ctx: FixtureGen.CupContext =
                       { Config = WorldEngineConfig.defaultWorldEngine
-                        Cup = 2
+                        Cup = (CompetitionId 2)
                         Season = 2026
                         Midweek = DayOfWeek.Wednesday
                         ExecutionSeed = 1UL
@@ -65,7 +67,7 @@ module CompetitionTests =
                   let stage =
                       FixtureGen.forCupFormat
                           ctx
-                          [ 1; 2; 3; 4 ]
+                          [ (ClubId 1); ClubId 2; ClubId 3; ClubId 4 ]
                           (StraightKnockout(TwoLegs ExtraTimeThenPenalties))
                           (DateTime(2026, 9, 1))
                           1
@@ -92,11 +94,17 @@ module CompetitionTests =
                             let day = seasonStart.AddDays(float offset)
 
                             if day < freeDay.AddDays -1.0 || day > freeDay.AddDays 1.0 then
-                                FixtureGen.makeFixture (10_000 + offset) 1 day None 1 2 ]
+                                FixtureGen.makeFixture
+                                    (10_000 + offset)
+                                    (CompetitionId 1)
+                                    day
+                                    None
+                                    (ClubId 1)
+                                    (ClubId 2) ]
 
                   let ctx: FixtureGen.CupContext =
                       { Config = config
-                        Cup = 2
+                        Cup = (CompetitionId 2)
                         Season = season
                         // The weekday after lastDay makes the first midweek slot fall past the season end.
                         Midweek = (lastDay.AddDays 1.0).DayOfWeek
@@ -107,7 +115,13 @@ module CompetitionTests =
                         Busy = busy }
 
                   let stage =
-                      FixtureGen.knockoutRound ctx (SingleLeg ExtraTimeThenPenalties) [ 1; 2 ] lastDay 1 1
+                      FixtureGen.knockoutRound
+                          ctx
+                          (SingleLeg ExtraTimeThenPenalties)
+                          [ (ClubId 1); ClubId 2 ]
+                          lastDay
+                          1
+                          1
 
                   Expect.equal
                       stage.Fixtures.Head.ScheduledDate.Date
@@ -137,11 +151,17 @@ module CompetitionTests =
                             let day = seasonStart.AddDays(float offset)
 
                             if not (open' day) then
-                                FixtureGen.makeFixture (10_000 + offset) 1 day None 1 2 ]
+                                FixtureGen.makeFixture
+                                    (10_000 + offset)
+                                    (CompetitionId 1)
+                                    day
+                                    None
+                                    (ClubId 1)
+                                    (ClubId 2) ]
 
                   let ctx: FixtureGen.CupContext =
                       { Config = config
-                        Cup = 2
+                        Cup = (CompetitionId 2)
                         Season = season
                         Midweek = (lastDay.AddDays 1.0).DayOfWeek
                         ExecutionSeed = 1UL
@@ -151,7 +171,7 @@ module CompetitionTests =
                         Busy = busy }
 
                   let stage =
-                      FixtureGen.knockoutRound ctx (TwoLegs ExtraTimeThenPenalties) [ 1; 2 ] lastDay 1 1
+                      FixtureGen.knockoutRound ctx (TwoLegs ExtraTimeThenPenalties) [ (ClubId 1); ClubId 2 ] lastDay 1 1
 
                   let tie = stage.Ties.Head
 
@@ -165,7 +185,7 @@ module CompetitionTests =
               <| fun _ ->
                   let fixtures, _ =
                       FixtureGen.forLeague
-                          1
+                          (CompetitionId 1)
                           league.ClubIds
                           (SeasonCalendar.leagueRoundDates
                               WorldEngineConfig.defaultWorldEngine
@@ -177,16 +197,16 @@ module CompetitionTests =
                       { league with
                           Fixtures = fixtures |> List.map (fun f -> f.Id, f) |> Map.ofList }
 
-                  match Competition.reschedule (DateTime(2027, 1, 1)) 1 scheduled with
+                  match Competition.reschedule (DateTime(2027, 1, 1)) (MatchId 1) scheduled with
                   | Error error -> failtestf "reschedule failed: %A" error
                   | Ok changed ->
-                      Expect.equal changed.Fixtures[1].Id 1 "fixture identity remains stable"
-                      Expect.equal changed.Fixtures[1].ScheduledDate (DateTime(2027, 1, 1)) "date changed"
+                      Expect.equal changed.Fixtures[(MatchId 1)].Id (MatchId 1) "fixture identity remains stable"
+                      Expect.equal changed.Fixtures[(MatchId 1)].ScheduledDate (DateTime(2027, 1, 1)) "date changed"
 
               testCase "configured points and ranking are applied"
               <| fun _ ->
                   let first =
-                      { ClubId = 1
+                      { ClubId = (ClubId 1)
                         Played = 1
                         Won = 1
                         Drawn = 0
@@ -196,7 +216,7 @@ module CompetitionTests =
                         Points = 5 }
 
                   let second =
-                      { ClubId = 2
+                      { ClubId = (ClubId 2)
                         Played = 1
                         Won = 1
                         Drawn = 0
@@ -207,10 +227,13 @@ module CompetitionTests =
 
                   let ranked =
                       { league with
-                          Standings = Map.ofList [ 1, first; 2, second ] }
+                          Standings = Map.ofList [ (ClubId 1), first; (ClubId 2), second ] }
                       |> Competition.rankedStandings
 
-                  Expect.equal (ranked |> List.map fst |> List.take 2) [ 1; 2 ] "goal difference resolves the tie"
+                  Expect.equal
+                      (ranked |> List.map fst |> List.take 2)
+                      [ (ClubId 1); ClubId 2 ]
+                      "goal difference resolves the tie"
 
               testCase "career can continue unemployed"
               <| fun _ ->

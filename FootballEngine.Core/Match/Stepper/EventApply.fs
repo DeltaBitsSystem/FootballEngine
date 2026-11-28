@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// The structural reducer. Producers observe physics or rules and append events;
 /// this module is the only production writer for score, possession books,
 /// discipline, active slots, restarts and match statistics.

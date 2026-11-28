@@ -1,5 +1,6 @@
 namespace FootballEngine.Core.Tests.Systems.Team
 
+open FootballEngine
 open Expecto
 open FootballEngine.Core.Match
 open FootballEngine.Domain
@@ -15,7 +16,7 @@ module TacticalStaffAnalysisTests =
         (workRate: int)
         (composure: int)
         : Player =
-        { Id = id
+        { Id = (PlayerId id)
           History = []
           Name = sprintf "Player %d" id
           Birthday = System.DateTime(1998, 1, 1)
@@ -68,7 +69,7 @@ module TacticalStaffAnalysisTests =
           CurrentSkill = 120
           PotentialSkill = 150
           Reputation = 50
-          Affiliation = Contracted(1, { Salary = 10000m; ExpiryYear = 2030 })
+          Affiliation = Contracted((ClubId 1), { Salary = 10000m; ExpiryYear = 2030 })
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           Unrest = None
@@ -151,8 +152,8 @@ module TacticalStaffAnalysisTests =
               test "opponent-aware high line penalized by fast rival" {
                   // Create a scout report that implies fast rival
                   let report =
-                      { SubjectId = 2
-                        ReaderId = 1
+                      { SubjectId = (ClubId 2)
+                        ReaderId = (ClubId 1)
                         Formation = Some "4-3-3"
                         Instructions = Some TacticalInstructions.defaultInstructions
                         Confidence = 0.9

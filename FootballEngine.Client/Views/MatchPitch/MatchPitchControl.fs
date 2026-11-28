@@ -21,8 +21,8 @@ type private PitchBindingState =
       HudStats: MatchHudStats
       HomeNames: string array
       AwayNames: string array
-      HomeIds: FootballEngine.Core.Match.PlayerId array
-      AwayIds: FootballEngine.Core.Match.PlayerId array
+      HomeIds: FootballEngine.PlayerId array
+      AwayIds: FootballEngine.PlayerId array
       HomeStarterCount: int
       AwayStarterCount: int }
 
@@ -36,8 +36,8 @@ module private PitchBindingState =
           HudStats = binding.HudStats
           HomeNames = home |> Array.map _.Name
           AwayNames = away |> Array.map _.Name
-          HomeIds = home |> Array.map (fun player -> FootballEngine.Core.Match.PlayerId player.Id)
-          AwayIds = away |> Array.map (fun player -> FootballEngine.Core.Match.PlayerId player.Id)
+          HomeIds = home |> Array.map (fun player -> player.Id)
+          AwayIds = away |> Array.map (fun player -> player.Id)
           HomeStarterCount = binding.Fixture.HomeLineup.StarterCount
           AwayStarterCount = binding.Fixture.AwayLineup.StarterCount }
 
@@ -226,7 +226,7 @@ type MatchPitchControl() as this =
                             StadiumIdentity.create
                                 home.Reputation
                                 (defaultArg home.LeagueLevel 2)
-                                (int home.ClubId)
+                                (ClubId.value home.ClubId)
                                 home.PrimaryColor
                                 home.SecondaryColor
                         )

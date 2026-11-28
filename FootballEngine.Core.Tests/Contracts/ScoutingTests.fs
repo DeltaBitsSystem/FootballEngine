@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Core.Match
@@ -11,16 +13,16 @@ open FootballEngine.Domain
 /// compile and pass without changing their meaning.
 module ScoutingTests =
 
-    let private pid n = FootballEngine.Core.Match.PlayerId n
+    let private pid n = FootballEngine.PlayerId n
 
-    let private homeId = 1
-    let private awayId = 2
+    let private homeId = ClubId 1
+    let private awayId = ClubId 2
 
     // engine player ids: 0/1 belong to home, 2/3 to away
-    let private clubOf (p: FootballEngine.Core.Match.PlayerId) : ClubId option =
+    let private clubOf (p: FootballEngine.PlayerId) : ClubId option =
         match p with
-        | FootballEngine.Core.Match.PlayerId n when n < 2 -> Some homeId
-        | FootballEngine.Core.Match.PlayerId n when n < 4 -> Some awayId
+        | FootballEngine.PlayerId n when n < 2 -> Some homeId
+        | FootballEngine.PlayerId n when n < 4 -> Some awayId
         | _ -> None
 
     let private ev tick data : MatchEvent = { Tick = tick; Data = data }
@@ -274,9 +276,11 @@ module ScoutingTests =
         testList
             "FootballEngine.Core.Contracts.ScoutingMemory"
             [ test "first sight creates a fresh memory" {
-                  let m = ScoutingMemory.update defaultScout day 42 (vec 0.5) ScoutingMemory.empty
-                  let mem = m[42]
-                  Expect.equal mem.OpponentId 42 "opponent id"
+                  let m =
+                      ScoutingMemory.update defaultScout day (ClubId 42) (vec 0.5) ScoutingMemory.empty
+
+                  let mem = m[(ClubId 42)]
+                  Expect.equal mem.OpponentId (ClubId 42) "opponent id"
                   Expect.equal mem.Pattern.CorridorLeft 0.5 "pattern recorded"
                   Expect.equal mem.Weighted.CorridorLeft 0.5 "weighted starts as pattern"
                   Expect.equal mem.MatchesSeen 1.0 "one match seen"
@@ -286,63 +290,77 @@ module ScoutingTests =
               test "same-day second match blends with equal weight" {
                   let v1 = vec 0.2
                   let v2 = vec 0.8
-                  let afterOne = ScoutingMemory.update defaultScout day 42 v1 ScoutingMemory.empty
-                  let afterTwo = ScoutingMemory.update defaultScout day 42 v2 afterOne
-                  Expect.equal afterTwo[42].MatchesSeen 2.0 "two matches"
-                  Expect.floatClose Accuracy.medium afterTwo[42].Weighted.CorridorLeft 0.5 "average of the two"
-                  Expect.equal afterTwo[42].Pattern.CorridorLeft 0.8 "pattern tracks the last match"
+
+                  let afterOne =
+                      ScoutingMemory.update defaultScout day (ClubId 42) v1 ScoutingMemory.empty
+
+                  let afterTwo = ScoutingMemory.update defaultScout day (ClubId 42) v2 afterOne
+                  Expect.equal afterTwo[(ClubId 42)].MatchesSeen 2.0 "two matches"
+                  Expect.floatClose Accuracy.medium afterTwo[(ClubId 42)].Weighted.CorridorLeft 0.5 "average of the two"
+                  Expect.equal afterTwo[(ClubId 42)].Pattern.CorridorLeft 0.8 "pattern tracks the last match"
               }
 
               test "a match one half-life ago contributes half its weight" {
                   let v1 = vec 0.9
                   let v2 = vec 0.1
-                  let afterOne = ScoutingMemory.update defaultScout day 42 v1 ScoutingMemory.empty
+
+                  let afterOne =
+                      ScoutingMemory.update defaultScout day (ClubId 42) v1 ScoutingMemory.empty
+
                   let later = day.AddDays(defaultScout.MemoryHalfLifeDays)
-                  let afterTwo = ScoutingMemory.update defaultScout later 42 v2 afterOne
+                  let afterTwo = ScoutingMemory.update defaultScout later (ClubId 42) v2 afterOne
                   // old weight 0.5, new weight 1 -> (0.5 * 0.9 + 1.0 * 0.1) / 1.5
                   Expect.floatClose
                       Accuracy.medium
-                      afterTwo[42].Weighted.CorridorLeft
+                      afterTwo[(ClubId 42)].Weighted.CorridorLeft
                       ((0.5 * 0.9 + 0.1) / 1.5)
                       "decayed blend"
               }
 
               test "decay never reaches zero even after long gaps" {
                   let afterOne =
-                      ScoutingMemory.update defaultScout day 42 (vec 0.5) ScoutingMemory.empty
+                      ScoutingMemory.update defaultScout day (ClubId 42) (vec 0.5) ScoutingMemory.empty
 
                   let farLater = day.AddDays(3650.0)
-                  let afterTwo = ScoutingMemory.update defaultScout farLater 42 (vec 1.0) afterOne
-                  Expect.isTrue (afterTwo[42].Weighted.CorridorLeft > 0.0) "old memory leaves a trace"
+
+                  let afterTwo =
+                      ScoutingMemory.update defaultScout farLater (ClubId 42) (vec 1.0) afterOne
+
+                  Expect.isTrue (afterTwo[(ClubId 42)].Weighted.CorridorLeft > 0.0) "old memory leaves a trace"
               }
 
               test "prune drops rivals not seen for over the configured window" {
-                  let fresh = ScoutingMemory.update defaultScout day 42 (vec 0.5) ScoutingMemory.empty
+                  let fresh =
+                      ScoutingMemory.update defaultScout day (ClubId 42) (vec 0.5) ScoutingMemory.empty
                   // rival 43 was seen one day later, so at prune time it is exactly
                   // inside the window while 42 is over it
-                  let stale = ScoutingMemory.update defaultScout (day.AddDays 1.0) 43 (vec 0.5) fresh
+                  let stale =
+                      ScoutingMemory.update defaultScout (day.AddDays 1.0) (ClubId 43) (vec 0.5) fresh
 
                   let pruned =
                       ScoutingMemory.prune defaultScout (day.AddDays(defaultScout.RivalPruneAfterDays + 1.0)) stale
 
-                  Expect.isFalse (pruned.ContainsKey 42) "rival 42 forgotten"
-                  Expect.isTrue (pruned.ContainsKey 43) "rival 43 kept"
+                  Expect.isFalse (pruned.ContainsKey(ClubId 42)) "rival 42 forgotten"
+                  Expect.isTrue (pruned.ContainsKey(ClubId 43)) "rival 43 kept"
               }
 
               test "update does not touch other opponents" {
                   let afterOne =
-                      ScoutingMemory.update defaultScout day 42 (vec 0.5) ScoutingMemory.empty
+                      ScoutingMemory.update defaultScout day (ClubId 42) (vec 0.5) ScoutingMemory.empty
 
-                  let afterTwo = ScoutingMemory.update defaultScout day 42 (vec 0.5) afterOne
-                  let afterThree = ScoutingMemory.update defaultScout day 99 (vec 0.9) afterTwo
-                  Expect.equal afterThree[42].MatchesSeen 2.0 "rival 42 untouched"
-                  Expect.equal afterThree[99].MatchesSeen 1.0 "rival 99 added"
+                  let afterTwo = ScoutingMemory.update defaultScout day (ClubId 42) (vec 0.5) afterOne
+
+                  let afterThree =
+                      ScoutingMemory.update defaultScout day (ClubId 99) (vec 0.9) afterTwo
+
+                  Expect.equal afterThree[(ClubId 42)].MatchesSeen 2.0 "rival 42 untouched"
+                  Expect.equal afterThree[(ClubId 99)].MatchesSeen 1.0 "rival 99 added"
               } ]
 
     // ── ScoutReport ─────────────────────────────────────────────────────────
 
     let private memoryFor corridors matchesSeen =
-        { OpponentId = 42
+        { OpponentId = (ClubId 42)
           Pattern = vec corridors
           Weighted = vec corridors
           MatchesSeen = matchesSeen
@@ -353,7 +371,7 @@ module ScoutingTests =
             "FootballEngine.Core.Contracts.ScoutReport"
             [ test "AI reads the truth: zero noise keeps strengths exact" {
                   let mem = memoryFor 0.8 5.0
-                  let report = ScoutReport.generate defaultScout 0.0 42UL 1 42 mem
+                  let report = ScoutReport.generate defaultScout 0.0 42UL (ClubId 1) (ClubId 42) mem
                   let left = report.Findings |> List.tryFind (fun f -> f.Label = "Left corridor")
                   Expect.isSome left "left corridor reported"
                   Expect.floatClose Accuracy.medium left.Value.Strength 0.8 "strength is the truth"
@@ -364,36 +382,36 @@ module ScoutingTests =
                   let mem = memoryFor 0.8 1.0
                   // confidence (1 - 1) / ConfidenceMatches = 0 < MinConfidenceToReport 0.3:
                   // the first match is the discovery, it cannot confirm a habit
-                  let report = ScoutReport.generate defaultScout 0.0 42UL 1 42 mem
+                  let report = ScoutReport.generate defaultScout 0.0 42UL (ClubId 1) (ClubId 42) mem
                   Expect.isEmpty report.Findings "findings withheld until enough sightings"
                   Expect.equal report.Formation None "formation withheld"
               }
 
               test "human noise is deterministic per seed and bounded in [0,1]" {
                   let mem = memoryFor 0.8 5.0
-                  let a = ScoutReport.generate defaultScout 0.15 42UL 1 42 mem
-                  let b = ScoutReport.generate defaultScout 0.15 42UL 1 42 mem
+                  let a = ScoutReport.generate defaultScout 0.15 42UL (ClubId 1) (ClubId 42) mem
+                  let b = ScoutReport.generate defaultScout 0.15 42UL (ClubId 1) (ClubId 42) mem
                   Expect.equal a b "same seed -> same report"
 
                   for f in a.Findings do
                       Expect.isTrue (f.Strength >= 0.0 && f.Strength <= 1.0) (sprintf "%s in range" f.Label)
 
-                  let c = ScoutReport.generate defaultScout 0.15 43UL 1 42 mem
+                  let c = ScoutReport.generate defaultScout 0.15 43UL (ClubId 1) (ClubId 42) mem
                   Expect.notEqual a c "different seed -> different strengths"
               }
 
               test "confidence rises with sightings and never exceeds one" {
                   let low = memoryFor 0.8 1.0
                   let high = memoryFor 0.8 9.0
-                  let rLow = ScoutReport.generate defaultScout 0.0 1UL 1 42 low
-                  let rHigh = ScoutReport.generate defaultScout 0.0 2UL 1 42 high
+                  let rLow = ScoutReport.generate defaultScout 0.0 1UL (ClubId 1) (ClubId 42) low
+                  let rHigh = ScoutReport.generate defaultScout 0.0 2UL (ClubId 1) (ClubId 42) high
                   Expect.isTrue (rHigh.Confidence = 1.0) "saturated confidence"
                   Expect.isTrue (rHigh.Confidence > rLow.Confidence) "more sightings, more confidence"
               }
 
               test "findings are sorted by strength and capped at three" {
                   let mem = memoryFor 0.95 9.0
-                  let report = ScoutReport.generate defaultScout 0.0 1UL 1 42 mem
+                  let report = ScoutReport.generate defaultScout 0.0 1UL (ClubId 1) (ClubId 42) mem
                   Expect.isTrue (report.Findings.Length <= 3) "at most three findings"
                   let strengths = report.Findings |> List.map _.Strength
                   Expect.equal strengths (List.sortDescending strengths) "sorted descending"
@@ -406,7 +424,7 @@ module ScoutingTests =
             Tempo = 1 }
 
     let private sigMemory corridors matchesSeen =
-        { OpponentId = 42
+        { OpponentId = (ClubId 42)
           Pattern =
             { (vec corridors) with
                 Formation = "4-3-3"
@@ -419,7 +437,7 @@ module ScoutingTests =
           LastSeen = day }
 
     let private planTestsMemory () =
-        { OpponentId = 42
+        { OpponentId = (ClubId 42)
           Pattern =
             { (vec 0.1) with
                 Directness = 0.8
@@ -518,7 +536,7 @@ module ScoutingTests =
                   // a numeric-only memory never saw a shape: nobody can tell the
                   // rival changed, so the full counter stands against any formation
                   let mem =
-                      { OpponentId = 42
+                      { OpponentId = (ClubId 42)
                         Pattern = vec 0.1
                         Weighted = vec 0.1
                         MatchesSeen = 4.0

@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 
 /// The transfer AI that "always buys well": enforces the bench-warmer

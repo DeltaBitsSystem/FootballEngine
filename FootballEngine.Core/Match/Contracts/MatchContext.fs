@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 [<Struct>]
 type HomeAdvantageConfig =
     { CrowdSupport: float32

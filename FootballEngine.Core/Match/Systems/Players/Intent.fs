@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// The declarative bridge between cognition and motion: what each player is
 /// trying to do and where they want to go. Intent only describes — steering is
 /// the sole consumer that turns it into movement — so how a player thinks is

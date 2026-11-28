@@ -1,5 +1,7 @@
 namespace Training
 
+open FootballEngine
+
 open FootballEngine.Core.Match
 open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World.Phases

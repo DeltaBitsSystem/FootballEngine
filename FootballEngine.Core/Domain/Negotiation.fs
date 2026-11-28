@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 
 type NegotiationId = NegotiationId of int

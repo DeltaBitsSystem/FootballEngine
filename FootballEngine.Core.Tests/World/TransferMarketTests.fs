@@ -1,5 +1,6 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
@@ -8,7 +9,7 @@ open FootballEngine.Core.Tests.Infrastructure
 module TransferMarketTests =
 
     let private player =
-        { Id = 1
+        { Id = (PlayerId 1)
           History = []
           Name = "Reserved Player"
           Birthday = DateTime(2000, 1, 1)
@@ -61,7 +62,7 @@ module TransferMarketTests =
           CurrentSkill = 70
           PotentialSkill = 75
           Reputation = 1000
-          Affiliation = Contracted(1, { Salary = 1000m; ExpiryYear = 2028 })
+          Affiliation = Contracted((ClubId 1), { Salary = 1000m; ExpiryYear = 2028 })
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           Unrest = None
@@ -104,14 +105,14 @@ module TransferMarketTests =
           ManagerMilestones = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
-          Clubs = Map.ofList [ (1, seller); (2, buyer) ]
+          Clubs = Map.ofList [ ((ClubId 1), seller); ((ClubId 2), buyer) ]
           Players = Map.ofList [ (player.Id, player) ]
           Staff = Map.empty
           Competitions = Map.empty
           Countries = Map.empty
           DataLock = TestDataLock.valid
-          UserClubId = 2
-          UserStaffId = 0
+          UserClubId = (ClubId 2)
+          UserStaffId = (StaffId 0)
           PrimaryCountry = "ARG"
           Inbox = []
           NextInboxId = 1
@@ -151,9 +152,9 @@ module TransferMarketTests =
 
                   let operation =
                       { Id = TransferOperationId 1
-                        Player = 1
-                        Buyer = 2
-                        Seller = Some 1
+                        Player = (PlayerId 1)
+                        Buyer = (ClubId 2)
+                        Seller = Some(ClubId 1)
                         Fee = 10000m
                         Salary = 1000m
                         ContractYears = 3
@@ -166,13 +167,13 @@ module TransferMarketTests =
 
                   let buyer =
                       club
-                          2
+                          (ClubId 2)
                           "Buyer"
                           []
                           { Finance.initial 100000m with
                               Reservations = [ reservation ] }
 
-                  let seller = club 1 "Seller" [ 1 ] (Finance.initial 100000m)
+                  let seller = club (ClubId 1) "Seller" [ (PlayerId 1) ] (Finance.initial 100000m)
 
                   let cfg =
                       { Window =
@@ -189,14 +190,14 @@ module TransferMarketTests =
                   | Error reason -> failtestf "first completion failed: %A" reason
                   | Ok completed ->
                       Expect.equal completed.Market.Operations[operation.Id].Status Completed "operation completes"
-                      Expect.isEmpty completed.Clubs[2].Finance.Reservations "reservation is consumed"
-                      Expect.equal completed.Clubs[2].PlayerIds [ 1 ] "player is added once"
+                      Expect.isEmpty completed.Clubs[(ClubId 2)].Finance.Reservations "reservation is consumed"
+                      Expect.equal completed.Clubs[(ClubId 2)].PlayerIds [ (PlayerId 1) ] "player is added once"
 
                       Expect.equal
                           completed.PulseQueues.Transfers
-                          [ { Player = 1
-                              From = Some 1
-                              To = 2
+                          [ { Player = (PlayerId 1)
+                              From = Some(ClubId 1)
+                              To = (ClubId 2)
                               Fee = 10000m } ]
                           "the pulse is told exactly once, with the real fee"
 

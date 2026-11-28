@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World.Pulse
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -57,7 +59,7 @@ module PressureTests =
                 let hs, aws = if isHome then own, other else other, own
 
                 id,
-                { Id = id
+                { Id = (MatchId id)
                   CompetitionId = cid
                   Round = None
                   HomeClubId = home
@@ -73,15 +75,15 @@ module PressureTests =
 
         let comp =
             { comp with
-                Fixtures = made |> List.fold (fun m (id, f) -> Map.add id f m) comp.Fixtures }
+                Fixtures = made |> List.fold (fun m (id, f) -> Map.add (MatchId id) f m) comp.Fixtures }
 
         { gs with
             Competitions = Map.add cid comp gs.Competitions },
         made |> List.map fst
 
-    let private markProcessed ids (gs: GameState) =
+    let private markProcessed (ids: int list) (gs: GameState) =
         { gs with
-            PulseProcessed = Set.union gs.PulseProcessed (Set.ofList ids) }
+            PulseProcessed = Set.union gs.PulseProcessed (ids |> List.map MatchId |> Set.ofList) }
 
     let private dayAfter n = firstDay.AddDays(float n)
 
@@ -344,7 +346,7 @@ module PressureTests =
                           Contract = None
                           Status = StaffStatus.Unemployed }
 
-                  let good, poor = free 777_001 20, free 777_002 1
+                  let good, poor = free (StaffId 777_001) 20, free (StaffId 777_002) 1
 
                   // A coach with no ambition takes no step up, so the sacked club picks from the free pool only.
                   let gs0 =

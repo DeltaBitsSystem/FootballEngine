@@ -84,7 +84,9 @@ module UpdateTransfer =
                 | Ok market ->
                     let market =
                         { market with
-                            Events = ScoutAssigned(assignment.Id, $"player:{playerId}") :: market.Events }
+                            Events =
+                                ScoutAssigned(assignment.Id, $"player:{PlayerId.value playerId}")
+                                :: market.Events }
 
                     let newGs = { gs with Market = market }
 

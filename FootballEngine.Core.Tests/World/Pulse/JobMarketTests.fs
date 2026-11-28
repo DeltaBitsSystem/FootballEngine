@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World.Pulse
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -48,7 +50,7 @@ module JobMarketTests =
                 let hs, aws = if isHome then own, other else other, own
 
                 id,
-                { Id = id
+                { Id = (MatchId id)
                   CompetitionId = cid
                   Round = None
                   HomeClubId = home
@@ -68,7 +70,7 @@ module JobMarketTests =
                 |> Map.add
                     cid
                     { comp with
-                        Fixtures = made |> List.fold (fun m (id, f) -> Map.add id f m) comp.Fixtures } },
+                        Fixtures = made |> List.fold (fun m (id, f) -> Map.add (MatchId id) f m) comp.Fixtures } },
         made |> List.map fst
 
     let private processed ids (gs: GameState) =
@@ -93,7 +95,7 @@ module JobMarketTests =
 
         let past =
             past
-            |> processed ids
+            |> processed (List.map MatchId ids)
             |> setClub user (fun c ->
                 { c with
                     BoardConfidence = config.SackThreshold })

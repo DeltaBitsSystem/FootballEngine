@@ -1,5 +1,7 @@
 module FootballEngine.Client.Tests.CharacterAnimationTests
 
+open FootballEngine
+
 open System
 open System.IO
 open System.Numerics

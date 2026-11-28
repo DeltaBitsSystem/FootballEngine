@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World.Pulse
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -270,7 +272,7 @@ module PlayerStoriesTests =
 
                   let buyer =
                       { gs.Clubs[s.Club] with
-                          Id = 9999
+                          Id = ClubId 9999
                           Reputation = 1000 }
 
                   // The player's own answer decides: a salary that meets his demand is not enough to leave a club far above.
@@ -413,7 +415,7 @@ module PlayerStoriesTests =
     let private milestoneTests =
         /// Appearance number `matches` of a player who has scored `goals` in total, `inMatch` of them today.
         let appearance matches goals inMatch =
-            { Player = 0
+            { Player = PlayerId 0
               Matches = matches
               GoalsAfter = goals
               GoalsInMatch = inMatch }

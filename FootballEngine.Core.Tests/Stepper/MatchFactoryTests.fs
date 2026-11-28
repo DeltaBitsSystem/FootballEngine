@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Stepper
 
+open FootballEngine
+
 open Expecto
 open FootballEngine.Core.Match
 open FootballEngine.Core.Tests.Infrastructure

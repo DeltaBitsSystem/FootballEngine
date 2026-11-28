@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open System
 open FootballEngine.Core.Match
 open FootballEngine.Domain
@@ -141,7 +143,7 @@ module NationalTeams =
             fixture.Events
             |> List.choose (fun event ->
                 match event.Data with
-                | EventData.Goal(_, Some(FootballEngine.Core.Match.PlayerId scorer), _, _) -> Some scorer
+                | EventData.Goal(_, Some scorer, _, _) -> Some scorer
                 | _ -> None)
 
         let starters clubId =

@@ -315,13 +315,9 @@ module MatchViewer =
                       "SUBSTITUTION"
                       [ match change with
                         | Some change ->
-                            yield
-                                label
-                                    $"{live.Fixture.PlayerNames[FootballEngine.Core.Match.PlayerId change.Outgoing]} OUT"
+                            yield label $"{live.Fixture.PlayerNames[change.Outgoing]} OUT"
 
-                            yield
-                                label
-                                    $"{live.Fixture.PlayerNames[FootballEngine.Core.Match.PlayerId change.Incoming]} IN"
+                            yield label $"{live.Fixture.PlayerNames[change.Incoming]} IN"
 
                             yield commandButton "Confirm change" live (ConfirmSubstitutions [ change ]) dispatch
                         | None ->

@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 type SquadNeed =
     | NeedsPosition of Position
     | NeedsDepth of Position

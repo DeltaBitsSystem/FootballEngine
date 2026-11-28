@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -42,7 +44,7 @@ module WorldAgendaTests =
         (updated: DateTime)
         =
         { Id = TransferOperationId id
-          Player = 9000 + id
+          Player = PlayerId(9000 + id)
           Buyer = buyer
           Seller = None
           Fee = fee
@@ -63,7 +65,7 @@ module WorldAgendaTests =
         (goals: int * int)
         (date: DateTime)
         : MatchFixture =
-        { Id = id
+        { Id = (MatchId id)
           CompetitionId = competition
           Round = None
           HomeClubId = home
@@ -98,8 +100,8 @@ module WorldAgendaTests =
             | _ -> None)
 
     let private unplayed (id: int) (home: ClubId) (away: ClubId) (date: DateTime) : MatchFixture =
-        { Id = id
-          CompetitionId = 0
+        { Id = (MatchId id)
+          CompetitionId = (CompetitionId 0)
           Round = None
           HomeClubId = home
           AwayClubId = away
@@ -236,11 +238,11 @@ module WorldAgendaTests =
                   let shut = at 2031 (9, 1)
 
                   let deals =
-                      [ transfer 1 TransferOperationStatus.Completed 2_000_000m 10 (at 2031 (8, 3))
-                        transfer 2 TransferOperationStatus.Completed 7_000_000m 11 (at 2031 (8, 20))
-                        transfer 3 TransferOperationStatus.Completed 4_000_000m 12 (at 2031 (7, 15))
-                        transfer 4 TransferOperationStatus.Submitted 9_000_000m 13 (at 2031 (8, 25))
-                        transfer 5 TransferOperationStatus.Completed 50_000_000m 14 (at 2031 (1, 10)) ]
+                      [ transfer 1 TransferOperationStatus.Completed 2_000_000m (ClubId 10) (at 2031 (8, 3))
+                        transfer 2 TransferOperationStatus.Completed 7_000_000m (ClubId 11) (at 2031 (8, 20))
+                        transfer 3 TransferOperationStatus.Completed 4_000_000m (ClubId 12) (at 2031 (7, 15))
+                        transfer 4 TransferOperationStatus.Submitted 9_000_000m (ClubId 13) (at 2031 (8, 25))
+                        transfer 5 TransferOperationStatus.Completed 50_000_000m (ClubId 14) (at 2031 (1, 10)) ]
 
                   let gs =
                       { calendar 2031 shut with
@@ -258,7 +260,7 @@ module WorldAgendaTests =
 
                   Expect.equal
                       summaries
-                      [ WindowKind.Summer, 3, 7_000_000m, 11, [ 11 ], [ 9002 ] ]
+                      [ WindowKind.Summer, 3, 7_000_000m, (ClubId 11), [ (ClubId 11) ], [ (PlayerId 9002) ] ]
                       "three summer deals, the biggest by club 11"
 
               testCase "the league preview names the favourites and where the user club is expected to finish"
@@ -305,9 +307,9 @@ module WorldAgendaTests =
 
                   let gs, id =
                       withLeagueFixtures
-                          [ result 1 0 a c (1, 0) (last.AddDays -3.0)
-                            result 2 0 b d (1, 0) (last.AddDays -2.0)
-                            result 3 0 a b (0, 0) last ]
+                          [ result 1 (CompetitionId 0) a c (1, 0) (last.AddDays -3.0)
+                            result 2 (CompetitionId 0) b d (1, 0) (last.AddDays -2.0)
+                            result 3 (CompetitionId 0) a b (0, 0) last ]
                           baseline
 
                   Expect.equal (finaleOf gs id last) [ true ] "level on points before the last round"
@@ -371,9 +373,9 @@ module WorldAgendaTests =
 
                   let gs, id =
                       withLeagueFixtures
-                          [ result 1 0 a c (1, 0) (last.AddDays -3.0)
-                            result 2 0 a d (2, 0) (last.AddDays -2.0)
-                            result 3 0 b c (0, 0) last ]
+                          [ result 1 (CompetitionId 0) a c (1, 0) (last.AddDays -3.0)
+                            result 2 (CompetitionId 0) a d (2, 0) (last.AddDays -2.0)
+                            result 3 (CompetitionId 0) b c (0, 0) last ]
                           baseline
 
                   Expect.equal (finaleOf gs id last) [ false ] "six points clear before the last round"
@@ -506,7 +508,7 @@ module WorldAgendaTests =
 
                   let baseline =
                       { (withLeagues saturday) with
-                          UserClubId = 999_999 }
+                          UserClubId = (ClubId 999_999) }
 
                   let id = (AgendaStories.followedLeague baseline).Value
                   let clubs = baseline.Competitions[id].ClubIds

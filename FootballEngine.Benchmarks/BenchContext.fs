@@ -1,5 +1,7 @@
 namespace FootballEngine.Benchmarks
 
+open FootballEngine
+
 /// Minimal realistic MatchContext builder (mirrors the tests' TestBuilders but
 /// standalone so the bench project only references Core). 4-3-3 vs 4-4-2.
 module BenchContext =

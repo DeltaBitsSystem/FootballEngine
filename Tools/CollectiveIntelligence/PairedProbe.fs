@@ -1,5 +1,7 @@
 module FootballEngine.Tools.CollectiveIntelligence
 
+open FootballEngine
+
 open System
 open System.Diagnostics
 open System.IO

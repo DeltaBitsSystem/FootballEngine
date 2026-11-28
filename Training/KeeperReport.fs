@@ -1,5 +1,7 @@
 namespace Training
 
+open FootballEngine
+
 open System
 open FootballEngine.Core.Match
 

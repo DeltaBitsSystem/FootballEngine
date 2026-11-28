@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Requests prepare a reachable effector; only its contact tick can change the ball's momentum.
 module BallFootContact =
     let private vector (point: Vec3) =

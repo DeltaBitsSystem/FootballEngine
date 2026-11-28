@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 type ContractOption =
     | PlayerOption of System.DateTime * decimal
     | ClubOption of System.DateTime * decimal

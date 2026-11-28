@@ -35,7 +35,7 @@ module ScoutingSlice =
     let shortlist (gs: GameState) =
         gs.Market.Shortlists |> Map.tryFind gs.UserClubId |> Option.defaultValue []
 
-    let toggleShortlist (clubId: ClubId) (playerId: FootballEngine.Domain.PlayerId) (market: MarketState) =
+    let toggleShortlist (clubId: ClubId) (playerId: FootballEngine.PlayerId) (market: MarketState) =
         let current = market.Shortlists |> Map.tryFind clubId |> Option.defaultValue []
 
         let updated =
@@ -123,8 +123,8 @@ module ScoutingSlice =
                 // the distortion stable within a day yet shifts it with the
                 // calendar, so two days read as two different scouting sessions.
                 let seed =
-                    uint64 gs.UserClubId * 31UL
-                    + uint64 rivalId * 17UL
+                    uint64 (ClubId.value gs.UserClubId) * 31UL
+                    + uint64 (ClubId.value rivalId) * 17UL
                     + uint64 (gs.CurrentDate.Ticks &&& 0xFFFFFFFFL)
 
                 Some(ScoutReport.generate cfg noise seed gs.UserClubId rivalId mem)

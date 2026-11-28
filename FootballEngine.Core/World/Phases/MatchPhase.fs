@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open System
 open FootballEngine.Core.Match.Simulator
 open FootballEngine.Core.Match
@@ -75,18 +77,13 @@ module MatchOutcome =
         ||> List.fold (fun stats event ->
             match event.Data with
             | EventData.Goal(_, scorer, assist, _) ->
-                let withGoal =
-                    scorer
-                    |> Option.map MatchContextBuilder.unwrapPid
-                    |> Option.fold (fun acc pid -> addGoal pid acc) stats
+                let withGoal = scorer |> Option.fold (fun acc pid -> addGoal pid acc) stats
 
-                assist
-                |> Option.map MatchContextBuilder.unwrapPid
-                |> Option.fold (fun acc pid -> addAssist pid acc) withGoal
-            | EventData.Card(player, CardColor.Yellow) -> addYellow (MatchContextBuilder.unwrapPid player) stats
-            | EventData.Card(player, CardColor.Red) -> addRed (MatchContextBuilder.unwrapPid player) stats
-            | EventData.RedCardIssued player -> addRed (MatchContextBuilder.unwrapPid player) stats
-            | EventData.Foul(fouler, _, _, _, _) -> addFoul (MatchContextBuilder.unwrapPid fouler) stats
+                assist |> Option.fold (fun acc pid -> addAssist pid acc) withGoal
+            | EventData.Card(player, CardColor.Yellow) -> addYellow player stats
+            | EventData.Card(player, CardColor.Red) -> addRed player stats
+            | EventData.RedCardIssued player -> addRed player stats
+            | EventData.Foul(fouler, _, _, _, _) -> addFoul fouler stats
             | _ -> stats)
 
     /// Event-only extraction deliberately reports no inferred playing time. The
@@ -121,7 +118,7 @@ module MatchOutcome =
 
         lineup.Profiles
         |> Array.map (fun profile ->
-            let playerId = MatchContextBuilder.unwrapPid profile.Id
+            let playerId = profile.Id
             let stats = eventStats |> Map.tryFind playerId
             let intervals = byPlayer |> Map.tryFind profile.Id |> Option.defaultValue [||]
 
@@ -322,8 +319,7 @@ module MatchOutcome =
         events
         |> List.choose (fun event ->
             match event.Data with
-            | EventData.Injury(player, severity) ->
-                Some(MatchContextBuilder.unwrapPid player, injurySeverityOfCode severity)
+            | EventData.Injury(player, severity) -> Some(player, injurySeverityOfCode severity)
             | _ -> None)
         |> List.groupBy fst
         |> List.map (fun (playerId, reports) ->
@@ -594,7 +590,7 @@ module MatchPhase =
         (awayId: ClubId)
         (subject: ClubId)
         (signature: string * TacticalInstructions)
-        (clubOfPlayer: FootballEngine.Core.Match.PlayerId -> ClubId option)
+        (clubOfPlayer: FootballEngine.PlayerId -> ClubId option)
         (events: MatchEvent list)
         : PatternVector =
         let watcher = if subject = homeId then awayId else homeId
@@ -625,7 +621,7 @@ module MatchPhase =
         (awayId: ClubId)
         (opponent: ClubId)
         (signature: string * TacticalInstructions)
-        (clubOfPlayer: FootballEngine.Core.Match.PlayerId -> ClubId option)
+        (clubOfPlayer: FootballEngine.PlayerId -> ClubId option)
         (events: MatchEvent list)
         (mem: Map<ClubId, OpponentMemory>)
         : Map<ClubId, OpponentMemory> =
@@ -649,8 +645,8 @@ module MatchPhase =
                     lineup.Instructions
                     |> Option.defaultValue TacticalInstructions.defaultInstructions
 
-                let clubOfEnginePlayer (FootballEngine.Core.Match.PlayerId n) =
-                    gs.Players |> Map.tryFind n |> Option.bind Player.clubOf
+                let clubOfEnginePlayer pid =
+                    gs.Players |> Map.tryFind pid |> Option.bind Player.clubOf
 
                 let isHome = fixture.HomeClubId = userClub
 
@@ -685,7 +681,7 @@ module MatchPhase =
         | Ok effective, Some ctx ->
             let input =
                 MatchInput.create
-                    (uint64 fixtureId)
+                    (uint64 (MatchId.value fixtureId))
                     (MatchContextBuilder.seedOf gs.ExecutionSeed fixtureId)
                     effective
                     ctx
@@ -732,7 +728,7 @@ module MatchPhase =
             let played = QuickMatch.simulate ctx seed
 
             let input =
-                { MatchId = uint64 fixtureId
+                { MatchId = uint64 (MatchId.value fixtureId)
                   Context = ctx
                   Seed = seed
                   EffectiveConfig = effective
@@ -830,9 +826,9 @@ module MatchPhase =
             fun pid -> gsReady.Players |> Map.tryFind pid |> Option.bind Player.clubOf
 
         // Engine player ids are the domain ids (Projection.toProfile), so the
-        // scouting path unwraps them to index the domain player map.
-        let clubOfEnginePlayer (FootballEngine.Core.Match.PlayerId n) =
-            gsReady.Players |> Map.tryFind n |> Option.bind Player.clubOf
+        // scouting path indexes the domain player map with them directly.
+        let clubOfEnginePlayer pid =
+            gsReady.Players |> Map.tryFind pid |> Option.bind Player.clubOf
 
         let updateClubCoord (clubId: ClubId) (gs: GameState) : GameState =
             let outcome =

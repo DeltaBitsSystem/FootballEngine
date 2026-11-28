@@ -98,8 +98,8 @@ let state date dataLock =
       Competitions = Map.empty
       Countries = Map.empty
       DataLock = dataLock
-      UserClubId = 0
-      UserStaffId = 0
+      UserClubId = (ClubId 0)
+      UserStaffId = (StaffId 0)
       PrimaryCountry = ""
       Inbox = []
       NextInboxId = 1
@@ -637,7 +637,7 @@ let discriminatedUnionRoundtripTests =
                         PaidAmount = 0m } ] }
 
         let club =
-            { Id = 1
+            { Id = (ClubId 1)
               Name = "Union Test FC"
               Nationality = "ARG"
               Reputation = 50
@@ -706,7 +706,7 @@ let newCareerReplacementTests =
         | Error error -> failtestf "new career replacement failed: %A" error
 
 let private handBuiltPlayer =
-    { Id = 3
+    { Id = (PlayerId 3)
       History = []
       Name = "Restless Player"
       Birthday = DateTime(2000, 1, 1)
@@ -759,7 +759,7 @@ let private handBuiltPlayer =
       CurrentSkill = 70
       PotentialSkill = 75
       Reputation = 1000
-      Affiliation = Contracted(7, { Salary = 1000m; ExpiryYear = 2028 })
+      Affiliation = Contracted((ClubId 7), { Salary = 1000m; ExpiryYear = 2028 })
       TrainingPlan = Perform
       ExperienceModifiers = ExperienceModifiers.defaultModifiers
       Unrest = None
@@ -778,19 +778,19 @@ let fullStateTests =
 
         let negotiation =
             { Id = 9
-              BuyerClubId = 1
-              SellerClubId = 2
-              PlayerId = 3
+              BuyerClubId = (ClubId 1)
+              SellerClubId = (ClubId 2)
+              PlayerId = (PlayerId 3)
               Stage = CounterReceived(100m, 120m)
               Deadline = date.AddDays 3.0 }
 
         let experience =
             { PlayerExperience.empty with
                 TotalMatchesPlayed = 37
-                RivalRecord = Map.ofList [ 2, {| Wins = 2; Losses = 1; Draws = 3 |} ] }
+                RivalRecord = Map.ofList [ (ClubId 2), {| Wins = 2; Losses = 1; Draws = 3 |} ] }
 
         let pulseClub =
-            { Id = 7
+            { Id = (ClubId 7)
               Name = "Pulse FC"
               Nationality = "ARG"
               Reputation = 50
@@ -817,18 +817,18 @@ let fullStateTests =
         let news =
             [ { Id = 2
                 Date = date
-                Kind = NewsKind.TransferDone(3, Some 7, 8, 12500000.5m)
+                Kind = NewsKind.TransferDone((PlayerId 3), Some(ClubId 7), (ClubId 8), 12500000.5m)
                 Importance = NewsImportance.Major
                 Scope = NewsScope.UserLeague
-                Clubs = [ 7; 8 ]
-                Players = [ 3 ] }
+                Clubs = [ (ClubId 7); ClubId 8 ]
+                Players = [ (PlayerId 3) ] }
               { Id = 1
                 Date = date
-                Kind = NewsKind.TransferRequest(3, 7, UnrestReason.BiggerClubInterest)
+                Kind = NewsKind.TransferRequest((PlayerId 3), (ClubId 7), UnrestReason.BiggerClubInterest)
                 Importance = NewsImportance.Headline
                 Scope = NewsScope.UserClub
-                Clubs = [ 7 ]
-                Players = [ 3 ] } ]
+                Clubs = [ (ClubId 7) ]
+                Players = [ (PlayerId 3) ] } ]
 
         // Built by hand: the generator draws from the thread-local RNG, and extra draws here would reshuffle the
         // seeds other tests in this suite rely on.
@@ -842,25 +842,25 @@ let fullStateTests =
 
         let queues =
             { Appearances =
-                [ { Player = 3
+                [ { Player = (PlayerId 3)
                     Matches = 100
                     GoalsAfter = 49
                     GoalsInMatch = 2 } ]
               Transfers =
-                [ { Player = 3
-                    From = Some 7
-                    To = 8
+                [ { Player = (PlayerId 3)
+                    From = Some(ClubId 7)
+                    To = (ClubId 8)
                     Fee = 7250000.5m } ]
               NegotiationsSeen = Set.ofList [ 9; 12 ] }
 
         let retiree: FormerPlayer =
-            { Id = 40
+            { Id = (PlayerId 40)
               Name = "Former Star"
               Nationality = handBuiltPlayer.Nationality
               Birthday = handBuiltPlayer.Birthday
               Position = handBuiltPlayer.Position
               RetiredOn = DateTime(2030, 7, 1)
-              LastClub = Some 1
+              LastClub = Some(ClubId 1)
               Appearances = 312
               Goals = 118
               LeftFootball = false }
@@ -872,12 +872,12 @@ let fullStateTests =
                 PulseQueues = queues
                 News = news
                 NextNewsId = 3
-                PulseProcessed = Set.ofList [ 4; 9 ]
+                PulseProcessed = Set.ofList [ (MatchId 4); MatchId 9 ]
                 PendingNegotiations = Map.ofList [ negotiation.Id, negotiation ]
                 NextNegotiationId = 10
-                PlayerExperiences = Map.ofList [ 3, experience ]
+                PlayerExperiences = Map.ofList [ (PlayerId 3), experience ]
                 FormerPlayers = Map.ofList [ retiree.Id, retiree ]
-                CareerHistory = [ ManagerHired(date, 1) ] }
+                CareerHistory = [ ManagerHired(date, (ClubId 1)) ] }
 
         save root slot first (clock 1UL)
 
@@ -892,16 +892,16 @@ let fullStateTests =
             Expect.equal result.State second "the complete canonical state survives the round-trip"
 
             Expect.equal
-                result.State.Players[3]
+                result.State.Players[(PlayerId 3)]
                 restless
                 "unrest, bench/unrest weeks, listing and season baseline survive"
 
             Expect.equal result.State.PulseQueues queues "unconsumed pulse facts survive"
 
-            Expect.equal result.State.FormerPlayers[40] retiree "the retirement archive survives"
+            Expect.equal result.State.FormerPlayers[(PlayerId 40)] retiree "the retirement archive survives"
 
             Expect.equal
-                (GameState.playerName result.State 40)
+                (GameState.playerName result.State (PlayerId 40))
                 (Some "Former Star")
                 "a retired player still resolves by name after reload"
 
@@ -919,9 +919,9 @@ let activeMarketTests =
 
         let operation =
             { Id = operationId
-              Player = 7
-              Buyer = 1
-              Seller = Some 2
+              Player = (PlayerId 7)
+              Buyer = (ClubId 1)
+              Seller = Some(ClubId 2)
               Fee = 12500000m
               Salary = 130000m
               ContractYears = 4
@@ -934,8 +934,8 @@ let activeMarketTests =
 
         let contract =
             { Id = contractId
-              Employer = 1
-              Player = 7
+              Employer = (ClubId 1)
+              Player = (PlayerId 7)
               Starts = date
               Ends = date.AddYears 4
               Salary = 130000m
@@ -946,9 +946,9 @@ let activeMarketTests =
               Clauses = [ ReleaseClause 30000000m; SellOnPercentage 15m ] }
 
         let loan =
-            { Player = 7
-              Origin = 2
-              Destination = 1
+            { Player = (PlayerId 7)
+              Origin = (ClubId 2)
+              Destination = (ClubId 1)
               Starts = date
               Ends = date.AddYears 1
               WageShareOrigin = 30m
@@ -957,16 +957,16 @@ let activeMarketTests =
               RecallDate = Some(date.AddMonths 6) }
 
         let assignment =
-            ScoutingAssignment.assign assignmentId (PlayerTarget 7) 8 500m date (date.AddDays 14.0)
+            ScoutingAssignment.assign assignmentId (PlayerTarget(PlayerId 7)) (StaffId 8) 500m date (date.AddDays 14.0)
 
         let knowledge =
-            { Player = 7
+            { Player = (PlayerId 7)
               CurrentSkillRange = 90, 115
               PotentialRange = 140, 175
               WageRange = 80000m, 130000m
               Confidence = 0.75
               ObservedOn = date
-              Sources = [ 8 ]
+              Sources = [ (StaffId 8) ]
               ReportKey = "report:5"
               Evidence = [ "form:rising"; "age:prime" ] }
 
@@ -974,11 +974,11 @@ let activeMarketTests =
             { MarketState.empty with
                 Operations = Map.ofList [ operationId, operation ]
                 Contracts = Map.ofList [ contractId, contract ]
-                Loans = Map.ofList [ 7, loan ]
+                Loans = Map.ofList [ (PlayerId 7), loan ]
                 Assignments = Map.ofList [ assignmentId, assignment ]
-                Knowledge = Map.ofList [ 7, knowledge ]
-                Shortlists = Map.ofList [ 1, [ 7; 12 ] ]
-                Registrations = Map.ofList [ 7, RegistrationBlocked "work permit" ]
+                Knowledge = Map.ofList [ (PlayerId 7), knowledge ]
+                Shortlists = Map.ofList [ (ClubId 1), [ (PlayerId 7); PlayerId 12 ] ]
+                Registrations = Map.ofList [ (PlayerId 7), RegistrationBlocked "work permit" ]
                 Events =
                     [ OfferCountered(operationId, "counter")
                       ContractRenewed(contractId, "renewed") ]
@@ -1005,8 +1005,8 @@ let playedMatchHistoryTests =
             [ { Tick = 100<subtick>
                 Data =
                   FootballEngine.Core.Match.EventData.Pass(
-                      FootballEngine.Core.Match.PlayerId 7,
-                      Some(FootballEngine.Core.Match.PlayerId 8),
+                      FootballEngine.PlayerId 7,
+                      Some(FootballEngine.PlayerId 8),
                       15.0<meter>,
                       0.92,
                       true,
@@ -1019,17 +1019,17 @@ let playedMatchHistoryTests =
                 Data =
                   FootballEngine.Core.Match.EventData.Goal(
                       FootballEngine.Core.Match.ClubSide.Home,
-                      Some(FootballEngine.Core.Match.PlayerId 8),
-                      Some(FootballEngine.Core.Match.PlayerId 7),
+                      Some(FootballEngine.PlayerId 8),
+                      Some(FootballEngine.PlayerId 7),
                       0.47
                   ) } ]
 
         let fixture: MatchFixture =
-            { Id = 10
-              CompetitionId = 1
+            { Id = (MatchId 10)
+              CompetitionId = (CompetitionId 1)
               Round = None
-              HomeClubId = 1
-              AwayClubId = 2
+              HomeClubId = (ClubId 1)
+              AwayClubId = (ClubId 2)
               ScheduledDate = date
               Played = true
               HomeScore = Some 1
@@ -1043,7 +1043,7 @@ let playedMatchHistoryTests =
                 ) }
 
         let competition: Competition =
-            { Id = 1
+            { Id = (CompetitionId 1)
               Name = "Historic League"
               BroadcastIdentity = BroadcastIdentity.generated "competition:1"
               Type =
@@ -1057,7 +1057,7 @@ let playedMatchHistoryTests =
                 )
               Country = None
               Season = 1
-              ClubIds = [ 1; 2 ]
+              ClubIds = [ (ClubId 1); ClubId 2 ]
               Fixtures = Map.ofList [ fixture.Id, fixture ]
               Standings = Map.empty
               KnockoutTies = Map.empty }
@@ -1188,10 +1188,10 @@ let longCareerTests =
             [ 2027..2069 ]
             |> List.map (fun year ->
                 { Season = year
-                  CompetitionIds = [ 1; 2 ]
-                  Winners = [ 1, 3 ]
-                  Promoted = [ 4 ]
-                  Relegated = [ 5 ]
+                  CompetitionIds = [ (CompetitionId 1); CompetitionId 2 ]
+                  Winners = [ (CompetitionId 1), (ClubId 3) ]
+                  Promoted = [ (ClubId 4) ]
+                  Relegated = [ (ClubId 5) ]
                   CompletedOn = DateTime(year, 6, 30) })
 
         let inbox =
@@ -1211,7 +1211,7 @@ let longCareerTests =
             { state date (dataLock None) with
                 Season = 2070
                 SeasonHistory = seasons
-                CareerHistory = seasons |> List.map (fun season -> ManagerHired(season.CompletedOn, 3))
+                CareerHistory = seasons |> List.map (fun season -> ManagerHired(season.CompletedOn, (ClubId 3)))
                 Inbox = inbox
                 NextInboxId = inbox.Length + 1 }
 
@@ -1256,7 +1256,7 @@ let chunkTests =
         let date = DateTime(2027, 1, 1)
 
         let firstClub =
-            { Id = 1
+            { Id = (ClubId 1)
               Name = "First FC"
               Nationality = "ARG"
               Reputation = 50
@@ -1282,7 +1282,7 @@ let chunkTests =
 
         let first =
             { state date (dataLock None) with
-                Clubs = Map.ofList [ 1, firstClub ] }
+                Clubs = Map.ofList [ (ClubId 1), firstClub ] }
 
         save root slot first (clock 1UL)
 
@@ -1290,7 +1290,7 @@ let chunkTests =
 
         let second =
             { first with
-                Clubs = Map.ofList [ 1, secondClub ] }
+                Clubs = Map.ofList [ (ClubId 1), secondClub ] }
 
         save root slot second (clock 1UL)
 
@@ -1681,7 +1681,10 @@ let generatedCareerTests =
         use db = new SQLiteConnection(Path.Combine(root, "career-generated.db3"), true)
 
         let executionRowId () =
-            db.ExecuteScalar<int64>("SELECT rowid FROM CareerChunk WHERE Key = ?", $"match-execution:{matchId}")
+            db.ExecuteScalar<int64>(
+                "SELECT rowid FROM CareerChunk WHERE Key = ?",
+                $"match-execution:{MatchId.value matchId}"
+            )
 
         let originalExecutionRowId = executionRowId ()
         Expect.isGreaterThan originalExecutionRowId 0L "the execution has an independent immutable chunk"
@@ -1835,7 +1838,7 @@ let generatedCareerTests =
                     [ ClubSide.Home, job.Input.Context.HomeClub, outcome.Final.Home
                       ClubSide.Away, job.Input.Context.AwayClub, outcome.Final.Away ] do
                     Expect.equal
-                        resumed.GameState.Clubs[int club.Id].CoordinationMemory.AttackLearning
+                        resumed.GameState.Clubs[ClubId(int club.Id)].CoordinationMemory.AttackLearning
                         final.Attack.Estimates
                         "accepted saturated online updates survive into the career"
 

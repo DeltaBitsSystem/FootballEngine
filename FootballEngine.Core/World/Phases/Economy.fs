@@ -1,5 +1,7 @@
 namespace FootballEngine.World
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
@@ -184,14 +186,14 @@ module Economy =
                 state
                 |> recordIncome
                     date
-                    $"broadcast:{clubId}:{date:yyyyMMdd}"
+                    $"broadcast:{ClubId.value clubId}:{date:yyyyMMdd}"
                     "Weekly broadcast"
                     "Broadcast"
                     (broadcastPerWeek config level)
                     clubId
                 |> recordIncome
                     date
-                    $"sponsor:{clubId}:{date:yyyyMMdd}"
+                    $"sponsor:{ClubId.value clubId}:{date:yyyyMMdd}"
                     "Weekly sponsorship"
                     "Sponsorship"
                     (sponsorshipPerWeek config club)
@@ -219,7 +221,14 @@ module Economy =
                     (MatchFixture.isKnockout fixture)
                     rivalry
 
-            recordIncome date $"matchday:{fixture.Id}" "Gate receipts" "Matchday" receipts fixture.HomeClubId gs
+            recordIncome
+                date
+                $"matchday:{MatchId.value fixture.Id}"
+                "Gate receipts"
+                "Matchday"
+                receipts
+                fixture.HomeClubId
+                gs
         | _ -> gs
 
     /// Prize for each league finish, paid when the season closes; the table's bottom club still earns the base merit.
@@ -236,7 +245,7 @@ module Economy =
                     (fun acc (clubId, below) ->
                         recordIncome
                             gs.CurrentDate
-                            $"league-revenue:{clubId}:{gs.Season}"
+                            $"league-revenue:{ClubId.value clubId}:{gs.Season}"
                             "Competition distribution"
                             "Competition prize"
                             (meritFor config level below)
@@ -340,7 +349,7 @@ module Economy =
                     club.Finance
                     |> Finance.approveBudget
                         gs.CurrentDate
-                        $"budget:{clubId}:{gs.Season}"
+                        $"budget:{ClubId.value clubId}:{gs.Season}"
                         "Season budget"
                         transferCash
                         wageBudget

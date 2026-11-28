@@ -1,5 +1,7 @@
 namespace Training
 
+open FootballEngine
+
 open System
 open System.Diagnostics
 open System.Collections.Generic
@@ -131,8 +133,8 @@ module WorldSoak =
     // A player whose club changed during the day is an arrival for the new club; from a club it is a transfer, from
     // the free-agent pool it is a free signing. Retirements and youth promotions are not moves between clubs.
     let private movesOf
-        (before: Map<FootballEngine.Domain.PlayerId, Player>)
-        (after: Map<FootballEngine.Domain.PlayerId, Player>)
+        (before: Map<FootballEngine.PlayerId, Player>)
+        (after: Map<FootballEngine.PlayerId, Player>)
         : (ClubId option * ClubId option) list =
         after
         |> Map.toList
@@ -198,7 +200,7 @@ module WorldSoak =
         let mutable hauntStories = 0
         let mutable callUpWindows = 0
         let crisisClubs = HashSet<ClubId>()
-        let calledUp = HashSet<FootballEngine.Domain.PlayerId>()
+        let calledUp = HashSet<FootballEngine.PlayerId>()
 
         let nationalPlayed (state: GameState) =
             state.Competitions.Values
@@ -269,7 +271,7 @@ module WorldSoak =
                         if against = userClub then
                             hauntGoals <- hauntGoals + 1
 
-                            match gs.Players.TryFind pid with
+                            match gs.Players.TryFind(PlayerId pid) with
                             | Some p ->
                                 if p.History |> List.exists (fun s -> s.Club = userClub && s.Until.IsSome) then
                                     hauntFormer <- hauntFormer + 1
@@ -878,12 +880,12 @@ module WorldSoak =
     // A prospect or free agent is trained only if his skill moved, so the gains of those two groups show whether
     // the training week reaches them at all.
     let private reportYouth
-        (initialIds: Set<FootballEngine.Domain.PlayerId>)
+        (initialIds: Set<FootballEngine.PlayerId>)
         (start: GameState)
         (finish: GameState)
         (next: GameState)
         =
-        let generated (id: FootballEngine.Domain.PlayerId) = not (initialIds.Contains id)
+        let generated (id: FootballEngine.PlayerId) = not (initialIds.Contains id)
 
         let pairs =
             start.Players
@@ -993,13 +995,13 @@ module WorldSoak =
                 let rows =
                     gs.Players.Values
                     |> Seq.filter (fun p -> p.Position = GK && Player.clubOf p = Some clubId)
-                    |> Seq.map (fun p -> sprintf "%d:%A" p.Id p.Affiliation)
+                    |> Seq.map (fun p -> sprintf "%d:%A" (PlayerId.value p.Id) p.Affiliation)
                     |> List.ofSeq
 
                 printfn
                     "  keeper-gap season=%d club=%d freeKeepers=%d freeStatus=[%s] clubKeeperRows=[%s]"
                     gs.Season
-                    clubId
+                    (ClubId.value clubId)
                     freeKeepers
                     freeStatus
                     (String.concat "; " rows)
@@ -1020,7 +1022,7 @@ module WorldSoak =
                 printfn
                     "  keeper-gap-trial season=%d club=%d monday=%s contractedKeepersAfterUpkeep=%d"
                     gs.Season
-                    clubId
+                    (ClubId.value clubId)
                     (monday.ToString("yyyy-MM-dd"))
                     trialKeepers
 
@@ -1031,7 +1033,7 @@ module WorldSoak =
                 printfn
                     "  keeper-gap-detail season=%d club=%d squad=%d contracted=%d budget=%M commit=%M cash=%M freeGkAvailable=%d"
                     gs.Season
-                    clubId
+                    (ClubId.value clubId)
                     squadNow.Length
                     contractedNow.Length
                     c.Finance.WageBudget
@@ -1188,7 +1190,7 @@ module WorldSoak =
                 | _ -> None)
             |> List.ofSeq
 
-        let afterAffiliation (id: FootballEngine.Domain.PlayerId) =
+        let afterAffiliation (id: FootballEngine.PlayerId) =
             after.Players.TryFind id |> Option.map _.Affiliation
 
         let promoted =
@@ -1381,7 +1383,7 @@ module WorldSoak =
 
     let private reportViolations
         (config: WorldEngineConfig)
-        (startedWith: Map<FootballEngine.Domain.CompetitionId, int>)
+        (startedWith: Map<FootballEngine.CompetitionId, int>)
         (gs: GameState)
         =
         // The roll closes the season's accounts before anything else, so a club made insolvent by a payment after the
@@ -1535,7 +1537,8 @@ module WorldSoak =
                     if withUser then
                         generated
                     else
-                        { generated with UserClubId = -1 }
+                        { generated with
+                            UserClubId = ClubId(-1) }
 
                 let balance = WeightMergeSettings.mergeWithOverridesSave None
                 let startSeason = initial.Season
@@ -1583,7 +1586,7 @@ module WorldSoak =
                             comp.Name
                             comp.ClubIds.Length
                             (comp.Fixtures.Count)
-                            gs.UserClubId
+                            (ClubId.value gs.UserClubId)
                             (List.contains gs.UserClubId comp.ClubIds)
                     | None -> printfn "  followed-league season=%d: none" gs.Season
 

@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Position buffers stay as inline values so geometry systems reuse arrays
 /// without allocating one object per point.
 [<Struct>]

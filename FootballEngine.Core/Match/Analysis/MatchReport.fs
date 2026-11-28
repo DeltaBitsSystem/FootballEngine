@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 [<RequireQualifiedAccess>]
 type ShotOutcome =
     | Scored

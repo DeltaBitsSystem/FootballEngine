@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Aerial play. While a ball is in the air, the players who can meet its path with their heads run to the point
 /// where they would meet it. When two sides can reach it within the contest window, the winner is settled from
 /// jumping, heading, strength and timing. The winner heads it, a keeper in his box claims it, or it is left to fall

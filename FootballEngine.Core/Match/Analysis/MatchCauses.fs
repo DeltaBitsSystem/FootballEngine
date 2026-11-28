@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// A reason a match ended as it did, proven by its event record.
 type MatchCause =
     /// `player` of `side` was reported exhausted at `tiredAt`, stayed on, and `side` then conceded `conceded`.

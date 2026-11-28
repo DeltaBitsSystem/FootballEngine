@@ -1,5 +1,7 @@
 namespace FootballEngine.World
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.Generation

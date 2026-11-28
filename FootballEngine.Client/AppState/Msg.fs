@@ -153,7 +153,7 @@ module AppMsgs =
         | SelectManagerWorkspace of MatchDayWorkspace
         | SelectViewerCamera of FootballEngine.Client.Match3D.ViewerCamera
         | SelectIntelligenceWorkspace of IntelligenceWorkspace
-        | SelectPlayer of FootballEngine.Domain.PlayerId option
+        | SelectPlayer of FootballEngine.PlayerId option
         | SetEvidenceQuery of FootballEngine.Core.Match.ObservationQuery
         | SetDraftSubstitutions of SubstitutionChange list
         | SubmitDraftSubstitutions
@@ -262,7 +262,7 @@ module SimHelpers =
                 match comp.Type with
                 | NationalLeague _ -> true
                 | _ -> false)
-            |> Option.defaultValue 1)
+            |> Option.defaultValue (CompetitionId 1))
 
     let private saveCmdInSlot
         (slot: string)

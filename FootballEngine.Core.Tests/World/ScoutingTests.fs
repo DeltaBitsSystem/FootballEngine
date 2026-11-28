@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -25,7 +27,7 @@ module WorldScoutingTests =
     /// A staff member of the world turned into a scout with the given judging, so the report reads a known judge.
     let private withScout (judging: int) (gs: GameState) : StaffId * GameState =
         let template = gs.Staff.Values |> Seq.head
-        let id = (gs.Staff.Keys |> Seq.max) + 1
+        let id = StaffId(StaffId.value (Seq.max gs.Staff.Keys) + 1)
 
         let scout =
             { template with

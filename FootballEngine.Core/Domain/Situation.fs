@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 
 /// The three things the user's own manager grows. Each one is a documented hook on an existing attribute, so the

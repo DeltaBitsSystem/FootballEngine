@@ -1,5 +1,7 @@
 namespace FootballEngine.MatchViewer3D.Probe
 
+open FootballEngine
+
 open System
 open System.Diagnostics
 open System.IO

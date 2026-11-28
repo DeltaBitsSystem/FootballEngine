@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Pass reception cannot be a binary "receiver gets it": a ball arriving is
 /// contested by every active player near the arrival point, and the first to
 /// actually REACH it wins. Arrival ranking is a vectorized time-to-ball run

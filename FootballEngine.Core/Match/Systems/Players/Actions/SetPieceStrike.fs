@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Delivery of a restart. Every aerial strike goes through BallFlight.solve with spin and error drawn from the
 /// taker's own attributes, the same air model open play uses, so a restart differs by who takes it rather than by a
 /// fixed point. Short restarts are ground passes, and a throw is released by the hands.

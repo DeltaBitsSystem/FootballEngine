@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Core.Match
@@ -128,10 +130,12 @@ module CompetitionProgressTests =
             [ testCase "eight clubs, single leg: winners advance, including the away winner, to the final"
               <| fun _ ->
                   let gs0 = emptyWorld ()
-                  let clubs = [ 901..908 ]
+                  let clubs = [ 901..908 ] |> List.map ClubId
                   let cupId = 500
 
-                  let cup = cupOf gs0 cupId (StraightKnockout(SingleLeg ExtraTimeThenPenalties)) clubs
+                  let cup =
+                      cupOf gs0 (CompetitionId cupId) (StraightKnockout(SingleLeg ExtraTimeThenPenalties)) clubs
+
                   Expect.equal cup.Fixtures.Count 4 "only the first round exists on day one"
 
                   let gs1 = withCups gs0 [ cup ]
@@ -139,10 +143,13 @@ module CompetitionProgressTests =
 
                   // Even fixtures go to the home side, odd ones to the away side, so both kinds of winner appear.
                   let scoreRound1 (fixture: MatchFixture) =
-                      if fixture.Id % 2 = 0 then 1, 0 else 0, 1
+                      if MatchId.value fixture.Id % 2 = 0 then 1, 0 else 0, 1
 
-                  let gs2 = playCup gs1 cupId (fun _ -> true) scoreRound1 |> advanceAt firstDay
-                  let cup2 = cupById gs2 cupId
+                  let gs2 =
+                      playCup gs1 (CompetitionId cupId) (fun _ -> true) scoreRound1
+                      |> advanceAt firstDay
+
+                  let cup2 = cupById gs2 (CompetitionId cupId)
 
                   let semis =
                       fixturesOf cup2 |> List.filter (fun f -> roundOf f = Some(KnockoutRound 4))
@@ -177,10 +184,10 @@ module CompetitionProgressTests =
                   let semiDay = semis.Head.ScheduledDate
 
                   let gs3 =
-                      playCup gs2 cupId (fun f -> roundOf f = Some(KnockoutRound 4)) (fun _ -> 2, 0)
+                      playCup gs2 (CompetitionId cupId) (fun f -> roundOf f = Some(KnockoutRound 4)) (fun _ -> 2, 0)
                       |> advanceAt semiDay
 
-                  let cup3 = cupById gs3 cupId
+                  let cup3 = cupById gs3 (CompetitionId cupId)
 
                   let final = fixturesOf cup3 |> List.filter (fun f -> roundOf f = Some Final)
                   Expect.equal final.Length 1 "one final after the semi-finals"
@@ -192,25 +199,36 @@ module CompetitionProgressTests =
 
                   // The away side wins the final, so the champion must be the away club, not the first listed.
                   let gs4 =
-                      playCup gs3 cupId (fun f -> roundOf f = Some Final) (fun _ -> 0, 1)
+                      playCup gs3 (CompetitionId cupId) (fun f -> roundOf f = Some Final) (fun _ -> 0, 1)
                       |> advanceAt final.Head.ScheduledDate
 
-                  let cup4 = cupById gs4 cupId
+                  let cup4 = cupById gs4 (CompetitionId cupId)
 
                   Expect.equal (championOf cup4) (Some final.Head.AwayClubId) "the final's winner is the champion"
 
               testCase "six clubs: the weakest four play a preliminary round and the two strongest get byes"
               <| fun _ ->
                   let reputations =
-                      [ 901, 4000; 902, 5000; 903, 6000; 904, 7000; 905, 8000; 906, 9000 ]
+                      [ ClubId 901, 4000
+                        ClubId 902, 5000
+                        ClubId 903, 6000
+                        ClubId 904, 7000
+                        ClubId 905, 8000
+                        ClubId 906, 9000 ]
 
                   let gs0 = emptyWorld () |> withReputations reputations
                   let clubs = reputations |> List.map fst
                   let cupId = 501
 
-                  let cup = cupOf gs0 cupId (StraightKnockout(SingleLeg ExtraTimeThenPenalties)) clubs
+                  let cup =
+                      cupOf gs0 (CompetitionId cupId) (StraightKnockout(SingleLeg ExtraTimeThenPenalties)) clubs
+
                   let prelimClubs = clubsOfTies cup
-                  Expect.equal prelimClubs (Set.ofList [ 901; 902; 903; 904 ]) "the four weakest clubs play first"
+
+                  Expect.equal
+                      prelimClubs
+                      (Set.ofList [ (ClubId 901); ClubId 902; ClubId 903; ClubId 904 ])
+                      "the four weakest clubs play first"
 
                   Expect.equal
                       (roundOf (fixturesOf cup).Head)
@@ -220,8 +238,11 @@ module CompetitionProgressTests =
                   let gs1 = withCups gs0 [ cup ]
                   let day = (fixturesOf cup).Head.ScheduledDate
 
-                  let gs2 = playCup gs1 cupId (fun _ -> true) (fun _ -> 1, 0) |> advanceAt day
-                  let cup2 = cupById gs2 cupId
+                  let gs2 =
+                      playCup gs1 (CompetitionId cupId) (fun _ -> true) (fun _ -> 1, 0)
+                      |> advanceAt day
+
+                  let cup2 = cupById gs2 (CompetitionId cupId)
 
                   let firstRound =
                       fixturesOf cup2 |> List.filter (fun f -> roundOf f = Some(KnockoutRound 4))
@@ -235,7 +256,7 @@ module CompetitionProgressTests =
 
                   Expect.equal drawn (Set.ofList clubs) "every entrant is drawn, none is silently eliminated"
 
-                  let byes = Set.ofList [ 905; 906 ]
+                  let byes = Set.ofList [ ClubId 905; ClubId 906 ]
 
                   let fourClubs =
                       firstRound
@@ -251,19 +272,19 @@ module CompetitionProgressTests =
                   let tie: KnockoutTie =
                       { TieId = 1
                         Round = Final
-                        HomeClubId = 901
-                        AwayClubId = 902
-                        Leg1FixtureId = Some 7001
+                        HomeClubId = (ClubId 901)
+                        AwayClubId = (ClubId 902)
+                        Leg1FixtureId = Some(MatchId 7001)
                         Leg2FixtureId = None
                         AggregateScore = None
                         WinnerId = None }
 
                   let fixture: MatchFixture =
-                      { Id = 7001
-                        CompetitionId = 600
+                      { Id = (MatchId 7001)
+                        CompetitionId = (CompetitionId 600)
                         Round = Some Final
-                        HomeClubId = 901
-                        AwayClubId = 902
+                        HomeClubId = (ClubId 901)
+                        AwayClubId = (ClubId 902)
                         ScheduledDate = DateTime(season gs0, 9, 10)
                         Played = true
                         HomeScore = Some 1
@@ -275,19 +296,23 @@ module CompetitionProgressTests =
                         Review = None }
 
                   let cup =
-                      { Id = 600
+                      { Id = (CompetitionId 600)
                         Name = "Test Cup"
                         BroadcastIdentity = BroadcastIdentity.generated "competition:test-cup"
                         Type = NationalCup(StraightKnockout(SingleLeg ExtraTimeThenPenalties), [])
                         Country = Some "TST"
                         Season = season gs0
-                        ClubIds = [ 901; 902 ]
-                        Fixtures = Map.ofList [ 7001, fixture ]
+                        ClubIds = [ (ClubId 901); ClubId 902 ]
+                        Fixtures = Map.ofList [ (MatchId 7001), fixture ]
                         Standings = Map.empty
                         KnockoutTies = Map.ofList [ 1, tie ] }
 
                   let settled = withCups gs0 [ cup ] |> advanceAt fixture.ScheduledDate
-                  Expect.equal (championOf (cupById settled 600)) (Some 902) "the side with more shootout goals wins"
+
+                  Expect.equal
+                      (championOf (cupById settled (CompetitionId 600)))
+                      (Some(ClubId 902))
+                      "the side with more shootout goals wins"
 
               testCase "a level single leg with no shootout is a fair coin seeded by the fixture"
               <| fun _ ->
@@ -297,8 +322,8 @@ module CompetitionProgressTests =
                       let tie: KnockoutTie =
                           { TieId = 1
                             Round = Final
-                            HomeClubId = 901
-                            AwayClubId = 902
+                            HomeClubId = (ClubId 901)
+                            AwayClubId = (ClubId 902)
                             Leg1FixtureId = Some fixtureId
                             Leg2FixtureId = None
                             AggregateScore = None
@@ -306,10 +331,10 @@ module CompetitionProgressTests =
 
                       let fixture: MatchFixture =
                           { Id = fixtureId
-                            CompetitionId = 700 + fixtureId
+                            CompetitionId = CompetitionId(700 + MatchId.value fixtureId)
                             Round = Some Final
-                            HomeClubId = 901
-                            AwayClubId = 902
+                            HomeClubId = (ClubId 901)
+                            AwayClubId = (ClubId 902)
                             ScheduledDate = DateTime(season gs0, 9, 10)
                             Played = true
                             HomeScore = Some 0
@@ -317,30 +342,32 @@ module CompetitionProgressTests =
                             Events = []
                             Review = None }
 
-                      { Id = 700 + fixtureId
+                      { Id = CompetitionId(700 + MatchId.value fixtureId)
                         Name = "Coin Cup"
                         BroadcastIdentity = BroadcastIdentity.generated "competition:coin-cup"
                         Type = NationalCup(StraightKnockout(SingleLeg ExtraTimeThenPenalties), [])
                         Country = Some "TST"
                         Season = season gs0
-                        ClubIds = [ 901; 902 ]
+                        ClubIds = [ (ClubId 901); ClubId 902 ]
                         Fixtures = Map.ofList [ fixtureId, fixture ]
                         Standings = Map.empty
                         KnockoutTies = Map.ofList [ 1, tie ] }
 
-                  let cups = [ 1..60 ] |> List.map cupFor
+                  let cups = [ 1..60 ] |> List.map (fun i -> cupFor (MatchId i))
                   let resolved = withCups gs0 cups |> advanceAt (DateTime(season gs0, 9, 10))
 
                   let winners =
-                      [ 1..60 ] |> List.map (fun id -> championOf (cupById resolved (700 + id)))
+                      [ 1..60 ]
+                      |> List.map (fun id -> championOf (cupById resolved (CompetitionId(700 + id))))
 
-                  Expect.isTrue (winners |> List.contains (Some 901)) "the home side wins some coins"
-                  Expect.isTrue (winners |> List.contains (Some 902)) "the away side wins some coins"
+                  Expect.isTrue (winners |> List.contains (Some(ClubId 901))) "the home side wins some coins"
+                  Expect.isTrue (winners |> List.contains (Some(ClubId 902))) "the away side wins some coins"
 
                   let again = withCups gs0 cups |> advanceAt (DateTime(season gs0, 9, 10))
 
                   let repeated =
-                      [ 1..60 ] |> List.map (fun id -> championOf (cupById again (700 + id)))
+                      [ 1..60 ]
+                      |> List.map (fun id -> championOf (cupById again (CompetitionId(700 + id))))
 
                   Expect.equal repeated winners "the same fixtures settle the same way every time"
 
@@ -349,22 +376,22 @@ module CompetitionProgressTests =
                   let gs0 = emptyWorld ()
 
                   let legs =
-                      [ { Id = 8001
-                          CompetitionId = 800
+                      [ { Id = (MatchId 8001)
+                          CompetitionId = (CompetitionId 800)
                           Round = Some Final
-                          HomeClubId = 901
-                          AwayClubId = 902
+                          HomeClubId = (ClubId 901)
+                          AwayClubId = (ClubId 902)
                           ScheduledDate = DateTime(season gs0, 9, 10)
                           Played = true
                           HomeScore = Some 2
                           AwayScore = Some 1
                           Events = []
                           Review = None }
-                        { Id = 8002
-                          CompetitionId = 800
+                        { Id = (MatchId 8002)
+                          CompetitionId = (CompetitionId 800)
                           Round = Some Final
-                          HomeClubId = 902
-                          AwayClubId = 901
+                          HomeClubId = (ClubId 902)
+                          AwayClubId = (ClubId 901)
                           ScheduledDate = DateTime(season gs0, 9, 17)
                           Played = true
                           HomeScore = Some 2
@@ -373,13 +400,13 @@ module CompetitionProgressTests =
                           Review = None } ]
 
                   let cup =
-                      { Id = 800
+                      { Id = (CompetitionId 800)
                         Name = "Two Legs"
                         BroadcastIdentity = BroadcastIdentity.generated "competition:two-legs"
                         Type = NationalCup(StraightKnockout(TwoLegs ExtraTimeThenPenalties), [])
                         Country = Some "TST"
                         Season = season gs0
-                        ClubIds = [ 901; 902 ]
+                        ClubIds = [ (ClubId 901); ClubId 902 ]
                         Fixtures = legs |> List.map (fun f -> f.Id, f) |> Map.ofList
                         Standings = Map.empty
                         KnockoutTies =
@@ -387,17 +414,17 @@ module CompetitionProgressTests =
                               [ 1,
                                 { TieId = 1
                                   Round = Final
-                                  HomeClubId = 901
-                                  AwayClubId = 902
-                                  Leg1FixtureId = Some 8001
-                                  Leg2FixtureId = Some 8002
+                                  HomeClubId = (ClubId 901)
+                                  AwayClubId = (ClubId 902)
+                                  Leg1FixtureId = Some(MatchId 8001)
+                                  Leg2FixtureId = Some(MatchId 8002)
                                   AggregateScore = None
                                   WinnerId = None } ] }
 
                   // 901 wins leg one 2-1 and 902 wins leg two 2-0, so 902 takes the tie 3-2 on aggregate.
                   let settled = withCups gs0 [ cup ] |> advanceAt (DateTime(season gs0, 9, 17))
-                  let decided = cupById settled 800 |> fun c -> c.KnockoutTies[1]
-                  Expect.equal decided.WinnerId (Some 902) "902 wins on aggregate 3-2 despite losing leg one"
+                  let decided = cupById settled (CompetitionId 800) |> fun c -> c.KnockoutTies[1]
+                  Expect.equal decided.WinnerId (Some(ClubId 902)) "902 wins on aggregate 3-2 despite losing leg one"
                   Expect.equal decided.AggregateScore (Some(2, 3)) "aggregate is kept on the tie"
 
               testCase "two legs: a level aggregate goes to the away goals under the away-goals rule"
@@ -406,22 +433,22 @@ module CompetitionProgressTests =
 
                   // Leg one: 901 2-1 902. Leg two: 902 1-0 901. Aggregate 2-2, with away goals 1 (902) against 0 (901).
                   let legs =
-                      [ { Id = 8101
-                          CompetitionId = 810
+                      [ { Id = (MatchId 8101)
+                          CompetitionId = (CompetitionId 810)
                           Round = Some Final
-                          HomeClubId = 901
-                          AwayClubId = 902
+                          HomeClubId = (ClubId 901)
+                          AwayClubId = (ClubId 902)
                           ScheduledDate = DateTime(season gs0, 9, 10)
                           Played = true
                           HomeScore = Some 2
                           AwayScore = Some 1
                           Events = []
                           Review = None }
-                        { Id = 8102
-                          CompetitionId = 810
+                        { Id = (MatchId 8102)
+                          CompetitionId = (CompetitionId 810)
                           Round = Some Final
-                          HomeClubId = 902
-                          AwayClubId = 901
+                          HomeClubId = (ClubId 902)
+                          AwayClubId = (ClubId 901)
                           ScheduledDate = DateTime(season gs0, 9, 17)
                           Played = true
                           HomeScore = Some 1
@@ -430,13 +457,13 @@ module CompetitionProgressTests =
                           Review = None } ]
 
                   let cup =
-                      { Id = 810
+                      { Id = (CompetitionId 810)
                         Name = "Away Goals"
                         BroadcastIdentity = BroadcastIdentity.generated "competition:away-goals"
                         Type = NationalCup(StraightKnockout(TwoLegs AwayGoals), [])
                         Country = Some "TST"
                         Season = season gs0
-                        ClubIds = [ 901; 902 ]
+                        ClubIds = [ (ClubId 901); ClubId 902 ]
                         Fixtures = legs |> List.map (fun f -> f.Id, f) |> Map.ofList
                         Standings = Map.empty
                         KnockoutTies =
@@ -444,15 +471,19 @@ module CompetitionProgressTests =
                               [ 1,
                                 { TieId = 1
                                   Round = Final
-                                  HomeClubId = 901
-                                  AwayClubId = 902
-                                  Leg1FixtureId = Some 8101
-                                  Leg2FixtureId = Some 8102
+                                  HomeClubId = (ClubId 901)
+                                  AwayClubId = (ClubId 902)
+                                  Leg1FixtureId = Some(MatchId 8101)
+                                  Leg2FixtureId = Some(MatchId 8102)
                                   AggregateScore = None
                                   WinnerId = None } ] }
 
                   let settled = withCups gs0 [ cup ] |> advanceAt (DateTime(season gs0, 9, 17))
-                  Expect.equal (championOf (cupById settled 810)) (Some 902) "the club that scored away wins"
+
+                  Expect.equal
+                      (championOf (cupById settled (CompetitionId 810)))
+                      (Some(ClubId 902))
+                      "the club that scored away wins"
 
               testCase "groups: the knockout opens only after the last group match and holds the top two of each group"
               <| fun _ ->
@@ -465,17 +496,17 @@ module CompetitionProgressTests =
                         Tiebreakers = [ GoalDifference; GoalsScored ] }
 
                   let gs0 = emptyWorld ()
-                  let clubs = [ 901..908 ]
+                  let clubs = [ 901..908 ] |> List.map ClubId
                   let cupId = 502
 
                   let cup =
-                      cupOf gs0 cupId (GroupThenKnockout(rules, SingleLeg ExtraTimeThenPenalties)) clubs
+                      cupOf gs0 (CompetitionId cupId) (GroupThenKnockout(rules, SingleLeg ExtraTimeThenPenalties)) clubs
 
                   Expect.equal cup.Fixtures.Count 12 "two groups of four, each a single round robin"
                   Expect.isEmpty cup.KnockoutTies "no knockout before the groups finish"
 
                   let score (fixture: MatchFixture) =
-                      match fixture.Id % 3 with
+                      match MatchId.value fixture.Id % 3 with
                       | 0 -> 0, 1
                       | 1 -> 2, 0
                       | _ -> 1, 1
@@ -486,16 +517,18 @@ module CompetitionProgressTests =
                   let gs1 = withCups gs0 [ cup ]
 
                   let gs2 =
-                      playCup gs1 cupId (fun f -> f.Id <> last.Id) score
+                      playCup gs1 (CompetitionId cupId) (fun f -> f.Id <> last.Id) score
                       |> advanceAt (cup.Fixtures[last.Id].ScheduledDate)
 
-                  Expect.isEmpty (cupById gs2 cupId).KnockoutTies "the last group match is still to be played"
+                  Expect.isEmpty
+                      (cupById gs2 (CompetitionId cupId)).KnockoutTies
+                      "the last group match is still to be played"
 
                   let gs3 =
-                      playCup gs2 cupId (fun f -> f.Id = last.Id) score
+                      playCup gs2 (CompetitionId cupId) (fun f -> f.Id = last.Id) score
                       |> advanceAt last.ScheduledDate
 
-                  let decided = cupById gs3 cupId
+                  let decided = cupById gs3 (CompetitionId cupId)
 
                   // Reference table: points, then goal difference, then goals scored, then the lower id.
                   let table =
@@ -588,7 +621,7 @@ module CompetitionProgressTests =
 
                       for compId, cup in cups do
                           match championOf cup with
-                          | None -> failtestf "cup %d has no champion" compId
+                          | None -> failtestf "cup %d has no champion" (CompetitionId.value compId)
                           | Some champion ->
                               let published =
                                   result.NextSeasonGs.News
@@ -597,7 +630,9 @@ module CompetitionProgressTests =
                                       | NewsKind.Champion(club, cid) -> cid = compId && club = champion
                                       | _ -> false)
 
-                              Expect.isTrue published (sprintf "cup %d champion is published" compId)
+                              Expect.isTrue
+                                  published
+                                  (sprintf "cup %d champion is published" (CompetitionId.value compId))
 
                       let codes (state: GameState) =
                           WorldInvariants.check config state

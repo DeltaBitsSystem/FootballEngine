@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Systems.Players.Actions
 
+open FootballEngine
+
 open Expecto
 open FootballEngine.Core.Match
 open FootballEngine.Core.Tests.Infrastructure

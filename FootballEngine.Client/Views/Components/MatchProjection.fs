@@ -40,7 +40,7 @@ module MatchProjection =
         match flow with
         | 1uy -> MatchSituation.Goal
         | 2uy -> MatchSituation.VarReview
-        | 3uy -> MatchSituation.Injury(if down >= 0 then Some down else None)
+        | 3uy -> MatchSituation.Injury(if down >= 0 then Some(PlayerId down) else None)
         | 4uy -> MatchSituation.Restart(restartOfCode signal)
         | 5uy -> MatchSituation.HalfTime
         | 6uy -> MatchSituation.ExtraTimeBreak
@@ -66,7 +66,7 @@ module MatchProjection =
         (travelDistances: float32[])
         (conditions: float32[])
         (active: bool[])
-        (ids: FootballEngine.Core.Match.PlayerId[])
+        (ids: FootballEngine.PlayerId[])
         (names: string[])
         (starterCount: int)
         (controller: int option)
@@ -122,7 +122,7 @@ module MatchProjection =
             if not active[i] then
                 None
             else
-                let (FootballEngine.Core.Match.PlayerId id) = ids[i]
+                let id = ids[i]
 
                 if System.String.IsNullOrWhiteSpace names[i] then
                     invalidArg "names" $"active player slot {i} has no display name"
@@ -154,14 +154,14 @@ module MatchProjection =
                       ShortName = name
                       Condition = int (System.Math.Clamp(float conditions[i], 0.0, 1.0) * 100.0)
                       IsHome = isHome
-                      HasBall = controller = Some id
+                      HasBall = controller = Some(PlayerId.value id)
                       IsSidelined = false })
 
     let project
         (homeNames: string[])
         (awayNames: string[])
-        (homeIds: FootballEngine.Core.Match.PlayerId[])
-        (awayIds: FootballEngine.Core.Match.PlayerId[])
+        (homeIds: FootballEngine.PlayerId[])
+        (awayIds: FootballEngine.PlayerId[])
         (homeStarterCount: int)
         (awayStarterCount: int)
         (homeClubId: ClubId)

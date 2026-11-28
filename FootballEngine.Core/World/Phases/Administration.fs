@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.World
@@ -151,7 +153,7 @@ module Administration =
         if injection > 0m then
             Finance.recordRevenue
                 date
-                $"takeover:{clubId}:{date:yyyyMMdd}"
+                $"takeover:{ClubId.value clubId}:{date:yyyyMMdd}"
                 "Takeover investment"
                 ownerCapitalAccount
                 injection

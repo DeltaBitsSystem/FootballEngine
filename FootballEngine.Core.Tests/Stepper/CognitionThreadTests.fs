@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Stepper
 
+open FootballEngine
+
 open Expecto
 open Microsoft.FSharp.Reflection
 open FootballEngine.Core.Match

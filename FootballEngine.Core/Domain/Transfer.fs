@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 
 
@@ -211,7 +213,8 @@ module Transfer =
         : Result<GameState, string> =
         match gs.Clubs |> Map.tryFind buyer.Id, gs.Clubs |> Map.tryFind seller.Id with
         | Some currentBuyer, Some currentSeller ->
-            let reservationId = $"transfer:{player.Id}:{buyer.Id}:{fee}"
+            let reservationId =
+                $"transfer:{PlayerId.value player.Id}:{ClubId.value buyer.Id}:{fee}"
 
             let obligation =
                 { Id = reservationId

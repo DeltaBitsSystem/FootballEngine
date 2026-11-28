@@ -24,13 +24,13 @@ let routeTests =
         "Route paths"
         [ roundTrip Route.Home
           roundTrip (Route.Inbox(InboxRoute(Some 4)))
-          roundTrip (Route.Squad(SquadRoute.Detail 12))
+          roundTrip (Route.Squad(SquadRoute.Detail(PlayerId 12)))
           roundTrip (Route.Transfers TransferRoute.IncomingOffers)
           roundTrip (Route.Transfers TransferRoute.Negotiations)
           roundTrip (Route.Transfers(TransferRoute.Negotiation 8))
           roundTrip (Route.Finances(FinanceRoute.Operation "winter/fees"))
           roundTrip (Route.Settings(SettingsRoute.Category SettingsCategory.Simulation))
-          roundTrip (Route.Match(3, MatchPhase.Replay)) ]
+          roundTrip (Route.Match(MatchId 3, MatchPhase.Replay)) ]
 
 let setupLoadTests =
     testCase "opening load game lists slots without entering a career"
@@ -95,11 +95,11 @@ let matchNavigationTests =
               let date = DateTime(2026, 8, 1)
 
               let fixture =
-                  { Id = 42
-                    CompetitionId = 1
+                  { Id = MatchId 42
+                    CompetitionId = CompetitionId 1
                     Round = None
-                    HomeClubId = 7
-                    AwayClubId = 8
+                    HomeClubId = ClubId 7
+                    AwayClubId = ClubId 8
                     ScheduledDate = date
                     Played = false
                     HomeScore = None
@@ -108,7 +108,7 @@ let matchNavigationTests =
                     Review = None }
 
               let competition =
-                  { Id = 1
+                  { Id = CompetitionId 1
                     Name = "Test League"
                     BroadcastIdentity = BroadcastIdentity.generated "competition:1"
                     Type =
@@ -122,7 +122,7 @@ let matchNavigationTests =
                       )
                     Country = Some "TST"
                     Season = 2026
-                    ClubIds = [ 7; 8 ]
+                    ClubIds = [ ClubId 7; ClubId 8 ]
                     Fixtures = Map.ofList [ fixture.Id, fixture ]
                     Standings = Map.empty
                     KnockoutTies = Map.empty }
@@ -143,7 +143,7 @@ let matchNavigationTests =
                     Countries = Map.empty
                     DataLock = Unchecked.defaultof<_>
                     UserClubId = fixture.HomeClubId
-                    UserStaffId = 0
+                    UserStaffId = StaffId 0
                     PrimaryCountry = "TST"
                     Inbox = []
                     NextInboxId = 1
@@ -199,13 +199,13 @@ let matchNavigationTests =
               let snapshot: Replay.ReplaySnapshot =
                   { Tick = 0<subtick>
                     HomePlayerIds =
-                      [| FootballEngine.Core.Match.PlayerId 1
-                         FootballEngine.Core.Match.PlayerId 2
-                         FootballEngine.Core.Match.PlayerId 3 |]
+                      [| FootballEngine.PlayerId 1
+                         FootballEngine.PlayerId 2
+                         FootballEngine.PlayerId 3 |]
                     AwayPlayerIds =
-                      [| FootballEngine.Core.Match.PlayerId 4
-                         FootballEngine.Core.Match.PlayerId 5
-                         FootballEngine.Core.Match.PlayerId 6 |]
+                      [| FootballEngine.PlayerId 4
+                         FootballEngine.PlayerId 5
+                         FootballEngine.PlayerId 6 |]
                     HomeScore = 0
                     AwayScore = 0
                     Flow = 0uy
@@ -281,16 +281,16 @@ let matchNavigationTests =
                   MatchProjection.project
                       [| "A"; "B"; "C" |]
                       [| "D"; "E"; "F" |]
-                      [| FootballEngine.Core.Match.PlayerId 1
-                         FootballEngine.Core.Match.PlayerId 2
-                         FootballEngine.Core.Match.PlayerId 3 |]
-                      [| FootballEngine.Core.Match.PlayerId 4
-                         FootballEngine.Core.Match.PlayerId 5
-                         FootballEngine.Core.Match.PlayerId 6 |]
+                      [| FootballEngine.PlayerId 1
+                         FootballEngine.PlayerId 2
+                         FootballEngine.PlayerId 3 |]
+                      [| FootballEngine.PlayerId 4
+                         FootballEngine.PlayerId 5
+                         FootballEngine.PlayerId 6 |]
                       2
                       2
-                      7
-                      8
+                      (ClubId 7)
+                      (ClubId 8)
                       "Home"
                       "Away"
                       None
@@ -316,30 +316,30 @@ let matchNavigationTests =
                   MatchProjection.project
                       [| "A"; "B"; "C" |]
                       [| "D"; "E"; "F" |]
-                      [| FootballEngine.Core.Match.PlayerId 1
-                         FootballEngine.Core.Match.PlayerId 2
-                         FootballEngine.Core.Match.PlayerId 3 |]
-                      [| FootballEngine.Core.Match.PlayerId 4
-                         FootballEngine.Core.Match.PlayerId 5
-                         FootballEngine.Core.Match.PlayerId 6 |]
+                      [| FootballEngine.PlayerId 1
+                         FootballEngine.PlayerId 2
+                         FootballEngine.PlayerId 3 |]
+                      [| FootballEngine.PlayerId 4
+                         FootballEngine.PlayerId 5
+                         FootballEngine.PlayerId 6 |]
                       2
                       2
-                      7
-                      8
+                      (ClubId 7)
+                      (ClubId 8)
                       "Home"
                       "Away"
                       None
                       { restored with Flow = 3uy }
                       0.0
 
-              Expect.equal stoppage.Situation (MatchSituation.Injury(Some 5)) "the viewer knows who is down"
+              Expect.equal stoppage.Situation (MatchSituation.Injury(Some(PlayerId 5))) "the viewer knows who is down"
               Expect.isTrue (frame.Players |> Array.exists _.HasBall) "in play the controller carries the ball"
 
               Expect.isFalse
                   (stoppage.Players |> Array.exists _.HasBall)
                   "nobody is shown carrying the ball while play is stopped for an injury"
 
-              let homeCarrier = frame.Players |> Array.find (fun player -> player.Id = 1)
+              let homeCarrier = frame.Players |> Array.find (fun player -> player.Id = PlayerId 1)
               Expect.equal homeCarrier.TravelDistance 3.5 "projection preserves distance-driven gait"
               Expect.equal homeCarrier.Height (float snapshot.HomeZ[0]) "projection preserves authoritative body height"
               Expect.equal homeCarrier.VelocityZ -1.25 "projection preserves descending motion"
@@ -394,10 +394,13 @@ let matchNavigationTests =
               Expect.isTrue oldReplayRejected "replay readers reject incompatible formats explicitly"
 
               Expect.isTrue
-                  (frame.Players |> Array.exists (fun player -> player.Id = 1 && player.HasBall))
+                  (frame.Players
+                   |> Array.exists (fun player -> player.Id = PlayerId 1 && player.HasBall))
                   "ball control survives replay"
 
-              Expect.isFalse (frame.Players |> Array.exists (fun player -> player.Id = 3)) "bench slots stay hidden"
+              Expect.isFalse
+                  (frame.Players |> Array.exists (fun player -> player.Id = PlayerId 3))
+                  "bench slots stay hidden"
 
               let substitutionSnapshot =
                   { restored with
@@ -407,16 +410,16 @@ let matchNavigationTests =
                   MatchProjection.project
                       [| "A"; "B"; "C" |]
                       [| "D"; "E"; "F" |]
-                      [| FootballEngine.Core.Match.PlayerId 1
-                         FootballEngine.Core.Match.PlayerId 2
-                         FootballEngine.Core.Match.PlayerId 3 |]
-                      [| FootballEngine.Core.Match.PlayerId 4
-                         FootballEngine.Core.Match.PlayerId 5
-                         FootballEngine.Core.Match.PlayerId 6 |]
+                      [| FootballEngine.PlayerId 1
+                         FootballEngine.PlayerId 2
+                         FootballEngine.PlayerId 3 |]
+                      [| FootballEngine.PlayerId 4
+                         FootballEngine.PlayerId 5
+                         FootballEngine.PlayerId 6 |]
                       2
                       2
-                      7
-                      8
+                      (ClubId 7)
+                      (ClubId 8)
                       "Home"
                       "Away"
                       None
@@ -424,36 +427,36 @@ let matchNavigationTests =
                       1.0
 
               let substitute =
-                  afterSubstitution.Players |> Array.find (fun player -> player.Id = 3)
+                  afterSubstitution.Players |> Array.find (fun player -> player.Id = PlayerId 3)
 
               Expect.equal substitute.VisualSlot 1 "a substitute reuses the vacant starter model"
 
               Expect.isFalse
-                  (afterSubstitution.Players |> Array.exists (fun player -> player.Id = 2))
+                  (afterSubstitution.Players |> Array.exists (fun player -> player.Id = PlayerId 2))
                   "the outgoing player is not rendered"
 
               let mismatchedRoster =
                   { restored with
                       HomePlayerIds =
-                          [| FootballEngine.Core.Match.PlayerId 1
-                             FootballEngine.Core.Match.PlayerId 22
-                             FootballEngine.Core.Match.PlayerId 3 |] }
+                          [| FootballEngine.PlayerId 1
+                             FootballEngine.PlayerId 22
+                             FootballEngine.PlayerId 3 |] }
 
               let mismatchedRosterRejected =
                   try
                       MatchProjection.project
                           [| "A"; "B"; "C" |]
                           [| "D"; "E"; "F" |]
-                          [| FootballEngine.Core.Match.PlayerId 1
-                             FootballEngine.Core.Match.PlayerId 2
-                             FootballEngine.Core.Match.PlayerId 3 |]
-                          [| FootballEngine.Core.Match.PlayerId 4
-                             FootballEngine.Core.Match.PlayerId 5
-                             FootballEngine.Core.Match.PlayerId 6 |]
+                          [| FootballEngine.PlayerId 1
+                             FootballEngine.PlayerId 2
+                             FootballEngine.PlayerId 3 |]
+                          [| FootballEngine.PlayerId 4
+                             FootballEngine.PlayerId 5
+                             FootballEngine.PlayerId 6 |]
                           2
                           2
-                          7
-                          8
+                          (ClubId 7)
+                          (ClubId 8)
                           "Home"
                           "Away"
                           None
@@ -490,7 +493,7 @@ let matchRuntimeLifecycleTests =
             { initial with
                 Mode = InGame(Unchecked.defaultof<GameState>, NotEmployed)
                 Navigation =
-                    { Current = Route.Match(42, MatchPhase.Live)
+                    { Current = Route.Match(MatchId 42, MatchPhase.Live)
                       Back = []
                       Forward = [] }
                 Match =

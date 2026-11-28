@@ -1,10 +1,12 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 open FootballEngine.Core.Match
 
 type ScoutingTarget =
-    | PlayerTarget of FootballEngine.Domain.PlayerId
+    | PlayerTarget of FootballEngine.PlayerId
     | PositionTarget of Position
 
 type ScoutingAssignmentStatus =
@@ -24,7 +26,7 @@ type ScoutingAssignment =
 
 type PlayerKnowledge =
     {
-        Player: FootballEngine.Domain.PlayerId
+        Player: FootballEngine.PlayerId
         CurrentSkillRange: int * int
         PotentialRange: int * int
         WageRange: decimal * decimal
@@ -45,7 +47,7 @@ type RecruitmentNeed =
 
 type RecruitmentReport =
     { Assignment: ScoutingAssignmentId
-      Player: FootballEngine.Domain.PlayerId
+      Player: FootballEngine.PlayerId
       Knowledge: PlayerKnowledge
       Evidence: string list }
 
@@ -61,7 +63,7 @@ module ScoutingAssignment =
 
 module PlayerKnowledge =
     let stableKey (assignment: ScoutingAssignment) =
-        $"scout:{assignment.Id}:{assignment.Scout}:{assignment.Due.Ticks}"
+        $"scout:{assignment.Id}:{StaffId.value assignment.Scout}:{assignment.Due.Ticks}"
 
     let preserve (knowledge: PlayerKnowledge) (sameReportKey: string) = knowledge.ReportKey = sameReportKey
 

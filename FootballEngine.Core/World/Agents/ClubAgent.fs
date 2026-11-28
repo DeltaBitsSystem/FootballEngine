@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Agents
 
+open FootballEngine
+
 open FootballEngine.Data
 open FootballEngine.Domain
 open FootballEngine.Generation
@@ -105,14 +107,18 @@ module YouthGen =
                 let nextId =
                     state.Players
                     |> Map.toList
-                    |> List.map fst
-                    |> fun ids -> if ids.IsEmpty then 1 else List.max ids + 1
+                    |> List.map (fst >> PlayerId.value)
+                    |> fun ids ->
+                        if ids.IsEmpty then
+                            PlayerId 1
+                        else
+                            PlayerId(List.max ids + 1)
 
                 // A youth cohort must not depend on a process-global RNG after loading a career.
                 let seed =
                     (uint64 (uint32 state.Season) <<< 32)
-                    ^^^ (uint64 (uint32 clubId) <<< 16)
-                    ^^^ uint64 (uint32 nextId)
+                    ^^^ (uint64 (uint32 (ClubId.value clubId)) <<< 16)
+                    ^^^ uint64 (uint32 (PlayerId.value nextId))
 
                 let raw =
                     FootballEngine.RNG.withSeed seed (fun () ->

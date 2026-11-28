@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Team position (ex TeamShape): where the team stands. Each pipeline stage
 /// fixes a failure the previous one cannot see: the HELIOS formation gives a
 /// coherent ball-tracking shape, the directive nudge carries the manager's

@@ -1,5 +1,7 @@
 namespace FootballEngine.LiveMatch
 
+open FootballEngine
+
 open FootballEngine.Domain
 open FootballEngine.Core.Match
 
@@ -42,8 +44,8 @@ type LiveMatchStatus =
     | Failed of message: string
 
 and DecisionPrompt =
-    | InjuryDecision of playerId: FootballEngine.Domain.PlayerId
-    | DismissalDecision of playerId: FootballEngine.Domain.PlayerId
+    | InjuryDecision of playerId: FootballEngine.PlayerId
+    | DismissalDecision of playerId: FootballEngine.PlayerId
     | SubstitutionRequired of reason: string
 
 type LiveMatchSource =
@@ -85,7 +87,7 @@ type ClubMatchIdentity =
     }
 
 type MatchPlayerIdentity =
-    { Id: FootballEngine.Domain.PlayerId
+    { Id: FootballEngine.PlayerId
       Name: string
       IsGoalkeeper: bool }
 
@@ -105,7 +107,7 @@ type FixtureContext =
       AwayLineup: MatchTeamIdentity
       UserClubId: ClubId
       BroadcastIdentity: BroadcastIdentity
-      PlayerNames: Map<FootballEngine.Core.Match.PlayerId, string>
+      PlayerNames: Map<FootballEngine.PlayerId, string>
       Round: Round option
       Leg: int option
       AggregateScore: (int * int) option
@@ -163,8 +165,8 @@ type TouchlineInstruction =
     | Encourage
 
 type SubstitutionChange =
-    { Outgoing: FootballEngine.Domain.PlayerId
-      Incoming: FootballEngine.Domain.PlayerId
+    { Outgoing: FootballEngine.PlayerId
+      Incoming: FootballEngine.PlayerId
       Role: PlayerRole
       Duty: PlayerDuty }
 
@@ -173,8 +175,8 @@ type LiveMatchCommandPayload =
     | ChangeFormation of Formation
     | SetTeamInstruction of phase: TacticalPhase * instruction: TacticalInstruction
     | RemoveTeamInstruction of phase: TacticalPhase * instruction: TacticalInstruction
-    | SetPlayerRole of playerId: FootballEngine.Domain.PlayerId * role: PlayerRole * duty: PlayerDuty
-    | SetPlayerInstruction of playerId: FootballEngine.Domain.PlayerId * instruction: PlayerInstruction
+    | SetPlayerRole of playerId: FootballEngine.PlayerId * role: PlayerRole * duty: PlayerDuty
+    | SetPlayerInstruction of playerId: FootballEngine.PlayerId * instruction: PlayerInstruction
     | PrepareSubstitutions of changes: SubstitutionChange list
     | ConfirmSubstitutions of changes: SubstitutionChange list
     | IssueTouchlineInstruction of TouchlineInstruction
@@ -238,7 +240,7 @@ type MatchDayRail =
 type MatchDayUiState =
     { ManagerWorkspace: MatchDayWorkspace
       IntelligenceWorkspace: IntelligenceWorkspace
-      SelectedPlayerId: FootballEngine.Domain.PlayerId option
+      SelectedPlayerId: FootballEngine.PlayerId option
       SelectedEventId: MatchEventId option
       EvidenceQuery: ObservationQuery
       DraftSubstitutions: SubstitutionChange list
@@ -263,7 +265,7 @@ type CommentaryEntry =
       Text: string
       LocalizationKey: string
       Arguments: Map<string, string>
-      ActorIds: FootballEngine.Core.Match.PlayerId list
+      ActorIds: FootballEngine.PlayerId list
       EvidenceEventIds: MatchEventId list }
 
 type LiveMetrics = { Home: TeamStats; Away: TeamStats }
@@ -298,7 +300,7 @@ type LiveMatchMsg =
     | RuntimeStatusChanged of LiveMatchStatus
     | SelectManagerWorkspace of MatchDayWorkspace
     | SelectIntelligenceWorkspace of IntelligenceWorkspace
-    | SelectPlayer of FootballEngine.Domain.PlayerId option
+    | SelectPlayer of FootballEngine.PlayerId option
     | SetEvidenceQuery of ObservationQuery
     | SetDraftSubstitutions of SubstitutionChange list
     | SubmitDraftSubstitutions
@@ -406,7 +408,7 @@ module LiveMatchUpdate =
         MatchEventId(EventId.value (MatchEvent.id event))
 
     let private commentaryFor (_fixture: FixtureContext) (event: MatchEvent) =
-        let playerName (playerId: FootballEngine.Core.Match.PlayerId) =
+        let playerName (playerId: FootballEngine.PlayerId) =
             _fixture.PlayerNames
             |> Map.tryFind playerId
             |> Option.defaultValue "Unknown player"
@@ -637,12 +639,12 @@ module LiveMatchUpdate =
                             SelectedPlayerId = playerId
                             EvidenceQuery =
                                 { current.Ui.EvidenceQuery with
-                                    Actor = playerId |> Option.map FootballEngine.Core.Match.PlayerId } } },
+                                    Actor = playerId } } },
             NoEffect
         | SetEvidenceQuery query, Some current ->
             let query =
                 { query with
-                    Actor = current.Ui.SelectedPlayerId |> Option.map FootballEngine.Core.Match.PlayerId }
+                    Actor = current.Ui.SelectedPlayerId }
 
             if
                 query.FromTick < 0<subtick>

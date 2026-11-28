@@ -278,7 +278,7 @@ module CareerProjections =
             nextSevenDays gs
             |> List.tryHead
             |> Option.map (fun fixture ->
-                { Key = "fixture:" + string fixture.MatchId
+                { Key = "fixture:" + string (MatchId.value fixture.MatchId)
                   Priority = 2
                   Subject = FixtureDecision fixture
                   Deadline = Some fixture.Date

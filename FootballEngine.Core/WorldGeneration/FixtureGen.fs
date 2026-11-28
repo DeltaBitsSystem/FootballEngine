@@ -1,5 +1,7 @@
 namespace FootballEngine.Generation
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.World.Pulse
@@ -34,7 +36,7 @@ module FixtureGen =
         (homeId: ClubId)
         (awayId: ClubId)
         : MatchFixture =
-        { Id = id
+        { Id = MatchId id
           CompetitionId = compId
           Round = round
           HomeClubId = homeId
@@ -51,7 +53,7 @@ module FixtureGen =
             if clubIds.Length % 2 = 0 then
                 Array.ofList clubIds
             else
-                Array.append (Array.ofList clubIds) [| -1 |]
+                Array.append (Array.ofList clubIds) [| ClubId(-1) |]
 
         let n = teams.Length
         let mutable rotating = teams[1..]
@@ -64,7 +66,7 @@ module FixtureGen =
                 [ for i in 0 .. n / 2 - 1 do
                       let h, a = pool[i], pool[n - 1 - i]
 
-                      if h <> -1 && a <> -1 then
+                      if h <> ClubId(-1) && a <> ClubId(-1) then
                           yield round, h, a ]
 
             result <- result @ pairs
@@ -283,7 +285,10 @@ module FixtureGen =
         let round = if teams = 2 then Final else KnockoutRound teams
         let byes = byesOf ctx entrants
         let playing = entrants |> List.filter (fun club -> not (List.contains club byes))
-        let seed = PulseRandom.seedFor ctx.ExecutionSeed ctx.Today "cup-draw" ctx.Cup
+
+        let seed =
+            PulseRandom.seedFor ctx.ExecutionSeed ctx.Today "cup-draw" (CompetitionId.value ctx.Cup)
+
         let pairs = pairUp ctx (drawOrder seed playing)
         let busy = busyDays ctx.Busy
         let firstPick = firstFreeDay ctx busy playing notBefore

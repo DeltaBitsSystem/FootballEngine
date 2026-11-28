@@ -47,8 +47,8 @@ module CausePhrases =
         else
             gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue ""
 
-    let private player (gs: GameState) (PlayerId id) =
-        GameState.playerName gs id |> Option.defaultValue (string id)
+    let private player (gs: GameState) (id: PlayerId) =
+        GameState.playerName gs id |> Option.defaultValue (string (PlayerId.value id))
 
     let sentence (gs: GameState) (fixture: MatchFixture) (clock: ReportClock) (cause: MatchCause) : string =
         let team = team gs fixture

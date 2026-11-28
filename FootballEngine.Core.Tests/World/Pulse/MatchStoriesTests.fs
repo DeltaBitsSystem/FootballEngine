@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World.Pulse
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -14,8 +16,8 @@ module MatchStoriesTests =
     let private clubIds = [ 1; 2; 3; 4; 5; 6 ]
 
     // Reputation descends with the id so "top two by reputation" is clubs 1 and 2 and the user (6) is the weakest.
-    let private club id : Club =
-        { Id = id
+    let private club (id: int) : Club =
+        { Id = ClubId id
           Name = $"Club {id}"
           Nationality = "TST"
           Reputation = 10000 - id * 1500
@@ -41,18 +43,17 @@ module MatchStoriesTests =
 
     let private goal side scorer : FootballEngine.Core.Match.MatchEvent =
         { Tick = 0<FootballEngine.Core.Match.subtick>
-          Data =
-            FootballEngine.Core.Match.EventData.Goal(side, Some(FootballEngine.Core.Match.PlayerId scorer), None, 0.1) }
+          Data = FootballEngine.Core.Match.EventData.Goal(side, Some(PlayerId scorer), None, 0.1) }
 
     let private home = FootballEngine.Core.Match.ClubSide.Home
     let private away = FootballEngine.Core.Match.ClubSide.Away
 
     let private fixture id homeClub awayClub (date: DateTime) score events : MatchFixture =
         { Id = id
-          CompetitionId = 1
+          CompetitionId = CompetitionId 1
           Round = None
-          HomeClubId = homeClub
-          AwayClubId = awayClub
+          HomeClubId = ClubId homeClub
+          AwayClubId = ClubId awayClub
           ScheduledDate = date
           Played = Option.isSome score
           HomeScore = score |> Option.map fst
@@ -60,8 +61,8 @@ module MatchStoriesTests =
           Events = events
           Review = None }
 
-    let private standing id played won drawn lost gf ga : LeagueStanding =
-        { ClubId = id
+    let private standing (id: int) played won drawn lost gf ga : LeagueStanding =
+        { ClubId = ClubId id
           Played = played
           Won = won
           Drawn = drawn
@@ -71,7 +72,7 @@ module MatchStoriesTests =
           Points = won * 3 + drawn }
 
     let private competition fixtures standings : Competition =
-        { Id = 1
+        { Id = CompetitionId 1
           Name = "League"
           BroadcastIdentity = BroadcastIdentity.generated "competition:stories"
           Type =
@@ -85,7 +86,7 @@ module MatchStoriesTests =
             )
           Country = Some "TST"
           Season = 2030
-          ClubIds = clubIds
+          ClubIds = clubIds |> List.map ClubId
           Fixtures = fixtures |> List.map (fun (f: MatchFixture) -> f.Id, f) |> Map.ofList
           Standings = standings |> List.map (fun (s: LeagueStanding) -> s.ClubId, s) |> Map.ofList
           KnockoutTies = Map.empty }
@@ -99,14 +100,14 @@ module MatchStoriesTests =
           ManagerMilestones = Map.empty
           Season = 2030
           TrainingWeeksApplied = 0
-          Clubs = clubIds |> List.map (fun id -> id, club id) |> Map.ofList
+          Clubs = clubIds |> List.map (fun id -> ClubId id, club id) |> Map.ofList
           Players = Map.empty
           Staff = Map.empty
-          Competitions = Map.ofList [ 1, competition fixtures standings ]
+          Competitions = Map.ofList [ CompetitionId 1, competition fixtures standings ]
           Countries = Map.empty
           DataLock = TestDataLock.valid
-          UserClubId = 6
-          UserStaffId = 0
+          UserClubId = ClubId 6
+          UserStaffId = StaffId 0
           PrimaryCountry = "TST"
           Inbox = []
           NextInboxId = 1
@@ -129,16 +130,17 @@ module MatchStoriesTests =
           UserStudy = []
           FormerPlayers = Map.empty }
 
-    let private withResults id results (gs: GameState) =
+    let private withResults (id: int) results (gs: GameState) =
         { gs with
             Clubs =
                 gs.Clubs
                 |> Map.add
-                    id
-                    { gs.Clubs[id] with
+                    (ClubId id)
+                    { gs.Clubs[ClubId id] with
                         RecentResults = results } }
 
-    let private fixturesOf (gs: GameState) = gs.Competitions[1].Fixtures
+    let private fixturesOf (gs: GameState) =
+        gs.Competitions[CompetitionId 1].Fixtures
 
     // Pressure news (mood, unrest) rides the same run; these tests pin the story detectors only.
     let private kinds (gs: GameState) =
@@ -155,7 +157,7 @@ module MatchStoriesTests =
 
     // Clubs 3 and 4 are mid-reputation and not in the top three of an empty table, so scores alone drive the story.
     let private match34 score =
-        worldWith [ playedDay 1 3 4 score [] ] []
+        worldWith [ playedDay (MatchId 1) 3 4 score [] ] []
 
     let private ledgerTests =
         testList
@@ -163,11 +165,13 @@ module MatchStoriesTests =
             [ testCase "a played fixture prepends one result to each club and a quiet day changes nothing"
               <| fun _ ->
                   let gs = pulse (match34 (2, 0))
-                  Expect.equal gs.Clubs[3].RecentResults [ MatchOutcomeTag.Won ] "winner"
-                  Expect.equal gs.Clubs[4].RecentResults [ MatchOutcomeTag.Lost ] "loser"
-                  Expect.equal gs.Clubs[1].RecentResults [] "bystander"
+                  Expect.equal gs.Clubs[ClubId 3].RecentResults [ MatchOutcomeTag.Won ] "winner"
+                  Expect.equal gs.Clubs[ClubId 4].RecentResults [ MatchOutcomeTag.Lost ] "loser"
+                  Expect.equal gs.Clubs[ClubId 1].RecentResults [] "bystander"
 
-                  let quiet = worldWith [ fixture 1 3 4 (day.AddDays 1.0) (Some(2, 0)) [] ] []
+                  let quiet =
+                      worldWith [ fixture (MatchId 1) 3 4 (day.AddDays 1.0) (Some(2, 0)) [] ] []
+
                   Expect.equal (pulse quiet).Clubs quiet.Clubs "fixtures of other days are not counted"
 
               testCase "draws are recorded and history is truncated to the configured length"
@@ -179,38 +183,44 @@ module MatchStoriesTests =
                   let result = WorldPulse.run { config with RecentResultsKept = 3 } day gs
 
                   Expect.equal
-                      result.Clubs[3].RecentResults
+                      result.Clubs[ClubId 3].RecentResults
                       [ MatchOutcomeTag.Drawn; MatchOutcomeTag.Won; MatchOutcomeTag.Lost ]
                       "newest first, oldest dropped"
 
-                  Expect.equal result.Clubs[4].RecentResults [ MatchOutcomeTag.Drawn ] "both sides draw" ]
+                  Expect.equal result.Clubs[ClubId 4].RecentResults [ MatchOutcomeTag.Drawn ] "both sides draw" ]
 
     let private scorelineTests =
         testList
             "Scoreline stories"
             [ testCase "a win by the configured margin is a big win and a smaller one is not"
               <| fun _ ->
-                  Expect.equal (kinds (pulse (match34 (3, 0)))) [ NewsKind.BigWin(3, 4, 3, 0) ] "margin 3"
+                  Expect.equal
+                      (kinds (pulse (match34 (3, 0))))
+                      [ NewsKind.BigWin((ClubId 3), (ClubId 4), 3, 0) ]
+                      "margin 3"
+
                   Expect.isEmpty (kinds (pulse (match34 (2, 0)))) "margin 2"
                   Expect.isEmpty (kinds (pulse (match34 (3, 3)))) "no draws"
 
               testCase "the weaker club winning across the reputation gap is an upset that replaces the big win"
               <| fun _ ->
                   // Club 5 (2500) beats club 3 (5500): gap 3000 >= 1500, margin 3.
-                  let gs = worldWith [ playedDay 1 3 5 (0, 3) [] ] []
-                  Expect.equal (kinds (pulse gs)) [ NewsKind.Upset(5, 3, 3, 0) ] "only the upset"
+                  let gs = worldWith [ playedDay (MatchId 1) 3 5 (0, 3) [] ] []
+                  Expect.equal (kinds (pulse gs)) [ NewsKind.Upset((ClubId 5), (ClubId 3), 3, 0) ] "only the upset"
 
               testCase "no upset when the favourite wins or the gap is too small"
               <| fun _ ->
-                  let favourite = worldWith [ playedDay 1 3 5 (1, 0) [] ] []
+                  let favourite = worldWith [ playedDay (MatchId 1) 3 5 (1, 0) [] ] []
                   Expect.isEmpty (kinds (pulse favourite)) "favourite wins narrowly"
                   // Club 4 (4000) beats club 3 (5500): gap 1500 exactly counts; club 3 beating club 4 does not.
                   Expect.equal
-                      (kinds (pulse (worldWith [ playedDay 1 3 4 (0, 1) [] ] [])))
-                      [ NewsKind.Upset(4, 3, 1, 0) ]
+                      (kinds (pulse (worldWith [ playedDay (MatchId 1) 3 4 (0, 1) [] ] [])))
+                      [ NewsKind.Upset((ClubId 4), (ClubId 3), 1, 0) ]
                       "gap at the threshold"
 
-                  Expect.isEmpty (kinds (pulse (worldWith [ playedDay 1 4 3 (0, 1) [] ] []))) "favourite away win" ]
+                  Expect.isEmpty
+                      (kinds (pulse (worldWith [ playedDay (MatchId 1) 4 3 (0, 1) [] ] [])))
+                      "favourite away win" ]
 
     let private streakTests =
         let streakKinds gs =
@@ -231,14 +241,14 @@ module MatchStoriesTests =
                       match34 (1, 0) |> withResults 3 (List.replicate (n - 1) W) |> streakKinds
 
                   Expect.isEmpty (at 2) "two wins"
-                  Expect.contains (at 3) (3, StreakKind.Wins, 3) "three wins"
+                  Expect.contains (at 3) ((ClubId 3), StreakKind.Wins, 3) "three wins"
                   Expect.isEmpty (at 4) "four wins"
-                  Expect.contains (at 5) (3, StreakKind.Wins, 5) "five wins"
+                  Expect.contains (at 5) ((ClubId 3), StreakKind.Wins, 5) "five wins"
 
               testCase "losses fire at three and unbeaten is not duplicated beside the same wins"
               <| fun _ ->
                   let losing = match34 (1, 0) |> withResults 4 [ L; L ] |> streakKinds
-                  Expect.contains losing (4, StreakKind.Losses, 3) "third loss in a row"
+                  Expect.contains losing ((ClubId 4), StreakKind.Losses, 3) "third loss in a row"
 
                   Expect.isFalse
                       (losing |> List.exists (fun (_, k, _) -> k = StreakKind.Winless))
@@ -247,25 +257,26 @@ module MatchStoriesTests =
                   let winning = match34 (1, 0) |> withResults 3 [ W; W ] |> streakKinds
 
                   Expect.isFalse
-                      (winning |> List.exists (fun (c, k, _) -> c = 3 && k = StreakKind.Unbeaten))
+                      (winning
+                       |> List.exists (fun (c, k, _) -> c = (ClubId 3) && k = StreakKind.Unbeaten))
                       "unbeaten equals wins"
 
               testCase "unbeaten and winless fire when they differ from the wins and losses runs"
               <| fun _ ->
                   let unbeaten = match34 (1, 1) |> withResults 3 [ W; D ] |> streakKinds
-                  Expect.contains unbeaten (3, StreakKind.Unbeaten, 3) "draw extends an unbeaten run"
+                  Expect.contains unbeaten ((ClubId 3), StreakKind.Unbeaten, 3) "draw extends an unbeaten run"
 
                   Expect.isFalse
-                      (unbeaten |> List.exists (fun (c, k, _) -> c = 3 && k = StreakKind.Wins))
+                      (unbeaten |> List.exists (fun (c, k, _) -> c = (ClubId 3) && k = StreakKind.Wins))
                       "draw breaks wins"
 
                   let winless = match34 (1, 1) |> withResults 4 [ L; D ] |> streakKinds
-                  Expect.contains winless (4, StreakKind.Winless, 3) "winless run"
+                  Expect.contains winless ((ClubId 4), StreakKind.Winless, 3) "winless run"
 
               testCase "clubs that did not play are never reported"
               <| fun _ ->
                   let gs = match34 (1, 0) |> withResults 1 [ W; W; W ]
-                  Expect.isFalse (streakKinds gs |> List.exists (fun (c, _, _) -> c = 1)) "idle club" ]
+                  Expect.isFalse (streakKinds gs |> List.exists (fun (c, _, _) -> c = (ClubId 1))) "idle club" ]
 
     let private leaderTests =
         // After the day's table is fixed up front: club 2 leads with `played` matches.
@@ -287,28 +298,28 @@ module MatchStoriesTests =
             "New leader"
             [ testCase "a leader is announced after the minimum round and not before"
               <| fun _ ->
-                  let fx = [ playedDay 1 3 4 (0, 0) [] ]
-                  Expect.equal (leaders (worldWith fx (table 3))) [ 2 ] "round 3"
+                  let fx = [ playedDay (MatchId 1) 3 4 (0, 0) [] ]
+                  Expect.equal (leaders (worldWith fx (table 3))) [ (ClubId 2) ] "round 3"
                   Expect.isEmpty (leaders (worldWith fx (table 2))) "round 2 is too early"
 
               testCase "the same leader is not announced twice but a change is"
               <| fun _ ->
                   let nextDay = day.AddDays 1.0
-                  let first = pulse (worldWith [ playedDay 1 3 4 (0, 0) [] ] (table 3))
+                  let first = pulse (worldWith [ playedDay (MatchId 1) 3 4 (0, 0) [] ] (table 3))
 
                   let replay (standings: LeagueStanding list) =
                       let competition =
-                          { first.Competitions[1] with
-                              Fixtures = Map.ofList [ 2, fixture 2 3 4 nextDay (Some(0, 0)) [] ]
+                          { first.Competitions[CompetitionId 1] with
+                              Fixtures = Map.ofList [ MatchId 2, fixture (MatchId 2) 3 4 nextDay (Some(0, 0)) [] ]
                               Standings = standings |> List.map (fun s -> s.ClubId, s) |> Map.ofList }
 
                       WorldPulse.run
                           config
                           nextDay
                           { first with
-                              Competitions = Map.ofList [ 1, competition ] }
+                              Competitions = Map.ofList [ CompetitionId 1, competition ] }
 
-                  Expect.equal (leaders first) [ 2 ] "first announcement"
+                  Expect.equal (leaders first) [ (ClubId 2) ] "first announcement"
                   Expect.equal (replay (table 3)).News.Length first.News.Length "same leader stays quiet"
 
                   let changed = replay [ standing 1 4 4 0 0 9 0; standing 2 4 3 0 1 5 1 ]
@@ -319,7 +330,7 @@ module MatchStoriesTests =
                            match n.Kind with
                            | NewsKind.NewLeader(c, _) -> Some c
                            | _ -> None))
-                      [ 1; 2 ]
+                      [ (ClubId 1); ClubId 2 ]
                       "club 1 takes over, newest first" ]
 
     let private playerTests =
@@ -330,13 +341,17 @@ module MatchStoriesTests =
             [ testCase "three goals by one scorer is a hat-trick for his club"
               <| fun _ ->
                   let events = [ goal away 77; goal away 77; goal home 11; goal away 77 ]
-                  let gs = worldWith [ playedDay 1 3 4 (1, 3) events ] []
-                  Expect.contains (scorerKinds gs) (NewsKind.HatTrick(77, 4, 3)) "hat-trick for the away side"
+                  let gs = worldWith [ playedDay (MatchId 1) 3 4 (1, 3) events ] []
+
+                  Expect.contains
+                      (scorerKinds gs)
+                      (NewsKind.HatTrick((PlayerId 77), (ClubId 4), 3))
+                      "hat-trick for the away side"
 
               testCase "two goals each by different players is not a hat-trick"
               <| fun _ ->
                   let events = [ goal away 77; goal away 77; goal away 78; goal away 78 ]
-                  let gs = worldWith [ playedDay 1 3 4 (0, 4) events ] []
+                  let gs = worldWith [ playedDay (MatchId 1) 3 4 (0, 4) events ] []
 
                   Expect.isFalse
                       (scorerKinds gs
@@ -354,18 +369,18 @@ module MatchStoriesTests =
 
                   let run =
                       worldWith
-                          [ scored 1 -14.0
-                            scored 2 -7.0
-                            fixture 3 4 3 day (Some(0, 1)) [ goal away 55 ] ]
+                          [ scored (MatchId 1) -14.0
+                            scored (MatchId 2) -7.0
+                            fixture (MatchId 3) 4 3 day (Some(0, 1)) [ goal away 55 ] ]
                           []
 
-                  Expect.contains (scorerKinds run) (NewsKind.ScoringRun(55, 3)) "three in a row"
+                  Expect.contains (scorerKinds run) (NewsKind.ScoringRun((PlayerId 55), 3)) "three in a row"
 
                   let broken =
                       worldWith
-                          [ scored 1 -14.0
-                            prior 2 (day.AddDays -7.0) []
-                            fixture 3 4 3 day (Some(0, 1)) [ goal away 55 ] ]
+                          [ scored (MatchId 1) -14.0
+                            prior (MatchId 2) (day.AddDays -7.0) []
+                            fixture (MatchId 3) 4 3 day (Some(0, 1)) [ goal away 55 ] ]
                           []
 
                   Expect.isFalse
@@ -376,7 +391,10 @@ module MatchStoriesTests =
                       "blank match in between"
 
                   let twoOnly =
-                      worldWith [ scored 2 -7.0; fixture 3 4 3 day (Some(0, 1)) [ goal away 55 ] ] []
+                      worldWith
+                          [ scored (MatchId 2) -7.0
+                            fixture (MatchId 3) 4 3 day (Some(0, 1)) [ goal away 55 ] ]
+                          []
 
                   Expect.isFalse
                       (scorerKinds twoOnly
@@ -399,38 +417,55 @@ module MatchStoriesTests =
             [ testCase "the two highest reputations meeting in two days are previewed"
               <| fun _ ->
                   Expect.equal
-                      (previews (worldWith [ fixture 1 1 2 (ahead 2) None []; fixture 2 3 4 (ahead 2) None [] ] []))
-                      [ 1, 2 ]
+                      (previews (
+                          worldWith
+                              [ fixture (MatchId 1) 1 2 (ahead 2) None []
+                                fixture (MatchId 2) 3 4 (ahead 2) None [] ]
+                              []
+                      ))
+                      [ (ClubId 1), (ClubId 2) ]
                       "only the top pair"
 
               testCase "wrong lead time or an already played fixture is ignored"
               <| fun _ ->
-                  Expect.isEmpty (previews (worldWith [ fixture 1 1 2 (ahead 1) None [] ] [])) "one day ahead"
-                  Expect.isEmpty (previews (worldWith [ fixture 1 1 2 (ahead 3) None [] ] [])) "three days ahead"
-                  Expect.isEmpty (previews (worldWith [ fixture 1 1 2 (ahead 2) (Some(1, 0)) [] ] [])) "already played"
+                  Expect.isEmpty (previews (worldWith [ fixture (MatchId 1) 1 2 (ahead 1) None [] ] [])) "one day ahead"
+
+                  Expect.isEmpty
+                      (previews (worldWith [ fixture (MatchId 1) 1 2 (ahead 3) None [] ] []))
+                      "three days ahead"
+
+                  Expect.isEmpty
+                      (previews (worldWith [ fixture (MatchId 1) 1 2 (ahead 2) (Some(1, 0)) [] ] []))
+                      "already played"
 
               testCase "a level head-to-head history makes any pair a derby"
               <| fun _ ->
                   let meetings =
                       [ 1; 2; 3; 4 ]
                       |> List.map (fun i ->
-                          fixture i 3 4 (day.AddDays(float -i * 10.0)) (Some(if i % 2 = 0 then (1, 0) else (0, 1))) [])
+                          fixture
+                              (MatchId i)
+                              3
+                              4
+                              (day.AddDays(float -i * 10.0))
+                              (Some(if i % 2 = 0 then (1, 0) else (0, 1)))
+                              [])
 
                   Expect.equal
-                      (previews (worldWith (fixture 9 3 4 (ahead 2) None [] :: meetings) []))
-                      [ 3, 4 ]
+                      (previews (worldWith (fixture (MatchId 9) 3 4 (ahead 2) None [] :: meetings) []))
+                      [ (ClubId 3), (ClubId 4) ]
                       "four even meetings"
 
                   Expect.isEmpty
-                      (previews (worldWith (fixture 9 3 4 (ahead 2) None [] :: List.take 3 meetings) []))
+                      (previews (worldWith (fixture (MatchId 9) 3 4 (ahead 2) None [] :: List.take 3 meetings) []))
                       "too few meetings"
 
                   let lopsided =
                       [ 1; 2; 3; 4 ]
-                      |> List.map (fun i -> fixture i 3 4 (day.AddDays(float -i * 10.0)) (Some(4, 0)) [])
+                      |> List.map (fun i -> fixture (MatchId i) 3 4 (day.AddDays(float -i * 10.0)) (Some(4, 0)) [])
 
                   Expect.isEmpty
-                      (previews (worldWith (fixture 9 3 4 (ahead 2) None [] :: lopsided) []))
+                      (previews (worldWith (fixture (MatchId 9) 3 4 (ahead 2) None [] :: lopsided) []))
                       "one-sided history" ]
 
     let private absorptionTests =
@@ -439,11 +474,11 @@ module MatchStoriesTests =
             [ testCase "a result committed after its day is absorbed once on the next run"
               <| fun _ ->
                   let nextDay = day.AddDays 1.0
-                  let pending = fixture 1 3 5 day None []
+                  let pending = fixture (MatchId 1) 3 5 day None []
                   let before = worldWith [ pending ] []
                   let afterPulse = pulse before
                   Expect.isEmpty afterPulse.News "nothing is played when the pulse runs"
-                  Expect.equal afterPulse.Clubs[3].RecentResults [] "no ledger entry yet"
+                  Expect.equal afterPulse.Clubs[ClubId 3].RecentResults [] "no ledger entry yet"
 
                   // The user-match commit flips the fixture after the day's pulse, exactly like WorldRunner does.
                   let committed =
@@ -452,13 +487,13 @@ module MatchStoriesTests =
                               afterPulse.Competitions
                               |> Map.map (fun _ c ->
                                   { c with
-                                      Fixtures = Map.ofList [ 1, playedDay 1 3 5 (0, 3) [] ] }) }
+                                      Fixtures = Map.ofList [ (MatchId 1), playedDay (MatchId 1) 3 5 (0, 3) [] ] }) }
 
                   let absorbed = WorldPulse.run config nextDay committed
-                  Expect.equal absorbed.Clubs[3].RecentResults [ MatchOutcomeTag.Lost ] "one ledger entry"
-                  Expect.equal (kinds absorbed) [ NewsKind.Upset(5, 3, 3, 0) ] "story published once"
+                  Expect.equal absorbed.Clubs[ClubId 3].RecentResults [ MatchOutcomeTag.Lost ] "one ledger entry"
+                  Expect.equal (kinds absorbed) [ NewsKind.Upset((ClubId 5), (ClubId 3), 3, 0) ] "story published once"
                   Expect.equal absorbed.News.Head.Date nextDay "dated by the run that publishes it"
-                  Expect.equal absorbed.PulseProcessed (Set.ofList [ 1 ]) "fixture marked"
+                  Expect.equal absorbed.PulseProcessed (Set.ofList [ (MatchId 1) ]) "fixture marked"
 
                   let again = WorldPulse.run config (nextDay.AddDays 1.0) absorbed
                   Expect.equal again.Clubs absorbed.Clubs "running again never double-applies"
@@ -467,8 +502,8 @@ module MatchStoriesTests =
               testCase "processed ids that no longer match a played fixture are pruned"
               <| fun _ ->
                   let gs =
-                      { worldWith [ fixture 2 3 4 (day.AddDays 5.0) None [] ] [] with
-                          PulseProcessed = Set.ofList [ 1; 2 ] }
+                      { worldWith [ fixture (MatchId 2) 3 4 (day.AddDays 5.0) None [] ] [] with
+                          PulseProcessed = Set.ofList [ (MatchId 1); MatchId 2 ] }
 
                   Expect.isEmpty
                       (pulse gs).PulseProcessed
@@ -480,26 +515,26 @@ module MatchStoriesTests =
             [ testCase "a day without played fixtures publishes nothing"
               <| fun _ ->
                   let gs =
-                      worldWith [ fixture 1 3 4 (day.AddDays 1.0) None [] ] [ standing 3 5 5 0 0 9 0 ]
+                      worldWith [ fixture (MatchId 1) 3 4 (day.AddDays 1.0) None [] ] [ standing 3 5 5 0 0 9 0 ]
 
                   Expect.isEmpty (pulse gs).News "quiet day"
 
               testCase "running the same day twice from the same state is identical"
               <| fun _ ->
                   let gs =
-                      worldWith [ playedDay 1 3 5 (0, 3) [ goal away 9; goal away 9; goal away 9 ] ] []
+                      worldWith [ playedDay (MatchId 1) 3 5 (0, 3) [ goal away 9; goal away 9; goal away 9 ] ] []
 
                   Expect.equal (pulse gs) (pulse gs) "deterministic"
                   Expect.isNonEmpty (pulse gs).News "and not vacuous"
 
               testCase "importance escalates for the user club and for hat-tricks"
               <| fun _ ->
-                  let user = worldWith [ playedDay 1 6 4 (3, 0) [] ] []
+                  let user = worldWith [ playedDay (MatchId 1) 6 4 (3, 0) [] ] []
                   Expect.equal (pulse user).News.Head.Importance NewsImportance.Headline "user club involved"
                   Expect.equal (pulse user).News.Head.Scope NewsScope.UserClub "scope"
 
                   let hat =
-                      worldWith [ playedDay 1 3 4 (0, 3) [ goal away 9; goal away 9; goal away 9 ] ] []
+                      worldWith [ playedDay (MatchId 1) 3 4 (0, 3) [ goal away 9; goal away 9; goal away 9 ] ] []
 
                   let hatItem =
                       (pulse hat).News

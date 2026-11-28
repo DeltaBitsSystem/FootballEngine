@@ -64,7 +64,7 @@ let main args =
         [ 1..playerCount ]
         |> Seq.map (fun id ->
             let player = basePlayers[(id - 1) % basePlayers.Length]
-            id, { player with Id = id })
+            PlayerId id, { player with Id = PlayerId id })
         |> Map.ofSeq
 
     let world = { baseWorld with Players = players }
@@ -84,7 +84,7 @@ let main args =
             Players =
                 world.Players
                 |> Map.change
-                    1
+                    (PlayerId 1)
                     (Option.map (fun player ->
                         { player with
                             Morale = player.Morale + 1 })) }

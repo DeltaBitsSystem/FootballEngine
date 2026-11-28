@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Supervisors
 
+open FootballEngine
+
 open FootballEngine.Domain
 open FootballEngine.World
 open FootballEngine.World.Agents
@@ -47,7 +49,7 @@ module FinanceSupervisor =
                                     club.Finance
                                     |> Finance.approveBudget
                                         state.CurrentDate
-                                        $"budget:{clubId}:{state.Season}"
+                                        $"budget:{ClubId.value clubId}:{state.Season}"
                                         "Board allocation"
                                         tb
                                         wb
@@ -59,7 +61,7 @@ module FinanceSupervisor =
         |> List.groupBy (fun i ->
             match i.AgentId with
             | ClubAgentId id -> id
-            | _ -> -1)
+            | _ -> ClubId(-1))
         |> List.choose (fun (clubId, group) ->
             state.Clubs
             |> Map.tryFind clubId

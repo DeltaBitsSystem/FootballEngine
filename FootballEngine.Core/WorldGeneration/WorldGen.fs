@@ -33,7 +33,7 @@ module WorldGen =
     let private emptyComp id name compType country season clubIds fixtures =
         { Id = id
           Name = name
-          BroadcastIdentity = BroadcastIdentity.generated ($"builtin/competition/{id}")
+          BroadcastIdentity = BroadcastIdentity.generated ($"builtin/competition/{CompetitionId.value id}")
           Type = compType
           Country = country
           Season = season
@@ -121,12 +121,12 @@ module WorldGen =
 
         (acc, clubsByLevel)
         ||> List.fold (fun acc (levelIdx, entries) ->
-            let compId = nextId counters
+            let compId = CompetitionId(nextId counters)
 
             let accAfterClubs, leagueClubIds =
                 ((acc, []), entries)
                 ||> List.fold (fun (innerAcc, ids) entry ->
-                    let clubId = nextId counters
+                    let clubId = ClubId(nextId counters)
 
                     let rankPercentile =
                         countryData.Clubs
@@ -141,8 +141,8 @@ module WorldGen =
                             rankPercentile
                             countryData
                             year
-                            (fun () -> nextId counters)
-                            (fun () -> nextId counters)
+                            (fun () -> PlayerId(nextId counters))
+                            (fun () -> StaffId(nextId counters))
 
                     { innerAcc with
                         Clubs = innerAcc.Clubs |> Map.add clubId club
@@ -229,7 +229,7 @@ module WorldGen =
         else
             (acc, countryData.Cups |> List.indexed)
             ||> List.fold (fun acc (cupIdx, cupFormat) ->
-                let compId = nextId counters
+                let compId = CompetitionId(nextId counters)
 
                 let cupName = countryData.CupNames[cupIdx]
                 let config = WorldEngineConfig.defaultWorldEngine
@@ -272,7 +272,7 @@ module WorldGen =
         (counters: Counters)
         (acc: WorldAcc)
         : WorldAcc =
-        let compId = nextId counters
+        let compId = CompetitionId(nextId counters)
 
         let qualifyingClubIds, format =
             match compType with
@@ -516,7 +516,7 @@ module WorldGen =
                                 "Repair the primary country's level-0 league data before starting a game."
                         )
                     | Some userClubId ->
-                        let userStaffId = counters.NextId
+                        let userStaffId = StaffId counters.NextId
 
                         let userManager =
                             createUserManager userStaffId managerName primaryCountry userClubId year

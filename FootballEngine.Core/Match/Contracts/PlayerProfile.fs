@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 [<Struct>]
 type BehaviorProfile =
     { Composure: float32
@@ -105,7 +107,7 @@ module Projection =
         let mental = p.Mental
         let gk = p.Goalkeeping
 
-        { Id = PlayerId p.Id
+        { Id = p.Id
           Role = roleOf p.Position
           IsGK = p.Position = FootballEngine.Domain.Position.GK
           Morphology =

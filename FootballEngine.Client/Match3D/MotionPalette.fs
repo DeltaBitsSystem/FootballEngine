@@ -1,5 +1,7 @@
 namespace FootballEngine.Client.Match3D
 
+open FootballEngine
+
 open System
 open System.Numerics
 open FootballEngine.Core.Match
@@ -120,15 +122,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                     Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
 
                 let posed =
-                    this.Pose(
-                        source,
-                        time,
-                        PlayerId player.Id,
-                        slot,
-                        root,
-                        player.BodyFacing,
-                        OfficialGesture.NoGesture
-                    )
+                    this.Pose(source, time, player.Id, slot, root, player.BodyFacing, OfficialGesture.NoGesture)
 
                 if not posed then
                     ready <- false

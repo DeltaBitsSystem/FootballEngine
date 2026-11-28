@@ -1,6 +1,8 @@
 #r "../../FootballEngine.Core/bin/Release/net10.0/FootballEngine.Core.dll"
 #load "../../FootballEngine.Core.Tests/Infrastructure/TestBuilders.fs"
 
+open FootballEngine
+
 open System
 open System.Diagnostics
 open FootballEngine.Core.Match

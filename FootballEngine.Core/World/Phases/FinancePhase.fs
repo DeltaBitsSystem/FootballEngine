@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.World
@@ -36,7 +38,8 @@ module FinancePhase =
         // The ledger rejects an empty entry, so a club with no contracted salary has nothing to post.
         | Some _ when amount <= 0m -> gs
         | Some club ->
-            let obligationId = $"{idPrefix}:{clubId}:{gs.CurrentDate.Date:yyyyMMdd}"
+            let obligationId =
+                $"{idPrefix}:{ClubId.value clubId}:{gs.CurrentDate.Date:yyyyMMdd}"
 
             let obligation =
                 { Id = obligationId

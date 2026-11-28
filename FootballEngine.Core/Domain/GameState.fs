@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 open Inbox
 
@@ -108,7 +110,7 @@ module GameState =
     /// Packs an unordered club pair into one key: the lower id in the high half, so (a, b) and (b, a) are the same key.
     let rivalryKey (a: ClubId) (b: ClubId) : int64 =
         let low, high = min a b, max a b
-        (int64 low <<< 32) ||| int64 (uint32 high)
+        (int64 (ClubId.value low) <<< 32) ||| int64 (uint32 (ClubId.value high))
 
     /// The heat between two clubs; zero for a pair that has no entry.
     let rivalryHeat (a: ClubId) (b: ClubId) (gs: GameState) : float =

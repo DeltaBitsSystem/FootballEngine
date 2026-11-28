@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open System
 open FootballEngine.Core.Match
 open FootballEngine.Domain
@@ -151,7 +153,7 @@ module CompetitionProgress =
             fixture.AwayClubId
         else
             let seed =
-                PulseRandom.seedFor gs.ExecutionSeed fixture.ScheduledDate "cup-tiebreak" fixture.Id
+                PulseRandom.seedFor gs.ExecutionSeed fixture.ScheduledDate "cup-tiebreak" (MatchId.value fixture.Id)
 
             if PulseRandom.roll seed < 0.5 then
                 fixture.HomeClubId
@@ -217,7 +219,7 @@ module CompetitionProgress =
     let private nextMatchId (gs: GameState) : int =
         gs.Competitions
         |> Map.values
-        |> Seq.collect (fun comp -> comp.Fixtures |> Map.keys)
+        |> Seq.collect (fun comp -> comp.Fixtures |> Map.keys |> Seq.map MatchId.value)
         |> Seq.fold max 0
         |> fun highest -> highest + 1
 

@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.Stats
@@ -389,7 +391,7 @@ module TrainingPhaseEngine =
             p
         elif rollProbability () < cfg.DeclineChance then
             let physical =
-                if p.Id % 2 = 0 then
+                if PlayerId.value p.Id % 2 = 0 then
                     { p.Physical with
                         Pace = max 1 (p.Physical.Pace - 1) }
                 else
@@ -503,7 +505,7 @@ module TrainingPhaseEngine =
                 let recovery = recoveryWeek && managed
 
                 let trained =
-                    seeded gs.ExecutionSeed date "training-week" p.Id (fun () ->
+                    seeded gs.ExecutionSeed date "training-week" (PlayerId.value p.Id) (fun () ->
                         trainPlayerWithRatings cfg date playerTilt recovery (ratingsFor clubId) p)
 
                 nextGs <- GameState.updatePlayer trained nextGs
@@ -546,7 +548,12 @@ module TrainingPhaseEngine =
                                 Condition = clamp01 (p.Condition - costOf plan * weeks)
                                 Status =
                                     if
-                                        seeded gs.ExecutionSeed date "training-bulk" p.Id rollProbability < cumulative
+                                        seeded
+                                            gs.ExecutionSeed
+                                            date
+                                            "training-bulk"
+                                            (PlayerId.value p.Id)
+                                            rollProbability < cumulative
                                     then
                                         Injured(InjurySeverity.Minor, date.AddDays(14.0))
                                     else

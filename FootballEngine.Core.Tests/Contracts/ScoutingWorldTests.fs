@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Core.Match
@@ -11,16 +13,16 @@ open FootballEngine.World.Phases
 /// MatchPhase. Pure and data-driven — no GameState construction required.
 module ScoutingWorldTests =
 
-    let private pid n = FootballEngine.Core.Match.PlayerId n
+    let private pid n = FootballEngine.PlayerId n
 
-    let private homeId = 1
-    let private awayId = 2
+    let private homeId = ClubId 1
+    let private awayId = ClubId 2
 
     // engine player ids: 0/1 belong to home, 2/3 to away
-    let private clubOf (p: FootballEngine.Core.Match.PlayerId) : ClubId option =
+    let private clubOf (p: FootballEngine.PlayerId) : ClubId option =
         match p with
-        | FootballEngine.Core.Match.PlayerId n when n < 2 -> Some homeId
-        | FootballEngine.Core.Match.PlayerId n when n < 4 -> Some awayId
+        | FootballEngine.PlayerId n when n < 2 -> Some homeId
+        | FootballEngine.PlayerId n when n < 4 -> Some awayId
         | _ -> None
 
     let private ev tick data : MatchEvent = { Tick = tick; Data = data }
@@ -69,7 +71,7 @@ module ScoutingWorldTests =
           PressTriggerZone = 0.5f }
 
     let private longBallMemory =
-        { OpponentId = 42
+        { OpponentId = (ClubId 42)
           Pattern =
             PatternVector.withSignature
                 "4-3-3"
@@ -98,7 +100,12 @@ module ScoutingWorldTests =
             "FootballEngine.Core.Contracts.MatchContextBuilder.adjustTactics"
             [ test "an empty memory leaves tactics untouched" {
                   let t =
-                      MatchContextBuilder.adjustTactics defaultCounter ScoutingMemory.empty 42 sigSignature baseTactics
+                      MatchContextBuilder.adjustTactics
+                          defaultCounter
+                          ScoutingMemory.empty
+                          (ClubId 42)
+                          sigSignature
+                          baseTactics
 
                   Expect.equal t baseTactics "unchanged"
               }
@@ -108,22 +115,22 @@ module ScoutingWorldTests =
                       ScoutingMemory.update
                           defaultScout
                           day
-                          99
+                          (ClubId 99)
                           (PatternVector.withSignature "4-3-3" sigInstructions PatternVector.empty)
                           ScoutingMemory.empty
 
                   let t =
-                      MatchContextBuilder.adjustTactics defaultCounter otherRival 42 sigSignature baseTactics
+                      MatchContextBuilder.adjustTactics defaultCounter otherRival (ClubId 42) sigSignature baseTactics
 
                   Expect.equal t baseTactics "memory about another rival is irrelevant"
               }
 
               test "a long-ball rival drops the line and raises the press" {
                   let mem =
-                      ScoutingMemory.update defaultScout day 42 longBallMemory.Pattern ScoutingMemory.empty
+                      ScoutingMemory.update defaultScout day (ClubId 42) longBallMemory.Pattern ScoutingMemory.empty
 
                   let t =
-                      MatchContextBuilder.adjustTactics defaultCounter mem 42 sigSignature baseTactics
+                      MatchContextBuilder.adjustTactics defaultCounter mem (ClubId 42) sigSignature baseTactics
 
                   // engine scales: the press boost converts (/4), the line drop lands in meters
                   Expect.floatClose Accuracy.medium (float t.DefensiveLine) 39.0 "line dropped by MaxLineDrop meters"
@@ -137,22 +144,24 @@ module ScoutingWorldTests =
                           Width = 0.05f }
 
                   let mem =
-                      ScoutingMemory.update defaultScout day 42 longBallMemory.Pattern ScoutingMemory.empty
+                      ScoutingMemory.update defaultScout day (ClubId 42) longBallMemory.Pattern ScoutingMemory.empty
 
-                  let t = MatchContextBuilder.adjustTactics defaultCounter mem 42 sigSignature high
+                  let t =
+                      MatchContextBuilder.adjustTactics defaultCounter mem (ClubId 42) sigSignature high
+
                   Expect.floatClose Accuracy.medium (float t.PressIntensity) 1.0 "press capped"
                   Expect.floatClose Accuracy.medium (float t.Width) 0.0 "width floored"
               }
 
               test "a changed formation dampens but never cancels" {
                   let mem =
-                      ScoutingMemory.update defaultScout day 42 longBallMemory.Pattern ScoutingMemory.empty
+                      ScoutingMemory.update defaultScout day (ClubId 42) longBallMemory.Pattern ScoutingMemory.empty
 
                   let t =
                       MatchContextBuilder.adjustTactics
                           defaultCounter
                           mem
-                          42
+                          (ClubId 42)
                           ("4-4-2", TacticalInstructions.defaultInstructions)
                           baseTactics
 
@@ -179,14 +188,14 @@ module ScoutingWorldTests =
                           day
                           homeId
                           awayId
-                          42
+                          (ClubId 42)
                           sigSignature
                           clubOf
                           events
                           ScoutingMemory.empty
 
-                  let entry = mem[42]
-                  Expect.equal entry.OpponentId 42 "opponent id"
+                  let entry = mem[(ClubId 42)]
+                  Expect.equal entry.OpponentId (ClubId 42) "opponent id"
                   Expect.equal entry.MatchesSeen 1.0 "first sighting"
                   Expect.equal entry.LastSeen day "seen now"
                   Expect.equal entry.Pattern.Formation "4-3-3" "signature formation stamped"
@@ -215,13 +224,13 @@ module ScoutingWorldTests =
                           day
                           homeId
                           awayId
-                          42
+                          (ClubId 42)
                           sigSignature
                           clubOf
                           events
                           ScoutingMemory.empty
 
-                  let p = mem[42].Pattern
+                  let p = mem[(ClubId 42)].Pattern
                   Expect.floatClose Accuracy.medium p.PassShort 1.0 "only the rival's short pass counts"
                   Expect.floatClose Accuracy.medium p.PassLong 0.0 "the subject's long ball excluded"
                   Expect.floatClose Accuracy.medium p.Directness 0.0 "a backward pass is not direct"
@@ -243,18 +252,37 @@ module ScoutingWorldTests =
                           day
                           homeId
                           awayId
-                          42
+                          (ClubId 42)
                           sigSignature
                           clubOf
                           first
                           ScoutingMemory.empty
 
                   let afterTwo =
-                      MatchPhase.recordPattern defaultScout day homeId awayId 42 sigSignature clubOf second afterOne
+                      MatchPhase.recordPattern
+                          defaultScout
+                          day
+                          homeId
+                          awayId
+                          (ClubId 42)
+                          sigSignature
+                          clubOf
+                          second
+                          afterOne
 
-                  Expect.equal afterTwo[42].MatchesSeen 2.0 "two sightings"
-                  Expect.floatClose Accuracy.medium afterTwo[42].Weighted.CorridorLeft 0.5 "left and right average out"
-                  Expect.floatClose Accuracy.medium afterTwo[42].Weighted.CorridorRight 0.5 "right and left average out"
+                  Expect.equal afterTwo[(ClubId 42)].MatchesSeen 2.0 "two sightings"
+
+                  Expect.floatClose
+                      Accuracy.medium
+                      afterTwo[(ClubId 42)].Weighted.CorridorLeft
+                      0.5
+                      "left and right average out"
+
+                  Expect.floatClose
+                      Accuracy.medium
+                      afterTwo[(ClubId 42)].Weighted.CorridorRight
+                      0.5
+                      "right and left average out"
               } ]
 
     let scoutingWorldTests =

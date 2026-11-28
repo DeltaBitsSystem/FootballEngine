@@ -1,5 +1,7 @@
 namespace FootballEngine.World
 
+open FootballEngine
+
 
 open FootballEngine.Core.Match
 open FootballEngine.World.Phases
@@ -348,7 +350,7 @@ module WorldRunner =
             | Ok effective, Some context ->
                 let input =
                     MatchInput.create
-                        (uint64 fixtureId)
+                        (uint64 (MatchId.value fixtureId))
                         (MatchContextBuilder.seedOf gs.ExecutionSeed fixtureId)
                         effective
                         context
@@ -431,7 +433,7 @@ module WorldRunner =
                 | Ok effective, Some ctx ->
                     let input =
                         MatchInput.create
-                            (uint64 fixtureId)
+                            (uint64 (MatchId.value fixtureId))
                             (MatchContextBuilder.seedOf gs.ExecutionSeed fixtureId)
                             effective
                             ctx
@@ -508,8 +510,8 @@ module WorldRunner =
                                         { club with
                                             CoordinationMemory = updatedCoordination } }
 
-                        let clubOfEnginePlayer (PlayerId n) =
-                            gsReady.Players |> Map.tryFind n |> Option.bind Player.clubOf
+                        let clubOfEnginePlayer pid =
+                            gsReady.Players |> Map.tryFind pid |> Option.bind Player.clubOf
 
                         let updateScouting (clubId: ClubId) (isHome: bool) (state: GameState) : GameState =
                             let rivalId = if isHome then fixture.AwayClubId else fixture.HomeClubId

@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// World half of a restart and the owner of its phase transitions. Awarding and planning arrive as events
 /// reduced by EventApply; this controller owns authorization, command issue, contact observation and the
 /// single return to live play.

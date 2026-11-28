@@ -466,7 +466,7 @@ let private directedRun (seed: uint64) (blind: bool) : Run =
     let job, gs = job seed
 
     let userSide =
-        if uint64 gs.UserClubId = job.Input.Context.HomeClub.Id then
+        if uint64 (ClubId.value gs.UserClubId) = job.Input.Context.HomeClub.Id then
             ClubSide.Home
         else
             ClubSide.Away

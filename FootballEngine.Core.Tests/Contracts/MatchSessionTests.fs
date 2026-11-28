@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
+
 open Expecto
 open System.IO
 open System.Text.Json
@@ -716,7 +718,7 @@ module MatchSessionTests =
               testCase "scheduled jobs capture their input before a caller can mutate it" (fun _ ->
                   let supplied = input 11
                   let kickoff = System.DateTime(2026, 10, 5)
-                  let job = MatchJob.create 8 kickoff 1UL supplied
+                  let job = MatchJob.create (MatchId 8) kickoff 1UL supplied
                   let originalHash = MatchJob.inputHash job.Input
 
                   supplied.Context.HomeLineup.Profiles[1] <-
@@ -734,7 +736,7 @@ module MatchSessionTests =
                       "fixture actually modified the caller input"
 
                   Expect.equal
-                      (MatchJob.create 8 kickoff 1UL job.Input).InputHash
+                      (MatchJob.create (MatchId 8) kickoff 1UL job.Input).InputHash
                       job.InputHash
                       "job identity agrees with its owned input")
               testCase "diagnostic capture is deterministic and bounded" (fun _ ->

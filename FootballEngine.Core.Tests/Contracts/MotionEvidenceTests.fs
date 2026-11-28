@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
+
 open System.Numerics
 open Expecto
 open FootballEngine.Core.Match

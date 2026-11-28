@@ -1,5 +1,7 @@
 namespace FootballEngine.Database
 
+open FootballEngine
+
 open System
 open System.Security.Cryptography
 open System.Collections.Generic

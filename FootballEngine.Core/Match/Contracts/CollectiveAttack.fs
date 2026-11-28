@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 type AttackEstimate = FootballEngine.Domain.AttackEstimate
 
 [<Struct>]

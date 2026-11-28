@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open FootballEngine.Core.Match
 
 /// A background fixture played without ticks: scores drawn from the engine's fitted scoring rates, scorers,
@@ -13,7 +15,7 @@ module QuickMatch =
           Events: MatchEvent list
           HomeStats: MatchPlayerStats[]
           AwayStats: MatchPlayerStats[]
-          Injured: Set<FootballEngine.Domain.PlayerId> }
+          Injured: Set<FootballEngine.PlayerId> }
 
     let private attributes (p: PlayerProfile) =
         [| p.Pace
@@ -90,7 +92,6 @@ module QuickMatch =
         else
             Rng.weightedPick weights rng
 
-    let private domainId (PlayerId n) = n
 
     /// One side's match: who is on the pitch when, who scores, and what the referee and the medics record.
     type private Side =
@@ -106,7 +107,7 @@ module QuickMatch =
           Stats =
             lineup.Profiles
             |> Array.map (fun p ->
-                { PlayerId = domainId p.Id
+                { PlayerId = p.Id
                   GoalsScored = 0
                   AssistsGiven = 0
                   MinutesPlayed = 0
@@ -127,7 +128,7 @@ module QuickMatch =
         let at minute = minute * SimulationClock.minuteSubticks
         let home = sideOf ClubSide.Home ctx.HomeLineup
         let away = sideOf ClubSide.Away ctx.AwayLineup
-        let injured = System.Collections.Generic.HashSet<FootballEngine.Domain.PlayerId>()
+        let injured = System.Collections.Generic.HashSet<FootballEngine.PlayerId>()
 
         // Starters play the whole match unless replaced; a substitute plays from the minute he comes on.
         let substitute (side: Side) =
@@ -247,7 +248,7 @@ module QuickMatch =
             for _ in 1 .. draw (poisson cfg.InjuriesPerTeam) do
                 let player = draw (pick prone)
                 let id = side.Lineup.Profiles[player].Id
-                injured.Add(domainId id) |> ignore
+                injured.Add(id) |> ignore
 
                 events.Add
                     { Tick = at (draw (Rng.intIn 1 90))

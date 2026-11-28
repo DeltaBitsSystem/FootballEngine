@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Cognition half of a restart: it chooses the plan and sends players to their marks. It never writes
 /// match flow; the plan reaches the state through RestartPlanned so the world side owns every transition.
 module RestartPlanning =

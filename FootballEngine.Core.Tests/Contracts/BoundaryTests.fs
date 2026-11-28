@@ -1,5 +1,6 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
 open System
 open Expecto
 open FootballEngine.Core.Match
@@ -80,8 +81,8 @@ module BoundaryTests =
                         Competitions = Map.empty
                         Countries = Map.empty
                         DataLock = TestDataLock.valid
-                        UserClubId = 0
-                        UserStaffId = 0
+                        UserClubId = (ClubId 0)
+                        UserStaffId = (StaffId 0)
                         PrimaryCountry = ""
                         Inbox = []
                         NextInboxId = 1

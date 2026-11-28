@@ -1,5 +1,7 @@
 namespace FootballEngine.Routing
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
@@ -111,18 +113,18 @@ module Route =
         | Route.Inbox(InboxRoute(Some id)) -> $"/inbox/%d{id}"
         | Route.Squad SquadRoute.All -> "/squad"
         | Route.Squad SquadRoute.ByPosition -> "/squad/by-position"
-        | Route.Squad(SquadRoute.Detail id) -> $"/squad/%d{id}"
+        | Route.Squad(SquadRoute.Detail id) -> $"/squad/%d{PlayerId.value id}"
         | Route.Tactics TacticsRoute.Overview -> "/tactics"
         | Route.Tactics TacticsRoute.Draft -> "/tactics/draft"
         | Route.Tactics(TacticsRoute.Plan id) -> $"/tactics/plan/%d{id}"
         | Route.Training TrainingRoute.Overview -> "/training"
-        | Route.Training(TrainingRoute.Player id) -> $"/training/player/%d{id}"
+        | Route.Training(TrainingRoute.Player id) -> $"/training/player/%d{PlayerId.value id}"
         | Route.Training(TrainingRoute.Group id) -> $"/training/group/%d{id}"
         | Route.Scouting ScoutingRoute.Overview -> "/scouting"
         | Route.Scouting(ScoutingRoute.Assignment(ScoutingAssignmentId id)) -> $"/scouting/assignment/%d{id}"
         | Route.Scouting(ScoutingRoute.Report(ScoutingAssignmentId id)) -> $"/scouting/report/%d{id}"
         | Route.Transfers TransferRoute.Market -> "/transfers"
-        | Route.Transfers(TransferRoute.Player id) -> $"/transfers/player/%d{id}"
+        | Route.Transfers(TransferRoute.Player id) -> $"/transfers/player/%d{PlayerId.value id}"
         | Route.Transfers TransferRoute.Watchlist -> "/transfers/watchlist"
         | Route.Transfers TransferRoute.IncomingOffers -> "/transfers/incoming"
         | Route.Transfers TransferRoute.Negotiations -> "/transfers/negotiations"
@@ -132,10 +134,10 @@ module Route =
         | Route.Finances FinanceRoute.Overview -> "/finances"
         | Route.Finances(FinanceRoute.Operation id) -> "/finances/operation/" + Uri.EscapeDataString id
         | Route.Calendar -> "/calendar"
-        | Route.Match(id, Prematch) -> $"/match/%d{id}/prematch"
-        | Route.Match(id, Live) -> $"/match/%d{id}/live"
-        | Route.Match(id, Replay) -> $"/match/%d{id}/replay"
-        | Route.Match(id, Postmatch) -> $"/match/%d{id}/postmatch"
+        | Route.Match(id, Prematch) -> $"/match/%d{MatchId.value id}/prematch"
+        | Route.Match(id, Live) -> $"/match/%d{MatchId.value id}/live"
+        | Route.Match(id, Replay) -> $"/match/%d{MatchId.value id}/replay"
+        | Route.Match(id, Postmatch) -> $"/match/%d{MatchId.value id}/postmatch"
         | Route.Board -> "/board"
         | Route.News -> "/news"
         | Route.Settings SettingsRoute.Overview -> "/settings"
@@ -158,12 +160,12 @@ module Route =
         | [ "inbox"; id ] -> parseInt id |> Option.map (Some >> InboxRoute >> Route.Inbox)
         | [ "squad" ] -> Some(Route.Squad SquadRoute.All)
         | [ "squad"; "by-position" ] -> Some(Route.Squad SquadRoute.ByPosition)
-        | [ "squad"; id ] -> parseInt id |> Option.map (SquadRoute.Detail >> Route.Squad)
+        | [ "squad"; id ] -> parseInt id |> Option.map (PlayerId >> SquadRoute.Detail >> Route.Squad)
         | [ "tactics" ] -> Some(Route.Tactics TacticsRoute.Overview)
         | [ "tactics"; "draft" ] -> Some(Route.Tactics TacticsRoute.Draft)
         | [ "tactics"; "plan"; id ] -> parseInt id |> Option.map (TacticsRoute.Plan >> Route.Tactics)
         | [ "training" ] -> Some(Route.Training TrainingRoute.Overview)
-        | [ "training"; "player"; id ] -> parseInt id |> Option.map (TrainingRoute.Player >> Route.Training)
+        | [ "training"; "player"; id ] -> parseInt id |> Option.map (PlayerId >> TrainingRoute.Player >> Route.Training)
         | [ "training"; "group"; id ] -> parseInt id |> Option.map (TrainingRoute.Group >> Route.Training)
         | [ "scouting" ] -> Some(Route.Scouting ScoutingRoute.Overview)
         | [ "scouting"; "assignment"; id ] ->
@@ -173,7 +175,8 @@ module Route =
             parseInt id
             |> Option.map (ScoutingAssignmentId >> ScoutingRoute.Report >> Route.Scouting)
         | [ "transfers" ] -> Some(Route.Transfers TransferRoute.Market)
-        | [ "transfers"; "player"; id ] -> parseInt id |> Option.map (TransferRoute.Player >> Route.Transfers)
+        | [ "transfers"; "player"; id ] ->
+            parseInt id |> Option.map (PlayerId >> TransferRoute.Player >> Route.Transfers)
         | [ "transfers"; "watchlist" ] -> Some(Route.Transfers TransferRoute.Watchlist)
         | [ "transfers"; "incoming" ] -> Some(Route.Transfers TransferRoute.IncomingOffers)
         | [ "transfers"; "negotiations" ] -> Some(Route.Transfers TransferRoute.Negotiations)
@@ -183,13 +186,13 @@ module Route =
         | [ "finances" ] -> Some(Route.Finances FinanceRoute.Overview)
         | [ "finances"; "operation"; id ] -> Some(Route.Finances(FinanceRoute.Operation(Uri.UnescapeDataString id)))
         | [ "calendar" ] -> Some Route.Calendar
-        | [ "match"; id ] -> parseInt id |> Option.map (fun value -> Route.Match(value, Replay))
+        | [ "match"; id ] -> parseInt id |> Option.map (fun value -> Route.Match(MatchId value, Replay))
         | [ "match"; id; phase ] ->
             match parseInt id, phase with
-            | Some value, "prematch" -> Some(Route.Match(value, Prematch))
-            | Some value, "live" -> Some(Route.Match(value, Live))
-            | Some value, "replay" -> Some(Route.Match(value, Replay))
-            | Some value, "postmatch" -> Some(Route.Match(value, Postmatch))
+            | Some value, "prematch" -> Some(Route.Match(MatchId value, Prematch))
+            | Some value, "live" -> Some(Route.Match(MatchId value, Live))
+            | Some value, "replay" -> Some(Route.Match(MatchId value, Replay))
+            | Some value, "postmatch" -> Some(Route.Match(MatchId value, Postmatch))
             | _ -> None
         | [ "board" ] -> Some Route.Board
         | [ "news" ] -> Some Route.News

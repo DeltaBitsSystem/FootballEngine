@@ -1,5 +1,7 @@
 namespace FootballEngine.World
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.World.Phases
@@ -224,11 +226,13 @@ module WorldScheduler =
                 |> List.choose (fun (id, fixture) ->
                     if fixture.Played then
                         Some
-                            { Id = WorldEventId(uint64 id)
+                            { Id = WorldEventId(uint64 (MatchId.value id))
                               EffectiveDate = date
-                              Sequence = uint64 id
+                              Sequence = uint64 (MatchId.value id)
                               Cause = None
-                              Entities = [ string fixture.HomeClubId; string fixture.AwayClubId ]
+                              Entities =
+                                [ string (ClubId.value fixture.HomeClubId)
+                                  string (ClubId.value fixture.AwayClubId) ]
                               Payload =
                                 MatchConfirmed(
                                     id,

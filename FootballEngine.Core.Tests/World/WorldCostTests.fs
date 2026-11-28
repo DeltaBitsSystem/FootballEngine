@@ -1,5 +1,6 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
 open System
 open Expecto
 open FootballEngine.Core.Match
@@ -75,7 +76,7 @@ module WorldCostTests =
 
     let private world (start: DateTime) (players: Player list) : GameState =
         let club =
-            { Id = 1
+            { Id = (ClubId 1)
               Name = "Wage Club"
               Nationality = "ARG"
               Reputation = 100
@@ -107,14 +108,14 @@ module WorldCostTests =
           ManagerMilestones = Map.empty
           Season = start.Year
           TrainingWeeksApplied = 0
-          Clubs = Map [ 1, club ]
+          Clubs = Map [ (ClubId 1), club ]
           Players = players |> List.map (fun p -> p.Id, p) |> Map.ofList
           Staff = Map.empty
           Competitions = Map.empty
           Countries = Map.empty
           DataLock = TestDataLock.valid
-          UserClubId = 1
-          UserStaffId = 0
+          UserClubId = (ClubId 1)
+          UserStaffId = (StaffId 0)
           PrimaryCountry = "ARG"
           Inbox = []
           NextInboxId = 1
@@ -161,7 +162,7 @@ module WorldCostTests =
                     CurrentDate = settled.CurrentDate.AddDays 1.0 })
             gs
 
-    let private clubOf (gs: GameState) = gs.Clubs[1].Finance
+    let private clubOf (gs: GameState) = gs.Clubs[(ClubId 1)].Finance
 
     // The club is in no league, so it takes the deepest broadcast rate; reputation 100 sets its sponsorship.
     let private weeklyIncome =
@@ -175,7 +176,10 @@ module WorldCostTests =
                   let start = DateTime(2026, 11, 23)
                   Expect.equal start.DayOfWeek DayOfWeek.Monday "the window starts on a Monday"
 
-                  let after = world start [ player 1 1 700m; player 2 1 1400m ] |> runDays 14
+                  let after =
+                      world start [ player (PlayerId 1) (ClubId 1) 700m; player (PlayerId 2) (ClubId 1) 1400m ]
+                      |> runDays 14
+
                   let finance = clubOf after
 
                   // Two Mondays in the window, each paying 700 + 1400 once and crediting one week of income.
@@ -190,7 +194,10 @@ module WorldCostTests =
                   let start = DateTime(2026, 11, 24)
                   Expect.equal start.DayOfWeek DayOfWeek.Tuesday "the window starts on a Tuesday"
 
-                  let after = world start [ player 1 1 700m; player 2 1 1400m ] |> runDays 6
+                  let after =
+                      world start [ player (PlayerId 1) (ClubId 1) 700m; player (PlayerId 2) (ClubId 1) 1400m ]
+                      |> runDays 6
+
                   let finance = clubOf after
 
                   Expect.equal finance.Cash 100_000m "no Monday means no wage"
@@ -198,7 +205,11 @@ module WorldCostTests =
               }
               test "the finance record stays bounded over a long career" {
                   let start = DateTime(2026, 11, 23)
-                  let after = world start [ player 1 1 700m; player 2 1 1400m ] |> runDays 400
+
+                  let after =
+                      world start [ player (PlayerId 1) (ClubId 1) 700m; player (PlayerId 2) (ClubId 1) 1400m ]
+                      |> runDays 400
+
                   let finance = clubOf after
 
                   // Compaction runs on the 1st of each month and keeps LedgerRetentionDays before that date. A retained

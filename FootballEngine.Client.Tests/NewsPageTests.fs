@@ -24,8 +24,8 @@ let private emptyState: GameState =
       Competitions = Map.empty
       Countries = Map.empty
       DataLock = Unchecked.defaultof<_>
-      UserClubId = 1
-      UserStaffId = 0
+      UserClubId = ClubId 1
+      UserStaffId = StaffId 0
       PrimaryCountry = "TST"
       Inbox = []
       NextInboxId = 1
@@ -50,65 +50,70 @@ let private emptyState: GameState =
 
 /// One sample per NewsKind case; the reflection count below fails the suite when a new case lacks a sample.
 let private sampleKinds: NewsKind list =
-    [ NewsKind.BigWin(1, 2, 5, 0)
-      NewsKind.Upset(1, 2, 2, 1)
-      NewsKind.Streak(1, StreakKind.Wins, 5)
-      NewsKind.Streak(1, StreakKind.Unbeaten, 8)
-      NewsKind.Streak(1, StreakKind.Winless, 6)
-      NewsKind.Streak(1, StreakKind.Losses, 4)
-      NewsKind.NewLeader(1, 1)
-      NewsKind.Clasico(1, 2)
-      NewsKind.HatTrick(1, 1, 3)
-      NewsKind.ScoringRun(1, 4)
-      NewsKind.BoardUnrest(1, 27)
-      NewsKind.FinancialCrisis 1
-      NewsKind.ManagerSacked(1, 1, 12)
-      NewsKind.ManagerAppointed(1, 1)
-      NewsKind.FansMood(1, FansMoodBand.Furious)
-      NewsKind.FansMood(1, FansMoodBand.Euphoric)
-      NewsKind.TransferRequest(1, 1, UnrestReason.LackOfMinutes)
-      NewsKind.TransferRequest(1, 1, UnrestReason.ContractStalled)
-      NewsKind.TransferRequest(1, 1, UnrestReason.BiggerClubInterest)
-      NewsKind.ContractRunningOut(1, 1, 5)
-      NewsKind.Milestone(1, MilestoneKind.Debut, 1)
-      NewsKind.Milestone(1, MilestoneKind.Appearances, 100)
-      NewsKind.Milestone(1, MilestoneKind.Goals, 50)
-      NewsKind.Breakout(1, 1)
-      NewsKind.Retirement(1, 37)
-      NewsKind.Rumour(1, 1, 2)
-      NewsKind.TransferDone(1, Some 1, 2, 12_500_000m)
-      NewsKind.TransferDone(1, None, 2, 0m)
-      NewsKind.Award(AwardKind.TopScorer, Some 1, None, 1)
-      NewsKind.Award(AwardKind.ManagerOfSeason, None, Some 1, 1)
-      NewsKind.Promotion(1, 1)
-      NewsKind.Relegation(1, 1)
-      NewsKind.Champion(1, 1)
-      NewsKind.Outbid(1, 2, 1)
-      NewsKind.Released(1, 1)
-      NewsKind.LeftOnFree(1, 1)
+    let c = ClubId
+    let p = PlayerId
+    let s = StaffId
+    let k = CompetitionId
+
+    [ NewsKind.BigWin(c 1, c 2, 5, 0)
+      NewsKind.Upset(c 1, c 2, 2, 1)
+      NewsKind.Streak(c 1, StreakKind.Wins, 5)
+      NewsKind.Streak(c 1, StreakKind.Unbeaten, 8)
+      NewsKind.Streak(c 1, StreakKind.Winless, 6)
+      NewsKind.Streak(c 1, StreakKind.Losses, 4)
+      NewsKind.NewLeader(c 1, k 1)
+      NewsKind.Clasico(c 1, c 2)
+      NewsKind.HatTrick(p 1, c 1, 3)
+      NewsKind.ScoringRun(p 1, 4)
+      NewsKind.BoardUnrest(c 1, 27)
+      NewsKind.FinancialCrisis(c 1)
+      NewsKind.ManagerSacked(c 1, s 1, 12)
+      NewsKind.ManagerAppointed(c 1, s 1)
+      NewsKind.FansMood(c 1, FansMoodBand.Furious)
+      NewsKind.FansMood(c 1, FansMoodBand.Euphoric)
+      NewsKind.TransferRequest(p 1, c 1, UnrestReason.LackOfMinutes)
+      NewsKind.TransferRequest(p 1, c 1, UnrestReason.ContractStalled)
+      NewsKind.TransferRequest(p 1, c 1, UnrestReason.BiggerClubInterest)
+      NewsKind.ContractRunningOut(p 1, c 1, 5)
+      NewsKind.Milestone(p 1, MilestoneKind.Debut, 1)
+      NewsKind.Milestone(p 1, MilestoneKind.Appearances, 100)
+      NewsKind.Milestone(p 1, MilestoneKind.Goals, 50)
+      NewsKind.Breakout(p 1, c 1)
+      NewsKind.Retirement(p 1, 37)
+      NewsKind.Rumour(p 1, c 1, c 2)
+      NewsKind.TransferDone(p 1, Some(c 1), c 2, 12_500_000m)
+      NewsKind.TransferDone(p 1, None, c 2, 0m)
+      NewsKind.Award(AwardKind.TopScorer, Some(p 1), None, k 1)
+      NewsKind.Award(AwardKind.ManagerOfSeason, None, Some(s 1), k 1)
+      NewsKind.Promotion(c 1, k 1)
+      NewsKind.Relegation(c 1, k 1)
+      NewsKind.Champion(c 1, k 1)
+      NewsKind.Outbid(c 1, c 2, p 1)
+      NewsKind.Released(p 1, c 1)
+      NewsKind.LeftOnFree(p 1, c 1)
       NewsKind.WindowOpened WindowKind.Summer
-      NewsKind.DeadlineSummary(WindowKind.Winter, 4, 12_000_000m, 1)
-      NewsKind.SeasonPreview(1, [ 1; 2; 3 ], Some 5)
-      NewsKind.LeagueFinale(1, 1, 2, true)
-      NewsKind.MatchdayPreview(1, 1, 2, 1, 4)
-      NewsKind.RoundReview(1, 2, 3, 1, 4)
-      NewsKind.TableWatch(1, 2, 3, 4, 2)
-      NewsKind.TableWatch(1, 2, 3, 1, -3)
-      NewsKind.OpponentFocus(1, 2, 5, 10, 5)
-      NewsKind.Homecoming(1, 2)
-      NewsKind.ReturnsToHaunt(1, 2, 3)
-      NewsKind.CoachPoached(1, 2, 3)
-      NewsKind.RivalryBorn(1, 2)
-      NewsKind.CallUp(1, 2)
-      NewsKind.FirstCap(1, 2)
-      NewsKind.HiddenGem(1, 2)
-      NewsKind.InjuryReturn(1, 2)
-      NewsKind.PlayerOfMonth(1, 2, 3, 1)
-      NewsKind.ManagerOfMonth(2, 3, 21)
-      NewsKind.ClubRising(1, 430)
-      NewsKind.FallingGiant(1, -410)
-      NewsKind.Administration 1
-      NewsKind.Takeover 1 ]
+      NewsKind.DeadlineSummary(WindowKind.Winter, 4, 12_000_000m, c 1)
+      NewsKind.SeasonPreview(k 1, [ c 1; c 2; c 3 ], Some 5)
+      NewsKind.LeagueFinale(k 1, c 1, c 2, true)
+      NewsKind.MatchdayPreview(k 1, c 1, c 2, 1, 4)
+      NewsKind.RoundReview(k 1, c 2, 3, c 1, 4)
+      NewsKind.TableWatch(k 1, c 2, c 3, 4, 2)
+      NewsKind.TableWatch(k 1, c 2, c 3, 1, -3)
+      NewsKind.OpponentFocus(c 1, c 2, 5, 10, 5)
+      NewsKind.Homecoming(p 1, c 2)
+      NewsKind.ReturnsToHaunt(p 1, c 2, c 3)
+      NewsKind.CoachPoached(c 1, c 2, s 3)
+      NewsKind.RivalryBorn(c 1, c 2)
+      NewsKind.CallUp(p 1, c 2)
+      NewsKind.FirstCap(p 1, c 2)
+      NewsKind.HiddenGem(p 1, c 2)
+      NewsKind.InjuryReturn(p 1, c 2)
+      NewsKind.PlayerOfMonth(p 1, c 2, 3, 1)
+      NewsKind.ManagerOfMonth(c 2, s 3, 21)
+      NewsKind.ClubRising(c 1, 430)
+      NewsKind.FallingGiant(c 1, -410)
+      NewsKind.Administration(c 1)
+      NewsKind.Takeover(c 1) ]
 
 let private item id kind scope importance : NewsItem =
     { Id = id
@@ -116,7 +121,7 @@ let private item id kind scope importance : NewsItem =
       Kind = kind
       Importance = importance
       Scope = scope
-      Clubs = [ 1 ]
+      Clubs = [ ClubId 1 ]
       Players = [] }
 
 let private withLocale locale f =
@@ -169,7 +174,7 @@ let tests =
 
           testCase "Spanish and English headlines differ"
           <| fun _ ->
-              let kind = NewsKind.BigWin(1, 2, 5, 0)
+              let kind = NewsKind.BigWin(ClubId 1, ClubId 2, 5, 0)
               let it = item 1 kind NewsScope.World NewsImportance.Minor
               let es = withLocale Locale.Es (fun () -> NewsText.render emptyState it)
               let en = withLocale Locale.En (fun () -> NewsText.render emptyState it)
@@ -177,7 +182,7 @@ let tests =
 
           testCase "variant choice is deterministic by Id and cycles through the phrasings"
           <| fun _ ->
-              let kind = NewsKind.BigWin(1, 2, 3, 0)
+              let kind = NewsKind.BigWin(ClubId 1, ClubId 2, 3, 0)
               let n = NewsText.variantCount emptyState kind
 
               let render id =
@@ -192,7 +197,11 @@ let tests =
           testCase "transfer headline carries the formatted fee"
           <| fun _ ->
               let it =
-                  item 0 (NewsKind.TransferDone(1, Some 1, 2, 12_500_000m)) NewsScope.World NewsImportance.Major
+                  item
+                      0
+                      (NewsKind.TransferDone(PlayerId 1, Some(ClubId 1), ClubId 2, 12_500_000m))
+                      NewsScope.World
+                      NewsImportance.Major
 
               let headline, body = withLocale Locale.En (fun () -> NewsText.render emptyState it)
               Expect.isTrue ((headline + body).Contains(Formatters.money 12_500_000m)) "fee shown"
@@ -206,21 +215,21 @@ let tests =
 
                       headline + " " + body)
 
-              let chase = text (NewsKind.TableWatch(1, 2, 3, 11, 1))
+              let chase = text (NewsKind.TableWatch(CompetitionId 1, ClubId 2, ClubId 3, 11, 1))
               Expect.stringContains chase "11th" "eleventh, not 11st"
               Expect.stringContains chase "1 point behind" "one point is singular"
 
-              let focus = text (NewsKind.OpponentFocus(1, 2, 22, 1, 1))
+              let focus = text (NewsKind.OpponentFocus(ClubId 1, ClubId 2, 22, 1, 1))
               Expect.stringContains focus "22nd" "twenty-second"
               Expect.stringContains focus "1 point from its only match" "one match is singular"
 
           testCase "news filters select by scope"
           <| fun _ ->
               let items =
-                  [ item 1 (NewsKind.Clasico(1, 2)) NewsScope.UserClub NewsImportance.Minor
-                    item 2 (NewsKind.Clasico(1, 2)) NewsScope.UserLeague NewsImportance.Minor
-                    item 3 (NewsKind.Clasico(1, 2)) NewsScope.World NewsImportance.Minor
-                    item 4 (NewsKind.Clasico(1, 2)) NewsScope.UserClub NewsImportance.Minor ]
+                  [ item 1 (NewsKind.Clasico(ClubId 1, ClubId 2)) NewsScope.UserClub NewsImportance.Minor
+                    item 2 (NewsKind.Clasico(ClubId 1, ClubId 2)) NewsScope.UserLeague NewsImportance.Minor
+                    item 3 (NewsKind.Clasico(ClubId 1, ClubId 2)) NewsScope.World NewsImportance.Minor
+                    item 4 (NewsKind.Clasico(ClubId 1, ClubId 2)) NewsScope.UserClub NewsImportance.Minor ]
 
               let ids filter =
                   News.visible filter items |> List.map _.Id
@@ -233,7 +242,7 @@ let tests =
           testCase "home headlines are the latest day's most important items"
           <| fun _ ->
               let day d id imp =
-                  { item id (NewsKind.Clasico(1, 2)) NewsScope.World imp with
+                  { item id (NewsKind.Clasico(ClubId 1, ClubId 2)) NewsScope.World imp with
                       Date = DateTime(2026, 8, d) }
 
               let items =

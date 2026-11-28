@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Where every participant stands for a restart, and the play that follows. Pure: it reads the world and the
 /// configuration and returns targets; the planner publishes them and RestartRules checks the laws they must meet.
 module SetPieceLayout =

@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 /// Role suitability: how natural a position is for a player, 0..5 stars from
 /// real attributes. One function feeds the selection table, Quick Pick and
 /// advice, so the three can never disagree. Weights sum to 1 per position.

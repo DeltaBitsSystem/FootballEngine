@@ -1,5 +1,6 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
 open System
 
 module WorldNews =
@@ -8,7 +9,7 @@ module WorldNews =
         state.Clubs
         |> Map.tryFind clubId
         |> Option.map _.Name
-        |> Option.defaultValue $"Club {clubId}"
+        |> Option.defaultValue $"Club {ClubId.value clubId}"
 
     let private message date subject body =
         Inbox.create date "Competition desk" subject body InboxMessageCategory.BoardUpdate false
@@ -26,7 +27,7 @@ module WorldNews =
                     message
                         record.CompletedOn
                         $"{comp.Name}: campeón"
-                        $"Temporada {record.Season}: {clubName state clubId} (club:{clubId}) ganó {comp.Name} (competición:{competitionId})."))
+                        $"Temporada {record.Season}: {clubName state clubId} (club:{ClubId.value clubId}) ganó {comp.Name} (competición:{CompetitionId.value competitionId})."))
 
         let movementMessages =
             [ yield!
@@ -36,7 +37,7 @@ module WorldNews =
                       message
                           record.CompletedOn
                           "Ascenso confirmado"
-                          $"Temporada {record.Season}: {clubName state id} (club:{id}) ascendió según la clasificación final.")
+                          $"Temporada {record.Season}: {clubName state id} (club:{ClubId.value id}) ascendió según la clasificación final.")
               yield!
                   record.Relegated
                   |> List.filter (fun id -> id = state.UserClubId)
@@ -44,7 +45,7 @@ module WorldNews =
                       message
                           record.CompletedOn
                           "Descenso confirmado"
-                          $"Temporada {record.Season}: {clubName state id} (club:{id}) descendió según la clasificación final.") ]
+                          $"Temporada {record.Season}: {clubName state id} (club:{ClubId.value id}) descendió según la clasificación final.") ]
 
         titleMessages @ movementMessages
 

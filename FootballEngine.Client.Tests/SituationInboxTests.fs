@@ -129,7 +129,7 @@ let tests =
                   { game with
                       Situations =
                           [ { situation with
-                                FollowUp = Some(PromiseDue(1, 2027, DateTime(2028, 7, 1))) } ]
+                                FollowUp = Some(PromiseDue((PlayerId 1), 2027, DateTime(2028, 7, 1))) } ]
                       ManagerMilestones = Map.ofList [ ManagerAbility.YouthDevelopment, 2 ] }
 
               let json = FootballEngine.Database.JsonCodec.serialize withFollowUp

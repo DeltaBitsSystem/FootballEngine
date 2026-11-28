@@ -1,10 +1,12 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 open System
 
 /// No mutable match world crosses the scheduler boundary.
 type MatchJob =
-    { MatchId: int
+    { MatchId: MatchId
       Kickoff: DateTime
       SourceRevision: uint64
       InputHash: uint64
@@ -75,7 +77,7 @@ module MatchJob =
     let private hashInput (input: MatchInput) (kickoff: DateTime) : uint64 =
         fnv (inputHash input) (uint64 kickoff.Ticks)
 
-    let create (matchId: int) (kickoff: DateTime) (sourceRevision: uint64) (input: MatchInput) : MatchJob =
+    let create (matchId: MatchId) (kickoff: DateTime) (sourceRevision: uint64) (input: MatchInput) : MatchJob =
         let input = MatchInput.snapshot input
 
         { MatchId = matchId

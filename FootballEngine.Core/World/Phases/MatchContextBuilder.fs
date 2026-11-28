@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open FootballEngine.Core.Match
 open FootballEngine.Domain
 open FsToolkit.ErrorHandling
@@ -103,7 +105,7 @@ module MatchContextBuilder =
                         starterData
                         |> List.map (fun (slot, player) ->
                             { Projection.toProfile player with
-                                Id = FootballEngine.Core.Match.PlayerId player.Id
+                                Id = player.Id
                                 Role = roleOfPosition slot.Role }
                             |> Projection.withReadiness (readinessOf training player))
 
@@ -150,14 +152,12 @@ module MatchContextBuilder =
 
                     let roles =
                         roster
-                        |> List.map (fun player ->
-                            FootballEngine.Core.Match.PlayerId player.Id, roleOfPosition player.Position)
+                        |> List.map (fun player -> player.Id, roleOfPosition player.Position)
                         |> Map.ofList
 
                     let eligibility =
                         roster
-                        |> List.map (fun player ->
-                            FootballEngine.Core.Match.PlayerId player.Id, eligibleForMatch club player)
+                        |> List.map (fun player -> player.Id, eligibleForMatch club player)
                         |> Map.ofList
 
                     let participantOf (profile: PlayerProfile) (condition: float32) =
@@ -251,7 +251,7 @@ module MatchContextBuilder =
         let club = gs.Clubs[clubId]
         let manager = managerOf gs clubId coach
 
-        { Id = uint64 clubId
+        { Id = uint64 (ClubId.value clubId)
           Name = club.Name
           // The counter leans on what the club already believes about this
           // specific rival; no memory means the club's own tactics stand.
@@ -338,15 +338,13 @@ module MatchContextBuilder =
 
     // Fixture identity splits one execution's stream without depending on worker order.
     let seedOf (executionSeed: uint64) (fixtureId: MatchId) : uint64 =
-        MatchSeed.ofMatch (uint64 fixtureId) 0UL executionSeed
-
-    let unwrapPid (FootballEngine.Core.Match.PlayerId n) = n
+        MatchSeed.ofMatch (uint64 (MatchId.value fixtureId)) 0UL executionSeed
 
     /// Injured player ids from the engine event stream.
     let injuredOf (events: MatchEvent list) : Set<PlayerId> =
         events
         |> List.choose (fun ev ->
             match ev.Data with
-            | EventData.Injury(player, _) -> Some(unwrapPid player)
+            | EventData.Injury(player, _) -> Some player
             | _ -> None)
         |> Set.ofList

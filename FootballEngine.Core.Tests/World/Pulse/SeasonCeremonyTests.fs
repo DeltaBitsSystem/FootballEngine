@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World.Pulse
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -55,10 +57,10 @@ module SeasonCeremonyTests =
     let private event data = { Tick = 0<subtick>; Data = data }
 
     let private goal side scorer =
-        event (EventData.Goal(side, Some(FootballEngine.Core.Match.PlayerId scorer), None, 0.0))
+        event (EventData.Goal(side, Some scorer, None, 0.0))
 
     let private touch side player =
-        event (EventData.Possession(side, FootballEngine.Core.Match.PlayerId player))
+        event (EventData.Possession(side, player))
 
     /// Replaces the league's fixtures with hand-made played ones; each entry is (home, away, events).
     let private withFixtures (fixtures: (ClubId * ClubId * MatchEvent list) list) (gs: GameState) =
@@ -67,7 +69,7 @@ module SeasonCeremonyTests =
         let made =
             fixtures
             |> List.mapi (fun i (home, away, events) ->
-                let id = 800_000 + i
+                let id = MatchId(800_000 + i)
 
                 id,
                 { Id = id
@@ -97,7 +99,7 @@ module SeasonCeremonyTests =
     let private clubsOf (gs: GameState) =
         gs.Competitions[leagueId gs].ClubIds |> List.sort
 
-    let private setPlayer (id: int) (f: Player -> Player) (gs: GameState) =
+    let private setPlayer (id: PlayerId) (f: Player -> Player) (gs: GameState) =
         { gs with
             Players = gs.Players |> Map.add id (f gs.Players[id]) }
 

@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Pulse
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.Domain.LineupOps
@@ -229,7 +231,12 @@ module Pressure =
             | None ->
                 bestUnemployed excluded gs
                 |> Option.orElse (
-                    FootballEngine.World.Phases.Population.generateHeadCoach "replacement-coach" clubId date clubId gs
+                    FootballEngine.World.Phases.Population.generateHeadCoach
+                        "replacement-coach"
+                        (ClubId.value clubId)
+                        date
+                        clubId
+                        gs
                 )
                 |> Option.map (fun coach ->
                     let salary =

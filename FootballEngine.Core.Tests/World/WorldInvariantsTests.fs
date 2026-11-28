@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Data
@@ -226,7 +228,7 @@ module WorldInvariantsTests =
                       |> Map.toList
                       |> List.find (fun (_, c) -> not c.ClubIds.IsEmpty && not c.Fixtures.IsEmpty)
 
-                  let entity = $"competition:{compId}"
+                  let entity = $"competition:{CompetitionId.value compId}"
 
                   let broken =
                       { gs with

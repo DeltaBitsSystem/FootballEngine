@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Data
@@ -76,7 +78,7 @@ module NationalTeamTests =
           Relegation = [] }
 
     let private league (id: int) (clubIds: ClubId list) (points: (ClubId * int) list) : Competition =
-        { Id = id
+        { Id = (CompetitionId id)
           Name = "Test League"
           BroadcastIdentity = BroadcastIdentity.generated "test/league"
           Type = NationalLeague(LeagueLevel 0, rules)
@@ -103,7 +105,14 @@ module NationalTeamTests =
 
     let private lastWeekOfSeason (clubs: ClubId list) : MatchFixture list =
         [ for club in clubs do
-              for day in 1..30 -> FixtureGen.makeFixture (club * 100 + day) 0 (DateTime(2027, 6, day)) None club club ]
+              for day in 1..30 ->
+                  FixtureGen.makeFixture
+                      (ClubId.value club * 100 + day)
+                      (CompetitionId 0)
+                      (DateTime(2027, 6, day))
+                      None
+                      club
+                      club ]
 
     let tests =
         testList
@@ -112,19 +121,25 @@ module NationalTeamTests =
               <| fun _ ->
                   // Clubs are listed in id order, so the old index rule would pick 10 and 11.
                   let comps =
-                      Map.ofList [ 1, league 1 [ 10; 11; 12; 13 ] [ 12, 40; 11, 33; 10, 20; 13, 5 ] ]
+                      Map.ofList
+                          [ CompetitionId 1,
+                            league
+                                1
+                                [ (ClubId 10); ClubId 11; ClubId 12; ClubId 13 ]
+                                [ (ClubId 12), 40; (ClubId 11), 33; (ClubId 10), 20; (ClubId 13), 5 ] ]
 
                   let qualified =
                       WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 2) ] None [] (fun _ -> 0) comps
 
-                  Expect.equal qualified [ 12; 11 ] "the two places follow the table"
+                  Expect.equal qualified [ (ClubId 12); ClubId 11 ] "the two places follow the table"
 
               testCase "a world's first season has no table, so its places follow reputation"
               <| fun _ ->
-                  let comps = Map.ofList [ 1, league 1 [ 10; 11; 12; 13 ] [] ]
+                  let comps =
+                      Map.ofList [ CompetitionId 1, league 1 [ (ClubId 10); ClubId 11; ClubId 12; ClubId 13 ] [] ]
 
                   let reputation club =
-                      match club with
+                      match ClubId.value club with
                       | 13 -> 9000
                       | 12 -> 8000
                       | _ -> 1000
@@ -132,16 +147,16 @@ module NationalTeamTests =
                   let qualified =
                       WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 1) ] None [] reputation comps
 
-                  Expect.equal qualified [ 13 ] "the strongest club by reputation takes the place"
+                  Expect.equal qualified [ (ClubId 13) ] "the strongest club by reputation takes the place"
 
               testCase "a late cup round stays inside its season: no fixture is dated past the season's last day"
               <| fun _ ->
                   // Every club is busy on every day of June, so the round has no free slot and must fall back.
-                  let clubs = [ 1..8 ]
+                  let clubs = [ 1..8 ] |> List.map ClubId
 
                   let ctx: FixtureGen.CupContext =
                       { Config = config
-                        Cup = 99
+                        Cup = (CompetitionId 99)
                         Season = 2026
                         Midweek = DayOfWeek.Tuesday
                         ExecutionSeed = 0xC0FFEEUL

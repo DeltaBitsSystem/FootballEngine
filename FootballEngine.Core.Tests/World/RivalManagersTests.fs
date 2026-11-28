@@ -110,7 +110,7 @@ module RivalManagersTests =
         goalsAgainst
         : UserMatchRecord =
         { Date = DateTime(2034, 3, 17).AddDays(float -daysAgo)
-          OpponentClubId = 0
+          OpponentClubId = (ClubId 0)
           Formation = formation
           Instructions = instructions
           Pattern = pattern
@@ -193,7 +193,7 @@ module RivalManagersTests =
         baseState.Value.Countries |> Map.toSeq |> Seq.head |> snd
 
     let private generatedCoach (seed: uint64) : Staff =
-        RNG.withSeed seed (fun () -> StaffGen.create 1 HeadCoach 1 (countryData ()) 0 2034)
+        RNG.withSeed seed (fun () -> StaffGen.create (StaffId 1) HeadCoach (ClubId 1) (countryData ()) 0 2034)
 
     let private neutralCoach (traits: ManagerMind -> ManagerMind) (adaptability: int) (ca: int) : Staff =
         let coach = generatedCoach 5UL
@@ -923,7 +923,7 @@ module RivalManagersTests =
                       ScoutingMemory.update
                           BalanceConfig.defaultConfig.Scout
                           DateTime.UtcNow
-                          7
+                          (ClubId 7)
                           vector
                           ScoutingMemory.empty
 
@@ -938,13 +938,13 @@ module RivalManagersTests =
                         PressTriggerZone = 0.5f }
 
                   let at sharpness =
-                      MatchContextBuilder.adjustTacticsBy sharpness counter mem 7 signature baseTactics
+                      MatchContextBuilder.adjustTacticsBy sharpness counter mem (ClubId 7) signature baseTactics
 
                   Expect.equal (at 0.0) baseTactics "a coach who cannot bend his plan counters nothing"
 
                   Expect.equal
                       (at 1.0)
-                      (MatchContextBuilder.adjustTactics counter mem 7 signature baseTactics)
+                      (MatchContextBuilder.adjustTactics counter mem (ClubId 7) signature baseTactics)
                       "full sharpness is the configured counter"
 
                   let full = baseTactics.DefensiveLine - (at 1.0).DefensiveLine
@@ -962,7 +962,7 @@ module RivalManagersTests =
 
                   let b =
                       { neutralCoach id 10 100 with
-                          Id = a.Id + 1 }
+                          Id = StaffId(StaffId.value a.Id + 1) }
 
                   let date = DateTime(2034, 5, 1)
                   let a1, b1 = ManagerMind.recordResult date a b 3 1
@@ -1062,12 +1062,18 @@ module RivalManagersTests =
                       neutralCoach
                           (fun m ->
                               { m with
-                                  Rivals = Map.ofList [ 11, record (now.AddYears(-6)); 12, record (now.AddYears(-1)) ] })
+                                  Rivals =
+                                      Map.ofList
+                                          [ (StaffId 11), record (now.AddYears(-6))
+                                            (StaffId 12), record (now.AddYears(-1)) ] })
                           10
                           100
 
                   Expect.equal (ManagerMind.prune cfg now coach).Mind.Rivals.Keys.Count 1 "one is left"
-                  Expect.isTrue ((ManagerMind.prune cfg now coach).Mind.Rivals.ContainsKey 12) "the recent one")
+
+                  Expect.isTrue
+                      ((ManagerMind.prune cfg now coach).Mind.Rivals.ContainsKey(StaffId 12))
+                      "the recent one")
 
               testCase
                   "a young coach grows toward his potential and never past it, an old one declines to a floor"
@@ -1229,7 +1235,7 @@ module RivalManagersTests =
                       Expect.equal
                           (lineup.Profiles
                            |> Array.truncate 11
-                           |> Array.map (fun p -> MatchContextBuilder.unwrapPid p.Id)
+                           |> Array.map (fun p -> p.Id)
                            |> List.ofArray)
                           previewed
                           "the rival fields the XI the preview showed"

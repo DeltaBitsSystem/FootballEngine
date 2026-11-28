@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open Expecto
 open FootballEngine.Core.Match
 open FootballEngine.World.Phases
@@ -70,9 +72,7 @@ module QuickMatchTests =
                                   else
                                       played.AwayStats
 
-                              Expect.isTrue
-                                  ((ids own).Contains(MatchContextBuilder.unwrapPid scorer))
-                                  "the scorer played for the scoring side"
+                              Expect.isTrue ((ids own).Contains(scorer)) "the scorer played for the scoring side"
 
                               Expect.notEqual assist (Some scorer) "nobody assists his own goal"
                           | EventData.Goal(_, None, _, _) -> failtest "a quick goal always has a scorer"
@@ -127,13 +127,11 @@ module QuickMatchTests =
                   let byRole = System.Collections.Generic.Dictionary<SlotRole, int>()
 
                   let roleOf id =
-                      ctx.HomeLineup.Profiles
-                      |> Array.find (fun p -> MatchContextBuilder.unwrapPid p.Id = id)
-                      |> _.Role
+                      ctx.HomeLineup.Profiles |> Array.find (fun p -> p.Id = id) |> _.Role
 
                   for played in matches ctx 2000 do
                       for stats in played.HomeStats do
-                          if stats.GoalsScored > 0 && stats.PlayerId <= 11 then
+                          if stats.GoalsScored > 0 && stats.PlayerId <= (PlayerId 11) then
                               let role = roleOf stats.PlayerId
 
                               byRole[role] <-

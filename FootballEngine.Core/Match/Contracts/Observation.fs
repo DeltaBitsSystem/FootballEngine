@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 open System.Collections.Generic
 
 [<Struct>]

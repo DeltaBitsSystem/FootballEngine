@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Pulse
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.Domain.LineupOps

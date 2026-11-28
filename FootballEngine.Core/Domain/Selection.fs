@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 open System
 
 type NationalCallUp =
@@ -25,7 +27,7 @@ module Selection =
             state.Players
             |> Map.values
             |> Seq.filter (eligible country)
-            |> Seq.sortByDescending (fun p -> p.CurrentSkill, p.Reputation, -p.Id)
+            |> Seq.sortByDescending (fun p -> p.CurrentSkill, p.Reputation, -(PlayerId.value p.Id))
             |> List.ofSeq
 
         let starters =
@@ -39,7 +41,7 @@ module Selection =
             { PlayerId = p.Id
               Country = country
               ReleasedOn = releasedOn
-              Reason = $"available:{p.CurrentSkill}:club:{Player.clubOf p |> Option.get}" })
+              Reason = $"available:{p.CurrentSkill}:club:{ClubId.value (Player.clubOf p |> Option.get)}" })
 
     let toWorldEvents (date: DateTime) (callUps: NationalCallUp list) : WorldEventPayload list =
         callUps |> List.map (fun c -> PlayerCalledUp(c.PlayerId, c.Country))

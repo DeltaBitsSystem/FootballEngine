@@ -29,8 +29,8 @@ module MatchEvidenceInspector =
 
         let players =
             [| yield "All players", None
-               for KeyValue(PlayerId id, name) in live.Fixture.PlayerNames do
-                   yield sprintf "%s (#%d)" name id, Some id |]
+               for KeyValue(id, name) in live.Fixture.PlayerNames do
+                   yield sprintf "%s (#%d)" name (PlayerId.value id), Some id |]
 
         let selected =
             players
@@ -155,7 +155,7 @@ module MatchEvidenceInspector =
                                       | Some id ->
                                           MatchRuntime.selectUpcoming
                                               runtimeId
-                                              (PlayerId id)
+                                              id
                                               (SimulationClock.defaultClock.SubTicksPerSecond * 60 * 1<tickDelta>)
                                       | None -> Error "Select a player first."
 

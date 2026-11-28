@@ -1,5 +1,7 @@
 namespace FootballEngine.Generation
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.Data
@@ -108,6 +110,7 @@ module SeasonGen =
             state.Competitions
             |> Map.toList
             |> List.collect (fun (_, c) -> c.Fixtures |> Map.toList |> List.map fst)
+            |> List.map MatchId.value
             |> fun ids -> if ids.IsEmpty then 1 else List.max ids + 1
 
         let comps = applyPromotionRelegation state.Competitions

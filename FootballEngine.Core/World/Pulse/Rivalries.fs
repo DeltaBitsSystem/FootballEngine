@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Pulse
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
@@ -160,7 +162,7 @@ module Rivalries =
         m.Fixture.Events
         |> List.choose (fun event ->
             match event.Data with
-            | FootballEngine.Core.Match.EventData.RedCardIssued(FootballEngine.Core.Match.PlayerId pid) -> Some pid
+            | FootballEngine.Core.Match.EventData.RedCardIssued pid -> Some pid
             | _ -> None)
         |> List.choose (fun pid -> gs.Players.TryFind pid |> Option.bind Player.clubOf)
         |> List.filter (fun club -> List.contains club homeAndAway)

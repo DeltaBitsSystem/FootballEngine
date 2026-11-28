@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -89,7 +91,7 @@ module TrainingTests =
         : Player =
         { Id = id
           History = []
-          Name = sprintf "Player %d" id
+          Name = sprintf "Player %d" (PlayerId.value id)
           Birthday = date.AddYears(-age)
           Nationality = "ES"
           Position = pos
@@ -118,9 +120,9 @@ module TrainingTests =
           TransferListed = false
           SeasonStartSkill = 0 }
 
-    let private contracted id pos age plan condition fitness skill potential =
+    let private contracted (id: int) pos age plan condition fitness skill potential =
         makePlayer
-            id
+            (PlayerId id)
             pos
             age
             plan
@@ -129,10 +131,10 @@ module TrainingTests =
             skill
             potential
             Available
-            (Contracted(id * 100, { Salary = 10000m; ExpiryYear = 2030 }))
+            (Contracted(ClubId(id * 100), { Salary = 10000m; ExpiryYear = 2030 }))
 
-    let private makeCoach (id: StaffId) (clubId: ClubId) (lineup: Lineup option) : Staff =
-        { Id = id
+    let private makeCoach (id: int) (clubId: ClubId) (lineup: Lineup option) : Staff =
+        { Id = StaffId id
           Name = sprintf "Coach %d" id
           Nationality = "ES"
           Birthday = DateTime(1980, 1, 1)
@@ -186,12 +188,12 @@ module TrainingTests =
           SeasonsManaged = 0
           Mind = ManagerMind.neutral }
 
-    let private makeClub (id: ClubId) (playerIds: PlayerId list) : Club =
-        { Id = id
+    let private makeClub (id: int) (playerIds: int list) : Club =
+        { Id = ClubId id
           Name = sprintf "Club %d" id
           Nationality = "ES"
           Reputation = 50
-          PlayerIds = playerIds
+          PlayerIds = List.map PlayerId playerIds
           StaffIds = []
           Finance = Finance.initial 1_000_000m
           Morale = 60
@@ -248,8 +250,8 @@ module TrainingTests =
           Competitions = Map.empty
           Countries = Map.empty
           DataLock = TestDataLock.valid
-          UserClubId = 1
-          UserStaffId = 101
+          UserClubId = (ClubId 1)
+          UserStaffId = (StaffId 101)
           PrimaryCountry = "ES"
           Inbox = []
           NextInboxId = 1
@@ -274,8 +276,8 @@ module TrainingTests =
 
     let private makeOutcome (homeId: ClubId) (awayId: ClubId) : MatchOutcome.FixtureOutcome =
         let fixture: MatchFixture =
-            { Id = 1
-              CompetitionId = 1
+            { Id = MatchId 1
+              CompetitionId = CompetitionId 1
               Round = None
               HomeClubId = homeId
               AwayClubId = awayId
@@ -286,13 +288,13 @@ module TrainingTests =
               Events = []
               Review = None }
 
-        { FixtureId = 1
+        { FixtureId = MatchId 1
           Fixture = fixture
           HomeScore = 1
           AwayScore = 0
           InjuredPlayers = Set.empty
           HomePlayerStats =
-            [| { PlayerId = homeId
+            [| { PlayerId = PlayerId(ClubId.value homeId)
                  GoalsScored = 0
                  AssistsGiven = 0
                  MinutesPlayed = 90
@@ -300,7 +302,7 @@ module TrainingTests =
                  RedCards = 0
                  FoulsCommitted = 0 } |]
           AwayPlayerStats =
-            [| { PlayerId = awayId
+            [| { PlayerId = PlayerId(ClubId.value awayId)
                  GoalsScored = 0
                  AssistsGiven = 0
                  MinutesPlayed = 90
@@ -667,49 +669,52 @@ module TrainingTests =
 
                   let starter =
                       { contracted 1 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
 
                   let bench =
                       { contracted 2 MC 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
 
                   let rival =
                       { contracted 3 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(2, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation = Contracted(ClubId 2, { Salary = 10000m; ExpiryYear = 2030 }) }
 
                   let bystander =
                       { contracted 4 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(3, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation = Contracted(ClubId 3, { Salary = 10000m; ExpiryYear = 2030 }) }
 
                   let gs =
                       makeGameState
                           [ makeClub 1 [ 1; 2 ]; makeClub 2 [ 3 ]; makeClub 3 [ 4 ] ]
                           [ starter; bench; rival; bystander ]
-                          [ makeCoach 101 1 (Some(makeLineup [ 1 ]))
-                            makeCoach 102 2 (Some(makeLineup [ 3 ])) ]
+                          [ makeCoach 101 (ClubId 1) (Some(makeLineup [ (PlayerId 1) ]))
+                            makeCoach 102 (ClubId 2) (Some(makeLineup [ (PlayerId 3) ])) ]
 
                   let outcome =
-                      { makeOutcome 1 2 with
-                          AwayPlayerStats = [| playerStats 3 90 |] }
+                      { makeOutcome (ClubId 1) (ClubId 2) with
+                          AwayPlayerStats = [| playerStats (PlayerId 3) 90 |] }
 
                   let after = MatchOutcome.applyPostMatchLoad cfg [| outcome |] gs
-                  let played = after.Players[1]
-                  let idle = after.Players[2]
-                  let awayPlayed = after.Players[3]
+                  let played = after.Players[(PlayerId 1)]
+                  let idle = after.Players[(PlayerId 2)]
+                  let awayPlayed = after.Players[(PlayerId 3)]
 
                   Expect.equal played.Condition (80 - cfg.PostMatchConditionCost) "ninety minutes cost legs"
                   Expect.equal played.MatchFitness (70 + cfg.PostMatchFitnessGain) "and build sharpness"
                   Expect.equal idle.Condition 80 "the bench keeps its legs"
                   Expect.equal idle.MatchFitness (70 - cfg.IdleFitnessLoss) "but loses rhythm"
                   Expect.equal awayPlayed.Condition (80 - cfg.PostMatchConditionCost) "away starters pay the same price"
-                  Expect.equal after.Players[4] bystander "clubs outside the fixture are untouched"
+                  Expect.equal after.Players[(PlayerId 4)] bystander "clubs outside the fixture are untouched"
               }
 
               test "applyPostMatchLoad with no outcomes changes nothing" {
                   let player = contracted 1 ST 24 Perform 80 70 70 70
 
                   let gs =
-                      makeGameState [ makeClub 1 [ 1 ] ] [ player ] [ makeCoach 101 1 (Some(makeLineup [ 1 ])) ]
+                      makeGameState
+                          [ makeClub 1 [ 1 ] ]
+                          [ player ]
+                          [ makeCoach 101 (ClubId 1) (Some(makeLineup [ (PlayerId 1) ])) ]
 
                   Expect.equal
                       (MatchOutcome.applyPostMatchLoad baseTraining [||] gs)
@@ -720,41 +725,41 @@ module TrainingTests =
               test "applyPostMatchLoad charges actual participants once" {
                   let starter =
                       { contracted 1 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
 
                   let substitute =
                       { contracted 2 ST 24 Perform 80 70 70 70 with
-                          Affiliation = Contracted(1, { Salary = 10000m; ExpiryYear = 2030 }) }
+                          Affiliation = Contracted(ClubId 1, { Salary = 10000m; ExpiryYear = 2030 }) }
 
                   let gs =
                       makeGameState
                           [ makeClub 1 [ 1; 2 ] ]
                           [ starter; substitute ]
-                          [ makeCoach 101 1 (Some(makeLineup [ 1 ])) ]
+                          [ makeCoach 101 (ClubId 1) (Some(makeLineup [ (PlayerId 1) ])) ]
 
-                  let baseOutcome = makeOutcome 1 2
+                  let baseOutcome = makeOutcome (ClubId 1) (ClubId 2)
 
                   let outcome =
                       { baseOutcome with
-                          HomePlayerStats = [| playerStats 1 0; playerStats 2 35 |]
+                          HomePlayerStats = [| playerStats (PlayerId 1) 0; playerStats (PlayerId 2) 35 |]
                           AwayPlayerStats = [||] }
 
                   let after = MatchOutcome.applyPostMatchLoad baseTraining [| outcome |] gs
 
-                  Expect.equal after.Players[1].Condition 80 "an unused saved starter is not charged"
+                  Expect.equal after.Players[(PlayerId 1)].Condition 80 "an unused saved starter is not charged"
 
                   Expect.equal
-                      after.Players[1].MatchFitness
+                      after.Players[(PlayerId 1)].MatchFitness
                       (70 - baseTraining.IdleFitnessLoss)
                       "the unused player loses rhythm"
 
                   Expect.equal
-                      after.Players[2].Condition
+                      after.Players[(PlayerId 2)].Condition
                       (80 - baseTraining.PostMatchConditionCost)
                       "the actual substitute is charged"
 
                   Expect.equal
-                      after.Players[2].MatchFitness
+                      after.Players[(PlayerId 2)].MatchFitness
                       (70 + baseTraining.PostMatchFitnessGain)
                       "the actual substitute gains sharpness"
 
@@ -767,17 +772,25 @@ module TrainingTests =
                       { contracted 1 ST 24 Rest 50 90 70 70 with
                           TrainingPlan = Rest }
 
-                  let drifter = makePlayer 2 ST 24 Rest 50 90 70 70 Available FreeAgent
+                  let drifter = makePlayer (PlayerId 2) ST 24 Rest 50 90 70 70 Available FreeAgent
 
                   let gs =
-                      makeGameState [ makeClub 1 [ 1 ] ] [ pro; drifter ] [ makeCoach 101 1 None ]
+                      makeGameState [ makeClub 1 [ 1 ] ] [ pro; drifter ] [ makeCoach 101 (ClubId 1) None ]
 
                   let after = TrainingPhaseEngine.applyWeekly quiet date gs
 
                   Expect.equal after.TrainingWeeksApplied 1 "exactly one week is booked"
-                  Expect.equal after.Players[2] drifter "a free agent answers to no training ground"
-                  Expect.equal after.Players[1].Condition (50 + quiet.RestConditionGain) "the pro recovers on schedule"
-                  Expect.equal after.Players[1].MatchFitness (90 - quiet.RestFitnessLoss) "while losing a little edge"
+                  Expect.equal after.Players[(PlayerId 2)] drifter "a free agent answers to no training ground"
+
+                  Expect.equal
+                      after.Players[(PlayerId 1)].Condition
+                      (50 + quiet.RestConditionGain)
+                      "the pro recovers on schedule"
+
+                  Expect.equal
+                      after.Players[(PlayerId 1)].MatchFitness
+                      (90 - quiet.RestFitnessLoss)
+                      "while losing a little edge"
               }
 
               test "training rolls depend on the career, not on the thread or on earlier draws" {
@@ -792,7 +805,7 @@ module TrainingTests =
                       [ for id in 1..24 -> contracted id ST (18 + id) (Develop Physical) 70 80 60 90 ]
 
                   let gs =
-                      { makeGameState [ makeClub 1 [ 1..24 ] ] squad [ makeCoach 101 1 None ] with
+                      { makeGameState [ makeClub 1 [ 1..24 ] ] squad [ makeCoach 101 (ClubId 1) None ] with
                           ExecutionSeed = 0xC0FFEEUL }
 
                   let weekly () =
@@ -908,29 +921,29 @@ module TrainingTests =
 
               test "coachingOf takes the best rating per area and neutral defaults" {
                   let low =
-                      { makeCoach 101 1 None with
+                      { makeCoach 101 (ClubId 1) None with
                           Attributes =
-                              { (makeCoach 101 1 None).Attributes with
+                              { (makeCoach 101 (ClubId 1) None).Attributes with
                                   Coaching =
-                                      { (makeCoach 101 1 None).Attributes.Coaching with
+                                      { (makeCoach 101 (ClubId 1) None).Attributes.Coaching with
                                           Attacking = 8 } } }
 
                   let high =
-                      { makeCoach 102 1 None with
+                      { makeCoach 102 (ClubId 1) None with
                           Attributes =
-                              { (makeCoach 102 1 None).Attributes with
+                              { (makeCoach 102 (ClubId 1) None).Attributes with
                                   Coaching =
-                                      { (makeCoach 102 1 None).Attributes.Coaching with
+                                      { (makeCoach 102 (ClubId 1) None).Attributes.Coaching with
                                           Attacking = 16 } } }
 
                   let player = contracted 1 ST 20 (Develop Finishing) 90 90 70 90
                   let gs = makeGameState [ makeClub 1 [ 1 ] ] [ player ] [ low; high ]
-                  let ratings = TrainingPhaseEngine.coachingOf gs 1
+                  let ratings = TrainingPhaseEngine.coachingOf gs (ClubId 1)
 
                   Expect.equal ratings.Attacking 16 "the best coach sets the standard"
 
                   let empty = makeGameState [ makeClub 1 [ 1 ] ] [ player ] []
-                  let neutral = TrainingPhaseEngine.coachingOf empty 1
+                  let neutral = TrainingPhaseEngine.coachingOf empty (ClubId 1)
 
                   Expect.equal neutral.Attacking 10 "no staff means league-average coaching"
                   Expect.equal neutral.Physio 0 "no medical staff means no injury reduction"

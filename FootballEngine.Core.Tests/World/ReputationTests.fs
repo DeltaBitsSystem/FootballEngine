@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -45,7 +47,7 @@ module ReputationTests =
 
                   id,
                   { real with
-                      Id = id
+                      Id = (ClubId id)
                       Name = $"Club {i}"
                       Reputation = 9000 - i * 400
                       PlayerIds = []
@@ -55,13 +57,13 @@ module ReputationTests =
         { gs with
             Clubs =
                 clones
-                |> List.fold (fun m (id, c) -> Map.add id c m) (Map.add top.Id top gs.Clubs)
+                |> List.fold (fun m (id, c) -> Map.add (ClubId id) c m) (Map.add top.Id top gs.Clubs)
             Competitions =
                 gs.Competitions
                 |> Map.add
                     comp.Id
                     { comp with
-                        ClubIds = top.Id :: (clones |> List.map fst)
+                        ClubIds = top.Id :: (clones |> List.map (fst >> ClubId))
                         Standings = Map.empty } }
 
     let private generated () =
@@ -416,7 +418,7 @@ module ReputationTests =
                           let fixtures =
                               [ for i in 0 .. k - 1 ->
                                     910_000 + i,
-                                    { Id = 910_000 + i
+                                    { Id = MatchId(910_000 + i)
                                       CompetitionId = comp.Id
                                       Round = None
                                       HomeClubId = strong
@@ -436,7 +438,8 @@ module ReputationTests =
                                           comp.Id
                                           { start.Competitions[comp.Id] with
                                               Fixtures =
-                                                  fixtures |> List.fold (fun m (id, f) -> Map.add id f m) Map.empty } }
+                                                  fixtures
+                                                  |> List.fold (fun m (id, f) -> Map.add (MatchId id) f m) Map.empty } }
 
                           let after =
                               WorldPulse.runWith [] pulse (firstDay.AddDays(float (k + 1))) withMatches
@@ -674,7 +677,7 @@ module ReputationTests =
 
                   let invariant =
                       WorldInvariants.check config insolvent
-                      |> List.exists (fun v -> v.Code = "INSOLVENT" && v.Entity = $"club:{clubId}")
+                      |> List.exists (fun v -> v.Code = "INSOLVENT" && v.Entity = $"club:{ClubId.value clubId}")
 
                   Expect.equal
                       (Administration.isInsolvent config insolvent clubId insolvent.Clubs[clubId])

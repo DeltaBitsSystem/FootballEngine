@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Supervisors
 
+open FootballEngine
+
 open System
 open FootballEngine.Core.Match
 open FootballEngine.Domain

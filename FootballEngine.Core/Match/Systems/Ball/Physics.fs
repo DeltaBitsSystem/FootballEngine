@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// The ball must behave believably with no agent acting on it: once struck,
 /// only physics owns it. Gravity, air drag, ground friction, bounce, stop
 /// cutoff, Magnus and spin decay are the whole model — no entity is consulted,

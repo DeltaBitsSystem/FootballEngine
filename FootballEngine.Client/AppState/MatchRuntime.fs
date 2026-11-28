@@ -29,7 +29,7 @@ type MatchRuntimePublication =
 
 type private MatchObservationRequest =
     | SelectDetail of ObservationSelection option
-    | SelectUpcoming of FootballEngine.Core.Match.PlayerId * int<tickDelta>
+    | SelectUpcoming of FootballEngine.PlayerId * int<tickDelta>
     | CaptureArchive of TaskCompletionSource<Result<MatchObservationCapture, string>>
 
 type private MatchRuntime
@@ -142,7 +142,7 @@ type private MatchRuntime
 
     let coreCommand (session: MatchSession) (command: LiveMatchCommand) : MatchCommand option =
         let tactics =
-            if uint64 gs.UserClubId = session.Input.Context.HomeClub.Id then
+            if uint64 (ClubId.value gs.UserClubId) = session.Input.Context.HomeClub.Id then
                 session.Input.Context.HomeClub.BaseTactics
             else
                 session.Input.Context.AwayClub.BaseTactics
@@ -169,11 +169,7 @@ type private MatchRuntime
             | PrepareSubstitutions changes ->
                 changes
                 |> List.tryHead
-                |> Option.map (fun change ->
-                    RequestSubstitution(
-                        FootballEngine.Core.Match.PlayerId change.Outgoing,
-                        FootballEngine.Core.Match.PlayerId change.Incoming
-                    ))
+                |> Option.map (fun change -> RequestSubstitution(change.Outgoing, change.Incoming))
             | _ -> None
 
         action
@@ -181,7 +177,7 @@ type private MatchRuntime
             { EffectiveTick = max session.World.State.Tick command.IssuedAt
               Sequence = LiveMatchCommand.idValue command.CommandId
               Revision = session.Input.EffectiveConfig.Revision
-              Manager = uint64 gs.UserClubId
+              Manager = uint64 (ClubId.value gs.UserClubId)
               Action = action })
 
     let buildFixtureContext (job: MatchJob) : FixtureContext option =
@@ -196,7 +192,7 @@ type private MatchRuntime
                 |> Option.map (fun fixture -> competitionId, competition, fixture))
 
         let clubIdentity (club: ClubRef) =
-            let clubId = int club.Id
+            let clubId = ClubId(int club.Id)
             let domainClub = gs.Clubs |> Map.tryFind clubId
             let name = domainClub |> Option.map _.Name |> Option.defaultValue club.Name
 
@@ -228,7 +224,7 @@ type private MatchRuntime
             lineups
             |> Array.collect _.Profiles
             |> Array.map (fun profile ->
-                let (FootballEngine.Core.Match.PlayerId playerId) = profile.Id
+                let playerId = profile.Id
 
                 let name =
                     gs.Players
@@ -243,7 +239,7 @@ type private MatchRuntime
             { Players =
                 lineup.Profiles
                 |> Array.map (fun profile ->
-                    let (FootballEngine.Core.Match.PlayerId id) = profile.Id
+                    let id = profile.Id
 
                     { Id = id
                       Name = gs.Players[id].Name
@@ -353,11 +349,11 @@ type private MatchRuntime
                         let mutable director = KeyMoments.init
                         let mutable cruising = false
 
-                        let nameOf (id: FootballEngine.Core.Match.PlayerId) =
+                        let nameOf (id: FootballEngine.PlayerId) =
                             fixtureContext.PlayerNames |> Map.tryFind id |> Option.defaultValue ""
 
                         let userSide =
-                            if uint64 gs.UserClubId = session.Input.Context.HomeClub.Id then
+                            if uint64 (ClubId.value gs.UserClubId) = session.Input.Context.HomeClub.Id then
                                 ClubSide.Home
                             else
                                 ClubSide.Away
@@ -753,8 +749,7 @@ type private MatchRuntime
                                                     advance.Events
                                                     |> Array.exists (fun event ->
                                                         match event.Data with
-                                                        | EventData.SubstitutionApplied(PlayerId outgoing,
-                                                                                        PlayerId incoming) ->
+                                                        | EventData.SubstitutionApplied(outgoing, incoming) ->
                                                             outgoing = change.Outgoing && incoming = change.Incoming
                                                         | _ -> false))
                                             | _ ->
@@ -972,7 +967,7 @@ type private MatchRuntime
                             Error error.Message)
         }
 
-    member _.SelectUpcoming(actor: FootballEngine.Core.Match.PlayerId, duration: int<tickDelta>) =
+    member _.SelectUpcoming(actor: FootballEngine.PlayerId, duration: int<tickDelta>) =
         if duration <= 0<tickDelta> then
             Error "Capture duration must be positive."
         elif observationRequests.Writer.TryWrite(SelectUpcoming(actor, duration)) then
@@ -1086,9 +1081,7 @@ type MatchRuntimeHost() =
             | true, runtime -> runtime.CaptureObservation()
             | _ -> Task.FromResult(Error "Match runtime is unavailable."))
 
-    member _.SelectUpcoming
-        (runtimeId: MatchRuntimeId, actor: FootballEngine.Core.Match.PlayerId, duration: int<tickDelta>)
-        =
+    member _.SelectUpcoming(runtimeId: MatchRuntimeId, actor: FootballEngine.PlayerId, duration: int<tickDelta>) =
         lock syncRoot (fun () ->
             match runtimes.TryGetValue runtimeId with
             | true, runtime -> runtime.SelectUpcoming(actor, duration)

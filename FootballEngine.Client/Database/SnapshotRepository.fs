@@ -305,22 +305,22 @@ module Db =
               if player.Id <> id then
                   invalidOp "Player map key does not match its ID."
 
-              chunk "player" id player
+              chunk "player" (PlayerId.value id) player
           for KeyValue(id, club) in state.Clubs do
               if club.Id <> id then
                   invalidOp "Club map key does not match its ID."
 
-              chunk "club" id club
+              chunk "club" (ClubId.value id) club
           for KeyValue(id, staff) in state.Staff do
               if staff.Id <> id then
                   invalidOp "Staff map key does not match its ID."
 
-              chunk "staff" id staff
+              chunk "staff" (StaffId.value id) staff
           for KeyValue(id, competition) in state.Competitions do
               if competition.Id <> id then
                   invalidOp "Competition map key does not match its ID."
 
-              chunk "competition" id competition
+              chunk "competition" (CompetitionId.value id) competition
           for KeyValue(code, country) in state.Countries do
               if country.Country.Code <> code then
                   invalidOp "Country map key does not match its code."
@@ -331,10 +331,10 @@ module Db =
           for KeyValue(id, execution) in clock.MatchExecutions do
               let input, _ = execution
 
-              if input.MatchId <> uint64 id then
+              if input.MatchId <> uint64 (MatchId.value id) then
                   invalidOp "Match execution map key does not match its input ID."
 
-              chunk "match-execution" id execution ]
+              chunk "match-execution" (MatchId.value id) execution ]
 
     let private restoreChunks (state: GameState) (chunks: CareerChunk list) =
         let snapshot =
@@ -344,13 +344,13 @@ module Db =
                 | [ entry ] -> decodeValue<DataSnapshot> entry.Payload
                 | _ -> invalidOp "Expected exactly one resolved data snapshot chunk."
 
-        let restore prefix decodeValue =
+        let restore prefix (keyText: 'k -> string) decodeValue =
             chunks
             |> List.choose (fun entry ->
                 if entry.Key.StartsWith(prefix + ":", StringComparison.Ordinal) then
                     let id, value = decodeValue entry.Payload
 
-                    if entry.Key <> $"{prefix}:{id}" then
+                    if entry.Key <> $"{prefix}:{keyText id}" then
                         invalidOp $"Snapshot chunk key '{entry.Key}' does not match its payload."
 
                     Some(id, value)
@@ -363,23 +363,23 @@ module Db =
                 { state.DataLock with
                     Snapshot = snapshot }
             Players =
-                restore "player" (fun payload ->
+                restore "player" (PlayerId.value >> string) (fun payload ->
                     let player = decodeValue<Player> payload
                     player.Id, player)
             Clubs =
-                restore "club" (fun payload ->
+                restore "club" (ClubId.value >> string) (fun payload ->
                     let club = decodeValue<Club> payload
                     club.Id, club)
             Staff =
-                restore "staff" (fun payload ->
+                restore "staff" (StaffId.value >> string) (fun payload ->
                     let staff = decodeValue<Staff> payload
                     staff.Id, staff)
             Competitions =
-                restore "competition" (fun payload ->
+                restore "competition" (CompetitionId.value >> string) (fun payload ->
                     let competition = decodeValue<Competition> payload
                     competition.Id, competition)
             Countries =
-                restore "country" (fun payload ->
+                restore "country" id (fun payload ->
                     let country = decodeValue<CountryData> payload
                     country.Country.Code, country) }
 
@@ -395,7 +395,7 @@ module Db =
                 then
                     invalidOp "Match execution chunk key does not match its input ID."
 
-                Some(int input.MatchId, (input, commands))
+                Some(MatchId(int input.MatchId), (input, commands))
             else
                 None)
         |> Map.ofList

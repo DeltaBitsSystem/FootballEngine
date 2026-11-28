@@ -126,14 +126,14 @@ let tests =
               let somebody = gs.Players |> Map.toSeq |> Seq.head |> fst
 
               let causes side =
-                  [ MatchCause.TiredAndKept(side, PlayerId somebody, 2400<subtick> * 70, 2)
+                  [ MatchCause.TiredAndKept(side, somebody, 2400<subtick> * 70, 2)
                     MatchCause.Finishing(side, 3, 0.9)
                     MatchCause.Finishing(side, 0, 2.1)
                     MatchCause.Woodwork(side, 1)
                     MatchCause.SetPieceGoals(side, 2)
-                    MatchCause.ManDown(side, PlayerId somebody, 1)
+                    MatchCause.ManDown(side, somebody, 1)
                     MatchCause.PlanChange(side, ManagerShift.ChaseGame, 1)
-                    MatchCause.SubstituteDecided(side, PlayerId somebody, 1, 0)
+                    MatchCause.SubstituteDecided(side, somebody, 1, 0)
                     MatchCause.WingCrosses(side, 2) ]
 
               withLocale (fun locale ->
@@ -156,7 +156,7 @@ let tests =
                               gs
                               fixture
                               clock
-                              (MatchCause.TiredAndKept(userSide, PlayerId somebody, 2400<subtick> * 30, 2))
+                              (MatchCause.TiredAndKept(userSide, somebody, 2400<subtick> * 30, 2))
 
                       Expect.stringContains tired "31'" "minute counted from 1 like the scoreboard"
                       Expect.stringContains tired "2 goals" "plural"

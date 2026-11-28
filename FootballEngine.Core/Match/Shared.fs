@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 module FPoint =
     let inline ofXY (x: float) (y: float) : PositionPoint = { X = x; Y = y }
     let inline ofTuple (x: float * float) : PositionPoint = { X = fst x; Y = snd x }

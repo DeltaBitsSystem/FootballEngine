@@ -118,7 +118,7 @@ module Shots =
           Route.Transfers TransferRoute.Market
           Route.Finances FinanceRoute.Overview
           Route.Settings SettingsRoute.Overview
-          Route.Match(1, MatchPhase.Live)
+          Route.Match(MatchId 1, MatchPhase.Live)
           Route.ModEditor ]
 
     let private parsePage (s: string) : Route option =
@@ -138,9 +138,9 @@ module Shots =
         | "transfers" -> Some(Route.Transfers TransferRoute.Market)
         | "finances" -> Some(Route.Finances FinanceRoute.Overview)
         | "settings" -> Some(Route.Settings SettingsRoute.Overview)
-        | "match" -> Some(Route.Match(1, MatchPhase.Live))
-        | "prematch" -> Some(Route.Match(1, MatchPhase.Prematch))
-        | "postmatch" -> Some(Route.Match(1, MatchPhase.Postmatch))
+        | "match" -> Some(Route.Match(MatchId 1, MatchPhase.Live))
+        | "prematch" -> Some(Route.Match(MatchId 1, MatchPhase.Prematch))
+        | "postmatch" -> Some(Route.Match(MatchId 1, MatchPhase.Postmatch))
         | "modeditor" -> Some Route.ModEditor
         | _ -> None
 
@@ -213,7 +213,8 @@ module Shots =
                 | Some s ->
                     let ps = s.Split(',') |> Array.choose parsePage |> List.ofArray
                     if ps.IsEmpty then allPages else ps
-                | None when videoPath.IsSome || findGoal || viewerScenes.IsSome -> [ Route.Match(1, MatchPhase.Live) ]
+                | None when videoPath.IsSome || findGoal || viewerScenes.IsSome ->
+                    [ Route.Match(MatchId 1, MatchPhase.Live) ]
                 | None -> allPages
 
             let positiveValue flag fallback =
@@ -1162,7 +1163,7 @@ module Shots =
             let matchIdOf () =
                 live ()
                 |> Option.map (fun state -> state.Fixture.MatchId)
-                |> Option.defaultValue 1
+                |> Option.defaultValue (MatchId 1)
 
             let openLiveMatch dispatch =
                 async {
@@ -1172,7 +1173,7 @@ module Shots =
                         MatchRuntime.armInitialHold (MatchSession.maxTicks - 1<subtick>)
 
                     Dispatcher.UIThread.Invoke(fun () ->
-                        dispatch (Navigate(liveRoute (Route.Match(1, MatchPhase.Live)))))
+                        dispatch (Navigate(liveRoute (Route.Match(MatchId 1, MatchPhase.Live)))))
 
                     do! Async.Sleep ctx.Opts.SettleMs
                     do! waitForPitch window

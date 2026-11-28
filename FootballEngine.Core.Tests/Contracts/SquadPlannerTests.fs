@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -59,7 +61,7 @@ module SquadPlannerTests =
     let private makePlayer (id: PlayerId) (pos: Position) (age: int) (skill: int) : Player =
         { Id = id
           History = []
-          Name = sprintf "Player %d" id
+          Name = sprintf "Player %d" (PlayerId.value id)
           Birthday = now.AddYears(-age)
           Nationality = "ES"
           Position = pos
@@ -92,10 +94,10 @@ module SquadPlannerTests =
         testList
             "FootballEngine.Core.Contracts.SquadPlanner"
             [ test "a young player with few matches is not a bench warmer" {
-                  let squad = [ makePlayer 1 ST 20 70; makePlayer 2 ST 20 70 ]
+                  let squad = [ makePlayer (PlayerId 1) ST 20 70; makePlayer (PlayerId 2) ST 20 70 ]
 
                   let experiences =
-                      Map.ofList [ 1, PlayerExperience.empty; 2, PlayerExperience.empty ]
+                      Map.ofList [ PlayerId 1, PlayerExperience.empty; PlayerId 2, PlayerExperience.empty ]
 
                   Expect.isEmpty
                       (SquadPlanner.benchWarmers defaultTransfer now squad experiences)
@@ -103,24 +105,27 @@ module SquadPlannerTests =
               }
 
               test "a 25+ player who never plays is a bench warmer" {
-                  let squad = [ makePlayer 1 ST 29 70; makePlayer 2 ST 28 70; makePlayer 3 ST 27 70 ]
+                  let squad =
+                      [ makePlayer (PlayerId 1) ST 29 70
+                        makePlayer (PlayerId 2) ST 28 70
+                        makePlayer (PlayerId 3) ST 27 70 ]
 
                   let experiences =
                       Map.ofList
-                          [ 1, PlayerExperience.empty
-                            2, PlayerExperience.empty
-                            3, PlayerExperience.empty ]
+                          [ PlayerId 1, PlayerExperience.empty
+                            PlayerId 2, PlayerExperience.empty
+                            PlayerId 3, PlayerExperience.empty ]
 
                   let warmers = SquadPlanner.benchWarmers defaultTransfer now squad experiences
                   Expect.hasLength warmers 3 "all three rot"
               }
 
               test "a 25+ player with real matches is not a warmer" {
-                  let squad = [ makePlayer 1 ST 30 70 ]
+                  let squad = [ makePlayer (PlayerId 1) ST 30 70 ]
 
                   let experiences =
                       Map.ofList
-                          [ 1,
+                          [ PlayerId 1,
                             { PlayerExperience.empty with
                                 TotalMatchesPlayed = 25 } ]
 
@@ -128,7 +133,7 @@ module SquadPlannerTests =
               }
 
               test "players without an experience record count as warmers when old" {
-                  let squad = [ makePlayer 1 ST 31 70 ]
+                  let squad = [ makePlayer (PlayerId 1) ST 31 70 ]
 
                   Expect.hasLength
                       (SquadPlanner.benchWarmers defaultTransfer now squad Map.empty)
@@ -138,10 +143,10 @@ module SquadPlannerTests =
 
               test "a position with too many warmers is closed to new signings" {
                   let squad =
-                      [ makePlayer 1 ST 29 70
-                        makePlayer 2 ST 28 70
-                        makePlayer 3 ST 27 70
-                        makePlayer 4 MC 22 70 ]
+                      [ makePlayer (PlayerId 1) ST 29 70
+                        makePlayer (PlayerId 2) ST 28 70
+                        makePlayer (PlayerId 3) ST 27 70
+                        makePlayer (PlayerId 4) MC 22 70 ]
 
                   let experiences = Map.empty
                   let openPos = SquadPlanner.openPositions defaultTransfer now squad experiences
@@ -150,25 +155,32 @@ module SquadPlannerTests =
               }
 
               test "two warmers are tolerated, three are not" {
-                  let squad = [ makePlayer 1 ST 29 70; makePlayer 2 ST 28 70 ]
+                  let squad = [ makePlayer (PlayerId 1) ST 29 70; makePlayer (PlayerId 2) ST 28 70 ]
 
                   let openPos = SquadPlanner.openPositions defaultTransfer now squad Map.empty
                   Expect.isTrue (openPos.Contains ST) "two warmers are within the limit"
 
-                  let squad3 = makePlayer 3 ST 27 70 :: squad
+                  let squad3 = makePlayer (PlayerId 3) ST 27 70 :: squad
                   let openPos3 = SquadPlanner.openPositions defaultTransfer now squad3 Map.empty
                   Expect.isFalse (openPos3.Contains ST) "three warmers exceed the limit"
               }
 
               test "refineTargets drops signings for closed positions" {
-                  let squad = [ makePlayer 1 ST 29 70; makePlayer 2 ST 28 70; makePlayer 3 ST 27 70 ]
-                  let pool = Map.ofList [ 10, makePlayer 10 ST 22 80; 11, makePlayer 11 MC 23 80 ]
+                  let squad =
+                      [ makePlayer (PlayerId 1) ST 29 70
+                        makePlayer (PlayerId 2) ST 28 70
+                        makePlayer (PlayerId 3) ST 27 70 ]
+
+                  let pool =
+                      Map.ofList
+                          [ PlayerId 10, makePlayer (PlayerId 10) ST 22 80
+                            PlayerId 11, makePlayer (PlayerId 11) MC 23 80 ]
 
                   let targets =
-                      [ { PlayerId = 10
+                      [ { PlayerId = (PlayerId 10)
                           Priority = 1.0
                           MaxFee = 10_000_000m }
-                        { PlayerId = 11
+                        { PlayerId = (PlayerId 11)
                           Priority = 1.0
                           MaxFee = 10_000_000m } ]
 
@@ -176,7 +188,7 @@ module SquadPlannerTests =
                       SquadPlanner.refineTargets defaultTransfer now squad Map.empty pool targets
 
                   Expect.hasLength kept 1 "only the open-position target survives"
-                  Expect.equal kept[0].PlayerId 11 "the MC target stays"
+                  Expect.equal kept[0].PlayerId (PlayerId 11) "the MC target stays"
               }
 
               test "urgent positional gaps allow a capped overpay" {

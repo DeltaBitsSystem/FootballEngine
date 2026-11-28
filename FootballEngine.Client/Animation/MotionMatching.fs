@@ -1,5 +1,7 @@
 namespace FootballEngine.Client.Animation
 
+open FootballEngine
+
 open System
 open System.Collections.Generic
 open System.Numerics

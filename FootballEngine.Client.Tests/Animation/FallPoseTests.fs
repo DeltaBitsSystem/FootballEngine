@@ -1,5 +1,7 @@
 namespace FootballEngine.Client.Tests.Animation
 
+open FootballEngine
+
 open System
 open System.Numerics
 open Expecto

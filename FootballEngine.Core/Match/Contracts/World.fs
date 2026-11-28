@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 type ParticipationInterval =
     { PlayerId: PlayerId
       Role: SlotRole

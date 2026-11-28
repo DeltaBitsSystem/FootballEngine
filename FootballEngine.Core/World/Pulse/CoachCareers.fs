@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Pulse
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.Generation
@@ -84,6 +86,10 @@ module CoachCareers =
         candidates people engine date vacancy excluded gs
         |> List.tryFind (fun (coach, origin) ->
             let seed =
-                PulseRandom.seedFor gs.ExecutionSeed date "coach-poach" (vacancy.Id * 10007 + coach.Id)
+                PulseRandom.seedFor
+                    gs.ExecutionSeed
+                    date
+                    "coach-poach"
+                    (ClubId.value vacancy.Id * 10007 + StaffId.value coach.Id)
 
             PulseRandom.roll seed < acceptanceChance people vacancy origin coach)

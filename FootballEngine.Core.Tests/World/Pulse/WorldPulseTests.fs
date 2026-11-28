@@ -1,5 +1,6 @@
 namespace FootballEngine.Core.Tests.World.Pulse
 
+open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
@@ -12,7 +13,7 @@ module WorldPulseTests =
     let private config = WorldPulseConfig.defaultWorldPulse
 
     let private league =
-        { Id = 1
+        { Id = (CompetitionId 1)
           Name = "League"
           BroadcastIdentity = BroadcastIdentity.generated "competition:pulse"
           Type =
@@ -26,7 +27,7 @@ module WorldPulseTests =
             )
           Country = Some "TST"
           Season = 2030
-          ClubIds = [ 1; 2; 3 ]
+          ClubIds = [ (ClubId 1); ClubId 2; ClubId 3 ]
           Fixtures = Map.empty
           Standings = Map.empty
           KnockoutTies = Map.empty }
@@ -46,8 +47,8 @@ module WorldPulseTests =
           Competitions = Map.ofList [ league.Id, league ]
           Countries = Map.empty
           DataLock = TestDataLock.valid
-          UserClubId = 1
-          UserStaffId = 0
+          UserClubId = (ClubId 1)
+          UserStaffId = (StaffId 0)
           PrimaryCountry = "TST"
           Inbox = []
           NextInboxId = 1
@@ -87,12 +88,20 @@ module WorldPulseTests =
                           DailyBudgetUserClub = 1 }
 
                   let candidates =
-                      [ world 10 NewsImportance.Minor
-                        world 11 NewsImportance.Headline
-                        world 12 NewsImportance.Major
-                        world 13 NewsImportance.Major
-                        NewsKind.Streak(1, StreakKind.Losses, 3), NewsImportance.Notable, NewsScope.UserClub, [ 1 ], []
-                        NewsKind.Streak(1, StreakKind.Wins, 5), NewsImportance.Headline, NewsScope.UserClub, [ 1 ], [] ]
+                      [ world (ClubId 10) NewsImportance.Minor
+                        world (ClubId 11) NewsImportance.Headline
+                        world (ClubId 12) NewsImportance.Major
+                        world (ClubId 13) NewsImportance.Major
+                        NewsKind.Streak((ClubId 1), StreakKind.Losses, 3),
+                        NewsImportance.Notable,
+                        NewsScope.UserClub,
+                        [ (ClubId 1) ],
+                        []
+                        NewsKind.Streak((ClubId 1), StreakKind.Wins, 5),
+                        NewsImportance.Headline,
+                        NewsScope.UserClub,
+                        [ (ClubId 1) ],
+                        [] ]
 
                   let result = NewsDesk.publish cfg date candidates state
 
@@ -101,7 +110,10 @@ module WorldPulseTests =
                       |> List.filter (fun n -> n.Scope = NewsScope.World)
                       |> List.map _.Clubs
 
-                  Expect.sequenceEqual (worldClubs |> List.sort) [ [ 11 ]; [ 12 ] ] "headline and first major win"
+                  Expect.sequenceEqual
+                      (worldClubs |> List.sort)
+                      [ [ (ClubId 11) ]; [ (ClubId 12) ] ]
+                      "headline and first major win"
 
                   let user = result.News |> List.filter (fun n -> n.Scope = NewsScope.UserClub)
                   Expect.equal user.Length 1 "user budget is one"
@@ -115,22 +127,28 @@ module WorldPulseTests =
 
               testCase "a duplicate within the window is dropped and one outside it is kept"
               <| fun _ ->
-                  let first = NewsDesk.publish config date [ streak 10 3 ] state
+                  let first = NewsDesk.publish config date [ streak (ClubId 10) 3 ] state
                   Expect.equal first.News.Length 1 "first publication stored"
 
                   let inside =
-                      NewsDesk.publish config (date.AddDays(float config.DuplicateWindowDays)) [ streak 10 5 ] first
+                      NewsDesk.publish
+                          config
+                          (date.AddDays(float config.DuplicateWindowDays))
+                          [ streak (ClubId 10) 5 ]
+                          first
 
                   Expect.equal inside.News.Length 1 "same kind and club inside the window is dropped"
 
-                  let otherClub = NewsDesk.publish config (date.AddDays 1.0) [ streak 11 3 ] first
+                  let otherClub =
+                      NewsDesk.publish config (date.AddDays 1.0) [ streak (ClubId 11) 3 ] first
+
                   Expect.equal otherClub.News.Length 2 "a different primary entity is not a duplicate"
 
                   let outside =
                       NewsDesk.publish
                           config
                           (date.AddDays(float config.DuplicateWindowDays + 1.0))
-                          [ streak 10 5 ]
+                          [ streak (ClubId 10) 5 ]
                           first
 
                   Expect.equal outside.News.Length 2 "outside the window it is published again"
@@ -138,10 +156,10 @@ module WorldPulseTests =
               testCase "a weekly table story repeats a week later when the table moved, and not when it stood still"
               <| fun _ ->
                   let watch gap =
-                      NewsKind.TableWatch(1, 10, 11, 4, gap),
+                      NewsKind.TableWatch((CompetitionId 1), (ClubId 10), (ClubId 11), 4, gap),
                       NewsImportance.Notable,
                       NewsScope.UserLeague,
-                      [ 10; 11 ],
+                      [ ClubId 10; ClubId 11 ],
                       []
 
                   let first = NewsDesk.publish config date [ watch 2 ] state
@@ -153,8 +171,10 @@ module WorldPulseTests =
 
               testCase "ids increase across publications and newest items come first"
               <| fun _ ->
-                  let a = NewsDesk.publish config date [ streak 10 3; streak 11 3 ] state
-                  let b = NewsDesk.publish config (date.AddDays 1.0) [ streak 12 3 ] a
+                  let a =
+                      NewsDesk.publish config date [ streak (ClubId 10) 3; streak (ClubId 11) 3 ] state
+
+                  let b = NewsDesk.publish config (date.AddDays 1.0) [ streak (ClubId 12) 3 ] a
                   Expect.equal (b.News |> List.map _.Id) [ 3; 2; 1 ] "newest first, ids never reused"
                   Expect.equal b.NextNewsId 4 "counter advanced past the last id"
 
@@ -168,7 +188,7 @@ module WorldPulseTests =
                   let final =
                       [ 1..5 ]
                       |> List.fold
-                          (fun gs i -> NewsDesk.publish cfg (date.AddDays(float i)) [ streak (100 + i) 3 ] gs)
+                          (fun gs i -> NewsDesk.publish cfg (date.AddDays(float i)) [ streak (ClubId(100 + i)) 3 ] gs)
                           state
 
                   Expect.equal (final.News |> List.map _.Id) [ 5; 4; 3 ] "only the three newest remain"
@@ -179,9 +199,17 @@ module WorldPulseTests =
             "NewsDesk scope"
             [ testCase "user club, same league and foreign clubs classify differently"
               <| fun _ ->
-                  Expect.equal (NewsDesk.classifyScope state [ 2; 1 ]) NewsScope.UserClub "user club involved"
-                  Expect.equal (NewsDesk.classifyScope state [ 2; 3 ]) NewsScope.UserLeague "league rival"
-                  Expect.equal (NewsDesk.classifyScope state [ 99 ]) NewsScope.World "foreign club"
+                  Expect.equal
+                      (NewsDesk.classifyScope state [ (ClubId 2); ClubId 1 ])
+                      NewsScope.UserClub
+                      "user club involved"
+
+                  Expect.equal
+                      (NewsDesk.classifyScope state [ (ClubId 2); ClubId 3 ])
+                      NewsScope.UserLeague
+                      "league rival"
+
+                  Expect.equal (NewsDesk.classifyScope state [ (ClubId 99) ]) NewsScope.World "foreign club"
                   Expect.equal (NewsDesk.classifyScope state []) NewsScope.World "no club" ]
 
     let private randomTests =
@@ -261,7 +289,7 @@ module WorldPulseTests =
             "WorldPulse"
             [ testCase "detectors feed the desk and the run is a no-op without them"
               <| fun _ ->
-                  let detector: PulseDetector = fun _ _ -> [ streak 10 3 ]
+                  let detector: PulseDetector = fun _ _ -> [ streak (ClubId 10) 3 ]
                   let published = WorldPulse.runWith [ detector ] config date state
                   Expect.equal published.News.Length 1 "detector candidate published"
                   Expect.equal (WorldPulse.run config date state) state "phase 1 registers no detectors" ]

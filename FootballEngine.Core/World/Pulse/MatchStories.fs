@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Pulse
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
@@ -76,7 +78,7 @@ module MatchFacts =
         fixture.Events
         |> List.choose (fun event ->
             match event.Data with
-            | FootballEngine.Core.Match.EventData.Goal(side, Some(FootballEngine.Core.Match.PlayerId pid), _, _) ->
+            | FootballEngine.Core.Match.EventData.Goal(side, Some pid, _, _) ->
                 let club =
                     match side with
                     | FootballEngine.Core.Match.ClubSide.Home -> fixture.HomeClubId
@@ -90,16 +92,13 @@ module MatchFacts =
         fixture.Events
         |> List.choose (fun event ->
             match event.Data with
-            | FootballEngine.Core.Match.EventData.Goal(side, Some(FootballEngine.Core.Match.PlayerId pid), assist, _) ->
+            | FootballEngine.Core.Match.EventData.Goal(side, Some pid, assist, _) ->
                 let club =
                     match side with
                     | FootballEngine.Core.Match.ClubSide.Home -> fixture.HomeClubId
                     | FootballEngine.Core.Match.ClubSide.Away -> fixture.AwayClubId
 
-                let assisted =
-                    assist |> Option.map (fun (FootballEngine.Core.Match.PlayerId a) -> a)
-
-                Some(pid, club, assisted)
+                Some(pid, club, assist)
             | _ -> None)
 
     let isLeague (competition: Competition) =

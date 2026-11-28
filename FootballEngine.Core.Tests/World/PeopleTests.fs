@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -224,13 +226,13 @@ module PeopleTests =
                             Data =
                               FootballEngine.Core.Match.EventData.Goal(
                                   FootballEngine.Core.Match.ClubSide.Home,
-                                  Some(FootballEngine.Core.Match.PlayerId scorer.Id),
+                                  Some scorer.Id,
                                   None,
                                   0.1
                               ) }
 
                       let fixture: MatchFixture =
-                          { Id = 900_001
+                          { Id = MatchId 900_001
                             CompetitionId = cup.Id
                             Round = Some(KnockoutRound 8)
                             HomeClubId = scoringClub.Id

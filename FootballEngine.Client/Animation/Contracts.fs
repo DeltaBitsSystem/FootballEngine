@@ -1,5 +1,7 @@
 namespace FootballEngine.Client.Animation
 
+open FootballEngine
+
 open System.Numerics
 open FootballEngine.Core.Match
 

@@ -4,6 +4,7 @@ open System
 open System.Numerics
 open System.Text.RegularExpressions
 open Expecto
+open FootballEngine
 open FootballEngine.LiveMatch
 open FootballEngine.Client.Match3D
 open FootballEngine.Client.Views.Components
@@ -12,7 +13,7 @@ let private jointCount = 2
 let private aspect = 16.0f / 9.0f
 
 let private player (id: int) (x: float) (y: float) (slot: int) (isHome: bool) (hasBall: bool) : RenderPlayer =
-    { Id = id
+    { Id = (PlayerId id)
       Position = { X = x; Y = y }
       Height = 0.0
       VelocityZ = 0.0

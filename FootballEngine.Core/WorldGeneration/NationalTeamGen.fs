@@ -1,5 +1,7 @@
 namespace FootballEngine.Generation
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
@@ -32,11 +34,11 @@ module NationalTeamGen =
             gs.Competitions.Values |> Seq.collect (fun comp -> comp.Fixtures.Keys)
 
         seq {
-            yield! gs.Clubs.Keys
-            yield! gs.Staff.Keys
-            yield! gs.Players.Keys
-            yield! gs.Competitions.Keys
-            yield! fixtureIds
+            yield! gs.Clubs.Keys |> Seq.map ClubId.value
+            yield! gs.Staff.Keys |> Seq.map StaffId.value
+            yield! gs.Players.Keys |> Seq.map PlayerId.value
+            yield! gs.Competitions.Keys |> Seq.map CompetitionId.value
+            yield! fixtureIds |> Seq.map MatchId.value
         }
         |> Seq.fold max 0
         |> fun highest -> highest + 1
@@ -132,8 +134,8 @@ module NationalTeamGen =
         missing
         |> List.fold
             (fun (state: GameState) country ->
-                let clubId = take ()
-                let staffId = take ()
+                let clubId = ClubId(take ())
+                let staffId = StaffId(take ())
 
                 let club, coach =
                     create config.NationalTeams clubId staffId country gs.Players.Values gs.Season
@@ -206,7 +208,7 @@ module NationalTeamGen =
         : Competition =
         { Id = id
           Name = name
-          BroadcastIdentity = BroadcastIdentity.generated ($"national/competition/{id}")
+          BroadcastIdentity = BroadcastIdentity.generated ($"national/competition/{CompetitionId.value id}")
           Type = compType
           Country = None
           Season = season
@@ -274,7 +276,7 @@ module NationalTeamGen =
                         match comp.Type with
                         | NationalTeamSeries c when c = confederation -> Some id
                         | _ -> None)
-                    |> Option.defaultWith take
+                    |> Option.defaultWith (take >> CompetitionId)
 
                 let fixtures, next = seriesFixtures config gs.Season compId teams cursor.Value
                 cursor.Value <- next
@@ -301,7 +303,7 @@ module NationalTeamGen =
                 if teams.Length < 2 then
                     withSeries
                 else
-                    let compId = existingOf isTournament |> Option.defaultWith take
+                    let compId = existingOf isTournament |> Option.defaultWith (take >> CompetitionId)
 
                     let start =
                         SeasonCalendar.dateOn

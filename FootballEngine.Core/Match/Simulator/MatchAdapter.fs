@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 module MatchAdapter =
 
     let private resultOfOutcome (input: MatchInput) (outcome: MatchOutcome) : MatchResult =

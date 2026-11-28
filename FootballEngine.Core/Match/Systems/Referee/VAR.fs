@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Review consumes captured evidence, never a re-simulation of the scoring moment.
 module RefereeVAR =
 

@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Core.Match
@@ -49,9 +51,10 @@ module C07LongRunTests =
                 2026
                 (FixtureGen.leagueRounds (List.length clubs))
 
-        let fixtures, _ = FixtureGen.forLeague id clubs roundDates (id * 100)
+        let fixtures, _ =
+            FixtureGen.forLeague (CompetitionId id) clubs roundDates (id * 100)
 
-        { Id = id
+        { Id = (CompetitionId id)
           Name = name
           BroadcastIdentity = BroadcastIdentity.generated ($"competition:{id}")
           Type = NationalLeague(LeagueLevel level, leagueRules)
@@ -94,17 +97,17 @@ module C07LongRunTests =
           ManagerMilestones = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
-          Clubs = [ 1..8 ] |> List.map (fun id -> id, club id) |> Map.ofList
+          Clubs = [ 1..8 ] |> List.map (fun id -> ClubId id, club (ClubId id)) |> Map.ofList
           Players = Map.empty
           Staff = Map.empty
           Competitions =
             Map.ofList
-                [ 1, competition 1 "Premier" 0 topRules [ 1; 2; 3; 4 ]
-                  2, competition 2 "Second" 1 lowerRules [ 5; 6; 7; 8 ] ]
+                [ (CompetitionId 1), competition 1 "Premier" 0 topRules [ (ClubId 1); ClubId 2; ClubId 3; ClubId 4 ]
+                  (CompetitionId 2), competition 2 "Second" 1 lowerRules [ (ClubId 5); ClubId 6; ClubId 7; ClubId 8 ] ]
           Countries = Map.empty
           DataLock = TestDataLock.valid
-          UserClubId = 1
-          UserStaffId = 0
+          UserClubId = (ClubId 1)
+          UserStaffId = (StaffId 0)
           PrimaryCountry = "TST"
           Inbox = []
           NextInboxId = 1
@@ -187,7 +190,7 @@ module C07LongRunTests =
               Concentration = 12
               Leadership = 12 }
 
-        { Id = 900
+        { Id = (PlayerId 900)
           History = []
           Name = "Convocable"
           Birthday = DateTime(1998, 1, 1)
@@ -214,7 +217,7 @@ module C07LongRunTests =
           CurrentSkill = 80
           PotentialSkill = 100
           Reputation = 400
-          Affiliation = Contracted(1, { Salary = 1000m; ExpiryYear = 2030 })
+          Affiliation = Contracted((ClubId 1), { Salary = 1000m; ExpiryYear = 2030 })
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           Unrest = None
@@ -228,10 +231,15 @@ module C07LongRunTests =
             "C07"
             [ testCase "playoff participants and outcomes follow final classification"
               <| fun _ ->
-                  let comp = (state ()).Competitions[2]
+                  let comp = (state ()).Competitions[(CompetitionId 2)]
                   let resolution = Competition.resolvePlayoffs comp |> Option.get
-                  Expect.equal resolution.PromotionCandidates [ 5; 6 ] "classification selects the playoff pair"
-                  Expect.equal resolution.Promoted [ 5 ] "higher ranked playoff candidate advances"
+
+                  Expect.equal
+                      resolution.PromotionCandidates
+                      [ (ClubId 5); ClubId 6 ]
+                      "classification selects the playoff pair"
+
+                  Expect.equal resolution.Promoted [ (ClubId 5) ] "higher ranked playoff candidate advances"
 
               testCase "callup is eligible, deterministic and emits the causal event"
               <| fun _ ->
@@ -244,7 +252,7 @@ module C07LongRunTests =
 
                   Expect.equal
                       (Selection.toWorldEvents DateTime.Now callUps)
-                      [ PlayerCalledUp(900, "ARG") ]
+                      [ PlayerCalledUp((PlayerId 900), "ARG") ]
                       "selection is observable"
 
               testCase "ten season closures preserve history, places and continuity"

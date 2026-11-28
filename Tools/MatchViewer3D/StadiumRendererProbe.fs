@@ -1,5 +1,7 @@
 namespace FootballEngine.MatchViewer3D.Probe
 
+open FootballEngine
+
 open System
 open Avalonia
 open Avalonia.Controls
@@ -121,7 +123,7 @@ type private ProbePitch() =
                        let y = (float index - float (count - 1) / 2.0) * 13.0
 
                        yield
-                           { Id = row * 4 + index + 1
+                           { Id = PlayerId(row * 4 + index + 1)
                              Position = { X = x; Y = y }
                              Velocity = Vector2.zero
                              Acceleration = Vector2.zero
@@ -145,7 +147,7 @@ type private ProbePitch() =
                        let y = (float index - float (count - 1) / 2.0) * 13.0
 
                        yield
-                           { Id = 100 + row * 4 + index + 1
+                           { Id = PlayerId(100 + row * 4 + index + 1)
                              Position = { X = x; Y = y }
                              Velocity = Vector2.zero
                              Acceleration = Vector2.zero
@@ -334,7 +336,7 @@ type private ProbePitch() =
                         else
                             frame.Ball.Position
 
-                    { Actor = PlayerId player.Id
+                    { Actor = player.Id
                       Generation = 1
                       Position =
                         System.Numerics.Vector3(
@@ -384,7 +386,7 @@ type private ProbePitch() =
 
                     [| { Sequence = if tick = 112 then 1UL else 2UL
                          TaskId = 1UL
-                         Actor = PlayerId carrier.Id
+                         Actor = carrier.Id
                          Generation = 1
                          Family = MotionFamily.FootStrike
                          Effector =
@@ -459,7 +461,7 @@ type private ProbePitch() =
                         int (round (timeSeconds * 40.0)) + phaseOffset
 
                 Some
-                    { Actor = FootballEngine.Core.Match.PlayerId carrier.Id
+                    { Actor = carrier.Id
                       Foot =
                         if contactFoot = "left" then
                             FootballEngine.Core.Match.ContactFoot.Left
@@ -536,7 +538,8 @@ type private ProbePitch() =
                       HomePasses = 132
                       AwayPasses = 96
                       HomeColor = 0xD71920u
-                      AwayColor = 0x00529Fu }
+                      AwayColor = 0x00529Fu
+                      ShootoutScore = None }
                 )
 
             if not presented then

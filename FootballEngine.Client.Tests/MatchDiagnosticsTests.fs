@@ -1,5 +1,7 @@
 module FootballEngine.Client.Tests.MatchDiagnosticsTests
 
+open FootballEngine
+
 open Expecto
 open FootballEngine.Core.Match
 open FootballEngine.Tools.MatchDiagnostics

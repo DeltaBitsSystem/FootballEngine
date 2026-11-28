@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Phases
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.Generation
@@ -50,12 +52,12 @@ module Population =
                 if gs.Staff.IsEmpty then
                     1
                 else
-                    (gs.Staff |> Map.toSeq |> Seq.map fst |> Seq.max) + 1
+                    (gs.Staff |> Map.toSeq |> Seq.map (fst >> StaffId.value) |> Seq.max) + 1
 
             let seed = PulseRandom.seedFor gs.ExecutionSeed date detector entityId
 
             FootballEngine.RNG.withSeed seed (fun () ->
-                StaffGen.create nextId HeadCoach clubId countryData (leagueLevelOf gs clubId) date.Year))
+                StaffGen.create (StaffId nextId) HeadCoach clubId countryData (leagueLevelOf gs clubId) date.Year))
 
     /// Coaches a club could hire without taking one away from another club.
     let private hireableUnemployed (gs: GameState) : Staff list =
@@ -471,7 +473,7 @@ module Population =
         vacated
         |> List.fold
             (fun (acc: GameState) clubId ->
-                match generateHeadCoach "succession-coach" clubId date clubId acc with
+                match generateHeadCoach "succession-coach" (ClubId.value clubId) date clubId acc with
                 | Some coach -> GameState.updateStaff coach acc
                 | None -> acc)
             { gs with Staff = retired }

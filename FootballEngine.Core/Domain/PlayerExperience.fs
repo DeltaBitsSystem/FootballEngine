@@ -1,5 +1,7 @@
 namespace FootballEngine.Domain
 
+open FootballEngine
+
 type PlayerExperience =
     { TotalMatchesPlayed: int
       GoalsScored: int

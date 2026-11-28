@@ -1,5 +1,7 @@
 namespace FootballEngine.World
 
+open FootballEngine
+
 open FootballEngine.Domain
 
 type AgentId =

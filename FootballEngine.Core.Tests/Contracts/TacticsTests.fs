@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.Contracts
 
+open FootballEngine
+
 open Expecto
 open FootballEngine.Core.Match
 open FootballEngine.Domain
@@ -75,7 +77,7 @@ module TacticsTests =
         (ment: MentalStats)
         (gk: GoalkeeperStats)
         : Player =
-        { Id = id
+        { Id = (PlayerId id)
           History = []
           Name = sprintf "Player %d" id
           Birthday = System.DateTime(1998, 1, 1)

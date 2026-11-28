@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -32,7 +34,7 @@ module RivalryTests =
     /// A decided final between two clubs, played in a cup so no league table is involved.
     let private finalOn (cup: Competition) (id: int) (home: ClubId) (away: ClubId) : MatchFacts.PlayedMatch =
         let fixture: MatchFixture =
-            { Id = id
+            { Id = MatchId id
               CompetitionId = cup.Id
               Round = Some Final
               HomeClubId = home
@@ -44,7 +46,7 @@ module RivalryTests =
               Events = []
               Review = None }
 
-        { Id = id
+        { Id = MatchId id
           Competition = cup
           Fixture = fixture
           HomeGoals = 1
@@ -135,8 +137,15 @@ module RivalryTests =
 
               testCase "a pair's key does not depend on the order of its clubs"
               <| fun _ ->
-                  Expect.equal (GameState.rivalryKey 3 7) (GameState.rivalryKey 7 3) "the same pair, either way round"
-                  Expect.notEqual (GameState.rivalryKey 3 7) (GameState.rivalryKey 3 8) "different pairs differ" ]
+                  Expect.equal
+                      (GameState.rivalryKey (ClubId 3) (ClubId 7))
+                      (GameState.rivalryKey (ClubId 7) (ClubId 3))
+                      "the same pair, either way round"
+
+                  Expect.notEqual
+                      (GameState.rivalryKey (ClubId 3) (ClubId 7))
+                      (GameState.rivalryKey (ClubId 3) (ClubId 8))
+                      "different pairs differ" ]
 
     let private clasicoTests =
         testList
@@ -187,8 +196,8 @@ module RivalryTests =
 
                       let fixtures =
                           comp.Fixtures
-                          |> Map.add 910_001 (fixture 910_001 giantA giantB)
-                          |> Map.add 910_002 (fixture 910_002 minorP minorQ)
+                          |> Map.add (MatchId 910_001) (fixture (MatchId 910_001) giantA giantB)
+                          |> Map.add (MatchId 910_002) (fixture (MatchId 910_002) minorP minorQ)
 
                       { gs with
                           Competitions = gs.Competitions |> Map.add league.Id { comp with Fixtures = fixtures } }

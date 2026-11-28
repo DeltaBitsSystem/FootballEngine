@@ -54,7 +54,7 @@ module UpdateSim =
                         let minutes = int (SimulationClock.toMatchMinute ev.Tick)
 
                         scorer
-                        |> Option.bind (fun sid -> gs.Players |> Map.tryFind (MatchContextBuilder.unwrapPid sid))
+                        |> Option.bind (fun sid -> gs.Players |> Map.tryFind (sid))
                         |> Option.map (fun p -> $"{p.Name} {minutes}'")
                     | _ -> None)
 

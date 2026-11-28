@@ -1,13 +1,12 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// Engine-local domain enums. Re-declared here so match code never opens FootballEngine.Domain.
 [<Struct>]
 type ClubSide =
     | Home
     | Away
-
-[<Struct>]
-type PlayerId = PlayerId of int
 
 [<Struct>]
 type ActionId = ActionId of uint64

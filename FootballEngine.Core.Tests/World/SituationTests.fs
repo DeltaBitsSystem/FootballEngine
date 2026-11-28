@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Domain
@@ -162,7 +164,7 @@ module SituationTests =
                   // A league game is not a knockout tie, so it must not hold the leave back.
                   let leagueWeek =
                       gs
-                      |> withFixture 990_001 gs.UserClubId (opponentOf gs) (day0.AddDays 3.0)
+                      |> withFixture (MatchId 990_001) gs.UserClubId (opponentOf gs) (day0.AddDays 3.0)
                       |> withPlayer pid (fun p -> { p with Morale = 30 })
 
                   Expect.isTrue
@@ -176,7 +178,7 @@ module SituationTests =
 
                   let fresh =
                       gs
-                      |> withFixture 990_002 gs.UserClubId rival (day0.AddDays 5.0)
+                      |> withFixture (MatchId 990_002) gs.UserClubId rival (day0.AddDays 5.0)
                       |> withClub rival (fun c ->
                           { c with
                               ManagerSince = Some(day0.AddDays -10.0) })
@@ -191,7 +193,7 @@ module SituationTests =
 
                   let stale =
                       gs
-                      |> withFixture 990_002 gs.UserClubId rival (day0.AddDays 5.0)
+                      |> withFixture (MatchId 990_002) gs.UserClubId rival (day0.AddDays 5.0)
                       |> withClub rival (fun c ->
                           { c with
                               ManagerSince = Some(day0.AddDays -60.0) })
@@ -354,7 +356,7 @@ module SituationTests =
 
                   let fresh =
                       gs
-                      |> withFixture 990_003 gs.UserClubId rival fixtureDate
+                      |> withFixture (MatchId 990_003) gs.UserClubId rival fixtureDate
                       |> withClub rival (fun c ->
                           { c with
                               ManagerSince = Some(day0.AddDays -10.0) })

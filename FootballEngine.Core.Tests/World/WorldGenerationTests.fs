@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Tests.World
 
+open FootballEngine
+
 open System
 open Expecto
 open FootballEngine.Data
@@ -214,7 +216,7 @@ module WorldGenerationTests =
                                   job.Input.Context.AwayClub
 
                           let saved =
-                              committed.DayResult.GameState.Clubs[int club.Id].CoordinationMemory.AttackLearning
+                              committed.DayResult.GameState.Clubs[ClubId(int club.Id)].CoordinationMemory.AttackLearning
 
                           Expect.equal
                               saved
@@ -274,7 +276,7 @@ module WorldGenerationTests =
 
               testCase "execution seeds split fixtures independently of scheduling order"
               <| fun _ ->
-                  let fixtures = [ 3; 14; 7; 100 ]
+                  let fixtures = [ MatchId 3; MatchId 14; MatchId 7; MatchId 100 ]
 
                   let seedMap order =
                       order
@@ -284,7 +286,8 @@ module WorldGenerationTests =
                   Expect.equal (seedMap fixtures) (seedMap (List.rev fixtures)) "parallel order has no sporting effect"
 
                   let attempts =
-                      [ 1UL .. 10000UL ] |> List.map (fun seed -> MatchContextBuilder.seedOf seed 14)
+                      [ 1UL .. 10000UL ]
+                      |> List.map (fun seed -> MatchContextBuilder.seedOf seed (MatchId 14))
 
                   Expect.equal
                       (Set.ofList attempts |> Set.count)
@@ -610,7 +613,7 @@ module WorldGenerationTests =
                           let expected = AttackLearning.applyEvents cfg side club.AttackPrior result.Events
 
                           Expect.equal
-                              committed.DayResult.GameState.Clubs[int club.Id].CoordinationMemory.AttackLearning
+                              committed.DayResult.GameState.Clubs[ClubId(int club.Id)].CoordinationMemory.AttackLearning
                               expected
                               "accepted actual match evidence is merged without multiplying kickoff priors"
 
@@ -718,7 +721,7 @@ module WorldGenerationTests =
                   let state = generate 0xC02UL []
 
                   Expect.isError
-                      (WorldRunner.prepareReplayJob (WorldClockOps.init ()) state 1)
+                      (WorldRunner.prepareReplayJob (WorldClockOps.init ()) state (MatchId 1))
                       "replays must not invent a new simulation"
 
               testCase "a user job rejects stale revisions, unknown fixtures and invalid hashes"
@@ -739,7 +742,8 @@ module WorldGenerationTests =
                           BalanceConfig.defaultConfig
                           clock
                           state
-                          { result with MatchId = 999999 })
+                          { result with
+                              MatchId = (MatchId 999999) })
                       (Error "Match result references an unknown fixture")
                       "unknown fixture is rejected"
 

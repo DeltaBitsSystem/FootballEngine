@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// The fields reassessed every cadence are mutable: the team's defensive transition system owns the episode and
 /// updates it in place, because a fresh record per cadence was the largest steady allocation of the team layer.
 /// Anything that must outlive a change copies the record (see `snapshot`).

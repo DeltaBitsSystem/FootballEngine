@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Pulse
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 open FootballEngine.World.Phases
@@ -12,32 +14,31 @@ module SeasonCeremony =
     module private Participation =
         open FootballEngine.Core.Match
 
-        let actors (data: EventData) : int list =
+        let actors (data: EventData) : PlayerId list =
             match data with
-            | Possession(_, PlayerId p) -> [ p ]
-            | FootContact(PlayerId p, _, _, _, _, _) -> [ p ]
-            | Pass(PlayerId a, receiver, _, _, _, _, _, _, _) ->
-                a :: (receiver |> Option.map (fun (PlayerId r) -> r) |> Option.toList)
-            | Shot(PlayerId p, _, _, _, _, _) -> [ p ]
+            | Possession(_, p) -> [ p ]
+            | FootContact(p, _, _, _, _, _) -> [ p ]
+            | Pass(a, receiver, _, _, _, _, _, _, _) -> a :: (receiver |> Option.map (fun r -> r) |> Option.toList)
+            | Shot(p, _, _, _, _, _) -> [ p ]
             | Goal(_, scorer, assist, _) ->
-                [ yield! scorer |> Option.map (fun (PlayerId p) -> p) |> Option.toList
-                  yield! assist |> Option.map (fun (PlayerId p) -> p) |> Option.toList ]
-            | Foul(PlayerId a, PlayerId b, _, _, _) -> [ a; b ]
-            | Card(PlayerId p, _) -> [ p ]
-            | Interception(PlayerId a, PlayerId b)
-            | Tackle(PlayerId a, PlayerId b)
-            | Save(PlayerId a, PlayerId b) -> [ a; b ]
-            | CrossAttempt(PlayerId p, _, _) -> [ p ]
-            | Dribble(PlayerId p, _, _, _) -> [ p ]
-            | EventData.Injury(PlayerId p, _) -> [ p ]
-            | SubstitutionApplied(PlayerId o, PlayerId i) -> [ o; i ]
-            | Offside(PlayerId p) -> [ p ]
-            | RedCardIssued(PlayerId p) -> [ p ]
+                [ yield! scorer |> Option.map (fun p -> p) |> Option.toList
+                  yield! assist |> Option.map (fun p -> p) |> Option.toList ]
+            | Foul(a, b, _, _, _) -> [ a; b ]
+            | Card(p, _) -> [ p ]
+            | Interception(a, b)
+            | Tackle(a, b)
+            | Save(a, b) -> [ a; b ]
+            | CrossAttempt(p, _, _) -> [ p ]
+            | Dribble(p, _, _, _) -> [ p ]
+            | EventData.Injury(p, _) -> [ p ]
+            | SubstitutionApplied(o, i) -> [ o; i ]
+            | Offside(p) -> [ p ]
+            | RedCardIssued(p) -> [ p ]
             | _ -> []
 
-        let scorerAndAssist (data: EventData) : (ClubSide * int * int option) option =
+        let scorerAndAssist (data: EventData) : (ClubSide * PlayerId * PlayerId option) option =
             match data with
-            | Goal(side, Some(PlayerId s), assist, _) -> Some(side, s, assist |> Option.map (fun (PlayerId a) -> a))
+            | Goal(side, Some s, assist, _) -> Some(side, s, assist)
             | _ -> None
 
     type Winner =

@@ -1,5 +1,7 @@
 namespace FootballEngine.Client.Views.Components
 
+open FootballEngine
+
 open FootballEngine.Domain
 open FootballEngine.AppTypes
 open FootballEngine.LiveMatch

@@ -1,5 +1,7 @@
 namespace FootballEngine.Core.Match
 
+open FootballEngine
+
 /// A shot remains unresolved until its actual path is saved, scored, or leaves play.
 module BallOutcome =
 

@@ -1,5 +1,7 @@
 namespace FootballEngine.World.Pulse
 
+open FootballEngine
+
 open System
 open FootballEngine.Domain
 
@@ -53,8 +55,8 @@ module NewsDesk =
 
     let private primary (clubs: ClubId list) (players: PlayerId list) =
         match players, clubs with
-        | p :: _, _ -> Some(true, p)
-        | [], c :: _ -> Some(false, c)
+        | p :: _, _ -> Some(true, PlayerId.value p)
+        | [], c :: _ -> Some(false, ClubId.value c)
         | [], [] -> None
 
     // The weekly build-up stories are raised once per round by the calendar and always open on the user's club, so the

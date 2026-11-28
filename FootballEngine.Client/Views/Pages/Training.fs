@@ -436,7 +436,7 @@ module Training =
                                     TextBlock.verticalAlignment VerticalAlignment.Center
                                     TextBlock.margin (12.0, 0.0, 0.0, 0.0) ] ] ]
               ) ]
-        |> View.withKey $"tr-{p.Id}"
+        |> View.withKey $"tr-{PlayerId.value p.Id}"
         :> IView
 
     let private groupHeader (label: string) =
