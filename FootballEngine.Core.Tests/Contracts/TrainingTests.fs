@@ -137,7 +137,7 @@ module TrainingTests =
                   ExpiryYear = 2030 }
             ))
 
-    let private makeCoach (id: int) (clubId: ClubId) (lineup: Lineup option) : Staff =
+    let private makeCoach (id: int) (clubId: ClubId) : Staff =
         { Id = StaffId id
           Name = sprintf "Coach %d" id
           Nationality = "ES"
@@ -154,8 +154,7 @@ module TrainingTests =
                   Tactical = 10
                   Technical = 10
                   WorkingWithYoungsters = 10
-                  PreferredFormation = None
-                  Lineup = lineup }
+                  PreferredFormation = None }
               Scouting =
                 { NetworkReach = 10
                   DataAnalysis = 10
@@ -215,7 +214,8 @@ module TrainingTests =
           PendingPointsDeduction = 0
           LastAdministration = None
           AcademyQuality = 1.0
-          AcademyRevealed = false }
+          AcademyRevealed = false
+          TeamSheet = None }
 
     let private makeLineup (playerIds: PlayerId list) : Lineup =
         { Formation = F442
@@ -244,7 +244,6 @@ module TrainingTests =
           Rivalries = Map.empty
           InternationalRecords = Map.empty
           Situations = []
-          NextSituationId = 1
           ManagerMilestones = Map.empty
           Season = 2026
           TrainingWeeksApplied = 0
@@ -258,11 +257,9 @@ module TrainingTests =
           UserStaffId = (StaffId 101)
           PrimaryCountry = "ES"
           Inbox = []
-          NextInboxId = 1
+          Ids = IdCounters.initial
           PendingNegotiations = Map.empty
-          NextNegotiationId = 1
           Market = MarketState.empty
-          ProfileCache = Map.empty
           PlayerExperiences = Map.empty
           TeamEmphasis = EmPossession
           SeasonHistory = []
@@ -270,11 +267,9 @@ module TrainingTests =
           ExecutionSeed = 1UL
           MatchSeeds = Map.empty
           News = []
-          NextNewsId = 1
           PulseProcessed = Set.empty
           PulseQueues = PulseQueues.empty
           JobOffers = []
-          NextJobOfferId = 1
           UserStudy = []
           FormerPlayers = Map.empty }
 
@@ -709,10 +704,13 @@ module TrainingTests =
 
                   let gs =
                       makeGameState
-                          [ makeClub 1 [ 1; 2 ]; makeClub 2 [ 3 ]; makeClub 3 [ 4 ] ]
+                          [ { makeClub 1 [ 1; 2 ] with
+                                TeamSheet = Some(makeLineup [ (PlayerId 1) ]) }
+                            { makeClub 2 [ 3 ] with
+                                TeamSheet = Some(makeLineup [ (PlayerId 3) ]) }
+                            makeClub 3 [ 4 ] ]
                           [ starter; bench; rival; bystander ]
-                          [ makeCoach 101 (ClubId 1) (Some(makeLineup [ (PlayerId 1) ]))
-                            makeCoach 102 (ClubId 2) (Some(makeLineup [ (PlayerId 3) ])) ]
+                          [ makeCoach 101 (ClubId 1); makeCoach 102 (ClubId 2) ]
 
                   let outcome =
                       { makeOutcome (ClubId 1) (ClubId 2) with
@@ -736,9 +734,10 @@ module TrainingTests =
 
                   let gs =
                       makeGameState
-                          [ makeClub 1 [ 1 ] ]
+                          [ { makeClub 1 [ 1 ] with
+                                TeamSheet = Some(makeLineup [ (PlayerId 1) ]) } ]
                           [ player ]
-                          [ makeCoach 101 (ClubId 1) (Some(makeLineup [ (PlayerId 1) ])) ]
+                          [ makeCoach 101 (ClubId 1) ]
 
                   Expect.equal
                       (MatchOutcome.applyPostMatchLoad baseTraining [||] gs)
@@ -767,9 +766,10 @@ module TrainingTests =
 
                   let gs =
                       makeGameState
-                          [ makeClub 1 [ 1; 2 ] ]
+                          [ { makeClub 1 [ 1; 2 ] with
+                                TeamSheet = Some(makeLineup [ (PlayerId 1) ]) } ]
                           [ starter; substitute ]
-                          [ makeCoach 101 (ClubId 1) (Some(makeLineup [ (PlayerId 1) ])) ]
+                          [ makeCoach 101 (ClubId 1) ]
 
                   let baseOutcome = makeOutcome (ClubId 1) (ClubId 2)
 
@@ -809,7 +809,7 @@ module TrainingTests =
                   let drifter = makePlayer (PlayerId 2) ST 24 Rest 50 90 70 70 Available FreeAgent
 
                   let gs =
-                      makeGameState [ makeClub 1 [ 1 ] ] [ pro; drifter ] [ makeCoach 101 (ClubId 1) None ]
+                      makeGameState [ makeClub 1 [ 1 ] ] [ pro; drifter ] [ makeCoach 101 (ClubId 1) ]
 
                   let after = TrainingPhaseEngine.applyWeekly quiet date gs
 
@@ -839,7 +839,7 @@ module TrainingTests =
                       [ for id in 1..24 -> contracted id ST (18 + id) (Develop Physical) 70 80 60 90 ]
 
                   let gs =
-                      { makeGameState [ makeClub 1 [ 1..24 ] ] squad [ makeCoach 101 (ClubId 1) None ] with
+                      { makeGameState [ makeClub 1 [ 1..24 ] ] squad [ makeCoach 101 (ClubId 1) ] with
                           ExecutionSeed = 0xC0FFEEUL }
 
                   let weekly () =
@@ -955,19 +955,19 @@ module TrainingTests =
 
               test "coachingOf takes the best rating per area and neutral defaults" {
                   let low =
-                      { makeCoach 101 (ClubId 1) None with
+                      { makeCoach 101 (ClubId 1) with
                           Attributes =
-                              { (makeCoach 101 (ClubId 1) None).Attributes with
+                              { (makeCoach 101 (ClubId 1)).Attributes with
                                   Coaching =
-                                      { (makeCoach 101 (ClubId 1) None).Attributes.Coaching with
+                                      { (makeCoach 101 (ClubId 1)).Attributes.Coaching with
                                           Attacking = 8 } } }
 
                   let high =
-                      { makeCoach 102 (ClubId 1) None with
+                      { makeCoach 102 (ClubId 1) with
                           Attributes =
-                              { (makeCoach 102 (ClubId 1) None).Attributes with
+                              { (makeCoach 102 (ClubId 1)).Attributes with
                                   Coaching =
-                                      { (makeCoach 102 (ClubId 1) None).Attributes.Coaching with
+                                      { (makeCoach 102 (ClubId 1)).Attributes.Coaching with
                                           Attacking = 16 } } }
 
                   let player = contracted 1 ST 20 (Develop Finishing) 90 90 70 90

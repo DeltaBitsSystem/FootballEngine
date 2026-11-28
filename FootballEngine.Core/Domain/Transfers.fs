@@ -34,7 +34,9 @@ type TransferEvent =
 /// is born here, so no caller allocates ids or writes `PendingNegotiations` on its own.
 module Transfers =
 
-    let nextNegotiationId (gs: GameState) : NegotiationId = NegotiationId gs.NextNegotiationId
+    /// The id the next negotiation will carry. `decide` is pure and only proposes a negotiation, so the id is peeked
+    /// here and the counter is claimed when `register` stores it.
+    let nextNegotiationId (gs: GameState) : NegotiationId = NegotiationId gs.Ids.Negotiation
 
     /// The only place a negotiation is built; its id is the next one the game state hands out.
     let newNegotiation
@@ -56,7 +58,9 @@ module Transfers =
     let register (negotiation: Negotiation) (gs: GameState) : GameState =
         { gs with
             PendingNegotiations = gs.PendingNegotiations |> Map.add negotiation.Id negotiation
-            NextNegotiationId = max gs.NextNegotiationId (NegotiationId.value negotiation.Id + 1) }
+            Ids =
+                { gs.Ids with
+                    Negotiation = max gs.Ids.Negotiation (NegotiationId.value negotiation.Id + 1) } }
 
     let openNegotiation
         (buyer: ClubId)

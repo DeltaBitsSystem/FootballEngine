@@ -132,7 +132,7 @@ module TransfersTests =
                   let ids = both.PendingNegotiations |> Map.keys |> List.ofSeq
 
                   Expect.equal (List.distinct ids |> List.length) (gs.PendingNegotiations.Count + 2) "distinct ids"
-                  Expect.isTrue (both.NextNegotiationId > gs.NextNegotiationId + 1) "the counter moved past both" ]
+                  Expect.isTrue (both.Ids.Negotiation > gs.Ids.Negotiation + 1) "the counter moved past both" ]
 
     let private reviseTests =
         let fee0, salary0 = 1_000m<eur>, 500m<eur>

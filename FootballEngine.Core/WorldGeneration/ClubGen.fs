@@ -156,13 +156,7 @@ module ClubGen =
 
         let staff =
             StaffGen.rolesForClub
-            |> List.map (fun role ->
-                let generatedStaff =
-                    StaffGen.create (nextStaffId ()) role clubId countryData entry.LeagueLevel year
-
-                match role with
-                | HeadCoach -> autoLineup generatedStaff players (bestFormation players)
-                | _ -> generatedStaff)
+            |> List.map (fun role -> StaffGen.create (nextStaffId ()) role clubId countryData entry.LeagueLevel year)
 
         let club =
             { Id = clubId
@@ -188,7 +182,8 @@ module ClubGen =
               PendingPointsDeduction = 0
               LastAdministration = None
               AcademyQuality = 1.0
-              AcademyRevealed = false }
+              AcademyRevealed = false
+              TeamSheet = Some(autoLineup None players (bestFormation players)) }
 
 
         let playerMap = players |> List.map (fun p -> p.Id, p) |> Map.ofList

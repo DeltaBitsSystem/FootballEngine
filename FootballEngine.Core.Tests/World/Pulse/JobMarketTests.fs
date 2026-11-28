@@ -118,7 +118,7 @@ module JobMarketTests =
                   Expect.isNone (GameState.managedClub after) "no managed club"
                   Expect.equal manager.Status StaffStatus.Unemployed "unemployed"
                   Expect.isNone manager.Contract "no contract"
-                  Expect.isNone manager.Attributes.Coaching.Lineup "old lineup dropped"
+                  Expect.isSome (GameState.getLineup user after) "the club has a lineup picked by its new coach"
 
                   Expect.isLessThan
                       manager.Reputation
@@ -306,8 +306,7 @@ module JobMarketTests =
                       let squad = hired.Clubs[offer.ClubId].Squad |> Set.ofList
 
                       let starters =
-                          hired.Staff[hired.UserStaffId].Attributes.Coaching.Lineup.Value.Slots
-                          |> List.choose _.PlayerId
+                          (GameState.getLineup offer.ClubId hired).Value.Slots |> List.choose _.PlayerId
 
                       Expect.equal (starters |> List.distinct |> List.length) 11 "eleven distinct starters"
                       Expect.isTrue (starters |> List.forall squad.Contains) "all from the new squad"
@@ -332,7 +331,7 @@ module JobMarketTests =
               <| fun _ ->
                   let _, after, day = dismissed ()
                   let offer = after.JobOffers.Head
-                  Expect.isError (JobMarket.accept config day -1 after) "unknown offer"
+                  Expect.isError (JobMarket.accept config day (JobOfferId -1) after) "unknown offer"
                   Expect.isError (JobMarket.accept config (offer.Expires.AddDays 1.0) offer.Id after) "expired"
 
                   match JobMarket.accept config day offer.Id after with

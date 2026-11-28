@@ -110,10 +110,12 @@ module NewsDesk =
                 |> List.truncate (budgetOf scope))
             |> List.sortBy fst
 
-        let items, nextId =
+        let items, allocated =
             chosen
             |> List.fold
-                (fun (acc, id) (_, (kind, importance, scope, clubs, players)) ->
+                (fun (acc, state) (_, (kind, importance, scope, clubs, players)) ->
+                    let id, state = GameState.nextNewsId state
+
                     { Id = id
                       Date = date
                       Kind = kind
@@ -122,12 +124,11 @@ module NewsDesk =
                       Clubs = clubs
                       Players = players }
                     :: acc,
-                    id + 1)
-                ([], gs.NextNewsId)
+                    state)
+                ([], gs)
 
-        { gs with
-            News = (items @ gs.News) |> List.truncate config.NewsRetention
-            NextNewsId = nextId }
+        { allocated with
+            News = (items @ gs.News) |> List.truncate config.NewsRetention }
 
     let publish (config: WorldPulseConfig) (date: DateTime) (candidates: NewsCandidate list) (gs: GameState) =
         publishWith (budgetFor config) config date candidates gs

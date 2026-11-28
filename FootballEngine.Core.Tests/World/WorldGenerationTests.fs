@@ -771,7 +771,7 @@ module WorldGenerationTests =
               <| fun _ ->
                   let world = generate 0xC02UL []
                   Expect.isEmpty world.News "new careers start without news"
-                  Expect.equal world.NextNewsId 1 "ids start at one"
+                  Expect.equal world.Ids.News 1 "ids start at one"
 
                   Expect.all
                       world.Clubs.Values
@@ -795,4 +795,4 @@ module WorldGenerationTests =
                   | Error failure -> failtest failure.Message
                   | Ok day ->
                       Expect.isEmpty day.State.News "no detectors are registered in phase 1"
-                      Expect.equal day.State.NextNewsId 1 "no ids are consumed" ]
+                      Expect.equal day.State.Ids.News 1 "no ids are consumed" ]

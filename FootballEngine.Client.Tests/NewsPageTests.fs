@@ -14,7 +14,6 @@ let private emptyState: GameState =
       Rivalries = Map.empty
       InternationalRecords = Map.empty
       Situations = []
-      NextSituationId = 1
       ManagerMilestones = Map.empty
       Season = 2026
       TrainingWeeksApplied = 0
@@ -28,10 +27,8 @@ let private emptyState: GameState =
       UserStaffId = StaffId 0
       PrimaryCountry = "TST"
       Inbox = []
-      NextInboxId = 1
+      Ids = IdCounters.initial
       PendingNegotiations = Map.empty
-      NextNegotiationId = 1
-      ProfileCache = Map.empty
       PlayerExperiences = Map.empty
       TeamEmphasis = EmPossession
       SeasonHistory = []
@@ -39,11 +36,9 @@ let private emptyState: GameState =
       ExecutionSeed = 1UL
       MatchSeeds = Map.empty
       News = []
-      NextNewsId = 1
       PulseProcessed = Set.empty
       PulseQueues = PulseQueues.empty
       JobOffers = []
-      NextJobOfferId = 1
       UserStudy = []
       FormerPlayers = Map.empty
       Market = MarketState.empty }
@@ -115,8 +110,8 @@ let private sampleKinds: NewsKind list =
       NewsKind.Administration(c 1)
       NewsKind.Takeover(c 1) ]
 
-let private item id kind scope importance : NewsItem =
-    { Id = id
+let private item (id: int) kind scope importance : NewsItem =
+    { Id = NewsId id
       Date = DateTime(2026, 8, 1)
       Kind = kind
       Importance = importance
@@ -232,7 +227,7 @@ let tests =
                     item 4 (NewsKind.Clasico(ClubId 1, ClubId 2)) NewsScope.UserClub NewsImportance.Minor ]
 
               let ids filter =
-                  News.visible filter items |> List.map _.Id
+                  News.visible filter items |> List.map (_.Id >> NewsId.value)
 
               Expect.equal (ids NewsMyClub) [ 1; 4 ] "my club"
               Expect.equal (ids NewsMyLeague) [ 2 ] "my league"
@@ -252,7 +247,11 @@ let tests =
                     day 2 2 NewsImportance.Notable
                     day 1 1 NewsImportance.Headline ]
 
-              Expect.equal (News.topItems 3 items |> List.map _.Id) [ 4; 3; 2 ] "latest day, ranked by importance"
+              Expect.equal
+                  (News.topItems 3 items |> List.map (_.Id >> NewsId.value))
+                  [ 4; 3; 2 ]
+                  "latest day, ranked by importance"
+
               Expect.isEmpty (News.topItems 3 []) "no news, no headlines"
 
           testCase "board gauges use the world pulse thresholds"

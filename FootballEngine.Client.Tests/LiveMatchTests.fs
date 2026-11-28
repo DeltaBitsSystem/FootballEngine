@@ -452,7 +452,7 @@ let tests =
 
               let message =
                   { Inbox.create gs.CurrentDate "Staff" "Review an offer" "Details" InboxMessageCategory.Transfer true with
-                      Id = 91 }
+                      Id = MessageId 91 }
 
               let gs = { gs with Inbox = [ message ] }
 
@@ -472,7 +472,7 @@ let tests =
                       | _ -> None)
                   |> List.ofSeq
 
-              Expect.equal routes [ Route.Inbox(InboxRoute(Some 91)) ] "the real pending message opens"
+              Expect.equal routes [ Route.Inbox(InboxRoute(Some(MessageId 91))) ] "the real pending message opens"
               Expect.equal messages.Count 1 "only navigation is requested"
               Expect.isNone next.AdvanceTarget "no hidden multi-day advance is scheduled"
 
@@ -485,7 +485,7 @@ let tests =
 
               let action =
                   { routine with
-                      Id = 92
+                      Id = MessageId 92
                       RequiresAction = true }
 
               Expect.isFalse

@@ -117,41 +117,44 @@ module Pressure =
         (coach: Staff)
         (salary: Money)
         (gs: GameState)
-        : GameState * Staff =
-        let club = gs.Clubs[clubId]
-        let squad = club.Squad |> List.choose gs.Players.TryFind
+        : (GameState * Staff) option =
+        match gs.Clubs |> Map.tryFind clubId with
+        | None -> None
+        | Some club ->
+            let squad = club.Squad |> List.choose gs.Players.TryFind
 
-        let formation =
-            coach.Attributes.Coaching.PreferredFormation
-            |> Option.defaultValue (bestFormation squad)
+            let formation =
+                coach.Attributes.Coaching.PreferredFormation
+                |> Option.defaultValue (bestFormation squad)
 
-        // The previous club's lineup names that club's players, so it must be rebuilt for this squad.
-        let hired =
-            { coach with
-                Role = HeadCoach
-                Status = Active
-                Contract =
-                    Some
-                        { ClubId = clubId
-                          Salary = salary
-                          ExpiryYear = date.Year + config.ReplacementContractYears }
-                Attributes.Coaching.Lineup = None }
-            |> fun c -> autoLineup c squad formation
+            let hired =
+                { coach with
+                    Role = HeadCoach
+                    Status = Active
+                    Contract =
+                        Some
+                            { ClubId = clubId
+                              Salary = salary
+                              ExpiryYear = date.Year + config.ReplacementContractYears } }
 
-        let club =
-            { club with
-                ManagerSince = Some date
-                BoardConfidence = config.HoneymoonConfidence
-                StaffIds =
-                    if List.contains hired.Id club.StaffIds then
-                        club.StaffIds
-                    else
-                        club.StaffIds @ [ hired.Id ] }
+            let club =
+                { club with
+                    // The previous coach's sheet names his players; the new coach picks his own for this squad.
+                    TeamSheet = Some(autoLineup None squad formation)
+                    ManagerSince = Some date
+                    BoardConfidence = config.HoneymoonConfidence
+                    StaffIds =
+                        if List.contains hired.Id club.StaffIds then
+                            club.StaffIds
+                        else
+                            club.StaffIds @ [ hired.Id ] }
 
-        { gs with
-            Staff = gs.Staff |> Map.add hired.Id hired
-            Clubs = gs.Clubs |> Map.add clubId club },
-        hired
+            Some(
+                { gs with
+                    Staff = gs.Staff |> Map.add hired.Id hired
+                    Clubs = gs.Clubs |> Map.add clubId club },
+                hired
+            )
 
     /// A coach who leaves his club for another: he drops off the club's list and his contract there ends.
     let private releaseCoach (clubId: ClubId) (coach: Staff) (gs: GameState) : GameState =
@@ -163,6 +166,7 @@ module Pressure =
                     clubId
                     (Option.map (fun club ->
                         { club with
+                            TeamSheet = None
                             StaffIds = club.StaffIds |> List.filter ((<>) coach.Id) })) }
 
     /// A club that was given a head coach, and whether the coach came from another club (a step up in his career).
@@ -210,21 +214,21 @@ module Pressure =
                         (Set.add coach.Id excluded)
                         (coach.Contract |> Option.map _.Salary)
                         released
-                    |> Option.map (fun (state, appointments, departures) ->
+                    |> Option.bind (fun (state, appointments, departures) ->
                         let salary =
                             coach.Contract
                             |> Option.map _.Salary
                             |> Option.orElse previousSalary
                             |> Option.defaultValue Money.zero
 
-                        let next, hired = hire config date clubId coach salary state
-
-                        next,
-                        { Seat = clubId; Hired = hired } :: appointments,
-                        { OldClub = origin.Id
-                          NewClub = clubId
-                          Mover = coach.Id }
-                        :: departures))
+                        hire config date clubId coach salary state
+                        |> Option.map (fun (next, hired) ->
+                            next,
+                            { Seat = clubId; Hired = hired } :: appointments,
+                            { OldClub = origin.Id
+                              NewClub = clubId
+                              Mover = coach.Id }
+                            :: departures)))
 
             match viaPoach with
             | Some result -> Some result
@@ -238,14 +242,14 @@ module Pressure =
                         clubId
                         gs
                 )
-                |> Option.map (fun coach ->
+                |> Option.bind (fun coach ->
                     let salary =
                         previousSalary
                         |> Option.orElse (coach.Contract |> Option.map _.Salary)
                         |> Option.defaultValue Money.zero
 
-                    let next, hired = hire config date clubId coach salary gs
-                    next, [ { Seat = clubId; Hired = hired } ], [])
+                    hire config date clubId coach salary gs
+                    |> Option.map (fun (next, hired) -> next, [ { Seat = clubId; Hired = hired } ], []))
 
     let private candidate gs kind baseline (clubId: ClubId) : NewsCandidate =
         let importance =
@@ -329,6 +333,7 @@ module Pressure =
                         clubId
                         (Option.map (fun c ->
                             { c with
+                                TeamSheet = None
                                 StaffIds = c.StaffIds |> List.filter ((<>) coach.Id) })) }
 
         // New games seed the user's club with its generated head coach beside the user; in that case the existing
@@ -451,10 +456,10 @@ module Pressure =
         | Some manager ->
             match replaceCoach config date clubId manager taken gs with
             | Some(next, news, _) ->
-                // The lineup names the old club's players; the next club builds its own on appointment.
+                let current = next.Staff |> Map.tryFind manager.Id |> Option.defaultValue manager
+
                 let unemployed =
-                    { next.Staff[manager.Id] with
-                        Attributes.Coaching.Lineup = None
+                    { current with
                         Reputation = int (float manager.Reputation * config.SackReputationFactor) }
 
                 { next with
@@ -521,9 +526,8 @@ module Pressure =
 
         // User: dismissal supersedes the ultimatum, which supersedes a same-day warning.
         let gs, userNews =
-            match userClub, userWasEmployed with
-            | Some previous, true ->
-                let now = gs.Clubs[gs.UserClubId]
+            match userClub, userWasEmployed, gs.Clubs |> Map.tryFind gs.UserClubId with
+            | Some previous, true, Some now ->
 
                 // Confidence already below the ultimatum line before today's matches means the ultimatum was
                 // delivered on an earlier matchday: the user is never fired without having been warned.
@@ -558,8 +562,9 @@ module Pressure =
 
         let unrest =
             touched
-            |> List.collect (fun id ->
-                let was, now = before[id], gs.Clubs[id]
+            |> List.choose (fun id ->
+                Option.map2 (fun was now -> id, was, now) (Map.tryFind id before) (Map.tryFind id gs.Clubs))
+            |> List.collect (fun (id, was, now) ->
                 let sackedHere = sackedAi.Contains id
 
                 [ if

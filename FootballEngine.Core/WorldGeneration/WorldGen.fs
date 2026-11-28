@@ -331,8 +331,7 @@ module WorldGen =
                   Tactical = attr
                   Technical = attr
                   WorkingWithYoungsters = attr
-                  PreferredFormation = None
-                  Lineup = None }
+                  PreferredFormation = None }
               Scouting =
                 { NetworkReach = attr
                   DataAnalysis = attr
@@ -521,10 +520,6 @@ module WorldGen =
                         let userManager =
                             createUserManager userStaffId managerName primaryCountry userClubId year
 
-                        let profileCache =
-                            world.Players
-                            |> Map.map (fun _ player -> Player.profile player ProfileWeightDefaults.defaults)
-
                         let gs =
                             { CurrentDate = startDate
                               Season = year
@@ -532,7 +527,6 @@ module WorldGen =
                               Rivalries = Map.empty
                               InternationalRecords = Map.empty
                               Situations = []
-                              NextSituationId = 1
                               ManagerMilestones = Map.empty
                               Clubs =
                                 Academy.hide WorldEngineConfig.defaultWorldEngine.Population seed world.Clubs
@@ -548,21 +542,17 @@ module WorldGen =
                               UserStaffId = userStaffId
                               PrimaryCountry = primaryCountry
                               Inbox = []
-                              NextInboxId = 1
+                              Ids = IdCounters.initial
                               PendingNegotiations = Map.empty
-                              NextNegotiationId = 1
                               Market = MarketState.empty
-                              ProfileCache = profileCache
                               PlayerExperiences = Map.empty
                               TeamEmphasis = EmPossession
                               SeasonHistory = []
                               CareerHistory = []
                               News = []
-                              NextNewsId = 1
                               PulseProcessed = Set.empty
                               PulseQueues = PulseQueues.empty
                               JobOffers = []
-                              NextJobOfferId = 1
                               UserStudy = []
                               FormerPlayers = Map.empty
                               ExecutionSeed = seed

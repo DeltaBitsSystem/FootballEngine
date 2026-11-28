@@ -207,10 +207,15 @@ module Inbox =
                                     TextBlock.textTrimming TextTrimming.CharacterEllipsis
                                     TextBlock.margin (0.0, 3.0, 0.0, 0.0) ] ] ]
               ) ]
-        |> View.withKey $"inbox-{message.Id}"
+        |> View.withKey $"inbox-{MessageId.value message.Id}"
         :> IView
 
-    let private messageList (messages: InboxMessage list) (selectedId: int option) (currentDate: DateTime) dispatch =
+    let private messageList
+        (messages: InboxMessage list)
+        (selectedId: MessageId option)
+        (currentDate: DateTime)
+        dispatch
+        =
         let unreadCount = messages |> List.filter (fun m -> not m.IsRead) |> List.length
 
         let header =

@@ -28,8 +28,7 @@ module CareerFlow =
 
     let lineupReadiness (gs: GameState) =
         let slots =
-            GameState.headCoach gs.UserClubId gs
-            |> Option.bind (fun coach -> coach.Attributes.Coaching.Lineup)
+            GameState.getLineup gs.UserClubId gs
             |> Option.map _.Slots
             |> Option.defaultValue []
 

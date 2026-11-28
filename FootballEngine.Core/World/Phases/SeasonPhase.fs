@@ -104,8 +104,9 @@ module SeasonPhase =
             match comp.Type, comp.Country with
             | NationalLeague(LeagueLevel 0, _), Some c when c = gs.PrimaryCountry -> true
             | _ -> false)
-        |> Option.map (fun id ->
-            gs.Competitions[id]
+        |> Option.bind (fun id -> gs.Competitions |> Map.tryFind id)
+        |> Option.map (fun competition ->
+            competition
             |> Competition.rankedStandings
             |> List.mapi (fun i (clubId, s) ->
                 let name =

@@ -250,7 +250,7 @@ module CareerProjections =
                 && (message.ActionTaken.IsNone || message.ActionTaken = Some false))
             |> List.sortByDescending (fun message -> message.Date, message.Id)
             |> List.map (fun message ->
-                { Key = "inbox:" + string message.Id
+                { Key = "inbox:" + string (MessageId.value message.Id)
                   Priority = 1
                   Subject = InboxDecision message
                   Deadline = None

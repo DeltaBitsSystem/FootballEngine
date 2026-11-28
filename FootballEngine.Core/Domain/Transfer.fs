@@ -184,14 +184,14 @@ module Transfer =
                                             club.Finance.WageCommitment - Finance.annualWage previousSalary } }))
                 | _ -> withBuyer
 
-            let updatedPlayer =
-                { signed.Players[playerId] with
+            let updatedPlayer (signedPlayer: Player) =
+                { signedPlayer with
                     Morale = min 100 (player.Morale + 10) }
                 |> PlayerSpells.moveTo gs.CurrentDate (Some buyerId) false
 
             { signed with
                 Clubs = withSeller
-                Players = signed.Players |> Map.add playerId updatedPlayer }
+                Players = signed.Players |> Map.change playerId (Option.map updatedPlayer) }
         | _ -> gs
 
     /// A free agent joins a club for no fee. It is recorded like any other completed transfer, so the market's own
@@ -332,11 +332,12 @@ module Transfer =
                     Clubs = clubs
                     Players =
                         released.Players
-                        |> Map.add
+                        |> Map.change
                             playerId
-                            ({ released.Players[playerId] with
-                                TransferListed = false }
-                             |> PlayerSpells.moveTo gs.CurrentDate None false) }
+                            (Option.map (fun releasedPlayer ->
+                                { releasedPlayer with
+                                    TransferListed = false }
+                                |> PlayerSpells.moveTo gs.CurrentDate None false)) }
             | FreeAgent
             | Retired -> gs
         | None -> gs

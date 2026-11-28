@@ -58,9 +58,7 @@ module FreeAgentPoolTests =
     let private withoutPool (gs: GameState) : GameState =
         let players = gs.Players |> Map.filter (fun _ p -> p.Affiliation <> FreeAgent)
 
-        { gs with
-            Players = players
-            ProfileCache = gs.ProfileCache |> Map.filter (fun id _ -> players.ContainsKey id) }
+        { gs with Players = players }
 
     let private leagues (gs: GameState) : Competition list =
         gs.Competitions.Values

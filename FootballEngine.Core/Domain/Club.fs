@@ -80,6 +80,9 @@ type Club =
         AcademyQuality: float
         /// Set once a scouting report has revealed a hidden academy.
         AcademyRevealed: bool
+        /// The lineup the club's head coach has picked, or None until one is built. It names this club's players, so
+        /// it is cleared whenever the head coach changes and the next one builds his own.
+        TeamSheet: Lineup option
     }
 
 module Club =

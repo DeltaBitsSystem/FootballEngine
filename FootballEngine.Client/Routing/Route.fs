@@ -53,7 +53,7 @@ type SettingsRoute =
     | Overview
     | Category of SettingsCategory
 
-type InboxRoute = InboxRoute of int option
+type InboxRoute = InboxRoute of MessageId option
 
 type MatchPhase =
     | Prematch
@@ -110,7 +110,7 @@ module Route =
         | Route.Setup -> "/setup"
         | Route.Home -> "/"
         | Route.Inbox(InboxRoute None) -> "/inbox"
-        | Route.Inbox(InboxRoute(Some id)) -> $"/inbox/%d{id}"
+        | Route.Inbox(InboxRoute(Some id)) -> $"/inbox/%d{MessageId.value id}"
         | Route.Squad SquadRoute.All -> "/squad"
         | Route.Squad SquadRoute.ByPosition -> "/squad/by-position"
         | Route.Squad(SquadRoute.Detail id) -> $"/squad/%d{PlayerId.value id}"
@@ -157,7 +157,7 @@ module Route =
         | [ "loading" ] -> Some Route.Loading
         | [ "setup" ] -> Some Route.Setup
         | [ "inbox" ] -> Some(Route.Inbox(InboxRoute None))
-        | [ "inbox"; id ] -> parseInt id |> Option.map (Some >> InboxRoute >> Route.Inbox)
+        | [ "inbox"; id ] -> parseInt id |> Option.map (MessageId >> Some >> InboxRoute >> Route.Inbox)
         | [ "squad" ] -> Some(Route.Squad SquadRoute.All)
         | [ "squad"; "by-position" ] -> Some(Route.Squad SquadRoute.ByPosition)
         | [ "squad"; id ] -> parseInt id |> Option.map (PlayerId >> SquadRoute.Detail >> Route.Squad)

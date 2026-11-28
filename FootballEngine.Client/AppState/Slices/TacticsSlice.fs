@@ -36,9 +36,7 @@ module TacticsSlice =
 
     module Query =
 
-        let currentLineup (gs: GameState) : Lineup option =
-            GameState.headCoach gs.UserClubId gs
-            |> Option.bind (fun coach -> coach.Attributes.Coaching.Lineup)
+        let currentLineup (gs: GameState) : Lineup option = GameState.getLineup gs.UserClubId gs
 
         let benchPlayers (gs: GameState) : Player list =
             let lineup = currentLineup gs

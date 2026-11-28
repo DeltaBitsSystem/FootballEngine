@@ -211,7 +211,7 @@ module SituationTests =
                   // A tip from earlier this season, long enough ago that the week's cap does not hide the answer.
                   let earlier =
                       { tip.Value with
-                          Id = 999
+                          Id = SituationId 999
                           Created = day0.AddDays -100.0
                           Resolved = Some SituationChoice.DeclineTip }
 
@@ -220,7 +220,8 @@ module SituationTests =
                           Situations = earlier :: fresh.Situations }
 
                   let raisedNow =
-                      raise already |> fun g -> g.Situations |> List.filter (fun s -> s.Id <> 999)
+                      raise already
+                      |> fun g -> g.Situations |> List.filter (fun s -> s.Id <> SituationId 999)
 
                   Expect.isTrue
                       (raisedNow

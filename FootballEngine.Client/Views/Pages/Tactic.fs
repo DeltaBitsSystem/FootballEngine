@@ -29,10 +29,7 @@ module Tactics =
         }
         |> ignore
 
-    let private getCurrentLineup (gs: GameState) : Lineup option =
-        gs
-        |> GameState.headCoach gs.UserClubId
-        |> Option.bind (fun coach -> coach.Attributes.Coaching.Lineup)
+    let private getCurrentLineup (gs: GameState) : Lineup option = GameState.getLineup gs.UserClubId gs
 
     // ── Helpers ───────────────────────────────────────────────────────
 

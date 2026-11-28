@@ -37,7 +37,6 @@ module WorldPulseTests =
           Rivalries = Map.empty
           InternationalRecords = Map.empty
           Situations = []
-          NextSituationId = 1
           ManagerMilestones = Map.empty
           Season = 2030
           TrainingWeeksApplied = 0
@@ -51,11 +50,9 @@ module WorldPulseTests =
           UserStaffId = (StaffId 0)
           PrimaryCountry = "TST"
           Inbox = []
-          NextInboxId = 1
+          Ids = IdCounters.initial
           PendingNegotiations = Map.empty
-          NextNegotiationId = 1
           Market = MarketState.empty
-          ProfileCache = Map.empty
           PlayerExperiences = Map.empty
           TeamEmphasis = EmPossession
           SeasonHistory = []
@@ -63,11 +60,9 @@ module WorldPulseTests =
           ExecutionSeed = 7UL
           MatchSeeds = Map.empty
           News = []
-          NextNewsId = 1
           PulseProcessed = Set.empty
           PulseQueues = PulseQueues.empty
           JobOffers = []
-          NextJobOfferId = 1
           UserStudy = []
           FormerPlayers = Map.empty }
 
@@ -175,8 +170,13 @@ module WorldPulseTests =
                       NewsDesk.publish config date [ streak (ClubId 10) 3; streak (ClubId 11) 3 ] state
 
                   let b = NewsDesk.publish config (date.AddDays 1.0) [ streak (ClubId 12) 3 ] a
-                  Expect.equal (b.News |> List.map _.Id) [ 3; 2; 1 ] "newest first, ids never reused"
-                  Expect.equal b.NextNewsId 4 "counter advanced past the last id"
+
+                  Expect.equal
+                      (b.News |> List.map _.Id)
+                      [ NewsId 3; NewsId 2; NewsId 1 ]
+                      "newest first, ids never reused"
+
+                  Expect.equal b.Ids.News 4 "counter advanced past the last id"
 
               testCase "retention trims the oldest items"
               <| fun _ ->
@@ -191,8 +191,12 @@ module WorldPulseTests =
                           (fun gs i -> NewsDesk.publish cfg (date.AddDays(float i)) [ streak (ClubId(100 + i)) 3 ] gs)
                           state
 
-                  Expect.equal (final.News |> List.map _.Id) [ 5; 4; 3 ] "only the three newest remain"
-                  Expect.equal final.NextNewsId 6 "ids keep counting after trimming" ]
+                  Expect.equal
+                      (final.News |> List.map _.Id)
+                      [ NewsId 5; NewsId 4; NewsId 3 ]
+                      "only the three newest remain"
+
+                  Expect.equal final.Ids.News 6 "ids keep counting after trimming" ]
 
     let private scopeTests =
         testList

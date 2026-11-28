@@ -332,9 +332,7 @@ module PlayerStories =
             let news =
                 healed
                 |> Seq.choose (fun id ->
-                    let p = gs.Players[id]
-
-                    match Player.clubOf p with
+                    match gs.Players |> Map.tryFind id |> Option.bind Player.clubOf with
                     | Some clubId when NewsDesk.classifyScope gs [ clubId ] <> NewsScope.World ->
                         let top =
                             squadOf clubId gs
@@ -446,13 +444,14 @@ module PlayerStories =
                 { retired with
                     Players =
                         retired.Players
-                        |> Map.add
+                        |> Map.change
                             p.Id
-                            { retired.Players[p.Id] with
-                                Unrest = None
-                                UnrestWeeks = 0
-                                BenchWeeks = 0
-                                TransferListed = false } })
+                            (Option.map (fun row ->
+                                { row with
+                                    Unrest = None
+                                    UnrestWeeks = 0
+                                    BenchWeeks = 0
+                                    TransferListed = false })) })
 
         let affectedClubs =
             retirees

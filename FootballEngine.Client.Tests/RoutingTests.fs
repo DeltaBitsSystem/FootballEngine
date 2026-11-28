@@ -23,7 +23,7 @@ let routeTests =
     testList
         "Route paths"
         [ roundTrip Route.Home
-          roundTrip (Route.Inbox(InboxRoute(Some 4)))
+          roundTrip (Route.Inbox(InboxRoute(Some(MessageId 4))))
           roundTrip (Route.Squad(SquadRoute.Detail(PlayerId 12)))
           roundTrip (Route.Transfers TransferRoute.IncomingOffers)
           roundTrip (Route.Transfers TransferRoute.Negotiations)
@@ -132,7 +132,6 @@ let matchNavigationTests =
                     Rivalries = Map.empty
                     InternationalRecords = Map.empty
                     Situations = []
-                    NextSituationId = 1
                     ManagerMilestones = Map.empty
                     Season = 2026
                     TrainingWeeksApplied = 0
@@ -146,10 +145,8 @@ let matchNavigationTests =
                     UserStaffId = StaffId 0
                     PrimaryCountry = "TST"
                     Inbox = []
-                    NextInboxId = 1
+                    Ids = IdCounters.initial
                     PendingNegotiations = Map.empty
-                    NextNegotiationId = 1
-                    ProfileCache = Map.empty
                     PlayerExperiences = Map.empty
                     TeamEmphasis = EmPossession
                     SeasonHistory = []
@@ -157,11 +154,9 @@ let matchNavigationTests =
                     ExecutionSeed = 1UL
                     MatchSeeds = Map.empty
                     News = []
-                    NextNewsId = 1
                     PulseProcessed = Set.empty
                     PulseQueues = PulseQueues.empty
                     JobOffers = []
-                    NextJobOfferId = 1
                     UserStudy = []
                     FormerPlayers = Map.empty
                     Market = MarketState.empty }

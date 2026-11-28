@@ -396,7 +396,7 @@ module NationalTeamTests =
                                       Status = StaffStatus.Unemployed } }
 
                   let offer: JobOffer =
-                      { Id = 1
+                      { Id = JobOfferId 1
                         ClubId = squad.Id
                         Offered = gs.CurrentDate
                         Expires = gs.CurrentDate.AddDays 30.0
@@ -406,11 +406,11 @@ module NationalTeamTests =
                   let state =
                       { unemployed with
                           JobOffers = [ offer ]
-                          NextJobOfferId = 2 }
+                          Ids = { unemployed.Ids with JobOffer = 2 } }
 
                   Expect.isNone (GameState.managedClub state) "the user has no club before the offer"
 
-                  match JobMarket.accept WorldPulseConfig.defaultWorldPulse gs.CurrentDate 1 state with
+                  match JobMarket.accept WorldPulseConfig.defaultWorldPulse gs.CurrentDate (JobOfferId 1) state with
                   | Error error -> failtestf "the offer was not accepted: %s" error
                   | Ok after ->
                       Expect.equal (GameState.managedClub after) (Some squad.Id) "the squad is now managed"

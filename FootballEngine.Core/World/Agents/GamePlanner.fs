@@ -419,10 +419,12 @@ module GamePlanner =
                 match GameState.headCoach clubId state, preview cfg state fixture with
                 | Some coach, Some(lineup, note) ->
                     let planned =
-                        { Staff.setLineup (Some lineup) coach with
+                        { coach with
                             Mind = { coach.Mind with LastPlan = Some note } }
 
-                    GameState.updateStaff planned state
+                    state
+                    |> GameState.updateStaff planned
+                    |> GameState.setLineup clubId (Some lineup)
                 | _ -> state)
 
     // ---- Memory ----

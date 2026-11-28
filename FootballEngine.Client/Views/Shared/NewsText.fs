@@ -715,8 +715,11 @@ module NewsText =
     /// Headline and body in the active language.
     let render (gs: GameState) (item: NewsItem) : string * string =
         let options, parameters = variants gs item.Kind
-        let (hEs, bEs, hEn, bEn) = options[variantIndex item.Id options.Length]
-        let label = $"news:{item.Id}"
+
+        let (hEs, bEs, hEn, bEn) =
+            options[variantIndex (NewsId.value item.Id) options.Length]
+
+        let label = $"news:{NewsId.value item.Id}"
 
         Localization.resolveVariant label hEs hEn parameters, Localization.resolveVariant label bEs bEn parameters
 

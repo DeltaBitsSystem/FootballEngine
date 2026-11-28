@@ -6,8 +6,14 @@ open System
 open Inbox
 
 /// A board's standing invitation to the unemployed user; accepting it replaces that club's head coach.
+[<Struct>]
+type JobOfferId = JobOfferId of int
+
+module JobOfferId =
+    let value (JobOfferId v) = v
+
 type JobOffer =
-    { Id: int
+    { Id: JobOfferId
       ClubId: ClubId
       Offered: DateTime
       Expires: DateTime
@@ -57,6 +63,23 @@ type Rivalry =
         LastFlare: DateTime
     }
 
+/// The next id each kind of entity will receive. Every counter starts at 1 and only GameState's `next*Id`
+/// functions advance one, so an id is never handed out twice.
+type IdCounters =
+    { Message: int
+      Negotiation: int
+      News: int
+      JobOffer: int
+      Situation: int }
+
+module IdCounters =
+    let initial: IdCounters =
+        { Message = 1
+          Negotiation = 1
+          News = 1
+          JobOffer = 1
+          Situation = 1 }
+
 type GameState =
     {
         ExecutionSeed: uint64
@@ -74,22 +97,18 @@ type GameState =
         UserStaffId: StaffId
         PrimaryCountry: CountryCode
         Inbox: InboxMessage list
-        NextInboxId: int
         PendingNegotiations: Map<NegotiationId, Negotiation>
-        NextNegotiationId: int
+        Ids: IdCounters
         Market: MarketState
-        ProfileCache: Map<PlayerId, BehavioralProfile>
         PlayerExperiences: Map<PlayerId, PlayerExperience>
         TeamEmphasis: TeamEmphasis
         SeasonHistory: SeasonRecord list
         CareerHistory: ManagerCareerEvent list
         News: NewsItem list
-        NextNewsId: int
         /// Played fixtures the pulse already absorbed; results can be committed after the day they are scheduled.
         PulseProcessed: Set<MatchId>
         PulseQueues: PulseQueues
         JobOffers: JobOffer list
-        NextJobOfferId: int
         /// The user's last engine matches, newest first, capped at the configured study window.
         UserStudy: UserMatchRecord list
         /// Every retired player, from the season he retired. His player row stays until RetiredKeepSeasons have passed.
@@ -100,7 +119,6 @@ type GameState =
         InternationalRecords: Map<PlayerId, InternationalRecord>
         /// Decisions put to the user, newest first. Resolved ones are kept for a season, then dropped.
         Situations: Situation list
-        NextSituationId: int
         /// Milestones the user's manager earned this season, by the ability each one trains. Levelled at the season roll.
         ManagerMilestones: Map<ManagerAbility, int>
     }
@@ -163,10 +181,7 @@ module GameState =
 
     let updatePlayer (p: Player) (gs: GameState) : GameState =
         { gs with
-            Players = gs.Players |> Map.add p.Id p
-            ProfileCache =
-                gs.ProfileCache
-                |> Map.add p.Id (Player.profile p ProfileWeightDefaults.defaults) }
+            Players = gs.Players |> Map.add p.Id p }
 
     /// The name of a current or retired player; retired players are no longer in the player map once archived.
     let playerName (gs: GameState) (pid: PlayerId) : string option =
@@ -174,11 +189,6 @@ module GameState =
         |> Map.tryFind pid
         |> Option.map _.Name
         |> Option.orElseWith (fun () -> gs.FormerPlayers |> Map.tryFind pid |> Option.map _.Name)
-
-    let getProfile (pid: PlayerId) (gs: GameState) : BehavioralProfile =
-        gs.ProfileCache
-        |> Map.tryFind pid
-        |> Option.defaultWith (fun () -> Player.profile gs.Players[pid] ProfileWeightDefaults.defaults)
 
     let updateStaff (s: Staff) (gs: GameState) : GameState =
         { gs with
@@ -209,31 +219,71 @@ module GameState =
         |> Seq.tryHead
 
     let getLineup (clubId: ClubId) (gs: GameState) : Lineup option =
-        headCoach clubId gs |> Option.bind _.Attributes.Coaching.Lineup
+        match gs.Clubs |> Map.tryFind clubId, headCoach clubId gs with
+        | Some club, Some _ -> club.TeamSheet
+        | _ -> None
 
+    /// A club with no head coach has nobody to pick a lineup, so the call changes nothing.
     let setLineup (clubId: ClubId) (lineup: Lineup option) (gs: GameState) : GameState =
-        match headCoach clubId gs with
-        | None -> gs
-        | Some coach ->
-            let updatedCoach = Staff.setLineup lineup coach
-
+        match gs.Clubs |> Map.tryFind clubId, headCoach clubId gs with
+        | Some club, Some _ ->
             { gs with
-                Staff = gs.Staff |> Map.add coach.Id updatedCoach }
+                Clubs = gs.Clubs |> Map.add clubId { club with TeamSheet = lineup } }
+        | _ -> gs
 
     let updateLineup (clubId: ClubId) (updater: Lineup option -> Lineup option) (gs: GameState) : GameState =
         let newLineupOpt = gs |> getLineup clubId |> updater
         setLineup clubId newLineupOpt gs
 
-    let addInboxMessage (message: InboxMessage) (gs: GameState) : GameState =
+    /// The next id of each kind, with the state that has moved its counter past it.
+    let nextMessageId (gs: GameState) : MessageId * GameState =
+        MessageId gs.Ids.Message,
         { gs with
-            Inbox = { message with Id = gs.NextInboxId } :: gs.Inbox
-            NextInboxId = gs.NextInboxId + 1 }
+            Ids =
+                { gs.Ids with
+                    Message = gs.Ids.Message + 1 } }
 
-    let markMessageAsRead (messageId: int) (gs: GameState) : GameState =
+    let nextNegotiationId (gs: GameState) : NegotiationId * GameState =
+        NegotiationId gs.Ids.Negotiation,
+        { gs with
+            Ids =
+                { gs.Ids with
+                    Negotiation = gs.Ids.Negotiation + 1 } }
+
+    let nextNewsId (gs: GameState) : NewsId * GameState =
+        NewsId gs.Ids.News,
+        { gs with
+            Ids = { gs.Ids with News = gs.Ids.News + 1 } }
+
+    let nextJobOfferId (gs: GameState) : JobOfferId * GameState =
+        JobOfferId gs.Ids.JobOffer,
+        { gs with
+            Ids =
+                { gs.Ids with
+                    JobOffer = gs.Ids.JobOffer + 1 } }
+
+    let nextSituationId (gs: GameState) : SituationId * GameState =
+        SituationId gs.Ids.Situation,
+        { gs with
+            Ids =
+                { gs.Ids with
+                    Situation = gs.Ids.Situation + 1 } }
+
+    /// Files the message under a fresh id and returns that id, for callers that must link to the message.
+    let postInboxMessage (message: InboxMessage) (gs: GameState) : MessageId * GameState =
+        let id, next = nextMessageId gs
+
+        id,
+        { next with
+            Inbox = { message with Id = id } :: next.Inbox }
+
+    let addInboxMessage (message: InboxMessage) (gs: GameState) : GameState = postInboxMessage message gs |> snd
+
+    let markMessageAsRead (messageId: MessageId) (gs: GameState) : GameState =
         { gs with
             Inbox = markAsRead messageId gs.Inbox }
 
-    let markMessageActionTaken (messageId: int) (gs: GameState) : GameState =
+    let markMessageActionTaken (messageId: MessageId) (gs: GameState) : GameState =
         { gs with
             Inbox = markAsActionTaken messageId gs.Inbox }
 

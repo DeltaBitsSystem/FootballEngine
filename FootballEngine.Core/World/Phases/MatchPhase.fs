@@ -241,8 +241,9 @@ module MatchOutcome =
             else
                 fixtureToComp
                 |> Map.tryFind outcome.FixtureId
-                |> Option.bind (fun compId ->
-                    gs.Competitions[compId].Fixtures
+                |> Option.bind (fun compId -> gs.Competitions |> Map.tryFind compId)
+                |> Option.bind (fun competition ->
+                    competition.Fixtures
                     |> Map.tryFind outcome.FixtureId
                     |> Option.bind (fun fixture -> if fixture.Played then None else Some outcome)))
 
@@ -835,8 +836,8 @@ module MatchPhase =
                 outcomes
                 |> Array.tryFind (fun o -> o.Fixture.HomeClubId = clubId || o.Fixture.AwayClubId = clubId)
 
-            match outcome with
-            | Some o ->
+            match outcome, gs.Clubs |> Map.tryFind clubId with
+            | Some o, Some club ->
                 let isHome = o.Fixture.HomeClubId = clubId
 
                 let m =
@@ -847,8 +848,6 @@ module MatchPhase =
                     if not (hasEvidence o) then 0.5
                     elif isHome then m.PassAccuracyHome
                     else m.PassAccuracyAway
-
-                let club = gs.Clubs[clubId]
 
                 let injuredCount = o.InjuredPlayers |> Set.count
                 let decay = Math.Clamp(1.0 - 0.05 * float injuredCount, 0.5, 1.0)
@@ -863,10 +862,7 @@ module MatchPhase =
                             ) }
 
                 let withFamiliarity =
-                    match
-                        GameState.headCoach clubId gs
-                        |> Option.bind (fun c -> c.Attributes.Coaching.Lineup)
-                    with
+                    match GameState.getLineup clubId gs with
                     | None -> updatedCoord
                     | Some lu ->
                         let key = string lu.Formation
@@ -893,8 +889,8 @@ module MatchPhase =
                 outcomes
                 |> Array.tryFind (fun o -> o.Fixture.HomeClubId = clubId || o.Fixture.AwayClubId = clubId)
 
-            match outcome with
-            | Some o when hasEvidence o ->
+            match outcome, gs.Clubs |> Map.tryFind clubId with
+            | Some o, Some club when hasEvidence o ->
                 let isHome = o.Fixture.HomeClubId = clubId
 
                 let rivalId =
@@ -906,16 +902,11 @@ module MatchPhase =
                 // The signature recorded is the rival coach's current lineup
                 // shape; a rival that later changes it gets a dampened counter.
                 let rivalSignature =
-                    match GameState.headCoach rivalId gsReady with
-                    | Some coach ->
-                        match coach.Attributes.Coaching.Lineup with
-                        | Some lu ->
-                            (string lu.Formation,
-                             lu.Instructions |> Option.defaultValue TacticalInstructions.defaultInstructions)
-                        | None -> "", TacticalInstructions.defaultInstructions
+                    match GameState.getLineup rivalId gsReady with
+                    | Some lu ->
+                        (string lu.Formation,
+                         lu.Instructions |> Option.defaultValue TacticalInstructions.defaultInstructions)
                     | None -> "", TacticalInstructions.defaultInstructions
-
-                let club = gs.Clubs[clubId]
 
                 let updatedMem =
                     recordPattern

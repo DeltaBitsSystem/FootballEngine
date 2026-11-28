@@ -103,17 +103,77 @@ let private snapshotRow (path: string) =
     use db = new SQLiteConnection(path, true)
     db.Find<CareerSnapshot>(1)
 
+/// What schema 16 stored: the lineup sat on the club's head coach (the lowest staff id under contract there with the
+/// HeadCoach role), so each club's team sheet is handed to that coach and every other coach carries none.
+let private coachLineups (primary: string) : Map<int, JsonNode> =
+    use db = new SQLiteConnection(primary, true)
+
+    let nodes =
+        db.Table<CareerChunk>().ToList()
+        |> List.ofSeq
+        |> List.map (fun chunk -> chunk.Key, JsonNode.Parse(gunzip chunk.Payload))
+
+    let sheets =
+        nodes
+        |> List.choose (fun (key, node) ->
+            if key.StartsWith("club:", StringComparison.Ordinal) then
+                let club = node.AsObject()
+                Some(club["Id"].GetValue<int>(), club["TeamSheet"])
+            else
+                None)
+        |> Map.ofList
+
+    nodes
+    |> List.choose (fun (key, node) ->
+        if key.StartsWith("staff:", StringComparison.Ordinal) then
+            let staff = node.AsObject()
+
+            let role = staff["Role"].AsObject()
+
+            match staff["Contract"] with
+            | :? JsonObject as contract when role["Case"].GetValue<string>() = "HeadCoach" ->
+                Some(staff["Id"].GetValue<int>(), contract["ClubId"].GetValue<int>())
+            | _ -> None
+        else
+            None)
+    |> List.sortBy fst
+    |> List.fold
+        (fun (taken: Set<int>, found: Map<int, JsonNode>) (staffId, clubId) ->
+            if taken.Contains clubId then
+                taken, found
+            else
+                taken.Add clubId, found.Add(staffId, sheets[clubId]))
+        (Set.empty, Map.empty)
+    |> snd
+
 /// The fixture of a released (11) or development (12, 13) save: every field added after that schema is removed. The
 /// schema-11 fixture also loses the archive and retired players that schema 12 added.
 let private downgradeTo (schema: int) (root: string) (slot: string) =
     let released = (schema = 11)
     let beforeAgenda = schema <= 12
+    let lineups = coachLineups (Path.Combine(root, $"career-{slot}.db3"))
 
     rewriteSlot
         root
         slot
         schema
         (fun snapshot ->
+            // Schema 17 folded the five id counters into one record and dropped the profile cache.
+            let snapshotObject = snapshot.AsObject()
+            let current = snapshotObject["State"].AsObject()
+            let ids = current["Ids"].AsObject()
+            removeField current "Ids"
+
+            for counter, name in
+                [ "Message", "NextInboxId"
+                  "Negotiation", "NextNegotiationId"
+                  "News", "NextNewsId"
+                  "JobOffer", "NextJobOfferId"
+                  "Situation", "NextSituationId" ] do
+                current[name] <- ids[counter].DeepClone()
+
+            current["ProfileCache"] <- JsonNode.Parse "[]"
+
             // Schema 15 replaced the operation pipeline with the market's record of completed transfers.
             if schema <= 14 then
                 let snapshotRoot = snapshot.AsObject()
@@ -149,8 +209,22 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
                 for knowledge in mapValues (state["Market"].AsObject()["Knowledge"]) do
                     removeField (knowledge.AsObject()) "Evidence")
         (fun key node ->
-            // Schema 16 renamed a club's player list to its squad.
+            // Schema 17 moved the lineup from the head coach to the club's team sheet.
             if key.StartsWith("club:", StringComparison.Ordinal) then
+                removeField (node.AsObject()) "TeamSheet"
+
+            if key.StartsWith("staff:", StringComparison.Ordinal) then
+                let staff = node.AsObject()
+                let attributes = staff["Attributes"].AsObject()
+                let coaching = attributes["Coaching"].AsObject()
+
+                coaching["Lineup"] <-
+                    (match lineups |> Map.tryFind (staff["Id"].GetValue<int>()) with
+                     | Some sheet when not (isNull sheet) -> sheet.DeepClone()
+                     | _ -> null)
+
+            // Schema 16 renamed a club's player list to its squad.
+            if schema <= 15 && key.StartsWith("club:", StringComparison.Ordinal) then
                 let club = node.AsObject()
                 club["PlayerIds"] <- club["Squad"].DeepClone()
                 removeField club "Squad"
@@ -268,7 +342,6 @@ let private expectedAfter (keepReleased: bool) (original: GameState) : GameState
         Rivalries = Map.empty
         InternationalRecords = Map.empty
         Situations = []
-        NextSituationId = 1
         ManagerMilestones = Map.empty
         Market =
             { original.Market with
@@ -430,7 +503,7 @@ let private transferRecordSchemaTests =
 let private migrationStepTests =
     testCase "each migration step is needed: without it the matching fixture is refused"
     <| fun _ ->
-        for schema in [ 11; 12; 13; 14; 15 ] do
+        for schema in [ 11; 12; 13; 14; 15; 16 ] do
             let root = tempRoot ()
             let slot = $"step-{schema}"
             save root slot (richCareer ()) (clock 1UL)
@@ -462,6 +535,25 @@ let private schema15Tests =
         | Ok loaded ->
             Expect.equal loaded.Notices [ Db.SchemaMigrated(15, Db.CurrentSchema) ] "the migration is reported"
             Expect.equal loaded.State original "every squad keeps its players and their order"
+
+let private schema16Tests =
+    testCase "a schema 16 save loads with each club's lineup moved from its head coach to the club"
+    <| fun _ ->
+        let root = tempRoot ()
+        let slot = "before-team-sheet"
+        let original = richCareer ()
+        save root slot original (clock 1UL)
+        downgradeTo 16 root slot
+
+        Expect.isTrue
+            (original.Clubs.Values |> Seq.exists (fun club -> club.TeamSheet.IsSome))
+            "the fixture holds lineups to move"
+
+        match loadWith SaveMigrations.steps root slot with
+        | Error error -> failtestf "the schema 16 save did not load: %A" error
+        | Ok loaded ->
+            Expect.equal loaded.Notices [ Db.SchemaMigrated(16, Db.CurrentSchema) ] "the migration is reported"
+            Expect.equal loaded.State original "lineups and id counters land where the new schema keeps them"
 
 let private nationalTeamTests =
     testCase "a migrated career has no national squads until the season roll creates them"
@@ -555,6 +647,7 @@ let tests =
           reviewSchemaTests
           transferRecordSchemaTests
           schema15Tests
+          schema16Tests
           migrationStepTests
           nationalTeamTests
           configDriftTests

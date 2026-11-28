@@ -16,30 +16,34 @@ type ClubFinanceIntent =
 module ClubAgent =
 
     let private project (clubId: ClubId) (state: GameState) : AgentView =
-        let club = state.Clubs[clubId]
-        let budget = Finance.availableForTransfers club.Finance
+        match state.Clubs |> Map.tryFind clubId with
+        // A club that is not in the world has nothing to decide; the empty manager view yields no finance intents.
+        | None -> ManagerView(clubId, [])
+        | Some club ->
+            let budget = Finance.availableForTransfers club.Finance
 
-        // Only a player whose affiliation names this club can be in its squad, so the scan skips free agents and
-        // retirees without asking each one for a club.
-        let squad =
-            state.Players
-            |> Map.values
-            |> Seq.filter (fun p ->
-                match p.Affiliation with
-                | Contracted(c, _)
-                | YouthProspect c -> c = clubId
-                | FreeAgent
-                | Retired -> false)
-            |> List.ofSeq
+            // Only a player whose affiliation names this club can be in its squad, so the scan skips free agents and
+            // retirees without asking each one for a club.
+            let squad =
+                state.Players
+                |> Map.values
+                |> Seq.filter (fun p ->
+                    match p.Affiliation with
+                    | Contracted(c, _)
+                    | YouthProspect c -> c = clubId
+                    | FreeAgent
+                    | Retired -> false)
+                |> List.ofSeq
 
-        let incomingNegotiations =
-            state.PendingNegotiations
-            |> Map.toList
-            |> List.map snd
-            |> List.filter (fun n -> n.SellerClubId = clubId)
-            |> List.choose (fun n -> squad |> List.tryFind (fun p -> p.Id = n.PlayerId) |> Option.map (fun p -> n, p))
+            let incomingNegotiations =
+                state.PendingNegotiations
+                |> Map.toList
+                |> List.map snd
+                |> List.filter (fun n -> n.SellerClubId = clubId)
+                |> List.choose (fun n ->
+                    squad |> List.tryFind (fun p -> p.Id = n.PlayerId) |> Option.map (fun p -> n, p))
 
-        ClubView(club, budget, squad, incomingNegotiations)
+            ClubView(club, budget, squad, incomingNegotiations)
 
     let private decideFinance (view: AgentView) : Intent<ClubFinanceIntent> list =
         match view with

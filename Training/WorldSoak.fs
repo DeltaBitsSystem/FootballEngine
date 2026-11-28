@@ -1303,7 +1303,7 @@ module WorldSoak =
     /// season made of homecomings, revenge stories and poached coaches. Only news published since the season began counts.
     let private reportPeople (startGs: GameState) (gs: GameState) =
         let rivalry = WorldEngineConfig.defaultWorldEngine.Rivalry
-        let fresh = gs.News |> List.filter (fun n -> n.Id >= startGs.NextNewsId)
+        let fresh = gs.News |> List.filter (fun n -> NewsId.value n.Id >= startGs.Ids.News)
 
         let count (pick: NewsKind -> bool) =
             fresh |> List.filter (fun n -> pick n.Kind) |> List.length

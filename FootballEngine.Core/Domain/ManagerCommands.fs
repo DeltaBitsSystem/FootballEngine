@@ -18,8 +18,8 @@ type ManagerCommand =
     | ToggleShortlist of PlayerId
     | AssignScouting of player: PlayerId * scout: StaffId * cost: Money * days: int
     | SetLineup of Lineup option
-    | MarkMessageRead of int
-    | MarkMessageActionTaken of int
+    | MarkMessageRead of MessageId
+    | MarkMessageActionTaken of MessageId
 
 type ManagerError =
     | TransferRefused of TransferError
@@ -40,8 +40,8 @@ type ManagerEvent =
     | ShortlistRemoved of PlayerId
     | ScoutingCommissioned of ScoutingAssignment
     | LineupSet of Lineup option
-    | MessageRead of int
-    | MessageActionTaken of int
+    | MessageRead of MessageId
+    | MessageActionTaken of MessageId
 
 /// The one door the manager's decisions go through: `decide` holds every rule and refusal, `evolve` only applies facts.
 module ManagerCommands =
@@ -65,8 +65,7 @@ module ManagerCommands =
         gs.Market.Shortlists |> Map.tryFind gs.UserClubId |> Option.defaultValue []
 
     let private starters (gs: GameState) : Set<PlayerId> =
-        GameState.headCoach gs.UserClubId gs
-        |> Option.bind (fun c -> c.Attributes.Coaching.Lineup)
+        GameState.getLineup gs.UserClubId gs
         |> Option.map (fun lu -> lu.Slots |> List.choose _.PlayerId |> Set.ofList)
         |> Option.defaultValue Set.empty
 

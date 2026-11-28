@@ -104,8 +104,10 @@ module JobMarket =
                 |> List.truncate (max 0 room)
                 |> List.fold
                     (fun (state: GameState) club ->
+                        let offerId, state = GameState.nextJobOfferId state
+
                         let offer =
-                            { Id = state.NextJobOfferId
+                            { Id = offerId
                               ClubId = club.Id
                               Offered = date
                               Expires = date.AddDays(float config.JobOfferDays)
@@ -113,17 +115,21 @@ module JobMarket =
                               ContractYears = config.JobContractYears }
 
                         { state with
-                            JobOffers = state.JobOffers @ [ offer ]
-                            NextJobOfferId = state.NextJobOfferId + 1 }
+                            JobOffers = state.JobOffers @ [ offer ] }
                         |> offerMessage date club)
                     gs
 
-    let decline (offerId: int) (gs: GameState) : GameState =
+    let decline (offerId: JobOfferId) (gs: GameState) : GameState =
         { gs with
             JobOffers = gs.JobOffers |> List.filter (fun offer -> offer.Id <> offerId) }
 
     /// The club's head coaches leave so the user is the only one; his lineup is rebuilt for the new squad.
-    let accept (config: WorldPulseConfig) (date: DateTime) (offerId: int) (gs: GameState) : Result<GameState, string> =
+    let accept
+        (config: WorldPulseConfig)
+        (date: DateTime)
+        (offerId: JobOfferId)
+        (gs: GameState)
+        : Result<GameState, string> =
         let offer = gs.JobOffers |> List.tryFind (fun o -> o.Id = offerId)
 
         match GameState.managedClub gs, offer, GameState.userManager gs with
@@ -167,16 +173,14 @@ module JobMarket =
                         |> Option.defaultValue (bestFormation squad)
 
                     let coach =
-                        autoLineup
-                            { hired.Staff[manager.Id] with
-                                Role = HeadCoach }
-                            squad
-                            formation
+                        let current = hired.Staff |> Map.tryFind manager.Id |> Option.defaultValue manager
+                        { current with Role = HeadCoach }
 
                     let incumbentIds = incumbents |> List.map _.Id |> Set.ofList
 
                     let club =
                         { club with
+                            TeamSheet = Some(autoLineup None squad formation)
                             ManagerSince = Some date
                             BoardConfidence = config.HoneymoonConfidence
                             StaffIds = (club.StaffIds |> List.filter (incumbentIds.Contains >> not)) @ [ manager.Id ] }

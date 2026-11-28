@@ -88,7 +88,11 @@ module ScoutingSlice =
         match nextOpponent gs with
         | None -> None
         | Some rivalId ->
-            match gs.Clubs[gs.UserClubId].ScoutingMemory |> Map.tryFind rivalId with
+            match
+                gs.Clubs
+                |> Map.tryFind gs.UserClubId
+                |> Option.bind (fun club -> club.ScoutingMemory |> Map.tryFind rivalId)
+            with
             | None -> None
             | Some mem ->
                 let cfg = balance.Scout

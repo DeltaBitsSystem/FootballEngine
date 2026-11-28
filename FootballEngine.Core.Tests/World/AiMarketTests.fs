@@ -135,7 +135,8 @@ module AiMarketTests =
           PendingPointsDeduction = 0
           LastAdministration = None
           AcademyQuality = 1.0
-          AcademyRevealed = false }
+          AcademyRevealed = false
+          TeamSheet = None }
 
     let private mkState
         (date: DateTime)
@@ -148,7 +149,6 @@ module AiMarketTests =
           Rivalries = Map.empty
           InternationalRecords = Map.empty
           Situations = []
-          NextSituationId = 1
           ManagerMilestones = Map.empty
           Season = date.Year
           TrainingWeeksApplied = 0
@@ -162,11 +162,11 @@ module AiMarketTests =
           UserStaffId = (StaffId 0)
           PrimaryCountry = "ARG"
           Inbox = []
-          NextInboxId = 1
+          Ids =
+            { IdCounters.initial with
+                Negotiation = 100 }
           PendingNegotiations = negotiations |> List.map (fun n -> n.Id, n) |> Map.ofList
-          NextNegotiationId = 100
           Market = MarketState.empty
-          ProfileCache = Map.empty
           PlayerExperiences = Map.empty
           TeamEmphasis = EmPossession
           SeasonHistory = []
@@ -174,11 +174,9 @@ module AiMarketTests =
           ExecutionSeed = 1UL
           MatchSeeds = Map.empty
           News = []
-          NextNewsId = 1
           PulseProcessed = Set.empty
           PulseQueues = PulseQueues.empty
           JobOffers = []
-          NextJobOfferId = 1
           UserStudy = []
           FormerPlayers = Map.empty }
 

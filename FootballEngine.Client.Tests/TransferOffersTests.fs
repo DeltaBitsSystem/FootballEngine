@@ -57,10 +57,7 @@ let private withIncomingBid () =
           Stage = NegotiationStage.OfferMade(Player.playerValue player.CurrentSkill)
           Deadline = gs.CurrentDate.AddDays 21.0 }
 
-    let gs =
-        { gs with
-            PendingNegotiations = Map.add negotiation.Id negotiation gs.PendingNegotiations
-            NextNegotiationId = gs.NextNegotiationId + 1 }
+    let gs = Transfers.register negotiation gs
 
     { AppTypes.initialState () with
         Mode = InGame(gs, managerEmployment gs)

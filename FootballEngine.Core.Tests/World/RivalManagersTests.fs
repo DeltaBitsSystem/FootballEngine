@@ -757,7 +757,7 @@ module RivalManagersTests =
                           "nobody else changed"
 
                       let coach = (GameState.headCoach s.Rival planned).Value
-                      Expect.isSome coach.Attributes.Coaching.Lineup "the rival has his XI"
+                      Expect.isSome (GameState.getLineup s.Rival planned) "the rival has his XI"
 
                       Expect.equal
                           (coach.Mind.LastPlan |> Option.map _.OpponentClubId)
@@ -825,7 +825,7 @@ module RivalManagersTests =
                   let written = (GameState.headCoach s.Rival planned).Value
 
                   Expect.equal
-                      written.Attributes.Coaching.Lineup
+                      (GameState.getLineup s.Rival planned)
                       (direct |> Option.map fst)
                       "the lineup written is the one previewed"
 

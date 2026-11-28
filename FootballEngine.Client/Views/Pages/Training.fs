@@ -112,8 +112,7 @@ module TrainingPresenter =
           Xi: Set<PlayerId> }
 
     let lineupIds (gs: GameState) : Set<PlayerId> =
-        GameState.headCoach gs.UserClubId gs
-        |> Option.bind (fun c -> c.Attributes.Coaching.Lineup)
+        GameState.getLineup gs.UserClubId gs
         |> Option.map (fun lu -> lu.Slots |> List.choose _.PlayerId |> Set.ofList)
         |> Option.defaultValue Set.empty
 

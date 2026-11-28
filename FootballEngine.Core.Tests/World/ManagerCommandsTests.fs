@@ -179,8 +179,8 @@ module ManagerCommandsTests =
                   Expect.isTrue (read.Inbox |> List.find (fun m -> m.Id = id)).IsRead "read"
                   let taken = handled read (MarkMessageActionTaken id)
                   Expect.isSome (taken.Inbox |> List.find (fun m -> m.Id = id)).ActionTaken "action taken"
-                  expectRefused withMessage (MarkMessageRead(-5)) UnknownMessage
-                  expectRefused withMessage (MarkMessageActionTaken(-5)) UnknownMessage
+                  expectRefused withMessage (MarkMessageRead(MessageId -5)) UnknownMessage
+                  expectRefused withMessage (MarkMessageActionTaken(MessageId -5)) UnknownMessage
 
               testCase "Transfer commands delegate to Transfers, and its refusal comes back wrapped"
               <| fun _ ->

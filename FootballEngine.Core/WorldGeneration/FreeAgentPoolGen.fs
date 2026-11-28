@@ -74,9 +74,4 @@ module FreeAgentPoolGen =
                 ([], NationalTeamGen.freeId gs)
 
         { gs with
-            Players = released |> List.fold (fun players p -> Map.add p.Id p players) gs.Players
-            ProfileCache =
-                released
-                |> List.fold
-                    (fun cache p -> Map.add p.Id (Player.profile p ProfileWeightDefaults.defaults) cache)
-                    gs.ProfileCache }
+            Players = released |> List.fold (fun players p -> Map.add p.Id p players) gs.Players }

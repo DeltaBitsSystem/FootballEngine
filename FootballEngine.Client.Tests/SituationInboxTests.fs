@@ -46,10 +46,9 @@ let private career () =
 let private withOpenSituation () =
     let gs = career ()
     let pid = (GameState.getUserSquad gs |> List.head).Id
-    let messageId = gs.NextInboxId
 
-    let withMessage =
-        GameState.addInboxMessage
+    let messageId, withMessage =
+        GameState.postInboxMessage
             (Inbox.create
                 gs.CurrentDate
                 "Squad management"
@@ -60,9 +59,10 @@ let private withOpenSituation () =
             gs
 
     let kind = SituationKind.WageDemand pid
+    let situationId, withMessage = GameState.nextSituationId withMessage
 
     let situation: Situation =
-        { Id = withMessage.NextSituationId
+        { Id = situationId
           Kind = kind
           Season = gs.Season
           Created = gs.CurrentDate
@@ -76,8 +76,7 @@ let private withOpenSituation () =
 
     let game =
         { withMessage with
-            Situations = [ situation ]
-            NextSituationId = withMessage.NextSituationId + 1 }
+            Situations = [ situation ] }
 
     { AppTypes.initialState () with
         Mode = InGame(game, managerEmployment game)

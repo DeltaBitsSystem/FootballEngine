@@ -242,7 +242,7 @@ type private MatchRuntime
                     let id = profile.Id
 
                     { Id = id
-                      Name = gs.Players[id].Name
+                      Name = gs.Players |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue ""
                       IsGoalkeeper = profile.IsGK })
               StarterCount = lineup.StarterCount
               InitialTactics = tactics }

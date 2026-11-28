@@ -180,7 +180,7 @@ module AppTypes =
         | InboxCategory of InboxMessageCategory
 
     type InboxState =
-        { SelectedMessageId: int option
+        { SelectedMessageId: MessageId option
           RequiresActionOnly: bool
           UnreadOnly: bool
           CategoryFilter: InboxCategoryFilter }

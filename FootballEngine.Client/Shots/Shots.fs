@@ -436,7 +436,7 @@ module Shots =
 
         let inbox =
             { AppTypes.initInboxState with
-                SelectedMessageId = Some(gs.NextInboxId - 1) }
+                SelectedMessageId = Some(MessageId(gs.Ids.Message - 1)) }
 
         let inGame =
             { baseState with

@@ -149,7 +149,11 @@ module Population =
 
                 // A club in crisis offers terms only to its best CrisisRenewRank, potential included: the money for the rest is not there.
                 let wanted =
-                    if Finance.inCrisis (gs.Clubs |> Map.find clubId).Finance then
+                    if
+                        gs.Clubs
+                        |> Map.tryFind clubId
+                        |> Option.exists (fun club -> Finance.inCrisis club.Finance)
+                    then
                         rank < config.CrisisRenewRank
                     else
                         rank < config.RenewSquadRank
@@ -287,8 +291,7 @@ module Population =
     let private withoutRows (leaving: Set<PlayerId>) (gs: GameState) : GameState =
         { gs with
             Players = gs.Players |> Map.filter (fun id _ -> not (leaving.Contains id))
-            PlayerExperiences = gs.PlayerExperiences |> Map.filter (fun id _ -> not (leaving.Contains id))
-            ProfileCache = gs.ProfileCache |> Map.filter (fun id _ -> not (leaving.Contains id)) }
+            PlayerExperiences = gs.PlayerExperiences |> Map.filter (fun id _ -> not (leaving.Contains id)) }
 
     /// Every retiree gets a record when he retires, and his row leaves the player map once RetiredKeepSeasons have
     /// passed. The record keeps his name and career totals, so news and history still resolve him after that.
@@ -391,13 +394,14 @@ module Population =
                 { retiredState with
                     Players =
                         retiredState.Players
-                        |> Map.add
+                        |> Map.change
                             p.Id
-                            { retiredState.Players[p.Id] with
-                                Unrest = None
-                                UnrestWeeks = 0
-                                BenchWeeks = 0
-                                TransferListed = false } })
+                            (Option.map (fun row ->
+                                { row with
+                                    Unrest = None
+                                    UnrestWeeks = 0
+                                    BenchWeeks = 0
+                                    TransferListed = false })) })
 
         { retired with
             FormerPlayers = records
@@ -468,6 +472,13 @@ module Population =
         vacated
         |> List.fold
             (fun (acc: GameState) clubId ->
+                // The outgoing coach's sheet goes with him; his successor picks his own.
+                let acc =
+                    { acc with
+                        Clubs =
+                            acc.Clubs
+                            |> Map.change clubId (Option.map (fun club -> { club with TeamSheet = None })) }
+
                 match generateHeadCoach "succession-coach" (ClubId.value clubId) date clubId acc with
                 | Some coach -> GameState.updateStaff coach acc
                 | None -> acc)

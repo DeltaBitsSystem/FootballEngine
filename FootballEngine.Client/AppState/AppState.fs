@@ -52,10 +52,7 @@ module AppState =
                 SaveStatus = SaveIdle
                 PersistenceRequestId = state.PersistenceRequestId + 1UL }
 
-        match
-            headCoach gs.UserClubId gs
-            |> Option.bind (fun c -> c.Attributes.Coaching.Lineup)
-        with
+        match GameState.getLineup gs.UserClubId gs with
         | None -> state
         | Some lu ->
             { state with
@@ -653,7 +650,11 @@ module AppState =
                         gs
                 with
                 | Ok hired ->
-                    let clubName = hired.Clubs[hired.UserClubId].Name
+                    let clubName =
+                        hired.Clubs
+                        |> Map.tryFind hired.UserClubId
+                        |> Option.map _.Name
+                        |> Option.defaultValue ""
 
                     { state with
                         Mode = InGame(hired, managerEmployment hired)
@@ -828,8 +829,7 @@ module AppState =
                     |> List.filter (fun player -> player.Status = Available)
 
                 let formation =
-                    headCoach gs.UserClubId gs
-                    |> Option.bind (fun c -> c.Attributes.Coaching.Lineup)
+                    GameState.getLineup gs.UserClubId gs
                     |> Option.map _.Formation
                     |> Option.defaultValue state.SelectedTactics
 

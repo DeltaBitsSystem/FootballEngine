@@ -236,15 +236,16 @@ module Situations =
 
     let private raiseSituation (config: WorldSituationConfig) (kind: SituationKind) (gs: GameState) : GameState =
         let from, subject, body = messageFor kind gs
-        let messageId = gs.NextInboxId
 
-        let withMessage =
-            GameState.addInboxMessage
+        let messageId, withMessage =
+            GameState.postInboxMessage
                 (Inbox.create gs.CurrentDate from subject body InboxMessageCategory.Situation true)
                 gs
 
+        let situationId, withMessage = GameState.nextSituationId withMessage
+
         let situation =
-            { Id = withMessage.NextSituationId
+            { Id = situationId
               Kind = kind
               Season = gs.Season
               Created = gs.CurrentDate
@@ -257,8 +258,7 @@ module Situations =
               FollowUp = None }
 
         { withMessage with
-            Situations = situation :: withMessage.Situations
-            NextSituationId = withMessage.NextSituationId + 1 }
+            Situations = situation :: withMessage.Situations }
 
     /// A week's cap counts situations raised in the last seven days, so a burst of detectors cannot flood the inbox.
     let private raisedThisWeek (config: WorldSituationConfig) (date: DateTime) (gs: GameState) : bool =
@@ -486,7 +486,12 @@ module Situations =
                | _ -> false)
 
     /// The user's answer. An answer that is not an option of the situation, or a second answer to it, changes nothing.
-    let answer (config: WorldSituationConfig) (situationId: int) (choice: SituationChoice) (gs: GameState) : GameState =
+    let answer
+        (config: WorldSituationConfig)
+        (situationId: SituationId)
+        (choice: SituationChoice)
+        (gs: GameState)
+        : GameState =
         match gs.Situations |> List.tryFind (fun s -> s.Id = situationId) with
         | Some situation when SituationRules.isOpen situation && List.contains choice situation.Options ->
             settle config situation choice gs
@@ -512,7 +517,7 @@ module Situations =
 
     // ---- follow-ups --------------------------------------------------------------------------------------
 
-    let private setFollowUpDone (id: int) (gs: GameState) : GameState =
+    let private setFollowUpDone (id: SituationId) (gs: GameState) : GameState =
         { gs with
             Situations =
                 gs.Situations
@@ -544,7 +549,9 @@ module Situations =
                     setFollowUpDone situation.Id stalled
                 | Some(TipLeaks due) when date.Date >= due.Date ->
                     let roll =
-                        PulseRandom.roll (PulseRandom.seedFor acc.ExecutionSeed due "tip-leak" situation.Id)
+                        PulseRandom.roll (
+                            PulseRandom.seedFor acc.ExecutionSeed due "tip-leak" (SituationId.value situation.Id)
+                        )
 
                     let leaked =
                         if roll < config.TipLeakChance then

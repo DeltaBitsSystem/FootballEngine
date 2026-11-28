@@ -357,4 +357,9 @@ module CompetitionProgress =
         gs.Competitions
         |> Map.toList
         |> List.filter (fun (_, comp) -> comp.Season = gs.Season && isCup comp)
-        |> List.fold (fun state (id, _) -> advanceCup config date state (Map.find id state.Competitions)) gs
+        |> List.fold
+            (fun state (id, _) ->
+                match state.Competitions |> Map.tryFind id with
+                | Some cup -> advanceCup config date state cup
+                | None -> state)
+            gs

@@ -147,8 +147,14 @@ type NewsKind =
     /// The month's top club by points in the user's league, with the head coach who led it.
     | ManagerOfMonth of club: ClubId * manager: StaffId * points: int
 
+[<Struct>]
+type NewsId = NewsId of int
+
+module NewsId =
+    let value (NewsId v) = v
+
 type NewsItem =
-    { Id: int
+    { Id: NewsId
       Date: DateTime
       Kind: NewsKind
       Importance: NewsImportance

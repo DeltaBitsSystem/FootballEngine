@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12 the population development format.
     [<Literal>]
-    let CurrentSchema = 16
+    let CurrentSchema = 17
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -260,13 +260,103 @@ module SaveMigrations =
                 return! addField club "Squad" (ids.DeepClone())
             })
 
-    /// Released saves are schema 11. Schemas 12 to 15 exist only in development builds; all of them load.
+    // Schema 16 -> 17: the five id counters are one `Ids` record (same values), the dead profile cache is gone, and
+    // a club's lineup lives on the club as its team sheet instead of on its head coach. The head coach of a club is
+    // the lowest staff id with the HeadCoach role under contract there, the same pick `GameState.headCoach` made.
+    let private migrate16To17 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        result {
+            let! root = objectOf "snapshot" save.Snapshot
+            let! state = child root "State"
+
+            let counter (name: string) : Result<int, string> =
+                field state name
+                |> Result.bind (fun node -> attempt (fun () -> node.GetValue<int>()))
+
+            let! message = counter "NextInboxId"
+            let! negotiation = counter "NextNegotiationId"
+            let! news = counter "NextNewsId"
+            let! jobOffer = counter "NextJobOfferId"
+            let! situation = counter "NextSituationId"
+
+            for name in
+                [ "NextInboxId"
+                  "NextNegotiationId"
+                  "NextNewsId"
+                  "NextJobOfferId"
+                  "NextSituationId" ] do
+                do! removeField state name
+
+            do!
+                addField
+                    state
+                    "Ids"
+                    (toNode (
+                        { Message = message
+                          Negotiation = negotiation
+                          News = news
+                          JobOffer = jobOffer
+                          Situation = situation }
+                        : IdCounters
+                    ))
+
+            do! removeField state "ProfileCache"
+
+            // (staff id, club, lineup node) for every head coach under contract; the lineup leaves every staff row.
+            let heads = ResizeArray<int * int * JsonNode>()
+
+            do!
+                save
+                |> editChunks "staff" (fun _ staff ->
+                    result {
+                        let! coaching = child staff "Attributes" |> Result.bind (fun a -> child a "Coaching")
+                        let! lineup = field coaching "Lineup"
+                        coaching.Remove("Lineup") |> ignore
+
+                        // A union case without fields is written as {"Case": name}.
+                        let! role = child staff "Role"
+                        let! contract = field staff "Contract"
+
+                        match contract with
+                        | :? JsonObject as held when role["Case"].GetValue<string>() = "HeadCoach" ->
+                            let! id = field staff "Id" |> Result.bind (fun n -> attempt (fun () -> n.GetValue<int>()))
+
+                            let! club =
+                                field held "ClubId"
+                                |> Result.bind (fun n -> attempt (fun () -> n.GetValue<int>()))
+
+                            heads.Add((id, club, lineup))
+                        | _ -> ()
+                    })
+                |> Result.map ignore
+
+            let sheets =
+                heads
+                |> Seq.sortBy (fun (id, _, _) -> id)
+                |> Seq.fold
+                    (fun (found: Map<int, JsonNode>) (_, club, lineup) ->
+                        if found.ContainsKey club then
+                            found
+                        else
+                            found.Add(club, lineup))
+                    Map.empty
+
+            return!
+                save
+                |> editChunks "club" (fun _ club ->
+                    result {
+                        let! id = field club "Id" |> Result.bind (fun n -> attempt (fun () -> n.GetValue<int>()))
+                        return! addField club "TeamSheet" (sheets |> Map.tryFind id |> Option.toObj)
+                    })
+        }
+
+    /// Released saves are schema 11. Schemas 12 to 16 exist only in development builds; all of them load.
     let steps: SaveMigration list =
         [ 11, migrate11To12
           12, migrate12To13
           13, migrate13To14
           14, migrate14To15
-          15, migrate15To16 ]
+          15, migrate15To16
+          16, migrate16To17 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

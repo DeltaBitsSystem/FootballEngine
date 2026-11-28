@@ -98,8 +98,8 @@ module AppMsgs =
     type NewsMsg = SetNewsFilter of NewsFilter
 
     type CareerMsg =
-        | AcceptJobOffer of offerId: int
-        | DeclineJobOffer of offerId: int
+        | AcceptJobOffer of offerId: JobOfferId
+        | DeclineJobOffer of offerId: JobOfferId
 
     type SquadMsg =
         | SetSort of SortField
@@ -127,14 +127,14 @@ module AppMsgs =
         | BulkApply of TrainingRule
 
     type InboxMsg =
-        | SelectMessage of messageId: int
-        | MarkAsRead of messageId: int
-        | MarkActionTaken of messageId: int
+        | SelectMessage of messageId: MessageId
+        | MarkAsRead of messageId: MessageId
+        | MarkActionTaken of messageId: MessageId
         | SetRequiresActionOnly of bool
         | SetUnreadOnly of bool
         | SetCategoryFilter of InboxCategoryFilter
         /// The user's answer to the situation a message carries; the option must be one the situation offers.
-        | AnswerSituation of situationId: int * choice: SituationChoice
+        | AnswerSituation of situationId: SituationId * choice: SituationChoice
         | ClearSelection
 
     type LiveMsg =

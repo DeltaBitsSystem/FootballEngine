@@ -51,15 +51,21 @@ type SituationFollowUp =
     /// A player given leave is available again once it ends.
     | LeaveEnds of player: PlayerId * due: DateTime
 
+[<Struct>]
+type SituationId = SituationId of int
+
+module SituationId =
+    let value (SituationId v) = v
+
 type Situation =
     {
-        Id: int
+        Id: SituationId
         Kind: SituationKind
         Season: int
         Created: DateTime
         Expires: DateTime
         /// The inbox message that carries the situation; answering it marks that message as acted on.
-        MessageId: int
+        MessageId: MessageId
         Options: SituationChoice list
         /// Applied when the situation expires unanswered.
         Default: SituationChoice

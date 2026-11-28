@@ -35,8 +35,7 @@ module StaffGen =
               Tactical = high
               Technical = high
               WorkingWithYoungsters = mid
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | AssistantManager ->
             { Attacking = high
               Defending = high
@@ -47,8 +46,7 @@ module StaffGen =
               Tactical = high
               Technical = mid
               WorkingWithYoungsters = mid
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | FirstTeamCoach ->
             { Attacking = high
               Defending = high
@@ -59,8 +57,7 @@ module StaffGen =
               Tactical = mid
               Technical = high
               WorkingWithYoungsters = low
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | GoalkeeperCoach ->
             { Attacking = low
               Defending = mid
@@ -71,8 +68,7 @@ module StaffGen =
               Tactical = low
               Technical = mid
               WorkingWithYoungsters = low
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | FitnessCoach ->
             { Attacking = low
               Defending = low
@@ -83,8 +79,7 @@ module StaffGen =
               Tactical = low
               Technical = low
               WorkingWithYoungsters = mid
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | HeadOfYouthDevelopment ->
             { Attacking = mid
               Defending = mid
@@ -95,8 +90,7 @@ module StaffGen =
               Tactical = mid
               Technical = mid
               WorkingWithYoungsters = high
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | Scout ->
             { Attacking = low
               Defending = low
@@ -107,8 +101,7 @@ module StaffGen =
               Tactical = mid
               Technical = low
               WorkingWithYoungsters = mid
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | Physio ->
             { Attacking = low
               Defending = low
@@ -119,8 +112,7 @@ module StaffGen =
               Tactical = low
               Technical = low
               WorkingWithYoungsters = low
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | SportsScientist ->
             { Attacking = low
               Defending = low
@@ -131,8 +123,7 @@ module StaffGen =
               Tactical = low
               Technical = low
               WorkingWithYoungsters = low
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | PerformanceAnalyst ->
             { Attacking = mid
               Defending = mid
@@ -143,8 +134,7 @@ module StaffGen =
               Tactical = high
               Technical = low
               WorkingWithYoungsters = low
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | RecruitmentAnalyst ->
             { Attacking = low
               Defending = low
@@ -155,8 +145,7 @@ module StaffGen =
               Tactical = mid
               Technical = low
               WorkingWithYoungsters = mid
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | LoanManager ->
             { Attacking = low
               Defending = low
@@ -167,8 +156,7 @@ module StaffGen =
               Tactical = mid
               Technical = low
               WorkingWithYoungsters = high
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
         | TechnicalDirector ->
             { Attacking = low
               Defending = low
@@ -179,8 +167,7 @@ module StaffGen =
               Tactical = mid
               Technical = low
               WorkingWithYoungsters = low
-              PreferredFormation = None
-              Lineup = None }
+              PreferredFormation = None }
 
     let private knowledgeFor (role: StaffRole) =
         let high = normalInt 14.0 2.0 10 20

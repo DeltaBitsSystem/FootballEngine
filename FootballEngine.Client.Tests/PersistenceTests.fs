@@ -88,7 +88,6 @@ let state date dataLock =
       Rivalries = Map.empty
       InternationalRecords = Map.empty
       Situations = []
-      NextSituationId = 1
       ManagerMilestones = Map.empty
       Season = 1
       TrainingWeeksApplied = 0
@@ -102,10 +101,8 @@ let state date dataLock =
       UserStaffId = (StaffId 0)
       PrimaryCountry = ""
       Inbox = []
-      NextInboxId = 1
+      Ids = IdCounters.initial
       PendingNegotiations = Map.empty
-      NextNegotiationId = 1
-      ProfileCache = Map.empty
       PlayerExperiences = Map.empty
       TeamEmphasis = EmRecovery
       SeasonHistory = []
@@ -113,11 +110,9 @@ let state date dataLock =
       ExecutionSeed = 1UL
       MatchSeeds = Map.empty
       News = []
-      NextNewsId = 1
       PulseProcessed = Set.empty
       PulseQueues = PulseQueues.empty
       JobOffers = []
-      NextJobOfferId = 1
       UserStudy = []
       FormerPlayers = Map.empty
       Market = MarketState.empty }
@@ -659,7 +654,8 @@ let discriminatedUnionRoundtripTests =
               PendingPointsDeduction = 0
               LastAdministration = None
               AcademyQuality = 1.0
-              AcademyRevealed = false }
+              AcademyRevealed = false
+              TeamSheet = None }
 
         let game =
             { state date (dataLock None) with
@@ -817,17 +813,18 @@ let fullStateTests =
               PendingPointsDeduction = 0
               LastAdministration = None
               AcademyQuality = 1.0
-              AcademyRevealed = false }
+              AcademyRevealed = false
+              TeamSheet = None }
 
         let news =
-            [ { Id = 2
+            [ { Id = NewsId 2
                 Date = date
                 Kind = NewsKind.TransferDone((PlayerId 3), Some(ClubId 7), (ClubId 8), 12500000.5m<eur>)
                 Importance = NewsImportance.Major
                 Scope = NewsScope.UserLeague
                 Clubs = [ (ClubId 7); ClubId 8 ]
                 Players = [ (PlayerId 3) ] }
-              { Id = 1
+              { Id = NewsId 1
                 Date = date
                 Kind = NewsKind.TransferRequest((PlayerId 3), (ClubId 7), UnrestReason.BiggerClubInterest)
                 Importance = NewsImportance.Headline
@@ -871,16 +868,35 @@ let fullStateTests =
               Goals = 118
               LeftFootball = false }
 
+        let teamSheet: FootballEngine.Domain.Lineup =
+            { Formation = F442
+              Tactics = TeamTactics.Balanced
+              Instructions = None
+              Slots =
+                [ { Index = 0
+                    Role = GK
+                    X = 0.5
+                    Y = 0.05
+                    PlayerId = Some(PlayerId 3) } ] }
+
         let first =
             { state date (dataLock None) with
-                Clubs = Map.ofList [ pulseClub.Id, pulseClub ]
+                Clubs =
+                    Map.ofList
+                        [ pulseClub.Id,
+                          { pulseClub with
+                              TeamSheet = Some teamSheet } ]
                 Players = Map.ofList [ restless.Id, restless ]
                 PulseQueues = queues
                 News = news
-                NextNewsId = 3
+                Ids =
+                    { Message = 4
+                      Negotiation = 10
+                      News = 3
+                      JobOffer = 5
+                      Situation = 6 }
                 PulseProcessed = Set.ofList [ (MatchId 4); MatchId 9 ]
                 PendingNegotiations = Map.ofList [ negotiation.Id, negotiation ]
-                NextNegotiationId = 10
                 PlayerExperiences = Map.ofList [ (PlayerId 3), experience ]
                 FormerPlayers = Map.ofList [ retiree.Id, retiree ]
                 CareerHistory = [ ManagerHired(date, (ClubId 1)) ] }
@@ -896,6 +912,17 @@ let fullStateTests =
         match load root slot with
         | Ok result ->
             Expect.equal result.State second "the complete canonical state survives the round-trip"
+
+            Expect.equal
+                result.State.Ids
+                { Message = 4
+                  Negotiation = 10
+                  News = 3
+                  JobOffer = 5
+                  Situation = 6 }
+                "every id counter survives, so no id is issued twice after a reload"
+
+            Expect.equal result.State.Clubs[pulseClub.Id].TeamSheet (Some teamSheet) "the club's lineup survives"
 
             Expect.equal
                 result.State.Players[(PlayerId 3)]
@@ -1199,7 +1226,7 @@ let longCareerTests =
         let inbox =
             [ 1..4000 ]
             |> List.map (fun id ->
-                { Id = id
+                { Id = MessageId id
                   Date = DateTime(2027 + id / 100, 1, 1)
                   From = "Board"
                   Subject = $"Season report {id}"
@@ -1215,7 +1242,9 @@ let longCareerTests =
                 SeasonHistory = seasons
                 CareerHistory = seasons |> List.map (fun season -> ManagerHired(season.CompletedOn, (ClubId 3)))
                 Inbox = inbox
-                NextInboxId = inbox.Length + 1 }
+                Ids =
+                    { IdCounters.initial with
+                        Message = inbox.Length + 1 } }
 
         let worldClock = WorldClockOps.init ()
         save root "long-career" career worldClock
@@ -1280,7 +1309,8 @@ let chunkTests =
               PendingPointsDeduction = 0
               LastAdministration = None
               AcademyQuality = 1.0
-              AcademyRevealed = false }
+              AcademyRevealed = false
+              TeamSheet = None }
 
         let first =
             { state date (dataLock None) with
@@ -1637,13 +1667,13 @@ let generatedCareerTests =
                                     AttackLearning = prior } })
                 // An open job offer must survive the save: it is the only way back into work after a dismissal.
                 JobOffers =
-                    [ { Id = 7
+                    [ { Id = JobOfferId 7
                         ClubId = gs.Clubs.Keys |> Seq.max
                         Offered = gs.CurrentDate
                         Expires = gs.CurrentDate.AddDays 14.0
                         Salary = 75_000m<eur>
                         ContractYears = 2 } ]
-                NextJobOfferId = 8 }
+                Ids = { gs.Ids with JobOffer = 8 } }
 
         let root = tempRoot ()
 

@@ -105,7 +105,8 @@ module NationalTeamGen =
               PendingPointsDeduction = 0
               LastAdministration = None
               AcademyQuality = 1.0
-              AcademyRevealed = false }
+              AcademyRevealed = false
+              TeamSheet = None }
 
         club, coach
 

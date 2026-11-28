@@ -31,6 +31,9 @@ module WorldRunner =
         { DayResult: DayResult
           MatchReplay: Replay.ReplayData option }
 
+    let private clubName (gs: GameState) (clubId: ClubId) : string =
+        gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue ""
+
     let private isSeasonComplete (gs: GameState) =
         let relevant =
             gs.Competitions
@@ -488,27 +491,29 @@ module WorldRunner =
                                 else
                                     metrics.PassAccuracyAway
 
-                            let club = state.Clubs[clubId]
-                            let injuredCount = result.InjuredPlayers |> Set.ofList |> Set.count
-                            let decay = System.Math.Clamp(1.0 - 0.05 * float injuredCount, 0.5, 1.0)
+                            match state.Clubs |> Map.tryFind clubId with
+                            | None -> state
+                            | Some club ->
+                                let injuredCount = result.InjuredPlayers |> Set.ofList |> Set.count
+                                let decay = System.Math.Clamp(1.0 - 0.05 * float injuredCount, 0.5, 1.0)
 
-                            let updatedCoordination =
-                                { club.CoordinationMemory with
-                                    PressingCoordination =
-                                        System.Math.Clamp(
-                                            (club.CoordinationMemory.PressingCoordination + (passRate - 0.5) * 0.1)
-                                            * decay,
-                                            0.5,
-                                            1.5
-                                        ) }
+                                let updatedCoordination =
+                                    { club.CoordinationMemory with
+                                        PressingCoordination =
+                                            System.Math.Clamp(
+                                                (club.CoordinationMemory.PressingCoordination + (passRate - 0.5) * 0.1)
+                                                * decay,
+                                                0.5,
+                                                1.5
+                                            ) }
 
-                            { state with
-                                Clubs =
-                                    state.Clubs
-                                    |> Map.add
-                                        clubId
-                                        { club with
-                                            CoordinationMemory = updatedCoordination } }
+                                { state with
+                                    Clubs =
+                                        state.Clubs
+                                        |> Map.add
+                                            clubId
+                                            { club with
+                                                CoordinationMemory = updatedCoordination } }
 
                         let clubOfEnginePlayer pid =
                             gsReady.Players |> Map.tryFind pid |> Option.bind Player.clubOf
@@ -517,37 +522,36 @@ module WorldRunner =
                             let rivalId = if isHome then fixture.AwayClubId else fixture.HomeClubId
 
                             let rivalSignature =
-                                match GameState.headCoach rivalId gsReady with
-                                | Some coach ->
-                                    match coach.Attributes.Coaching.Lineup with
-                                    | Some lu ->
-                                        (string lu.Formation,
-                                         lu.Instructions |> Option.defaultValue TacticalInstructions.defaultInstructions)
-                                    | None -> "", TacticalInstructions.defaultInstructions
+                                match GameState.getLineup rivalId gsReady with
+                                | Some lu ->
+                                    (string lu.Formation,
+                                     lu.Instructions |> Option.defaultValue TacticalInstructions.defaultInstructions)
                                 | None -> "", TacticalInstructions.defaultInstructions
 
-                            let club = state.Clubs[clubId]
+                            match state.Clubs |> Map.tryFind clubId with
+                            | None -> state
+                            | Some club ->
 
-                            let updatedMemory =
-                                MatchPhase.recordPattern
-                                    ctx.Config.Scout
-                                    gsReady.CurrentDate
-                                    fixture.HomeClubId
-                                    fixture.AwayClubId
-                                    rivalId
-                                    rivalSignature
-                                    clubOfEnginePlayer
-                                    result.Events
-                                    club.ScoutingMemory
-                                |> ScoutingMemory.prune ctx.Config.Scout gsReady.CurrentDate
+                                let updatedMemory =
+                                    MatchPhase.recordPattern
+                                        ctx.Config.Scout
+                                        gsReady.CurrentDate
+                                        fixture.HomeClubId
+                                        fixture.AwayClubId
+                                        rivalId
+                                        rivalSignature
+                                        clubOfEnginePlayer
+                                        result.Events
+                                        club.ScoutingMemory
+                                    |> ScoutingMemory.prune ctx.Config.Scout gsReady.CurrentDate
 
-                            { state with
-                                Clubs =
-                                    state.Clubs
-                                    |> Map.add
-                                        clubId
-                                        { club with
-                                            ScoutingMemory = updatedMemory } }
+                                { state with
+                                    Clubs =
+                                        state.Clubs
+                                        |> Map.add
+                                            clubId
+                                            { club with
+                                                ScoutingMemory = updatedMemory } }
 
                         let withStudy (state: GameState) : GameState =
                             match
@@ -591,7 +595,7 @@ module WorldRunner =
                                   WorldClock = clock1
                                   PlayedMatches = [ fixtureId, playedFixture ]
                                   Logs =
-                                    [ $"{gsReady.Clubs[fixture.HomeClubId].Name} {result.HomeScore}-{result.AwayScore} {gsReady.Clubs[fixture.AwayClubId].Name}" ]
+                                    [ $"{clubName gsReady fixture.HomeClubId} {result.HomeScore}-{result.AwayScore} {clubName gsReady fixture.AwayClubId}" ]
                                   SeasonComplete = isSeasonComplete committedGs }
                               MatchReplay = result.Replay }
 

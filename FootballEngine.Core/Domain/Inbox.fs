@@ -12,8 +12,14 @@ type InboxMessageCategory =
     /// A decision the user is asked to make; the situation it carries holds the options.
     | Situation
 
+[<Struct>]
+type MessageId = MessageId of int
+
+module MessageId =
+    let value (MessageId v) = v
+
 type InboxMessage =
-    { Id: int
+    { Id: MessageId
       Date: DateTime
       From: string
       Subject: string
@@ -32,7 +38,7 @@ module Inbox =
         (category: InboxMessageCategory)
         (requiresAction: bool)
         =
-        { Id = 0
+        { Id = MessageId 0
           Date = date
           From = from
           Subject = subject
@@ -42,11 +48,11 @@ module Inbox =
           RequiresAction = requiresAction
           ActionTaken = None }
 
-    let markAsRead (messageId: int) (messages: InboxMessage list) : InboxMessage list =
+    let markAsRead (messageId: MessageId) (messages: InboxMessage list) : InboxMessage list =
         messages
         |> List.map (fun m -> if m.Id = messageId then { m with IsRead = true } else m)
 
-    let markAsActionTaken (messageId: int) (messages: InboxMessage list) : InboxMessage list =
+    let markAsActionTaken (messageId: MessageId) (messages: InboxMessage list) : InboxMessage list =
         messages
         |> List.map (fun m ->
             if m.Id = messageId then

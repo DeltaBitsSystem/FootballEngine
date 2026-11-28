@@ -282,7 +282,7 @@ module PressureTests =
                   Expect.notEqual hired.Id old.Id "a new head coach"
                   Expect.equal after.Staff[old.Id].Status StaffStatus.Unemployed "old coach unemployed"
                   Expect.isNone after.Staff[old.Id].Contract "old coach has no contract"
-                  let lineup = hired.Attributes.Coaching.Lineup.Value
+                  let lineup = (GameState.getLineup strong.Id after).Value
 
                   Expect.equal
                       (lineup.Slots |> List.choose _.PlayerId |> List.distinct |> List.length)
@@ -296,6 +296,29 @@ module PressureTests =
                   let again = run config (dayAfter (m + 2)) after
                   Expect.equal (sackedNews strong.Id again |> List.length) 1 "not repeated the next day"
                   Expect.equal (headCoachId strong.Id again) (Some hired.Id) "new coach keeps the job"
+
+              testCase "the new coach picks his own lineup; the sacked coach's sheet does not stay on the club"
+              <| fun _ ->
+                  let gs0 = baseWorld ()
+                  let strong, weak = strongAndWeak gs0
+                  let m = config.MinMatchesBeforeSack
+                  let rivalSheet = GameState.getLineup weak.Id gs0
+                  Expect.isSome rivalSheet "the rival has a sheet to leave as a trap"
+
+                  // A sheet naming another club's players is what a stale one would look like.
+                  let full, _ =
+                      addFixtures strong.Id weak.Id 0 (losingSeries m) gs0
+                      |> fun (state, fixtures) ->
+                          setClub strong.Id (fun c -> { c with TeamSheet = rivalSheet }) state, fixtures
+
+                  let after = run config (dayAfter (m + 1)) full
+                  let squad = after.Clubs[strong.Id].Squad |> Set.ofList
+
+                  let starters =
+                      (GameState.getLineup strong.Id after).Value.Slots |> List.choose _.PlayerId
+
+                  Expect.equal starters.Length 11 "eleven starters"
+                  Expect.isTrue (starters |> List.forall squad.Contains) "every starter belongs to the club's own squad"
 
               testCase "no sacking above the threshold"
               <| fun _ ->
@@ -365,7 +388,7 @@ module PressureTests =
                   let after = run config (dayAfter 20) gs
                   let hired = (GameState.headCoach strong.Id after).Value
                   Expect.equal hired.Id good.Id "best unemployed coach"
-                  Expect.equal hired.Attributes.Coaching.Lineup.Value.Formation F343 "his preferred formation"
+                  Expect.equal (GameState.getLineup strong.Id after).Value.Formation F343 "his preferred formation"
                   Expect.equal hired.Contract.Value.ClubId strong.Id "contracted by the club"
                   Expect.equal after.Staff[poor.Id].Status StaffStatus.Unemployed "the other stays unemployed"
 
@@ -596,7 +619,6 @@ module PressureTests =
                           Competitions = rigged
                           PulseProcessed = Set.empty
                           News = []
-                          NextNewsId = 1
                           Clubs =
                               finished.Clubs
                               |> Map.map (fun _ c ->

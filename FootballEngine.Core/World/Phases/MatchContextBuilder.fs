@@ -68,9 +68,9 @@ module MatchContextBuilder =
         (clubId: ClubId)
         (training: TrainingConfig)
         : (FootballEngine.Core.Match.Lineup * MatchLineupBoundary) option =
-        match GameState.headCoach clubId gs, gs.Clubs |> Map.tryFind clubId with
-        | Some coach, Some club ->
-            match coach.Attributes.Coaching.Lineup with
+        match GameState.getLineup clubId gs, gs.Clubs |> Map.tryFind clubId with
+        | lineup, Some club ->
+            match lineup with
             | None -> None
             | Some domainLineup ->
                 let slots = domainLineup.Slots |> List.sortBy _.Index
@@ -247,35 +247,37 @@ module MatchContextBuilder =
         (rivalId: ClubId)
         (rivalSignature: string * TacticalInstructions)
         (lu: Lineup)
-        : ClubRef =
-        let club = gs.Clubs[clubId]
-        let manager = managerOf gs clubId coach
+        : ClubRef option =
+        gs.Clubs
+        |> Map.tryFind clubId
+        |> Option.map (fun club ->
+            let manager = managerOf gs clubId coach
 
-        { Id = uint64 (ClubId.value clubId)
-          Name = club.Name
-          // The counter leans on what the club already believes about this
-          // specific rival; no memory means the club's own tactics stand.
-          BaseTactics =
-            adjustTacticsBy
-                (float manager.Adaptability * float manager.Reading)
-                counter
-                club.ScoutingMemory
-                rivalId
-                rivalSignature
-                (tacticsOf lu)
-          Chemistry = club.CoordinationMemory.PressingCoordination
-          AttackPrior = club.CoordinationMemory.AttackLearning
-          // Unfamiliar shapes execute the plan sloppily; drilled shapes snap.
-          // New shapes start at 0.5, never zero — eleven professionals still know football.
-          Familiarity =
-            club.CoordinationMemory.TacticalFamiliarity
-            |> Map.tryFind (string lu.Formation)
-            |> Option.defaultValue 0.5
-            |> float32
-          HomeAdvantage =
-            { CrowdSupport = 1.0f
-              Familiarity = 1.0f }
-          Manager = manager }
+            { Id = uint64 (ClubId.value clubId)
+              Name = club.Name
+              // The counter leans on what the club already believes about this
+              // specific rival; no memory means the club's own tactics stand.
+              BaseTactics =
+                adjustTacticsBy
+                    (float manager.Adaptability * float manager.Reading)
+                    counter
+                    club.ScoutingMemory
+                    rivalId
+                    rivalSignature
+                    (tacticsOf lu)
+              Chemistry = club.CoordinationMemory.PressingCoordination
+              AttackPrior = club.CoordinationMemory.AttackLearning
+              // Unfamiliar shapes execute the plan sloppily; drilled shapes snap.
+              // New shapes start at 0.5, never zero — eleven professionals still know football.
+              Familiarity =
+                club.CoordinationMemory.TacticalFamiliarity
+                |> Map.tryFind (string lu.Formation)
+                |> Option.defaultValue 0.5
+                |> float32
+              HomeAdvantage =
+                { CrowdSupport = 1.0f
+                  Familiarity = 1.0f }
+              Manager = manager })
 
     // A single-leg tie must produce a winner on the day, so it goes to extra time and penalties. Both legs of a two-legged
     // tie play regular time: whether the second leg needs extra time depends on a first-leg aggregate that is not known yet,
@@ -302,10 +304,13 @@ module MatchContextBuilder =
         option {
             let! hc = GameState.headCoach fixture.HomeClubId gs
             let! ac = GameState.headCoach fixture.AwayClubId gs
-            let! hlu = hc.Attributes.Coaching.Lineup
-            let! alu = ac.Attributes.Coaching.Lineup
+            let! hlu = GameState.getLineup fixture.HomeClubId gs
+            let! alu = GameState.getLineup fixture.AwayClubId gs
             let! hl, hp = lineupOf gs fixture.HomeClubId config.Training
             let! al, ap = lineupOf gs fixture.AwayClubId config.Training
+
+            let! homeClub = clubRef config.Counter gs fixture.HomeClubId hc fixture.AwayClubId (signatureOf alu) hlu
+            let! awayClub = clubRef config.Counter gs fixture.AwayClubId ac fixture.HomeClubId (signatureOf hlu) alu
 
             let substitutionRules =
                 { MaxSubstitutions = config.Manager.MaxSubs
@@ -316,8 +321,8 @@ module MatchContextBuilder =
                   AllowExtraTime = true }
 
             return
-                { HomeClub = clubRef config.Counter gs fixture.HomeClubId hc fixture.AwayClubId (signatureOf alu) hlu
-                  AwayClub = clubRef config.Counter gs fixture.AwayClubId ac fixture.HomeClubId (signatureOf hlu) alu
+                { HomeClub = homeClub
+                  AwayClub = awayClub
                   HomeLineup = hl
                   AwayLineup = al
                   HomeParticipants = hp

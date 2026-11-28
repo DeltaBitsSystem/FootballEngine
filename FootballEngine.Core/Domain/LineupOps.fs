@@ -83,48 +83,34 @@ module LineupOps =
 
         assign formationSlots available []
 
-    let autoLineup (coach: Staff) (players: Player list) (formation: Formation) : Staff =
-        let current = coach.Attributes.Coaching.Lineup
-
-        let needsRegen =
-            match current with
-            | None -> true
-            | Some lu -> countActiveSlots players lu < 11
-
-        if not needsRegen then
-            coach
-        else
-
-
-            let lineup =
-                { Formation = formation
-                  Tactics = Balanced
-                  Instructions = Some defaultInstructions
-                  Slots = buildSlots formation players }
-
-            { coach with
-                Attributes.Coaching.Lineup = Some lineup }
+    /// The lineup the club keeps when it still fields eleven of its players, or a fresh one for `formation`.
+    let autoLineup (current: Lineup option) (players: Player list) (formation: Formation) : Lineup =
+        match current with
+        | Some lineup when countActiveSlots players lineup >= 11 -> lineup
+        | _ ->
+            { Formation = formation
+              Tactics = Balanced
+              Instructions = Some defaultInstructions
+              Slots = buildSlots formation players }
 
     let ensureForClub (clubId: ClubId) (gs: GameState) : GameState =
-        let club = gs.Clubs[clubId]
-
-        match GameState.headCoach clubId gs with
-        | None -> gs
-        | Some coach ->
+        match gs.Clubs |> Map.tryFind clubId, GameState.headCoach clubId gs with
+        | Some club, Some _ ->
             let squad = club.Squad |> List.choose gs.Players.TryFind
 
             let isComplete =
-                coach.Attributes.Coaching.Lineup
+                club.TeamSheet
                 |> Option.map (fun lu -> lu.Slots.Length = 11 && countActiveSlots squad lu = 11)
                 |> Option.defaultValue false
 
             if isComplete then
                 gs
             else
-                let updatedCoach = autoLineup coach squad (bestFormation squad)
+                let teamSheet = autoLineup club.TeamSheet squad (bestFormation squad)
 
                 { gs with
-                    Staff = gs.Staff |> Map.add coach.Id updatedCoach }
+                    Clubs = gs.Clubs |> Map.add clubId { club with TeamSheet = Some teamSheet } }
+        | _ -> gs
 
     let ensureForFixtures (fixtures: (MatchId * MatchFixture) list) (gs: GameState) : GameState =
         let clubIds =
