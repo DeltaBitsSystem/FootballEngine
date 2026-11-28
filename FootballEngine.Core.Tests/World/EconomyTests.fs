@@ -301,7 +301,9 @@ module EconomyTests =
                       levelEntry config.MeritBase level
                       + decimal (size / 2) * levelEntry config.MeritPerPositionAbove level
 
-                  let expected = 52m * (broadcast + sponsor) + 20m * gate + merit
+                  // A league of `size` clubs gives size - 1 home matches, and the cups add their estimate on top.
+                  let homeMatches = decimal (size - 1 + config.CupHomeMatchesEstimate)
+                  let expected = 52m * (broadcast + sponsor) + homeMatches * gate + merit
 
                   // The ratio is read from the config, so the test checks the formula and not a number that was retuned.
                   let ratio = decimal config.WageRevenueRatio

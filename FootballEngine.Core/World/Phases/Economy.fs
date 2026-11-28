@@ -268,9 +268,9 @@ module Economy =
             else
                 meritFor config level (size / 2)
 
-        Finance.weeksPerYear * weekly
-        + decimal config.HomeMatchesEstimate * gate
-        + merit
+        let homeMatches = max 0 (size - 1) + config.CupHomeMatchesEstimate
+
+        Finance.weeksPerYear * weekly + decimal homeMatches * gate + merit
 
     /// What a club can count on in a season: broadcast, sponsorship, a season's home gates and a mid-table prize.
     let expectedAnnualRevenue (config: EconomyConfig) (gs: GameState) (clubId: ClubId) : Money =

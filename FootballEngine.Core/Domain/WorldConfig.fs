@@ -462,9 +462,10 @@ type EconomyConfig =
       FillCupBonus: float
       TicketBase: Money
       TicketPerReputation: Money
-      HomeMatchesEstimate: int
+      CupHomeMatchesEstimate: int
       MeritBase: Money list
       MeritPerPositionAbove: Money list
+      StaffSalaryScaleByLevel: float list
       WageRevenueRatio: float
       SurplusWageShare: float
       CrisisWageCut: float
@@ -502,12 +503,18 @@ module EconomyConfig =
           // A ticket costs a token amount for small clubs and about 80 at the top of the scale.
           TicketBase = 20m<eur>
           TicketPerReputation = 0.006m<eur>
-          // A 38-round league has 19 home matches and cups add a few; the budget plans on 20.
-          HomeMatchesEstimate = 20
+          // A league of n clubs gives n - 1 home matches and the budget counts them; cups add about one home tie more.
+          // A flat 20 promised a 10-club league twice its real gates and left 31% of such clubs in debt within a season
+          // (world soak OFC), while a 20-club league plans on the same 20 it always did.
+          CupHomeMatchesEstimate = 1
           // Paid to every finisher of a league, so a club that finishes last still earns the base prize of its level.
           MeritBase = [ 10_000_000m<eur>; 3_000_000m<eur>; 500_000m<eur> ]
           // Each club finished below adds this to the prize, so the table pays a steady ladder rather than a cliff.
           MeritPerPositionAbove = [ 500_000m<eur>; 150_000m<eur>; 30_000m<eur> ]
+          // Staff pay is drawn from one distribution and scaled by league level. The top two levels were tuned on that
+          // flat pay; a third level earns about a quarter of the second's income, and at flat pay its staff took 40% of
+          // it and left 44% of its clubs in debt within a season (world soak ENG,ITA,JPN,NZL), so it pays a quarter.
+          StaffSalaryScaleByLevel = [ 1.0; 1.0; 0.25 ]
           // Players are the bulk of a squad's cost, so the wage budget is a fixed share of expected income; staff and
           // facilities (FacilitiesRevenueShare) are paid outside it, which is why the share is not 100%. At world start
           // the median club's player wage bill is about 0.76 of expected revenue; at 0.80 the free-agent pool filled
@@ -562,8 +569,8 @@ module EconomyConfig =
               yield "WorldEngine.Economy fill weights must be >= 0"
           if config.TicketBase < Money.zero || config.TicketPerReputation < Money.zero then
               yield "WorldEngine.Economy ticket prices must be >= 0"
-          if config.HomeMatchesEstimate < 0 then
-              yield "WorldEngine.Economy.HomeMatchesEstimate must be >= 0"
+          if config.CupHomeMatchesEstimate < 0 then
+              yield "WorldEngine.Economy.CupHomeMatchesEstimate must be >= 0"
           if
               config.MeritBase.IsEmpty
               || config.MeritBase |> List.exists (fun v -> v < Money.zero)
@@ -574,6 +581,11 @@ module EconomyConfig =
               || config.MeritPerPositionAbove |> List.exists (fun v -> v < Money.zero)
           then
               yield "WorldEngine.Economy.MeritPerPositionAbove must be a non-empty list of amounts >= 0"
+          if
+              config.StaffSalaryScaleByLevel.IsEmpty
+              || config.StaffSalaryScaleByLevel |> List.exists (fun v -> v <= 0.0 || v > 1.0)
+          then
+              yield "WorldEngine.Economy.StaffSalaryScaleByLevel must be a non-empty list of scales in (0, 1]"
           if config.WageRevenueRatio <= 0.0 || config.WageRevenueRatio > 1.0 then
               yield "WorldEngine.Economy.WageRevenueRatio must be in (0, 1]"
           if config.CrisisWageCut <= 0.0 || config.CrisisWageCut > 1.0 then

@@ -130,6 +130,55 @@ module WorldSoak =
 
             seen[clubId] <- club.Finance.NextLedgerId
 
+    /// The median club of each league level, account by account, over one season's ledger. Cash that drains at one
+    /// level is traced to the account that drains it, instead of being guessed from the totals.
+    let private reportLedgerByLevel (season: int) (levels: Map<ClubId, int>) (gs: GameState) =
+        let median (values: float list) =
+            match List.sort values with
+            | [] -> 0.0
+            | sorted -> sorted[sorted.Length / 2]
+
+        let accountName account =
+            match account with
+            | RevenueAccount name -> Some("+" + name)
+            | ExpenseAccount name -> Some("-" + name)
+            | _ -> None
+
+        for level, clubs in levels |> Map.toList |> List.groupBy snd |> List.sortBy fst do
+            let perClub =
+                clubs
+                |> List.choose (fun (id, _) -> gs.Clubs |> Map.tryFind id)
+                |> List.map (fun club ->
+                    club.Finance.Ledger
+                    |> List.filter (fun entry ->
+                        entry.Date.Year = season && entry.Date.Month >= 7
+                        || entry.Date.Year = season + 1 && entry.Date.Month < 7)
+                    |> List.collect (fun entry -> entry.Debits @ entry.Credits)
+                    |> List.choose (fun posting ->
+                        accountName posting.Account
+                        |> Option.map (fun name -> name, Money.toFloat posting.Amount))
+                    |> List.groupBy fst
+                    |> List.map (fun (name, amounts) -> name, List.sumBy snd amounts)
+                    |> Map.ofList)
+
+            let names =
+                perClub |> List.collect (Map.keys >> List.ofSeq) |> List.distinct |> List.sort
+
+            let parts =
+                names
+                |> List.map (fun name ->
+                    let value =
+                        perClub |> List.map (Map.tryFind name >> Option.defaultValue 0.0) |> median
+
+                    sprintf "%s=%.2fM" name (value / 1e6))
+
+            printfn
+                "  ledger season=%d level=%d clubs=%d median: %s"
+                season
+                level
+                perClub.Length
+                (String.concat " " parts)
+
     // A player whose club changed during the day is an arrival for the new club; from a club it is a transfer, from
     // the free-agent pool it is a free signing. Retirements and youth promotions are not moves between clubs.
     let private movesOf
@@ -1688,6 +1737,7 @@ module WorldSoak =
                         reportFlows gs rolled.NextSeasonGs
                         reportYouth initialIds startGs gs rolled.NextSeasonGs
                         reportCrisis config startGs gs
+                        reportLedgerByLevel gs.Season (Economy.leagueIndex gs |> Map.map (fun _ (level, _) -> level)) gs
                         reportPeople startGs rolled.NextSeasonGs
 
                         // The season's prize is paid by the roll, so the roll's own postings belong to the season.
