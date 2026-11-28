@@ -37,7 +37,7 @@ Current order: body physics → ball physics → contact → outcome → possess
 
 4096 retained occurrences; loss counters are explicit. Producer state is bounded. Live transport publishes only new entries since its last occurrence cursor; Client merges into the same bounded window. Absent/slow consumer cannot block capture or authoritative stepping. Full snapshots and JSON exports are explicit off-tick diagnostics, not per-tick logs.
 
-Targets remain ≤2% total minimum-capture overhead, ≤5% p99 tick overhead and p99 below 25% of the fixed dt budget. See `MATCH_ENGINE_IMPLEMENTATION.md` for measurements and uncertainty. Full-copy transport was measured around +8% and replaced by deltas. Current short-run measurements vary around the 2% capture target; broader corpus/soak certification is still pending.
+Targets remain ≤2% total minimum-capture overhead, ≤5% p99 tick overhead and p99 below 25% of the fixed dt budget. Full-copy transport was measured around +8% and replaced by deltas. Current short-run measurements vary around the 2% capture target; broader corpus/soak certification is still pending.
 
 ## Remaining foundation obligations
 

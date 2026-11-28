@@ -1,6 +1,6 @@
 # Match Viewer — code units (specs for implementation sessions)
 
-Companion to `MATCH_VIEWER_WEBGPU_PLAN.md`. Each unit is implemented by an implementation session against the
+Each unit is implemented by an implementation session against the
 assets already authored in Blender (see "Assets" in each unit). Rules for every unit: AGENTS.md conventions
 (comments explain why, no `failwith`/`Unchecked.defaultof` in runtime code, numbers in validated config), Ultra is
 the development tier, no backward compatibility, deterministic sport (the viewer never changes Core results),

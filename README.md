@@ -183,7 +183,7 @@ The game is written in F# on .NET 10, with Avalonia for the interface, WebGPU fo
 
 Bug reports, ideas and pull requests are welcome. If a match does something strange, open an issue with the match seed: every match can be replayed exactly, so we can see what you saw.
 
-[CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is organised and where each kind of change belongs. Open an issue before starting anything large, since the design still moves fast. Many design notes in `docs/` are in Spanish.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how the code is organised and where each kind of change belongs. Open an issue before starting anything large, since the design still moves fast.
 
 ## License
 

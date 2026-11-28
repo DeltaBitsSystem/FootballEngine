@@ -17,12 +17,10 @@ These describe the current game and code. When they disagree with the code, the 
 
 ## Design
 
-Decisions about the game itself, taken with the author. Mostly in Spanish.
+Decisions about how the game works and looks.
 
 | Document | What it covers |
 |---|---|
-| [design/GAME_DEFINITION.md](design/GAME_DEFINITION.md) | The player fantasy, the pillars and what is in or out of scope |
-| [design/RIVAL_MANAGERS.md](design/RIVAL_MANAGERS.md) | Rival manager personalities, memory and how they prepare against you |
 | [design/UX_LOOP_AND_CAUSES.md](design/UX_LOOP_AND_CAUSES.md) | The navigation around the weekly loop and the post-match causes |
 | [art/ART_DIRECTION.md](art/ART_DIRECTION.md) | The visual reference every asset is judged against |
 | [art/ASSET_WORKFLOW.md](art/ASSET_WORKFLOW.md) | How an asset is made, measured and reviewed |
@@ -30,6 +28,6 @@ Decisions about the game itself, taken with the author. Mostly in Spanish.
 
 ## Plans and evidence
 
-`plans/` holds the plans written before a piece of work, and `evidence/` the measurements and reports written after it. They are records: they explain how something was decided and checked, but they describe the code at the time they were written, and several were replaced or abandoned. Most are in Spanish. Check a plan's status line and the code before relying on it.
+`plans/` holds the plans written before a piece of work, and `evidence/` the measurements and reports written after it. They are records: they explain how something was decided and checked, but they describe the code at the time they were written, and several were replaced or abandoned. Check a plan's status line and the code before relying on it.
 
 `reviews/` holds one-off reviews, and `media/` the images and clips used by the README.

@@ -32,8 +32,7 @@ derivative) and share its rig.
 
 `motion-db.bin` holds motion capture from the **CMU Graphics Lab Motion Capture Database**
 (http://mocap.cs.cmu.edu), retargeted onto the player rig by `Tools/MatchViewer3D/Mocap/build_motion_db.py`. It is
-third-party derivative motion, not original FootballEngine content; the project chose it deliberately
-(`docs/plans/ANIMATION_AND_BALL_PLAN.md` §3), and the format does not depend on its origin, so an original capture can
+third-party derivative motion, not original FootballEngine content; the project chose it deliberately, and the format does not depend on its origin, so an original capture can
 replace it through the same pipeline.
 
 - Terms, quoted from the CMU FAQ on 2026-11-09: "The motion capture data may be copied, modified, or redistributed

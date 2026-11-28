@@ -6,7 +6,6 @@ FootballEngine is a football management game in which teams think, managers shap
 
 - **This document decides direction.** When the code points somewhere else, the code has to move.
 - **The code decides what is true today.** Every "Today" section describes the code at commit `3a0cc03` (2026-11-21). When one of them stops being true, correct it.
-- **[The game definition](design/GAME_DEFINITION.md) decides what gets built.** This document explains the system that has to make that game possible.
 - **This is not a roadmap.** It has no tasks or dates. Those live in [the roadmap](../ROADMAP.md).
 
 Each area separates three things:

@@ -41,7 +41,7 @@ A reader opening a README wants to know: what is this, can I run it, how do I bu
 
 ## Languages
 
-Public docs (README, CONTRIBUTING, ROADMAP, this folder's guides) are in English. Design notes in `docs/design`, plans in `docs/plans` and evidence in `docs/evidence` may be in Spanish; they are written for the people working on the game, not for players.
+Everything published in the repository is in English. Working notes in Spanish stay local and are listed in `.gitignore`.
 
 ## Plans and records
 

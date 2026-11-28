@@ -142,3 +142,30 @@ __pycache__/
 
 # Private business planning, never published
 MONETIZATION_PLAN.md
+
+# Personal working notes in Spanish: kept locally, not published
+/docs/design/GAME_DEFINITION.md
+/docs/design/RIVAL_MANAGERS.md
+/docs/plans/WORLD_ENGINE_PLAN.md
+/docs/plans/MAINTAINABILITY_PERFORMANCE_PLAN.md
+/docs/plans/F1_ENGINE_REDESIGN.md
+/docs/plans/PERF_REDESIGN.md
+/docs/plans/ANIMATION_AND_BALL_PLAN.md
+/docs/plans/MATCH_VIEWER_WEBGPU_PLAN.md
+/docs/plans/WORLD_PULSE_PLAN.md
+/docs/plans/CONTACT_ENGINE_INTEGRATION.md
+/docs/plans/CONTACT_ENGINE_DESIGN.md
+/docs/plans/MATCH_ENGINE_LONG_HORIZON.md
+/docs/plans/CONTACT_ENGINE.md
+/docs/plans/PERFORMANCE_MASTER_PLAN.md
+/docs/plans/MATCH_VIEWER_3D_PLAN.md
+/docs/plans/UX_JOURNEY.md
+/docs/plans/CONTACT_ENGINE_ACCEPTANCE.md
+/docs/plans/PROCEDURAL_CHARACTER_MOTION.md
+/docs/evidence/PERFORMANCE_MEMORY_MAP.md
+/docs/evidence/MATCH_ENGINE_IMPLEMENTATION.md
+/docs/evidence/MOTION_CORPUS_A0.md
+/docs/evidence/PROCEDURAL_CHARACTER_MOTION.md
+/docs/evidence/IFAB_2026_27_COVERAGE.md
+/Tools/MatchViewer3D/ProAthlete/README.md
+/.opencode/plans/feature-complete-match-engine.md

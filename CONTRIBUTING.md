@@ -2,7 +2,7 @@
 
 Thanks for your interest. This guide explains how the game is built and why, so you can find where a change belongs before you write it. FootballEngine is in active development and the design moves fast, so open an issue before starting anything large.
 
-[AGENTS.md](AGENTS.md) holds the complete rules, and [docs/README.md](docs/README.md) lists the rest of the documentation. Design notes and plans in `docs/` are mostly in Spanish.
+[AGENTS.md](AGENTS.md) holds the complete rules, and [docs/README.md](docs/README.md) lists the rest of the documentation.
 
 ## Setup
 
