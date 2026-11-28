@@ -224,6 +224,11 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
                      | Some sheet when not (isNull sheet) -> sheet.DeepClone()
                      | _ -> null)
 
+            // Schema 19 gave a country its flag.
+            if schema <= 18 && key.StartsWith("country:", StringComparison.Ordinal) then
+                let country = (node.AsObject()["Country"]).AsObject()
+                removeField country "Flag"
+
             // Schema 18 nested a player's body state and mood; every older schema kept them flat.
             if schema <= 17 && key.StartsWith("player:", StringComparison.Ordinal) then
                 let player = node.AsObject()
@@ -522,7 +527,7 @@ let private transferRecordSchemaTests =
 let private migrationStepTests =
     testCase "each migration step is needed: without it the matching fixture is refused"
     <| fun _ ->
-        for schema in [ 11; 12; 13; 14; 15; 16; 17 ] do
+        for schema in [ 11; 12; 13; 14; 15; 16; 17; 18 ] do
             let root = tempRoot ()
             let slot = $"step-{schema}"
             save root slot (richCareer ()) (clock 1UL)
@@ -588,6 +593,26 @@ let private schema17Tests =
         | Ok loaded ->
             Expect.equal loaded.Notices [ Db.SchemaMigrated(17, Db.CurrentSchema) ] "the migration is reported"
             Expect.equal loaded.State original "every player keeps his fitness, mood and history"
+
+let private schema18Tests =
+    testCase "a schema 18 save loads with its countries flagless and nothing else changed"
+    <| fun _ ->
+        let root = tempRoot ()
+        let slot = "before-flags"
+        let original = richCareer ()
+        save root slot original (clock 1UL)
+        downgradeTo 18 root slot
+
+        Expect.isTrue
+            (original.Countries.Values
+             |> Seq.forall (fun country -> country.Country.Flag.IsNone))
+            "the fixture's countries have no flag, so the migrated default must equal them"
+
+        match loadWith SaveMigrations.steps root slot with
+        | Error error -> failtestf "the schema 18 save did not load: %A" error
+        | Ok loaded ->
+            Expect.equal loaded.Notices [ Db.SchemaMigrated(18, Db.CurrentSchema) ] "the migration is reported"
+            Expect.equal loaded.State original "only the flag field was added"
 
 let private nationalTeamTests =
     testCase "a migrated career has no national squads until the season roll creates them"
@@ -683,6 +708,7 @@ let tests =
           schema15Tests
           schema16Tests
           schema17Tests
+          schema18Tests
           migrationStepTests
           nationalTeamTests
           configDriftTests

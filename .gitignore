@@ -44,6 +44,8 @@
 
 # --- Datos del juego (JSON de contenido, no config de build) ---
 !/Data/**
+!/Content/
+!/Content/**
 !weights.json
 !weights_trained.json
 

@@ -10,7 +10,8 @@ module UpdateModEditor =
         { CountryDataDto.Country =
             { Code = code
               Name = name
-              Confederation = "UEFA" }
+              Confederation = "UEFA"
+              Flag = None }
           Names = { FirstNames = []; LastNames = [] }
           LeagueNames = []
           LeagueRules = []

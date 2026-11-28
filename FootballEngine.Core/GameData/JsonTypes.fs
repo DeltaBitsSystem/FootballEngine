@@ -31,7 +31,8 @@ type MergeStrategy =
 type CountryDto =
     { Code: string
       Name: string
-      Confederation: string }
+      Confederation: string
+      Flag: string option }
 
 [<CLIMutable>]
 type NamePoolDto =

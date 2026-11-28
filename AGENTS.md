@@ -35,7 +35,8 @@ dotnet fantomas .                              # format; the pre-commit hook run
 | `FootballEngine.Benchmarks` | BenchmarkDotNet micro benchmarks. Built separately. |
 | `Training` | Calibration and measurement CLI (`validate`, `sweep`, `profile`, `hash`, `laws`, `diagnose`). |
 | `Tools/` | Probes and authoring tools: mod CLI, diagnostics, Blender pipelines, the asset bench. |
-| `Data/Builtins` | The built in world, shipped as mods in the same format players use. |
+| `Content/Builtins` | The built in world as editable mod workspaces, one per country or confederation. |
+| `Data/Builtins` | The packed `.femod` files built from `Content/Builtins` (`dotnet fsi scripts/dev.fsx builtins`); never edited by hand. |
 
 Core never references Client. The match engine knows nothing about careers, and the career knows nothing about rendering.
 

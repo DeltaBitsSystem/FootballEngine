@@ -38,7 +38,7 @@ module ResolvedWorldData =
     let private countryDomainKeys =
         set [ "Country"; "Names"; "LeagueNames"; "LeagueRules"; "Clubs"; "Cups" ]
 
-    let private countryKeys = set [ "Code"; "Name"; "Confederation" ]
+    let private countryKeys = set [ "Code"; "Name"; "Confederation"; "Flag" ]
     let private namePoolKeys = set [ "FirstNames"; "LastNames" ]
 
     let private leagueRuleKeys =
@@ -960,6 +960,15 @@ module ResolvedWorldData =
             domainCountryProperties
             |> Option.bind (fun country -> requiredConfederation ctx "/domain/Country" country "Confederation")
 
+        // Flag is the one optional key of a country: mods written before it existed still load, with no flag.
+        let domainFlag =
+            domainCountryProperties
+            |> Option.bind (fun country ->
+                country
+                |> List.tryFind (fun property -> property.Name = "Flag")
+                |> Option.bind (fun property -> nullableString ctx "/domain/Country/Flag" property.Value))
+            |> Option.flatten
+
         let namesProperties =
             domainProperties
             |> Option.bind (fun domain -> requiredProperty ctx "/domain" domain "Names")
@@ -1054,7 +1063,8 @@ module ResolvedWorldData =
                     { Country =
                         { Code = domainCode
                           Name = domainName
-                          Confederation = domainConfederation }
+                          Confederation = domainConfederation
+                          Flag = domainFlag }
                       Names =
                         { FirstNames = firstNames
                           LastNames = lastNames }

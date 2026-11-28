@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12 the population development format.
     [<Literal>]
-    let CurrentSchema = 18
+    let CurrentSchema = 19
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -383,7 +383,14 @@ module SaveMigrations =
                 do! nestFields player "Mood" [ "Morale"; "Unrest"; "BenchWeeks"; "UnrestWeeks"; "TransferListed" ]
             })
 
-    /// Released saves are schema 11. Schemas 12 to 17 exist only in development builds; all of them load.
+    // Schema 18 -> 19: a country carries the flag its mod declares. Saved countries predate it and show none.
+    let private migrate18To19 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        save
+        |> editChunks "country" (fun _ country ->
+            child country "Country"
+            |> Result.bind (fun inner -> addField inner "Flag" (toNode (None: string option))))
+
+    /// Released saves are schema 11. Schemas 12 to 18 exist only in development builds; all of them load.
     let steps: SaveMigration list =
         [ 11, migrate11To12
           12, migrate12To13
@@ -391,7 +398,8 @@ module SaveMigrations =
           14, migrate14To15
           15, migrate15To16
           16, migrate16To17
-          17, migrate17To18 ]
+          17, migrate17To18
+          18, migrate18To19 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

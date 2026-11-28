@@ -288,6 +288,49 @@ module ModPackageFile =
                     "Choose a writable output path and retry."
             )
 
+    /// Rewrites a manifest's file list and package hash from the files it ships. Authors edit content by hand; the
+    /// hashes are derived, so a workspace can be resealed after any edit instead of hashed by hand.
+    let sealManifest (manifestJson: string) (files: Map<string, byte[]>) : Result<string, ModError> =
+        let root = Nodes.JsonNode.Parse(manifestJson).AsObject()
+
+        let declarations = Nodes.JsonArray()
+
+        for path, bytes in
+            files
+            |> Map.toList
+            |> List.sortWith (fun (l, _) (r, _) -> StringComparer.Ordinal.Compare(l, r)) do
+            let entry = Nodes.JsonObject()
+            entry["path"] <- Nodes.JsonValue.Create path
+            entry["sha256"] <- Nodes.JsonValue.Create(hashSha256 bytes)
+            declarations.Add entry
+
+        root["files"] <- declarations
+        root.Remove "packageSha256" |> ignore
+
+        canonicalizeJson (root.ToJsonString())
+        |> Result.map (fun canonicalManifest ->
+            let canonicalFiles =
+                files
+                |> Map.toList
+                |> List.sortWith (fun (l, _) (r, _) -> StringComparer.Ordinal.Compare(l, r))
+                |> List.map (fun (path, bytes) -> path + "\n" + hashSha256 bytes)
+                |> String.concat "\n"
+
+            root["packageSha256"] <-
+                Nodes.JsonValue.Create(hashSha256 (Encoding.UTF8.GetBytes(canonicalManifest + "\n" + canonicalFiles)))
+
+            root.ToJsonString(JsonSerializerOptions(WriteIndented = true)))
+
+    /// Reseals `manifest.json` in place from the workspace's current files.
+    let sealWorkspace (workspace: string) : Result<unit, ModError> =
+        let scan = scanWorkspace "workspace" workspace
+
+        match scan.ManifestJson with
+        | None -> Error { Diagnostics = scan.Diagnostics }
+        | Some manifestJson ->
+            sealManifest manifestJson scan.Files
+            |> Result.map (fun sealedJson -> File.WriteAllText(Path.Combine(workspace, "manifest.json"), sealedJson))
+
     let packWorkspace (workspace: string) (outputPath: string) : Result<unit, ModError> =
         let scan = scanWorkspace "workspace" workspace
 

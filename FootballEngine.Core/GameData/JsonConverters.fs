@@ -10,7 +10,8 @@ module JsonConverters =
     let countryToDto (c: Country) : CountryDto =
         { Code = c.Code
           Name = c.Name
-          Confederation = DomainEncoders.confederationToString c.Confederation }
+          Confederation = DomainEncoders.confederationToString c.Confederation
+          Flag = c.Flag }
 
     let countryFromDto (d: CountryDto) : Result<Country, string> =
         match DomainEncoders.parseConfederation d.Confederation with
@@ -19,7 +20,8 @@ module JsonConverters =
             Ok
                 { Code = d.Code
                   Name = d.Name
-                  Confederation = conf }
+                  Confederation = conf
+                  Flag = d.Flag }
 
     // ─── NamePool ───
 

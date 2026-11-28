@@ -55,6 +55,8 @@ module Shots =
             /// Capture the career right after a dismissal, so the job hunt is reviewable.
             Unemployed: bool
             InspectMatch: bool
+            /// Setup is captured at its country step, the screen that lists every installed country.
+            SetupCountries: bool
             MatchSeed: uint64 option
             /// Play the chosen fixture as a single-leg knockout tie, so a level score goes to extra time and a
             /// shootout; the demo career has no cup tie of its own before the season is well under way.
@@ -256,6 +258,7 @@ module Shots =
                   WorldDays = nonNegativeValue "--shots-days" 0
                   Unemployed = args |> Array.contains "--shots-unemployed"
                   InspectMatch = args |> Array.contains "--match-evidence"
+                  SetupCountries = args |> Array.contains "--shots-setup-countries"
                   MatchSeed = matchSeed
                   VideoKnockout = args |> Array.contains "--video-knockout"
                   VideoFindGoals = findGoals
@@ -1824,6 +1827,9 @@ module Shots =
                             | _ -> page
 
                         Dispatcher.UIThread.Invoke(fun () -> dispatch (Navigate route))
+
+                        if ctx.Opts.SetupCountries && route = Route.Setup then
+                            Dispatcher.UIThread.Invoke(fun () -> dispatch (SetupMsg(GoToStep CountrySelection)))
 
                         do!
                             Async.Sleep(

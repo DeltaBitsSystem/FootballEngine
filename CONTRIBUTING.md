@@ -34,7 +34,8 @@ The goal is a football world where results are consequences, not inputs. A 2 to 
 | `FootballEngine.Client.Tests` | Persistence, MVU, runtime workers, presentation, animation and asset contracts. |
 | `Training` | Calibration CLI: `validate`, `sweep`, `profile`, `hash`, `diagnose`. |
 | `FootballEngine.Benchmarks` | BenchmarkDotNet micro benchmarks. |
-| `Data/Builtins` | The built in world, shipped as mods in the same format players use. |
+| `Content/Builtins` | The built in world as editable mod workspaces, one per country or confederation. |
+| `Data/Builtins` | The packed `.femod` files built from `Content/Builtins` (`dotnet fsi scripts/dev.fsx builtins`); never edited by hand. |
 | `Tools` | Probes and authoring tools: mod CLI, diagnostics, Blender pipelines. |
 
 Core never references Client. The match engine knows nothing about careers, and the career knows nothing about rendering. Each layer talks to the next through plain data.
@@ -98,7 +99,7 @@ Execution randomness belongs to a match attempt, not to a save. Reloading and ad
 
 `FootballEngine.Core/GameData/`
 
-Countries, leagues, cups, clubs, kits and squads load from mod packages. The built in world in `Data/Builtins` uses the same format, so the mod editor is not a side feature: it edits exactly what the game plays. Mods are resolved and validated into a locked snapshot when a career starts, and that snapshot is saved with the career.
+Countries, leagues, cups, clubs, kits and squads load from mod packages. The built in world uses the same format, so the mod editor is not a side feature: it edits exactly what the game plays. Its sources are mod workspaces in `Content/Builtins`, one folder per country or confederation, each with a `manifest.json` and its content files. After editing one, `dotnet fsi scripts/dev.fsx builtins` recomputes the manifest hashes (`ModCli seal`) and packs every workspace into `Data/Builtins`. Each built in package sits on its own precedence layer, because packages on the same layer must declare an order. Mods are resolved and validated into a locked snapshot when a career starts, and that snapshot is saved with the career.
 
 ## The client
 

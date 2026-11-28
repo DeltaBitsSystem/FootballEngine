@@ -120,24 +120,42 @@ module Setup =
                               Border.child (UI.primaryButton label (Some icon) (fun _ -> dispatch (SetupMsg message))) ]
                     | None -> () ] ]
 
-    let private flagForCode (code: string) =
-        match code with
-        | "ARG" -> "🇦🇷"
-        | "BRA" -> "🇧🇷"
-        | "ENG" -> "🏴"
-        | "ESP" -> "🇪🇸"
-        | _ -> "🌍"
-
     let private countryCard (state: State) (dispatch: Msg -> unit) (country: CountryData) : IView =
         let code = country.Country.Code
 
         UI.countrySelectionCard
             country.Country.Name
-            (flagForCode code)
+            (country.Country.Flag |> Option.defaultValue "🌍")
             (state.Setup.SelectedCountry = Some code)
             (state.Setup.SecondaryCountries |> List.contains code)
             (fun _ -> dispatch (SetupMsg(SelectPrimaryCountry code)))
             (fun _ -> dispatch (SetupMsg(ToggleSecondaryCountry code)))
+        :> IView
+
+    /// The world can hold dozens of countries, so they are grouped by confederation, two to a row.
+    let private countryGroups (state: State) (dispatch: Msg -> unit) : IView =
+        StackPanel.create
+            [ StackPanel.spacing 16.0
+              StackPanel.children
+                  [ for confederation, countries in
+                        materializedCountries state
+                        |> List.groupBy (fun country ->
+                            DomainEncoders.confederationToString country.Country.Confederation)
+                        |> List.sortBy fst do
+                        StackPanel.create
+                            [ StackPanel.spacing 8.0
+                              StackPanel.children
+                                  [ TextBlock.create
+                                        [ TextBlock.text confederation
+                                          TextBlock.fontWeight FontWeight.Bold
+                                          TextBlock.foreground Theme.TextMuted ]
+                                    UniformGrid.create
+                                        [ UniformGrid.columns 2
+                                          UniformGrid.children
+                                              [ for country in countries |> List.sortBy _.Country.Name do
+                                                    Border.create
+                                                        [ Border.margin (0.0, 0.0, 8.0, 8.0)
+                                                          Border.child (countryCard state dispatch country) ] ] ] ] ] ] ]
         :> IView
 
     let private leagueChoices (state: State) (dispatch: Msg -> unit) : IView =
@@ -568,11 +586,7 @@ module Setup =
                             heading
                                 "Choose the football world"
                                 "The selected country and leagues come from the installed data snapshot."
-                            StackPanel.create
-                                [ StackPanel.spacing 8.0
-                                  StackPanel.children
-                                      [ for country in materializedCountries state |> List.sortBy _.Country.Name do
-                                            countryCard state dispatch country ] ]
+                            countryGroups state dispatch
                             leagueChoices state dispatch
                             navRow
                                 (Some MainMenu)

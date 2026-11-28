@@ -9,6 +9,7 @@
 //   dotnet fsi scripts/dev.fsx perf               the profile held to perf/budget.txt: a regression fails here
 //   dotnet fsi scripts/dev.fsx hash [n]           event hash over n tuning seeds: a pure refactor must not change it
 //   dotnet fsi scripts/dev.fsx check              build, then the fast tier: before every commit
+//   dotnet fsi scripts/dev.fsx builtins           reseal Content/Builtins and pack it into Data/Builtins
 
 open System
 open System.Diagnostics
@@ -48,9 +49,28 @@ let training args =
     [ fun () -> run "dotnet" [ "build"; "Training"; "-c"; "Release"; "--nologo" ]
       fun () -> run "dotnet" ([ "Training/bin/Release/net10.0/Training.dll" ] @ args) ]
 
+// The built-in world is edited as mod workspaces in Content/Builtins; Data/Builtins holds only their packed output.
+let builtins () =
+  let workspaces =
+    Directory.GetDirectories(Path.Combine(root, "Content", "Builtins"))
+    |> Array.sort
+    |> Array.toList
+
+  run
+    "dotnet"
+    ([ "run"
+       "--project"
+       "Tools/ModCli"
+       "-c"
+       "Release"
+       "--"
+       "build"
+       "Data/Builtins" ]
+     @ workspaces)
+
 let usage () =
   eprintfn
-    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | check"
+    "usage: dotnet fsi scripts/dev.fsx build | test [--full] | format [--check] | profile | perf | hash [n] | check | builtins"
 
   2
 
@@ -66,6 +86,7 @@ let code =
   | [ "hash" ] -> training [ "hash"; "4" ]
   | [ "hash"; n ] -> training [ "hash"; n ]
   | [ "check" ] -> sequence [ build; fun () -> test false ]
+  | [ "builtins" ] -> builtins ()
   | _ -> usage ()
 
 exit code
