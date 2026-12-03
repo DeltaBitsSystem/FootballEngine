@@ -163,21 +163,124 @@ dotnet run --project FootballEngine.Client/FootballEngine.Client.fsproj -c Relea
 dotnet fsi scripts/test.fsx
 ```
 
-There are 1,751 automated tests (Core and Client, November 2026). They are Expecto executables, so `dotnet test` is not the command; [docs/TESTING.md](docs/TESTING.md) has the details.
+There are 1,816 automated tests. They are Expecto executables, so `dotnet test` is not the command; [docs/TESTING.md](docs/TESTING.md) has the details. The numbers are under [Performance](#performance).
 
-**Performance**
+The game is written in F# on .NET 10, with Avalonia for the interface, WebGPU for the match viewer and SQLite for saves. It runs offline, with no accounts or servers.
 
-One full match on a Ryzen 5 5600X, measured November 2026:
+## Performance
+
+Every number below was measured on one desktop, December 2026, unless a row says otherwise. Run the command beside a section to measure it on your machine.
+
+| Reference machine | |
+|---|---|
+| CPU | AMD Ryzen 5 5600X, 6 cores, 12 threads |
+| Memory | 16 GB |
+| Runtime | .NET 10, Release build |
+
+### The match engine
+
+`dotnet fsi scripts/dev.fsx profile` plays one full match without a viewer, after two warm-up matches.
+
+| One match | |
+|---|---|
+| Time to simulate | **3.5 s** on one core |
+| Simulation steps | 258,642, one every 1/40 of a second of play |
+| Time per step | 13.5 µs |
+| Systems that run each step | 26 |
+| Memory allocated | 279 MB |
+| Garbage collector pauses | 40 ms |
+| Jumping to any moment of a replay | 6 s at most (measured November 2026) |
+
+Where the 3.5 s go:
+
+| System | What it does | Share of the match |
+|---|---|---|
+| ContactDynamics | Bodies colliding, shielding and tackling | ██████████████ 28 % |
+| AerialPlay | Long balls, headers and players reading the flight | ███████▌ 15 % |
+| PlayerSteering | Turning intentions into running | ████▌ 9 % |
+| TeamPosition | The team's shape around the ball | ████▌ 9 % |
+| PlayerDecision | What each player chooses to do | ████▌ 9 % |
+| The other 21 systems | Ball, referee, restarts, keepers, manager | ██████████ 20 % |
+| Stepper and events | Running the systems in order | █████ 10 % |
+
+**Determinism.** The same seed gives the same match, event for event. `dotnet fsi scripts/dev.fsx hash` replays the tuning seeds and prints one hash; it reads `005e2ac35511f7a8` for this version on x64.
+
+**Not yet where it should be.** `dotnet fsi scripts/dev.fsx perf` holds the profile to [perf/budget.txt](perf/budget.txt), and the match is over that budget: 3.5 s against 3.1 s, and 279 MB against about 100 MB. Most of the extra memory is in AerialPlay (107 MB) and RestartController (67 MB), which grew with the long ball and set piece work of late November.
+
+### Is the football right?
+
+`dotnet run --project Training/Training.fsproj -c Release -- validate` plays 8 matches in 12 s and compares them with top league averages.
+
+| Per match | Simulated | Real target | Accepted range | |
+|---|---|---|---|---|
+| Goals | 1.1 | 2.7 | 1.7 to 4.5 | ❌ |
+| Shots | 5.1 | 28.0 | 20 to 36 | ❌ |
+| Pass accuracy | 76 % | 81 % | 72 to 90 % | ✅ |
+| Fouls | 22.6 | 23.0 | 14 to 32 | ✅ |
+| Yellow cards | 4.1 | 5.0 | 2 to 8 | ✅ |
+| Corners | 3.8 | 10.5 | 7 to 14 | ❌ |
+| Offsides | 1.9 | 3.5 | 1 to 6 | ✅ |
+| Possession | 50 % | 50 % | 30 to 70 % | ✅ |
+
+Five of eight statistics are in range. Teams shoot far too rarely, and the shots they take go in more than twice as often as real ones (24 % against about 11 %). Recalibrating attacking play is open work.
+
+### The world engine
+
+`dotnet Training/bin/Release/net10.0/Training.dll world-bench 1 <countries>` generates a world and runs the same daily loop the game runs: every league, cup, transfer window, training week, budget, board and news story, with every match simulated by the quick match model. Seed 7.
+
+The built in world, 30 countries:
 
 | | |
 |---|---|
-| Simulating a match | 2.9 s on one core, 2.2 s with a second thread |
-| Simulation steps | about 266,000 |
-| Memory allocated | 106 MB |
-| Jumping to any moment of a replay | 6 s at most |
-| Calibration run of 48 matches | 35 s |
+| Clubs | 1,424 |
+| Players | 50,475 |
+| Generating the world | 2.1 s |
+| One full season | **92.5 s**, about a quarter of a second per day |
+| The first 100 days | 16.5 s |
 
-The game is written in F# on .NET 10, with Avalonia for the interface, WebGPU for the match viewer and SQLite for saves. It runs offline, with no accounts or servers.
+How the first 100 days grow with the world:
+
+| Countries | Clubs | Players | 100 days | |
+|---|---|---|---|---|
+| 5 | 309 | 10,992 | 11.3 s | ███████████ |
+| 10 | 568 | 20,158 | 12.0 s | ████████████ |
+| 20 | 1,044 | 37,071 | 14.3 s | ██████████████ |
+| 30 | 1,424 | 50,475 | 16.5 s | ████████████████▌ |
+
+Six times the world costs one and a half times the time: most of a day is fixed work, and each new country adds about 0.2 s per 100 days. That is measured up to 30 countries; larger worlds have not been tried.
+
+The world loop was rewritten for speed in December 2026. For 100 days of the 30 country world:
+
+| | Time | Memory allocated | |
+|---|---|---|---|
+| Before | 558 s | 2,366 GB | ██████████████████████████████████████████████████ |
+| After | 16.5 s | 16 GB | █▌ |
+
+That is 34 times faster, with 148 times less memory allocated.
+
+The largest single gain came from identifiers: `PlayerId`, `ClubId` and the rest became plain integers with a unit of measure, still distinct types to the compiler, which roughly halved the memory the world allocates. Each optimisation was checked by comparing a digest of the final world (results, money, careers and news) with the code before it; they matched.
+
+**Not yet where it should be.** A full season allocates 133 GB in total, because the world state is made of immutable maps that are copied as they change. About a tenth of the run is garbage collection, and several daily phases still run on one thread.
+
+### Tests
+
+`dotnet fsi scripts/test.fsx` runs every suite.
+
+| Suite | Tests | Time |
+|---|---|---|
+| Core: domain, world and match engine | 1,336 | 3 min 2 s |
+| Client: saves, interface, live match and viewer contracts | 480 | 49 s |
+| **Total** | **1,816** | about 4 min |
+
+`--fast` leaves out the suites that play full matches or seasons, for the edit loop.
+
+### Size of the code
+
+| Project | F# files | Lines |
+|---|---|---|
+| Core: domain, world and match engine | 211 | 71,164 |
+| Client: interface, saves and 3D viewer | 147 | 51,633 |
+| Tests | 172 | 62,489 |
 
 ## Contributing
 
