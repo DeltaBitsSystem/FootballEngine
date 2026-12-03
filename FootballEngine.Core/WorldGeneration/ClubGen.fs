@@ -86,7 +86,7 @@ module ClubGen =
     /// rather than the generation stream, so adding it leaves every other generated value of a seeded world unchanged.
     let private clubUniform (clubId: ClubId) (salt: uint64) : float =
         let mutable z =
-            uint64 (ClubId.value clubId) * 0x9E3779B97F4A7C15UL
+            uint64 (int clubId) * 0x9E3779B97F4A7C15UL
             + salt * 0xBF58476D1CE4E5B9UL
             + 0x94D049BB133111EBUL
 

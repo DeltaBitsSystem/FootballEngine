@@ -187,7 +187,7 @@ type MatchJobResult =
       EventsHash: uint64
       Events: MatchEvent list
       Review: MatchReview
-      InjuredPlayers: FootballEngine.PlayerId list
+      InjuredPlayers: PlayerId list
       HomePlayerStats: MatchPlayerStats[]
       AwayPlayerStats: MatchPlayerStats[]
       Metrics: TeamStats * TeamStats

@@ -1,0 +1,48 @@
+{
+  "id": "builtin.concacaf:competition/central-american-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.concacaf:competition/central-american-cup.name",
+  "domain": {
+    "Name": "Central American Cup",
+    "Confederation": "CONCACAF",
+    "Format": "GTK:3;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "CountryLeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 7,
+        "CompetitionName": null,
+        "Slots": null,
+        "Country": "CRC"
+      },
+      {
+        "Kind": "CountryLeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 7,
+        "CompetitionName": null,
+        "Slots": null,
+        "Country": "HON"
+      },
+      {
+        "Kind": "CountryLeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 7,
+        "CompetitionName": null,
+        "Slots": null,
+        "Country": "GUA"
+      },
+      {
+        "Kind": "NotQualifiedFor",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "North and Central American Champions Cup",
+        "Slots": null
+      }
+    ]
+  }
+}

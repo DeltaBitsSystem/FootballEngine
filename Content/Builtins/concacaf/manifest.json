@@ -28,10 +28,18 @@
   },
   "files": [
     {
+      "path": "content/competitions/central-american-cup.json",
+      "sha256": "d5c4606998e6926184e9c95284f7ebb46777f532a630d4f01d99f6bfe98291bf"
+    },
+    {
+      "path": "content/competitions/north-american-league-cup.json",
+      "sha256": "ff15dd00cc1414c23cba77f74e8e2dfba518079cf91ae00200b9f3a19c423d21"
+    },
+    {
       "path": "content/competitions/north-and-central-american-champions-cup.json",
       "sha256": "179b15400149a4abefc26efdd6499fe47c668bb275a64447ff3f298f1161acd9"
     }
   ],
   "signature": null,
-  "packageSha256": "2af0392ed37ac2b61bea8219b92947b18bbad6db9c8f9b1b5535147b7124aa8c"
+  "packageSha256": "cda1737161e29a5922a642ffc800989ca67a76a45f299b3a88ca3d03452665b5"
 }

@@ -1,0 +1,29 @@
+{
+  "id": "builtin.caf:competition/african-super-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.caf:competition/african-super-cup.name",
+  "domain": {
+    "Name": "African Super Cup",
+    "Confederation": "CAF",
+    "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "African Champions Cup",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "African Confederation Cup",
+        "Slots": null
+      }
+    ]
+  }
+}

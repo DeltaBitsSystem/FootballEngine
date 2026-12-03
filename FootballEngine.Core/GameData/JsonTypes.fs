@@ -94,7 +94,8 @@ type QualificationSlotDto =
       FromPos: int option
       ToPos: int option
       CompetitionName: string option
-      Slots: int option }
+      Slots: int option
+      Country: string option }
 
 [<CLIMutable>]
 type InternationalCompDto =

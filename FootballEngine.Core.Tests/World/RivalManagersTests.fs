@@ -966,7 +966,7 @@ module RivalManagersTests =
 
                   let b =
                       { neutralCoach id 10 100 with
-                          Id = StaffId(StaffId.value a.Id + 1) }
+                          Id = StaffId(int a.Id + 1) }
 
                   let date = DateTime(2034, 5, 1)
                   let a1, b1 = ManagerMind.recordResult date a b 3 1

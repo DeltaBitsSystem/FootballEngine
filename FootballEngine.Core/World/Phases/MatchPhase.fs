@@ -178,6 +178,74 @@ module MatchOutcome =
                 Drawn = standing.Drawn + 1
                 Points = standing.Points + pointsForDraw }
 
+    /// Each result's morale swing in order, as `updateAfterMatch` one after another. Only the two clubs and their own
+    /// players change, and a result never moves a player between clubs, so each club's players are read once from
+    /// the starting state; mapping every club and player of the world per match grew with matches times players.
+    let updateAfterMatches (results: (int * int * ClubId * ClubId) array) (gs: GameState) : GameState =
+        let members =
+            results
+            |> Array.collect (fun (_, _, home, away) -> [| home; away |])
+            |> Array.distinct
+            |> Array.map (fun club -> club, GameState.affiliatedPlayers club gs |> List.map _.Id)
+            |> Map.ofArray
+
+        let moved =
+            (gs, results)
+            ||> Array.fold (fun state (homeScore, awayScore, homeId, awayId) ->
+                let winnerId =
+                    if homeScore > awayScore then Some homeId
+                    elif awayScore > homeScore then Some awayId
+                    else None
+
+                let clubDelta id =
+                    if winnerId = Some id then 3
+                    elif winnerId.IsNone then 0
+                    else -2
+
+                let playerDelta id =
+                    if winnerId = Some id then 2
+                    elif winnerId.IsNone then 0
+                    else -1
+
+                let moveClub id clubs =
+                    clubs
+                    |> Map.change
+                        id
+                        (Option.map (fun (c: Club) ->
+                            { c with
+                                Morale = Scale.clamp100 (c.Morale + clubDelta id) }))
+
+                let movePlayers id players =
+                    members[id]
+                    |> List.fold
+                        (fun players pid ->
+                            players
+                            |> Map.change
+                                pid
+                                (Option.map (fun (p: Player) ->
+                                    { p with
+                                        Mood =
+                                            { p.Mood with
+                                                Morale = Scale.clamp100 (p.Mood.Morale + playerDelta id) } })))
+                        players
+
+                // A club named on both sides swings once, not twice.
+                let clubs = state.Clubs |> moveClub homeId
+                let players = state.Players |> movePlayers homeId
+
+                if homeId = awayId then
+                    { state with
+                        Clubs = clubs
+                        Players = players }
+                else
+                    { state with
+                        Clubs = clubs |> moveClub awayId
+                        Players = players |> movePlayers awayId })
+
+        // Morale moves; nobody changes club, so the affiliation index carries over to the new player map.
+        { moved with
+            Players = GameState.keepAffiliations gs.Players moved.Players }
+
     let updateAfterMatch
         (homeScore: int)
         (awayScore: int)
@@ -185,46 +253,29 @@ module MatchOutcome =
         (awayId: ClubId)
         (gs: GameState)
         : GameState =
-        let winnerId =
-            if homeScore > awayScore then Some homeId
-            elif awayScore > homeScore then Some awayId
-            else None
+        updateAfterMatches [| homeScore, awayScore, homeId, awayId |] gs
 
-        let clubDelta id =
-            if winnerId = Some id then 3
-            elif winnerId.IsNone then 0
-            else -2
+    // A matchday asks for this map more than once from the same competitions; it spans every fixture of the world, so
+    // it is built once per competitions map instance.
+    let private fixtureOwners =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            Map<CompetitionId, Competition>,
+            Lazy<Map<MatchId, CompetitionId>>
+         >()
 
-        let playerDelta id =
-            if winnerId = Some id then 2
-            elif winnerId.IsNone then 0
-            else -1
-
-        { gs with
-            Clubs =
-                gs.Clubs
-                |> Map.map (fun id c ->
-                    if id = homeId || id = awayId then
-                        { c with
-                            Morale = Scale.clamp100 (c.Morale + clubDelta id) }
-                    else
-                        c)
-            Players =
-                gs.Players
-                |> Map.map (fun _ p ->
-                    match Player.clubOf p with
-                    | Some cid when cid = homeId || cid = awayId ->
-                        { p with
-                            Mood =
-                                { p.Mood with
-                                    Morale = Scale.clamp100 (p.Mood.Morale + playerDelta cid) } }
-                    | _ -> p) }
-
-    let fixtureToCompMap (gs: GameState) =
-        gs.Competitions
-        |> Map.toList
-        |> List.collect (fun (compId, comp) -> comp.Fixtures |> Map.toList |> List.map (fun (fid, _) -> fid, compId))
-        |> Map.ofList
+    let fixtureToCompMap (gs: GameState) : Map<MatchId, CompetitionId> =
+        fixtureOwners
+            .GetValue(
+                gs.Competitions,
+                fun competitions ->
+                    lazy
+                        (competitions
+                         |> Map.toList
+                         |> List.collect (fun (compId, comp) ->
+                             comp.Fixtures |> Map.toList |> List.map (fun (fid, _) -> fid, compId))
+                         |> Map.ofList)
+            )
+            .Value
 
     /// The played flag is the persisted transaction boundary for the current
     /// World model. Deduplicating here keeps every downstream consequence on the
@@ -265,6 +316,7 @@ module MatchOutcome =
 
         let processSide (clubId: ClubId) (rivalId: ClubId) (stats: PlayerMatchStats[]) (gs: GameState) : GameState =
             let mutable acc = gs
+            let mutable appearances = []
 
             for playerStats in stats do
                 if playerStats.MinutesPlayed > 0 then
@@ -292,19 +344,20 @@ module MatchOutcome =
                             )
                         | None -> acc.Players
 
+                    appearances <-
+                        { Player = playerStats.PlayerId
+                          Matches = newExp.TotalMatchesPlayed
+                          GoalsAfter = newExp.GoalsScored
+                          GoalsInMatch = playerStats.GoalsScored }
+                        :: appearances
+
                     acc <-
                         { acc with
                             Players = players
-                            PlayerExperiences = acc.PlayerExperiences |> Map.add playerStats.PlayerId newExp
-                            PulseQueues =
-                                PulseQueues.recordAppearance
-                                    { Player = playerStats.PlayerId
-                                      Matches = newExp.TotalMatchesPlayed
-                                      GoalsAfter = newExp.GoalsScored
-                                      GoalsInMatch = playerStats.GoalsScored }
-                                    acc.PulseQueues }
+                            PlayerExperiences = acc.PlayerExperiences |> Map.add playerStats.PlayerId newExp }
 
-            acc
+            { acc with
+                PulseQueues = PulseQueues.recordAppearances appearances acc.PulseQueues }
 
         let gs1 =
             processSide fixture.HomeClubId fixture.AwayClubId outcome.HomePlayerStats gs
@@ -395,7 +448,7 @@ module MatchOutcome =
                                     | _ -> comp.Standings })
 
         let withUpdatedMorale =
-            ({ gs with
+            { gs with
                 Competitions = updatedComps
                 MatchSeeds =
                     outcomes
@@ -405,10 +458,11 @@ module MatchOutcome =
                             |> Map.add
                                 outcome.FixtureId
                                 (MatchContextBuilder.seedOf gs.ExecutionSeed outcome.FixtureId))
-                        gs.MatchSeeds },
-             outcomes)
-            ||> Array.fold (fun acc o ->
-                updateAfterMatch o.HomeScore o.AwayScore o.Fixture.HomeClubId o.Fixture.AwayClubId acc)
+                        gs.MatchSeeds }
+            |> updateAfterMatches (
+                outcomes
+                |> Array.map (fun o -> o.HomeScore, o.AwayScore, o.Fixture.HomeClubId, o.Fixture.AwayClubId)
+            )
 
         let withUpdatedExperiences =
             outcomes
@@ -440,9 +494,10 @@ module MatchOutcome =
 
         // Every fixture is a meeting between two coaches, engine or background alike; each remembers it from his side.
         let withRivalries =
-            (withUpdatedExperiences, outcomes)
-            ||> Array.fold (fun acc o ->
-                FootballEngine.World.Agents.GamePlanner.recordMeeting o.Fixture o.HomeScore o.AwayScore acc)
+            withUpdatedExperiences
+            |> FootballEngine.World.Agents.GamePlanner.recordMeetings (
+                outcomes |> Array.map (fun o -> o.Fixture, o.HomeScore, o.AwayScore)
+            )
 
         let injuredPlayers =
             outcomes
@@ -540,24 +595,40 @@ module MatchOutcome =
                 |> Array.collect (fun o -> [| o.Fixture.HomeClubId; o.Fixture.AwayClubId |])
                 |> Set.ofArray
 
-            { gs with
-                Players =
+            let loaded (p: Player) =
+                if Set.contains p.Id played then
+                    { p with
+                        Fitness =
+                            { p.Fitness with
+                                Condition = max 0 (p.Fitness.Condition - cfg.PostMatchConditionCost)
+                                MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain) } }
+                else
+                    { p with
+                        Fitness =
+                            { p.Fitness with
+                                MatchFitness = max 0 (p.Fitness.MatchFitness - cfg.IdleFitnessLoss) } }
+
+            // Only those who played and the rest of the clubs that played change, so they are rewritten one by one
+            // instead of mapping every player in the world on each matchday.
+            let touched =
+                Seq.append
+                    played
+                    (involved
+                     |> Seq.collect (fun clubId -> GameState.affiliatedPlayers clubId gs)
+                     |> Seq.map _.Id)
+
+            let players =
+                touched
+                |> Seq.fold
+                    (fun players pid ->
+                        match Map.tryFind pid gs.Players with
+                        | Some p -> Map.add pid (loaded p) players
+                        | None -> players)
                     gs.Players
-                    |> Map.map (fun pid p ->
-                        if Set.contains pid played then
-                            { p with
-                                Fitness =
-                                    { p.Fitness with
-                                        Condition = max 0 (p.Fitness.Condition - cfg.PostMatchConditionCost)
-                                        MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain) } }
-                        else
-                            match Player.clubOf p with
-                            | Some cid when Set.contains cid involved ->
-                                { p with
-                                    Fitness =
-                                        { p.Fitness with
-                                            MatchFitness = max 0 (p.Fitness.MatchFitness - cfg.IdleFitnessLoss) } }
-                            | _ -> p) }
+
+            // Only condition and fitness change, so the affiliation index carries over to the new player map.
+            { gs with
+                Players = GameState.keepAffiliations gs.Players players }
 
 module MatchPhase =
     open MatchOutcome
@@ -597,7 +668,7 @@ module MatchPhase =
         (awayId: ClubId)
         (subject: ClubId)
         (signature: string * TacticalInstructions)
-        (clubOfPlayer: FootballEngine.PlayerId -> ClubId option)
+        (clubOfPlayer: PlayerId -> ClubId option)
         (events: MatchEvent list)
         : PatternVector =
         let watcher = if subject = homeId then awayId else homeId
@@ -628,7 +699,7 @@ module MatchPhase =
         (awayId: ClubId)
         (opponent: ClubId)
         (signature: string * TacticalInstructions)
-        (clubOfPlayer: FootballEngine.PlayerId -> ClubId option)
+        (clubOfPlayer: PlayerId -> ClubId option)
         (events: MatchEvent list)
         (mem: Map<ClubId, OpponentMemory>)
         : Map<ClubId, OpponentMemory> =
@@ -688,7 +759,7 @@ module MatchPhase =
         | Ok effective, Some ctx ->
             let input =
                 MatchInput.create
-                    (uint64 (MatchId.value fixtureId))
+                    (uint64 (int fixtureId))
                     (MatchContextBuilder.seedOf gs.ExecutionSeed fixtureId)
                     effective
                     ctx
@@ -735,7 +806,7 @@ module MatchPhase =
             let played = QuickMatch.simulate ctx seed
 
             let input =
-                { MatchId = uint64 (MatchId.value fixtureId)
+                { MatchId = uint64 (int fixtureId)
                   Context = ctx
                   Seed = seed
                   EffectiveConfig = effective

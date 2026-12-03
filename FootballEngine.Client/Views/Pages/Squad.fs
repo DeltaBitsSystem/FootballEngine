@@ -165,7 +165,7 @@ module Squad =
                                                   isSelected
                                                   (state.Squad.DraggedPlayer = Some player.Id)
                                                   (fun () -> dispatch (SquadMsg(SquadMsg.SelectPlayer player.Id)))
-                                              |> View.withKey (string (PlayerId.value player.Id)) ] ]
+                                              |> View.withKey (string (int player.Id)) ] ]
                       ) ]
 
             let selected =

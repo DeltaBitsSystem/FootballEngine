@@ -52,6 +52,19 @@ module WorldAgenda =
             (market.WinterOpenMonth, market.WinterOpenDay)
             (market.WinterCloseMonth, market.WinterCloseDay)
 
+    // A league's dates are read every day but change only when its fixture map does; a matchday replaces the map of
+    // the leagues that played, and every other league keeps its cached dates.
+    let private fixtureDays =
+        System.Runtime.CompilerServices.ConditionalWeakTable<Map<MatchId, MatchFixture>, Lazy<Set<DateTime>>>()
+
+    let private daysOf (comp: Competition) : Set<DateTime> =
+        fixtureDays
+            .GetValue(
+                comp.Fixtures,
+                fun fixtures -> lazy (fixtures.Values |> Seq.map (fun f -> f.ScheduledDate.Date) |> Set.ofSeq)
+            )
+            .Value
+
     // Only the current season's leagues count: a finished season's fixtures can never fall on a day of this one.
     // Round days are the distinct fixture dates of a league's season; the eve and the aftermath are the days either side.
     let private roundDays (gs: GameState) : (CompetitionId * Set<DateTime>) list =
@@ -59,24 +72,12 @@ module WorldAgenda =
         |> Map.toList
         |> List.choose (fun (id, comp) ->
             match comp.Type with
-            | NationalLeague _ when comp.Season = gs.Season && not comp.Fixtures.IsEmpty ->
-                let days =
-                    comp.Fixtures.Values |> Seq.map (fun f -> f.ScheduledDate.Date) |> Set.ofSeq
-
-                Some(id, days)
+            | NationalLeague _ when comp.Season = gs.Season && not comp.Fixtures.IsEmpty -> Some(id, daysOf comp)
             | _ -> None)
 
     let private leagueSpans (gs: GameState) : (CompetitionId * DateTime * DateTime) list =
-        gs.Competitions
-        |> Map.toList
-        |> List.choose (fun (id, comp) ->
-            match comp.Type with
-            | NationalLeague _ when comp.Season = gs.Season && not comp.Fixtures.IsEmpty ->
-                let dates =
-                    comp.Fixtures.Values |> Seq.map (fun f -> f.ScheduledDate.Date) |> List.ofSeq
-
-                Some(id, List.min dates, List.max dates)
-            | _ -> None)
+        roundDays gs
+        |> List.map (fun (id, days) -> id, Set.minElement days, Set.maxElement days)
 
     /// The first day of the season, which the roll sets as the current date. The roll lands on this day, so the
     /// season is announced on the first day played after it: the previous state still sits on or before this date.

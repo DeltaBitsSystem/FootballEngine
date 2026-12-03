@@ -255,7 +255,11 @@ module DomainEncoders =
     let qualificationSlotToString =
         function
         | LeaguePosition(LeagueLevel lvl, fromPos, toPos) -> $"LP:{lvl}:{fromPos}:{toPos}"
+        | CountryLeaguePosition(country, LeagueLevel lvl, fromPos, toPos) -> $"CLP:{country}:{lvl}:{fromPos}:{toPos}"
         | CupWinner name -> $"CW:{name}"
+        | CupRunnerUp name -> $"CR:{name}"
+        | NationalCupWinners -> "NCW"
+        | NotQualifiedFor name -> $"NQ:{name}"
         | TitleHolder -> "TH"
         | ConfederationSlot n -> $"CS:{n}"
 
@@ -269,8 +273,23 @@ module DomainEncoders =
                 match System.Int32.TryParse(p[0]), System.Int32.TryParse(p[1]), System.Int32.TryParse(p[2]) with
                 | (true, lvl), (true, fp), (true, tp) -> Ok(LeaguePosition(LeagueLevel lvl, fp, tp))
                 | _ -> Error $"Invalid LeaguePosition numbers: '{s}'"
+        elif s.StartsWith "CLP:" then
+            let p = s.Substring(4).Split(':')
+
+            if p.Length <> 4 then
+                Error $"Invalid CountryLeaguePosition slot: '{s}'"
+            else
+                match System.Int32.TryParse(p[1]), System.Int32.TryParse(p[2]), System.Int32.TryParse(p[3]) with
+                | (true, lvl), (true, fp), (true, tp) -> Ok(CountryLeaguePosition(p[0], LeagueLevel lvl, fp, tp))
+                | _ -> Error $"Invalid CountryLeaguePosition numbers: '{s}'"
         elif s.StartsWith "CW:" then
             Ok(CupWinner(s.Substring 3))
+        elif s.StartsWith "CR:" then
+            Ok(CupRunnerUp(s.Substring 3))
+        elif s = "NCW" then
+            Ok NationalCupWinners
+        elif s.StartsWith "NQ:" then
+            Ok(NotQualifiedFor(s.Substring 3))
         elif s = "TH" then
             Ok TitleHolder
         elif s.StartsWith "CS:" then

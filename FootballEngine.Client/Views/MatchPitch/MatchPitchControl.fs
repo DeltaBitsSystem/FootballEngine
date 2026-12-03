@@ -21,8 +21,8 @@ type private PitchBindingState =
       HudStats: MatchHudStats
       HomeNames: string array
       AwayNames: string array
-      HomeIds: FootballEngine.PlayerId array
-      AwayIds: FootballEngine.PlayerId array
+      HomeIds: PlayerId array
+      AwayIds: PlayerId array
       HomeStarterCount: int
       AwayStarterCount: int }
 
@@ -226,7 +226,7 @@ type MatchPitchControl() as this =
                             StadiumIdentity.create
                                 home.Reputation
                                 (defaultArg home.LeagueLevel 2)
-                                (ClubId.value home.ClubId)
+                                (int home.ClubId)
                                 home.PrimaryColor
                                 home.SecondaryColor
                         )

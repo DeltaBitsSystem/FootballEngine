@@ -1,1 +1,37 @@
-{"id":"builtin.uefa:competition/uefa-europa-league","kind":"competition","schema":1,"nameKey":"builtin.uefa:competition/uefa-europa-league.name","domain":{"Name":"UEFA Europa League","Confederation":"UEFA","Format":"GTK:8;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties","Qualification":[{"Kind":"LeaguePosition","Level":0,"FromPos":5,"ToPos":6,"CompetitionName":null,"Slots":null},{"Kind":"CupWinner","Level":null,"FromPos":null,"ToPos":null,"CompetitionName":"FA Cup","Slots":null},{"Kind":"CupWinner","Level":null,"FromPos":null,"ToPos":null,"CompetitionName":"Copa del Rey","Slots":null}]}}
+{
+  "id": "builtin.uefa:competition/uefa-europa-league",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.uefa:competition/uefa-europa-league.name",
+  "domain": {
+    "Name": "UEFA Europa League",
+    "Confederation": "UEFA",
+    "Format": "GTK:8;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "LeaguePosition",
+        "Level": 0,
+        "FromPos": 5,
+        "ToPos": 6,
+        "CompetitionName": null,
+        "Slots": null
+      },
+      {
+        "Kind": "NationalCupWinners",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": null,
+        "Slots": null
+      },
+      {
+        "Kind": "NotQualifiedFor",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "UEFA Champions League",
+        "Slots": null
+      }
+    ]
+  }
+}

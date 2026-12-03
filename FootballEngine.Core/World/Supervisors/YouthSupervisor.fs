@@ -12,16 +12,12 @@ open FootballEngine.World.Agents
 module YouthSupervisor =
 
     let private prospectsOf (clubId: ClubId) (state: GameState) : Player list =
-        state.Players
-        |> Map.values
-        |> Seq.filter (fun p -> p.Affiliation = YouthProspect clubId)
-        |> List.ofSeq
+        GameState.affiliatedPlayers clubId state
+        |> List.filter (fun p -> p.Affiliation = YouthProspect clubId)
 
     let private seniorSquad (clubId: ClubId) (state: GameState) : Player list =
-        state.Players
-        |> Map.values
-        |> Seq.filter (fun p -> Player.clubOf p = Some clubId && (Player.contractOf p).IsSome)
-        |> List.ofSeq
+        GameState.affiliatedPlayers clubId state
+        |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
     /// A promotion is a first professional contract at the player's market salary. The prospect must be old enough and
     /// close enough to the club's median to play for it; a club promotes its best few a season, and only while its

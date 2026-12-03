@@ -154,7 +154,7 @@ module MatchProjection =
                       ShortName = name
                       Condition = int (System.Math.Clamp(float conditions[i], 0.0, 1.0) * 100.0)
                       IsHome = isHome
-                      HasBall = controller = Some(PlayerId.value id)
+                      HasBall = controller = Some(int id)
                       IsSidelined = false })
 
     let project

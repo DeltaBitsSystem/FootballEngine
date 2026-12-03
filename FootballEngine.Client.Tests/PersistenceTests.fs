@@ -1038,8 +1038,8 @@ let playedMatchHistoryTests =
             [ { Tick = 100<subtick>
                 Data =
                   FootballEngine.Core.Match.EventData.Pass(
-                      FootballEngine.PlayerId 7,
-                      Some(FootballEngine.PlayerId 8),
+                      PlayerId 7,
+                      Some(PlayerId 8),
                       15.0<meter>,
                       0.92,
                       true,
@@ -1052,8 +1052,8 @@ let playedMatchHistoryTests =
                 Data =
                   FootballEngine.Core.Match.EventData.Goal(
                       FootballEngine.Core.Match.ClubSide.Home,
-                      Some(FootballEngine.PlayerId 8),
-                      Some(FootballEngine.PlayerId 7),
+                      Some(PlayerId 8),
+                      Some(PlayerId 7),
                       0.47
                   ) } ]
 
@@ -1717,10 +1717,7 @@ let generatedCareerTests =
         use db = new SQLiteConnection(Path.Combine(root, "career-generated.db3"), true)
 
         let executionRowId () =
-            db.ExecuteScalar<int64>(
-                "SELECT rowid FROM CareerChunk WHERE Key = ?",
-                $"match-execution:{MatchId.value matchId}"
-            )
+            db.ExecuteScalar<int64>("SELECT rowid FROM CareerChunk WHERE Key = ?", $"match-execution:{int matchId}")
 
         let originalExecutionRowId = executionRowId ()
         Expect.isGreaterThan originalExecutionRowId 0L "the execution has an independent immutable chunk"

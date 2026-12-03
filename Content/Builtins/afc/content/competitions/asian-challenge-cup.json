@@ -1,0 +1,37 @@
+{
+  "id": "builtin.afc:competition/asian-challenge-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.afc:competition/asian-challenge-cup.name",
+  "domain": {
+    "Name": "Asian Challenge Cup",
+    "Confederation": "AFC",
+    "Format": "GTK:4;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "LeaguePosition",
+        "Level": 0,
+        "FromPos": 4,
+        "ToPos": 5,
+        "CompetitionName": null,
+        "Slots": null
+      },
+      {
+        "Kind": "NationalCupWinners",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": null,
+        "Slots": null
+      },
+      {
+        "Kind": "NotQualifiedFor",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Asian Champions Cup",
+        "Slots": null
+      }
+    ]
+  }
+}

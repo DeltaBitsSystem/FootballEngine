@@ -15,47 +15,237 @@ module ManagerAgent =
         GameState.getSquad clubId state
         |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
+    /// The players offered at one position, best first: by skill, ties in the order of state.Players, which is the
+    /// order TargetSelection ranks them in. `Floors` is a min tree over the lowest buyer reputation each player leaves
+    /// his club for, Int32.MaxValue when the standard salary offer cannot satisfy him, so the first player who would
+    /// accept a buyer is found in logarithmic time instead of by asking every player in turn.
+    type private Shelf =
+        { Offers: (Player * Club)[]
+          Floors: int[] }
+
+    /// Available contracted players whose seller's asking price sits within the overpay tolerance of market value.
+    /// None of it depends on the buyer except `Homes`: the shelf indices, ascending, of the players to whom a club is a
+    /// former home, since those answer by the homecoming rule instead of the floor.
+    type private Listing =
+        { Market: MarketConfig
+          People: PeopleConfig
+          Balance: BalanceConfig
+          Shelves: Map<Position, Shelf>
+          Homes: System.Collections.Generic.Dictionary<ClubId * Position, int list> }
+
+    // The listing reads only the players and the clubs, so it is kept per pair of those immutable maps: the agents of
+    // a day and the negotiation steps that move neither share one build, where once each buyer rebuilt every club's
+    // ranks and scanned every player, which grew with clubs times players. The inner table holds a Lazy because the
+    // agents ask in parallel: GetValue may run its factory on every racing thread, but it publishes one value, so
+    // every thread forces the same Lazy and the listing is built once.
+    let private listings =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            Map<PlayerId, Player>,
+            System.Runtime.CompilerServices.ConditionalWeakTable<Map<ClubId, Club>, Lazy<Listing>>
+         >()
+
+    /// The tree keeps each node's minimum; leaves past the end hold Int32.MaxValue so they never match.
+    let private minTree (values: int[]) : int[] =
+        let mutable size = 1
+
+        while size < values.Length do
+            size <- size * 2
+
+        let tree = Array.create (2 * size) Int32.MaxValue
+        values |> Array.iteri (fun i v -> tree[size + i] <- v)
+
+        for node in size - 1 .. -1 .. 1 do
+            tree[node] <- min tree[2 * node] tree[2 * node + 1]
+
+        tree
+
+    /// The first index at or after `from` whose value is at most `limit`, or -1.
+    let private firstAtMost (tree: int[]) (from: int) (limit: int) : int =
+        let size = tree.Length / 2
+
+        let rec descend node low high =
+            if high < from || tree[node] > limit then
+                -1
+            elif low = high then
+                low
+            else
+                let middle = (low + high) / 2
+
+                match descend (2 * node) low middle with
+                | -1 -> descend (2 * node + 1) (middle + 1) high
+                | found -> found
+
+        if from >= size then -1 else descend 1 0 (size - 1)
+
+    let private buildListing
+        (market: MarketConfig)
+        (people: PeopleConfig)
+        (balance: BalanceConfig)
+        (state: GameState)
+        : Listing =
+        // The whole day's agents wait on this build, so its pure per-club and per-position parts run in parallel; each
+        // result is stored under its own key, so the listing does not depend on which thread finished first.
+        let ranks =
+            let clubIds = state.Clubs |> Map.keys |> Array.ofSeq
+
+            clubIds
+            |> Array.Parallel.map (fun clubId -> TransferNegotiation.skillRanks (contractedSquadOf clubId state))
+            |> Array.zip clubIds
+            |> Map.ofArray
+
+        let shelves =
+            state.Players
+            |> Map.values
+            |> Seq.choose (fun p ->
+                match p.Status, p.Affiliation with
+                | Available, Contracted(sellerId, _) ->
+                    match state.Clubs |> Map.tryFind sellerId with
+                    | Some seller ->
+                        let rank = ranks[sellerId] |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
+
+                        let ask =
+                            TransferNegotiation.askingPrice market (Finance.inCrisis seller.Finance) rank p
+
+                        let ceiling =
+                            Player.playerValue p.CurrentSkill * (1m + balance.Transfer.OverpayTolerance)
+
+                        if ask <= ceiling then Some(p, seller) else None
+                    | None -> None
+                | _ -> None)
+            |> List.ofSeq
+            |> List.groupBy (fun (p, _) -> p.Position)
+            |> Array.ofList
+            |> Array.Parallel.map (fun (position, offers) ->
+                let offers =
+                    offers |> List.sortByDescending (fun (p, _) -> p.CurrentSkill) |> Array.ofList
+
+                let floors =
+                    offers
+                    |> Array.map (fun (p, seller) ->
+                        if
+                            TransferNegotiation.acceptsSalary
+                                market
+                                people
+                                false
+                                p
+                                (TransferNegotiation.offerSalary market p)
+                        then
+                            TransferNegotiation.reputationFloor market (Some seller) p
+                        else
+                            Int32.MaxValue)
+
+                position,
+                { Offers = offers
+                  Floors = minTree floors })
+            |> Map.ofArray
+
+        let homes = System.Collections.Generic.Dictionary<ClubId * Position, int list>()
+
+        for KeyValue(position, shelf) in shelves do
+            for index in shelf.Offers.Length - 1 .. -1 .. 0 do
+                let p = fst shelf.Offers[index]
+
+                for club in
+                    p.History
+                    |> List.filter (PlayerSpells.isHomeSpell people)
+                    |> List.map _.Club
+                    |> List.distinct do
+                    match homes.TryGetValue((club, position)) with
+                    | true, indices -> homes[(club, position)] <- index :: indices
+                    | _ -> homes[(club, position)] <- [ index ]
+
+        { Market = market
+          People = people
+          Balance = balance
+          Shelves = shelves
+          Homes = homes }
+
+    let private listingFor
+        (market: MarketConfig)
+        (people: PeopleConfig)
+        (balance: BalanceConfig)
+        (state: GameState)
+        : Listing =
+        let byClubs =
+            listings.GetValue(
+                state.Players,
+                fun _ -> System.Runtime.CompilerServices.ConditionalWeakTable<Map<ClubId, Club>, Lazy<Listing>>()
+            )
+
+        let listing =
+            byClubs.GetValue(state.Clubs, fun _ -> lazy (buildListing market people balance state)).Value
+
+        // A caller with other configs gets its own listing; the shared one is only valid for the configs it was built
+        // from. The market and people configs are structs, so they are compared by value; the balance is one instance.
+        if
+            listing.Market = market
+            && listing.People = people
+            && obj.ReferenceEquals(listing.Balance, balance)
+        then
+            listing
+        else
+            buildListing market people balance state
+
     /// A player is only a candidate a club could actually sign: its asking price sits within the overpay tolerance of
     /// market value, and he would accept the club's standard salary. Without this, the best players of the world at
-    /// a position are picked every time, and their asks are out of reach, so no talk ever ends in a deal.
-    let private reachable
+    /// a position are picked every time, and their asks are out of reach, so no talk ever ends in a deal. Candidates
+    /// come best first and lazily, so a need that takes the first two asks no more players than it must.
+    let private candidatesFor
         (market: MarketConfig)
         (people: PeopleConfig)
         (balance: BalanceConfig)
         (buyer: Club)
         (state: GameState)
-        : Player -> bool =
-        let ranks =
-            state.Clubs
-            |> Map.map (fun clubId _ -> TransferNegotiation.skillRanks (contractedSquadOf clubId state))
+        : Position -> Player seq =
+        let listing = listingFor market people balance state
 
-        fun (p: Player) ->
-            match p.Affiliation with
-            | Contracted(sellerId, _) when sellerId <> buyer.Id ->
-                match state.Clubs |> Map.tryFind sellerId with
-                | Some seller ->
-                    let rank = ranks[sellerId] |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
+        fun position ->
+            match listing.Shelves |> Map.tryFind position with
+            | None -> Seq.empty
+            | Some shelf ->
+                let homes =
+                    match listing.Homes.TryGetValue((buyer.Id, position)) with
+                    | true, indices -> indices
+                    | _ -> []
 
-                    let ask =
-                        TransferNegotiation.askingPrice market (Finance.inCrisis seller.Finance) rank p
+                // The floor decides every player except those to whom the buyer is a former home; they take the full
+                // answer, homecoming included. Walking both in shelf order keeps the best-first order.
+                let rec walk (from: int) (homes: int list) =
+                    seq {
+                        let byFloor = firstAtMost shelf.Floors from buyer.Reputation
 
-                    let ceiling =
-                        Player.playerValue p.CurrentSkill * (1m + balance.Transfer.OverpayTolerance)
+                        let next, viaHome, rest =
+                            match homes with
+                            | home :: rest when byFloor = -1 || home <= byFloor -> home, true, rest
+                            | _ -> byFloor, false, homes
 
-                    ask <= ceiling
-                    && (match
-                            TransferNegotiation.playerResponse
-                                market
-                                people
-                                buyer
-                                (Some seller)
-                                p
-                                (TransferNegotiation.offerSalaryFor market people buyer.Id p)
-                        with
-                        | ContractOffered _ -> true
-                        | _ -> false)
-                | None -> false
-            | _ -> false
+                        if next >= 0 then
+                            let p, seller = shelf.Offers[next]
+
+                            let accepted =
+                                seller.Id <> buyer.Id
+                                && (if viaHome then
+                                        match
+                                            TransferNegotiation.playerResponse
+                                                market
+                                                people
+                                                buyer
+                                                (Some seller)
+                                                p
+                                                (TransferNegotiation.offerSalaryFor market people buyer.Id p)
+                                        with
+                                        | ContractOffered _ -> true
+                                        | ContractRejectedByPlayer -> false
+                                    else
+                                        true)
+
+                            if accepted then
+                                yield p
+
+                            yield! walk (next + 1) (if viaHome then rest else homes)
+                    }
+
+                walk 0 homes
 
     /// Contracted players of other clubs that the club's needs point at, ranked by SquadAnalysis and TargetSelection.
     /// Free agents are not targets: a club signs them through SquadUpkeep, not through a negotiation.
@@ -70,18 +260,7 @@ module ManagerAgent =
         | Some club, Some coach ->
             let squad = GameState.getSquad clubId state
             let needs = SquadAnalysis.assessNeeds market state.CurrentDate squad
-            let isReachable = reachable market people balance club state
-
-            let candidates =
-                state.Players
-                |> Map.values
-                |> Seq.filter (fun p ->
-                    p.Status = Available
-                    && (match p.Affiliation with
-                        | Contracted(cid, _) -> cid <> clubId
-                        | _ -> false)
-                    && isReachable p)
-                |> List.ofSeq
+            let candidates = candidatesFor market people balance club state
 
             // SquadPlanner is the "always buy well" gate on every AI signing:
             // refineTargets closes roles already saturated with bench warmers,
@@ -108,6 +287,37 @@ module ManagerAgent =
                     MaxFee = SquadPlanner.cappedFee balance.Transfer need target.MaxFee })
         | _ -> []
 
+    // Every club asks for its own open talks as a buyer; grouping them once per negotiations map replaces a scan of
+    // the world's negotiations per club. The lists keep the map's key order.
+    let private talksIndex =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            Map<NegotiationId, Negotiation>,
+            Lazy<System.Collections.Generic.Dictionary<ClubId, Negotiation list>>
+         >()
+
+    let private openTalksOf (clubId: ClubId) (state: GameState) : Negotiation list =
+        let index =
+            talksIndex
+                .GetValue(
+                    state.PendingNegotiations,
+                    fun negotiations ->
+                        lazy
+                            (let index = System.Collections.Generic.Dictionary<ClubId, Negotiation list>()
+
+                             for n in negotiations.Values |> Seq.rev do
+                                 if not (Negotiation.isClosed n) then
+                                     match index.TryGetValue n.BuyerClubId with
+                                     | true, talks -> index[n.BuyerClubId] <- n :: talks
+                                     | _ -> index[n.BuyerClubId] <- [ n ]
+
+                             index)
+                )
+                .Value
+
+        match index.TryGetValue clubId with
+        | true, talks -> talks
+        | _ -> []
+
     /// The weekly approach pass: only on a Monday inside a window, for a club that is AI-run, solvent, below its
     /// squad ceiling and with a free slot for a new talk. Targets are kept only if the seller can spare the player
     /// and the buyer can afford the ask.
@@ -120,16 +330,21 @@ module ManagerAgent =
         : AgentView =
         match state.Clubs |> Map.tryFind clubId with
         | None -> ManagerView(clubId, [])
+        // Most days are not a window Monday; deciding that first spares every club its squad and negotiation reads.
+        | Some _ when
+            not (
+                state.CurrentDate.DayOfWeek = DayOfWeek.Monday
+                && MarketConfig.windowOpen market state.CurrentDate
+            )
+            ->
+            ManagerView(clubId, [])
         | Some club ->
             // The ceiling counts contracted players only: academy prospects sit in the club's list but are not in its
             // squad, and counting them shut every club out of the market once the academies had filled up.
             let squad = contractedSquadOf clubId state
 
-            let openAsBuyer =
-                state.PendingNegotiations
-                |> Map.values
-                |> Seq.filter (fun n -> n.BuyerClubId = clubId && not (Negotiation.isClosed n))
-                |> Seq.length
+            let talks = openTalksOf clubId state
+            let openAsBuyer = talks.Length
 
             // A club at its ceiling may still chase a quality target, since it names the makeweight it will list.
             let atCeiling = squad.Length >= market.TargetSquadMax
@@ -146,10 +361,7 @@ module ManagerAgent =
                 ManagerView(clubId, [])
             else
                 let alreadyTalking (playerId: PlayerId) =
-                    state.PendingNegotiations
-                    |> Map.values
-                    |> Seq.exists (fun n ->
-                        n.BuyerClubId = clubId && n.PlayerId = playerId && not (Negotiation.isClosed n))
+                    talks |> List.exists (fun n -> n.PlayerId = playerId)
 
                 let needs = SquadAnalysis.assessNeeds market state.CurrentDate squad
 

@@ -112,6 +112,7 @@ let main argv =
           FootballEngine.Core.Tests.World.Pulse.SeasonCeremonyTests.tests
           FootballEngine.Core.Tests.World.WorldAdvanceTests.tests
           FootballEngine.Core.Tests.World.PromotionChainTests.tests
+          FootballEngine.Core.Tests.World.QualificationTests.tests
           FootballEngine.Core.Tests.World.RosterTests.seasonTests ]
 
     let everyRun =

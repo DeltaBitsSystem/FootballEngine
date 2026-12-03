@@ -107,17 +107,31 @@ module Economy =
         decimal (attendance config homeReputation awayReputation fansMood cupTie rivalry)
         * ticketPrice config homeReputation
 
+    // Several phases of one day read the bills of the same player map; the totals are summed once per map instance,
+    // in the map's key order, so the decimals match a fold over the map exactly.
+    let private playerBills =
+        System.Runtime.CompilerServices.ConditionalWeakTable<Map<PlayerId, Player>, Lazy<Map<ClubId, Money>>>()
+
     /// The weekly salaries each club's contracts hold, one total per club.
     let weeklyPlayerBills (gs: GameState) : Map<ClubId, Money> =
-        gs.Players
-        |> Map.fold
-            (fun bills _ player ->
-                match player.Affiliation with
-                | Contracted(clubId, contract) ->
-                    bills
-                    |> Map.change clubId (fun total -> Some(defaultArg total Money.zero + contract.Salary))
-                | _ -> bills)
-            Map.empty
+        playerBills
+            .GetValue(
+                gs.Players,
+                fun players ->
+                    lazy
+                        (let totals = System.Collections.Generic.Dictionary<ClubId, Money>()
+
+                         for player in players.Values do
+                             match player.Affiliation with
+                             | Contracted(clubId, contract) ->
+                                 match totals.TryGetValue clubId with
+                                 | true, total -> totals[clubId] <- total + contract.Salary
+                                 | false, _ -> totals[clubId] <- Money.zero + contract.Salary
+                             | _ -> ()
+
+                         totals |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq)
+            )
+            .Value
 
     // A national squad's coach is paid by the federation, not by a club's ledger, so national squads book no staff bills.
     let weeklyStaffBills (gs: GameState) : Map<ClubId, Money> =
@@ -186,14 +200,14 @@ module Economy =
                 state
                 |> recordIncome
                     date
-                    $"broadcast:{ClubId.value clubId}:{date:yyyyMMdd}"
+                    $"broadcast:{int clubId}:{date:yyyyMMdd}"
                     "Weekly broadcast"
                     "Broadcast"
                     (broadcastPerWeek config level)
                     clubId
                 |> recordIncome
                     date
-                    $"sponsor:{ClubId.value clubId}:{date:yyyyMMdd}"
+                    $"sponsor:{int clubId}:{date:yyyyMMdd}"
                     "Weekly sponsorship"
                     "Sponsorship"
                     (sponsorshipPerWeek config club)
@@ -221,14 +235,7 @@ module Economy =
                     (MatchFixture.isKnockout fixture)
                     rivalry
 
-            recordIncome
-                date
-                $"matchday:{MatchId.value fixture.Id}"
-                "Gate receipts"
-                "Matchday"
-                receipts
-                fixture.HomeClubId
-                gs
+            recordIncome date $"matchday:{int fixture.Id}" "Gate receipts" "Matchday" receipts fixture.HomeClubId gs
         | _ -> gs
 
     /// Prize for each league finish, paid when the season closes; the table's bottom club still earns the base merit.
@@ -245,7 +252,7 @@ module Economy =
                     (fun acc (clubId, below) ->
                         recordIncome
                             gs.CurrentDate
-                            $"league-revenue:{ClubId.value clubId}:{gs.Season}"
+                            $"league-revenue:{int clubId}:{gs.Season}"
                             "Competition distribution"
                             "Competition prize"
                             (meritFor config level below)
@@ -355,7 +362,7 @@ module Economy =
                     club.Finance
                     |> Finance.approveBudget
                         gs.CurrentDate
-                        $"budget:{ClubId.value clubId}:{gs.Season}"
+                        $"budget:{int clubId}:{gs.Season}"
                         "Season budget"
                         transferCash
                         wageBudget
@@ -376,12 +383,28 @@ module Economy =
     let refreshWageCommitments (gs: GameState) : GameState =
         let bills = weeklyPlayerBills gs
 
-        { gs with
-            Clubs =
-                gs.Clubs
-                |> Map.map (fun clubId club ->
-                    { club with
-                        Finance =
-                            { club.Finance with
-                                WageCommitment =
-                                    Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue Money.zero) } }) }
+        // Only clubs whose commitment moved are rewritten: most days no contract changes, and an untouched club map
+        // keeps every index cached against it.
+        let changed =
+            gs.Clubs
+            |> Map.fold
+                (fun changed clubId club ->
+                    let commitment =
+                        Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue Money.zero)
+
+                    if commitment = club.Finance.WageCommitment then
+                        changed
+                    else
+                        (clubId,
+                         { club with
+                             Finance =
+                                 { club.Finance with
+                                     WageCommitment = commitment } })
+                        :: changed)
+                []
+
+        match changed with
+        | [] -> gs
+        | _ ->
+            { gs with
+                Clubs = changed |> List.fold (fun clubs (id, club) -> Map.add id club clubs) gs.Clubs }

@@ -101,22 +101,24 @@ module MatchContextBuilder =
                         |> List.filter (fun player ->
                             not (Set.contains player.Id starterSet) && eligibleForMatch club player)
 
-                    let starterProfiles =
-                        starterData
-                        |> List.map (fun (slot, player) ->
-                            { Projection.toProfile player with
-                                Id = player.Id
-                                Role = roleOfPosition slot.Role }
-                            |> Projection.withReadiness (readinessOf training player))
-
-                    let benchProfiles =
-                        benchPlayers
-                        |> List.map (fun player ->
-                            Projection.toProfile player
-                            |> Projection.withReadiness (readinessOf training player))
-
+                    // Profiles are large structs: each is written once into the slot array, starters then bench,
+                    // instead of being copied through lists and an append.
                     let profiles =
-                        Array.append (Array.ofList starterProfiles) (Array.ofList benchProfiles)
+                        Array.append
+                            (starterData
+                             |> Array.ofList
+                             |> Array.map (fun (slot, player) -> Some slot.Role, player))
+                            (benchPlayers |> Array.ofList |> Array.map (fun player -> None, player))
+                        |> Array.map (fun (role, player) ->
+                            let profile =
+                                match role with
+                                | Some role ->
+                                    { Projection.toProfile player with
+                                        Id = player.Id
+                                        Role = roleOfPosition role }
+                                | None -> Projection.toProfile player
+
+                            Projection.withReadiness (readinessOf training player) profile)
 
                     let starterPositions =
                         starterData
@@ -255,7 +257,7 @@ module MatchContextBuilder =
         |> Option.map (fun club ->
             let manager = managerOf gs clubId coach
 
-            { Id = uint64 (ClubId.value clubId)
+            { Id = uint64 (int clubId)
               Name = club.Name
               // The counter leans on what the club already believes about this
               // specific rival; no memory means the club's own tactics stand.
@@ -345,7 +347,7 @@ module MatchContextBuilder =
 
     // Fixture identity splits one execution's stream without depending on worker order.
     let seedOf (executionSeed: uint64) (fixtureId: MatchId) : uint64 =
-        MatchSeed.ofMatch (uint64 (MatchId.value fixtureId)) 0UL executionSeed
+        MatchSeed.ofMatch (uint64 (int fixtureId)) 0UL executionSeed
 
     /// Injured player ids from the engine event stream.
     let injuredOf (events: MatchEvent list) : Set<PlayerId> =

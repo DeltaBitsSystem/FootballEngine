@@ -28,14 +28,22 @@
   },
   "files": [
     {
+      "path": "content/competitions/european-conference-cup.json",
+      "sha256": "c5f5752867d8e8a85f362e764f1042bba861d233f0e10441cbea24042b3c86c8"
+    },
+    {
+      "path": "content/competitions/european-super-cup.json",
+      "sha256": "a6efa422f8b8e7b75dbdb5d5f9a19e53dce109e48c1de8eed31ee4d067b7fbf8"
+    },
+    {
       "path": "content/competitions/uefa-champions-league.json",
-      "sha256": "05c8f3808d495ae01c32cfcecf5bdc31cc5e2019e586003eba043b197df6c289"
+      "sha256": "90bec21d9548a7d9a80c55f61177701965ba2a77a4685d1909a2b4b09d88f924"
     },
     {
       "path": "content/competitions/uefa-europa-league.json",
-      "sha256": "541b0e4f70657242e34c1b586e6d0114e83888681744da87d25971bc8e6cc96c"
+      "sha256": "b602d763323b3abf214d9375c73b99b7ea3bc926f0d97c59325cfe909038f308"
     }
   ],
   "signature": null,
-  "packageSha256": "b979b9c626d331adeb5f46d0e8b5cb35ee2b41c535ac4eca7d6a074f5b3b1f97"
+  "packageSha256": "ceac2b0d4bc7b3223d711d53ca0d0fc76f6a2d271222ea7ffd09fb1a717b3a92"
 }

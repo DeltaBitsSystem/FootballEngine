@@ -47,7 +47,7 @@ module PopulationTests =
         if gs.Players.IsEmpty then
             PlayerId 1
         else
-            PlayerId((Seq.max gs.Players.Keys |> PlayerId.value) + 1)
+            PlayerId((Seq.max gs.Players.Keys |> int) + 1)
 
     /// Wages never block the case under test; every other field of the club is left as the world made it.
     let private richClub (club: ClubId) (gs: GameState) : GameState =
@@ -278,7 +278,7 @@ module PopulationTests =
                                       CurrentSkill = 60
                                       PotentialSkill = 200 } }
 
-                  let idle = PlayerId(PlayerId.value promising + 1)
+                  let idle = PlayerId(int promising + 1)
 
                   let gs =
                       { gs with
@@ -335,7 +335,7 @@ module PopulationTests =
                   let season = gs0.Season
                   let template = gs0.Players.Values |> Seq.head
                   let old = nextPlayerId gs0
-                  let recent = PlayerId(PlayerId.value old + 1)
+                  let recent = PlayerId(int old + 1)
 
                   let retired id name =
                       { template with
@@ -539,7 +539,11 @@ module PopulationTests =
                   let candidates = [ at 30 ST 140; at 31 ST 135; at 32 DC 175 ]
 
                   let targets =
-                      TargetSelection.selectTargets market squad [ NeedsQualityUpgrade ST ] candidates
+                      TargetSelection.selectTargets
+                          market
+                          squad
+                          [ NeedsQualityUpgrade ST ]
+                          (TargetSelection.bestFirst candidates)
 
                   Expect.equal
                       (targets |> List.map _.PlayerId)
@@ -633,7 +637,7 @@ module PopulationTests =
                   let potentials = [ 150; 140; 130; 125; 110; 102 ]
 
                   let ids =
-                      [ for i in 0 .. potentials.Length - 1 -> PlayerId(PlayerId.value (nextPlayerId gs) + i) ]
+                      [ for i in 0 .. potentials.Length - 1 -> PlayerId(int (nextPlayerId gs) + i) ]
 
                   let gs =
                       List.fold2
@@ -677,9 +681,9 @@ module PopulationTests =
 
                   let a, b, c, d =
                       nextPlayerId gs0,
-                      PlayerId(PlayerId.value (nextPlayerId gs0) + 1),
-                      PlayerId(PlayerId.value (nextPlayerId gs0) + 2),
-                      PlayerId(PlayerId.value (nextPlayerId gs0) + 3)
+                      PlayerId(int (nextPlayerId gs0) + 1),
+                      PlayerId(int (nextPlayerId gs0) + 2),
+                      PlayerId(int (nextPlayerId gs0) + 3)
 
                   let free (id: int) name age skill =
                       { template with
@@ -695,10 +699,10 @@ module PopulationTests =
                       { gs0 with
                           Players =
                               gs0.Players
-                              |> Map.add a (free (PlayerId.value a) "Old Stale" 32 150)
-                              |> Map.add b (free (PlayerId.value b) "Weak Stale" 24 1)
-                              |> Map.add c (free (PlayerId.value c) "Old Fresh" 32 150)
-                              |> Map.add d (free (PlayerId.value d) "Strong Stale" 20 200) }
+                              |> Map.add a (free (int a) "Old Stale" 32 150)
+                              |> Map.add b (free (int b) "Weak Stale" 24 1)
+                              |> Map.add c (free (int c) "Old Fresh" 32 150)
+                              |> Map.add d (free (int d) "Strong Stale" 20 200) }
 
                   let after = Population.settleStaleFreeAgents population (Set.ofList [ a; b; d ]) gs
 
@@ -792,8 +796,7 @@ module PopulationTests =
                           | NationalLeague(LeagueLevel 0, _) -> true
                           | _ -> false)
 
-                  let lowerId =
-                      CompetitionId(CompetitionId.value (Map.keys gs0.Competitions |> Seq.max) + 1)
+                  let lowerId = CompetitionId(int (Map.keys gs0.Competitions |> Seq.max) + 1)
 
                   let rulesOf (c: Competition) =
                       match c.Type with
@@ -1121,7 +1124,7 @@ module PopulationTests =
 
                   let template = contracted |> List.head
                   let cheap = nextPlayerId gs
-                  let dear = PlayerId(PlayerId.value cheap + 1)
+                  let dear = PlayerId(int cheap + 1)
 
                   let asKeeper (id: PlayerId) (skill: int) =
                       { template with
@@ -1298,7 +1301,7 @@ module PopulationTests =
                           Affiliation = FreeAgent }
 
                   let high = nextPlayerId gs
-                  let low = PlayerId(PlayerId.value high + 1)
+                  let low = PlayerId(int high + 1)
 
                   let gs =
                       { gs with

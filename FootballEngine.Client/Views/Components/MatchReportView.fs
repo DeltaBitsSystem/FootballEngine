@@ -25,7 +25,7 @@ module MatchReportView =
             Theme.AccentAlt
 
     let private name (gs: GameState) (id: PlayerId) =
-        GameState.playerName gs id |> Option.defaultValue (string (PlayerId.value id))
+        GameState.playerName gs id |> Option.defaultValue (string (int id))
 
     let private label (size: float) (color: string) (value: string) : IView =
         TextBlock.create

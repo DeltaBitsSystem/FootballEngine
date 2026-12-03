@@ -59,7 +59,12 @@ module WorldPulse =
             pressureNews
             @ rivalryNews
             @ crisisNews
-            @ (detectors |> List.collect (fun detect -> detect gs date))
+            // Detectors only read the day's state and draw from seeds of their own, so they run in parallel; the
+            // results are joined in detector order, the order a sequential pass gave.
+            @ (detectors
+               |> Array.ofList
+               |> Array.Parallel.map (fun detect -> detect gs date)
+               |> List.concat)
             @ situationNews
             @ milestoneNews
             @ injuryNews

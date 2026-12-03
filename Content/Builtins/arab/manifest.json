@@ -1,0 +1,37 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.arab",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.arab",
+  "title": "Arab clubs",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in Arab Club Champions Cup",
+  "dependencies": [],
+  "precedence": {
+    "layer": 136,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/arab-club-champions-cup.json",
+      "sha256": "4c2971196b7b66453655568c6caf0c840638a4d1138ac3666d70b8fd672f0a6b"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "89799a7d86138e8020c825ee20e36def5a22fb2b89698ce21c97f6b4bb95f0a2"
+}

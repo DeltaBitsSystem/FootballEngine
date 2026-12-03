@@ -388,8 +388,8 @@ module QuickFit =
         pairs
         |> Array.Parallel.iter (fun ((ctx, _), seed) ->
             let outcome = SimulatorRunner.runContext ctx seed
-            let home = ctx.HomeLineup.Profiles |> Array.map _.Id |> Set.ofArray
-
+            // Only a ClubSide field names the side: player ids are plain ints at run time, so reflection cannot tell
+            // them from a minute or a count, and events without a side are counted under "-".
             for event in outcome.Events do
                 let case, fields =
                     Microsoft.FSharp.Reflection.FSharpValue.GetUnionFields(event.Data, typeof<EventData>)
@@ -399,7 +399,6 @@ module QuickFit =
                     |> Array.tryPick (fun f ->
                         match f with
                         | :? ClubSide as s -> Some(if s = ClubSide.Home then "home" else "away")
-                        | :? PlayerId as p -> Some(if home.Contains p then "home" else "away")
                         | _ -> None)
                     |> Option.defaultValue "-"
 

@@ -151,7 +151,7 @@ module Pressure =
 
             Some(
                 { gs with
-                    Staff = gs.Staff |> Map.add hired.Id hired
+                    Staff = GameState.addStaff hired gs.Staff
                     Clubs = gs.Clubs |> Map.add clubId club },
                 hired
             )
@@ -159,7 +159,7 @@ module Pressure =
     /// A coach who leaves his club for another: he drops off the club's list and his contract there ends.
     let private releaseCoach (clubId: ClubId) (coach: Staff) (gs: GameState) : GameState =
         { gs with
-            Staff = gs.Staff |> Map.add coach.Id { coach with Contract = None }
+            Staff = GameState.addStaff { coach with Contract = None } gs.Staff
             Clubs =
                 gs.Clubs
                 |> Map.change
@@ -237,7 +237,7 @@ module Pressure =
                 |> Option.orElse (
                     FootballEngine.World.Phases.Population.generateHeadCoach
                         "replacement-coach"
-                        (ClubId.value clubId)
+                        (int clubId)
                         date
                         clubId
                         gs
@@ -321,12 +321,11 @@ module Pressure =
         let fired =
             { gs with
                 Staff =
-                    gs.Staff
-                    |> Map.add
-                        coach.Id
+                    GameState.addStaff
                         { coach with
                             Contract = None
                             Status = StaffStatus.Unemployed }
+                        gs.Staff
                 Clubs =
                     gs.Clubs
                     |> Map.change
@@ -471,7 +470,7 @@ module Pressure =
                         Reputation = int (float manager.Reputation * config.SackReputationFactor) }
 
                 { next with
-                    Staff = next.Staff |> Map.add manager.Id unemployed
+                    Staff = GameState.addStaff unemployed next.Staff
                     CareerHistory =
                         ManagerCareerEvent.ManagerDismissed(date, clubId, "Board confidence collapsed")
                         :: next.CareerHistory }

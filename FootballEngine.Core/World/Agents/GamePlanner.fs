@@ -270,7 +270,7 @@ module GamePlanner =
 
     /// One seed per coach and fixture: the preview and the match draw the same numbers whoever asks first.
     let seedFor (gs: GameState) (fixture: MatchFixture) (coachId: StaffId) : uint64 =
-        MatchSeed.ofMatch (uint64 (MatchId.value fixture.Id)) (uint64 (StaffId.value coachId)) gs.ExecutionSeed
+        MatchSeed.ofMatch (uint64 (int fixture.Id)) (uint64 (int coachId)) gs.ExecutionSeed
 
     /// The plan the rival coach `clubId` takes into `fixture` against the user. None for the user's own club, for a
     /// fixture without the user, and when the coach cannot field eleven.
@@ -430,14 +430,32 @@ module GamePlanner =
     // ---- Memory ----
 
     /// Both head coaches remember a fixture between their clubs, engine or background alike.
-    let recordMeeting (fixture: MatchFixture) (homeGoals: int) (awayGoals: int) (gs: GameState) : GameState =
-        match GameState.headCoach fixture.HomeClubId gs, GameState.headCoach fixture.AwayClubId gs with
-        | Some home, Some away ->
-            let home', away' =
-                ManagerMind.recordResult fixture.ScheduledDate home away homeGoals awayGoals
+    /// Each meeting in order, as `recordMeeting` one after another. Remembering a result changes a coach's mind, never
+    /// his role or club, so who coaches each club is read once; looking it up per meeting rebuilt the staff index
+    /// after every match of the day.
+    let recordMeetings (meetings: (MatchFixture * int * int) array) (gs: GameState) : GameState =
+        let coaches =
+            meetings
+            |> Array.collect (fun (fixture, _, _) -> [| fixture.HomeClubId; fixture.AwayClubId |])
+            |> Array.distinct
+            |> Array.choose (fun club -> GameState.headCoach club gs |> Option.map (fun coach -> club, coach.Id))
+            |> Map.ofArray
 
-            gs |> GameState.updateStaff home' |> GameState.updateStaff away'
-        | _ -> gs
+        let current (club: ClubId) (state: GameState) =
+            coaches |> Map.tryFind club |> Option.bind state.Staff.TryFind
+
+        (gs, meetings)
+        ||> Array.fold (fun state (fixture, homeGoals, awayGoals) ->
+            match current fixture.HomeClubId state, current fixture.AwayClubId state with
+            | Some home, Some away ->
+                let home', away' =
+                    ManagerMind.recordResult fixture.ScheduledDate home away homeGoals awayGoals
+
+                state |> GameState.updateStaff home' |> GameState.updateStaff away'
+            | _ -> state)
+
+    let recordMeeting (fixture: MatchFixture) (homeGoals: int) (awayGoals: int) (gs: GameState) : GameState =
+        recordMeetings [| fixture, homeGoals, awayGoals |] gs
 
     /// Appends one of the user's engine matches to the study, newest first, within the window.
     let recordUserMatch (cfg: RivalManagerConfig) (record: UserMatchRecord) (gs: GameState) : GameState =

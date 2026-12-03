@@ -63,7 +63,7 @@ module ResolvedWorldData =
         set [ "Name"; "Confederation"; "Format"; "Qualification" ]
 
     let private qualificationKeys =
-        set [ "Kind"; "Level"; "FromPos"; "ToPos"; "CompetitionName"; "Slots" ]
+        set [ "Kind"; "Level"; "FromPos"; "ToPos"; "CompetitionName"; "Slots"; "Country" ]
 
     let private contentIdValue (ContentId value) = value
 
@@ -1088,6 +1088,22 @@ module ResolvedWorldData =
             let competitionName = requiredNullableString ctx path properties "CompetitionName"
             let slots = requiredNullableInt ctx path properties "Slots"
 
+            // Country is optional so the slots written before it existed still load; only one kind reads it.
+            let country =
+                match properties |> List.tryFind (fun property -> property.Name = "Country") with
+                | None -> Some None
+                | Some property -> nullableString ctx (childPath path "Country") property.Value
+
+            match kind, country with
+            | Some kindName, Some(Some _) when kindName <> "CountryLeaguePosition" ->
+                addDiagnostic
+                    ctx
+                    "MOD-CONTENT-FIELD"
+                    (childPath path "Country")
+                    "Country must be null for this qualification kind."
+                    "Set fields not used by the selected qualification kind to null."
+            | _ -> ()
+
             let checkNonNegative name value =
                 value
                 |> Option.iter (fun number ->
@@ -1188,13 +1204,97 @@ module ResolvedWorldData =
                         "Provide the number of slots and keep unrelated fields null."
 
                 None
+            | Some "CountryLeaguePosition",
+              Some(Some level),
+              Some(Some fromPosition),
+              Some(Some toPosition),
+              Some None,
+              Some None ->
+                let fromPosition = atLeast ctx (childPath path "FromPos") 1 fromPosition
+                let toPosition = atLeast ctx (childPath path "ToPos") 1 toPosition
+
+                if fromPosition > toPosition then
+                    addDiagnostic
+                        ctx
+                        "MOD-CONTENT-FIELD"
+                        (childPath path "FromPos")
+                        "FromPos must not be greater than ToPos."
+                        "Use an inclusive ascending qualification range."
+
+                match country with
+                | Some(Some code) when code.Length = 3 && code |> Seq.forall Char.IsAsciiLetterUpper ->
+                    Some(CountryLeaguePosition(code, LeagueLevel level, fromPosition, toPosition))
+                | _ ->
+                    addDiagnostic
+                        ctx
+                        "MOD-CONTENT-FIELD"
+                        (childPath path "Country")
+                        "CountryLeaguePosition requires Country as a three-letter country code."
+                        "Name the country whose league supplies the places."
+
+                    None
+            | Some "CountryLeaguePosition", Some level, Some fromPosition, Some toPosition, competitionName, slots ->
+                requireNull "CompetitionName" competitionName
+                requireNull "Slots" slots
+
+                if level.IsNone || fromPosition.IsNone || toPosition.IsNone then
+                    addDiagnostic
+                        ctx
+                        "MOD-CONTENT-FIELD"
+                        path
+                        "CountryLeaguePosition requires Level, FromPos and ToPos as integers."
+                        "Provide all three numeric fields and keep unrelated fields null."
+
+                None
+            | Some "CupRunnerUp", Some None, Some None, Some None, Some(Some name), Some None -> Some(CupRunnerUp name)
+            | Some "NotQualifiedFor", Some None, Some None, Some None, Some(Some name), Some None ->
+                Some(NotQualifiedFor name)
+            | Some "NotQualifiedFor", Some level, Some fromPosition, Some toPosition, competitionName, slots ->
+                requireNull "Level" level
+                requireNull "FromPos" fromPosition
+                requireNull "ToPos" toPosition
+                requireNull "Slots" slots
+
+                if competitionName.IsNone then
+                    addDiagnostic
+                        ctx
+                        "MOD-CONTENT-FIELD"
+                        (childPath path "CompetitionName")
+                        "NotQualifiedFor requires CompetitionName as a string."
+                        "Provide the name of the competition whose clubs are left out."
+
+                None
+            | Some "NationalCupWinners", Some None, Some None, Some None, Some None, Some None ->
+                Some NationalCupWinners
+            | Some "NationalCupWinners", Some level, Some fromPosition, Some toPosition, competitionName, slots ->
+                requireNull "Level" level
+                requireNull "FromPos" fromPosition
+                requireNull "ToPos" toPosition
+                requireNull "CompetitionName" competitionName
+                requireNull "Slots" slots
+                None
+            | Some "CupRunnerUp", Some level, Some fromPosition, Some toPosition, competitionName, slots ->
+                requireNull "Level" level
+                requireNull "FromPos" fromPosition
+                requireNull "ToPos" toPosition
+                requireNull "Slots" slots
+
+                if competitionName.IsNone then
+                    addDiagnostic
+                        ctx
+                        "MOD-CONTENT-FIELD"
+                        (childPath path "CompetitionName")
+                        "CupRunnerUp requires CompetitionName as a string."
+                        "Provide the referenced cup name."
+
+                None
             | Some unknown, _, _, _, _, _ ->
                 addDiagnostic
                     ctx
                     "MOD-ENUM-UNKNOWN"
                     (childPath path "Kind")
                     ("Unknown qualification slot kind '" + unknown + "'.")
-                    "Use LeaguePosition, CupWinner, TitleHolder or ConfederationSlot."
+                    "Use LeaguePosition, CountryLeaguePosition, CupWinner, CupRunnerUp, NationalCupWinners, NotQualifiedFor, TitleHolder or ConfederationSlot."
 
                 None
             | _ -> None
@@ -1365,17 +1465,26 @@ module ResolvedWorldData =
     let private validateCompetitionReferences
         (ctx: Context)
         (knownCupNames: Set<string>)
+        (internationalNames: Set<string>)
         (competitionType: CompetitionType)
         =
+        let unknown kind name =
+            addDiagnostic
+                ctx
+                "MOD-CONTENT-REFERENCE"
+                "/domain/Qualification"
+                (kind + " refers to unknown cup '" + name + "'.")
+                "Use the exact declared cup name as the qualification reference."
+
+        // A finalist can come from a national cup or an international one; leaving clubs out only makes sense
+        // against an international competition, the only kind a club enters by qualifying.
         qualificationSlots competitionType
         |> List.iter (function
-            | CupWinner name when not (Set.contains name knownCupNames) ->
-                addDiagnostic
-                    ctx
-                    "MOD-CONTENT-REFERENCE"
-                    "/domain/Qualification"
-                    ("CupWinner refers to unknown cup '" + name + "'.")
-                    "Use the exact declared cup name as the qualification reference."
+            | CupWinner name when not (Set.contains name knownCupNames || Set.contains name internationalNames) ->
+                unknown "CupWinner" name
+            | CupRunnerUp name when not (Set.contains name knownCupNames || Set.contains name internationalNames) ->
+                unknown "CupRunnerUp" name
+            | NotQualifiedFor name when not (Set.contains name internationalNames) -> unknown "NotQualifiedFor" name
             | _ -> ())
 
     let materialize (resolved: ResolvedDataSet) : Result<ResolvedWorldData, ModError> =
@@ -1463,7 +1572,11 @@ module ResolvedWorldData =
                 { ContentId = competition.ContentId
                   Diagnostics = diagnostics }
 
-            validateCompetitionReferences ctx knownCupNames competition.CompetitionType)
+            validateCompetitionReferences
+                ctx
+                knownCupNames
+                (competitions |> List.map _.Name |> Set.ofList)
+                competition.CompetitionType)
 
         if diagnostics.Count > 0 then
             Error { Diagnostics = List.ofSeq diagnostics }

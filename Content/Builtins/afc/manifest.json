@@ -28,10 +28,14 @@
   },
   "files": [
     {
+      "path": "content/competitions/asian-challenge-cup.json",
+      "sha256": "74145e2cfb7223d97f8b8147b014c603790194c54353733bd37bb80b9b16c4e0"
+    },
+    {
       "path": "content/competitions/asian-champions-cup.json",
       "sha256": "3487a29a5329570b09ad681be5672ae140f286eb8a1efda94e7a6fff9be53c8f"
     }
   ],
   "signature": null,
-  "packageSha256": "bdab67085c04d4c5a646d3d17f1a6bfd1bc6f09a9fc8b30182da10fa624a0fa6"
+  "packageSha256": "cf20f283d23021230988a2e3456a15f2d3eb816efd5a2a8e845ce435459a7b0a"
 }

@@ -33,7 +33,7 @@ module WorldGen =
     let private emptyComp id name compType country season clubIds fixtures =
         { Id = id
           Name = name
-          BroadcastIdentity = BroadcastIdentity.generated ($"builtin/competition/{CompetitionId.value id}")
+          BroadcastIdentity = BroadcastIdentity.generated ($"builtin/competition/{int id}")
           Type = compType
           Country = country
           Season = season
@@ -52,12 +52,24 @@ module WorldGen =
 
     /// Clubs that qualify for a continental cup, read from the league tables in `competitions`. Pass the tables of the
     /// season just finished: a roll reorders club lists before it regenerates fixtures, and those lists do not rank.
+    /// The clubs entered this season in the international competition of that name.
+    let enteredIn (competitions: Map<CompetitionId, Competition>) (name: string) : ClubId list =
+        competitions.Values
+        |> Seq.filter (fun comp ->
+            comp.Name = name
+            && match comp.Type with
+               | InternationalCup _ -> true
+               | _ -> false)
+        |> Seq.collect _.ClubIds
+        |> List.ofSeq
+
     let resolveSlots
         (slots: QualificationSlot list)
         (confOpt: Confederation option)
         (allCountryData: CountryData list)
         (reputationOf: ClubId -> int)
         (competitions: Map<CompetitionId, Competition>)
+        (enteredIn: string -> ClubId list)
         : ClubId list =
         let countryInConf (code: CountryCode) =
             match confOpt with
@@ -66,19 +78,55 @@ module WorldGen =
                 allCountryData
                 |> List.exists (fun c -> c.Country.Code = code && c.Country.Confederation = conf)
 
-        // The Final decides the winner once a cup has been played. Before the first season has a Final, the
-        // cup's first listed club stands in, which is the behaviour the generated first season relies on.
+        // A national cup counts only inside the confederation; an international cup is already the confederation's
+        // own, or the world's, so its finalists qualify wherever they come from.
+        let namedCups competitionName =
+            competitions
+            |> Map.toList
+            |> List.filter (fun (_, comp) ->
+                comp.Name = competitionName
+                && match comp.Type, comp.Country with
+                   | NationalCup _, Some code -> countryInConf code
+                   | InternationalCup _, _ -> true
+                   | _ -> false)
+            |> List.map snd
+
+        // The Final decides both finalists once a cup has been played. Before the first season has a Final, the
+        // cup's first two listed clubs stand in, which is the behaviour the generated first season relies on.
+        let finalists (comp: Competition) =
+            match comp.KnockoutTies.Values |> Seq.tryFind (fun tie -> tie.Round = Final) with
+            | Some tie when tie.WinnerId.IsSome ->
+                let winner = tie.WinnerId.Value
+
+                let runnerUp =
+                    if winner = tie.HomeClubId then
+                        tie.AwayClubId
+                    else
+                        tie.HomeClubId
+
+                Some winner, Some runnerUp
+            | _ -> List.tryHead comp.ClubIds, comp.ClubIds |> List.tryItem 1
+
         let cupWinnerIds competitionName =
+            namedCups competitionName |> List.choose (finalists >> fst)
+
+        let cupRunnerUpIds competitionName =
+            namedCups competitionName |> List.choose (finalists >> snd)
+
+        let nationalCupWinnerIds =
             competitions
             |> Map.toList
             |> List.choose (fun (_, comp) ->
                 match comp.Type, comp.Country with
-                | NationalCup _, Some code when countryInConf code && comp.Name = competitionName ->
-                    comp.KnockoutTies.Values
-                    |> Seq.tryFind (fun tie -> tie.Round = Final)
-                    |> Option.bind _.WinnerId
-                    |> Option.orElse (List.tryHead comp.ClubIds)
+                | NationalCup _, Some code when countryInConf code -> finalists comp |> fst
                 | _ -> None)
+
+        let excluded =
+            slots
+            |> List.collect (function
+                | NotQualifiedFor name -> enteredIn name
+                | _ -> [])
+            |> Set.ofList
 
         let titleHolderIds =
             competitions
@@ -108,10 +156,27 @@ module WorldGen =
                         |> Some
                     | _ -> None)
                 |> List.concat
+            | CountryLeaguePosition(country, LeagueLevel lvl, fromPos, toPos) ->
+                competitions
+                |> Map.toList
+                |> List.choose (fun (_, comp) ->
+                    match comp.Type, comp.Country with
+                    | NationalLeague(LeagueLevel l, _), Some code when l = lvl && code = country ->
+                        finalOrder reputationOf comp
+                        |> List.indexed
+                        |> List.filter (fun (index, _) -> index >= fromPos - 1 && index < toPos)
+                        |> List.map snd
+                        |> Some
+                    | _ -> None)
+                |> List.concat
             | TitleHolder -> titleHolderIds
             | CupWinner competitionName -> cupWinnerIds competitionName
+            | CupRunnerUp competitionName -> cupRunnerUpIds competitionName
+            | NationalCupWinners -> nationalCupWinnerIds
+            | NotQualifiedFor _ -> []
             | ConfederationSlot _ -> [])
         |> List.distinct
+        |> List.filter (fun clubId -> not (Set.contains clubId excluded))
 
     let private generateLeagues (year: int) (countryData: CountryData) (counters: Counters) (acc: WorldAcc) : WorldAcc =
         let clubsByLevel =
@@ -277,10 +342,18 @@ module WorldGen =
         let qualifyingClubIds, format =
             match compType with
             | InternationalCup(confOpt, fmt, slots) ->
-                resolveSlots slots confOpt allCountryData (reputationOf acc) acc.Competitions, fmt
+                resolveSlots
+                    slots
+                    confOpt
+                    allCountryData
+                    (reputationOf acc)
+                    acc.Competitions
+                    (enteredIn acc.Competitions),
+                fmt
             | _ -> [], StraightKnockout(SingleLeg ExtraTimeThenPenalties)
 
-        if qualifyingClubIds.IsEmpty then
+        // A single qualifier has nobody to play, as when a career's countries leave a super cup one finalist short.
+        if qualifyingClubIds.Length < 2 then
             acc
         else
             let config = WorldEngineConfig.defaultWorldEngine
@@ -305,6 +378,39 @@ module WorldGen =
                         compId
                         { comp with
                             KnockoutTies = FixtureGen.toTieMap stage.Ties } }
+
+    /// A competition that qualifies through another's finalists is generated after it, so its first season finds
+    /// that competition's clubs. Otherwise the declared order is kept.
+    let orderByQualification (competitions: (string * CompetitionType) list) : (string * CompetitionType) list =
+        let names = competitions |> List.map fst |> Set.ofList
+
+        let sources (competitionType: CompetitionType) =
+            match competitionType with
+            | InternationalCup(_, _, slots) ->
+                slots
+                |> List.choose (function
+                    | CupWinner name
+                    | CupRunnerUp name
+                    | NotQualifiedFor name when Set.contains name names -> Some name
+                    | _ -> None)
+            | _ -> []
+
+        let rec place (placed: (string * CompetitionType) list) (waiting: (string * CompetitionType) list) =
+            match waiting with
+            | [] -> List.rev placed
+            | _ ->
+                let ready, blocked =
+                    waiting
+                    |> List.partition (fun (name, competitionType) ->
+                        sources competitionType
+                        |> List.forall (fun source -> source = name || placed |> List.exists (fst >> (=) source)))
+
+                // A cycle of references can never be ordered, so the rest keep their declared order.
+                match ready with
+                | [] -> List.rev placed @ blocked
+                | _ -> place (List.rev ready @ placed) blocked
+
+        place [] competitions
 
     let private createUserManager
         (staffId: StaffId)
@@ -492,7 +598,7 @@ module WorldGen =
                             ||> List.fold (fun acc country -> generateNationalCups year seed country counters acc)
 
                     let world =
-                        (world, materialized.InternationalCompetitions)
+                        (world, orderByQualification materialized.InternationalCompetitions)
                         ||> List.fold (fun acc (name, competitionType) ->
                             generateInternational year seed name competitionType allCountryData counters acc)
 

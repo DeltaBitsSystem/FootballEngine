@@ -117,6 +117,7 @@
     <Compile Include="World\WorldAgendaTests.fs"/>
     <Compile Include="World\WorldAdvanceTests.fs"/>
     <Compile Include="World\PromotionChainTests.fs"/>
+    <Compile Include="World\QualificationTests.fs"/>
     <Compile Include="World\PopulationTests.fs"/>
     <Compile Include="World\WorldCostTests.fs"/>
     <Compile Include="World\EconomyTests.fs"/>

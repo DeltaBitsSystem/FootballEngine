@@ -1,0 +1,29 @@
+{
+  "id": "builtin.world:competition/intercontinental-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.world:competition/intercontinental-cup.name",
+  "domain": {
+    "Name": "Intercontinental Cup",
+    "Confederation": null,
+    "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "UEFA Champions League",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Copa Libertadores",
+        "Slots": null
+      }
+    ]
+  }
+}

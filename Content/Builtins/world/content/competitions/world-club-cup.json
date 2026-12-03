@@ -1,0 +1,77 @@
+{
+  "id": "builtin.world:competition/world-club-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.world:competition/world-club-cup.name",
+  "domain": {
+    "Name": "World Club Cup",
+    "Confederation": null,
+    "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "UEFA Champions League",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Copa Libertadores",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "North and Central American Champions Cup",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "African Champions Cup",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Asian Champions Cup",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Oceania Champions Cup",
+        "Slots": null
+      },
+      {
+        "Kind": "CupRunnerUp",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "UEFA Champions League",
+        "Slots": null
+      },
+      {
+        "Kind": "CupRunnerUp",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Copa Libertadores",
+        "Slots": null
+      }
+    ]
+  }
+}

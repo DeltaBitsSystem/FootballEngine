@@ -226,13 +226,11 @@ module WorldScheduler =
                 |> List.choose (fun (id, fixture) ->
                     if fixture.Played then
                         Some
-                            { Id = WorldEventId(uint64 (MatchId.value id))
+                            { Id = WorldEventId(uint64 (int id))
                               EffectiveDate = date
-                              Sequence = uint64 (MatchId.value id)
+                              Sequence = uint64 (int id)
                               Cause = None
-                              Entities =
-                                [ string (ClubId.value fixture.HomeClubId)
-                                  string (ClubId.value fixture.AwayClubId) ]
+                              Entities = [ string (int fixture.HomeClubId); string (int fixture.AwayClubId) ]
                               Payload =
                                 MatchConfirmed(
                                     id,

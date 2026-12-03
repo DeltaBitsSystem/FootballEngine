@@ -77,7 +77,7 @@ module SceneBuilder =
         carrierAfter
         |> Result.bind (fun carrier ->
             if player.VisualSlot < 0 || player.VisualSlot >= SceneRoot.teamSize then
-                Error(InvalidFrame $"player {PlayerId.value player.Id} has invalid visual slot {player.VisualSlot}")
+                Error(InvalidFrame $"player {int player.Id} has invalid visual slot {player.VisualSlot}")
             elif seats[playerRoot player].IsSome then
                 Error(InvalidFrame $"multiple players occupy visual slot {player.VisualSlot} for the same team")
             else

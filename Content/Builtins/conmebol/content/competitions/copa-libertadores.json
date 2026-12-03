@@ -1,1 +1,29 @@
-{"id":"builtin.conmebol:competition/copa-libertadores","kind":"competition","schema":1,"nameKey":"builtin.conmebol:competition/copa-libertadores.name","domain":{"Name":"Copa Libertadores","Confederation":"CONMEBOL","Format":"GTK:8;4;2;3;1;GD,GS,H2H~TwoLegs:ExtraTimeThenPenalties","Qualification":[{"Kind":"LeaguePosition","Level":0,"FromPos":1,"ToPos":3,"CompetitionName":null,"Slots":null},{"Kind":"CupWinner","Level":null,"FromPos":null,"ToPos":null,"CompetitionName":"Copa Argentina","Slots":null},{"Kind":"LeaguePosition","Level":0,"FromPos":1,"ToPos":4,"CompetitionName":null,"Slots":null},{"Kind":"CupWinner","Level":null,"FromPos":null,"ToPos":null,"CompetitionName":"Copa do Brasil","Slots":null}]}}
+{
+  "id": "builtin.conmebol:competition/copa-libertadores",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.conmebol:competition/copa-libertadores.name",
+  "domain": {
+    "Name": "Copa Libertadores",
+    "Confederation": "CONMEBOL",
+    "Format": "GTK:8;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "LeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 4,
+        "CompetitionName": null,
+        "Slots": null
+      },
+      {
+        "Kind": "NationalCupWinners",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": null,
+        "Slots": null
+      }
+    ]
+  }
+}

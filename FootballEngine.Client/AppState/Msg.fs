@@ -155,7 +155,7 @@ module AppMsgs =
         | SelectManagerWorkspace of MatchDayWorkspace
         | SelectViewerCamera of FootballEngine.Client.Match3D.ViewerCamera
         | SelectIntelligenceWorkspace of IntelligenceWorkspace
-        | SelectPlayer of FootballEngine.PlayerId option
+        | SelectPlayer of PlayerId option
         | SetEvidenceQuery of FootballEngine.Core.Match.ObservationQuery
         | SetDraftSubstitutions of SubstitutionChange list
         | SubmitDraftSubstitutions

@@ -64,7 +64,7 @@ module WorldSoak =
           Income: Dictionary<string, Money>
           Seen: Dictionary<ClubId, uint64> }
 
-    let private findBuiltins () : string =
+    let findBuiltins () : string =
         let rec walk (dir: DirectoryInfo) =
             if isNull dir then
                 None
@@ -129,6 +129,35 @@ module WorldSoak =
                         | _ -> ()
 
             seen[clubId] <- club.Finance.NextLedgerId
+
+    /// Each international competition of the closing season: who entered, whether it finished and who won it.
+    let private reportInternationals (gs: GameState) =
+        for comp in gs.Competitions.Values |> Seq.sortBy _.Name do
+            match comp.Type with
+            | InternationalCup _ when comp.Season = gs.Season ->
+                let winner =
+                    comp.KnockoutTies.Values
+                    |> Seq.tryFind (fun tie -> tie.Round = Final)
+                    |> Option.bind _.WinnerId
+                    |> Option.bind gs.Clubs.TryFind
+                    |> Option.map _.Name
+                    |> Option.defaultValue "-"
+
+                let countries =
+                    comp.ClubIds
+                    |> List.choose (fun id -> gs.Clubs.TryFind id |> Option.map _.Nationality)
+                    |> List.distinct
+                    |> List.length
+
+                printfn
+                    "  international season=%d %s: clubs=%d countries=%d complete=%b winner=%s"
+                    gs.Season
+                    comp.Name
+                    comp.ClubIds.Length
+                    countries
+                    (Competition.isComplete comp)
+                    winner
+            | _ -> ()
 
     /// The median club of each league level, account by account, over one season's ledger. Cash that drains at one
     /// level is traced to the account that drains it, instead of being guessed from the totals.
@@ -942,7 +971,7 @@ module WorldSoak =
         (finish: GameState)
         (next: GameState)
         =
-        let generated (id: FootballEngine.PlayerId) = not (initialIds.Contains id)
+        let generated (id: PlayerId) = not (initialIds.Contains id)
 
         let pairs =
             start.Players
@@ -1052,13 +1081,13 @@ module WorldSoak =
                 let rows =
                     gs.Players.Values
                     |> Seq.filter (fun p -> p.Position = GK && Player.clubOf p = Some clubId)
-                    |> Seq.map (fun p -> sprintf "%d:%A" (PlayerId.value p.Id) p.Affiliation)
+                    |> Seq.map (fun p -> sprintf "%d:%A" (int p.Id) p.Affiliation)
                     |> List.ofSeq
 
                 printfn
                     "  keeper-gap season=%d club=%d freeKeepers=%d freeStatus=[%s] clubKeeperRows=[%s]"
                     gs.Season
-                    (ClubId.value clubId)
+                    (int clubId)
                     freeKeepers
                     freeStatus
                     (String.concat "; " rows)
@@ -1079,7 +1108,7 @@ module WorldSoak =
                 printfn
                     "  keeper-gap-trial season=%d club=%d monday=%s contractedKeepersAfterUpkeep=%d"
                     gs.Season
-                    (ClubId.value clubId)
+                    (int clubId)
                     (monday.ToString("yyyy-MM-dd"))
                     trialKeepers
 
@@ -1090,7 +1119,7 @@ module WorldSoak =
                 printfn
                     "  keeper-gap-detail season=%d club=%d squad=%d contracted=%d budget=%M commit=%M cash=%M freeGkAvailable=%d"
                     gs.Season
-                    (ClubId.value clubId)
+                    (int clubId)
                     squadNow.Length
                     contractedNow.Length
                     c.Finance.WageBudget
@@ -1247,7 +1276,7 @@ module WorldSoak =
                 | _ -> None)
             |> List.ofSeq
 
-        let afterAffiliation (id: FootballEngine.PlayerId) =
+        let afterAffiliation (id: PlayerId) =
             after.Players.TryFind id |> Option.map _.Affiliation
 
         let promoted =
@@ -1643,7 +1672,7 @@ module WorldSoak =
                             comp.Name
                             comp.ClubIds.Length
                             (comp.Fixtures.Count)
-                            (ClubId.value gs.UserClubId)
+                            (int gs.UserClubId)
                             (List.contains gs.UserClubId comp.ClubIds)
                     | None -> printfn "  followed-league season=%d: none" gs.Season
 
@@ -1737,6 +1766,7 @@ module WorldSoak =
                         reportFlows gs rolled.NextSeasonGs
                         reportYouth initialIds startGs gs rolled.NextSeasonGs
                         reportCrisis config startGs gs
+                        reportInternationals gs
                         reportLedgerByLevel gs.Season (Economy.leagueIndex gs |> Map.map (fun _ (level, _) -> level)) gs
                         reportPeople startGs rolled.NextSeasonGs
 

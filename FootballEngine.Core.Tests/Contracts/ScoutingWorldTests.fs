@@ -13,16 +13,16 @@ open FootballEngine.World.Phases
 /// MatchPhase. Pure and data-driven — no GameState construction required.
 module ScoutingWorldTests =
 
-    let private pid n = FootballEngine.PlayerId n
+    let private pid n = PlayerId n
 
     let private homeId = ClubId 1
     let private awayId = ClubId 2
 
     // engine player ids: 0/1 belong to home, 2/3 to away
-    let private clubOf (p: FootballEngine.PlayerId) : ClubId option =
+    let private clubOf (p: PlayerId) : ClubId option =
         match p with
-        | FootballEngine.PlayerId n when n < 2 -> Some homeId
-        | FootballEngine.PlayerId n when n < 4 -> Some awayId
+        | PlayerId n when n < 2 -> Some homeId
+        | PlayerId n when n < 4 -> Some awayId
         | _ -> None
 
     let private ev tick data : MatchEvent = { Tick = tick; Data = data }

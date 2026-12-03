@@ -143,7 +143,7 @@ module CompetitionProgressTests =
 
                   // Even fixtures go to the home side, odd ones to the away side, so both kinds of winner appear.
                   let scoreRound1 (fixture: MatchFixture) =
-                      if MatchId.value fixture.Id % 2 = 0 then 1, 0 else 0, 1
+                      if int fixture.Id % 2 = 0 then 1, 0 else 0, 1
 
                   let gs2 =
                       playCup gs1 (CompetitionId cupId) (fun _ -> true) scoreRound1
@@ -331,7 +331,7 @@ module CompetitionProgressTests =
 
                       let fixture: MatchFixture =
                           { Id = fixtureId
-                            CompetitionId = CompetitionId(700 + MatchId.value fixtureId)
+                            CompetitionId = CompetitionId(700 + int fixtureId)
                             Round = Some Final
                             HomeClubId = (ClubId 901)
                             AwayClubId = (ClubId 902)
@@ -342,7 +342,7 @@ module CompetitionProgressTests =
                             Events = []
                             Review = None }
 
-                      { Id = CompetitionId(700 + MatchId.value fixtureId)
+                      { Id = CompetitionId(700 + int fixtureId)
                         Name = "Coin Cup"
                         BroadcastIdentity = BroadcastIdentity.generated "competition:coin-cup"
                         Type = NationalCup(StraightKnockout(SingleLeg ExtraTimeThenPenalties), [])
@@ -506,7 +506,7 @@ module CompetitionProgressTests =
                   Expect.isEmpty cup.KnockoutTies "no knockout before the groups finish"
 
                   let score (fixture: MatchFixture) =
-                      match MatchId.value fixture.Id % 3 with
+                      match int fixture.Id % 3 with
                       | 0 -> 0, 1
                       | 1 -> 2, 0
                       | _ -> 1, 1
@@ -621,7 +621,7 @@ module CompetitionProgressTests =
 
                       for compId, cup in cups do
                           match championOf cup with
-                          | None -> failtestf "cup %d has no champion" (CompetitionId.value compId)
+                          | None -> failtestf "cup %d has no champion" (int compId)
                           | Some champion ->
                               let published =
                                   result.NextSeasonGs.News
@@ -630,9 +630,7 @@ module CompetitionProgressTests =
                                       | NewsKind.Champion(club, cid) -> cid = compId && club = champion
                                       | _ -> false)
 
-                              Expect.isTrue
-                                  published
-                                  (sprintf "cup %d champion is published" (CompetitionId.value compId))
+                              Expect.isTrue published (sprintf "cup %d champion is published" (int compId))
 
                       let codes (state: GameState) =
                           WorldInvariants.check config state

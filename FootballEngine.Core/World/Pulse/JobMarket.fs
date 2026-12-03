@@ -187,7 +187,7 @@ module JobMarket =
 
                     let state =
                         { hired with
-                            Staff = hired.Staff |> Map.add coach.Id coach
+                            Staff = GameState.addStaff coach hired.Staff
                             Clubs = hired.Clubs |> Map.add club.Id club
                             UserClubId = club.Id
                             JobOffers = [] }

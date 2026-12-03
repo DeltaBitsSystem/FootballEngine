@@ -237,7 +237,7 @@ module AuthoredPlayersTests =
                       |> List.map (fun (id, p) ->
                           sprintf
                               "%d|%s|%s|%d|%d|%A|%A|%A"
-                              (PlayerId.value id)
+                              (int id)
                               p.Name
                               (p.Birthday.ToString("O", Globalization.CultureInfo.InvariantCulture))
                               p.CurrentSkill

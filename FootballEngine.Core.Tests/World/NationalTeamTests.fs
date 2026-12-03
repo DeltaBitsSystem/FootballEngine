@@ -107,7 +107,7 @@ module NationalTeamTests =
         [ for club in clubs do
               for day in 1..30 ->
                   FixtureGen.makeFixture
-                      (ClubId.value club * 100 + day)
+                      (int club * 100 + day)
                       (CompetitionId 0)
                       (DateTime(2027, 6, day))
                       None
@@ -129,7 +129,8 @@ module NationalTeamTests =
                                 [ (ClubId 12), 40; (ClubId 11), 33; (ClubId 10), 20; (ClubId 13), 5 ] ]
 
                   let qualified =
-                      WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 2) ] None [] (fun _ -> 0) comps
+                      WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 2) ] None [] (fun _ -> 0) comps (fun _ ->
+                          [])
 
                   Expect.equal qualified [ (ClubId 12); ClubId 11 ] "the two places follow the table"
 
@@ -139,13 +140,14 @@ module NationalTeamTests =
                       Map.ofList [ CompetitionId 1, league 1 [ (ClubId 10); ClubId 11; ClubId 12; ClubId 13 ] [] ]
 
                   let reputation club =
-                      match ClubId.value club with
+                      match int club with
                       | 13 -> 9000
                       | 12 -> 8000
                       | _ -> 1000
 
                   let qualified =
-                      WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 1) ] None [] reputation comps
+                      WorldGen.resolveSlots [ LeaguePosition(LeagueLevel 0, 1, 1) ] None [] reputation comps (fun _ ->
+                          [])
 
                   Expect.equal qualified [ (ClubId 13) ] "the strongest club by reputation takes the place"
 

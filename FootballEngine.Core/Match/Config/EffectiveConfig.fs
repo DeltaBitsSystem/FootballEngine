@@ -42,10 +42,24 @@ module EffectiveConfig =
           Hash = hash
           Revision = hash }
 
+    // Every fixture of a career resolves the same immutable config instance; validating and serialising it once per
+    // instance instead of once per match removes most of the world loop's cost. The table is keyed by reference and
+    // thread safe, since a day's fixtures run in parallel, and it never holds a config alive. It holds a Lazy because
+    // racing threads may each run GetValue's factory; they all force the one Lazy it publishes, so validation runs once.
+    let private resolved =
+        System.Runtime.CompilerServices.ConditionalWeakTable<BalanceConfig, Lazy<Result<EffectiveConfig, ConfigError>>>()
+
     let fromBalance (config: BalanceConfig) : Result<EffectiveConfig, ConfigError> =
-        match ConfigValidation.validateAll config with
-        | Ok() -> Ok(make config)
-        | Error errors -> Error(InvalidWorldConfig errors)
+        resolved
+            .GetValue(
+                config,
+                fun config ->
+                    lazy
+                        (match ConfigValidation.validateAll config with
+                         | Ok() -> Ok(make config)
+                         | Error errors -> Error(InvalidWorldConfig errors))
+            )
+            .Value
 
     /// Defaults, then mods ordered by stable id, then the career override.
     /// A failed import returns an error; callers can retain their previous value.

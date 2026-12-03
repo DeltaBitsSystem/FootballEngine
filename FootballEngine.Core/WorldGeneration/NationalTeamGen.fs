@@ -34,11 +34,11 @@ module NationalTeamGen =
             gs.Competitions.Values |> Seq.collect (fun comp -> comp.Fixtures.Keys)
 
         seq {
-            yield! gs.Clubs.Keys |> Seq.map ClubId.value
-            yield! gs.Staff.Keys |> Seq.map StaffId.value
-            yield! gs.Players.Keys |> Seq.map PlayerId.value
-            yield! gs.Competitions.Keys |> Seq.map CompetitionId.value
-            yield! fixtureIds |> Seq.map MatchId.value
+            yield! gs.Clubs.Keys |> Seq.map int
+            yield! gs.Staff.Keys |> Seq.map int
+            yield! gs.Players.Keys |> Seq.map int
+            yield! gs.Competitions.Keys |> Seq.map int
+            yield! fixtureIds |> Seq.map int
         }
         |> Seq.fold max 0
         |> fun highest -> highest + 1
@@ -209,7 +209,7 @@ module NationalTeamGen =
         : Competition =
         { Id = id
           Name = name
-          BroadcastIdentity = BroadcastIdentity.generated ($"national/competition/{CompetitionId.value id}")
+          BroadcastIdentity = BroadcastIdentity.generated ($"national/competition/{int id}")
           Type = compType
           Country = None
           Season = season

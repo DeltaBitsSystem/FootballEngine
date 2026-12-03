@@ -153,7 +153,7 @@ module CompetitionProgress =
             fixture.AwayClubId
         else
             let seed =
-                PulseRandom.seedFor gs.ExecutionSeed fixture.ScheduledDate "cup-tiebreak" (MatchId.value fixture.Id)
+                PulseRandom.seedFor gs.ExecutionSeed fixture.ScheduledDate "cup-tiebreak" (int fixture.Id)
 
             if PulseRandom.roll seed < 0.5 then
                 fixture.HomeClubId
@@ -219,7 +219,7 @@ module CompetitionProgress =
     let private nextMatchId (gs: GameState) : int =
         gs.Competitions
         |> Map.values
-        |> Seq.collect (fun comp -> comp.Fixtures |> Map.keys |> Seq.map MatchId.value)
+        |> Seq.collect (fun comp -> comp.Fixtures |> Map.keys |> Seq.map int)
         |> Seq.fold max 0
         |> fun highest -> highest + 1
 

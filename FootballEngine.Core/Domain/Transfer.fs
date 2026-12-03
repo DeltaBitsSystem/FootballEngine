@@ -78,6 +78,21 @@ module TransferNegotiation =
         | Contracted(_, contract) -> Money.ofDecimal (decimal (Money.toFloat contract.Salary * config.RaiseDemandRatio))
         | _ -> Player.playerSalary p.CurrentSkill
 
+    /// The lowest buyer reputation a player leaves `seller` for. A contracted player will not leave a club far above
+    /// the buyer unless he asked to go or is unhappy; a free agent, or a player with no seller, minds no gap.
+    let reputationFloor (config: MarketConfig) (seller: Club option) (p: Player) : int =
+        match seller, p.Affiliation with
+        | Some s, Contracted _ when not (p.Mood.TransferListed || p.Mood.Unrest.IsSome) ->
+            s.Reputation - config.PlayerReputationGap
+        | _ -> Int32.MinValue
+
+    /// Whether `salary` meets what he asks: his demand, less the homecoming discount when the buyer is a former home.
+    let acceptsSalary (config: MarketConfig) (people: PeopleConfig) (homecoming: bool) (p: Player) (salary: Money) =
+        if homecoming then
+            salary >= demandOf config p * decimal people.HomeSalaryDiscount
+        else
+            salary >= demandOf config p
+
     /// A player accepts when his salary matches his demand. A contracted player wants a raise to change clubs, and
     /// he will not leave a club far above the buyer unless he asked to go or is unhappy. Free agents need only the
     /// market salary for his skill. A player returning to a former home takes the homecoming discount and does not
@@ -92,22 +107,10 @@ module TransferNegotiation =
         : PlayerResponse =
         let homecoming = PlayerSpells.isFormerHome people buyer.Id p
 
-        let salaryAccepted =
-            if homecoming then
-                salary >= demandOf config p * decimal people.HomeSalaryDiscount
-            else
-                salary >= demandOf config p
-
-        let reputationAccepted =
-            homecoming
-            || (match seller, p.Affiliation with
-                | Some s, Contracted _ ->
-                    p.Mood.TransferListed
-                    || p.Mood.Unrest.IsSome
-                    || buyer.Reputation >= s.Reputation - config.PlayerReputationGap
-                | _ -> true)
-
-        if salaryAccepted && reputationAccepted then
+        if
+            acceptsSalary config people homecoming p salary
+            && (homecoming || buyer.Reputation >= reputationFloor config seller p)
+        then
             ContractOffered(salary, config.TransferContractYears)
         else
             ContractRejectedByPlayer
@@ -228,8 +231,7 @@ module Transfer =
         : Result<GameState, string> =
         match gs.Clubs |> Map.tryFind buyer.Id, gs.Clubs |> Map.tryFind seller.Id with
         | Some currentBuyer, Some currentSeller ->
-            let reservationId =
-                $"transfer:{PlayerId.value player.Id}:{ClubId.value buyer.Id}:{fee}"
+            let reservationId = $"transfer:{int player.Id}:{int buyer.Id}:{fee}"
 
             let obligation =
                 { Id = reservationId

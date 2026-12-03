@@ -1,0 +1,41 @@
+{
+  "format": "football-engine.mod",
+  "formatVersion": 1,
+  "modId": "builtin.world",
+  "version": "1.0.0",
+  "engine": {
+    "minInclusive": "2026.1.0",
+    "maxExclusive": "2027.0.0"
+  },
+  "api": {
+    "content": 1,
+    "scripts": 0
+  },
+  "namespace": "builtin.world",
+  "title": "World club competitions",
+  "authors": [
+    {
+      "id": "football-engine.builtin",
+      "displayName": "FootballEngine Team"
+    }
+  ],
+  "description": "Built-in World Club Cup, Intercontinental Cup",
+  "dependencies": [],
+  "precedence": {
+    "layer": 137,
+    "after": [],
+    "before": []
+  },
+  "files": [
+    {
+      "path": "content/competitions/intercontinental-cup.json",
+      "sha256": "a3d050809987a2ba73dd968cd5fc05a98fd9eb66270ea1ae4e66f6c1614941ea"
+    },
+    {
+      "path": "content/competitions/world-club-cup.json",
+      "sha256": "14c2812db937158285bfc2913718402e7a04b8783134aa658917b49caf87ef65"
+    }
+  ],
+  "signature": null,
+  "packageSha256": "5adc09d558b4c04bb4ec79542edcbc201fadd63bc6d4e63e45d30b11088f7162"
+}

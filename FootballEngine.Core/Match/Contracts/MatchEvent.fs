@@ -842,7 +842,7 @@ module MatchEvent =
         | EventData.RestartAuthorized _ -> "Restart authorized"
         | EventData.RestartCommandIssued _ -> "Restart command issued"
         | EventData.RestartContact _ -> "Restart contact"
-        | EventData.FootContact(player, foot, kind, _, _, _) -> $"{PlayerId.value player} {foot} foot contact ({kind})"
+        | EventData.FootContact(player, foot, kind, _, _, _) -> $"{int player} {foot} foot contact ({kind})"
         | EventData.PhysicalContact contact ->
             sprintf
                 "Physical contact %A (%A/%A, impulse %.3f)"
@@ -850,7 +850,7 @@ module MatchEvent =
                 contact.SurfaceA
                 contact.SurfaceB
                 contact.NormalImpulse
-        | EventData.FootStrikeCancelled player -> $"{PlayerId.value player} foot strike cancelled"
+        | EventData.FootStrikeCancelled player -> $"{int player} foot strike cancelled"
         | EventData.RestartCompleted _ -> "Restart completed"
         | EventData.RestartPlanChanged _ -> "Restart plan changed"
         | EventData.BallLoose(_, _) -> "Ball loose"

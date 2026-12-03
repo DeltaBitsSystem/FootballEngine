@@ -121,16 +121,23 @@ module FixtureGen =
     let toTieMap (ties: KnockoutTie list) : Map<int, KnockoutTie> =
         ties |> List.map (fun tie -> tie.TieId, tie) |> Map.ofList
 
-    // Days each club already plays on. A new round keeps a day's distance from every one of them.
-    let private busyDays (fixtures: MatchFixture list) : Map<ClubId, Set<DateTime>> =
+    // Days each of `clubs` already plays on. A new round keeps a day's distance from every one of them. Only the
+    // round's own clubs are ever asked about, so only they are recorded: the busy list holds the whole world's
+    // fixtures, and mapping every club in it for every round grew with cups times fixtures.
+    let private busyDays (clubs: ClubId list) (fixtures: MatchFixture list) : Map<ClubId, Set<DateTime>> =
+        let asked = Set.ofList clubs
+
         fixtures
         |> List.fold
             (fun (acc: Map<ClubId, Set<DateTime>>) (fixture: MatchFixture) ->
                 let day = fixture.ScheduledDate.Date
 
                 let mark club (acc: Map<ClubId, Set<DateTime>>) =
-                    acc
-                    |> Map.add club (acc |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add day)
+                    if asked.Contains club then
+                        acc
+                        |> Map.add club (acc |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add day)
+                    else
+                        acc
 
                 acc |> mark fixture.HomeClubId |> mark fixture.AwayClubId)
             Map.empty
@@ -200,12 +207,16 @@ module FixtureGen =
                     else
                         // The last playable day can already be taken by one of the clubs, so the latest day that is
                         // free for both is searched backwards from it, and only a full season keeps the last day.
-                        let seasonStart =
-                            DateTime(ctx.Season, ctx.Config.SeasonStartMonth, ctx.Config.SeasonStartDay)
+                        // The search stops at tomorrow: today's matches are already played, and a round dated in
+                        // the past would never be played at all.
+                        let earliestPossible =
+                            max
+                                (DateTime(ctx.Season, ctx.Config.SeasonStartMonth, ctx.Config.SeasonStartDay))
+                                (ctx.Today.Date.AddDays 1.0)
 
                         let latestFree =
                             Seq.unfold (fun (day: DateTime) -> Some(day, day.AddDays -1.0)) lastDay
-                            |> Seq.takeWhile (fun day -> day >= seasonStart)
+                            |> Seq.takeWhile (fun day -> day >= earliestPossible)
                             |> Seq.filter playable
                             |> Seq.tryFind free
 
@@ -286,35 +297,35 @@ module FixtureGen =
         let byes = byesOf ctx entrants
         let playing = entrants |> List.filter (fun club -> not (List.contains club byes))
 
-        let seed =
-            PulseRandom.seedFor ctx.ExecutionSeed ctx.Today "cup-draw" (CompetitionId.value ctx.Cup)
+        let seed = PulseRandom.seedFor ctx.ExecutionSeed ctx.Today "cup-draw" (int ctx.Cup)
 
         let pairs = pairUp ctx (drawOrder seed playing)
-        let busy = busyDays ctx.Busy
+        let busy = busyDays playing ctx.Busy
         let firstPick = firstFreeDay ctx busy playing notBefore
+
+        // The first leg counts as busy: at the end of a full season both legs fall back to the same last free day
+        // otherwise, and the tie's two matches clash.
+        let withFirstLegOf =
+            playing
+            |> List.fold
+                (fun (acc: Map<ClubId, Set<DateTime>>) club ->
+                    acc
+                    |> Map.add club (acc |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add firstPick))
+                busy
 
         let secondPick =
             match legs with
             | TwoLegs _ ->
-                // The first leg counts as busy: at the end of a full season both legs fall back to the same last free
-                // day otherwise, and the tie's two matches clash.
-                let withFirstLeg =
-                    playing
-                    |> List.fold
-                        (fun (acc: Map<ClubId, Set<DateTime>>) club ->
-                            acc
-                            |> Map.add
-                                club
-                                (acc |> Map.tryFind club |> Option.defaultValue Set.empty |> Set.add firstPick))
-                        busy
-
-                Some(firstFreeDay ctx withFirstLeg playing (firstPick.AddDays(float ctx.Config.TwoLegGapDays)))
+                Some(firstFreeDay ctx withFirstLegOf playing (firstPick.AddDays(float ctx.Config.TwoLegGapDays)))
             | SingleLeg _ -> None
 
         // The fallback searches backwards from the season end, so the second pick can come before the first; the
-        // earlier day is always the first leg.
+        // earlier day is always the first leg. When the season has no second free day left, only a clash could hold
+        // two legs, so the tie becomes one match, which a knockout without a second leg settles by extra time and
+        // penalties.
         let date, secondLegDate =
             match secondPick with
+            | Some second when not (isFree withFirstLegOf playing second) -> firstPick, None
             | Some second when second < firstPick -> second, Some firstPick
             | other -> firstPick, other
 
@@ -395,7 +406,7 @@ module FixtureGen =
                     else
                         (fixtures |> List.map _.ScheduledDate |> List.max).AddDays(float ctx.Config.CupRoundGapDays)
 
-                let day = firstFreeDay ctx (busyDays (ctx.Busy @ fixtures)) clubs earliest
+                let day = firstFreeDay ctx (busyDays clubs (ctx.Busy @ fixtures)) clubs earliest
 
                 let created =
                     today

@@ -218,28 +218,64 @@ module JsonConverters =
               FromPos = Some fromPos
               ToPos = Some toPos
               CompetitionName = None
-              Slots = None }
+              Slots = None
+              Country = None }
+        | CountryLeaguePosition(country, LeagueLevel lvl, fromPos, toPos) ->
+            { Kind = "CountryLeaguePosition"
+              Level = Some lvl
+              FromPos = Some fromPos
+              ToPos = Some toPos
+              CompetitionName = None
+              Slots = None
+              Country = Some country }
+        | NationalCupWinners ->
+            { Kind = "NationalCupWinners"
+              Level = None
+              FromPos = None
+              ToPos = None
+              CompetitionName = None
+              Slots = None
+              Country = None }
+        | NotQualifiedFor name ->
+            { Kind = "NotQualifiedFor"
+              Level = None
+              FromPos = None
+              ToPos = None
+              CompetitionName = Some name
+              Slots = None
+              Country = None }
+        | CupRunnerUp name ->
+            { Kind = "CupRunnerUp"
+              Level = None
+              FromPos = None
+              ToPos = None
+              CompetitionName = Some name
+              Slots = None
+              Country = None }
         | CupWinner name ->
             { Kind = "CupWinner"
               Level = None
               FromPos = None
               ToPos = None
               CompetitionName = Some name
-              Slots = None }
+              Slots = None
+              Country = None }
         | TitleHolder ->
             { Kind = "TitleHolder"
               Level = None
               FromPos = None
               ToPos = None
               CompetitionName = None
-              Slots = None }
+              Slots = None
+              Country = None }
         | ConfederationSlot n ->
             { Kind = "ConfederationSlot"
               Level = None
               FromPos = None
               ToPos = None
               CompetitionName = None
-              Slots = Some n }
+              Slots = Some n
+              Country = None }
 
     let qualSlotFromDto (d: QualificationSlotDto) : Result<QualificationSlot, string> =
         match d.Kind with
@@ -247,10 +283,23 @@ module JsonConverters =
             match d.Level, d.FromPos, d.ToPos with
             | Some lvl, Some fp, Some tp -> Ok(LeaguePosition(LeagueLevel lvl, fp, tp))
             | _ -> Error "LeaguePosition requires Level, FromPos, ToPos"
+        | "CountryLeaguePosition" ->
+            match d.Country, d.Level, d.FromPos, d.ToPos with
+            | Some country, Some lvl, Some fp, Some tp -> Ok(CountryLeaguePosition(country, LeagueLevel lvl, fp, tp))
+            | _ -> Error "CountryLeaguePosition requires Country, Level, FromPos, ToPos"
         | "CupWinner" ->
             match d.CompetitionName with
             | Some name -> Ok(CupWinner name)
             | None -> Error "CupWinner requires CompetitionName"
+        | "NationalCupWinners" -> Ok NationalCupWinners
+        | "NotQualifiedFor" ->
+            match d.CompetitionName with
+            | Some name -> Ok(NotQualifiedFor name)
+            | None -> Error "NotQualifiedFor requires CompetitionName"
+        | "CupRunnerUp" ->
+            match d.CompetitionName with
+            | Some name -> Ok(CupRunnerUp name)
+            | None -> Error "CupRunnerUp requires CompetitionName"
         | "TitleHolder" -> Ok TitleHolder
         | "ConfederationSlot" ->
             match d.Slots with

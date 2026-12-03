@@ -109,7 +109,8 @@ module CompetitionTests =
                         // The weekday after lastDay makes the first midweek slot fall past the season end.
                         Midweek = (lastDay.AddDays 1.0).DayOfWeek
                         ExecutionSeed = 1UL
-                        Today = lastDay
+                        // Drawn before the free day: a round can only take a day that is still to come.
+                        Today = freeDay.AddDays -20.0
                         Reputation = fun _ -> 0
                         GroupSlot = fun _ -> None
                         Busy = busy }
@@ -165,7 +166,8 @@ module CompetitionTests =
                         Season = season
                         Midweek = (lastDay.AddDays 1.0).DayOfWeek
                         ExecutionSeed = 1UL
-                        Today = lastDay
+                        // Drawn before both free days: a round can only take days that are still to come.
+                        Today = earlyFree.AddDays -20.0
                         Reputation = fun _ -> 0
                         GroupSlot = fun _ -> None
                         Busy = busy }
@@ -180,6 +182,61 @@ module CompetitionTests =
 
                   Expect.equal (dateOf tie.Leg1FixtureId) earlyFree "the first leg takes the earlier free day"
                   Expect.equal (dateOf tie.Leg2FixtureId) lateFree "the second leg takes the later free day"
+
+              testCase
+                  "a round opened on the season's penultimate day is dated tomorrow, as one match when two legs cannot fit"
+              <| fun _ ->
+                  let config = WorldEngineConfig.defaultWorldEngine
+                  let season = 2026
+                  let seasonStart = DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
+
+                  let lastDay =
+                      DateTime(season + 1, config.SeasonStartMonth, config.SeasonStartDay).AddDays -1.0
+
+                  let today = lastDay.AddDays -1.0
+
+                  // The clubs play up to today with three-day gaps in the past, so free days exist only behind today; lastDay is
+                  // the one still to come. Before the fix the final was dated on a past free day and never played.
+                  let busy =
+                      [ for offset in 0 .. int (today - seasonStart).TotalDays do
+                            let day = seasonStart.AddDays(float offset)
+
+                            if offset % 10 > 2 then
+                                FixtureGen.makeFixture
+                                    (10_000 + offset)
+                                    (CompetitionId 1)
+                                    day
+                                    None
+                                    (ClubId 1)
+                                    (ClubId 2) ]
+
+                  let ctx: FixtureGen.CupContext =
+                      { Config = config
+                        Cup = (CompetitionId 2)
+                        Season = season
+                        Midweek = (lastDay.AddDays 1.0).DayOfWeek
+                        ExecutionSeed = 1UL
+                        Today = today
+                        Reputation = fun _ -> 0
+                        GroupSlot = fun _ -> None
+                        Busy = busy }
+
+                  let stage =
+                      FixtureGen.knockoutRound
+                          ctx
+                          (TwoLegs ExtraTimeThenPenalties)
+                          [ (ClubId 1); ClubId 2 ]
+                          (today.AddDays 3.0)
+                          1
+                          1
+
+                  Expect.all
+                      stage.Fixtures
+                      (fun f -> f.ScheduledDate.Date > today && f.ScheduledDate.Date <= lastDay)
+                      "every match of the round is still to be played this season"
+
+                  Expect.equal stage.Fixtures.Length 1 "a tie with one day left is a single match"
+                  Expect.isNone stage.Ties.Head.Leg2FixtureId "the tie has no second leg, so it is settled on the day"
 
               testCase "rescheduling preserves identity and rejects collisions"
               <| fun _ ->

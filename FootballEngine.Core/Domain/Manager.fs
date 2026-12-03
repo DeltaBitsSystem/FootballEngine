@@ -111,12 +111,13 @@ module SquadAnalysis =
 module TargetSelection =
 
     /// A positional gap takes the best candidates at the position; a quality need takes only those who beat the
-    /// club's current best there by the upgrade gap, since anyone else would not change the XI.
+    /// club's current best there by the upgrade gap, since anyone else would not change the XI. `candidatesAt` lists
+    /// a position's candidates best first (by skill, ties in a fixed order), so each need reads only its first few.
     let selectTargets
         (market: MarketConfig)
         (squad: Player list)
         (needs: SquadNeed list)
-        (candidates: Player list)
+        (candidatesAt: Position -> Player seq)
         : TransferTarget list =
         let target (priority: float) (p: Player) =
             { PlayerId = p.Id
@@ -132,21 +133,20 @@ module TargetSelection =
                     |> List.filter (fun p -> p.Position = pos)
                     |> List.fold (fun best p -> max best p.CurrentSkill) 0
 
-                candidates
-                |> List.filter (fun p -> p.Position = pos && p.CurrentSkill >= bestHere + market.QualityUpgradeGap)
-                |> List.sortByDescending _.CurrentSkill
-                |> List.truncate 2
-                |> List.map (target 1.0)
-            | NeedsPosition pos ->
-                candidates
-                |> List.filter (fun p -> p.Position = pos)
-                |> List.sortByDescending _.CurrentSkill
-                |> List.truncate 2
-                |> List.map (target 3.0)
-            | NeedsDepth pos ->
-                candidates
-                |> List.filter (fun p -> p.Position = pos)
-                |> List.sortByDescending _.CurrentSkill
-                |> List.truncate 2
-                |> List.map (target 2.0))
+                // Best first, so the first candidate below the gap ends the run.
+                candidatesAt pos
+                |> Seq.takeWhile (fun p -> p.CurrentSkill >= bestHere + market.QualityUpgradeGap)
+                |> Seq.truncate 2
+                |> Seq.map (target 1.0)
+                |> List.ofSeq
+            | NeedsPosition pos -> candidatesAt pos |> Seq.truncate 2 |> Seq.map (target 3.0) |> List.ofSeq
+            | NeedsDepth pos -> candidatesAt pos |> Seq.truncate 2 |> Seq.map (target 2.0) |> List.ofSeq)
         |> List.distinctBy (fun t -> t.PlayerId)
+
+    /// A list of candidates as selectTargets reads them: per position, best first, ties in list order.
+    let bestFirst (candidates: Player list) : Position -> Player seq =
+        fun position ->
+            candidates
+            |> List.filter (fun p -> p.Position = position)
+            |> List.sortByDescending _.CurrentSkill
+            |> Seq.ofList

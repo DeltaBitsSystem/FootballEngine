@@ -298,5 +298,36 @@ module WorldPulseTests =
                   Expect.equal published.News.Length 1 "detector candidate published"
                   Expect.equal (WorldPulse.run config date state) state "phase 1 registers no detectors" ]
 
+    let private queueTests =
+        testList
+            "Pulse queues"
+            [ testCase "a matchday with thousands of appearances keeps every one for the pulse, oldest included"
+              <| fun _ ->
+                  // 600 matches of 11 players each: more appearances than a big world's matchday needs to lose any.
+                  let sides =
+                      [ for side in 0..599 ->
+                            [ for slot in 0..10 ->
+                                  { Player = PlayerId(side * 11 + slot)
+                                    Matches = 1
+                                    GoalsAfter = 0
+                                    GoalsInMatch = 0 } ]
+                            |> List.rev ]
+
+                  let queue =
+                      (PulseQueues.empty, sides)
+                      ||> List.fold (fun queues side -> PulseQueues.recordAppearances side queues)
+
+                  Expect.equal queue.Appearances.Length 6600 "every appearance of the day is queued"
+
+                  Expect.equal
+                      (queue.Appearances |> List.last).Player
+                      (PlayerId 0)
+                      "the first appearance of the day is still there, last in the newest-first queue"
+
+                  Expect.equal
+                      (queue.Appearances |> List.head).Player
+                      (PlayerId 6599)
+                      "the newest appearance comes first" ]
+
     let tests =
-        testList "World pulse" [ deskTests; scopeTests; randomTests; configTests; pipelineTests ]
+        testList "World pulse" [ deskTests; scopeTests; randomTests; configTests; pipelineTests; queueTests ]

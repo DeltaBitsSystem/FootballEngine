@@ -1,0 +1,40 @@
+{
+  "id": "builtin.arab:competition/arab-club-champions-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.arab:competition/arab-club-champions-cup.name",
+  "domain": {
+    "Name": "Arab Club Champions Cup",
+    "Confederation": null,
+    "Format": "GTK:3;4;2;3;1;H2H,H2HGD,GD,GS~TwoLegs:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "CountryLeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 4,
+        "CompetitionName": null,
+        "Slots": null,
+        "Country": "KSA"
+      },
+      {
+        "Kind": "CountryLeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 4,
+        "CompetitionName": null,
+        "Slots": null,
+        "Country": "EGY"
+      },
+      {
+        "Kind": "CountryLeaguePosition",
+        "Level": 0,
+        "FromPos": 1,
+        "ToPos": 4,
+        "CompetitionName": null,
+        "Slots": null,
+        "Country": "MAR"
+      }
+    ]
+  }
+}

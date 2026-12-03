@@ -353,7 +353,7 @@ module WorldRunner =
             | Ok effective, Some context ->
                 let input =
                     MatchInput.create
-                        (uint64 (MatchId.value fixtureId))
+                        (uint64 (int fixtureId))
                         (MatchContextBuilder.seedOf gs.ExecutionSeed fixtureId)
                         effective
                         context
@@ -436,7 +436,7 @@ module WorldRunner =
                 | Ok effective, Some ctx ->
                     let input =
                         MatchInput.create
-                            (uint64 (MatchId.value fixtureId))
+                            (uint64 (int fixtureId))
                             (MatchContextBuilder.seedOf gs.ExecutionSeed fixtureId)
                             effective
                             ctx

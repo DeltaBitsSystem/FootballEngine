@@ -8,19 +8,28 @@ open FootballEngine.World
 
 module FinancePhase =
 
+    // Only a club with something newly overdue is rewritten. markOverdue hands back the same finance when nothing is
+    // due, and rebuilding every club daily allocated the whole club map and invalidated what is cached per club map.
     let private markAllOverdue (gs: GameState) : GameState =
-        let marked =
-            gs.Clubs
-            |> Map.map (fun _ club ->
-                { club with
-                    Finance =
-                        Finance.markOverdue
-                            gs.CurrentDate
-                            $"overdue:{gs.CurrentDate:yyyyMMdd}"
-                            "Due date reached"
-                            club.Finance })
+        let operationId = $"overdue:{gs.CurrentDate:yyyyMMdd}"
 
-        { gs with Clubs = marked }
+        let changed =
+            gs.Clubs
+            |> Map.toList
+            |> List.choose (fun (id, club) ->
+                let finance =
+                    Finance.markOverdue gs.CurrentDate operationId "Due date reached" club.Finance
+
+                if obj.ReferenceEquals(finance, club.Finance) then
+                    None
+                else
+                    Some(id, { club with Finance = finance }))
+
+        match changed with
+        | [] -> gs
+        | _ ->
+            { gs with
+                Clubs = changed |> List.fold (fun clubs (id, club) -> Map.add id club clubs) gs.Clubs }
 
     // Salaries are weekly, so one bill per club on Monday pays what seven daily accruals used to pay, with two
     // ledger entries and two events per club instead of per player per day.
@@ -38,8 +47,7 @@ module FinancePhase =
         // The ledger rejects an empty entry, so a club with no contracted salary has nothing to post.
         | Some _ when amount <= Money.zero -> gs
         | Some club ->
-            let obligationId =
-                $"{idPrefix}:{ClubId.value clubId}:{gs.CurrentDate.Date:yyyyMMdd}"
+            let obligationId = $"{idPrefix}:{int clubId}:{gs.CurrentDate.Date:yyyyMMdd}"
 
             let obligation =
                 { Id = obligationId

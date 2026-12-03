@@ -29,7 +29,7 @@ type MatchRuntimePublication =
 
 type private MatchObservationRequest =
     | SelectDetail of ObservationSelection option
-    | SelectUpcoming of FootballEngine.PlayerId * int<tickDelta>
+    | SelectUpcoming of PlayerId * int<tickDelta>
     | CaptureArchive of TaskCompletionSource<Result<MatchObservationCapture, string>>
 
 type private MatchRuntime
@@ -142,7 +142,7 @@ type private MatchRuntime
 
     let coreCommand (session: MatchSession) (command: LiveMatchCommand) : MatchCommand option =
         let tactics =
-            if uint64 (ClubId.value gs.UserClubId) = session.Input.Context.HomeClub.Id then
+            if uint64 (int gs.UserClubId) = session.Input.Context.HomeClub.Id then
                 session.Input.Context.HomeClub.BaseTactics
             else
                 session.Input.Context.AwayClub.BaseTactics
@@ -177,7 +177,7 @@ type private MatchRuntime
             { EffectiveTick = max session.World.State.Tick command.IssuedAt
               Sequence = LiveMatchCommand.idValue command.CommandId
               Revision = session.Input.EffectiveConfig.Revision
-              Manager = uint64 (ClubId.value gs.UserClubId)
+              Manager = uint64 (int gs.UserClubId)
               Action = action })
 
     let buildFixtureContext (job: MatchJob) : FixtureContext option =
@@ -349,11 +349,11 @@ type private MatchRuntime
                         let mutable director = KeyMoments.init
                         let mutable cruising = false
 
-                        let nameOf (id: FootballEngine.PlayerId) =
+                        let nameOf (id: PlayerId) =
                             fixtureContext.PlayerNames |> Map.tryFind id |> Option.defaultValue ""
 
                         let userSide =
-                            if uint64 (ClubId.value gs.UserClubId) = session.Input.Context.HomeClub.Id then
+                            if uint64 (int gs.UserClubId) = session.Input.Context.HomeClub.Id then
                                 ClubSide.Home
                             else
                                 ClubSide.Away

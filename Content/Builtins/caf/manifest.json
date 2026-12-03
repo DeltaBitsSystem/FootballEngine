@@ -30,8 +30,16 @@
     {
       "path": "content/competitions/african-champions-cup.json",
       "sha256": "953926f83a9ea02e2ace2124164a621844b213a8838cc7ea81acbdaa3b134c5e"
+    },
+    {
+      "path": "content/competitions/african-confederation-cup.json",
+      "sha256": "205d34c4d1df8ed1d899316d661dbd400b33644533abdca62c02cff9d6289700"
+    },
+    {
+      "path": "content/competitions/african-super-cup.json",
+      "sha256": "d9af7985f671a7b8ab4ac126540edaae5546773d4b829c3b369ff4c57ffcb4f0"
     }
   ],
   "signature": null,
-  "packageSha256": "d98b6c92308672a49e3c74f1d925bbe1ba8e394a48b7c363deb9c19863159d95"
+  "packageSha256": "552315f43073d21f0d53449374f400f1435a1306dd80e4a9726b9c91161a7ce9"
 }

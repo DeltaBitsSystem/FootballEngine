@@ -194,18 +194,22 @@ type PulseQueues =
 
 module PulseQueues =
 
-    /// Bounds memory when nothing drains the queues (headless runs without the pulse).
-    let private cap = 5000
-
     let empty =
         { Appearances = []
           Transfers = []
           NegotiationsSeen = Set.empty }
 
-    let recordAppearance (appearance: PlayerAppearance) (queues: PulseQueues) : PulseQueues =
-        { queues with
-            Appearances = appearance :: queues.Appearances |> List.truncate cap }
+    // The queues are lossless: the pulse drains them every day, so they hold at most one day of facts. A size cap
+    // here once dropped the oldest appearances of any day with more of them than the cap, which a world of a few
+    // dozen countries already reaches on a matchday, and the milestones those matches earned were never told.
+    /// A batch of appearances, newest first, added ahead of the queue.
+    let recordAppearances (newestFirst: PlayerAppearance list) (queues: PulseQueues) : PulseQueues =
+        match newestFirst with
+        | [] -> queues
+        | _ ->
+            { queues with
+                Appearances = newestFirst @ queues.Appearances }
 
     let recordTransfer (transfer: CompletedTransfer) (queues: PulseQueues) : PulseQueues =
         { queues with
-            Transfers = transfer :: queues.Transfers |> List.truncate cap }
+            Transfers = transfer :: queues.Transfers }

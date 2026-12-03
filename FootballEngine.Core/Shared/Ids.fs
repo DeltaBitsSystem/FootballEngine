@@ -1,33 +1,49 @@
 namespace FootballEngine
 
-/// Identifiers shared by the career and the match engine. Each one is its own type so a club can never be passed
-/// where a player is expected; the compiler, not a code review, keeps them apart.
-[<Struct>]
-type PlayerId = PlayerId of int
+/// Identifiers shared by the career and the match engine. Each one carries its own unit of measure, so a club can never
+/// be passed where a player is expected and the compiler keeps them apart. At run time they are plain ints: maps and sets
+/// keyed by an id compare integers directly instead of boxing a wrapper on every step, the world's hottest operation.
+[<Measure>]
+type playerId
 
-[<Struct>]
-type ClubId = ClubId of int
+[<Measure>]
+type clubId
 
-[<Struct>]
-type MatchId = MatchId of int
+[<Measure>]
+type matchId
 
-[<Struct>]
-type CompetitionId = CompetitionId of int
+[<Measure>]
+type competitionId
 
-[<Struct>]
-type StaffId = StaffId of int
+[<Measure>]
+type staffId
 
-module PlayerId =
-    let value (PlayerId id) = id
+type PlayerId = int<playerId>
+type ClubId = int<clubId>
+type MatchId = int<matchId>
+type CompetitionId = int<competitionId>
+type StaffId = int<staffId>
 
-module ClubId =
-    let value (ClubId id) = id
+/// `PlayerId 7` builds an id and `fun (PlayerId raw) -> ...` takes it apart, so ids read the same everywhere.
+[<AutoOpen>]
+module Ids =
+    let inline PlayerId (value: int) : PlayerId =
+        LanguagePrimitives.Int32WithMeasure value
 
-module MatchId =
-    let value (MatchId id) = id
+    let inline ClubId (value: int) : ClubId =
+        LanguagePrimitives.Int32WithMeasure value
 
-module CompetitionId =
-    let value (CompetitionId id) = id
+    let inline MatchId (value: int) : MatchId =
+        LanguagePrimitives.Int32WithMeasure value
 
-module StaffId =
-    let value (StaffId id) = id
+    let inline CompetitionId (value: int) : CompetitionId =
+        LanguagePrimitives.Int32WithMeasure value
+
+    let inline StaffId (value: int) : StaffId =
+        LanguagePrimitives.Int32WithMeasure value
+
+    let inline (|PlayerId|) (id: PlayerId) : int = int id
+    let inline (|ClubId|) (id: ClubId) : int = int id
+    let inline (|MatchId|) (id: MatchId) : int = int id
+    let inline (|CompetitionId|) (id: CompetitionId) : int = int id
+    let inline (|StaffId|) (id: StaffId) : int = int id

@@ -49,7 +49,7 @@ module FinanceSupervisor =
                                     club.Finance
                                     |> Finance.approveBudget
                                         state.CurrentDate
-                                        $"budget:{ClubId.value clubId}:{state.Season}"
+                                        $"budget:{int clubId}:{state.Season}"
                                         "Board allocation"
                                         tb
                                         wb

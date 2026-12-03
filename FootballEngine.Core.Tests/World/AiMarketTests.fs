@@ -34,7 +34,7 @@ module AiMarketTests =
 
     let private coachFor (clubId: ClubId) : Staff =
         { coachTemplate.Value with
-            Id = StaffId(900 + ClubId.value clubId)
+            Id = StaffId(900 + int clubId)
             Contract =
                 Some
                     { ClubId = clubId
@@ -206,8 +206,8 @@ module AiMarketTests =
         [ mkPlayer 1 (ClubId 1) MC 150 1_000m<eur>
           mkPlayer 2 (ClubId 1) DC 150 1_000m<eur>
           mkPlayer 3 (ClubId 1) AMC 150 1_000m<eur>
-          mkPlayer (PlayerId.value targetId) (ClubId 1) ST 100 1_000m<eur>
-          mkPlayer (PlayerId.value secondStrikerId) (ClubId 1) ST 90 1_000m<eur>
+          mkPlayer (int targetId) (ClubId 1) ST 100 1_000m<eur>
+          mkPlayer (int secondStrikerId) (ClubId 1) ST 90 1_000m<eur>
           mkPlayer 6 (ClubId 1) GK 80 1_000m<eur>
           mkPlayer 7 (ClubId 1) GK 78 1_000m<eur> ]
         @ [ for i in 8..30 ->
@@ -551,7 +551,7 @@ module AiMarketTests =
               <| fun _ ->
                   let fee = Player.playerValue 100
                   let salary = TransferNegotiation.offerSalary market sellerPlayers[3]
-                  let reservation = $"transfer:{PlayerId.value targetId}:2:{fee}"
+                  let reservation = $"transfer:{int targetId}:2:{fee}"
 
                   let blocked =
                       { Id = reservation
@@ -862,7 +862,7 @@ module AiMarketTests =
                       [ for i in 0 .. count - 1 ->
                             // Three keepers is the club's floor: with fewer, signing takes the keeper path and never reaches fill.
                             let position = if i < 3 then GK else DC
-                            mkPlayer (1000 * ClubId.value clubId + i) clubId position 70 1_000m<eur> ]
+                            mkPlayer (1000 * int clubId + i) clubId position 70 1_000m<eur> ]
 
                   let above =
                       { mkPlayer 9001 (ClubId 0) DC 80 1_000m<eur> with

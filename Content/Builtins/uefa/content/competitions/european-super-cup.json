@@ -1,0 +1,29 @@
+{
+  "id": "builtin.uefa:competition/european-super-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.uefa:competition/european-super-cup.name",
+  "domain": {
+    "Name": "European Super Cup",
+    "Confederation": "UEFA",
+    "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "UEFA Champions League",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "UEFA Europa League",
+        "Slots": null
+      }
+    ]
+  }
+}

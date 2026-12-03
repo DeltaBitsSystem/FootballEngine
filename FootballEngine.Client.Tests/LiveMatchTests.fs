@@ -87,8 +87,8 @@ let private awaitPublication (host: MatchRuntimeHost) runtime pick =
 
 let private visualSnapshot tick x : Replay.ReplaySnapshot =
     { Tick = tick
-      HomePlayerIds = [| FootballEngine.PlayerId 1 |]
-      AwayPlayerIds = [| FootballEngine.PlayerId 2 |]
+      HomePlayerIds = [| PlayerId 1 |]
+      AwayPlayerIds = [| PlayerId 2 |]
       HomeScore = 0
       AwayScore = 0
       Flow = 0uy
@@ -156,7 +156,7 @@ let private renderPlayer id x =
       Height = 0.0
       VelocityZ = 0.0
       State = Idle
-      VisualSlot = PlayerId.value id
+      VisualSlot = int id
       ShortName = string id
       Condition = 100
       IsHome = true
@@ -365,9 +365,7 @@ let tests =
               Expect.equal returned.Match.RuntimeId state.Match.RuntimeId "the session identity is unchanged"
 
               let rejected, command =
-                  AppState.update
-                      (Navigate(Route.Match(MatchId(MatchId.value id + 1), FootballEngine.Routing.Live)))
-                      home
+                  AppState.update (Navigate(Route.Match(MatchId(int id + 1), FootballEngine.Routing.Live))) home
 
               Expect.equal rejected.Navigation.Current Route.Home "a second fixture cannot replace this session"
               Expect.isEmpty command "rejected navigation cannot launch another simulation"
@@ -813,7 +811,7 @@ let tests =
               Expect.isLessThan interpolated.Ball.Position.X 8.0 "the ball does not snap to its next pose at midpoint"
 
               let motion: FootballEngine.Core.Match.FootMotion =
-                  { Actor = FootballEngine.PlayerId 1
+                  { Actor = PlayerId 1
                     Foot = FootballEngine.Core.Match.ContactFoot.Right
                     Kind = FootballEngine.Core.Match.FootTouchKind.Kick FootballEngine.Core.Match.StrikeKind.Pass
                     Surface = FootballEngine.Core.Match.StrikeSurface.Inside
@@ -1209,7 +1207,7 @@ let tests =
                   let selected = MatchSlice.update (LiveMsg.SelectPlayer(Some(PlayerId 1))) state
 
                   let filter =
-                      { Actor = Some(FootballEngine.PlayerId 999)
+                      { Actor = Some(PlayerId 999)
                         Action = Some(ActionId 7UL)
                         Event = Some(EventId 8UL)
                         FromTick = 10<subtick>
@@ -1234,8 +1232,7 @@ let tests =
 
                   Expect.equal
                       live.Ui.EvidenceQuery
-                      { filter with
-                          Actor = Some(FootballEngine.PlayerId 1) }
+                      { filter with Actor = Some(PlayerId 1) }
                       "actor comes from the existing player selection"
 
                   Expect.equal live.PendingCommands initial.PendingCommands "querying cannot submit a sporting command"
@@ -1415,14 +1412,14 @@ let tests =
 
               let event: MatchEvent =
                   { Tick = 90<subtick>
-                    Data = EventData.Offside(FootballEngine.PlayerId 1) }
+                    Data = EventData.Offside(PlayerId 1) }
 
               let beforeEvents = stream.PublishEvents [| event |]
               stream.Reset(1300<subtick>, 2UL)
 
               let afterEvent: MatchEvent =
                   { Tick = 1300<subtick>
-                    Data = EventData.Offside(FootballEngine.PlayerId 2) }
+                    Data = EventData.Offside(PlayerId 2) }
 
               stream.PublishEvents [| afterEvent |] |> ignore
 
@@ -1446,11 +1443,11 @@ let tests =
 
                   let goal: MatchEvent =
                       { Tick = 900<subtick>
-                        Data = EventData.Goal(ClubSide.Home, Some(FootballEngine.PlayerId 1), None, 0.3) }
+                        Data = EventData.Goal(ClubSide.Home, Some(PlayerId 1), None, 0.3) }
 
                   let offside: MatchEvent =
                       { Tick = 1000<subtick>
-                        Data = EventData.Offside(FootballEngine.PlayerId 2) }
+                        Data = EventData.Offside(PlayerId 2) }
 
                   let received =
                       LiveMatchUpdate.update
@@ -1488,17 +1485,17 @@ let tests =
                     Data = data }
 
               let events =
-                  [ at 900 (EventData.Goal(ClubSide.Home, Some(FootballEngine.PlayerId 1), None, 0.3))
-                    at 100 (EventData.Save(FootballEngine.PlayerId 2, FootballEngine.PlayerId 1))
+                  [ at 900 (EventData.Goal(ClubSide.Home, Some(PlayerId 1), None, 0.3))
+                    at 100 (EventData.Save(PlayerId 2, PlayerId 1))
                     at 500 (EventData.Woodwork(ClubSide.Away, GoalFramePart.Post, 0.0<meter>, 0.0<meter>, 2.0<meter>))
                     at 300 (EventData.SetPieceAt(SetPieceKind.Corner, ClubSide.Home, 50.0<meter>, 0.0<meter>))
                     at 350 (EventData.SetPieceAt(SetPieceKind.FreeKick, ClubSide.Away, 20.0<meter>, 10.0<meter>))
                     at 400 (EventData.SetPieceAt(SetPieceKind.Penalty, ClubSide.Home, 11.0<meter>, 0.0<meter>))
-                    at 600 (EventData.Card(FootballEngine.PlayerId 3, CardColor.Yellow))
-                    at 700 (EventData.Card(FootballEngine.PlayerId 4, CardColor.Red))
-                    at 800 (EventData.SubstitutionApplied(FootballEngine.PlayerId 5, FootballEngine.PlayerId 6))
-                    at 150 (EventData.Tackle(FootballEngine.PlayerId 1, FootballEngine.PlayerId 2))
-                    at 250 (EventData.Interception(FootballEngine.PlayerId 1, FootballEngine.PlayerId 2)) ]
+                    at 600 (EventData.Card(PlayerId 3, CardColor.Yellow))
+                    at 700 (EventData.Card(PlayerId 4, CardColor.Red))
+                    at 800 (EventData.SubstitutionApplied(PlayerId 5, PlayerId 6))
+                    at 150 (EventData.Tackle(PlayerId 1, PlayerId 2))
+                    at 250 (EventData.Interception(PlayerId 1, PlayerId 2)) ]
 
               let moments =
                   ReplayMoments.ofEvents events

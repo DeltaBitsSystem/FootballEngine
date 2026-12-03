@@ -677,7 +677,7 @@ module ReputationTests =
 
                   let invariant =
                       WorldInvariants.check config insolvent
-                      |> List.exists (fun v -> v.Code = "INSOLVENT" && v.Entity = $"club:{ClubId.value clubId}")
+                      |> List.exists (fun v -> v.Code = "INSOLVENT" && v.Entity = $"club:{int clubId}")
 
                   Expect.equal
                       (Administration.isInsolvent config insolvent clubId insolvent.Clubs[clubId])

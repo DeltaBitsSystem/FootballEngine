@@ -390,7 +390,7 @@ module TrainingPhaseEngine =
             p
         elif rollProbability () < cfg.DeclineChance then
             let physical =
-                if PlayerId.value p.Id % 2 = 0 then
+                if int p.Id % 2 = 0 then
                     { p.Physical with
                         Pace = max 1 (p.Physical.Pace - 1) }
                 else
@@ -485,39 +485,42 @@ module TrainingPhaseEngine =
             (FootballEngine.World.Pulse.PulseRandom.seedFor executionSeed date stream playerId)
             work
 
+    // Each player trains under his own seed and the RNG scope is per thread, so players train in parallel and the
+    // week is the same whatever thread trains whom. Coaching is read once per club before, since a shared cache filled
+    // during the parallel pass would race; the players map is then built once instead of by one add per player.
     let applyWeekly (cfg: TrainingConfig) (date: DateTime) (gs: GameState) : GameState =
         let tilt = Training.tiltOf gs.TeamEmphasis
         let recoveryWeek = gs.TeamEmphasis = EmRecovery
-        let mutable coaches: Map<ClubId, CoachRatings> = Map.empty
+        let managedClub = GameState.managedClub gs
 
-        let ratingsFor clubId =
-            match coaches.TryFind clubId with
-            | Some r -> r
-            | None ->
-                let r = coachingOf gs clubId
-                coaches <- coaches |> Map.add clubId r
-                r
+        let players = gs.Players |> Map.toArray
 
-        let mutable nextGs = gs
+        let coaches =
+            players
+            |> Array.choose (fun (_, p) -> Player.clubOf p)
+            |> Array.distinct
+            |> Array.Parallel.map (fun clubId -> clubId, coachingOf gs clubId)
+            |> dict
 
-        for KeyValue(_, p) in gs.Players do
-            match p.Affiliation with
-            // An academy trains its prospects under the club's own coaches, so they grow with the squad's plans.
-            | Contracted(clubId, _)
-            | YouthProspect clubId ->
-                let managed = GameState.managedClub gs = Some clubId
-                let playerTilt = if managed then tilt else None
-                let recovery = recoveryWeek && managed
+        let trained =
+            players
+            |> Array.Parallel.map (fun (id, p) ->
+                match p.Affiliation with
+                // An academy trains its prospects under the club's own coaches, so they grow with the squad's plans.
+                | Contracted(clubId, _)
+                | YouthProspect clubId ->
+                    let managed = managedClub = Some clubId
+                    let playerTilt = if managed then tilt else None
+                    let recovery = recoveryWeek && managed
 
-                let trained =
-                    seeded gs.ExecutionSeed date "training-week" (PlayerId.value p.Id) (fun () ->
-                        trainPlayerWithRatings cfg date playerTilt recovery (ratingsFor clubId) p)
+                    id,
+                    seeded gs.ExecutionSeed date "training-week" (int p.Id) (fun () ->
+                        trainPlayerWithRatings cfg date playerTilt recovery coaches[clubId] p)
+                | _ -> id, p)
 
-                nextGs <- GameState.updatePlayer trained nextGs
-            | _ -> ()
-
-        { nextGs with
-            TrainingWeeksApplied = nextGs.TrainingWeeksApplied + 1 }
+        { gs with
+            Players = Map.ofArray trained
+            TrainingWeeksApplied = gs.TrainingWeeksApplied + 1 }
 
     /// Season-sim fast path: condition costs and cumulative injury risk only, no growth
     /// rolls (matches the old bulk semantics for long simulations).
@@ -555,12 +558,7 @@ module TrainingPhaseEngine =
                                         Condition = Scale.clamp100 (p.Fitness.Condition - costOf plan * weeks) }
                                 Status =
                                     if
-                                        seeded
-                                            gs.ExecutionSeed
-                                            date
-                                            "training-bulk"
-                                            (PlayerId.value p.Id)
-                                            rollProbability < cumulative
+                                        seeded gs.ExecutionSeed date "training-bulk" (int p.Id) rollProbability < cumulative
                                     then
                                         Injured(InjurySeverity.Minor, date.AddDays(14.0))
                                     else

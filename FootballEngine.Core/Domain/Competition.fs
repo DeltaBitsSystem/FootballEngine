@@ -52,7 +52,17 @@ type CupFormat =
 
 type QualificationSlot =
     | LeaguePosition of level: LeagueLevel * fromPos: int * toPos: int
+    /// Places from one country's league only, for a competition that is not open to a whole confederation.
+    | CountryLeaguePosition of country: CountryCode * level: LeagueLevel * fromPos: int * toPos: int
+    /// The winner of a national or international cup, found by name.
     | CupWinner of competitionName: string
+    /// The losing finalist of a national or international cup, found by name.
+    | CupRunnerUp of competitionName: string
+    /// The winner of every national cup in the competition's confederation, so a new country's cup qualifies too.
+    | NationalCupWinners
+    /// Not a place: it removes every club already entered in the named competition this season, so a club plays
+    /// one of a confederation's competitions rather than two at once.
+    | NotQualifiedFor of competitionName: string
     | TitleHolder
     | ConfederationSlot of slots: int
 

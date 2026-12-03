@@ -305,22 +305,22 @@ module Db =
               if player.Id <> id then
                   invalidOp "Player map key does not match its ID."
 
-              chunk "player" (PlayerId.value id) player
+              chunk "player" (int id) player
           for KeyValue(id, club) in state.Clubs do
               if club.Id <> id then
                   invalidOp "Club map key does not match its ID."
 
-              chunk "club" (ClubId.value id) club
+              chunk "club" (int id) club
           for KeyValue(id, staff) in state.Staff do
               if staff.Id <> id then
                   invalidOp "Staff map key does not match its ID."
 
-              chunk "staff" (StaffId.value id) staff
+              chunk "staff" (int id) staff
           for KeyValue(id, competition) in state.Competitions do
               if competition.Id <> id then
                   invalidOp "Competition map key does not match its ID."
 
-              chunk "competition" (CompetitionId.value id) competition
+              chunk "competition" (int id) competition
           for KeyValue(code, country) in state.Countries do
               if country.Country.Code <> code then
                   invalidOp "Country map key does not match its code."
@@ -331,10 +331,10 @@ module Db =
           for KeyValue(id, execution) in clock.MatchExecutions do
               let input, _ = execution
 
-              if input.MatchId <> uint64 (MatchId.value id) then
+              if input.MatchId <> uint64 (int id) then
                   invalidOp "Match execution map key does not match its input ID."
 
-              chunk "match-execution" (MatchId.value id) execution ]
+              chunk "match-execution" (int id) execution ]
 
     let private restoreChunks (state: GameState) (chunks: CareerChunk list) =
         let snapshot =
@@ -363,19 +363,19 @@ module Db =
                 { state.DataLock with
                     Snapshot = snapshot }
             Players =
-                restore "player" (PlayerId.value >> string) (fun payload ->
+                restore "player" (int >> string) (fun payload ->
                     let player = decodeValue<Player> payload
                     player.Id, player)
             Clubs =
-                restore "club" (ClubId.value >> string) (fun payload ->
+                restore "club" (int >> string) (fun payload ->
                     let club = decodeValue<Club> payload
                     club.Id, club)
             Staff =
-                restore "staff" (StaffId.value >> string) (fun payload ->
+                restore "staff" (int >> string) (fun payload ->
                     let staff = decodeValue<Staff> payload
                     staff.Id, staff)
             Competitions =
-                restore "competition" (CompetitionId.value >> string) (fun payload ->
+                restore "competition" (int >> string) (fun payload ->
                     let competition = decodeValue<Competition> payload
                     competition.Id, competition)
             Countries =

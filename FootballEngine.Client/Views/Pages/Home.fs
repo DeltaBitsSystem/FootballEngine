@@ -144,7 +144,7 @@ module HomePresenter =
                   Display.Tables.Points = s.Points
                   Display.Tables.Stats = $"{s.Won}-{s.Drawn}-{s.Lost}"
                   Display.Tables.IsUser = (club.Id = state.UserClubId)
-                  Display.Tables.PosColor = getPosColor (CompetitionId.value leagueId) (i + 1) })
+                  Display.Tables.PosColor = getPosColor (int leagueId) (i + 1) })
 
     let getGroupedCompetitions (state: GameState) =
         let all =

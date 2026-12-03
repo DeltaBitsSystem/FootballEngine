@@ -193,14 +193,8 @@ let matchNavigationTests =
           <| fun _ ->
               let snapshot: Replay.ReplaySnapshot =
                   { Tick = 0<subtick>
-                    HomePlayerIds =
-                      [| FootballEngine.PlayerId 1
-                         FootballEngine.PlayerId 2
-                         FootballEngine.PlayerId 3 |]
-                    AwayPlayerIds =
-                      [| FootballEngine.PlayerId 4
-                         FootballEngine.PlayerId 5
-                         FootballEngine.PlayerId 6 |]
+                    HomePlayerIds = [| PlayerId 1; PlayerId 2; PlayerId 3 |]
+                    AwayPlayerIds = [| PlayerId 4; PlayerId 5; PlayerId 6 |]
                     HomeScore = 0
                     AwayScore = 0
                     Flow = 0uy
@@ -276,12 +270,8 @@ let matchNavigationTests =
                   MatchProjection.project
                       [| "A"; "B"; "C" |]
                       [| "D"; "E"; "F" |]
-                      [| FootballEngine.PlayerId 1
-                         FootballEngine.PlayerId 2
-                         FootballEngine.PlayerId 3 |]
-                      [| FootballEngine.PlayerId 4
-                         FootballEngine.PlayerId 5
-                         FootballEngine.PlayerId 6 |]
+                      [| PlayerId 1; PlayerId 2; PlayerId 3 |]
+                      [| PlayerId 4; PlayerId 5; PlayerId 6 |]
                       2
                       2
                       (ClubId 7)
@@ -311,12 +301,8 @@ let matchNavigationTests =
                   MatchProjection.project
                       [| "A"; "B"; "C" |]
                       [| "D"; "E"; "F" |]
-                      [| FootballEngine.PlayerId 1
-                         FootballEngine.PlayerId 2
-                         FootballEngine.PlayerId 3 |]
-                      [| FootballEngine.PlayerId 4
-                         FootballEngine.PlayerId 5
-                         FootballEngine.PlayerId 6 |]
+                      [| PlayerId 1; PlayerId 2; PlayerId 3 |]
+                      [| PlayerId 4; PlayerId 5; PlayerId 6 |]
                       2
                       2
                       (ClubId 7)
@@ -405,12 +391,8 @@ let matchNavigationTests =
                   MatchProjection.project
                       [| "A"; "B"; "C" |]
                       [| "D"; "E"; "F" |]
-                      [| FootballEngine.PlayerId 1
-                         FootballEngine.PlayerId 2
-                         FootballEngine.PlayerId 3 |]
-                      [| FootballEngine.PlayerId 4
-                         FootballEngine.PlayerId 5
-                         FootballEngine.PlayerId 6 |]
+                      [| PlayerId 1; PlayerId 2; PlayerId 3 |]
+                      [| PlayerId 4; PlayerId 5; PlayerId 6 |]
                       2
                       2
                       (ClubId 7)
@@ -432,22 +414,15 @@ let matchNavigationTests =
 
               let mismatchedRoster =
                   { restored with
-                      HomePlayerIds =
-                          [| FootballEngine.PlayerId 1
-                             FootballEngine.PlayerId 22
-                             FootballEngine.PlayerId 3 |] }
+                      HomePlayerIds = [| PlayerId 1; PlayerId 22; PlayerId 3 |] }
 
               let mismatchedRosterRejected =
                   try
                       MatchProjection.project
                           [| "A"; "B"; "C" |]
                           [| "D"; "E"; "F" |]
-                          [| FootballEngine.PlayerId 1
-                             FootballEngine.PlayerId 2
-                             FootballEngine.PlayerId 3 |]
-                          [| FootballEngine.PlayerId 4
-                             FootballEngine.PlayerId 5
-                             FootballEngine.PlayerId 6 |]
+                          [| PlayerId 1; PlayerId 2; PlayerId 3 |]
+                          [| PlayerId 4; PlayerId 5; PlayerId 6 |]
                           2
                           2
                           (ClubId 7)

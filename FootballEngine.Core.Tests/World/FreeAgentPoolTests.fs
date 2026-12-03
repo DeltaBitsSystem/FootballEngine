@@ -163,12 +163,12 @@ module FreeAgentPoolTests =
 
                   let taken =
                       Set.unionMany
-                          [ before.Clubs.Keys |> Seq.map ClubId.value |> Set.ofSeq
-                            before.Staff.Keys |> Seq.map StaffId.value |> Set.ofSeq
-                            before.Competitions.Keys |> Seq.map CompetitionId.value |> Set.ofSeq
-                            fixtureIds |> Seq.map MatchId.value |> Set.ofSeq ]
+                          [ before.Clubs.Keys |> Seq.map int |> Set.ofSeq
+                            before.Staff.Keys |> Seq.map int |> Set.ofSeq
+                            before.Competitions.Keys |> Seq.map int |> Set.ofSeq
+                            fixtureIds |> Seq.map int |> Set.ofSeq ]
 
-                  let collisions = addedIds |> List.map PlayerId.value |> List.filter taken.Contains
+                  let collisions = addedIds |> List.map int |> List.filter taken.Contains
 
                   Expect.isEmpty collisions "new player ids must not reuse a club, staff, competition or fixture id"
 

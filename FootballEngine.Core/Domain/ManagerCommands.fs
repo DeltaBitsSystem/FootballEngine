@@ -184,7 +184,7 @@ module ManagerCommands =
             | Ok market ->
                 let subject =
                     match assignment.Target with
-                    | PlayerTarget id -> $"player:{PlayerId.value id}"
+                    | PlayerTarget id -> $"player:{int id}"
                     | PositionTarget _ -> "position"
 
                 let withEvent =

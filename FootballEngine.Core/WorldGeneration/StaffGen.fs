@@ -395,7 +395,7 @@ module StaffGen =
     let private personalityStream (staffId: StaffId) (year: int) (age: int) (reputation: int) (currentSkill: int) =
         FootballEngine.Core.Match.Rng.ofSeed (
             FootballEngine.Core.Match.MatchSeed.ofMatch
-                (uint64 (StaffId.value staffId))
+                (uint64 (int staffId))
                 (uint64 (year * 1000 + age))
                 (uint64 (reputation * 1000 + currentSkill))
         )

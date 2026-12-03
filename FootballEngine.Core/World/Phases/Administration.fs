@@ -159,7 +159,7 @@ module Administration =
         if injection > Money.zero then
             Finance.recordRevenue
                 date
-                $"takeover:{ClubId.value clubId}:{date:yyyyMMdd}"
+                $"takeover:{int clubId}:{date:yyyyMMdd}"
                 "Takeover investment"
                 ownerCapitalAccount
                 injection

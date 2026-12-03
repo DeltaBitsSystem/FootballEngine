@@ -41,10 +41,10 @@ module RosterTests =
               let expected = expectedSquad gs club.Id
 
               if club.Squad.Length <> listed.Count then
-                  yield $"club {ClubId.value club.Id} lists a player twice"
+                  yield $"club {int club.Id} lists a player twice"
 
               if listed <> expected then
-                  yield $"club {ClubId.value club.Id} squad {Set.toList listed} <> definition {Set.toList expected}" ]
+                  yield $"club {int club.Id} squad {Set.toList listed} <> definition {Set.toList expected}" ]
 
     let private expectDefinition (what: string) (gs: GameState) =
         Expect.isEmpty (mismatches gs) $"{what}: every professional squad matches contracts and loans"

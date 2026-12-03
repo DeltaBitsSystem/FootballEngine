@@ -43,7 +43,7 @@ module CareerFlow =
                 match Map.tryFind id gs.Players with
                 | Some player when Player.clubOf player = Some gs.UserClubId && player.Status = Available -> None
                 | Some player -> Some player.Name
-                | None -> Some(GameState.playerName gs id |> Option.defaultValue (string (PlayerId.value id)))) }
+                | None -> Some(GameState.playerName gs id |> Option.defaultValue (string (int id)))) }
 
     let todayFixture (gs: GameState) =
         GameState.getUserNextFixture gs

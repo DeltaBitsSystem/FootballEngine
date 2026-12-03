@@ -66,11 +66,11 @@ module DeterminismTests =
 
                       let firstId =
                           match first.HomePlayerIds[0] with
-                          | FootballEngine.PlayerId id -> id
+                          | PlayerId id -> id
 
                       let secondId =
                           match first.HomePlayerIds[1] with
-                          | FootballEngine.PlayerId id -> id
+                          | PlayerId id -> id
 
                       let duplicateIds = Array.copy first.HomePlayerIds
                       duplicateIds[1] <- duplicateIds[0]

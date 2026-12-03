@@ -1,0 +1,29 @@
+{
+  "id": "builtin.conmebol:competition/south-american-super-cup",
+  "kind": "competition",
+  "schema": 1,
+  "nameKey": "builtin.conmebol:competition/south-american-super-cup.name",
+  "domain": {
+    "Name": "South American Super Cup",
+    "Confederation": "CONMEBOL",
+    "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
+    "Qualification": [
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Copa Libertadores",
+        "Slots": null
+      },
+      {
+        "Kind": "CupWinner",
+        "Level": null,
+        "FromPos": null,
+        "ToPos": null,
+        "CompetitionName": "Copa Sudamericana",
+        "Slots": null
+      }
+    ]
+  }
+}

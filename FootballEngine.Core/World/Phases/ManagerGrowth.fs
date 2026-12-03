@@ -91,5 +91,5 @@ module ManagerGrowth =
                 | None -> reputed
 
             { gs with
-                Staff = gs.Staff |> Map.add trained.Id trained
+                Staff = GameState.addStaff trained gs.Staff
                 ManagerMilestones = Map.empty }

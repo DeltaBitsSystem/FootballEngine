@@ -587,6 +587,9 @@ module Program =
             "  keepers [n=40] [--seed-base B]        shots on target by what decided them (keeper diagnosis), by distance and height"
 
         printfn
+            "  world-bench <seasons> <ARG,BRA,...> [seed=0x5EED] [--days N] [--cups]  time the world loop per season (or N days), print a digest (and cup progress)"
+
+        printfn
             "  world [seasons=3] [seed=0x5EED] [--with-user] [--countries ARG,BRA]  run the shipped world through the daily loop, print metrics"
 
         1
@@ -695,6 +698,30 @@ module Program =
             | "keepers" :: rest ->
                 KeeperReport.run cfg (countArg rest 40) (seedBaseArg rest)
                 0
+            | "world-bench" :: seasons :: countries :: rest ->
+                let days =
+                    rest
+                    |> List.tryFindIndex ((=) "--days")
+                    |> Option.bind (fun index -> rest |> List.tryItem (index + 1))
+                    |> Option.map int
+
+                // The value after --days is consumed with it, so it is not read as the seed.
+                let seed =
+                    rest
+                    |> List.indexed
+                    |> List.tryPick (fun (index, arg) ->
+                        if arg.StartsWith "--" || (index > 0 && rest[index - 1] = "--days") then
+                            None
+                        else
+                            Some(uint64 arg))
+                    |> Option.defaultValue 0x5EEDUL
+
+                WorldBench.run
+                    (int seasons)
+                    days
+                    (List.contains "--cups" rest)
+                    seed
+                    (countries.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
             | "world" :: rest ->
                 let withUser = List.contains "--with-user" rest
 

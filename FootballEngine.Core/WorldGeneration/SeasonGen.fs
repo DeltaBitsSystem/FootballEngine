@@ -118,7 +118,7 @@ module SeasonGen =
             state.Competitions
             |> Map.toList
             |> List.collect (fun (_, c) -> c.Fixtures |> Map.toList |> List.map fst)
-            |> List.map MatchId.value
+            |> List.map int
             |> fun ids -> if ids.IsEmpty then 1 else List.max ids + 1
 
         let comps = applyPromotionRelegation state.Competitions
@@ -168,7 +168,7 @@ module SeasonGen =
             |> Seq.collect (fun comp -> comp.Fixtures |> Map.values)
             |> List.ofSeq
 
-        let regenerated, _, _ =
+        let withCups, afterCups, busyAfterCups =
             comps
             |> Map.toList
             |> List.fold
@@ -211,12 +211,53 @@ module SeasonGen =
 
                         Map.add compId updated acc, stage.NextMatchId, busy @ stage.Fixtures
 
+                    | InternationalCup _ -> acc, nextId, busy
+                    | NationalLeague _
+                    | NationalTeamSeries _ -> acc, nextId, busy
+                    | NationsCup _ -> acc, nextId, busy)
+                (withLeagues, nextAfterLeagues, leagueFixtures)
+
+        // International cups come last and in qualification order: a cup that leaves out another's entrants reads
+        // them from this season, while every table and final it reads is the finished season's.
+        let internationals =
+            comps
+            |> Map.toList
+            |> List.filter (fun (_, comp) ->
+                match comp.Type with
+                | InternationalCup _ -> true
+                | _ -> false)
+
+        let ordered =
+            WorldGen.orderByQualification (internationals |> List.map (fun (_, comp) -> comp.Name, comp.Type))
+            |> List.collect (fun (name, _) ->
+                internationals
+                |> List.filter (fun (_, comp) -> comp.Name = name)
+                |> List.map fst)
+            |> List.distinct
+
+        let regenerated, _, _ =
+            ordered
+            |> List.fold
+                (fun (acc: Map<CompetitionId, Competition>, nextId: int, busy: MatchFixture list) compId ->
+                    let comp = Map.find compId comps
+
+                    let enteredThisSeason name =
+                        WorldGen.enteredIn (acc |> Map.filter (fun _ c -> c.Season = state.Season)) name
+
+                    match comp.Type with
                     | InternationalCup(confOpt, fmt, slots) ->
                         // The finished season's tables decide the places, so the tables are read before the roll reorders the clubs.
                         let qualifyingClubIds =
-                            WorldGen.resolveSlots slots confOpt allCountryData reputationOf state.Competitions
+                            WorldGen.resolveSlots
+                                slots
+                                confOpt
+                                allCountryData
+                                reputationOf
+                                state.Competitions
+                                enteredThisSeason
 
-                        if qualifyingClubIds.IsEmpty then
+                        // A single qualifier has nobody to play: the competition sits this season out.
+                        if qualifyingClubIds.Length < 2 then
                             acc, nextId, busy
                         else
                             let start =
@@ -245,10 +286,8 @@ module SeasonGen =
 
                             Map.add compId updated acc, stage.NextMatchId, busy @ stage.Fixtures
 
-                    | NationalLeague _
-                    | NationalTeamSeries _ -> acc, nextId, busy
-                    | NationsCup _ -> acc, nextId, busy)
-                (withLeagues, nextAfterLeagues, leagueFixtures)
+                    | _ -> acc, nextId, busy)
+                (withCups, afterCups, busyAfterCups)
 
         { state with
             Competitions = regenerated }

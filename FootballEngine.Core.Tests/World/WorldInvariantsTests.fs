@@ -228,7 +228,7 @@ module WorldInvariantsTests =
                       |> Map.toList
                       |> List.find (fun (_, c) -> not c.ClubIds.IsEmpty && not c.Fixtures.IsEmpty)
 
-                  let entity = $"competition:{CompetitionId.value compId}"
+                  let entity = $"competition:{int compId}"
 
                   let broken =
                       { gs with

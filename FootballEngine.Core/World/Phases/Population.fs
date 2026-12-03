@@ -27,13 +27,37 @@ type RenewalVerdict =
 /// is refilled.
 module Population =
 
+    // Read per club by many phases on one day; each club's first league in map order is indexed once per
+    // competitions map instead of scanning every competition's club list per question.
+    let private leagueLevels =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            Map<CompetitionId, Competition>,
+            Lazy<System.Collections.Generic.Dictionary<ClubId, int>>
+         >()
+
     let leagueLevelOf (gs: GameState) (club: ClubId) : int =
-        gs.Competitions.Values
-        |> Seq.tryPick (fun c ->
-            match c.Type with
-            | NationalLeague(LeagueLevel level, _) when List.contains club c.ClubIds -> Some level
-            | _ -> None)
-        |> Option.defaultValue 1
+        let levels =
+            leagueLevels
+                .GetValue(
+                    gs.Competitions,
+                    fun competitions ->
+                        lazy
+                            (let levels = System.Collections.Generic.Dictionary<ClubId, int>()
+
+                             for c in competitions.Values do
+                                 match c.Type with
+                                 | NationalLeague(LeagueLevel level, _) ->
+                                     for id in c.ClubIds do
+                                         levels.TryAdd(id, level) |> ignore
+                                 | _ -> ()
+
+                             levels)
+                )
+                .Value
+
+        match levels.TryGetValue club with
+        | true, level -> level
+        | false, _ -> 1
 
     /// A head coach made by the generator the replacement and pool flows share. The detector and entity keep the
     /// seed of each draw apart, so two coaches made on one date do not come out identical.
@@ -52,7 +76,7 @@ module Population =
                 if gs.Staff.IsEmpty then
                     1
                 else
-                    (gs.Staff |> Map.toSeq |> Seq.map (fst >> StaffId.value) |> Seq.max) + 1
+                    (gs.Staff |> Map.toSeq |> Seq.map (fst >> int) |> Seq.max) + 1
 
             let seed = PulseRandom.seedFor gs.ExecutionSeed date detector entityId
 
@@ -69,10 +93,8 @@ module Population =
         |> List.ofSeq
 
     let private contractedSquad (clubId: ClubId) (gs: GameState) : Player list =
-        gs.Players
-        |> Map.values
-        |> Seq.filter (fun p -> Player.clubOf p = Some clubId && (Player.contractOf p).IsSome)
-        |> List.ofSeq
+        GameState.affiliatedPlayers clubId gs
+        |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
     let private renewalYears (config: PopulationConfig) (age: int) : int =
         config.RenewYearsByAge
@@ -483,7 +505,7 @@ module Population =
                             acc.Clubs
                             |> Map.change clubId (Option.map (fun club -> { club with TeamSheet = None })) }
 
-                match generateHeadCoach "succession-coach" (ClubId.value clubId) date clubId acc with
+                match generateHeadCoach "succession-coach" (int clubId) date clubId acc with
                 | Some coach -> GameState.updateStaff coach acc
                 | None -> acc)
             { gs with Staff = retired }

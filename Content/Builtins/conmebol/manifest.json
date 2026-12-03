@@ -29,13 +29,17 @@
   "files": [
     {
       "path": "content/competitions/copa-libertadores.json",
-      "sha256": "9bc08550b4b6689da247082c8624cd77ff37b291d52267e7faddb000a3a22c8b"
+      "sha256": "63f7355a33d4db98511f1855f860ca023264e36b084f10896aa6664c18450558"
     },
     {
       "path": "content/competitions/copa-sudamericana.json",
-      "sha256": "8f593c8de10441db537ff775893013048718d770b9c90922e54edc631dbe639a"
+      "sha256": "40f967f4fa346d40aca8144cbdb8a364592f889969b05a645130e6b227655502"
+    },
+    {
+      "path": "content/competitions/south-american-super-cup.json",
+      "sha256": "367fa7ae993ffa0d63accfd1436e0436176552d4dee65263c73e114c8e208fa2"
     }
   ],
   "signature": null,
-  "packageSha256": "fc31d025a28a17811ee646ad045508279739e914955419fd952ee4a0b0110173"
+  "packageSha256": "e3bf7c4cd5d932df80786019e794104bf1ee902ec3f2e920ea69498b200c92c6"
 }

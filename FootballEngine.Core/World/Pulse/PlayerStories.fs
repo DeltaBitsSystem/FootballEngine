@@ -31,8 +31,13 @@ module PlayerStories =
         |> Option.defaultValue []
 
     /// Skill then id, so equal-skill players rank the same on every run.
+    // Compared field by field: a tuple key goes through generic comparison, and this sort runs for every club every week.
     let bySkill (players: Player list) : Player list =
-        players |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+        players
+        |> List.sortWith (fun a b ->
+            match compare b.CurrentSkill a.CurrentSkill with
+            | 0 -> compare (int a.Id) (int b.Id)
+            | order -> order)
 
     /// Whole months until the contract lapses. Contracts end at the season roll that follows `ExpiryYear`
     /// (SeasonPhase frees players with ExpiryYear <= Season on 1 July of the next year).
@@ -363,12 +368,14 @@ module PlayerStories =
             let healedGs =
                 { gs with
                     Players =
-                        gs.Players
-                        |> Map.map (fun id p ->
-                            if healed.Contains id then
-                                { p with Status = Available }
-                            else
-                                p) }
+                        // Only the healed are rewritten; mapping the whole world daily rebuilt every player.
+                        healed
+                        |> Set.fold
+                            (fun players id ->
+                                match Map.tryFind id players with
+                                | Some p -> Map.add id { p with Status = Available } players
+                                | None -> players)
+                            gs.Players }
 
             healedGs, news
 

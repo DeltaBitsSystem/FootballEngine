@@ -57,3 +57,22 @@ type Formation =
     | F532
     | F541
     | F523
+
+    // The generated ToString formats through reflection, and the world builds tactic signatures from it every match.
+    override this.ToString() =
+        match this with
+        | F442 -> "F442"
+        | F442Diamond -> "F442Diamond"
+        | F433 -> "F433"
+        | F433Flat -> "F433Flat"
+        | F451 -> "F451"
+        | F4141 -> "F4141"
+        | F4231 -> "F4231"
+        | F4312 -> "F4312"
+        | F4321 -> "F4321"
+        | F352 -> "F352"
+        | F343 -> "F343"
+        | F3421 -> "F3421"
+        | F532 -> "F532"
+        | F541 -> "F541"
+        | F523 -> "F523"

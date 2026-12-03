@@ -30,7 +30,7 @@ module MatchEvidenceInspector =
         let players =
             [| yield "All players", None
                for KeyValue(id, name) in live.Fixture.PlayerNames do
-                   yield sprintf "%s (#%d)" name (PlayerId.value id), Some id |]
+                   yield sprintf "%s (#%d)" name (int id), Some id |]
 
         let selected =
             players

@@ -55,8 +55,8 @@ module NewsDesk =
 
     let private primary (clubs: ClubId list) (players: PlayerId list) =
         match players, clubs with
-        | p :: _, _ -> Some(true, PlayerId.value p)
-        | [], c :: _ -> Some(false, ClubId.value c)
+        | p :: _, _ -> Some(true, int p)
+        | [], c :: _ -> Some(false, int c)
         | [], [] -> None
 
     // The weekly build-up stories are raised once per round by the calendar and always open on the user's club, so the

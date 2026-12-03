@@ -63,7 +63,7 @@ module ScoutingAssignment =
 
 module PlayerKnowledge =
     let stableKey (assignment: ScoutingAssignment) =
-        $"scout:{assignment.Id}:{StaffId.value assignment.Scout}:{assignment.Due.Ticks}"
+        $"scout:{assignment.Id}:{int assignment.Scout}:{assignment.Due.Ticks}"
 
     let preserve (knowledge: PlayerKnowledge) (sameReportKey: string) = knowledge.ReportKey = sameReportKey
 

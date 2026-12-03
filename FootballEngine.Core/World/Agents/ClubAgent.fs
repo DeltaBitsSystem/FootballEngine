@@ -22,18 +22,7 @@ module ClubAgent =
         | Some club ->
             let budget = Finance.availableForTransfers club.Finance
 
-            // Only a player whose affiliation names this club can be in its squad, so the scan skips free agents and
-            // retirees without asking each one for a club.
-            let squad =
-                state.Players
-                |> Map.values
-                |> Seq.filter (fun p ->
-                    match p.Affiliation with
-                    | Contracted(c, _)
-                    | YouthProspect c -> c = clubId
-                    | FreeAgent
-                    | Retired -> false)
-                |> List.ofSeq
+            let squad = GameState.affiliatedPlayers clubId state
 
             let incomingNegotiations =
                 state.PendingNegotiations
@@ -100,29 +89,22 @@ module YouthGen =
             match countryDataOpt with
             | None -> state
             | Some countryData ->
-                let squad =
-                    state.Players
-                    |> Map.values
-                    |> Seq.filter (fun p -> Player.clubOf p = Some clubId)
-                    |> List.ofSeq
+                let squad = GameState.affiliatedPlayers clubId state
 
                 let senior = squad |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
+                // The map is ordered by id, so its last key is the highest one.
                 let nextId =
-                    state.Players
-                    |> Map.toList
-                    |> List.map (fst >> PlayerId.value)
-                    |> fun ids ->
-                        if ids.IsEmpty then
-                            PlayerId 1
-                        else
-                            PlayerId(List.max ids + 1)
+                    if state.Players.IsEmpty then
+                        PlayerId 1
+                    else
+                        PlayerId(int (fst (Map.maxKeyValue state.Players)) + 1)
 
                 // A youth cohort must not depend on a process-global RNG after loading a career.
                 let seed =
                     (uint64 (uint32 state.Season) <<< 32)
-                    ^^^ (uint64 (uint32 (ClubId.value clubId)) <<< 16)
-                    ^^^ uint64 (uint32 (PlayerId.value nextId))
+                    ^^^ (uint64 (uint32 (int clubId)) <<< 16)
+                    ^^^ uint64 (uint32 (int nextId))
 
                 let raw =
                     FootballEngine.RNG.withSeed seed (fun () ->

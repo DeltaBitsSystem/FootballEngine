@@ -15,50 +15,180 @@ module MatchFacts =
           HomeGoals: int
           AwayGoals: int }
 
-    let private played (gs: GameState) : PlayedMatch list =
-        gs.Competitions
-        |> Map.toList
-        |> List.collect (fun (_, competition) ->
-            competition.Fixtures
-            |> Map.toList
-            |> List.choose (fun (id, fixture) ->
-                match fixture.Played, fixture.HomeScore, fixture.AwayScore with
-                | true, Some home, Some away ->
-                    Some
-                        { Id = id
-                          Competition = competition
-                          Fixture = fixture
-                          HomeGoals = home
-                          AwayGoals = away }
-                | _ -> None))
-        |> List.sortBy _.Id
+    // A competition's played matches, id order, and per club by day then id. A matchday replaces only the competitions
+    // that played, so the rest keep this part of the index and the world index is assembled from cached parts.
+    type private CompetitionPlayed =
+        { Played: PlayedMatch[]
+          ByClub: System.Collections.Generic.Dictionary<ClubId, PlayedMatch list> }
+
+    // Each part is built only when asked for: a competitions map often lives for one phase, and most phases read one part.
+    type private PlayedIndex =
+        {
+            Parts: CompetitionPlayed[]
+            Ids: Lazy<System.Collections.Generic.HashSet<MatchId>>
+            /// Each club's matches oldest first, by day and then fixture id.
+            ByClub: Lazy<System.Collections.Generic.Dictionary<ClubId, PlayedMatch list>>
+        }
+
+    // Day then id, compared field by field: a tuple key goes through generic comparison on every step of the sort.
+    let private byDayThenId (a: PlayedMatch) (b: PlayedMatch) =
+        match compare a.Fixture.ScheduledDate.Date b.Fixture.ScheduledDate.Date with
+        | 0 -> compare (int a.Id) (int b.Id)
+        | order -> order
+
+    let private competitionParts =
+        System.Runtime.CompilerServices.ConditionalWeakTable<Competition, Lazy<CompetitionPlayed>>()
+
+    let private playedIn (competition: Competition) : CompetitionPlayed =
+        competitionParts
+            .GetValue(
+                competition,
+                fun competition ->
+                    lazy
+                        (let played =
+                            competition.Fixtures
+                            |> Seq.choose (fun (KeyValue(id, fixture)) ->
+                                match fixture.Played, fixture.HomeScore, fixture.AwayScore with
+                                | true, Some home, Some away ->
+                                    Some
+                                        { Id = id
+                                          Competition = competition
+                                          Fixture = fixture
+                                          HomeGoals = home
+                                          AwayGoals = away }
+                                | _ -> None)
+                            |> Array.ofSeq
+
+                         let byClub = System.Collections.Generic.Dictionary<ClubId, PlayedMatch list>()
+
+                         for club, matches in
+                             played
+                             |> Seq.collect (fun m -> [ m.Fixture.HomeClubId, m; m.Fixture.AwayClubId, m ])
+                             |> Seq.groupBy fst do
+                             byClub[club] <-
+                                 matches
+                                 |> Seq.map snd
+                                 |> Seq.distinctBy _.Id
+                                 |> List.ofSeq
+                                 |> List.sortWith byDayThenId
+
+                         { Played = played; ByClub = byClub })
+            )
+            .Value
+
+    // A match id shared by two competitions keeps the competitions map order the full rebuild had: parts are joined in
+    // map order and every sort is stable.
+    let private buildIndex (competitions: Map<CompetitionId, Competition>) : PlayedIndex =
+        let parts = competitions.Values |> Seq.map playedIn |> Array.ofSeq
+
+        let ids =
+            lazy
+                (let ids = System.Collections.Generic.HashSet<MatchId>()
+
+                 for part in parts do
+                     for m in part.Played do
+                         ids.Add m.Id |> ignore
+
+                 ids)
+
+        let byClub =
+            lazy
+                (let byClub = System.Collections.Generic.Dictionary<ClubId, PlayedMatch list>()
+                 let joined = System.Collections.Generic.HashSet<ClubId>()
+
+                 for part in parts do
+                     for KeyValue(club, matches) in part.ByClub do
+                         match byClub.TryGetValue club with
+                         | true, earlier ->
+                             byClub[club] <- earlier @ matches
+                             joined.Add club |> ignore
+                         | false, _ -> byClub[club] <- matches
+
+                 // A club playing in several competitions has its parts joined and put back in day and id order.
+                 for club in joined do
+                     byClub[club] <- byClub[club] |> List.distinctBy _.Id |> List.sortWith byDayThenId
+
+                 byClub)
+
+        { Parts = parts
+          Ids = ids
+          ByClub = byClub }
+
+    // Every club's detectors ask for its matches on the same day, and rebuilding the world's played list for each one
+    // grew with clubs times fixtures. The index is derived from one immutable competitions map, so it is built once
+    // per map; the Lazy makes threads that race on a new map share one build.
+    let private indexes =
+        System.Runtime.CompilerServices.ConditionalWeakTable<Map<CompetitionId, Competition>, Lazy<PlayedIndex>>()
+
+    let private indexOf (gs: GameState) =
+        indexes.GetValue(gs.Competitions, fun competitions -> lazy (buildIndex competitions)).Value
 
     /// Fixtures confirmed but not yet absorbed. Results can be committed after their scheduled day (user matches
     /// pause the scheduler), so "newly played" is keyed by fixture id rather than by date. Oldest first.
+    // Each competition's played matches are in id order (its fixture map's order), and so is the processed set; a binary
+    // search per match finds the unprocessed ones without assembling and sorting the world's played list every day.
+    let private computeNewlyPlayed (date: DateTime) (gs: GameState) : PlayedMatch list =
+        let processed = gs.PulseProcessed |> Seq.map int |> Array.ofSeq
+        let fresh = ResizeArray()
+
+        for part in (indexOf gs).Parts do
+            for m in part.Played do
+                if
+                    m.Fixture.ScheduledDate.Date <= date.Date
+                    && Array.BinarySearch(processed, int m.Id) < 0
+                then
+                    fresh.Add m
+
+        fresh |> List.ofSeq |> List.sortWith byDayThenId
+
+    // Every detector of a day asks for the same fresh set from the same competitions and processed ids, so the answer
+    // is kept per pair of those immutable values and the date instead of filtering and sorting the season each time.
+    let private freshSets =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            Map<CompetitionId, Competition>,
+            System.Runtime.CompilerServices.ConditionalWeakTable<Set<MatchId>, (DateTime * PlayedMatch list) ref>
+         >()
+
     let newlyPlayed (date: DateTime) (gs: GameState) : PlayedMatch list =
-        played gs
-        |> List.filter (fun m ->
-            m.Fixture.ScheduledDate.Date <= date.Date
-            && not (gs.PulseProcessed.Contains m.Id))
-        |> List.sortBy (fun m -> m.Fixture.ScheduledDate.Date, m.Id)
+        let byProcessed =
+            freshSets.GetValue(
+                gs.Competitions,
+                fun _ ->
+                    System.Runtime.CompilerServices.ConditionalWeakTable<Set<MatchId>, (DateTime * PlayedMatch list) ref>()
+            )
+
+        let cell =
+            byProcessed.GetValue(gs.PulseProcessed, fun _ -> ref (date.Date, computeNewlyPlayed date gs))
+
+        match cell.Value with
+        | day, fresh when day = date.Date -> fresh
+        | _ ->
+            let fresh = computeNewlyPlayed date gs
+            cell.Value <- (date.Date, fresh)
+            fresh
 
     /// Ids still needed to avoid reprocessing: fixtures that no longer exist or are unplayed cannot recur.
     let markProcessed (fresh: PlayedMatch list) (gs: GameState) : GameState =
-        let alive = played gs |> List.map _.Id |> Set.ofList
+        let alive = (indexOf gs).Ids.Value
+
+        // Processed ids almost always all still exist, and then the set is kept as it is rather than rebuilt.
+        let kept =
+            if gs.PulseProcessed |> Set.forall alive.Contains then
+                gs.PulseProcessed
+            else
+                gs.PulseProcessed |> Set.filter alive.Contains
 
         { gs with
-            PulseProcessed =
-                Set.intersect gs.PulseProcessed alive
-                |> Set.union (fresh |> List.map _.Id |> Set.ofList) }
+            PulseProcessed = fresh |> List.fold (fun ids m -> Set.add m.Id ids) kept }
 
     /// Newest first; ties on the same day fall back to the fixture id so order never depends on map layout.
     let playedByClubUntil (club: ClubId) (date: DateTime) (gs: GameState) : PlayedMatch list =
-        played gs
-        |> List.filter (fun m ->
-            m.Fixture.ScheduledDate.Date <= date.Date
-            && (m.Fixture.HomeClubId = club || m.Fixture.AwayClubId = club))
-        |> List.sortBy (fun m -> m.Fixture.ScheduledDate.Date, m.Id)
-        |> List.rev
+        match (indexOf gs).ByClub.Value.TryGetValue club with
+        | true, matches ->
+            matches
+            |> List.filter (fun m -> m.Fixture.ScheduledDate.Date <= date.Date)
+            |> List.rev
+        | _ -> []
 
     let goalsOf (m: PlayedMatch) (club: ClubId) =
         if m.Fixture.HomeClubId = club then
@@ -106,9 +236,8 @@ module MatchFacts =
         | NationalLeague _ -> true
         | _ -> false
 
-    /// Clubs inside the first three places of a league that has already started; an all-zero table ranks by id only.
-    let topThree (gs: GameState) : Set<ClubId> =
-        gs.Competitions
+    let private topThreeOf (competitions: Map<CompetitionId, Competition>) : Set<ClubId> =
+        competitions
         |> Map.toSeq
         |> Seq.filter (fun (_, c) -> isLeague c)
         |> Seq.collect (fun (_, c) ->
@@ -117,6 +246,15 @@ module MatchFacts =
             |> List.filter (fun (_, s) -> s.Played > 0)
             |> List.map fst)
         |> Set.ofSeq
+
+    // Several detectors rank every league's table on the same day; the tables are part of the competitions map, so
+    // the answer is kept per instance of it.
+    let private topThrees =
+        System.Runtime.CompilerServices.ConditionalWeakTable<Map<CompetitionId, Competition>, Lazy<Set<ClubId>>>()
+
+    /// Clubs inside the first three places of a league that has already started; an all-zero table ranks by id only.
+    let topThree (gs: GameState) : Set<ClubId> =
+        topThrees.GetValue(gs.Competitions, fun competitions -> lazy (topThreeOf competitions)).Value
 
 module ResultsLedger =
 

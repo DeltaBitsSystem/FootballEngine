@@ -175,8 +175,8 @@ type LiveMatchCommandPayload =
     | ChangeFormation of Formation
     | SetTeamInstruction of phase: TacticalPhase * instruction: TacticalInstruction
     | RemoveTeamInstruction of phase: TacticalPhase * instruction: TacticalInstruction
-    | SetPlayerRole of playerId: FootballEngine.PlayerId * role: PlayerRole * duty: PlayerDuty
-    | SetPlayerInstruction of playerId: FootballEngine.PlayerId * instruction: PlayerInstruction
+    | SetPlayerRole of playerId: PlayerId * role: PlayerRole * duty: PlayerDuty
+    | SetPlayerInstruction of playerId: PlayerId * instruction: PlayerInstruction
     | PrepareSubstitutions of changes: SubstitutionChange list
     | ConfirmSubstitutions of changes: SubstitutionChange list
     | IssueTouchlineInstruction of TouchlineInstruction
@@ -240,7 +240,7 @@ type MatchDayRail =
 type MatchDayUiState =
     { ManagerWorkspace: MatchDayWorkspace
       IntelligenceWorkspace: IntelligenceWorkspace
-      SelectedPlayerId: FootballEngine.PlayerId option
+      SelectedPlayerId: PlayerId option
       SelectedEventId: MatchEventId option
       EvidenceQuery: ObservationQuery
       DraftSubstitutions: SubstitutionChange list
@@ -265,7 +265,7 @@ type CommentaryEntry =
       Text: string
       LocalizationKey: string
       Arguments: Map<string, string>
-      ActorIds: FootballEngine.PlayerId list
+      ActorIds: PlayerId list
       EvidenceEventIds: MatchEventId list }
 
 type LiveMetrics = { Home: TeamStats; Away: TeamStats }
@@ -300,7 +300,7 @@ type LiveMatchMsg =
     | RuntimeStatusChanged of LiveMatchStatus
     | SelectManagerWorkspace of MatchDayWorkspace
     | SelectIntelligenceWorkspace of IntelligenceWorkspace
-    | SelectPlayer of FootballEngine.PlayerId option
+    | SelectPlayer of PlayerId option
     | SetEvidenceQuery of ObservationQuery
     | SetDraftSubstitutions of SubstitutionChange list
     | SubmitDraftSubstitutions
@@ -408,7 +408,7 @@ module LiveMatchUpdate =
         MatchEventId(EventId.value (MatchEvent.id event))
 
     let private commentaryFor (_fixture: FixtureContext) (event: MatchEvent) =
-        let playerName (playerId: FootballEngine.PlayerId) =
+        let playerName (playerId: PlayerId) =
             _fixture.PlayerNames
             |> Map.tryFind playerId
             |> Option.defaultValue "Unknown player"
