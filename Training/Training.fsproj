@@ -19,6 +19,8 @@
     <Compile Include="WorldBench.fs"/>
     <Compile Include="SetPieceReport.fs"/>
     <Compile Include="KeeperReport.fs"/>
+    <Compile Include="AttackReport.fs"/>
+    <Compile Include="BeliefFit.fs"/>
     <Compile Include="Program.fs"/>
   </ItemGroup>
   <ItemGroup>

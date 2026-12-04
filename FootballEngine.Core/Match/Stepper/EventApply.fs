@@ -1205,6 +1205,7 @@ module EventApply =
             // Physics already acted (rebound, gloves placed); these events exist for the viewer and the match story.
             | EventData.Woodwork _
             | EventData.KeeperDive _
+            | EventData.BlockLunge _
             | EventData.PlayerDown _ -> ()
 
             if world.State.Flow <> MatchFlow.Live then

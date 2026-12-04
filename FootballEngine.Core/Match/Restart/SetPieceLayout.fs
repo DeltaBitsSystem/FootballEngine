@@ -155,9 +155,14 @@ module SetPieceLayout =
                     | ValueSome t -> t
                     | ValueNone -> target seat RestartRole.Support (awayFrom spot seat.SeatPos clearance) ValueNone
 
+                // The executor's mark is the ball: shortened toward where he stood, it was a spot from which he
+                // could never take the kick, and the restart waited for him forever.
                 let reached =
-                    { t with
-                        Position = reachable reach seat t.Position }
+                    if t.Role = RestartRole.Executor then
+                        t
+                    else
+                        { t with
+                            Position = reachable reach seat t.Position }
 
                 { reached with
                     Position = guard seat reached })
@@ -762,17 +767,9 @@ module SetPieceLayout =
 
         let standoff = float cfg.Layout.DroppedBallStandoff
 
-        let dx, dy =
-            float taker.SeatPos.X - float spot.X, float taker.SeatPos.Y - float spot.Y
-
-        let length = sqrt (dx * dx + dy * dy)
-
-        // On the side he comes from; standing on the spot itself he faces play, his own goal behind him.
-        let ux, uy =
-            if length > 1e-3 then
-                dx / length, dy / length
-            else
-                -MatchMath.goalDirection side, 0.0
+        // On his own side of the spot, facing play, his own goal behind him; the referee holds the ball out from the
+        // other side (OfficialStand.drop), so the two stand opposite each other whichever way he arrived.
+        let ux, uy = -MatchMath.goalDirection side, 0.0
 
         let wait = clampPoint (float spot.X + ux * standoff) (float spot.Y + uy * standoff)
 

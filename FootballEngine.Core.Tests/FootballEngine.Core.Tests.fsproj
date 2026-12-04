@@ -15,6 +15,7 @@
     <Compile Include="Contracts\MotionEvidenceTests.fs"/>
     <Compile Include="Contracts\EventFlagTests.fs"/>
     <Compile Include="Contracts\ConfigTests.fs"/>
+    <Compile Include="Contracts\ShotBeliefTests.fs"/>
     <Compile Include="Systems\Ball\PhysicsTests.fs"/>
     <Compile Include="Systems\Ball\Gate1ImpulseTests.fs"/>
     <Compile Include="Systems\Ball\FootMotionTests.fs"/>
@@ -23,6 +24,7 @@
     <Compile Include="Systems\Ball\PossessionTests.fs"/>
     <Compile Include="Systems\Ball\StrikeTechniqueTests.fs"/>
     <Compile Include="Systems\Players\KeeperSaveTests.fs"/>
+    <Compile Include="Systems\Players\ShotBlockTests.fs"/>
     <Compile Include="Systems\Players\AerialPlayTests.fs"/>
     <Compile Include="Stepper\SchedulerTests.fs"/>
     <Compile Include="Stepper\CognitionThreadTests.fs"/>
@@ -48,6 +50,7 @@
     <Compile Include="Systems\Players\PlannerReference.fs"/>
     <Compile Include="Systems\Players\PlannerEquivalenceTests.fs"/>
     <Compile Include="Systems\Players\DuelContactTests.fs"/>
+    <Compile Include="Systems\Players\DuelPhysicsTests.fs"/>
     <Compile Include="Systems\Players\TackleFoulTests.fs"/>
     <Compile Include="Systems\Players\InjuryTests.fs"/>
     <Compile Include="Systems\MatchCausesTests.fs"/>
@@ -105,6 +108,8 @@
      <Compile Include="World\CompetitionTests.fs"/>
      <Compile Include="World\C07LongRunTests.fs"/>
      <Compile Include="World\WorldGenerationTests.fs"/>
+     <Compile Include="World\MatchCorpus.fs"/>
+     <Compile Include="World\BeliefCalibrationTests.fs"/>
      <Compile Include="World\TransfersTests.fs"/>
      <Compile Include="World\NationalTeamTests.fs"/>
      <Compile Include="World\AiMarketTests.fs"/>

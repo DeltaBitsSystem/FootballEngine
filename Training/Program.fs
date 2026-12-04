@@ -584,6 +584,15 @@ module Program =
             "  penalties [n=400] [--seed-base B]     penalties taken alone: scored, saved, off, woodwork, guess split"
 
         printfn
+            "  fit-beliefs [n=16] [rounds=6]        fit the carrier's possession, shot and pass beliefs to the engine's outcomes"
+
+        printfn
+            "  beliefs [n=24] [--seed-base B]        believed against realised possession, shot and pass beliefs; shot outcomes and pass failures"
+
+        printfn
+            "  attack [n=8] [--seed-base B]          carrier decisions by distance: shot option, value against the best other, choice"
+
+        printfn
             "  keepers [n=40] [--seed-base B]        shots on target by what decided them (keeper diagnosis), by distance and height"
 
         printfn
@@ -697,6 +706,24 @@ module Program =
                 0
             | "keepers" :: rest ->
                 KeeperReport.run cfg (countArg rest 40) (seedBaseArg rest)
+                0
+            | "fit-beliefs" :: rest ->
+                let numbers =
+                    rest
+                    |> List.choose (fun a ->
+                        match Int32.TryParse a with
+                        | true, v -> Some v
+                        | _ -> None)
+
+                let n = numbers |> List.tryItem 0 |> Option.defaultValue 16
+                let rounds = numbers |> List.tryItem 1 |> Option.defaultValue 6
+                BeliefFit.run cfg n rounds (seedBaseArg rest)
+                0
+            | "beliefs" :: rest ->
+                BeliefFit.report cfg (countArg rest 24) (seedBaseArg rest)
+                0
+            | "attack" :: rest ->
+                AttackReport.run cfg (countArg rest 8) (seedBaseArg rest)
                 0
             | "world-bench" :: seasons :: countries :: rest ->
                 let days =

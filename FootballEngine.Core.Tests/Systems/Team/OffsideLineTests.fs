@@ -104,7 +104,8 @@ module OffsideLineTests =
                   let world = TestBuilders.formationWorld ()
                   world.Home.Blackboard.OurPhase <- PhaseKind.Defending
 
-                  setPosX world.Away.Frame 1 [| 10.0f; 11.0f; 12.0f; 13.0f; 14.0f; 15.0f; 15.0f; 15.0f; 15.0f; 15.0f |]
+                  // The line sits inside the reach of a compact block's forwards, so there is something to clamp.
+                  setPosX world.Away.Frame 1 [| 0.0f; 1.0f; 2.0f; 3.0f; 4.0f; 5.0f; 5.0f; 5.0f; 5.0f; 5.0f |]
 
                   world.State <-
                       { world.State with

@@ -49,6 +49,31 @@ module InjuryTests =
 
         List.ofSeq session.Events
 
+    /// A session at the first injury of the first seed that produces one in `minutes`. An injury needs a fair fall
+    /// against an opponent, which a given seed may not produce; the tests judge what follows the injury.
+    let private injuredSession (minutes: int) =
+        let limit = minutes * 60 * 40 * 1<subtick>
+
+        let injured (session: MatchSession) =
+            session.Events
+            |> Seq.exists (fun ev ->
+                match ev.Data with
+                | EventData.Injury _ -> true
+                | _ -> false)
+
+        [ 9UL; 26UL; 41UL ]
+        |> List.tryPick (fun seed ->
+            let session = session seed 1.0
+
+            while not (injured session)
+                  && session.World.State.Flow <> MatchFlow.MatchEnded
+                  && session.World.State.Tick < limit do
+                MatchSession.advanceTo (session.World.State.Tick + 40<subtick>) session
+                |> unwrap
+                |> ignore
+
+            if injured session then Some session else None)
+
     let private injuries (events: MatchEvent list) =
         events
         |> List.choose (fun ev ->
@@ -62,7 +87,11 @@ module InjuryTests =
             [ testCase
                   "an injury follows a fair fall, stops play, is replaced and restarts with a dropped ball"
                   (fun _ ->
-                      let session = session 9UL 1.0
+                      let session =
+                          match injuredSession 30 with
+                          | Some session -> session
+                          | None -> failtest "a certain injury on every fair fall produced none in thirty minutes"
+
                       let events = playFor 30 session
 
                       match injuries events with
@@ -132,7 +161,11 @@ module InjuryTests =
                           Expect.isFalse firstFoul "no foul is called for the challenge that injured him")
 
               testCase "the injured player stays down where he fell until play restarts, then leaves" (fun _ ->
-                  let session = session 9UL 1.0
+                  let session =
+                      match injuredSession 30 with
+                      | Some session -> session
+                      | None -> failtest "no injury"
+
                   let limit = 30 * 60 * 40 * 1<subtick>
 
                   let injuryOf () =
@@ -246,7 +279,9 @@ module InjuryTests =
                                                       nowNear <- nowNear.Add(otherSide, o)
 
                                                       if near.Contains(otherSide, o) then
-                                                          lingering <- (seed, otherSide, o, d) :: lingering
+                                                          lingering <-
+                                                              (seed, otherSide, o, d, frame.SteerIntent.Kind.[o])
+                                                              :: lingering
 
                                       near <- nowNear
                                   | ValueNone -> ()
@@ -259,7 +294,11 @@ module InjuryTests =
 
                   Expect.isGreaterThan observed 0 "some injury stoppage was observed after the players settled"
 
-                  Expect.isEmpty lingering "no player stays on the lying body for a second")
+                  Expect.isEmpty
+                      lingering
+                      (sprintf
+                          "no player stays on the lying body for a second (seed, side, slot, distance, intent): %A"
+                          lingering))
 
               testCase "a fall from a collision with a team-mate never stops play as an injury" (fun _ ->
                   let mutable injuries = 0
@@ -334,7 +373,11 @@ module InjuryTests =
                   Expect.isNonEmpty downs "the control still has fair falls, so the first case is not vacuous")
 
               testCase "a replaced injured player restores the side to eleven" (fun _ ->
-                  let session = session 9UL 1.0
+                  let session =
+                      match injuredSession 30 with
+                      | Some session -> session
+                      | None -> failtest "no injury"
+
                   let events = playFor 30 session
 
                   match injuries events with

@@ -179,19 +179,44 @@ module Actions =
                                     && sqrt (ox * ox + oy * oy) < float config.TackleBodyClearance
                                 | _ -> false
 
-                            // Only a player sent to engage goes in while the ball is at the carrier's boot; a containing or
-                            // retreating one waits for the touch that leaves it nearer him, since diving in is a trip.
+                            // A defender goes in when the ball is off the carrier's foot: between two touches, out
+                            // far enough that the boot can reach it before his leg, or already nearer the defender
+                            // than the carrier. At the carrier's foot the boot finds his shin; challenging there
+                            // made every second presser's tackle a trip. Only a recovering defender, beaten and out
+                            // of other options, goes in regardless.
                             let exposed =
-                                engaging
+                                intent = IntentCode.Recover
                                 || match ownerSlot with
                                    | carrier when carrier >= 0 ->
                                        let cx = float ball.X - float ownerFrame.PosX[carrier]
                                        let cy = float ball.Y - float ownerFrame.PosY[carrier]
-                                       distanceSquared < cx * cx + cy * cy
+                                       let off = cx * cx + cy * cy
+
+                                       distanceSquared < off
+                                       || (engaging || intent = IntentCode.Contain)
+                                          && off >= float config.LooseTouchDistance * float config.LooseTouchDistance
                                    | _ -> true
 
+                            // Behind a running carrier the boot reaches his heels before the ball. Only a recovering
+                            // defender goes in from there, and he knows it may be a foul; the others wait to come
+                            // level.
+                            let behind =
+                                intent <> IntentCode.Recover
+                                && match ownerSlot with
+                                   | carrier when carrier >= 0 ->
+                                       let vx = float ownerFrame.VelX[carrier]
+                                       let vy = float ownerFrame.VelY[carrier]
+                                       let rx = float team.Frame.PosX[slot] - float ownerFrame.PosX[carrier]
+                                       let ry = float team.Frame.PosY[slot] - float ownerFrame.PosY[carrier]
+                                       let speed = sqrt (vx * vx + vy * vy)
+                                       let range = sqrt (rx * rx + ry * ry)
+
+                                       speed > float config.RunningCarrierSpeed
+                                       && rx * vx + ry * vy < -config.BehindCarrierCosine * speed * range
+                                   | _ -> false
+
                             let kind =
-                                if not exposed then
+                                if not exposed || behind then
                                     ValueNone
                                 elif distanceSquared <= reach * reach && not (shielded preparation) then
                                     ValueSome ContactActionKind.ContactStandingTackle
@@ -211,11 +236,17 @@ module Actions =
                             | ValueNone -> ()
         | _ -> ()
 
+    /// Per-thread scratch for the ball's predicted path: it is flown every tick the ball is loose.
+    let private path =
+        new System.Threading.ThreadLocal<struct (float * float * float)[]>(fun () -> Array.zeroCreate 0)
+
     let private prepareReceptions (ctx: SystemContext) (world: World) =
         let ball = world.State.Ball
         let cfg = ctx.Ctx.Config.ContactAction
 
         let horizon =
+            // He sets once the ball will reach him within one committed move; the stance is then held while it keeps
+            // coming. Setting earlier planted the boot toward where the ball was, not where it would arrive.
             float (cfg.TrapPreparation + cfg.CommittedDuration)
             / float ctx.Clock.SubTicksPerSecond
 
@@ -223,6 +254,14 @@ module Actions =
             match ball.Trajectory with
             | Some(TrajectoryIntent.Aimed(_, receiver, _)) -> ValueSome receiver
             | _ -> ValueNone
+
+        let struck, shooterSide =
+            match ball.Trajectory with
+            | Some(TrajectoryIntent.Struck(shooter, _, _, _)) -> true, MatchWorld.sideOfPlayer ctx.Ctx shooter
+            | _ -> false, ValueNone
+
+        // The ball's centre is within reach of the boot this far from the player's centre.
+        let reachRadius = float cfg.FootReach + float ctx.Ctx.Config.Ball.Radius
 
         // A player who has claimed this flight in the air meets it with his head or hands; the ground trap must not
         // also arm for him.
@@ -235,6 +274,26 @@ module Actions =
         | BallControl.Free
         | BallControl.Airborne
         | BallControl.Contesting _ when world.State.Flow = MatchFlow.Live ->
+            // The ball over the horizon, flown with the integrator that will fly it: a ball dropping from a long pass
+            // curves down under gravity, and a straight-line guess armed the trap too late or not at all.
+            let dt = float (SimulationClock.dt ctx.Clock)
+            let steps = int (ceil (horizon / dt))
+
+            let pathLength = steps + 1
+
+            if path.Value.Length < pathLength then
+                path.Value <- Array.zeroCreate pathLength
+
+            let path = path.Value
+            let mutable motion = BallDynamics.motionOf ball
+            path[0] <- struct (float ball.Position.X, float ball.Position.Y, float ball.Position.Z)
+
+            for k in 1..steps do
+                BallDynamics.advance ctx.Ctx.Config.Ball dt (world.State.Tick + k * 1<subtick>) &motion
+                |> ignore
+
+                path[k] <- struct (motion.X, motion.Y, motion.Z)
+
             for side in MatchWorld.sides do
                 let team = MatchWorld.team world side
                 let frame = team.Frame
@@ -242,8 +301,15 @@ module Actions =
                 for slot in MatchWorld.activeSlots frame do
                     let intent = frame.SteerIntent.Kind[slot]
                     // The player a pass is aimed at expects it whatever his current run, so he sets to receive it too.
+                    // A pass or a loose ball that runs into anyone's feet is met by a player who sees it coming: a
+                    // team-mate it passes, or an opponent standing in its line, sets to take it instead of letting it
+                    // bounce off his boots. A shot is thrown a leg at by every defender it passes within reach of:
+                    // blocking is half of defending a shot. The shooter's team-mates only meet it when they are already
+                    // going for the ball, as a rebound or a deflection on.
                     let pursuing =
-                        intent = IntentCode.Recover
+                        not struck
+                        || shooterSide.IsSome && shooterSide <> ValueSome side
+                        || intent = IntentCode.Recover
                         || intent = IntentCode.Press
                         || intent = IntentCode.ExecuteRun
                         || (match intendedReceiver with
@@ -257,30 +323,31 @@ module Actions =
                         && not claimed
                         && frame.ContactState[slot].Status <> BodyContactStatus.BodyFalling
                     then
-                        let dx = float ball.Position.X - float frame.PosX[slot]
-                        let dy = float ball.Position.Y - float frame.PosY[slot]
-                        let vx = float ball.Position.Vx - float frame.VelX[slot]
-                        let vy = float ball.Position.Vy - float frame.VelY[slot]
-                        let speedSquared = vx * vx + vy * vy
+                        // He sets for the first moment the ball enters his reach below his head band: the boot,
+                        // the thigh or the chest can cushion it there, and above it the ball is headed.
+                        let ceiling =
+                            BallFootContact.statureOf (MatchWorld.profileOf ctx.Ctx side slot)
+                            * float ctx.Ctx.Config.Aerial.HeadBandLowRatio
 
-                        let approach =
-                            if speedSquared > 1e-9 then
-                                -(dx * vx + dy * vy) / speedSquared
-                            else
-                                0.0
+                        let px = float frame.PosX[slot]
+                        let py = float frame.PosY[slot]
+                        let pvx = float frame.VelX[slot]
+                        let pvy = float frame.VelY[slot]
+                        let pz = float frame.PosZ[slot]
+                        let mutable k = 0
+                        let mutable meets = false
 
-                        let closestAt = MatchMath.clamp 0.0 horizon approach
-                        let closestX, closestY = dx + vx * closestAt, dy + vy * closestAt
-                        let height = float ball.Position.Z + float ball.Position.Vz * closestAt
+                        while not meets && k < pathLength do
+                            let struct (bx, by, bz) = path[k]
+                            let t = float k * dt
+                            let dx = bx - (px + pvx * t)
+                            let dy = by - (py + pvy * t)
 
-                        // A ball that comes closest after the horizon is set for on a later pass: clamping it to the
-                        // horizon armed the trap early, and the boot was recovering when the ball rolled by.
-                        if
-                            approach <= horizon
-                            && closestX * closestX + closestY * closestY <= float cfg.FootReach ** 2.0
-                            && abs (height - float frame.PosZ[slot])
-                               <= float ctx.Ctx.Config.Ball.FootContactHeight
-                        then
+                            meets <- dx * dx + dy * dy <= reachRadius * reachRadius && bz - pz <= ceiling
+
+                            k <- k + 1
+
+                        if meets then
                             ContactActionPlanner.prepare ctx world side slot ContactActionKind.ContactTrap None
                             |> ignore
         | _ -> ()

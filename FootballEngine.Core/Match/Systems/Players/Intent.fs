@@ -519,11 +519,13 @@ module PlayerIntent =
                     else
                         supportTargets ctx.Ctx world side carrierSlot
 
+                // A ball is only loose in live play. Stopped, it is nobody's to chase: two chasers converging on
+                // it during an injury stoppage shoved each other onto the man lying beside it.
                 let looseBallChaser, looseBall =
                     match world.State.Ball.Control with
                     | BallControl.Free
                     | BallControl.Airborne
-                    | BallControl.Contesting _ ->
+                    | BallControl.Contesting _ when world.State.Flow = MatchFlow.Live ->
                         (match MatchWorld.looseBallChaser world side with
                          | Some chaser -> chaser
                          | None -> -1),

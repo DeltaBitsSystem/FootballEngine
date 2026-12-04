@@ -40,6 +40,7 @@ module CognitionView =
           "SteerIntent"
           "SteerShapeX"
           "SteerShapeY"
+          "SteerMarks"
           "SteerCognitive"
           "Occupancy"
           "SlotRoles"
@@ -61,7 +62,7 @@ module CognitionView =
           "ActiveCache" ]
 
     /// Team fields the body reassigns during a tick: never copied back from cognition's view.
-    let bodyTeamFields = [ "Frame"; "Dive"; "PenaltyGuess"; "GoalkeeperSlot" ]
+    let bodyTeamFields = [ "Frame"; "Dive"; "Block"; "PenaltyGuess"; "GoalkeeperSlot" ]
 
     /// Team fields that are the same object in the view and the live team for the whole match.
     let fixedTeamFields =
@@ -182,6 +183,7 @@ module CognitionView =
                 syncFrame live.Frame view.Frame
 
         view.Dive <- live.Dive
+        view.Block <- live.Block
         view.PenaltyGuess <- live.PenaltyGuess
         view.Tactics <- live.Tactics
         view.Memory <- live.Memory

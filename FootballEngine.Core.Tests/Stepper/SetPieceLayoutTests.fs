@@ -244,6 +244,51 @@ module SetPieceLayoutTests =
                           validation.Valid
                           $"{kind} for {side} at ({x}, {y}): {validation.Violations |> List.map _.Rule}")
 
+              testCase "corner: a taker who starts beyond target reach is still sent to the ball" (fun _ ->
+                  // Regression: the reach cap shortened the taker's mark toward where he stood, and the corner waited
+                  // for a taker who could never be at the ball (seed 102 stalled for 37 minutes).
+                  let ctx = TestBuilders.defaultCtx ()
+                  let world = TestBuilders.minimalWorld ()
+                  parkAll world
+
+                  for slot in MatchWorld.activeSlots world.Home.Frame do
+                      place world ClubSide.Home slot -45.0 (-30.0 + float slot * 2.5)
+
+                  let plan =
+                      RestartPlanner.plan
+                          ctx
+                          world
+                          (RestartId 1UL)
+                          (RestartCause.Foul(None, None))
+                          SetPieceKind.Corner
+                          ClubSide.Home
+                          52.5<meter>
+                          34.0<meter>
+                          0<subtick>
+                      |> Result.defaultWith (fun error -> failtestf "corner planning failed: %A" error)
+
+                  let mark = plan.Targets |> Array.find (fun t -> t.Player = plan.Executor)
+                  let cfg = ctx.Config.SetPiece
+
+                  let start =
+                      match MatchWorld.slotOf ctx ClubSide.Home plan.Executor with
+                      | ValueSome slot -> world.Home.Frame.PosX[slot], world.Home.Frame.PosY[slot]
+                      | ValueNone -> failtest "the taker is on the pitch"
+
+                  Expect.isGreaterThan
+                      (MatchMath.dist
+                          plan.Spot.X
+                          plan.Spot.Y
+                          (float (fst start) * 1.0<meter>)
+                          (float (snd start) * 1.0<meter>))
+                      (float cfg.MaxTargetDistance)
+                      "the taker starts beyond target reach"
+
+                  Expect.isLessThanOrEqual
+                      (distanceTo plan.Spot mark)
+                      (float cfg.CornerTakerOffset + float ctx.Config.Ball.FootReach)
+                      "the taker's mark is at the ball")
+
               testCase "throw-in: three receivers stand 5 to 16 m from the ball, each with a marker" (fun _ ->
                   let ctx = TestBuilders.defaultCtx ()
                   let world = TestBuilders.minimalWorld ()

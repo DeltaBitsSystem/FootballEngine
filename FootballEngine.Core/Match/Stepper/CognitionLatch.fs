@@ -37,6 +37,13 @@ module CognitionLatch =
         System.Array.Copy(team.Shape.TargetsY, frame.SteerShapeY, frame.SteerShapeY.Length)
         System.Array.Copy(frame.Cognitive, frame.SteerCognitive, frame.SteerCognitive.Length)
 
+        for slot = 0 to frame.SlotCount - 1 do
+            frame.SteerMarks.[slot] <-
+                if frame.DefensiveRoles.[slot] = DefensiveRole.Marker then
+                    team.Shape.Marks.[slot]
+                else
+                    -1
+
         // A newer proposal replaces the one the body had not executed yet, as a fresh decision always has.
         if team.Proposals.Count > 0 then
             for KeyValue(slot, action) in team.Proposals do

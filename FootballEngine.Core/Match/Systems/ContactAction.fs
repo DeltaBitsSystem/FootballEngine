@@ -16,6 +16,13 @@ module ContactActionPlanner =
         | ContactActionKind.ContactStrike -> config.StrikePreparation
         | ContactActionKind.ContactHeader -> config.HeaderPreparation
 
+    /// Longest an action can stay committed: a receiver may hold his stance while the ball is still coming to him
+    /// (ContactDynamics ends it earlier when it is not); everything else is one move.
+    let committedDuration (config: ContactActionConfig) kind =
+        match kind with
+        | ContactActionKind.ContactTrap -> config.TrapHoldLimit
+        | _ -> config.CommittedDuration
+
     let private motionEffector foot kind =
         match kind, foot with
         | ContactActionKind.ContactHeader, _ -> MotionEffector.Head
@@ -80,7 +87,7 @@ module ContactActionPlanner =
             let profile = MatchWorld.profileOf ctx.Ctx side slot
             let config = ctx.Ctx.Config.ContactAction
             let commitAt = tick + preparationDuration config kind
-            let endsAt = commitAt + config.CommittedDuration + config.RecoveryDuration
+            let endsAt = commitAt + committedDuration config kind + config.RecoveryDuration
             let seconds = float (commitAt - tick) / float ctx.Clock.SubTicksPerSecond
             let ball = world.State.Ball
             let predictedX = float ball.Position.X + float ball.Position.Vx * seconds

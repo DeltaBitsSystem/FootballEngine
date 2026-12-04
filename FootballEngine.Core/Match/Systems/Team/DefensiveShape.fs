@@ -1,0 +1,198 @@
+namespace FootballEngine.Core.Match
+
+/// Where a side without the ball stands: zonal marking. Each outfielder owns the zone around his formation anchor;
+/// the most pressing opponent inside it is his, and he stands goal-side of that opponent, turned toward the ball so
+/// he also sits in the passing lane. A zone with nobody in it is held at the anchor, which keeps the block's shape.
+///
+/// Positions are in the team's attacking frame (attack +X, own goal at -HalfLength), as in `positionTeam`. Pure and
+/// deterministic: the assignment is a greedy closest-pair match with ties broken by slot.
+module DefensiveShape =
+
+    /// Thread-static because the away half of a tick positions on the lane thread.
+    [<AbstractClass; Sealed>]
+    type private Scratch =
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private takenBy: int[]
+
+        [<System.ThreadStatic; DefaultValue>]
+        static val mutable private marked: int[]
+
+        static member Ensure(own: int, opponents: int) =
+            if isNull Scratch.takenBy || Scratch.takenBy.Length < opponents then
+                Scratch.takenBy <- Array.zeroCreate opponents
+
+            if isNull Scratch.marked || Scratch.marked.Length < own then
+                Scratch.marked <- Array.zeroCreate own
+
+        static member TakenBy = Scratch.takenBy
+        static member Marked = Scratch.marked
+
+    /// Moves the formation's outfield targets into the block a side defends in. The formation keeps each man's place
+    /// relative to his team-mates; the back line stands at the manager's line height, `lineHeight` metres from goal,
+    /// drops to stay `LineBallGap` behind the ball, and never comes closer to goal than `OwnGoalStandoff`. The depth
+    /// from the back line to the forwards is squeezed to `BlockLength`, so the lines stay close enough to deny the
+    /// space between them. Within `CompactionRange` of goal the block also closes toward the line from the ball to the
+    /// goal centre, by up to `LaneCompaction` of each man's distance from it, so bodies stand where a shot would go.
+    let blockInto
+        (cfg: PositioningConfig)
+        (frame: TeamFrame)
+        (active: int[])
+        (lineHeight: float)
+        (ballX: float)
+        (ballY: float)
+        (targets: PositionPoint[])
+        : unit =
+        let ownGoal = -float Pitch.HalfLength
+        let mutable back = System.Double.MaxValue
+        let mutable front = System.Double.MinValue
+
+        for slot in active do
+            if frame.SlotRoles[slot] <> SlotRole.Goalkeeper then
+                back <- min back targets[slot].X
+                front <- max front targets[slot].X
+
+        if back <= front then
+            let line =
+                max (ownGoal + float cfg.OwnGoalStandoff) (min (ownGoal + lineHeight) (ballX - float cfg.LineBallGap))
+
+            let span = front - back
+
+            let squeeze =
+                if span > float cfg.BlockLength then
+                    float cfg.BlockLength / span
+                else
+                    1.0
+
+            let ballGoal = sqrt ((ballX - ownGoal) * (ballX - ownGoal) + ballY * ballY)
+            let range = float cfg.CompactionRange
+
+            let compaction =
+                if range > 0.0 then
+                    cfg.LaneCompaction * MatchMath.clamp01 ((range - ballGoal) / range)
+                else
+                    0.0
+
+            for slot in active do
+                if frame.SlotRoles[slot] <> SlotRole.Goalkeeper then
+                    let target = targets[slot]
+                    let x = line + (target.X - back) * squeeze
+                    // The lane's y at this depth, held at the ball's y for a man level with or beyond the ball.
+                    let along = MatchMath.clamp01 ((x - ownGoal) / max 1e-6 (ballX - ownGoal))
+                    let laneY = ballY * along
+                    targets[slot] <- FPoint.ofXY x (target.Y + (laneY - target.Y) * compaction)
+
+    /// Defenders whose task is the ball itself mark nobody, so the opponent they would have taken stays free for a
+    /// team-mate instead of being claimed by a man who is not there.
+    let private marks (frame: TeamFrame) slot =
+        frame.SlotRoles[slot] <> SlotRole.Goalkeeper
+        && (match frame.DefensiveRoles[slot] with
+            | DefensiveRole.FirstDefender
+            | DefensiveRole.Contain
+            | DefensiveRole.Cover -> false
+            | _ -> true)
+
+    /// The opponent slot each defender marks, or -1, indexed by slot. `anchors` and `opponents` are indexed by slot;
+    /// the carrier and the opponents' keeper are never marked: the first defender owns the carrier. Nor is a man well
+    /// behind the ball: a pass back to him threatens nothing, and his marker is needed nearer goal. The array is a
+    /// per-thread buffer, valid until the next call.
+    let assign
+        (cfg: PositioningConfig)
+        (frame: TeamFrame)
+        (anchors: PositionPoint[])
+        (defenders: int[])
+        (opponentFrame: TeamFrame)
+        (opponents: PositionPoint[])
+        (attackers: int[])
+        (carrier: int)
+        (ballX: float)
+        (ballY: float)
+        : int[] =
+        Scratch.Ensure(frame.SlotCount, opponentFrame.SlotCount)
+        let marked = Scratch.Marked
+        System.Array.Fill(marked, -1)
+        let takenBy = Scratch.TakenBy
+        System.Array.Fill(takenBy, -1)
+        let radius = float cfg.MarkZoneRadius
+        let goalX = -float Pitch.HalfLength
+        let ballGoal = sqrt ((ballX - goalX) * (ballX - goalX) + ballY * ballY)
+        let behind = float cfg.MarkBehindBall
+        // The most dangerous man is marked first, by the free defender whose zone is nearest him: matching the
+        // closest pairs first let a defender take a harmless man beside his zone and leave the striker in front of
+        // goal to nobody.
+        let goalDistance attacker =
+            let opponent = opponents[attacker]
+            sqrt ((opponent.X - goalX) * (opponent.X - goalX) + opponent.Y * opponent.Y)
+
+        let mutable searching = true
+
+        while searching do
+            let mutable attacker = -1
+            let mutable attackerGoal = System.Double.MaxValue
+
+            for candidate in attackers do
+                if
+                    takenBy[candidate] = -1
+                    && candidate <> carrier
+                    && opponentFrame.SlotRoles[candidate] <> SlotRole.Goalkeeper
+                then
+                    let d = goalDistance candidate
+
+                    if
+                        d <= ballGoal + behind
+                        && (d < attackerGoal || (d = attackerGoal && candidate < attacker))
+                    then
+                        attacker <- candidate
+                        attackerGoal <- d
+
+            if attacker < 0 then
+                searching <- false
+            else
+                let opponent = opponents[attacker]
+                let mutable best = radius
+                let mutable bestDefender = -1
+
+                for defender in defenders do
+                    if marked[defender] < 0 && marks frame defender then
+                        let anchor = anchors[defender]
+                        let dx = anchor.X - opponent.X
+                        let dy = anchor.Y - opponent.Y
+                        let distance = sqrt (dx * dx + dy * dy)
+
+                        if
+                            distance < best
+                            || (distance = best && bestDefender >= 0 && defender < bestDefender)
+                        then
+                            best <- distance
+                            bestDefender <- defender
+
+                if bestDefender >= 0 then
+                    marked[bestDefender] <- attacker
+
+                // A man nobody can reach is passed over (-2), not retried: the zones are full or too far.
+                takenBy[attacker] <- if bestDefender >= 0 then bestDefender else -2
+
+        marked
+
+    /// The spot a marker takes: goal-side of the opponent, turned toward the ball by `MarkBallSide`, and further off
+    /// him the further he is from the ball, since a man far from play can only receive a long pass the marker has
+    /// time to read.
+    let markPoint (cfg: PositioningConfig) (opponent: PositionPoint) (ballX: float) (ballY: float) : PositionPoint =
+        let gx = -float Pitch.HalfLength - opponent.X
+        let gy = -opponent.Y
+        let goalDistance = max 1e-6 (sqrt (gx * gx + gy * gy))
+        let bx = ballX - opponent.X
+        let by = ballY - opponent.Y
+        let ballDistance = sqrt (bx * bx + by * by)
+
+        let towardBallX, towardBallY =
+            if ballDistance < 1e-6 then
+                gx / goalDistance, gy / goalDistance
+            else
+                bx / ballDistance, by / ballDistance
+
+        let share = cfg.MarkBallSide
+        let ux = (1.0 - share) * gx / goalDistance + share * towardBallX
+        let uy = (1.0 - share) * gy / goalDistance + share * towardBallY
+        let length = max 1e-6 (sqrt (ux * ux + uy * uy))
+        let gap = float cfg.MarkDistance + cfg.MarkSlackPerMeter * ballDistance
+        FPoint.ofXY (opponent.X + gap * ux / length) (opponent.Y + gap * uy / length)

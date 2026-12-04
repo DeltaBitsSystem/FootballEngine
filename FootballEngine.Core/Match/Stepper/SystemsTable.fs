@@ -127,6 +127,11 @@ module Scheduler =
             Side = SystemSide.Body
             Triggers = [ Trigger.WhenLive Trigger.EveryTick ]
             Step = KeeperSave.step }
+          // Before ContactDynamics for the same reason: a boot thrown this tick is in place for the swept test.
+          { Name = "ShotBlock"
+            Side = SystemSide.Body
+            Triggers = [ Trigger.WhenLive Trigger.EveryTick ]
+            Step = ShotBlock.step }
           { Name = "ContactDynamics"
             Side = SystemSide.Body
             Triggers = [ Trigger.WhenMovementAllowed Trigger.EveryTick ]

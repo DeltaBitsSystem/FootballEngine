@@ -75,18 +75,30 @@ module TransitionGeometry =
         let struct (first, second) = restDefendersV world side
         first, second
 
-    let pressPoint (ctx: MatchContext) (world: World) side =
+    /// A spot `distance` goal-side of where the carrier will be, on the line from the ball to the centre of the goal:
+    /// the line a shot or a run at goal takes, so standing on it is what makes the carrier go round.
+    let private goalSidePoint (ctx: MatchContext) (world: World) side (distance: float) =
         let cfg = ctx.Config.DefensiveTransition
         let ball = world.State.Ball.Position
-        let dx = ball.Vx * cfg.CarrierPrediction
-        let dy = ball.Vy * cfg.CarrierPrediction
+        let bx = float (ball.X + ball.Vx * cfg.CarrierPrediction)
+        let by = float (ball.Y + ball.Vy * cfg.CarrierPrediction)
+        let gx = float (MatchMath.ownGoalX side) - bx
+        let gy = -by
+        let length = sqrt (gx * gx + gy * gy)
 
         let x, y =
-            MatchMath.pitchClamp
-                (float (ball.X + dx) - MatchMath.goalDirection side * float cfg.ApproachOffset)
-                (float (ball.Y + dy))
+            if length > distance then
+                MatchMath.pitchClamp (bx + gx / length * distance) (by + gy / length * distance)
+            else
+                MatchMath.pitchClamp bx by
 
         Vec2.create (x * 1.0<meter>) (y * 1.0<meter>)
+
+    let pressPoint (ctx: MatchContext) (world: World) side =
+        goalSidePoint ctx world side (float ctx.Config.DefensiveTransition.ApproachOffset)
+
+    let containPoint (ctx: MatchContext) (world: World) side =
+        goalSidePoint ctx world side (float ctx.Config.DefensiveTransition.ContainDistance)
 
     let coverPoint (ctx: MatchContext) (world: World) side =
         let ball = world.State.Ball.Position
@@ -266,7 +278,7 @@ module TeamTransition =
 
     /// Every outfielder is behind the ball and standing on his retreat task. A loop keeps the tick's allocation
     /// flat; the short-circuit order is the one `Array.forall` had.
-    let private allSettled (team: TeamWorld) side (ball: Spatial) tolerance =
+    let private allSettled (team: TeamWorld) side (ball: Spatial) tolerance (beatenMargin: float<meter>) =
         let frame = team.Frame
         let dir = MatchMath.goalDirection side
         let slots = MatchWorld.activeSlots frame
@@ -287,7 +299,10 @@ module TeamTransition =
                             task.Target.X
                             task.Target.Y
                            <= float tolerance
-                | ValueNone -> settled <- false
+                // A man holding his zone has no task: he is settled while he is not beaten, the same margin that
+                // would send him back. Requiring a task of everyone meant a retreat that reached its shape could
+                // never be declared organised.
+                | ValueNone -> settled <- float frame.PosX[slot] * dir <= float ball.X * dir + float beatenMargin
 
             index <- index + 1
 
@@ -416,7 +431,7 @@ module TeamTransition =
                     episode.Mode = Retreat
                     && mode = Retreat
                     && assessment.DepthRunners = 0
-                    && allSettled team side world.State.Ball.Position cfg.SettledTolerance
+                    && allSettled team side world.State.Ball.Position cfg.SettledTolerance cfg.BeatenMargin
 
                 let stabilizing =
                     if settled then

@@ -523,6 +523,9 @@ module BallFootContact =
         let unchanged = impulse.IntendedTarget, pending.ArrivalGate, None
 
         match pending.Trajectory, impulse.ExecutionContext with
+        // A cross is aimed at the delivery zone and the runner attacks it there; leading him again would put the
+        // ball back where he stood, short of the zone, as every cross did before.
+        | TrajectoryIntent.Aimed _, ExecutionContext.OpenPlay when impulse.StrikeKind = StrikeKind.Cross -> unchanged
         | TrajectoryIntent.Aimed(_, receiver, _), ExecutionContext.OpenPlay ->
             match MatchWorld.sideOfPlayer ctx.Ctx receiver with
             | ValueSome side ->

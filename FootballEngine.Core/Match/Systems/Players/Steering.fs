@@ -90,15 +90,88 @@ module PlayerSteering =
                 |> List.tryFind (fun c -> c <> (0.0, 0.0) && onPitch c && toward c <= straight)
                 |> Option.defaultValue first
 
+    /// A target inside a body's clearance, or beyond it on a path through it, moved to the clearance's edge: on the
+    /// player's own side of the body, or round the side his path passes nearest.
+    let private roundBody (bx: float) (by: float) (radius: float) (px: float) (py: float) (x: float) (y: float) =
+        let ox = x - bx
+        let oy = y - by
+        let sx0 = px - bx
+        let sy0 = py - by
+        let px2 = sx0 * sx0 + sy0 * sy0
+        let wx = x - px
+        let wy = y - py
+        let w2 = wx * wx + wy * wy
+
+        let along =
+            if w2 > 1e-9 then
+                MatchMath.clamp 0.0 1.0 (-(sx0 * wx + sy0 * wy) / w2)
+            else
+                0.0
+
+        let cx = sx0 + wx * along
+        let cy = sy0 + wy * along
+        let c2 = cx * cx + cy * cy
+
+        if px2 >= radius * radius && along > 0.0 && along < 1.0 && c2 < radius * radius then
+            let c = sqrt c2
+
+            let ux, uy =
+                if c > 1e-3 then
+                    cx / c, cy / c
+                else
+                    let w = sqrt w2
+                    -wy / w, wx / w
+
+            struct (bx + ux * radius * 1.1, by + uy * radius * 1.1)
+        elif ox * ox + oy * oy < radius * radius || px2 < radius * radius then
+            let n = sqrt px2
+
+            // A player exactly on the body has no side of his own; the target's side is the way out.
+            let ux, uy =
+                if n > 1e-3 then
+                    sx0 / n, sy0 / n
+                else
+                    let d = sqrt (ox * ox + oy * oy)
+                    if d > 1e-3 then ox / d, oy / d else 1.0, 0.0
+
+            struct (bx + ux * radius, by + uy * radius)
+        else
+            struct (x, y)
+
     /// A target on top of a player lying on the pitch is moved to the edge of his clearance on the player's own side,
-    /// so nobody stands on a fallen body, nor walks across it to a target beyond.
-    let private clearOfDowned (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) (tx: float) (ty: float) =
+    /// so nobody stands on a fallen body, nor walks across it to a target beyond. A defender going to the ball goes
+    /// round the carrier's body the same way: run through it, he ends up on the carrier's back with the ball shielded
+    /// from him, and can neither get goal-side nor reach the ball.
+    let private clearOfBodies (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) (tx: float) (ty: float) =
         let radius = float ctx.Config.Movement.DownedBodyClearance
         let own = (MatchWorld.team world side).Frame
         let px = float own.PosX.[slot]
         let py = float own.PosY.[slot]
         let mutable x = tx
         let mutable y = ty
+
+        // The carrier first: a fallen body is the harder limit, so it has the last word on the target.
+        match own.SteerIntent.Kind.[slot], world.State.Ball.Control with
+        | (IntentCode.Press | IntentCode.Contain),
+          (BallControl.Controlled(owner, carrier) | BallControl.Receiving(owner, carrier, _)) when owner <> side ->
+            let carrierSlot = MatchWorld.slotIndex ctx owner carrier
+
+            if carrierSlot >= 0 then
+                let carrierFrame = (MatchWorld.team world owner).Frame
+
+                let struct (nx, ny) =
+                    roundBody
+                        (float carrierFrame.PosX.[carrierSlot])
+                        (float carrierFrame.PosY.[carrierSlot])
+                        (float ctx.Config.Movement.CarrierBodyClearance)
+                        px
+                        py
+                        x
+                        y
+
+                x <- nx
+                y <- ny
+        | _ -> ()
 
         for otherSide in MatchWorld.sides do
             let other = (MatchWorld.team world otherSide).Frame
@@ -108,57 +181,11 @@ module PlayerSteering =
                     (otherSide <> side || o <> slot)
                     && other.ContactState.[o].Status = BodyContactStatus.BodyFalling
                 then
-                    let bx = float other.PosX.[o]
-                    let by = float other.PosY.[o]
-                    let ox = x - bx
-                    let oy = y - by
+                    let struct (nx, ny) =
+                        roundBody (float other.PosX.[o]) (float other.PosY.[o]) radius px py x y
 
-                    let sx0 = px - bx
-                    let sy0 = py - by
-                    let px2 = sx0 * sx0 + sy0 * sy0
-                    // The nearest point to the body on the way to the target: a path through the body is turned
-                    // round its side instead.
-                    let wx = x - px
-                    let wy = y - py
-                    let w2 = wx * wx + wy * wy
-
-                    let along =
-                        if w2 > 1e-9 then
-                            MatchMath.clamp 0.0 1.0 (-(sx0 * wx + sy0 * wy) / w2)
-                        else
-                            0.0
-
-                    let cx = sx0 + wx * along
-                    let cy = sy0 + wy * along
-                    let c2 = cx * cx + cy * cy
-
-                    if px2 >= radius * radius && along > 0.0 && along < 1.0 && c2 < radius * radius then
-                        let c = sqrt c2
-
-                        let ux, uy =
-                            if c > 1e-3 then
-                                cx / c, cy / c
-                            else
-                                let w = sqrt w2
-                                -wy / w, wx / w
-
-                        x <- bx + ux * radius * 1.1
-                        y <- by + uy * radius * 1.1
-                    elif ox * ox + oy * oy < radius * radius || px2 < radius * radius then
-                        let sx = px - bx
-                        let sy = py - by
-                        let n = sqrt (sx * sx + sy * sy)
-
-                        // A player exactly on the body has no side of his own; the target's side is the way out.
-                        let ux, uy =
-                            if n > 1e-3 then
-                                sx / n, sy / n
-                            else
-                                let d = sqrt (ox * ox + oy * oy)
-                                if d > 1e-3 then ox / d, oy / d else 1.0, 0.0
-
-                        x <- bx + ux * radius
-                        y <- by + uy * radius
+                    x <- nx
+                    y <- ny
 
         struct (x, y)
 
@@ -186,7 +213,7 @@ module PlayerSteering =
                     frame.SteerExit.[slot] <- ExitTrigger.Expired
                     float frame.SteerShapeX.[slot], float frame.SteerShapeY.[slot], false
 
-        let struct (tx, ty) = clearOfDowned ctx world side slot tx ty
+        let struct (tx, ty) = clearOfBodies ctx world side slot tx ty
         let px = float frame.PosX.[slot]
         let py = float frame.PosY.[slot]
 
@@ -240,11 +267,21 @@ module PlayerSteering =
             else
                 tx, ty
 
+        // The man containing the carrier faces the ball while he gives ground: turned to run, he cannot see the touch
+        // he is waiting for, nor check the carrier's cut. Out of position he turns and sprints to his spot first:
+        // shuffling there at backpedal pace, he lost every race with a carrier and let him walk into the box.
+        let watchesBall =
+            frame.SteerIntent.Kind.[slot] = IntentCode.Contain
+            && (tx - px) * (tx - px) + (ty - py) * (ty - py) <= float cfg.JockeyDistance ** 2.0
+
         frame.TargetFacing.[slot] <-
             let targetDx = tx - px
             let targetDy = ty - py
 
-            if targetDx * targetDx + targetDy * targetDy > float cfg.FacingIntentDistance ** 2.0 then
+            if
+                not watchesBall
+                && targetDx * targetDx + targetDy * targetDy > float cfg.FacingIntentDistance ** 2.0
+            then
                 float32 (atan2 targetDy targetDx)
             else
                 // Small shape corrections must not turn an otherwise settled player away from play.
@@ -260,7 +297,32 @@ module PlayerSteering =
         let dy = ty - py
         let dist = sqrt (dx * dx + dy * dy)
 
-        if dist > 0.05 then
+        // A target that rides on a moving man is chased at his velocity plus the correction toward it. Arrival alone
+        // slows down as it closes, so a defender steering at a running carrier settled a few metres behind his mark
+        // and never came near the ball.
+        // Only live play has a run to follow; a stopped match or a man on the ground leaves only his spot.
+        let leadX, leadY =
+            match frame.SteerIntent.Kind.[slot], world.State.Ball.Control with
+            | _ when world.State.Flow <> MatchFlow.Live -> 0.0, 0.0
+            | (IntentCode.Press | IntentCode.Contain),
+              (BallControl.Controlled(owner, carrier) | BallControl.Receiving(owner, carrier, _)) when owner <> side ->
+                let carrierSlot = MatchWorld.slotIndex ctx owner carrier
+                let carrierFrame = (MatchWorld.team world owner).Frame
+
+                if
+                    carrierSlot >= 0
+                    && carrierFrame.ContactState.[carrierSlot].Status <> BodyContactStatus.BodyFalling
+                then
+                    float carrierFrame.VelX.[carrierSlot], float carrierFrame.VelY.[carrierSlot]
+                else
+                    0.0, 0.0
+            | IntentCode.Mark, _ when frame.SteerMarks.[slot] >= 0 ->
+                let opponentFrame = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+                let mark = frame.SteerMarks.[slot]
+                float opponentFrame.VelX.[mark], float opponentFrame.VelY.[mark]
+            | _ -> 0.0, 0.0
+
+        if dist > 0.05 || leadX <> 0.0 || leadY <> 0.0 then
             let cond = float frame.Condition.[slot]
 
             // Fatigue scales the whole desired speed: an exhausted player is
@@ -281,34 +343,67 @@ module PlayerSteering =
                 // The man on the ball must keep pace with the carrier or the carrier simply runs past his path.
                 | IntentCode.Contain -> 1.0
                 | IntentCode.Cover when transition -> ctx.Config.DefensiveTransition.CoverEffort
-                | IntentCode.Mark when transition -> ctx.Config.DefensiveTransition.ScreenEffort
-                | IntentCode.Regroup when transition -> ctx.Config.DefensiveTransition.RecoveryEffort
+                | IntentCode.Mark -> ctx.Config.DefensiveTransition.MarkEffort
+                // A man behind the play or guarding depth is out of place by definition; jogging back once the
+                // transition latch had cleared left him outside the post while the carrier walked into the box.
+                | IntentCode.Regroup -> ctx.Config.DefensiveTransition.RecoveryEffort
                 | IntentCode.BallCarry -> cfg.CarryEffort
                 | IntentCode.ExecuteRun
                 | IntentCode.Press
                 | IntentCode.SetPieceRun -> 1.0
                 | _ -> phaseBoost
 
-            let desiredSpeed =
-                (float cfg.JogSpeed + (float cfg.SprintSpeed - float cfg.JogSpeed) * speedMult)
-                * fatigue
+            let runningSpeed =
+                float cfg.JogSpeed + (float cfg.SprintSpeed - float cfg.JogSpeed) * speedMult
+
+            // A ball pushed ahead at running pace is a ball an opponent beside it can reach; near one, the carrier
+            // keeps it under his feet, and that costs pace.
+            let runningSpeed =
+                if frame.SteerIntent.Kind.[slot] = IntentCode.BallCarry then
+                    let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+                    let ballX = float world.State.Ball.Position.X
+                    let ballY = float world.State.Ball.Position.Y
+                    let mutable nearest = System.Double.MaxValue
+
+                    for o in MatchWorld.activeSlots opponents do
+                        let ox = float opponents.PosX.[o] - ballX
+                        let oy = float opponents.PosY.[o] - ballY
+                        nearest <- min nearest (ox * ox + oy * oy)
+
+                    let pressure =
+                        MatchMath.clamp01 (1.0 - sqrt nearest / float cfg.CloseControlDistance)
+
+                    runningSpeed
+                    + (min runningSpeed (float cfg.CloseControlSpeed) - runningSpeed) * pressure
+                else
+                    runningSpeed
+
+            let desiredSpeed = runningSpeed * fatigue
 
             // Arrive behaviour: inside the reactive radius the player eases
             // into the target, so he stops instead of oscillating around it.
             let speed =
-                if dist < float cfg.ReactiveRadius then
+                if dist <= 0.05 then
+                    0.0
+                elif dist < float cfg.ReactiveRadius then
                     desiredSpeed * (dist / float cfg.ReactiveRadius)
                 else
                     desiredSpeed
 
             let ux, uy =
-                if frame.SteerIntent.Kind.[slot] = IntentCode.SetPieceRun then
+                if dist <= 0.05 then
+                    0.0, 0.0
+                elif frame.SteerIntent.Kind.[slot] = IntentCode.SetPieceRun then
                     sidestep ctx world side slot (dx / dist) (dy / dist)
                 else
                     dx / dist, dy / dist
 
-            frame.TargetVelX.[slot] <- float32 (ux * speed)
-            frame.TargetVelY.[slot] <- float32 (uy * speed)
+            let vx = leadX + ux * speed
+            let vy = leadY + uy * speed
+            let total = sqrt (vx * vx + vy * vy)
+            let cap = if total > desiredSpeed then desiredSpeed / total else 1.0
+            frame.TargetVelX.[slot] <- float32 (vx * cap)
+            frame.TargetVelY.[slot] <- float32 (vy * cap)
         else
             frame.TargetVelX.[slot] <- 0.0f
             frame.TargetVelY.[slot] <- 0.0f

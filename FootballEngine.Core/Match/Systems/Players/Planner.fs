@@ -542,6 +542,31 @@ module Planner =
 
             DecisionValue.held e side (bx * 1.0<meter>) (by * 1.0<meter>) nearest supported
 
+        /// What a shot from this state keeps of its chance: the projected opponents pressing the ball and standing in
+        /// its lane, by the rule the carrier's own shot uses. A planned shot with nobody in the way was worth far more
+        /// than the same shot taken now, so the search always preferred one more pass.
+        let shotOpennessAt (st: int) =
+            let b = st * players
+            let bx, by = arena.BallX[st], arena.BallY[st]
+            let radius = float e.ShotPressureRadius
+            let mutable near = 0
+            let mutable blocked = 0
+
+            for i in 0 .. m - 1 do
+                let ox, oy = arena.OppX[b + i], arena.OppY[b + i]
+                let dx, dy = ox - bx, oy - by
+
+                if dx * dx + dy * dy <= radius * radius then
+                    near <- near + 1
+
+                if
+                    not (SlotMask.contains oppSlots[i] gk)
+                    && DecisionValue.inShotLane e side bx by ox oy
+                then
+                    blocked <- blocked + 1
+
+            DecisionValue.shotOpenness e near blocked
+
         /// Feasible means the ball reaches the receiver before any opponent can reach it. The opponent GK is not an
         /// interceptor (a keeper never leaves his line for a pass), matching PassIntercept.interceptorStep.
         let feasible (st: int) (rx: float) (ry: float) (d: float) (g: BallAero.GroundPass) =
@@ -790,7 +815,12 @@ module Planner =
                                 let score =
                                     utility
                                     + confidence
-                                      * (MatchMath.xGFrom goalDistance e.ChainFinishing 1.0 - rootValues[index])
+                                      * (MatchMath.xGFrom
+                                          e
+                                          (MatchMath.goalAngle side (bx * 1.0<meter>) (by * 1.0<meter>))
+                                          e.ChainFinishing
+                                          (shotOpennessAt st)
+                                         - rootValues[index])
 
                                 if score > scores[index] then
                                     if wantChains then

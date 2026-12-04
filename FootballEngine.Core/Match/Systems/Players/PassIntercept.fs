@@ -25,6 +25,75 @@ module PassIntercept =
           RollTableResolution = intercept.RollTableResolution
           RollTableMaxSpeed = intercept.RollTableMaxSpeed }
 
+    /// Where and how a pass to a teammate is played: the point he is led to, the ground length from the ball to it
+    /// and whether it goes through the air. The carrier's verdict on a pass (Decision.passMarginTo) and the pass he
+    /// then strikes (Pass.launch) both read this one solution, so the pass that is judged is the pass that is played.
+    [<Struct>]
+    type PassPlan =
+        { TargetX: float<meter>
+          TargetY: float<meter>
+          Length: float
+          Lofted: bool }
+
+    let plan (cfg: BalanceConfig) (world: World) (side: ClubSide) (targetSlot: int) : PassPlan =
+        let frame = (MatchWorld.team world side).Frame
+        let actions = cfg.Actions
+        let originX = world.State.Ball.Position.X
+        let originY = world.State.Ball.Position.Y
+        let rx = MatchWorld.posX frame targetSlot
+        let ry = MatchWorld.posY frame targetSlot
+
+        let leadSeconds =
+            (BallAero.pass
+                cfg.Ball
+                actions.PassArrivalSpeed
+                actions.PassArrivalSpeedGain
+                (MatchMath.dist originX originY rx ry))
+                .Seconds
+
+        // A receiver running toward a line is led to a point he can still collect on the pitch; leading him past
+        // the line passes the ball out of play.
+        let inset = float cfg.Positioning.TargetInset
+
+        let targetX =
+            MatchMath.clamp
+                (-(float Pitch.HalfLength - inset))
+                (float Pitch.HalfLength - inset)
+                (float rx + float frame.VelX.[targetSlot] * leadSeconds)
+            * 1.0<meter>
+
+        let targetY =
+            MatchMath.clamp
+                (-(float Pitch.HalfWidth - inset))
+                (float Pitch.HalfWidth - inset)
+                (float ry + float frame.VelY.[targetSlot] * leadSeconds)
+            * 1.0<meter>
+
+        let length = max (float (MatchMath.dist originX originY targetX targetY)) 0.001
+
+        // An opponent standing on the ground line would cut the pass out; a long enough pass goes over him.
+        let laneBlocked =
+            let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+            let ax, ay = float originX, float originY
+            let lx, ly = float targetX - ax, float targetY - ay
+            let length2 = max 1e-6 (lx * lx + ly * ly)
+            let radius = float actions.LoftedPassLaneRadius
+
+            MatchWorld.activeSlots opponents
+            |> Array.exists (fun o ->
+                let ox, oy = float opponents.PosX[o], float opponents.PosY[o]
+                let t = ((ox - ax) * lx + (oy - ay) * ly) / length2
+                let px, py = ax + t * lx - ox, ay + t * ly - oy
+                t > 0.1 && t < 0.9 && px * px + py * py < radius * radius)
+
+        { TargetX = targetX
+          TargetY = targetY
+          Length = length
+          Lofted =
+            length >= float actions.LoftedPassDistance
+            || (length >= float actions.LoftedPassMinDistance
+                && (laneBlocked || not frame.LaneClear.[targetSlot])) }
+
     /// The binding constraint: steps for the fastest non-GK opponent to reach
     /// the ball. The GK is excluded — a keeper never leaves his line for a
     /// pass interception.
@@ -117,9 +186,10 @@ module PassIntercept =
         InterceptTable.RolledBalls.Return rolled
         interceptor + riskFor cfg world side receiverSlot ball offsideLine - arrival
 
-    /// A lofted pass cannot be cut out along its path; it is won or lost where it drops. The margin is how many
-    /// steps the nearest opponent needs to reach the receiver, less the steps a long ball gives the defence to
-    /// close while it is in the air, so a marked target man is a contest and a free one a safe ball.
+    /// A lofted pass cannot be cut out along its path; it is won or lost where it drops. The margin is the steps the
+    /// nearest opponent needs to reach the drop point less the steps the receiver needs, less the steps a long ball
+    /// gives the defence to close while it is in the air, so a marked target man is a contest, a free one a safe ball
+    /// and a ball dropped into a race for space as open as that race.
     let loftedMargin
         (cfg: PassInterceptConfig)
         (p: InterceptTable.InterceptParams)
@@ -127,30 +197,43 @@ module PassIntercept =
         (side: ClubSide)
         (receiverSlot: int)
         (ball: Spatial)
+        (dropX: float<meter>)
+        (dropY: float<meter>)
         (offsideLine: float<meter>)
         (contestSteps: int)
         : int =
         let own = (MatchWorld.team world side).Frame
-        let rx = float (MatchWorld.posX own receiverSlot)
-        let ry = float (MatchWorld.posY own receiverSlot)
         let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+        let stepSeconds = float (SimulationClock.dt SimulationClock.defaultClock)
+
+        let stepsOver (distance: float) =
+            min p.MaxSteps (int (distance / float p.PlayerSpeedPerSecond / stepSeconds))
+
         let mutable nearest = System.Double.MaxValue
 
         for slot in MatchWorld.activeSlots opponents do
             if slot <> 0 then
-                let dx = float (MatchWorld.posX opponents slot) - rx
-                let dy = float (MatchWorld.posY opponents slot) - ry
-                nearest <- min nearest (sqrt (dx * dx + dy * dy))
+                nearest <-
+                    min
+                        nearest
+                        (float (
+                            MatchMath.dist (MatchWorld.posX opponents slot) (MatchWorld.posY opponents slot) dropX dropY
+                        ))
 
-        let stepSeconds = float (SimulationClock.dt SimulationClock.defaultClock)
-
-        let steps =
+        let opponentSteps =
             if nearest = System.Double.MaxValue then
                 p.MaxSteps
             else
-                min p.MaxSteps (int (nearest / float p.PlayerSpeedPerSecond / stepSeconds))
+                stepsOver nearest
 
-        steps + riskFor cfg world side receiverSlot ball offsideLine - contestSteps
+        let receiverSteps =
+            stepsOver (
+                float (MatchMath.dist (MatchWorld.posX own receiverSlot) (MatchWorld.posY own receiverSlot) dropX dropY)
+            )
+
+        opponentSteps - receiverSteps
+        + riskFor cfg world side receiverSlot ball offsideLine
+        - contestSteps
 
     /// The receiver wins the race: a positive margin.
     let feasible cfg p world side receiverSlot ball offsideLine =

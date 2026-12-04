@@ -328,10 +328,28 @@ module MatchReportTests =
                           (shot.X > 0.0<meter> && shot.X < Pitch.HalfLength - 1.0<meter>)
                           $"shot at {shot.At} is drawn where it was struck, in the attacking half: {shot.X}"
 
-                  Expect.equal (goalsInShots ClubSide.Home) report.Home.Goals "every home goal is a shot"
-                  Expect.equal (goalsInShots ClubSide.Away) report.Away.Goals "every away goal is a shot"
+                  // An own goal is no one's shot, as the scorers count it; every other goal is one.
+                  let ownGoals side =
+                      events
+                      |> List.filter (fun e ->
+                          match e.Data with
+                          | EventData.Goal(s, Some scorer, _, _) when s = side ->
+                              MatchWorld.sideOfPlayer defaults scorer <> ValueSome side
+                          | _ -> false)
+                      |> List.length
 
                   Expect.equal
-                      (report.Home.OnTarget - report.Home.Goals, report.Away.OnTarget - report.Away.Goals)
+                      (goalsInShots ClubSide.Home)
+                      (report.Home.Goals - ownGoals ClubSide.Home)
+                      "every home goal but an own goal is a shot"
+
+                  Expect.equal
+                      (goalsInShots ClubSide.Away)
+                      (report.Away.Goals - ownGoals ClubSide.Away)
+                      "every away goal but an own goal is a shot"
+
+                  Expect.equal
+                      (report.Home.OnTarget - (report.Home.Goals - ownGoals ClubSide.Home),
+                       report.Away.OnTarget - (report.Away.Goals - ownGoals ClubSide.Away))
                       (report.Away.Saves, report.Home.Saves)
                       "every shot on target that did not score was saved" ]

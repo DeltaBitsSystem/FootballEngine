@@ -14,35 +14,9 @@ module SimulatorRunner =
         | Ok session -> session
         | Error error -> failwithf "match session rejected: %A" error
 
-    /// The calibration corpus: every fixture of a generated world, with squads, formations and quality gaps
-    /// built the way a career builds them. The test lineup crowds every base position into one quadrant, so
-    /// numbers measured on it describe a match no career plays.
-    let private world =
-        lazy
-            (let gs = FootballEngine.Core.Tests.World.WorldGenerationTests.generate 0xC02UL []
-
-             let fixtures =
-                 gs.Competitions
-                 |> Map.toSeq
-                 |> Seq.collect (fun (_, c) -> c.Fixtures |> Map.toSeq |> Seq.map snd)
-                 |> Seq.filter (fun fixture ->
-                     FootballEngine.World.Phases.MatchContextBuilder.build
-                         gs
-                         fixture
-                         FootballEngine.Core.Match.BalanceConfig.defaultConfig
-                     |> Option.isSome)
-                 |> Array.ofSeq
-
-             gs, fixtures)
-
-    /// The corpus fixture a seed plays, under `cfg`.
+    /// The corpus fixture a seed plays, under `cfg` (MatchCorpus owns the corpus).
     let corpusContext (cfg: BalanceConfig) (seed: uint64) : MatchContext =
-        let gs, fixtures = world.Value
-        let fixture = fixtures[int (seed % uint64 fixtures.Length)]
-
-        match FootballEngine.World.Phases.MatchContextBuilder.build gs fixture cfg with
-        | Some ctx -> ctx
-        | None -> failwithf "corpus fixture %A has no context" fixture.Id
+        FootballEngine.Core.Tests.World.MatchCorpus.context cfg seed
 
     let private session (systems: SystemSpec list) (cfg: BalanceConfig) (seed: uint64) =
         sessionOf systems (corpusContext cfg seed) seed
@@ -91,14 +65,7 @@ module SimulatorRunner =
 
     /// A whole match between the context's lineups, handing every tick's applied events to `observe`.
     let runContextObserved (ctx: MatchContext) (seed: uint64) (observe: World -> MatchEvent seq -> unit) : World =
-        let session = sessionOf Scheduler.systems ctx seed
-
-        while session.World.State.Flow <> MatchFlow.MatchEnded do
-            match MatchSession.advanceTo (session.World.State.Tick + 1<subtick>) session with
-            | Ok advance -> observe session.World advance.Events
-            | Error error -> failwithf "match did not advance: %A" error
-
-        finish session
+        FootballEngine.Core.Tests.World.MatchCorpus.runObserved ctx seed observe
 
     let runObserved cfg seed observe = runObservedOn false cfg seed observe
 

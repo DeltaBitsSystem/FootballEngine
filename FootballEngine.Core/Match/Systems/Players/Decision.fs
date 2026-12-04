@@ -11,22 +11,28 @@ module PlayerDecision =
     /// One formula for xG, shared with the shot system: the carrier's belief
     /// and the strike's value must agree, or decisions would chase a different
     /// number than physics delivers.
+    /// What a shot from `slot` is judged on: its distance to goal, the shooter's Finishing, the opponents pressing him
+    /// and those in the lane. The carrier's options and BeliefAudit both read it.
+    let shotInputs
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (slot: int)
+        : struct (float * float * float * int * int) =
+        let frame = (MatchWorld.team world side).Frame
+        let x, y = MatchWorld.posX frame slot, MatchWorld.posY frame slot
+        let e = ctx.Config.ExpectedValue
+
+        struct (MatchMath.distanceToGoal side x y,
+                MatchMath.goalAngle side x y,
+                float (MatchWorld.profileOf ctx side slot).Finishing,
+                MatchWorld.opponentsNear ctx world side x y (float e.ShotPressureRadius),
+                DecisionValue.shotBlockers e world side x y)
+
     let xGValue (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) : float =
-        let p = MatchWorld.profileOf ctx side slot
-
-        let x, y =
-            MatchWorld.posX (MatchWorld.team world side).Frame slot,
-            MatchWorld.posY (MatchWorld.team world side).Frame slot
-
-        let d = MatchMath.distanceToGoal side x y
-        let near = MatchWorld.opponentsNear ctx world side x y 6.0
-        let blocked = DecisionValue.shotBlockers world side x y
-
-        let openness =
-            (1.0 - 0.3 * MatchMath.clamp01 (float near / 4.0))
-            * pown (1.0 - ctx.Config.ExpectedValue.ShotBlockShare) blocked
-
-        MatchMath.xGFrom d (float p.Finishing) openness
+        let e = ctx.Config.ExpectedValue
+        let struct (_, angle, finishing, near, blocked) = shotInputs ctx world side slot
+        MatchMath.xGFrom e angle finishing (DecisionValue.shotOpenness e near blocked)
 
     let private offsideRiskFromLine (line: float<meter>) (side: ClubSide) (rx: float<meter>) : bool =
         let dir = MatchMath.goalDirection side
@@ -115,9 +121,130 @@ module PlayerDecision =
 
         tackling
 
-    /// The pass option set: every receiver the lane and the offside line allow, worth the expected value of the
-    /// pass (DecisionValue.pass) at the completion the intercept race and the passer's Passing give, plus a small
-    /// style term. Shared by `prepare` and the test suite so pass selection is verifiable in isolation.
+    /// What a carry from `slot` is judged on: the carrier's Dribbling, the nearest opponent's Tackling, the opponents
+    /// within PressureRadius and those standing in the path to goal. The carrier's options and BeliefAudit both read
+    /// it, so the carry belief that is checked is the one chosen with.
+    let carryInputs
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (slot: int)
+        : struct (float * float * int * int) =
+        let e = ctx.Config.ExpectedValue
+        let frame = (MatchWorld.team world side).Frame
+        let x = MatchWorld.posX frame slot
+        let y = MatchWorld.posY frame slot
+
+        struct (float (MatchWorld.profileOf ctx side slot).Dribbling,
+                nearestTackler ctx world side x y,
+                MatchWorld.opponentsNear ctx world side x y (float e.PressureRadius),
+                DecisionValue.blockers e world side x y)
+
+    /// The intercept race margin of a pass from `slot` to `s2`, in steps: what the carrier's belief that it arrives
+    /// (DecisionValue.passCompletion) is read from. ValueNone when `s2` is no target at all: unseen, behind a lane a
+    /// body cuts on the ground, offside, a pass that would run into the passer's own goal area, or a race lost by
+    /// more than PassMinimumMargin. `pparams` and `offsideLine` do not depend on the receiver and are passed in so
+    /// the option loop computes them once. The carrier's options and BeliefAudit both read it, so the belief that is
+    /// checked is the one chosen with.
+    let passMarginTo
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (slot: int)
+        (pparams: InterceptTable.InterceptParams)
+        (offsideLine: float<meter>)
+        (s2: int)
+        : int voption =
+        let frame = (MatchWorld.team world side).Frame
+        let e = ctx.Config.ExpectedValue
+        // A receiver who cannot see the carrier, behind a lane a body already cuts or offside is not a target: the
+        // race below prices interceptors but not a deflection off a body in the line or a ball played behind a man
+        // facing away.
+        let rx = MatchWorld.posX frame s2
+
+        if
+            s2 = slot
+            || s2 = 0
+            || not frame.FaceCone.[s2]
+            || offsideRiskFromLine (offsideLine + e.OffsideReadMargin * MatchMath.goalDirection side) side rx
+        then
+            ValueNone
+        else
+            // The pass as it would be struck: led to the receiver's run, through the air when long or over a body.
+            let plan = PassIntercept.plan ctx.Config world side s2
+
+            if
+                not (frame.LaneClear.[s2] || plan.Lofted)
+                || MatchMath.passEntersOwnGoalArea
+                    side
+                    world.State.Ball.Position.X
+                    world.State.Ball.Position.Y
+                    plan.TargetX
+                    plan.TargetY
+                    ctx.Config.Actions.PassOwnGoalAreaOverrun
+            then
+                ValueNone
+            else
+                let launchSpeed =
+                    (BallAero.pass
+                        ctx.Config.Ball
+                        ctx.Config.Actions.PassArrivalSpeed
+                        ctx.Config.Actions.PassArrivalSpeedGain
+                        plan.Length)
+                        .LaunchSpeed
+
+                let ballX = world.State.Ball.Position.X
+                let ballY = world.State.Ball.Position.Y
+
+                let launched =
+                    { X = ballX
+                      Y = ballY
+                      Z = 0.0<meter>
+                      Vx = float (plan.TargetX - ballX) / plan.Length * launchSpeed * 1.0<meterPerSecond>
+                      Vy = float (plan.TargetY - ballY) / plan.Length * launchSpeed * 1.0<meterPerSecond>
+                      Vz = 0.0<meterPerSecond> }
+
+                let margin =
+                    if plan.Lofted then
+                        PassIntercept.loftedMargin
+                            ctx.Config.PassIntercept
+                            pparams
+                            world
+                            side
+                            s2
+                            launched
+                            plan.TargetX
+                            plan.TargetY
+                            offsideLine
+                            ctx.Config.Actions.LoftedPassContestSteps
+                    else
+                        PassIntercept.margin ctx.Config.PassIntercept pparams world side s2 launched offsideLine
+
+                if margin >= e.PassMinimumMargin then
+                    ValueSome margin
+                else
+                    ValueNone
+
+    /// The completion the carrier believes a pass to `s2` has; ValueNone when `s2` is no target (passMarginTo).
+    let passCompletionTo
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (slot: int)
+        (pparams: InterceptTable.InterceptParams)
+        (offsideLine: float<meter>)
+        (s2: int)
+        : float voption =
+        passMarginTo ctx world side slot pparams offsideLine s2
+        |> ValueOption.map (fun margin ->
+            DecisionValue.passCompletion
+                ctx.Config.ExpectedValue
+                (float (MatchWorld.profileOf ctx side slot).Passing)
+                margin)
+
+    /// The pass option set: every receiver passCompletionTo allows, worth the expected value of the pass
+    /// (DecisionValue.pass) at that completion, plus a small style term. Shared by `prepare` and the test suite so
+    /// pass selection is verifiable in isolation.
     let private passOptionsInto (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) (options: PlanOptions) =
         let team = MatchWorld.team world side
         let frame = team.Frame
@@ -143,94 +270,26 @@ module PlayerDecision =
         let offsideLine = MatchWorld.offsideLine ctx world side
 
         for s2 in MatchWorld.activeSlots frame do
-            // A receiver who cannot see the carrier, behind a lane a body already cuts or offside is not a target:
-            // the race below prices interceptors but not a deflection off a body in the line or a ball played
-            // behind a man facing away.
-            let reachX = MatchWorld.posX frame s2
-            let reachY = MatchWorld.posY frame s2
-            let reach = MatchMath.dist x y reachX reachY
-
-            // A long ball, or one chipped over a body in the lane, goes through the air: the lane does not cut it.
-            let lofted =
-                reach >= float ctx.Config.Actions.LoftedPassDistance
-                || (not frame.LaneClear.[s2]
-                    && reach >= float ctx.Config.Actions.LoftedPassMinDistance)
-
-            if
-                s2 <> slot
-                && s2 <> 0
-                && (frame.LaneClear.[s2] || lofted)
-                && frame.FaceCone.[s2]
-                && not (
-                    MatchMath.passEntersOwnGoalArea
-                        side
-                        world.State.Ball.Position.X
-                        world.State.Ball.Position.Y
-                        reachX
-                        reachY
-                        ctx.Config.Actions.PassOwnGoalAreaOverrun
-                )
-                && not (
-                    offsideRiskFromLine
-                        (offsideLine + e.OffsideReadMargin * MatchMath.goalDirection side)
-                        side
-                        (MatchWorld.posX frame s2)
-                )
-            then
+            match passCompletionTo ctx world side slot pparams offsideLine s2 with
+            | ValueSome completion ->
                 let rx = MatchWorld.posX frame s2
                 let ry = MatchWorld.posY frame s2
-                let d = MatchMath.dist x y rx ry
-                let longBall = d > float ctx.Config.Actions.PassLongThreshold
-                let dM = max d 0.5 * 1.0<meter>
+                let longBall = MatchMath.dist x y rx ry > float ctx.Config.Actions.PassLongThreshold
 
-                let launchSpeed =
-                    (BallAero.pass
-                        ctx.Config.Ball
-                        ctx.Config.Actions.PassArrivalSpeed
-                        ctx.Config.Actions.PassArrivalSpeedGain
-                        d)
-                        .LaunchSpeed
-                    * 1.0<meterPerSecond>
+                let style =
+                    (if longBall then
+                         float tactics.Directness * tradeoffs.DirectnessLongBallUtility
+                     else
+                         0.0)
+                    + (if attacking then 0.0 else e.StylePhasePenalty)
+                    + e.StyleTeamwork * ((float p.Teamwork - level) / 100.0)
+                    + e.StyleConcentration * (cognitive - 0.5)
+                    - passMemoryMod
+                    + e.StyleConsistency * (float frame.Cognitive.[s2] - 0.5)
 
-                let launched =
-                    { X = world.State.Ball.Position.X
-                      Y = world.State.Ball.Position.Y
-                      Z = 0.0<meter>
-                      Vx = (rx - x) / dM * launchSpeed
-                      Vy = (ry - y) / dM * launchSpeed
-                      Vz = 0.0<meterPerSecond> }
-
-                let margin =
-                    if lofted then
-                        PassIntercept.loftedMargin
-                            ctx.Config.PassIntercept
-                            pparams
-                            world
-                            side
-                            s2
-                            launched
-                            offsideLine
-                            ctx.Config.Actions.LoftedPassContestSteps
-                    else
-                        PassIntercept.margin ctx.Config.PassIntercept pparams world side s2 launched offsideLine
-
-                if margin >= e.PassMinimumMargin then
-                    let completion = DecisionValue.passCompletion e (float p.Passing) margin
-
-                    let style =
-                        (if longBall then
-                             float tactics.Directness * tradeoffs.DirectnessLongBallUtility
-                         else
-                             0.0)
-                        + (if attacking then 0.0 else e.StylePhasePenalty)
-                        + e.StyleTeamwork * ((float p.Teamwork - level) / 100.0)
-                        + e.StyleConcentration * (cognitive - 0.5)
-                        - passMemoryMod
-                        + e.StyleConsistency * (float frame.Cognitive.[s2] - 0.5)
-
-                    let value = DecisionValue.pass e side completion x y rx ry + e.StyleValue * style
-
-                    options.Add(value, 1, s2)
+                let value = DecisionValue.pass e side completion x y rx ry + e.StyleValue * style
+                options.Add(value, 1, s2)
+            | ValueNone -> ()
 
     /// The same options as a list, last candidate first: the order the plan lists passes in before it reverses them.
     let passOptionsFor (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) : (float * int * float) list =
@@ -326,8 +385,8 @@ module PlayerDecision =
 
         if
             attacking
-            && abs (float y) > 20.0
-            && DecisionValue.crossTarget ctx world side slot >= 0
+            && DecisionValue.crossPosition ctx.Config.Actions side x y
+            && (let struct (target, _, _) = DecisionValue.crossTarget ctx world side slot in target >= 0)
         then
             // R9 — adaptive channels: wing play favours crosses, center play favours through passes.
             let channelBias =
@@ -336,15 +395,13 @@ module PlayerDecision =
                 - ctx.Config.Team.PatternCenterBias * float team.Emergent.ChannelCenter
 
             let style = channelBias + e.StyleCrossWidth * float team.Directive.Params.Width
-            options.InsertFirst(DecisionValue.cross e side crossing + e.StyleValue * style, 5, -1)
+            options.InsertFirst(DecisionValue.cross e ctx.Config.Actions side crossing + e.StyleValue * style, 5, -1)
 
         let keep =
-            DecisionValue.carryKeep
-                e
-                (float p.Dribbling)
-                (nearestTackler ctx world side x y)
-                (MatchWorld.opponentsNear ctx world side x y (float e.PressureRadius))
-                (DecisionValue.blockers e world side x y)
+            let struct (dribbling, tackling, opponents, blockers) =
+                carryInputs ctx world side slot
+
+            DecisionValue.carryKeep e dribbling tackling opponents blockers
 
         let carryStyle =
             e.StyleCarryBravery * (bravery - 0.5)

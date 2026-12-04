@@ -5,10 +5,16 @@ namespace FootballEngine.Core.Match
 /// comparison of numbers that mean the same thing, and skill enters only as the chance an action works.
 module DecisionValue =
 
-    /// Chance a possession at this spot ends in a goal for `side`.
+    /// Chance a possession at this spot ends in a goal for `side`: it falls with distance and, at the same distance,
+    /// with how little of the goal the spot sees. Read by distance alone, a ball held on the touchline was believed as
+    /// dangerous as one in front of goal, so wide carriers kept it rather than cross.
     let threat (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
         let d = MatchMath.distanceToGoal side x y
-        e.ThreatFloor + e.ThreatPeak * exp (-d / float e.ThreatDecay)
+
+        e.ThreatFloor
+        + e.ThreatPeak
+          * exp (-d / float e.ThreatDecay)
+          * MatchMath.angleShare side x y ** e.ThreatWidthPower
 
     /// Chance a ball lost at this spot ends in a goal for the opponent of `side`.
     let concession (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
@@ -18,7 +24,10 @@ module DecisionValue =
     /// weights and places the ball so the receiver gets it earlier than the race of a plain ball says.
     let passCompletion (e: ExpectedValueConfig) (passing: float) (margin: int) : float =
         let effective = float margin + e.PassSkillSteps * (passing - 60.0) / 40.0
-        1.0 / (1.0 + exp (-effective / e.PassMarginScale))
+
+        e.PassCompletionFloor
+        + (e.PassCompletionCeiling - e.PassCompletionFloor)
+          / (1.0 + exp (-effective / e.PassMarginScale))
 
     /// A pass: the receiver's threat if it arrives, the opponent's threat where the lane is cut if it does not.
     let pass
@@ -48,11 +57,39 @@ module DecisionValue =
             - e.CarryBlockPenalty * float blockers
         )
 
-    /// Outfield opponents inside the triangle from the ball to the posts, widened by half a metre for their body.
-    let shotBlockers (world: World) (side: ClubSide) (x: float<meter>) (y: float<meter>) : int =
-        let opponent = MatchWorld.team world (MatchWorld.oppOf side)
+    /// Whether a body at (ox, oy) stands inside the triangle from the ball at (x, y) to the posts, widened by
+    /// ShotBlockBodyWidth. One rule for the carrier's shot, the planner's projected shots and the tests.
+    let inShotLane (e: ExpectedValueConfig) (side: ClubSide) (x: float) (y: float) (ox: float) (oy: float) : bool =
         let dir = MatchMath.goalDirection side
-        let depth = (MatchMath.goalX side - x) * dir
+        let depth = (float (MatchMath.goalX side) - x) * dir
+
+        if depth <= 0.0 then
+            false
+        else
+            let t = (ox - x) * dir / depth
+            let half = float Pitch.GoalHalfWidth
+            let body = float e.ShotBlockBodyWidth
+
+            t > 0.0
+            && t < 1.0
+            && oy > y + (-half - y) * t - body
+            && oy < y + (half - y) * t + body
+
+    /// Share of a shot's chance left when `near` opponents press the shooter and `blocked` stand in its lane.
+    let shotOpenness (e: ExpectedValueConfig) (near: int) (blocked: int) : float =
+        (1.0
+         - e.ShotPressureShare * MatchMath.clamp01 (float near / float e.ShotPressureCount))
+        * pown (1.0 - e.ShotBlockShare) blocked
+
+    /// Outfield opponents inside the shot lane from (x, y).
+    let shotBlockers
+        (e: ExpectedValueConfig)
+        (world: World)
+        (side: ClubSide)
+        (x: float<meter>)
+        (y: float<meter>)
+        : int =
+        let opponent = MatchWorld.team world (MatchWorld.oppOf side)
         let mutable count = 0
 
         for s in MatchWorld.activeSlots opponent.Frame do
@@ -62,17 +99,17 @@ module DecisionValue =
                 | Some keeper -> keeper = s
                 | None -> false
 
-            if not isKeeper && depth > 0.0<meter> then
-                let ahead = (MatchWorld.posX opponent.Frame s - x) * dir
-                let t = ahead / depth
-
-                if t > 0.0 && t < 1.0 then
-                    let oy = MatchWorld.posY opponent.Frame s
-                    let low = y + (-Pitch.GoalHalfWidth - y) * t - 0.5<meter>
-                    let high = y + (Pitch.GoalHalfWidth - y) * t + 0.5<meter>
-
-                    if oy > low && oy < high then
-                        count <- count + 1
+            if
+                not isKeeper
+                && inShotLane
+                    e
+                    side
+                    (float x)
+                    (float y)
+                    (float (MatchWorld.posX opponent.Frame s))
+                    (float (MatchWorld.posY opponent.Frame s))
+            then
+                count <- count + 1
 
         count
 
@@ -98,34 +135,69 @@ module DecisionValue =
     /// The attacker a cross from `slot` would be aimed at: the one nearest goal and the delivery spot, finishers
     /// first; -1 when nobody is there. The decision and the delivery share it, so a cross is only chosen when the
     /// delivery has someone to find.
-    let crossTarget (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) : int =
+    /// Whether a player on the ball at (x, y) is in a crossing position: out wide and in the final third.
+    let crossPosition (a: ActionsConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) : bool =
+        let depth = (MatchMath.goalX side - x) * MatchMath.goalDirection side
+        abs y >= a.CrossMinWidth && depth <= a.CrossMaxDepth
+
+    /// The team-mate a cross is played to and the point it is aimed at: the nearest spot of the delivery zone to him,
+    /// so the ball is put where a header can be aimed at goal and he attacks it there. Nobody within reach of the zone
+    /// leaves no target.
+    let crossTarget
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (slot: int)
+        : struct (int * float<meter> * float<meter>) =
+        let a = ctx.Config.Actions
         let frame = (MatchWorld.team world side).Frame
-        let targetX = MatchMath.goalX side - 6.0<meter> * MatchMath.goalDirection side
+        let goal = MatchMath.goalX side
+        let dir = MatchMath.goalDirection side
         let mutable bestSlot = -1
         let mutable bestScore = 0.0
+        let mutable aimX = 0.0<meter>
+        let mutable aimY = 0.0<meter>
 
         for s2 in MatchWorld.activeSlots frame do
             if s2 <> slot && s2 <> 0 then
                 let rx = MatchWorld.posX frame s2
                 let ry = MatchWorld.posY frame s2
-                let dToSpot = MatchMath.dist targetX 0.0<meter> rx ry
-                let dToGoal = MatchMath.distanceToGoal side rx ry
 
-                if dToSpot < float ctx.Config.Actions.CrossTargetRadius + 5.0 && dToGoal < 22.0 then
+                let depth =
+                    MatchMath.clamp (float a.CrossZoneNear) (float a.CrossZoneFar) (float ((goal - rx) * dir))
+
+                let zx = goal - depth * 1.0<meter> * dir
+
+                let zy =
+                    MatchMath.clamp (-(float a.CrossZoneHalfWidth)) (float a.CrossZoneHalfWidth) (float ry)
+                    * 1.0<meter>
+
+                let toZone = MatchMath.dist zx zy rx ry
+
+                if toZone < float a.CrossTargetRadius then
+                    let p = MatchWorld.profileOf ctx side s2
+                    let aerial = (float p.Heading + float p.JumpingReach) / 200.0
+
                     let score =
-                        (22.0 - dToGoal) * 0.5 - dToSpot * 0.2
-                        + float (MatchWorld.profileOf ctx side s2).Finishing / 50.0
+                        float a.CrossTargetRadius - toZone + float a.CrossTargetSkillWeight * aerial
 
                     if score > bestScore then
                         bestScore <- score
                         bestSlot <- s2
+                        aimX <- zx
+                        aimY <- zy
 
-        bestSlot
+        struct (bestSlot, aimX, aimY)
+
+    /// Chance a cross by a player of this Crossing is first touched by a team-mate.
+    let crossMet (e: ExpectedValueConfig) (crossing: float) : float =
+        MatchMath.clamp01 (e.CrossBaseSuccess * crossing / 60.0)
 
     /// A cross met by a teammate is a header at goal; one that is not is the opponent's ball in their own box.
-    let cross (e: ExpectedValueConfig) (side: ClubSide) (crossing: float) : float =
-        let met = MatchMath.clamp01 (e.CrossBaseSuccess * crossing / 60.0)
-        let boxX = MatchMath.goalX side - 8.0<meter> * MatchMath.goalDirection side
+    let cross (e: ExpectedValueConfig) (a: ActionsConfig) (side: ClubSide) (crossing: float) : float =
+        let met = crossMet e crossing
+        let zone = (a.CrossZoneNear + a.CrossZoneFar) / 2.0
+        let boxX = MatchMath.goalX side - zone * MatchMath.goalDirection side
         met * e.HeaderConversion - (1.0 - met) * concession e side boxX 0.0<meter>
 
     /// A clearance gives up the ball but moves the danger: it concedes a share of the opponent's threat here.
@@ -134,6 +206,12 @@ module DecisionValue =
 
     /// A ball held at this spot: kept, it is worth its threat; the nearest opponent may take it, less so with a
     /// teammate in support.
+    /// Chance a ball held with the nearest opponent this far away is lost before the holder's next action.
+    let holdLoss (e: ExpectedValueConfig) (nearestOpponent: float) (supported: bool) : float =
+        e.LossNear
+        * exp (-nearestOpponent / float e.LossRange)
+        * (if supported then 1.0 - e.SupportRelief else 1.0)
+
     let held
         (e: ExpectedValueConfig)
         (side: ClubSide)
@@ -142,9 +220,5 @@ module DecisionValue =
         (nearestOpponent: float)
         (supported: bool)
         : float =
-        let loss =
-            e.LossNear
-            * exp (-nearestOpponent / float e.LossRange)
-            * (if supported then 1.0 - e.SupportRelief else 1.0)
-
+        let loss = holdLoss e nearestOpponent supported
         (1.0 - loss) * threat e side x y - loss * concession e side x y

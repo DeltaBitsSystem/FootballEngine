@@ -33,59 +33,15 @@ module Pass =
         let d = MatchMath.dist x y rx ry
         let originX = world.State.Ball.Position.X
         let originY = world.State.Ball.Position.Y
-        let flightDistance = MatchMath.dist originX originY rx ry
-
-        let leadSeconds =
-            (BallAero.pass cfg.Ball cfg.Actions.PassArrivalSpeed cfg.Actions.PassArrivalSpeedGain flightDistance)
-                .Seconds
-
-        // A receiver running toward a line is led to a point he can still collect on the pitch; leading him past
-        // the line passes the ball out of play.
-        let inset = float cfg.Positioning.TargetInset
-
-        let targetRx =
-            MatchMath.clamp
-                (-(float Pitch.HalfLength - inset))
-                (float Pitch.HalfLength - inset)
-                (float rx + float frame.VelX.[targetSlot] * leadSeconds)
-            * 1.0<meter>
-
-        let targetRy =
-            MatchMath.clamp
-                (-(float Pitch.HalfWidth - inset))
-                (float Pitch.HalfWidth - inset)
-                (float ry + float frame.VelY.[targetSlot] * leadSeconds)
-            * 1.0<meter>
-
-        // The lead point was found with the receiver's current distance; re-solving for the lead itself keeps the
-        // arrival speed and the arrival gate true to where the ball is actually sent.
-        let direction = max (float (MatchMath.dist originX originY targetRx targetRy)) 0.001
-
-        let groundPass =
-            BallAero.pass cfg.Ball cfg.Actions.PassArrivalSpeed cfg.Actions.PassArrivalSpeedGain direction
-
+        let plan = PassIntercept.plan cfg world side targetSlot
+        let targetRx = plan.TargetX
+        let targetRy = plan.TargetY
+        let direction = plan.Length
+        let lofted = plan.Lofted
         let actions = cfg.Actions
 
-        // An opponent standing on the ground line would cut the pass out; a long enough pass goes over him.
-        let laneBlocked =
-            let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
-            let ax, ay = float originX, float originY
-            let bx, by = float targetRx, float targetRy
-            let lx, ly = bx - ax, by - ay
-            let length2 = max 1e-6 (lx * lx + ly * ly)
-            let radius = float actions.LoftedPassLaneRadius
-
-            MatchWorld.activeSlots opponents
-            |> Array.exists (fun o ->
-                let ox, oy = float opponents.PosX[o], float opponents.PosY[o]
-                let t = ((ox - ax) * lx + (oy - ay) * ly) / length2
-                let px, py = ax + t * lx - ox, ay + t * ly - oy
-                t > 0.1 && t < 0.9 && px * px + py * py < radius * radius)
-
-        let lofted =
-            direction >= float actions.LoftedPassDistance
-            || (direction >= float actions.LoftedPassMinDistance
-                && (laneBlocked || not frame.LaneClear.[targetSlot]))
+        let groundPass =
+            BallAero.pass cfg.Ball actions.PassArrivalSpeed actions.PassArrivalSpeedGain direction
 
         let struct (velocity, spin, flightSeconds) =
             if lofted then

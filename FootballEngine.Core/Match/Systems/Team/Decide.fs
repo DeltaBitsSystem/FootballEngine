@@ -56,7 +56,7 @@ module TeamDecide =
             elif myDiff >= 2 && minute >= 70 then
                 DirectiveKind.Defend
             elif
-                team.Emergent.PressingIntensity > 0.6f
+                float team.Emergent.PressingIntensity > ctx.Config.Team.EmergentPressThreshold
                 && team.Blackboard.OurPhase = PhaseKind.Defending
             then
                 DirectiveKind.Press

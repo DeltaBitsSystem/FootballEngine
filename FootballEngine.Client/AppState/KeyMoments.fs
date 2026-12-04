@@ -25,10 +25,6 @@ module KeyMoments =
     /// about 34 m from the centre of the goal, so anything shorter would never show a corner.
     let setPieceZoneMeters = 35.0
 
-    /// A free kick is swung into the box from anywhere in the attacking half; a header scored three seconds after a
-    /// 47 m indirect free kick was missed when free kicks shared the corner's zone.
-    let freeKickZoneMeters = 50.0
-
     /// A loose ball leaving the goal it is near faster than this is a clearance, not a chance: counting cleared balls
     /// made more than half of a match watched once play went to the air. Slower, it is a rebound someone can reach.
     let clearanceSpeedMetersPerSecond = 8.0
@@ -248,7 +244,12 @@ module KeyMoments =
                 | SetPieceKind.Penalty
                 | SetPieceKind.Corner -> distance <= setPieceZoneMeters
                 | SetPieceKind.FreeKick
-                | SetPieceKind.IndirectFreeKick -> distance <= freeKickZoneMeters
+                | SetPieceKind.IndirectFreeKick ->
+                    // Swung into the box from anywhere in the attacking half: a header three seconds after a 47 m
+                    // indirect free kick was missed when free kicks shared the corner's zone, and one after a free
+                    // kick 51 m out by the touchline when the zone was a 50 m radius.
+                    abs (goalX input.HomeAttacksPositiveX restart.Side - restart.X)
+                    <= float Pitch.HalfLength
                 | _ -> false
             | _ -> false
 

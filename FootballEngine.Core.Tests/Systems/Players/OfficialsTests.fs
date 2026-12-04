@@ -51,22 +51,31 @@ module OfficialsTests =
           "near assistant", world.Officials.NearAssistant
           "far assistant", world.Officials.FarAssistant ]
 
-    let private dropCase (session: MatchSession) =
-        let ctx = session.Input.Context
-        let height = float ctx.Config.SetPiece.DroppedBallReleaseHeight
+    /// Plays the seeds in turn until one reaches a dropped ball. A dropped ball needs a fair fall against an opponent,
+    /// which a given seed may not produce in forty minutes; the law under test is what happens once there is one.
+    let private dropCase (make: uint64 -> MatchSession) =
         let limit = 40 * 60 * 40 * 1<subtick>
 
-        let dropping () =
+        let dropping (session: MatchSession) =
             match session.World.State.Flow with
             | MatchFlow.Restart restart when restart.Kind = SetPieceKind.DroppedBall -> Some restart
             | _ -> None
 
-        while (dropping ()).IsNone && session.World.State.Tick < limit do
-            step session
+        let found =
+            [ 9UL; 26UL; 41UL ]
+            |> List.tryPick (fun seed ->
+                let session = make seed
 
-        match dropping () with
-        | None -> failtest "no dropped ball in forty minutes with a certain injury on every fair fall"
-        | Some first ->
+                while (dropping session).IsNone && session.World.State.Tick < limit do
+                    step session
+
+                dropping session |> Option.map (fun restart -> session, restart))
+
+        match found with
+        | None -> failtest "no dropped ball in forty minutes of any seed with a certain injury on every fair fall"
+        | Some(session, first) ->
+            let ctx = session.Input.Context
+            let height = float ctx.Config.SetPiece.DroppedBallReleaseHeight
             let referee = ctx.Config.Referee
             let dt = 1.0 / float SimulationClock.defaultClock.SubTicksPerSecond
             let mutable authorizedAt = None
@@ -92,7 +101,7 @@ module OfficialsTests =
 
                 seen <- session.Events.Count
 
-                match dropping () with
+                match dropping session with
                 | Some restart when restart.Phase = RestartPhase.Positioning ->
                     heldTicks <- heldTicks + 1
                     let z = float session.World.State.Ball.Position.Z
@@ -145,7 +154,7 @@ module OfficialsTests =
                             lastHeight <- float ball.Z
                 | _ -> ()
 
-                previous <- dropping () |> Option.map _.Phase
+                previous <- dropping session |> Option.map _.Phase
 
             Expect.isTrue contact "the dropped ball was played"
             Expect.isSome authorizedAt "the drop was released"
@@ -222,6 +231,17 @@ module OfficialsTests =
 
               testCase "no official stands on the ball at a restart, at both ends of the pitch" (fun _ ->
                   let session = session 3UL 0.0
+                  let cfg = session.Input.Context.Config.Referee
+                  // Time to walk from wherever play left him to a stand the clearance away, at the slowest gait. An
+                  // official still standing where play left him at the award has not reached his stand yet.
+                  let settle =
+                      int (
+                          float (cfg.AssistantRestartClearance + cfg.AssistantOutside)
+                          / float cfg.OfficialFacePlaySpeed
+                          * float SimulationClock.defaultClock.SubTicksPerSecond
+                      )
+                      * 1<subtick>
+
                   let mutable byLeftGoal = 0
                   let mutable byRightGoal = 0
                   let mutable onBall = []
@@ -232,7 +252,10 @@ module OfficialsTests =
                       |> ignore
 
                       match session.World.State.Flow with
-                      | MatchFlow.Restart restart when restart.Kind <> SetPieceKind.DroppedBall ->
+                      | MatchFlow.Restart restart when
+                          restart.Kind <> SetPieceKind.DroppedBall
+                          && session.World.State.Tick - restart.AwardTick >= settle
+                          ->
                           for name, official in officials session.World do
                               let speed = sqrt (float (official.Vx * official.Vx + official.Vy * official.Vy))
 
@@ -265,15 +288,15 @@ module OfficialsTests =
 
               testCase
                   "the referee holds a dropped ball out at his stand, and it is played only after it lands"
-                  (fun _ -> dropCase (session 9UL 1.0))
+                  (fun _ -> dropCase (fun seed -> session seed 1.0))
 
               testCase
                   "a referee too slow to be at the ball when the players are ready delays the drop until he is"
                   (fun _ ->
                       // At a walking pace he is still on his way when the players have settled, so only the wait for him
                       // keeps the release at his hands.
-                      let slow =
-                          sessionWith 9UL 1.0 (fun referee ->
+                      let slow seed =
+                          sessionWith seed 1.0 (fun referee ->
                               { referee with
                                   OfficialRunSpeed = 1.0<meterPerSecond>
                                   OfficialAcceleration = 0.5<meterPerSecondSquared>

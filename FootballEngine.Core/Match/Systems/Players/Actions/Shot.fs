@@ -50,7 +50,21 @@ module Shot =
             - radius
             - float cfg.Actions.ShotPostMargin * (1.0 - finishing)
 
-        let placement, rng1 = Rng.uniform 0.25 1.0 rng
+        // Close in the keeper has no time to move, so any placement beats him and the finisher takes the safe one
+        // with the side of the foot; from range a ball inside his dive is saved, so the finisher strikes for the
+        // corner with the instep and accepts the wider miss.
+        let sideFoot =
+            let near = float cfg.Actions.ShotSideFootDistance
+            let far = float cfg.Actions.ShotInstepDistance
+            let distance = sqrt (goalDistanceX * goalDistanceX + float y * float y)
+            MatchMath.clamp01 ((far - distance) / (far - near))
+
+        let placementFloor =
+            cfg.Actions.ShotRangePlacementFloor
+            + (cfg.Actions.ShotPlacementFloor - cfg.Actions.ShotRangePlacementFloor)
+              * sideFoot
+
+        let placement, rng1 = Rng.uniform placementFloor 1.0 rng
         let height, rng2 = Rng.uniform 0.0 1.0 rng1
         // Underside heights that keep the whole ball inside the frame.
         let frameTop = float Pitch.GoalHeight - 2.0 * radius - 0.05
@@ -73,13 +87,16 @@ module Shot =
         let aimZ = max 0.0 (intendedZ + verticalError)
 
         // Tucking a finish inside the post is done with the side of the foot, so placement costs power: the keeper
-        // gets more time on the shots aimed furthest from him.
+        // gets more time on the shots aimed furthest from him. From range the side foot gives way to the instep,
+        // which keeps the pace whatever the aim.
         let power =
             float cfg.Actions.ShotSpeedBase
             + float cfg.Actions.ShotSpeedStrength * float p.Strength / 100.0
 
         let speed =
-            min (float cfg.Ball.MaxShotSpeed) (power * (1.0 - cfg.Actions.ShotPlacementSpeedCost * placement))
+            min
+                (float cfg.Ball.MaxShotSpeed)
+                (power * (1.0 - cfg.Actions.ShotPlacementSpeedCost * placement * sideFoot))
 
         let angle = atan2 (aimY - float y) goalDistanceX
 

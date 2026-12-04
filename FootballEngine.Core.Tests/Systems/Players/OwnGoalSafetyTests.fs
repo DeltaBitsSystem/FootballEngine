@@ -81,6 +81,9 @@ module OwnGoalSafetyTests =
                   Expect.isTrue (entersHome -49.0 25.0 -49.0 -25.0) "across the six-yard box from flank to flank"
                   Expect.isTrue (entersHome -30.0 0.0 -40.0 0.0) "a back-pass a miss would roll into the area"
                   Expect.isFalse (entersHome -49.0 0.0 -40.0 -18.0) "the keeper playing out of his area"
+
+                  Expect.isTrue (entersHome -51.0 -4.0 -50.0 2.0) "along the goal line to a man still inside the area"
+
                   Expect.isFalse (entersHome 0.0 0.0 -25.0 -5.0) "back to a centre-back well clear of the area"
                   Expect.isFalse (entersHome -40.0 30.0 -40.0 10.0) "square outside the box"
                   Expect.isTrue (entersAway 48.0 1.0 51.5 -1.0) "mirrored: keeper to a man on his line"

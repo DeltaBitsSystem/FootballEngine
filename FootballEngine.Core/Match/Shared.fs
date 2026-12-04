@@ -66,6 +66,14 @@ module MatchMath =
 
     let distanceToGoal (side: ClubSide) (x: float<meter>) (y: float<meter>) : float = dist x y (goalX side) 0.0<meter>
 
+    /// The angle, in radians, between the two posts of the goal `side` attacks, seen from (x, y): how much of the goal
+    /// a shot from there can aim at. It narrows with distance and toward either byline alike.
+    let goalAngle (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
+        let gx = float (goalX side) - float x
+        let near = -float Pitch.GoalHalfWidth - float y
+        let far = float Pitch.GoalHalfWidth - float y
+        abs (atan2 (gx * far - near * gx) (gx * gx + near * far))
+
     /// The legal ball spot for a restart of `kind` awarded to `side` near (x, y). Idempotent, and the only place a
     /// spot is computed: the award placed a goal kick a metre from where the plan sent its taker, and every kick
     /// was authorized out of reach and cancelled.
@@ -95,9 +103,9 @@ module MatchMath =
         | SetPieceKind.Penalty -> goalX side - Pitch.PenaltySpotDistance * goalDirection side, 0.0<meter>
 
     /// Whether a pass from (ox, oy) to (rx, ry), followed `overrun` metres past the receiver for a ball he fails to
-    /// control, runs into `side`'s own goal area. A ball that starts inside it is only refused when it heads for the
-    /// goal line: the keeper and his defenders must still be able to play it out. Liang-Barsky clipping of the path
-    /// against the area's rectangle.
+    /// control, runs into `side`'s own goal area. A ball that starts inside it must leave it: the keeper and his
+    /// defenders play it out, never to a man still inside, where a heavy first touch went into the net. Liang-Barsky
+    /// clipping of the path against the area's rectangle.
     let passEntersOwnGoalArea
         (side: ClubSide)
         (ox: float<meter>)
@@ -116,7 +124,9 @@ module MatchMath =
         let inside = ox >= xMin && ox <= xMax && abs oy <= yMax
 
         if inside then
-            ux * goalDirection side < 0.0
+            let ex, ey = float rx, float ry
+
+            ux * goalDirection side < 0.0 || (ex >= xMin && ex <= xMax && abs ey <= yMax)
         else
             let reach = length + float overrun
             let dx, dy = ux * reach, uy * reach
@@ -139,13 +149,33 @@ module MatchMath =
 
             crosses
 
+    /// The goal angle seen from here as a share of the angle seen from the same distance straight in front of goal:
+    /// 1 in the centre, falling toward the touchline and the byline, where the same distance holds less of the goal.
+    let angleShare (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
+        let d = max 0.1 (dist x y (goalX side) 0.0<meter>)
+        let central = 2.0 * atan (float Pitch.GoalHalfWidth / d)
+        clamp01 (goalAngle side x y / central)
+
     /// One xG formula for the whole engine: the carrier's belief (Decision),
     /// the shot's strike value (Shot), and the planner's expectation must
     /// agree, or decisions would chase a number physics never delivers.
     /// Open central chances of top-flight models for an average finisher: ~0.24 at 11 m, ~0.08 at 20 m,
     /// ~0.025 at 30 m.
-    let xGFrom (d: float) (finishing: float) (openness: float) : float =
-        exp (-0.12 * d - 0.1) * (0.6 + finishing / 150.0) * openness
+    /// The believed chance a shot scores: distance, the finisher (60 is average) and the share of the chance that
+    /// pressure and bodies in the lane leave open. One formula for the carrier, the planner and the strike.
+    /// The believed chance a shot scores, from the goal angle the shooter sees (`goalAngle`), his Finishing and how
+    /// open the shot is. The angle carries both distance and position: a shot from the byline 8 m out sees as little
+    /// of the goal as one 20 m out in front of it.
+    let xGFrom (e: ExpectedValueConfig) (angle: float) (finishing: float) (openness: float) : float =
+        let finisher =
+            e.ShotFinishingFloor + (1.0 - e.ShotFinishingFloor) * finishing / 60.0
+
+        clamp01 (
+            e.ShotChanceScale
+            * (max 0.0 angle ** e.ShotChanceAnglePower)
+            * finisher
+            * openness
+        )
 
 /// Every system reads positions/teams through here so derived concepts
 /// (nearest opponent, offside line, ball carrier) are computed identically everywhere.
@@ -469,37 +499,19 @@ module Gait =
 /// The stands the officials move to. The stepper moves them there and the restart controller waits for them, so
 /// both read one definition.
 module OfficialStand =
-    /// Beside the dropped-ball spot, on the far side from the player receiving it, so he steps in to the ball the
-    /// referee holds out.
-    let drop (ctx: MatchContext) (world: World) (restart: RestartState) : struct (float * float) =
+    /// Beside the dropped-ball spot, on the side away from the receiving side's own goal: the receiver steps in to
+    /// the ball from his own half, facing play, and takes it from the referee's hands. The stand is fixed for the
+    /// whole restart. Placing it opposite the receiver's current position swung it round the spot as he arrived on
+    /// it, and left the referee holding the ball out half a metre from where he should stand.
+    let drop (ctx: MatchContext) (_: World) (restart: RestartState) : struct (float * float) =
         let reach = float ctx.Config.Referee.RefereeDropReach
         let sx, sy = float restart.Spot.X, float restart.Spot.Y
 
-        let fromReceiver =
-            match restart.Plan with
-            | Some plan ->
-                match MatchWorld.slotOf ctx plan.Side plan.Executor with
-                | ValueSome slot ->
-                    let frame = (MatchWorld.team world plan.Side).Frame
-                    let dx, dy = sx - float frame.PosX[slot], sy - float frame.PosY[slot]
-                    let distance = sqrt (dx * dx + dy * dy)
-
-                    if distance > 1e-3 then
-                        ValueSome(struct (dx / distance, dy / distance))
-                    else
-                        ValueNone
-                | ValueNone -> ValueNone
-            | None -> ValueNone
-
         let struct (ux, uy) =
-            match fromReceiver with
-            | ValueSome away -> away
-            // Before a receiver is named he is taken to come from his own goal's side, facing play.
-            | ValueNone ->
-                if float (MatchMath.ownGoalX restart.Side) >= sx then
-                    struct (-1.0, 0.0)
-                else
-                    struct (1.0, 0.0)
+            if float (MatchMath.ownGoalX restart.Side) >= sx then
+                struct (-1.0, 0.0)
+            else
+                struct (1.0, 0.0)
 
         let x, y = MatchMath.pitchClamp (sx + ux * reach) (sy + uy * reach)
         struct (x, y)

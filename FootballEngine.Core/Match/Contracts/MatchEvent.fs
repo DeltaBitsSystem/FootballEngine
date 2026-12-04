@@ -139,6 +139,7 @@ type EventKind =
     | PhysicalContact
     | Woodwork
     | KeeperDive
+    | BlockLunge
     | ManagerShift
     | PenaltyAppealDenied
     | AerialDuel
@@ -204,6 +205,7 @@ module EventFlags =
             | EventKind.AerialDuel -> 49
             | EventKind.PlayerDown -> 50
             | EventKind.PlayClock -> 51
+            | EventKind.BlockLunge -> 52
 
         { Bits = 1UL <<< bit }
 
@@ -286,6 +288,8 @@ type EventData =
     | Woodwork of goal: ClubSide * part: GoalFramePart * x: float<meter> * y: float<meter> * z: float<meter>
     /// A keeper commits to a save: where his gloves will meet the ball and when, so the viewer can stage the dive.
     | KeeperDive of keeper: PlayerId * x: float<meter> * y: float<meter> * z: float<meter> * contactTick: int<subtick>
+    /// A defender throws a leg into the path of a shot or cross: where his boot will meet the ball and when.
+    | BlockLunge of blocker: PlayerId * x: float<meter> * y: float<meter> * z: float<meter> * contactTick: int<subtick>
     /// A player goes to ground from a contact; `severity` is the foul that felled him, if one did.
     | PlayerDown of player: PlayerId * severity: FoulSeverity voption
     | Dribble of dribbler: PlayerId * succeeded: bool * x: float<meter> * y: float<meter>
@@ -671,6 +675,9 @@ module MatchEvent =
         | EventData.KeeperDive(keeper, x, y, z, contactTick) ->
             let h = hashFloat (hashFloat (hashFloat (hashPlayer (fnv h 51UL) keeper) x) y) z
             fnv h (uint64 (uint32 (int contactTick)))
+        | EventData.BlockLunge(blocker, x, y, z, contactTick) ->
+            let h = hashFloat (hashFloat (hashFloat (hashPlayer (fnv h 57UL) blocker) x) y) z
+            fnv h (uint64 (uint32 (int contactTick)))
         | EventData.PlayerDown(player, severity) ->
             let h = hashPlayer (fnv h 55UL) player
 
@@ -761,6 +768,7 @@ module MatchEvent =
         | EventData.CrossAttempt _ -> EventKind.CrossAttempt
         | EventData.Woodwork _ -> EventKind.Woodwork
         | EventData.KeeperDive _ -> EventKind.KeeperDive
+        | EventData.BlockLunge _ -> EventKind.BlockLunge
         | EventData.PlayerDown _ -> EventKind.PlayerDown
         | EventData.Dribble _ -> EventKind.Dribble
         | EventData.Injury _ -> EventKind.Injury
@@ -860,6 +868,8 @@ module MatchEvent =
         | EventData.CrossAttempt _ -> "Cross attempt"
         | EventData.Woodwork(_, part, _, _, _) -> sprintf "Woodwork %A" part
         | EventData.KeeperDive(keeper, _, y, z, _) -> sprintf "Keeper %A dives (%.1f, %.1f)" keeper (float y) (float z)
+        | EventData.BlockLunge(blocker, x, y, _, _) ->
+            sprintf "Player %A lunges to block (%.1f, %.1f)" blocker (float x) (float y)
         | EventData.PlayerDown(player, _) -> sprintf "Player %A down" player
         | EventData.Dribble(_, succeeded, _, _) -> sprintf "Dribble succeeded=%b" succeeded
         | EventData.Injury(_, severity) -> sprintf "Injury severity=%d" severity

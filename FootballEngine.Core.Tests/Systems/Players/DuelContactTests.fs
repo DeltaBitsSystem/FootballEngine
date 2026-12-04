@@ -68,13 +68,78 @@ module DuelContactTests =
 
         world
 
+    /// A home carrier shielding the ball at the centre spot, facing the away goal, and an away player running into
+    /// him at `speed` from behind (or from the front). Returns the foul the away player is given, if any.
+    let private charge (fromBehind: bool) (speed: float32) : FoulSeverity option =
+        let world = carrierWorld ClubSide.Home
+        let homeId = world.Home.RosterIds[5]
+        let awayId = world.Away.RosterIds[5]
+        let home = world.Home.Frame
+        let away = world.Away.Frame
+        home.BodyFacing[5] <- 0.0f
+        let start = if fromBehind then -0.22f else 0.22f
+        let run = if fromBehind then speed else -speed
+        away.PosX[5] <- start
+        away.PosY[5] <- 0.0f
+        away.VelX[5] <- run
+        away.TargetVelX[5] <- run
+        away.BodyFacing[5] <- if fromBehind then 0.0f else float32 System.Math.PI
+
+        world.State <-
+            { world.State with
+                Ball =
+                    { world.State.Ball with
+                        Position =
+                            { world.State.Ball.Position with
+                                X = 0.6<meter>
+                                Y = 0.0<meter> } } }
+
+        home.ContactActions[5] <-
+            Some
+                { Id = ActionId 91UL
+                  Actor = homeId
+                  Generation = home.ContactGeneration[5]
+                  Kind = ContactActionKind.ContactShield
+                  Target = Some awayId
+                  Phase = ContactActionPhase.ContactActionCommitted
+                  StartedAt = 0<subtick>
+                  CommitAt = 0<subtick>
+                  EndsAt = 20<subtick>
+                  Foot = None
+                  PredictedX = 0.0<meter>
+                  PredictedY = 0.0<meter>
+                  PredictedZ = 0.0<meter>
+                  ErrorX = 0.0f
+                  ErrorY = 0.0f
+                  ErrorZ = 0.0f }
+
+        let events = buffer ()
+        ContactDynamics.step system (Rng.ofSeed 17UL) world events |> ignore
+
+        let touched =
+            events.Events
+            |> Seq.exists (fun event ->
+                match event.Data with
+                | EventData.PhysicalContact record -> record.Actor = homeId && record.Other = Some awayId
+                | _ -> false)
+
+        if not touched then
+            failtest "the two bodies did not meet"
+
+        events.Events
+        |> Seq.tryPick (fun event ->
+            match event.Data with
+            | EventData.Foul(offender, victim, severity, _, _) when offender = awayId && victim = homeId ->
+                Some severity
+            | _ -> None)
+
     let tests =
         testList
             "DuelContact"
-            [ testCase "a trap is armed only once the ball comes closest within the commit window" (fun _ ->
-                  // At 10 m/s a ball 2 m away is closest after the 0.15 s preparation-and-commit horizon; arming
-                  // then left the boot recovering as the ball rolled by, and the pass ran out for a corner.
-                  let far = rollingTowards 2.0f
+            [ testCase "a trap is armed only once the ball enters his reach within the commit window" (fun _ ->
+                  // At 10 m/s a ball 3 m away enters the 0.81 m reach after the 0.15 s preparation-and-commit
+                  // horizon; arming then left the boot recovering as the ball rolled by, and the pass ran out.
+                  let far = rollingTowards 3.0f
                   Actions.step system (Rng.ofSeed 1UL) far (buffer ()) |> ignore
                   Expect.isNone far.Home.Frame.ContactActions[5] "a ball still too far away is not trapped yet"
 
@@ -151,6 +216,23 @@ module DuelContactTests =
                                | ActionRejected(_, DuelCarrierUnavailable) -> true
                                | _ -> false))
                           "rejection remains observable")
+
+              testCase "running into the back of a man shielding the ball is a foul, a reckless one at speed" (fun _ ->
+                  let cfg = ctx.Config.ContactAction
+
+                  let careless =
+                      (float32 cfg.ChargeCarelessSpeed + float32 cfg.RecklessRelativeSpeed) / 2.0f
+
+                  let reckless = float32 cfg.RecklessRelativeSpeed + 0.5f
+                  Expect.equal (charge true careless) (Some FoulSeverity.Tactical) "a careless charge from behind"
+                  Expect.equal (charge true reckless) (Some FoulSeverity.YellowWorthy) "a reckless charge from behind")
+
+              testCase "a slow step into his back, or a charge he meets face on, is not a foul" (fun _ ->
+                  let cfg = ctx.Config.ContactAction
+                  let slow = float32 cfg.ChargeCarelessSpeed - 1.0f
+                  let fast = float32 cfg.RecklessRelativeSpeed + 0.5f
+                  Expect.isNone (charge true slow) "below the careless speed it is a contest for the ball"
+                  Expect.isNone (charge false fast) "met from the front he sees it coming")
 
               testCase "a challenge is reported only after physical player contact" (fun _ ->
                   let world = carrierWorld ClubSide.Home

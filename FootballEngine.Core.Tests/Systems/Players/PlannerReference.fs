@@ -10,6 +10,23 @@ module PlannerReference =
 
     /// A chain state in goal probability: the ball held where it ends, at risk from the nearest opponent and
     /// safer with a teammate in support (DecisionValue.held), the same scale the carrier's options are valued on.
+    /// The share of a planned shot's chance its projected opponents leave, as the carrier's own shot reads it.
+    let shotOpenness (e: ExpectedValueConfig) (s: ChainState) : float =
+        let near =
+            s.OppPos
+            |> Array.filter (fun (struct (_, ox, oy)) ->
+                MatchMath.dist s.BallX s.BallY ox oy <= float e.ShotPressureRadius)
+            |> Array.length
+
+        let blocked =
+            s.OppPos
+            |> Array.filter (fun (struct (slot, ox, oy)) ->
+                not (SlotMask.contains slot s.GoalkeeperSlots)
+                && DecisionValue.inShotLane e s.Side (float s.BallX) (float s.BallY) (float ox) (float oy))
+            |> Array.length
+
+        DecisionValue.shotOpenness e near blocked
+
     let value (e: ExpectedValueConfig) (s: ChainState) : float =
         let mutable nearest = System.Double.PositiveInfinity
 
@@ -374,9 +391,10 @@ module PlannerReference =
                                     utility
                                     + s.Confidence
                                       * (MatchMath.xGFrom
-                                          (MatchMath.distanceToGoal state.Side state.BallX state.BallY)
+                                          e
+                                          (MatchMath.goalAngle state.Side state.BallX state.BallY)
                                           e.ChainFinishing
-                                          1.0
+                                          (shotOpenness e state)
                                          - rootValues[index])
 
                                 if score > scores[index] then

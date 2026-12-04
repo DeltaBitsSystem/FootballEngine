@@ -224,6 +224,9 @@ type TeamFrame =
         mutable SteerIntent: IntentFrame
         mutable SteerShapeX: float32[]
         mutable SteerShapeY: float32[]
+        /// The opponent slot each man-marker was following on the previous tick, or -1: the body leads a marker
+        /// by his man's velocity and must not read the marks cognition is rewriting.
+        mutable SteerMarks: int[]
         /// How the body ended the intention it steered by (ExitTrigger codes). Written by the body, handed back to
         /// cognition by the next latch, so the body never writes an intention cognition is still deciding.
         mutable SteerExit: byte[]
@@ -283,8 +286,13 @@ type CardsBook =
 
 [<Struct>]
 type ShapeTargets =
-    { mutable TargetsX: float32[]
-      mutable TargetsY: float32[] }
+    {
+        mutable TargetsX: float32[]
+        mutable TargetsY: float32[]
+        /// The opponent slot each player marks while his side defends, or -1: the shape's target for him is the
+        /// marking spot, and the task that sends him there names the man.
+        mutable Marks: int[]
+    }
 
 type FormationSample =
     { BallX: float<meter>
@@ -494,6 +502,7 @@ module TeamFrame =
               ExitTrigger = Array.zeroCreate<byte> slotCount }
           SteerShapeX = Array.zeroCreate<float32> slotCount
           SteerShapeY = Array.zeroCreate<float32> slotCount
+          SteerMarks = Array.create slotCount -1
           SteerExit = Array.zeroCreate<byte> slotCount
           SteerCognitive = Array.create<float32> slotCount 1.0f
           Occupancy = Array.init slotCount (fun i -> OccupancyKind.Active i)

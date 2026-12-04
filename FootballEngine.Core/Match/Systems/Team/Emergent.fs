@@ -5,6 +5,7 @@ namespace FootballEngine.Core.Match
 module TeamEmergent =
 
     let private emergentTeam (ctx: MatchContext) (world: World) (side: ClubSide) (tick: int<subtick>) : unit =
+        let cfg = ctx.Config.Team
         let team = MatchWorld.team world side
         let frame = team.Frame
 
@@ -36,32 +37,36 @@ module TeamEmergent =
                             (cy * 1.0<meter>)
 
                 let avg = sum / float n
-                MatchMath.clamp01 (1.0 - avg / 35.0)
+                MatchMath.clamp01 (1.0 - avg / float cfg.EmergentSpreadRange)
 
         let foulsWindow =
-            EventWindow.countInWindow team.EventWindow tick 6000<subtick> EventKind.Foul
+            EventWindow.countInWindow team.EventWindow tick cfg.EmergentEventWindow EventKind.Foul
 
         let tacklesWindow =
-            EventWindow.countInWindow team.EventWindow tick 6000<subtick> EventKind.Tackle
+            EventWindow.countInWindow team.EventWindow tick cfg.EmergentEventWindow EventKind.Tackle
 
         let pressing =
             let pressBase = float (team.Tactics.PressIntensity)
 
-            MatchMath.clamp01 (pressBase + float (foulsWindow + tacklesWindow) * 0.08)
+            MatchMath.clamp01 (pressBase + float (foulsWindow + tacklesWindow) * cfg.EmergentPressPerDuel)
 
         let crossesWindow =
-            EventWindow.countInWindow team.EventWindow tick 6000<subtick> EventKind.CrossAttempt
+            EventWindow.countInWindow team.EventWindow tick cfg.EmergentEventWindow EventKind.CrossAttempt
 
         let wingplay =
-            MatchMath.clamp01 (float crossesWindow * 0.15 + float (team.Tactics.Width) * 0.4)
+            MatchMath.clamp01 (
+                float crossesWindow * cfg.EmergentWingPerCross
+                + float team.Tactics.Width * cfg.EmergentWidthWeight
+            )
 
         // R9 — adaptive channels: an EMA of the ball's corridor lets the team
         // bias its play toward the corridor that is actually producing attacks.
         let by = float world.State.Ball.Position.Y
-        let centerNudge = if abs by < 10.0 then 1.0 else 0.0
-        let leftNudge = if by <= -10.0 then 1.0 else 0.0
-        let rightNudge = if by >= 10.0 then 1.0 else 0.0
-        let alpha = 0.05
+        let edge = float cfg.EmergentChannelEdge
+        let centerNudge = if abs by < edge then 1.0 else 0.0
+        let leftNudge = if by <= -edge then 1.0 else 0.0
+        let rightNudge = if by >= edge then 1.0 else 0.0
+        let alpha = cfg.EmergentChannelSmoothing
 
         team.Emergent.ChannelCenter <-
             float32 (
@@ -107,24 +112,22 @@ module TeamEmergent =
             else
                 MatchMath.clamp01 (condSum / float condN)
 
-        let step = float ctx.Config.Team.EmergentCompactnessStep
-
         team.Emergent.Compactness <-
             float32 (
                 float team.Emergent.Compactness
-                + step * (compactness - float team.Emergent.Compactness)
+                + cfg.EmergentCompactnessStep * (compactness - float team.Emergent.Compactness)
             )
 
         team.Emergent.PressingIntensity <-
             float32 (
                 float team.Emergent.PressingIntensity
-                + step * (pressing - float team.Emergent.PressingIntensity)
+                + cfg.EmergentPressingStep * (pressing - float team.Emergent.PressingIntensity)
             )
 
         team.Emergent.WingplayBias <-
             float32 (
                 float team.Emergent.WingplayBias
-                + step * (wingplay - float team.Emergent.WingplayBias)
+                + cfg.EmergentWingplayStep * (wingplay - float team.Emergent.WingplayBias)
             )
 
         team.Emergent.FatigueFactor <- float32 fatigue

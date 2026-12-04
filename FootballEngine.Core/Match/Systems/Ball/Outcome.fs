@@ -291,6 +291,26 @@ module BallOutcome =
                         match ball.LastTouch with
                         | Some toucher ->
                             shotCrossed <- true
+
+                            // A team-mate's poke, header or deflection that goes in is his shot on target, as the
+                            // scorers count it; a defender's is an own goal and no shot at all.
+                            if MatchWorld.sideOfPlayer ctx.Ctx toucher = ValueSome crossing.Side then
+                                let speed =
+                                    MatchMath.speedOf ball.Position.Vx ball.Position.Vy * 1.0<meterPerSecond>
+
+                                emit
+                                    world
+                                    tick
+                                    buffer
+                                    (EventData.Shot(
+                                        toucher,
+                                        ShotResult.OnTarget false,
+                                        0.0,
+                                        speed,
+                                        crossing.Position.X,
+                                        crossing.Position.Y
+                                    ))
+
                             resolveGoal world tick buffer toucher 0.0 crossing.Side
                         | None -> ()
                     | _ -> ()

@@ -212,6 +212,27 @@ module AerialPlayTests =
               run sctx world buffer seed true 220
               yield duelWinners buffer ]
 
+    /// Twenty contests at one meeting point between an average striker and defender, with the aerial foul chance
+    /// set; each seed's events.
+    let private foulContests (chance: float) : ResizeArray<MatchEvent> list =
+        let aerial =
+            { baseCtx.Config.Aerial with
+                AerialFoulChance = chance
+                AerialFoulRecklessShare = 0.0 }
+
+        let ctx =
+            { baseCtx with
+                Config = { baseCtx.Config with Aerial = aerial } }
+
+        [ for seed in 1UL .. 20UL do
+              let world, sctx = arena ctx
+              let buffer = emptyBuffer ()
+              place world ClubSide.Home strikerSlot 40.0 0.0
+              place world ClubSide.Away defenderSlot 40.3 -0.3
+              cross world sctx 40.15 -0.15 1.5
+              run sctx world buffer seed true 220
+              yield buffer.Events ]
+
     let aerialPlayTests =
         testList
             "FootballEngine.Core.Tests.Systems.Players.AerialPlayTests"
@@ -267,6 +288,65 @@ module AerialPlayTests =
                       (float defenderWins / float contested.Length)
                       0.7
                       $"the defender now wins most contests ({defenderWins} of {contested.Length}, attacker {attacker})")
+
+              testCase "a beaten rival who fouls in an aerial duel is whistled on the winner when they meet" (fun _ ->
+                  let contested = ref 0
+
+                  for events in foulContests 1.0 do
+                      let duel =
+                          events
+                          |> Seq.tryPick (fun e ->
+                              match e.Data with
+                              | EventData.AerialDuel(winner, loser) -> Some(e.Tick, winner, loser)
+                              | _ -> None)
+
+                      let fouls =
+                          events
+                          |> Seq.choose (fun e ->
+                              match e.Data with
+                              | EventData.Foul(offender, victim, severity, _, _) ->
+                                  Some(e.Tick, offender, victim, severity)
+                              | _ -> None)
+                          |> List.ofSeq
+
+                      match duel with
+                      | Some(duelTick, winner, loser) ->
+                          contested.Value <- contested.Value + 1
+
+                          match fouls with
+                          | [ (foulTick, offender, victim, severity) ] ->
+                              Expect.equal offender loser "the beaten rival commits it"
+                              Expect.equal victim winner "on the man who won the ball"
+                              Expect.equal severity FoulSeverity.Tactical "a push, with no reckless share"
+                              // The contest is settled before the players meet; the whistle comes when they do.
+                              Expect.isGreaterThan foulTick duelTick "it is whistled at the contact, not the decision"
+                          | other -> failtestf "one foul per contested duel, got %A" other
+                      | None -> Expect.isEmpty fouls "no duel, no aerial foul"
+
+                  Expect.isGreaterThanOrEqual contested.Value 15 "the two players contest the flight in most seeds")
+
+              testCase "with no aerial foul chance a contested duel is never a foul" (fun _ ->
+                  let all = foulContests 0.0
+
+                  let duels =
+                      all
+                      |> List.filter (
+                          Seq.exists (fun e ->
+                              match e.Data with
+                              | EventData.AerialDuel _ -> true
+                              | _ -> false)
+                      )
+
+                  Expect.isGreaterThanOrEqual duels.Length 15 "the two players contest the flight in most seeds"
+
+                  for events in all do
+                      Expect.isFalse
+                          (events
+                           |> Seq.exists (fun e ->
+                               match e.Data with
+                               | EventData.Foul _ -> true
+                               | _ -> false))
+                          "no foul")
 
               testCase "a defender who meets a cross in his own box heads it away from his goal" (fun _ ->
                   let world, sctx = arena baseCtx

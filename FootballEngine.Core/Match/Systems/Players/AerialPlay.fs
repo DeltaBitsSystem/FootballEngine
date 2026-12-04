@@ -52,10 +52,25 @@ module AerialPlay =
         + float ctx.Ctx.Config.Aerial.AerialPaceGain * float profile.Pace / 100.0
 
     /// The ball's flight for the next `ticks` ticks, stepped with the integrator that then flies it.
+    /// Per-thread scratch for the flight prediction and its candidates. An uncontested long pass is re-read every
+    /// tick it is in the air until a rival can reach it, so fresh arrays there were most of a match's allocation.
+    type private Scratch() =
+        member val Samples: Sample[] = Array.zeroCreate 0 with get, set
+        member val Found = ResizeArray<Candidate>()
+
+    let private scratch = new System.Threading.ThreadLocal<Scratch>(fun () -> Scratch())
+
+    /// The flight over the next `ticks` ticks. The array is the thread's scratch and is valid until the next call;
+    /// only its first `ticks + 1` samples belong to this flight.
     let private predict (ctx: SystemContext) (world: World) (ticks: int) : Sample[] =
         let cfg = ctx.Ctx.Config.Ball
         let dt = float (SimulationClock.dt ctx.Clock)
-        let samples = Array.zeroCreate<Sample> (ticks + 1)
+        let own = scratch.Value
+
+        if own.Samples.Length <> ticks + 1 then
+            own.Samples <- Array.zeroCreate<Sample> (ticks + 1)
+
+        let samples = own.Samples
         let mutable state = BallDynamics.motionOf world.State.Ball
 
         let sampleOf (m: BallDynamics.Motion) : Sample =
@@ -82,7 +97,8 @@ module AerialPlay =
         (samples: Sample[])
         (earliest: int)
         : ResizeArray<Candidate> =
-        let found = ResizeArray<Candidate>()
+        let found = scratch.Value.Found
+        found.Clear()
         let aerial = ctx.Ctx.Config.Aerial
         let perSecond = float ctx.Clock.SubTicksPerSecond
         let radius = float world.State.Ball.Radius
@@ -140,10 +156,17 @@ module AerialPlay =
                             let dx = s.Px - x0
                             let dy = s.Py - y0
                             let d = sqrt (dx * dx + dy * dy)
+                            // His momentum carries him on while he turns, so the run is measured from where his
+                            // present velocity takes him: a player sprinting away from the flight was taken for one who
+                            // could stop and come back, and he met it 1 to 3 m off.
+                            let seconds = float i / perSecond
+                            let cx = s.Px - (x0 + float frame.VelX[slot] * seconds)
+                            let cy = s.Py - (y0 + float frame.VelY[slot] * seconds)
+                            let correction = sqrt (cx * cx + cy * cy)
 
                             if
                                 d <= contestRadius
-                                && d <= reach + share * coverable accel speed (float i / perSecond)
+                                && correction <= reach + share * coverable accel speed seconds
                             then
                                 hit <- i
 
@@ -399,6 +422,30 @@ module AerialPlay =
         let targetY =
             MatchMath.clamp (-limitY) limitY (meetY + shift * float aerial.ClearanceLateralShift)
 
+        // A head has the error of a header, larger the further the ball is turned from the line it came in on; a
+        // keeper's punch meets the ball square with both fists and keeps the aim.
+        let targetX, targetY, r4 =
+            if hands then
+                targetX, targetY, r3
+            else
+                let heading =
+                    match MatchWorld.slotOf ctx.Ctx side pid with
+                    | ValueSome slot -> float (MatchWorld.profileOf ctx.Ctx side slot).Heading / 100.0
+                    | ValueNone -> 0.5
+
+                let ax, ay = targetX - meetX, targetY - meetY
+                let incoming = atan2 sample.Pvy sample.Pvx
+                let outgoing = atan2 ay ax
+                let turn = abs (atan2 (sin (outgoing - incoming)) (cos (outgoing - incoming)))
+
+                let sigma =
+                    (aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading))
+                    * (1.0 + aerial.ClearanceTurnError * turn)
+
+                let error, next = Rng.normal 0.0 sigma r3
+                let c, s = cos error, sin error
+                meetX + ax * c - ay * s, meetY + ax * s + ay * c, next
+
         let target: Vec3 =
             { X = targetX * 1.0<meter>
               Y = targetY * 1.0<meter>
@@ -429,7 +476,7 @@ module AerialPlay =
             launch.Seconds
             hands
 
-        r3
+        r4
 
     /// A header to the least-marked team-mate 6-18 m ahead of the ball, struck ground-high so he can take it on the
     /// ground; with no one there the header is flicked on toward the goal being attacked.
@@ -617,18 +664,43 @@ module AerialPlay =
                 let distance = sqrt (dx * dx + dy * dy)
 
                 if distance > 0.05 then
-                    // Body acceleration lags the target speed, so he aims to arrive in half the time left.
-                    let wanted = min (runSpeed ctx profile) (2.0 * distance / remaining)
+                    // The claimant leaves the ground before contact and flies on at his take-off velocity, so he runs
+                    // at the pace that reaches the meeting point exactly at contact: arriving early at a sprint carried
+                    // 44 % of claimed headers a metre or more past the ball. A rival who does not jump only has to be
+                    // there, and body acceleration lags the target speed, so he aims to arrive in half the time left.
+                    let claimant = side = claim.ClaimSide && slot = claim.ClaimSlot
+
+                    let pace =
+                        if claimant then
+                            distance / remaining
+                        else
+                            2.0 * distance / remaining
+
+                    let wanted = min (runSpeed ctx profile) pace
                     frame.TargetVelX[slot] <- float32 (dx / distance * wanted)
                     frame.TargetVelY[slot] <- float32 (dy / distance * wanted)
                 else
                     frame.TargetVelX[slot] <- 0.0f
                     frame.TargetVelY[slot] <- 0.0f
 
+        let mutable claim = claim
+
+        match claim.Foul with
+        | ValueSome(struct (offender, severity)) when tick >= claim.Contact ->
+            buffer.Events.Add
+                { Tick = tick
+                  Data =
+                    EventData.Foul(offender, claim.Claimant, severity, CardDecision.NoCard, (claim.MeetX, claim.MeetY)) }
+
+            claim <- { claim with Foul = ValueNone }
+            world.AerialClaim <- ValueSome claim
+        | _ -> ()
+
         match claim.JumpAt with
         | ValueSome at when tick >= at ->
             (MatchWorld.team world claim.ClaimSide).Frame.JumpRequested[ claim.ClaimSlot ] <- true
-            world.AerialClaim <- ValueSome { claim with JumpAt = ValueNone }
+            claim <- { claim with JumpAt = ValueNone }
+            world.AerialClaim <- ValueSome claim
         | _ -> ()
 
         if claim.Catches && tick >= claim.Contact then
@@ -676,6 +748,9 @@ module AerialPlay =
         let pid = team.RosterIds[winner.Slot]
         let tick = world.State.Tick
 
+        let mutable foul = ValueNone
+        let mutable rng' = rng'
+
         if contested then
             for index = 0 to contenders.Length - 1 do
                 if index <> winnerIndex then
@@ -685,6 +760,24 @@ module AerialPlay =
                     buffer.Events.Add
                         { Tick = tick
                           Data = EventData.AerialDuel(pid, loser) }
+
+                    // Only a rival goes through the winner's back; a keeper's claim is his own to make.
+                    if c.Side <> winner.Side && not c.Keeper && foul.IsNone then
+                        let aggression =
+                            float (MatchWorld.profileOf ctx.Ctx c.Side c.Slot).Aggression / 100.0
+
+                        let chance = aerial.AerialFoulChance * (0.5 + aggression)
+                        let draw, next = Rng.uniform 0.0 1.0 rng'
+                        rng' <- next
+
+                        if draw < chance then
+                            let severity =
+                                if draw < chance * aerial.AerialFoulRecklessShare then
+                                    FoulSeverity.YellowWorthy
+                                else
+                                    FoulSeverity.Tactical
+
+                            foul <- ValueSome(struct (loser, severity))
 
         let contact = tick + winner.Tick * 1<subtick>
         let sample = samples[winner.Tick]
@@ -719,7 +812,8 @@ module AerialPlay =
               MeetY = meetY * 1.0<meter>
               Catches = catches
               JumpAt = jumpAt
-              Movers = movers }
+              Movers = movers
+              Foul = foul }
 
         if winner.Keeper then
             let draw, next = Rng.uniform 0.0 1.0 rng'
@@ -756,8 +850,15 @@ module AerialPlay =
             world.AerialClaim <- ValueSome(claimOf false)
             rng
 
-    /// Where the flight first comes down through ReadHeight, and in how many seconds, if it does within ReadHorizon.
-    let private dropPoint (ctx: SystemContext) (world: World) : struct (float * float * float) voption =
+    /// Where the flight first comes down through `high` and through `low` metres, and in how many seconds, each if it
+    /// does within ReadHorizon. One integration answers both: the passer's side reads the lower point, everyone else
+    /// the higher one. A `low` of zero is not looked for.
+    let private dropPoints
+        (ctx: SystemContext)
+        (world: World)
+        (high: float)
+        (low: float)
+        : struct (struct (float * float * float) voption * struct (float * float * float) voption) =
         let aerial = ctx.Ctx.Config.Aerial
         let cfg = ctx.Ctx.Config.Ball
         let dt = float (SimulationClock.dt ctx.Clock)
@@ -765,31 +866,73 @@ module AerialPlay =
         let limit =
             int (round (float aerial.ReadHorizon * float ctx.Clock.SubTicksPerSecond))
 
-        let height = float aerial.ReadHeight - float world.State.Ball.Radius
+        let radius = float world.State.Ball.Radius
         let mutable state = BallDynamics.motionOf world.State.Ball
-        let mutable found = ValueNone
+        let mutable throughHigh = ValueNone
+        let mutable throughLow = ValueNone
+        let wantLow = low > 0.0
         let mutable i = 1
 
-        while found.IsNone && i <= limit do
+        while (throughHigh.IsNone || (wantLow && throughLow.IsNone)) && i <= limit do
             BallDynamics.advance cfg dt (world.State.Tick + i * 1<subtick>) &state |> ignore
 
-            if state.Vz < 0.0 && state.Z <= height then
-                found <- ValueSome(struct (state.X, state.Y, dt * float i))
+            if state.Vz < 0.0 then
+                if throughHigh.IsNone && state.Z <= high - radius then
+                    throughHigh <- ValueSome(struct (state.X, state.Y, dt * float i))
+
+                if wantLow && throughLow.IsNone && state.Z <= low - radius then
+                    throughLow <- ValueSome(struct (state.X, state.Y, dt * float i))
 
             i <- i + 1
 
-        found
+        struct (throughHigh, throughLow)
 
     /// Both sides go for a high ball before it is close enough to claim: the player of each side who can get under
     /// it first runs to where it comes down, so the long ball is met, and contested, rather than left to bounce.
-    let private readFlight (ctx: SystemContext) (world: World) : unit =
-        match dropPoint ctx world with
-        | ValueNone -> ()
-        | ValueSome(struct (dropX, dropY, seconds)) ->
-            let contestRadius = float ctx.Ctx.Config.Aerial.ContestRadius
-            let lastTouch = world.State.Ball.LastTouch
+    /// The side a lofted open-play pass was played by goes to where it can take the ball down (claimFlight leaves it
+    /// to them while no rival can contest it); the other side, and everyone on any other long ball, to where it can be
+    /// headed.
+    let private readFlight (ctx: SystemContext) (world: World) (impulse: BallImpulse) : unit =
+        let aerial = ctx.Ctx.Config.Aerial
 
-            for side in MatchWorld.sides do
+        let receiving =
+            if
+                impulse.StrikeKind = StrikeKind.Pass
+                && impulse.ExecutionContext = ExecutionContext.OpenPlay
+            then
+                MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId
+            else
+                ValueNone
+
+        // Where the passer dropped it for him: higher up, the steep fall met his head before his chest.
+        let takeDownHeight =
+            match receiving with
+            | ValueSome _ -> float ctx.Ctx.Config.Actions.LoftedPassArrivalHeight
+            | ValueNone -> 0.0
+
+        // A cross is struck to come down to head height in the zone, so both sides attack the point where it does; the
+        // long-ball read height sent them to a spot short of it and pulled set markers off the meeting point.
+        let contestHeight =
+            if impulse.StrikeKind = StrikeKind.Cross then
+                float ctx.Ctx.Config.Actions.CrossArrivalHeight
+            else
+                float aerial.ReadHeight
+
+        let struct (contestPoint, takeDownPoint) =
+            dropPoints ctx world contestHeight takeDownHeight
+
+        for side in MatchWorld.sides do
+            match
+                (if receiving = ValueSome side then
+                     takeDownPoint
+                 else
+                     contestPoint)
+            with
+            | ValueNone -> ()
+            | ValueSome(struct (dropX, dropY, seconds)) ->
+                let contestRadius = float aerial.ContestRadius
+                let lastTouch = world.State.Ball.LastTouch
+
                 let team = MatchWorld.team world side
                 let frame = team.Frame
                 let mutable best = -1
@@ -835,7 +978,7 @@ module AerialPlay =
         (rng: Rng)
         (world: World)
         (buffer: EventBuffer)
-        (flight: ActionId)
+        (impulse: BallImpulse)
         : Rng =
         let aerial = ctx.Ctx.Config.Aerial
         let perSecond = float ctx.Clock.SubTicksPerSecond
@@ -852,13 +995,27 @@ module AerialPlay =
 
         let shortlisted = shortlist candidates
 
-        if
-            shortlisted.Length = 0
-            || not (settled (shortlisted |> Array.map (fun c -> c.Tick) |> Array.min))
-        then
+        // A lofted pass is aimed to drop onto the receiver's thigh or foot. With no rival able to contest it, the
+        // passer's side takes it down and keeps it rather than heading away the ball it was given; it is met in the
+        // air only once a rival can reach it. Claiming it uncontested cleared or flicked on half the long passes
+        // that found a free man.
+        let passerSide = MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId
+
+        let takenDown (earliestTick: int) =
+            impulse.StrikeKind = StrikeKind.Pass
+            && impulse.ExecutionContext = ExecutionContext.OpenPlay
+            && shortlisted
+               |> Array.forall (fun c -> c.Tick > earliestTick + window || ValueSome c.Side = passerSide)
+
+        if shortlisted.Length = 0 then
             rng
         else
-            resolveContest ctx rng world buffer flight samples shortlisted window
+            let earliestTick = shortlisted |> Array.map (fun c -> c.Tick) |> Array.min
+
+            if not (settled earliestTick) || takenDown earliestTick then
+                rng
+            else
+                resolveContest ctx rng world buffer impulse.ActionId samples shortlisted window
 
     let step: SystemStep =
         fun ctx rng world buffer ->
@@ -880,15 +1037,17 @@ module AerialPlay =
                     rng
                 | ValueNone ->
                     world.AerialClaim <- ValueNone
-                    let rng = claimFlight ctx rng world buffer impulse.ActionId
+                    let rng = claimFlight ctx rng world buffer impulse
 
-                    // Only a ball played long (a lofted pass, a clearance, a long goal kick) is read and chased by
-                    // both sides. A set-piece delivery has its own runs and marks to keep, and a loose header or a
-                    // deflection in the box is a scramble, not a long ball two men line up under. A header outside
-                    // the boxes is the second ball of a long one, and both sides go for it.
+                    // Only a ball played long (a lofted pass, an open-play cross, a clearance, a long goal kick) is
+                    // read and chased by both sides. A set-piece delivery has its own runs and marks to keep, and a
+                    // loose header or a deflection in the box is a scramble, not a long ball two men line up under. A
+                    // header outside the boxes is the second ball of a long one, and both sides go for it. Unread, a
+                    // cross into the zone came down with nobody attacking it.
                     let read =
                         match impulse.StrikeKind with
                         | StrikeKind.Pass
+                        | StrikeKind.Cross
                         | StrikeKind.Clearance
                         | StrikeKind.Restart SetPieceKind.GoalKick -> true
                         | StrikeKind.Header ->
@@ -897,7 +1056,7 @@ module AerialPlay =
                         | _ -> false
 
                     if read && world.AerialClaim.IsNone then
-                        readFlight ctx world
+                        readFlight ctx world impulse
 
                     rng
             | _ -> rng

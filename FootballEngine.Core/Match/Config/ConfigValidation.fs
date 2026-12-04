@@ -17,15 +17,24 @@ module ConfigValidation =
         [ for name, value, low, high in
               [ "ThreatPeak", e.ThreatPeak, 0.0, 1.0
                 "ThreatDecay", float e.ThreatDecay, 1.0, 100.0
+                "ThreatWidthPower", e.ThreatWidthPower, 0.0, 6.0
                 "ThreatFloor", e.ThreatFloor, 0.0, 0.1
                 "PassMarginScale", e.PassMarginScale, 0.5, 40.0
+                "PassCompletionCeiling", e.PassCompletionCeiling, 0.3, 1.0
+                "PassCompletionFloor", e.PassCompletionFloor, 0.0, 0.95
                 "PassSkillSteps", e.PassSkillSteps, 0.0, 40.0
                 "CarryAdvance", float e.CarryAdvance, 0.5, 20.0
                 "CarryKeepBase", e.CarryKeepBase, 0.0, 1.0
                 "CarrySkillWeight", e.CarrySkillWeight, 0.0, 0.05
                 "CarryPressurePenalty", e.CarryPressurePenalty, 0.0, 1.0
                 "PressureRadius", float e.PressureRadius, 0.5, 15.0
+                "ShotChanceScale", e.ShotChanceScale, 0.0, 3.0
+                "ShotChanceAnglePower", e.ShotChanceAnglePower, 0.1, 6.0
+                "ShotFinishingFloor", e.ShotFinishingFloor, 0.0, 1.0
+                "ShotPressureShare", e.ShotPressureShare, 0.0, 1.0
+                "ShotPressureRadius", float e.ShotPressureRadius, 0.5, 20.0
                 "ShotBlockShare", e.ShotBlockShare, 0.0, 1.0
+                "ShotBlockBodyWidth", float e.ShotBlockBodyWidth, 0.0, 3.0
                 "ShotTurnLimit", e.ShotTurnLimit, 0.5, System.Math.PI
                 "CarryBlockPenalty", e.CarryBlockPenalty, 0.0, 1.0
                 "CarryBlockRange", float e.CarryBlockRange, 1.0, 40.0
@@ -51,6 +60,10 @@ module ConfigValidation =
                 "OffsideReadMargin", float e.OffsideReadMargin, 0.0, 5.0 ] do
               if not (System.Double.IsFinite value) || value < low || value > high then
                   yield $"ExpectedValue.{name} must be in [{low}, {high}]"
+          if e.PassCompletionFloor >= e.PassCompletionCeiling then
+              yield "ExpectedValue.PassCompletionFloor must be below PassCompletionCeiling"
+          if e.ShotPressureCount < 1 || e.ShotPressureCount > 10 then
+              yield "ExpectedValue.ShotPressureCount must be in [1, 10]"
           if e.PassMinimumMargin < -40 || e.PassMinimumMargin > 0 then
               yield "ExpectedValue.PassMinimumMargin must be in [-40, 0]" ]
 
@@ -513,6 +526,36 @@ module ConfigValidation =
               || m.FacingIntentDistance > 2.0<meter>
           then
               yield "Movement.FacingIntentDistance must be finite and in [0.05, 2] metres"
+
+          if m.JockeyDistance < m.FacingIntentDistance || m.JockeyDistance > 10.0<meter> then
+              yield "Movement.JockeyDistance must be at least Movement.FacingIntentDistance and at most 10 metres"
+
+          if
+              not (System.Double.IsFinite(float m.CloseControlDistance))
+              || m.CloseControlDistance <= 0.0<meter>
+              || m.CloseControlDistance > 10.0<meter>
+          then
+              yield "Movement.CloseControlDistance must be finite and in (0, 10] m"
+
+          if
+              not (System.Double.IsFinite(float m.CloseControlSpeed))
+              || m.CloseControlSpeed < 1.0<meterPerSecond>
+              || m.CloseControlSpeed > m.JogSpeed
+          then
+              yield "Movement.CloseControlSpeed must be finite, at least 1 m/s and no faster than JogSpeed"
+
+          if
+              not (System.Double.IsFinite(float m.BackpedalSpeed))
+              || m.BackpedalSpeed < 1.0<meterPerSecond>
+              || m.BackpedalSpeed > m.SidestepSpeed
+          then
+              yield "Movement.BackpedalSpeed must be finite, at least 1 m/s and no faster than SidestepSpeed"
+
+          if
+              not (System.Double.IsFinite(float m.SidestepSpeed))
+              || m.SidestepSpeed > m.SprintSpeed
+          then
+              yield "Movement.SidestepSpeed must be finite and no faster than SprintSpeed"
           if
               not (System.Double.IsFinite(float m.StandingHeight))
               || m.StandingHeight < 1.0<meter>
@@ -550,6 +593,9 @@ module ConfigValidation =
 
           if m.DownedBodyClearance < 0.5<meter> || m.DownedBodyClearance > 3.0<meter> then
               yield "Movement.DownedBodyClearance must be in [0.5, 3] m"
+
+          if m.CarrierBodyClearance < 0.3<meter> || m.CarrierBodyClearance > 2.0<meter> then
+              yield "Movement.CarrierBodyClearance must be in [0.3, 2] m"
 
           if m.SetPieceIdleSway < 0.0<meter> || m.SetPieceIdleSway > 2.0<meter> then
               yield "Movement.SetPieceIdleSway must be in [0, 2] m"
@@ -785,6 +831,7 @@ module ConfigValidation =
                 "HandError", float k.HandError, 0.0, 1.0
                 "CatchSpeed", float k.CatchSpeed, 0.0, 45.0
                 "ParryRestitution", k.ParryRestitution, 0.0, 1.0
+                "ParryTurnAtStretch", k.ParryTurnAtStretch, 0.0, 1.2
                 "HoldSeconds", float k.HoldSeconds, 0.0, 6.0 ] do
               if not (System.Double.IsFinite value) || value < minimum || value > maximum then
                   yield $"Keeper.{name} must be finite and in [{minimum}, {maximum}]"
@@ -811,6 +858,8 @@ module ConfigValidation =
               yield "ContactAction.RecoveryDuration must be in [1, 400] subticks"
           if c.CommittedDuration < 1<subtick> || c.CommittedDuration > 80<subtick> then
               yield "ContactAction.CommittedDuration must be in [1, 80] subticks"
+          if c.TrapHoldLimit < c.CommittedDuration || c.TrapHoldLimit > 200<subtick> then
+              yield "ContactAction.TrapHoldLimit must be in [CommittedDuration, 200] subticks"
           if c.FootReach <= 0.0<meter> || c.FootReach > 1.2<meter> then
               yield "ContactAction.FootReach must be in (0, 1.2] m"
           if c.SlidingReach <= c.FootReach || c.SlidingReach > 2.5<meter> then
@@ -822,6 +871,15 @@ module ConfigValidation =
               yield "ContactAction.ReceptionTargetTolerance must be in [0, 5] m"
           if c.TackleBodyClearance < 0.0<meter> || c.TackleBodyClearance > 1.0<meter> then
               yield "ContactAction.TackleBodyClearance must be in [0, 1] m"
+          if c.LooseTouchDistance < 0.0<meter> || c.LooseTouchDistance > 2.0<meter> then
+              yield "ContactAction.LooseTouchDistance must be in [0, 2] m"
+          if
+              c.RunningCarrierSpeed < 0.0<meterPerSecond>
+              || c.RunningCarrierSpeed > 10.0<meterPerSecond>
+          then
+              yield "ContactAction.RunningCarrierSpeed must be in [0, 10] m/s"
+          if not (c.BehindCarrierCosine >= 0.0 && c.BehindCarrierCosine <= 1.0) then
+              yield "ContactAction.BehindCarrierCosine must be in [0, 1]"
           if c.HeadReach <= 0.0<meter> || c.HeadReach > 1.0<meter> then
               yield "ContactAction.HeadReach must be in (0, 1] m"
           if
@@ -851,7 +909,25 @@ module ConfigValidation =
               c.DangerousBallFirstSpeed < c.RecklessRelativeSpeed
               || c.DangerousBallFirstSpeed > c.ExcessiveRelativeSpeed
           then
-              yield "ContactAction.DangerousBallFirstSpeed must be between reckless and excessive thresholds" ]
+              yield "ContactAction.DangerousBallFirstSpeed must be between reckless and excessive thresholds"
+          if
+              c.ChargeCarelessSpeed <= 0.0<meterPerSecond>
+              || c.ChargeCarelessSpeed > c.RecklessRelativeSpeed
+          then
+              yield "ContactAction.ChargeCarelessSpeed must be positive and not above the reckless threshold"
+          for name, value, minimum, maximum in
+              [ "BlockReactionBase", float c.BlockReactionBase, 0.0, 1.0
+                "BlockReactionSkill", float c.BlockReactionSkill, 0.0, 1.0
+                "BlockReach", float c.BlockReach, 0.0, 2.0
+                "BlockHeight", float c.BlockHeight, 0.0, 2.5
+                "BlockError", float c.BlockError, 0.0, 1.0
+                "BlockLookahead", float c.BlockLookahead, 0.0, 2.0 ] do
+              if not (System.Double.IsFinite value) || value < minimum || value > maximum then
+                  yield $"ContactAction.{name} must be finite and in [{minimum}, {maximum}]"
+          if c.BlockReactionSkill > c.BlockReactionBase then
+              yield "ContactAction.BlockReactionSkill must not exceed BlockReactionBase"
+          if c.BlockWindow < 0<subtick> || c.BlockWindow > 10<subtick> then
+              yield "ContactAction.BlockWindow must be in [0, 10] subticks" ]
 
     let validateAerial (a: AerialConfig) : string list =
         let positive (name: string) (value: float) (maximum: float) =
@@ -894,7 +970,10 @@ module ConfigValidation =
           probability "HeadBandLowRatio" a.HeadBandLowRatio
           probability "JumpCommitRatio" a.JumpCommitRatio
           probability "KeeperCatchChance" a.KeeperCatchChance
+          probability "AerialFoulChance" a.AerialFoulChance
+          probability "AerialFoulRecklessShare" a.AerialFoulRecklessShare
           probability "HeaderIncomingShare" a.HeaderIncomingShare
+          positive "ClearanceTurnError" a.ClearanceTurnError 5.0
           ordered "HeaderAimHeight" (float a.HeaderAimHeightLow) (float a.HeaderAimHeightHigh)
           ordered "ClearanceDistance" (float a.ClearanceMinDistance) (float a.ClearanceMaxDistance)
           ordered "ClearanceArrival" (float a.ClearanceArrivalMin) (float a.ClearanceArrivalMax)
@@ -1041,6 +1120,20 @@ module ConfigValidation =
               yield "Actions.ShotPlacementSpeedCost must be in [0, 0.8]"
 
           if
+              a.ShotSideFootDistance <= 0.0<meter>
+              || a.ShotInstepDistance <= a.ShotSideFootDistance
+          then
+              yield "Actions.ShotSideFootDistance must be > 0 and below Actions.ShotInstepDistance"
+
+          if
+              a.ShotPlacementFloor < 0.0
+              || a.ShotPlacementFloor > 1.0
+              || a.ShotRangePlacementFloor < 0.0
+              || a.ShotRangePlacementFloor > 1.0
+          then
+              yield "Actions.ShotPlacementFloor and Actions.ShotRangePlacementFloor must be in [0, 1]"
+
+          if
               not (System.Double.IsFinite a.ShotPressureError)
               || a.ShotPressureError < 0.0
               || a.ShotPressureError > 1.0
@@ -1059,8 +1152,39 @@ module ConfigValidation =
               yield "Actions.DuelMomentumBonus must be in [0, 1]"
           if a.DuelFoulSeverityBias < 0.0 || a.DuelFoulSeverityBias > 1.0 then
               yield "Actions.DuelFoulSeverityBias must be in [0, 1]"
-          if a.CrossLateralnessMin < 0.0 || a.CrossLateralnessMin > 1.0 then
-              yield "Actions.CrossLateralnessMin must be in [0, 1]"
+          if a.CrossMinWidth < 0.0<meter> || a.CrossMinWidth > 34.0<meter> then
+              yield "Actions.CrossMinWidth must be in [0, 34] m"
+          if a.CrossMaxDepth < 5.0<meter> || a.CrossMaxDepth > 52.5<meter> then
+              yield "Actions.CrossMaxDepth must be in [5, 52.5] m"
+          if
+              a.CrossZoneNear < 0.0<meter>
+              || a.CrossZoneFar < a.CrossZoneNear
+              || a.CrossZoneFar > 20.0<meter>
+          then
+              yield "Actions.CrossZoneNear/Far must be a band inside [0, 20] m"
+          if a.CrossZoneHalfWidth < 0.0<meter> || a.CrossZoneHalfWidth > 20.0<meter> then
+              yield "Actions.CrossZoneHalfWidth must be in [0, 20] m"
+          if a.CrossTargetSkillWeight < 0.0<meter> || a.CrossTargetSkillWeight > 20.0<meter> then
+              yield "Actions.CrossTargetSkillWeight must be in [0, 20] m"
+          if a.CrossQualitySkillGain < 0.0 || a.CrossQualitySkillGain > 0.05 then
+              yield "Actions.CrossQualitySkillGain must be in [0, 0.05]"
+          if a.CrossQualityBonus < -1.0 || a.CrossQualityBonus > 1.0 then
+              yield "Actions.CrossQualityBonus must be in [-1, 1]"
+          if
+              a.CrossSpeedBase < 0.0<meterPerSecond>
+              || a.CrossSpeedPerMeter < 0.0
+              || a.CrossSpeedPerMeter > 2.0
+              || a.CrossSpeedMin <= 0.0<meterPerSecond>
+              || a.CrossSpeedMax < a.CrossSpeedMin
+              || a.CrossSpeedMax > 40.0<meterPerSecond>
+          then
+              yield "Actions.CrossSpeed must be a band inside (0, 40] m/s with a non-negative base and gain below 2"
+          if
+              a.CrossBackspin < 0.0<radianPerSecond>
+              || a.CrossBackspin > 20.0<radianPerSecond>
+              || abs a.CrossSideSpinPerMeter > 1.0
+          then
+              yield "Actions.CrossBackspin must be in [0, 20] rad/s and CrossSideSpinPerMeter within 1"
           if a.CrossTargetRadius < 1.0<meter> || a.CrossTargetRadius > 30.0<meter> then
               yield "Actions.CrossTargetRadius must be in [1, 30] m"
           if a.GkPunchChance < 0.0 || a.GkPunchChance > 1.0 then
@@ -1555,6 +1679,23 @@ module ConfigValidation =
               yield "Team.EmergentPressingStep must be in [0, 0.5]"
           if t.EmergentWingplayStep < 0.0 || t.EmergentWingplayStep > 0.5 then
               yield "Team.EmergentWingplayStep must be in [0, 0.5]"
+          if t.EmergentSpreadRange <= 0.0<meter> then
+              yield "Team.EmergentSpreadRange must be > 0"
+          if t.EmergentEventWindow <= 0<subtick> then
+              yield "Team.EmergentEventWindow must be > 0"
+          if t.EmergentPressPerDuel < 0.0 || t.EmergentPressPerDuel > 1.0 then
+              yield "Team.EmergentPressPerDuel must be in [0, 1]"
+          if t.EmergentWingPerCross < 0.0 || t.EmergentWingPerCross > 1.0 then
+              yield "Team.EmergentWingPerCross must be in [0, 1]"
+          if t.EmergentWidthWeight < 0.0 || t.EmergentWidthWeight > 1.0 then
+              yield "Team.EmergentWidthWeight must be in [0, 1]"
+          if t.EmergentChannelEdge <= 0.0<meter> then
+              yield "Team.EmergentChannelEdge must be > 0"
+          // Above 1 the corridor read would overshoot the sample it moves toward.
+          if t.EmergentChannelSmoothing <= 0.0 || t.EmergentChannelSmoothing > 1.0 then
+              yield "Team.EmergentChannelSmoothing must be in (0, 1]"
+          if t.EmergentPressThreshold < 0.0 || t.EmergentPressThreshold > 1.0 then
+              yield "Team.EmergentPressThreshold must be in [0, 1]"
           if t.ChemistryCohesionWeight < 0.0 || t.ChemistryCohesionWeight > 1.0 then
               yield "Team.ChemistryCohesionWeight must be in [0, 1]"
           if t.RoleBiasStrength < 0.0 || t.RoleBiasStrength > 1.0 then
@@ -1607,6 +1748,24 @@ module ConfigValidation =
               yield "Positioning.EvalMinTeammateDist must be in [0.5, 20] m"
           if p.EvalOppOurWeight < 0.0 || p.EvalOppOurWeight > 1.0 then
               yield "Positioning.EvalOppOurWeight must be in [0, 1]"
+          if p.MarkZoneRadius < 0.0<meter> || p.MarkZoneRadius > 40.0<meter> then
+              yield "Positioning.MarkZoneRadius must be in [0, 40] m"
+          if p.MarkDistance < 0.5<meter> || p.MarkDistance > 10.0<meter> then
+              yield "Positioning.MarkDistance must be in [0.5, 10] m"
+          if p.MarkSlackPerMeter < 0.0 || p.MarkSlackPerMeter > 0.5 then
+              yield "Positioning.MarkSlackPerMeter must be in [0, 0.5]"
+          if p.MarkBallSide < 0.0 || p.MarkBallSide > 1.0 then
+              yield "Positioning.MarkBallSide must be in [0, 1]"
+          if p.MarkBehindBall < 0.0<meter> || p.MarkBehindBall > 105.0<meter> then
+              yield "Positioning.MarkBehindBall must be in [0, 105] m"
+          if p.BlockLength < 10.0<meter> || p.BlockLength > 105.0<meter> then
+              yield "Positioning.BlockLength must be in [10, 105] m"
+          if p.LineBallGap < 0.0<meter> || p.LineBallGap > 50.0<meter> then
+              yield "Positioning.LineBallGap must be in [0, 50] m"
+          if p.CompactionRange < 0.0<meter> || p.CompactionRange > 105.0<meter> then
+              yield "Positioning.CompactionRange must be in [0, 105] m"
+          if p.LaneCompaction < 0.0 || p.LaneCompaction > 1.0 then
+              yield "Positioning.LaneCompaction must be in [0, 1]"
           if p.LateralSwapThreshold < 0.1<meter> || p.LateralSwapThreshold > 10.0<meter> then
               yield "Positioning.LateralSwapThreshold must be in [0.1, 10] m"
           if p.TargetInset < 0.5<meter> || p.TargetInset > 8.0<meter> then
@@ -1946,6 +2105,8 @@ module ConfigValidation =
                     "CoverArrivalWindow", float transition.CoverArrivalWindow, 10.0
                     "HandoffAdvantage", float transition.HandoffAdvantage, 5.0
                     "ApproachOffset", float transition.ApproachOffset, float config.Ball.FootReach
+                    "ContainDistance", float transition.ContainDistance, 5.0
+                    "EngageSupportRadius", float transition.EngageSupportRadius, 30.0
                     "CarrierPrediction", float transition.CarrierPrediction, 2.0
                     "CoverDepth", float transition.CoverDepth, 20.0
                     "BeatenMargin", float transition.BeatenMargin, 10.0
@@ -1954,25 +2115,28 @@ module ConfigValidation =
                     "EngageGoalDistance", float transition.EngageGoalDistance, float Pitch.HalfLength
                     "CentralHalfWidth", float transition.CentralHalfWidth, float Pitch.HalfWidth
                     "DepthSafety", float transition.DepthSafety, 10.0
-                    "RetreatBallGap", float transition.RetreatBallGap, 25.0
+                    "DepthConeSlope", transition.DepthConeSlope, 5.0
+                    "RetreatBallGap", float transition.RetreatBallGap, 30.0
                     "SettledTolerance", float transition.SettledTolerance, 10.0 ] do
                   if not (System.Double.IsFinite value) || value <= 0.0 || value > maximum then
                       yield sprintf "DefensiveTransition.%s must be finite and in (0, %.2f]" name maximum
               for name, value in
                   [ "MinimumPressIntensity", transition.MinimumPressIntensity
                     "MinimumPressCondition", transition.MinimumPressCondition
-                    "ScreenFraction", transition.ScreenFraction
-                    "RetreatWidthScale", transition.RetreatWidthScale ] do
+                    "ScreenFraction", transition.ScreenFraction ] do
                   if not (System.Double.IsFinite value) || value <= 0.0 || value > 1.0 then
                       yield sprintf "DefensiveTransition.%s must be finite and in (0, 1]" name
               for name, value in
                   [ "CoverEffort", transition.CoverEffort
-                    "ScreenEffort", transition.ScreenEffort
+                    "MarkEffort", transition.MarkEffort
                     "RecoveryEffort", transition.RecoveryEffort ] do
                   if not (System.Double.IsFinite value) || value <= 0.0 || value > 1.0 then
                       yield sprintf "DefensiveTransition.%s must be finite and in (0, 1]" name
               if transition.MaximumScreens < 0 || transition.MaximumScreens > 3 then
                   yield "DefensiveTransition.MaximumScreens must be in [0, 3]"
+
+              if transition.EngageSupportCount < 0 || transition.EngageSupportCount > 10 then
+                  yield "DefensiveTransition.EngageSupportCount must be in [0, 10]"
               if
                   transition.ReevaluateTicks < 1<tickDelta>
                   || transition.ReevaluateTicks > 40<tickDelta>

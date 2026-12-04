@@ -10,6 +10,7 @@ These describe the current game and code. When they disagree with the code, the 
 |---|---|
 | [ARCHITECTURE_VISION.md](ARCHITECTURE_VISION.md) | What we are building, why it is built this way, and how far each area has got |
 | [TESTING.md](TESTING.md) | The test runner and how to run each tier |
+| [CALIBRATION.md](CALIBRATION.md) | How the match engine's numbers are set, refitted and checked |
 | [PERSISTENCE.md](PERSISTENCE.md) | How careers are saved, checked and loaded |
 | [WRITING.md](WRITING.md) | How we write these docs |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | How the code is organised and where a change belongs |

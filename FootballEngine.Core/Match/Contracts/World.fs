@@ -84,6 +84,15 @@ type KeeperDive =
       Hand: Vec3
       Stretch: float }
 
+/// A committed block: the defender's boot will be at Foot around ContactAt, stretched to Stretch of his reach.
+[<Struct>]
+type BlockLunge =
+    { BlockerSlot: int
+      CommittedAt: int<subtick>
+      ContactAt: int<subtick>
+      Foot: Vec3
+      Stretch: float }
+
 /// Team-level cognition the body reads, as the previous tick left it.
 [<Struct>]
 type LatchedTeam =
@@ -160,6 +169,7 @@ type TeamWorld =
         mutable LastCarrierSlot: int
         mutable LastRoleAssignmentTick: int<subtick>
         mutable Dive: KeeperDive voption
+        mutable Block: BlockLunge voption
         mutable FormationCache: FormationModel option
         mutable LateralPairs: (int * int)[] option
         mutable GoalkeeperSlot: int option
@@ -443,6 +453,8 @@ type AerialClaim =
         JumpAt: int<subtick> voption
         /// Everyone running to the meeting point, claimant included, so the contest is played out by the body.
         Movers: struct (ClubSide * int)[]
+        /// A beaten contender's foul on the claimant (offender, severity), whistled when they meet.
+        Foul: struct (PlayerId * FoulSeverity) voption
     }
 
 /// The settle watch of the restart being set up, owned by RestartController. Each target's position is sampled at the

@@ -63,7 +63,8 @@ module MatchFactory =
 
         let mutable shape =
             { TargetsX = Array.zeroCreate<float32> n
-              TargetsY = Array.zeroCreate<float32> n }
+              TargetsY = Array.zeroCreate<float32> n
+              Marks = Array.create n -1 }
 
         for i in 0 .. n - 1 do
             shape.TargetsX.[i] <- frame.PosX.[i]
@@ -94,7 +95,8 @@ module MatchFactory =
             { OurPhase = PhaseKind.Defending
               OpponentShape =
                 { TargetsX = Array.zeroCreate<float32> n
-                  TargetsY = Array.zeroCreate<float32> n }
+                  TargetsY = Array.zeroCreate<float32> n
+                  Marks = Array.create n -1 }
               OpponentPressure = 0
               ThreatZone = 0.5f
               WeaknessZone = 0.5f
@@ -159,6 +161,7 @@ module MatchFactory =
           LastCarrierSlot = -1
           LastRoleAssignmentTick = -1<subtick>
           Dive = ValueNone
+          Block = ValueNone
           FormationCache = None
           LateralPairs = None
           PenaltyGuess = ValueNone

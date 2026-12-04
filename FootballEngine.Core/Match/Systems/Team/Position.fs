@@ -254,13 +254,55 @@ module TeamPosition =
 
         let opponentActive = MatchWorld.activeSlots opponent.Frame
 
+        // The block stands where the manager's line puts it; the directive's shift moves the line with it.
+        if defending then
+            DefensiveShape.blockInto
+                posCfg
+                frame
+                active
+                (float team.Directive.Params.LineHeight + crispNudge)
+                (float ballFx)
+                (float ballFy)
+                team.FormationTargets
+
+        // A side without the ball marks the men in its zones; the open-space search below is the attacker's, and
+        // run for a defender it walked him away from the man he should be marking.
+        let marked =
+            if defending then
+                let carrier =
+                    match world.State.Ball.Control with
+                    | BallControl.Controlled(owner, pid)
+                    | BallControl.Receiving(owner, pid, _) when owner <> side ->
+                        MatchWorld.slotOf ctx owner pid |> ValueOption.defaultValue -1
+                    | _ -> -1
+
+                DefensiveShape.assign
+                    posCfg
+                    frame
+                    team.FormationTargets
+                    active
+                    opponent.Frame
+                    oppPositions
+                    opponentActive
+                    carrier
+                    (float ballFx)
+                    (float ballFy)
+            else
+                null
+
+        if defending then
+            System.Array.Copy(marked, team.Shape.Marks, team.Shape.Marks.Length)
+        else
+            System.Array.Fill(team.Shape.Marks, -1)
+
         for activeIndex in 0 .. active.Length - 1 do
             let i = active.[activeIndex]
             // Off a full update only the group whose turn it is re-reads the spacing; the others keep the target
-            // they last chose. The keeper's angle follows the ball every update.
+            // they last chose. The keeper's angle follows the ball every update. Marks follow moving men, so a
+            // defending side re-reads every one of them.
             let due =
                 match refineGroup with
-                | ValueSome group -> i = gkSlot || activeIndex % posCfg.RefineGroups = group
+                | ValueSome group -> defending || i = gkSlot || activeIndex % posCfg.RefineGroups = group
                 | ValueNone -> true
 
             if due then
@@ -292,6 +334,11 @@ module TeamPosition =
                             MatchMath.clamp (-lateralLimit) lateralLimit (depth * towardY / ballDistance)
 
                         FPoint.ofXY (goalFx + depth * towardX / ballDistance) targetY
+                    elif defending then
+                        if marked[i] >= 0 then
+                            DefensiveShape.markPoint posCfg oppPositions[marked[i]] (float ballFx) (float ballFy)
+                        else
+                            FPoint.ofXY tx ty
                     else
                         FieldEvaluator.refineInto
                             evalParams
@@ -441,13 +488,19 @@ module TeamPosition =
                 let x =
                     min (float team.Shape.TargetsX[slot] * dir) (deepest - float cfg.DepthSafety - float cfg.CoverDepth)
 
+                // Depth only matters while there is pitch behind the line; near his own goal the deep man guards
+                // the goal mouth, so the band he may stand in narrows toward the posts as he nears the goal line.
+                // Measured across the pitch alone, a ball on the byline left him on the goal line outside the post.
+                let halfWidth =
+                    min
+                        (float cfg.CentralHalfWidth)
+                        (float Pitch.GoalHalfWidth
+                         + abs (x * dir - float (MatchMath.ownGoalX side)) * cfg.DepthConeSlope)
+
                 assign
                     slot
                     DefensiveRole.ProtectDepth
-                    (Vec2.create
-                        (x * dir * 1.0<meter>)
-                        (MatchMath.clamp (-float cfg.CentralHalfWidth) (float cfg.CentralHalfWidth) y
-                         * 1.0<meter>))
+                    (Vec2.create (x * dir * 1.0<meter>) (MatchMath.clamp -halfWidth halfWidth y * 1.0<meter>))
                     opponentId
 
         protect rest1
@@ -550,7 +603,7 @@ module TeamPosition =
 
                     let struct (chosen, time) =
                         TransitionGeometry.chooseSlotFor
-                            cfg.ScreenEffort
+                            cfg.MarkEffort
                             ctx
                             frame
                             target
@@ -565,22 +618,38 @@ module TeamPosition =
         let nearGoal =
             MatchMath.dist ball.X ball.Y (MatchMath.ownGoalX side) 0.0<meter> < float cfg.EngageGoalDistance
 
-        if mode <> Counterpress && nearGoal then
+        // A side that does not press still confronts the ball: someone goal-side stands in the carrier's path and makes
+        // him go round. Without that man a block only watches the carrier walk at it.
+        if mode <> Counterpress then
             let mutable previous = -1
 
             for slot in MatchWorld.activeSlots frame do
                 match previousTasks[slot] with
-                | ValueSome task when previous < 0 && task.Role = DefensiveRole.Contain -> previous <- slot
+                | ValueSome task when
+                    previous < 0
+                    && (task.Role = DefensiveRole.Contain || task.Role = DefensiveRole.FirstDefender)
+                    ->
+                    previous <- slot
                 | _ -> ()
 
-            let target = TransitionGeometry.pressPoint ctx world side
+            let target = TransitionGeometry.containPoint ctx world side
 
             // Only a defender still goal-side can stand in the carrier's way; one he has passed would only chase
-            // him from behind into a foul.
-            let goalSide slot =
-                float frame.PosX[slot] * dir <= float ball.X * dir + float cfg.BeatenMargin
+            // him from behind into a foul. Goal-side is measured along the line from the ball to the goal, the way a
+            // carrier cutting in runs, not along the pitch's length.
+            let towardGoalX = float (MatchMath.ownGoalX side) - float ball.X
+            let towardGoalY = -float ball.Y
 
-            let struct (contain, _) =
+            let towardGoal =
+                max 1e-6 (sqrt (towardGoalX * towardGoalX + towardGoalY * towardGoalY))
+
+            let goalSide slot =
+                ((float frame.PosX[slot] - float ball.X) * towardGoalX
+                 + (float frame.PosY[slot] - float ball.Y) * towardGoalY)
+                / towardGoal
+                >= -float cfg.BeatenMargin
+
+            let struct (contain, arrival) =
                 TransitionGeometry.chooseSlotFor
                     1.0
                     ctx
@@ -590,24 +659,63 @@ module TeamPosition =
                     previous
                     cfg.HandoffAdvantage
 
-            if contain >= 0 then
-                assign contain DefensiveRole.Contain target ValueNone
+            // A retreating side gives up its opponent's half: the man on the ball meets the carrier only once he has
+            // crossed halfway, or anywhere near goal.
+            let inOwnHalf = float ball.X * dir <= 0.0
 
+            if contain >= 0 && (nearGoal || (inOwnHalf && arrival <= cfg.LocalArrivalWindow)) then
+                // Delay until help arrives, then close: with a team-mate goal-side close behind to take the carrier
+                // if he gets past, the man on the ball stops giving ground and steps up to him, where any loose touch
+                // is his. Alone, a step that is beaten is a free run at goal, so he jockeys at a distance.
+                let supportRadius = float cfg.EngageSupportRadius
+                let mutable support = 0
+
+                for slot in MatchWorld.activeSlots frame do
+                    if slot <> contain && TransitionGeometry.outfielder frame slot && goalSide slot then
+                        let dx = float frame.PosX[slot] - float ball.X
+                        let dy = float frame.PosY[slot] - float ball.Y
+
+                        if
+                            dx * towardGoalX + dy * towardGoalY >= 0.0
+                            && dx * dx + dy * dy <= supportRadius * supportRadius
+                        then
+                            support <- support + 1
+
+                // He stays the man on the ball, not a presser: a side out of its press keeps its shape behind him.
+                let spot =
+                    if support >= cfg.EngageSupportCount then
+                        TransitionGeometry.pressPoint ctx world side
+                    else
+                        target
+
+                assign contain DefensiveRole.Contain spot ValueNone
+
+        // Everyone else takes his place in the zonal shape. A man with an opponent in his zone marks him; a man left
+        // ahead of the ball runs back to his place, committed, before he reads the game again; the rest hold their
+        // zone, which follows the ball, and need no task.
         for slot in MatchWorld.activeSlots frame do
             if
                 TransitionGeometry.outfielder frame slot
                 && frame.DefensiveRoles[slot] = DefensiveRole.Unassigned
             then
-                let x =
-                    min (float team.Shape.TargetsX[slot] * dir) (float ball.X * dir - float cfg.RetreatBallGap)
+                let target =
+                    Vec2.create
+                        (float team.Shape.TargetsX[slot] * 1.0<meter>)
+                        (float team.Shape.TargetsY[slot] * 1.0<meter>)
 
-                let width = min 1.0 (cfg.RetreatWidthScale * (1.0 + float team.Tactics.Width))
+                let mark = team.Shape.Marks[slot]
 
-                assign
-                    slot
-                    DefensiveRole.RecoverShape
-                    (Vec2.create (x * dir * 1.0<meter>) (float team.Shape.TargetsY[slot] * width * 1.0<meter>))
-                    ValueNone
+                if mark >= 0 then
+                    assign slot DefensiveRole.Marker target (ValueSome opponent.RosterIds[mark])
+                elif float frame.PosX[slot] * dir > float ball.X * dir + float cfg.BeatenMargin then
+                    // He runs back to his zone, but never to a spot ahead of the ball: a zone that rides up with the
+                    // ball would leave the carrier an outlet behind the block.
+                    let x =
+                        min (float team.Shape.TargetsX[slot] * dir) (float ball.X * dir - float cfg.RetreatBallGap)
+
+                    assign slot DefensiveRole.RecoverShape (Vec2.create (x * dir * 1.0<meter>) target.Y) ValueNone
+                else
+                    team.Defense.Tasks[slot] <- ValueNone
 
     let private assignOrganizedDefense (ctx: MatchContext) (world: World) side =
         let team = MatchWorld.team world side

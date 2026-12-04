@@ -1,7 +1,7 @@
 namespace FootballEngine.Core.Match
 
-/// Cross execution: picks the best attacker in the box and aims the delivery
-/// at him. A cross is a pass in disguise — resolution reuses the ordinary
+/// Cross execution: picks the best attacker within reach of the delivery zone and aims
+/// the ball into the zone at head height where he attacks it. A cross is a pass in disguise — resolution reuses the ordinary
 /// BallContact path so one receiving physics serves every aerial ball. The
 /// CrossAttempt event is emitted here because this is the moment the action
 /// starts.
@@ -16,29 +16,29 @@ module Cross =
 
         let x = MatchWorld.posX frame slot
         let y = MatchWorld.posY frame slot
-        let dir = MatchMath.goalDirection side
 
-        let bestSlot = DecisionValue.crossTarget ctx.Ctx world side slot
+        let struct (bestSlot, rx, ry) = DecisionValue.crossTarget ctx.Ctx world side slot
+        let a = cfg.Actions
 
         if bestSlot >= 0 then
-            let d =
-                MatchMath.dist x y (MatchWorld.posX frame bestSlot) (MatchWorld.posY frame bestSlot)
+            let d = MatchMath.dist x y rx ry
 
             let quality =
                 MatchMath.clamp01 (
-                    cfg.Actions.PassBaseQuality + (float p.Crossing - 60.0) * 0.008
-                    - d * cfg.Actions.PassDistancePenaltyPerMeter
-                    + 0.15
+                    a.PassBaseQuality + (float p.Crossing - 60.0) * a.CrossQualitySkillGain
+                    - d * a.PassDistancePenaltyPerMeter
+                    + a.CrossQualityBonus
                 )
 
-            let rx = MatchWorld.posX frame bestSlot
-            let ry = MatchWorld.posY frame bestSlot
-            // Longer deliveries are hit harder so they still arrive before the defence can close.
-            let speed = MatchMath.clamp 16.0 27.0 (12.0 + 0.35 * d)
+            let speed =
+                MatchMath.clamp
+                    (float a.CrossSpeedMin)
+                    (float a.CrossSpeedMax)
+                    (float a.CrossSpeedBase + a.CrossSpeedPerMeter * d)
 
             let angularVelocity =
-                { Top = -0.4<radianPerSecond>
-                  Side = float (ry - y) * 0.02<radianPerSecond>
+                { Top = -a.CrossBackspin
+                  Side = float (ry - y) * a.CrossSideSpinPerMeter * 1.0<radianPerSecond>
                   Roll = 0.0<radianPerSecond> }
 
             let ballPosition = world.State.Ball.Position

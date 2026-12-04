@@ -304,8 +304,15 @@ module MatchReport =
 
         let shots = ResizeArray<ShotMark>()
         let timeline = ResizeArray<TimelineEntry>()
-        // A shot event carries where the ball ended, so the spot it was struck from is the shooter's latest kick.
+        // A shot event carries where the ball ended, so the spot it was struck from is the shooter's latest kick when
+        // that kick was a strike at goal. A scramble that went in off a poke or a deflection was never struck: it is
+        // drawn at his last touch of the ball.
         let lastKick =
+            System.Collections.Generic.Dictionary<PlayerId, float<meter> * float<meter>>()
+
+        let struckAtGoal = System.Collections.Generic.Dictionary<PlayerId, bool>()
+
+        let lastTouch =
             System.Collections.Generic.Dictionary<PlayerId, float<meter> * float<meter>>()
 
         // A tackle touches the ball or the carrier over several ticks; each action counts once.
@@ -315,7 +322,16 @@ module MatchReport =
             match e.Data with
             | EventData.FootContact(player, _, kind, x, y, _) ->
                 match kind with
-                | FootTouchKind.Kick _ -> lastKick[player] <- (x, y)
+                | FootTouchKind.Kick strike ->
+                    lastKick[player] <- (x, y)
+
+                    struckAtGoal[player] <-
+                        match strike with
+                        | StrikeKind.Shot
+                        | StrikeKind.Header
+                        | StrikeKind.Restart SetPieceKind.Penalty
+                        | StrikeKind.Restart SetPieceKind.FreeKick -> true
+                        | _ -> false
                 | _ -> ()
 
                 match sideOf player with
@@ -331,6 +347,9 @@ module MatchReport =
                     | _ -> line player (fun l -> { l with Touches = l.Touches + 1 })
                 | None -> ()
             | EventData.PhysicalContact contact ->
+                if contact.BallTouched then
+                    lastTouch[contact.Actor] <- (contact.PointX, contact.PointY)
+
                 match contact.ActionKind, contact.Action with
                 | Some(ContactActionKind.ContactStandingTackle | ContactActionKind.ContactSlidingTackle), Some action when
                     tackles.Add((contact.Actor, action))
@@ -392,8 +411,14 @@ module MatchReport =
                         line shooter (fun l -> { l with Shots = l.Shots + 1 })
 
                     let fromX, fromY =
-                        match lastKick.TryGetValue shooter with
-                        | true, spot -> spot
+                        match
+                            struckAtGoal.TryGetValue shooter,
+                            lastKick.TryGetValue shooter,
+                            lastTouch.TryGetValue shooter
+                        with
+                        | (true, true), (true, spot), _ -> spot
+                        | _, _, (true, spot) -> spot
+                        | _, (true, spot), _ -> spot
                         | _ -> x, y
 
                     let ox, oy = ownPitch side fromX fromY

@@ -183,46 +183,46 @@ Every number below was measured on one desktop, December 2026, unless a row says
 
 | One match | |
 |---|---|
-| Time to simulate | **3.5 s** on one core |
-| Simulation steps | 258,642, one every 1/40 of a second of play |
-| Time per step | 13.5 µs |
+| Time to simulate | **3.8 s** on one core |
+| Simulation steps | 258,922, one every 1/40 of a second of play |
+| Time per step | 14.6 µs |
 | Systems that run each step | 26 |
-| Memory allocated | 279 MB |
-| Garbage collector pauses | 40 ms |
+| Memory allocated | 215 MB |
+| Garbage collector pauses | 34 ms |
 | Jumping to any moment of a replay | 6 s at most (measured November 2026) |
 
-Where the 3.5 s go:
+Where the 3.8 s go:
 
 | System | What it does | Share of the match |
 |---|---|---|
-| ContactDynamics | Bodies colliding, shielding and tackling | ██████████████ 28 % |
-| AerialPlay | Long balls, headers and players reading the flight | ███████▌ 15 % |
-| PlayerSteering | Turning intentions into running | ████▌ 9 % |
+| ContactDynamics | Bodies colliding, shielding and tackling | ████████████▌ 25 % |
+| AerialPlay | Long balls, headers and players reading the flight | ██████████ 21 % |
 | TeamPosition | The team's shape around the ball | ████▌ 9 % |
-| PlayerDecision | What each player chooses to do | ████▌ 9 % |
+| PlayerSteering | Turning intentions into running | ████▌ 9 % |
+| PlayerDecision | What each player chooses to do | ███▌ 7 % |
 | The other 21 systems | Ball, referee, restarts, keepers, manager | ██████████ 20 % |
-| Stepper and events | Running the systems in order | █████ 10 % |
+| Stepper and events | Running the systems in order | ████▌ 9 % |
 
-**Determinism.** The same seed gives the same match, event for event. `dotnet fsi scripts/dev.fsx hash` replays the tuning seeds and prints one hash; it reads `005e2ac35511f7a8` for this version on x64.
+**Determinism.** The same seed gives the same match, event for event. `dotnet fsi scripts/dev.fsx hash` replays the tuning seeds and prints one hash. A pure refactor leaves it unchanged; a behaviour change moves it.
 
-**Not yet where it should be.** `dotnet fsi scripts/dev.fsx perf` holds the profile to [perf/budget.txt](perf/budget.txt), and the match is over that budget: 3.5 s against 3.1 s, and 279 MB against about 100 MB. Most of the extra memory is in AerialPlay (107 MB) and RestartController (67 MB), which grew with the long ball and set piece work of late November.
+**Not yet where it should be.** `dotnet fsi scripts/dev.fsx perf` holds the profile to [perf/budget.txt](perf/budget.txt), and the match is over that budget: 3.8 s against 3.1 s, and 215 MB against about 100 MB. Most of the extra memory is in RestartController (77 MB) and AerialPlay (51 MB). AerialPlay also takes longer than it should: a long pass no rival can contest is left to the receiver, and the flight is read again every step until a rival can reach it.
 
 ### Is the football right?
 
-`dotnet run --project Training/Training.fsproj -c Release -- validate` plays 8 matches in 12 s and compares them with top league averages.
+`dotnet run --project Training/Training.fsproj -c Release -- validate 24 --heldout` plays 24 matches on seeds the calibration never used, in 21 s, and compares them with top league averages.
 
 | Per match | Simulated | Real target | Accepted range | |
 |---|---|---|---|---|
-| Goals | 1.1 | 2.7 | 1.7 to 4.5 | ❌ |
-| Shots | 5.1 | 28.0 | 20 to 36 | ❌ |
-| Pass accuracy | 76 % | 81 % | 72 to 90 % | ✅ |
-| Fouls | 22.6 | 23.0 | 14 to 32 | ✅ |
-| Yellow cards | 4.1 | 5.0 | 2 to 8 | ✅ |
-| Corners | 3.8 | 10.5 | 7 to 14 | ❌ |
-| Offsides | 1.9 | 3.5 | 1 to 6 | ✅ |
-| Possession | 50 % | 50 % | 30 to 70 % | ✅ |
+| Goals | 4.2 | 2.7 | 1.7 to 4.5 | ✅ |
+| Shots | 35.9 | 28.0 | 20 to 36 | ✅ |
+| Pass accuracy | 89 % | 81 % | 72 to 90 % | ✅ |
+| Fouls | 20.7 | 23.0 | 14 to 32 | ✅ |
+| Yellow cards | 3.9 | 5.0 | 2 to 8 | ✅ |
+| Corners | 6.0 | 10.5 | 7 to 14 | ❌ |
+| Offsides | 4.3 | 3.5 | 1 to 6 | ✅ |
+| Possession | 48 % | 50 % | 30 to 70 % | ✅ |
 
-Five of eight statistics are in range. Teams shoot far too rarely, and the shots they take go in more than twice as often as real ones (24 % against about 11 %). Recalibrating attacking play is open work.
+Seven of eight statistics are in range, but goals, shots and pass accuracy sit at the top edge of theirs. Chances are too easy to create: passes are cut out too rarely, so a side keeps the ball and reaches the box too often. The shots players choose to take convert at close to real rates by distance: 34 % inside 6 m, 19 % from 6 to 11 m, 7 % from 11 to 16.5 m and 6 % from outside the box (24 held-out matches, `Training beliefs 24 --seed-base 4660`). [docs/CALIBRATION.md](docs/CALIBRATION.md) explains how the engine is calibrated and what is still open.
 
 ### The world engine
 

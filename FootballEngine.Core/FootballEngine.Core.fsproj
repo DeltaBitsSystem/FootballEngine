@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FootballEngine.Core.Tests"/>
+    <InternalsVisibleTo Include="Training"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -133,6 +134,7 @@
     <Compile Include="Match\Systems\Ball\Physics.fs"/>
     <Compile Include="Match\Systems\Ball\Flight.fs"/>
     <Compile Include="Match\Systems\Players\KeeperSave.fs"/>
+    <Compile Include="Match\Systems\Players\ShotBlock.fs"/>
     <Compile Include="Match\Systems\Ball\StrikeTechnique.fs"/>
     <Compile Include="Match\Systems\Ball\FootContact.fs"/>
     <Compile Include="Match\Systems\Players\BodyPhysics.fs"/>
@@ -164,6 +166,7 @@
     <Compile Include="Match\Systems\Team\Decide.fs"/>
     <Compile Include="Match\Systems\Team\Formation.fs"/>
     <Compile Include="Match\Systems\Team\FieldEvaluator.fs"/>
+    <Compile Include="Match\Systems\Team\DefensiveShape.fs"/>
     <Compile Include="Match\Systems\Team\LateralPairs.fs"/>
     <Compile Include="Match\Systems\Team\DefenseLine.fs"/>
     <Compile Include="Match\Systems\Team\Position.fs"/>
@@ -174,6 +177,7 @@
     <Compile Include="Match\Systems\Manager\ManagerBrain.fs"/>
     <Compile Include="Match\Systems\Manager\Manager.fs"/>
     <Compile Include="Match\Stepper\SystemsTable.fs"/>
+    <Compile Include="Match\Analysis\BeliefAudit.fs"/>
     <Compile Include="World\Pulse\PulseRandom.fs"/>
     <Compile Include="World\Phases\Economy.fs"/>
     <Compile Include="World\Phases\Administration.fs"/>
