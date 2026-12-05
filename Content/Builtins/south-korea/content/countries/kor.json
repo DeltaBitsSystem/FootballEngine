@@ -575,6 +575,20 @@
         "Name": "National Cup Championship",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 3,
+        "Counter": 3,
+        "Direct": 1,
+        "Fortress": 1,
+        "Fluid": 1
+      },
+      "Technique": 0,
+      "Physique": 1,
+      "Pace": 1,
+      "Defending": 0
+    }
   }
 }

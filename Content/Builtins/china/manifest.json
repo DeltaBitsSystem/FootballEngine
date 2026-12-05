@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/chn.json",
-      "sha256": "4de9df3b1c12fda11aee3b6c48af16c7b7985a36c04aa4229db1291215eb541f"
+      "sha256": "9fa309a77e61bb99a1e558756e884fe948361122c63a5f7c3bd6dc64215864a4"
     }
   ],
   "signature": null,
-  "packageSha256": "d62a906953302b0632591b16036160f4923ddd2019d49fedac17356ad35f8187"
+  "packageSha256": "3a3768c241101feef6fc3af25327b42b1fa28a2f6c7303c3a1b148e30d89dd45"
 }

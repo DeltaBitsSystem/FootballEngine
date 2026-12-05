@@ -253,6 +253,7 @@ module PlayerIntent =
                 match kind with
                 | IntentCode.Press
                 | IntentCode.Contain
+                | IntentCode.Engage
                 | IntentCode.BallCarry -> tx
                 | _ when p.IsGK -> tx
                 | _ when dir * (float tx - ownGoal) < standoff -> float32 (ownGoal + dir * standoff)
@@ -306,6 +307,7 @@ module PlayerIntent =
                 match task.Role with
                 | DefensiveRole.FirstDefender -> IntentCode.Press
                 | DefensiveRole.Contain -> IntentCode.Contain
+                | DefensiveRole.Engage -> IntentCode.Engage
                 | DefensiveRole.Cover -> IntentCode.Cover
                 | DefensiveRole.Screen -> IntentCode.Mark
                 | DefensiveRole.ProtectDepth
@@ -356,6 +358,7 @@ module PlayerIntent =
                 setRoleIntent frame slot IntentCode.HoldPosition (float32 shapeX) (float32 shapeY) tick
             | DefensiveRole.FirstDefender -> setRoleIntent frame slot IntentCode.Press (float32 bx) (float32 by) tick
             | DefensiveRole.Contain -> setRoleIntent frame slot IntentCode.Contain (float32 bx) (float32 by) tick
+            | DefensiveRole.Engage -> setRoleIntent frame slot IntentCode.Engage (float32 bx) (float32 by) tick
             | DefensiveRole.Cover ->
                 let coverX = bx - dir * float ctx.Config.Team.LooseBallCoverDistance
                 setRoleIntent frame slot IntentCode.Cover (float32 coverX) (float32 shapeY) tick
@@ -462,6 +465,28 @@ module PlayerIntent =
                     | ValueNone -> struct (ClubSide.Home, -1)
                 | _ -> struct (ClubSide.Home, -1)
 
+            // The man a ball in behind is being shaped for sets off as the passer shapes it: he runs onto the space,
+            // and a run timed to the strike is where a forward beats the line, or is caught beyond it.
+            let struct (runSide, runSlot, runX, runY) =
+                match world.State.Ball.PendingStrike with
+                | Some pending ->
+                    match pending.Trajectory, pending.Impulse.IntendedTarget with
+                    | TrajectoryIntent.Aimed(_, receiver, _), Some target ->
+                        match MatchWorld.sideOfPlayer ctx.Ctx receiver with
+                        | ValueSome side when
+                            float (target.X - MatchWorld.offsideLine ctx.Ctx world side)
+                            * MatchMath.goalDirection side > 0.0
+                            ->
+                            let slot = MatchWorld.slotIndex ctx.Ctx side receiver
+
+                            if slot >= 0 && MatchWorld.isActive (MatchWorld.team world side).Frame slot then
+                                struct (side, slot, float32 target.X, float32 target.Y)
+                            else
+                                struct (ClubSide.Home, -1, 0.0f, 0.0f)
+                        | _ -> struct (ClubSide.Home, -1, 0.0f, 0.0f)
+                    | _ -> struct (ClubSide.Home, -1, 0.0f, 0.0f)
+                | None -> struct (ClubSide.Home, -1, 0.0f, 0.0f)
+
             // The opponent holding the ball and our own flight are team-wide facts, so every player's policy
             // reads them from here instead of each rebuilding the lookup.
             let ownFlightOf side =
@@ -543,9 +568,20 @@ module PlayerIntent =
                     if receiveSlot >= 0 && receiveSide = side then
                         receiveIntent ctx.Ctx world frame receiveSlot tick
 
+                    let running = runSlot >= 0 && runSide = side
+
+                    if running then
+                        frame.Intent.Kind.[runSlot] <- IntentCode.ExecuteRun
+                        frame.Intent.TargetX.[runSlot] <- runX
+                        frame.Intent.TargetY.[runSlot] <- runY
+                        frame.Intent.Phase.[runSlot] <- IntentPhase.Committed
+                        frame.Intent.CommittedAt.[runSlot] <- tick
+                        frame.Intent.CommittedUntil.[runSlot] <- tick + ctx.Ctx.Config.Movement.CommittedRunDuration
+
                     for slot in MatchWorld.activeSlots frame do
                         let isIncomingReceiver =
                             receiveSlot >= 0 && receiveSide = side && receiveSlot = slot
+                            || running && runSlot = slot
 
                         if
                             not isIncomingReceiver

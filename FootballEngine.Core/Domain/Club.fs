@@ -83,6 +83,9 @@ type Club =
         /// The lineup the club's head coach has picked, or None until one is built. It names this club's players, so
         /// it is cleared whenever the head coach changes and the next one builds his own.
         TeamSheet: Lineup option
+        /// The football the club is known for, from its mod entry; coaches it produces lean to it. None for a club
+        /// with no identity of its own.
+        Identity: Philosophy option
     }
 
 module Club =

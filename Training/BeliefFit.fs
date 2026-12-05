@@ -178,17 +178,23 @@ module BeliefFit =
         let score (p: float[]) =
             corpus.Holds
             |> Array.sumBy (fun s ->
-                bernoulli (p[0] * exp (-s.Nearest / p[1]) * (if s.Supported then 1.0 - p[2] else 1.0)) s.Lost)
+                bernoulli
+                    (p[3]
+                     + p[0] * exp (-s.Nearest / p[1]) * (if s.Supported then 1.0 - p[2] else 1.0))
+                    s.Lost)
 
-        ascend [| (0.0, 1.0); (0.5, 30.0); (0.0, 1.0) |] [| e.LossNear; float e.LossRange; e.SupportRelief |] score
+        ascend
+            [| (0.0, 1.0); (0.5, 30.0); (0.0, 1.0); (0.0, 0.5) |]
+            [| e.LossNear; float e.LossRange; e.SupportRelief; e.LossFloor |]
+            score
 
     /// Below this many samples a belief keeps its value. A rare option fitted on one or two outcomes lands on a
     /// bound, the bound makes the option worthless, nobody chooses it again, and no data can ever correct it: one met
     /// cross that did not score set the header belief to zero and crosses and clearances vanished from the game.
     let private minimumSamples = 30
 
-    /// The cross belief: the scale of the chance a team-mate meets it, by maximum likelihood, and the share of met
-    /// crosses that became goals.
+    /// The cross belief: the scale of the chance a team-mate meets it, by maximum likelihood, the share of met
+    /// crosses that became goals, and the share of missed ones after which the crossing side still had the ball.
     let private fitCrosses (e: ExpectedValueConfig) (corpus: Corpus) =
         let score (p: float[]) =
             corpus.Crosses
@@ -208,7 +214,15 @@ module BeliefFit =
             else
                 float (met |> Array.filter _.Scored |> Array.length) / float met.Length
 
-        scale, conversion
+        let missed = corpus.Crosses |> Array.filter (fun s -> not s.Met)
+
+        let retention =
+            if missed.Length < minimumSamples then
+                e.CrossRetention
+            else
+                float (missed |> Array.filter _.Retained |> Array.length) / float missed.Length
+
+        scale, conversion, retention
 
     /// The share of the opponent's threat a clearance concedes, by maximum likelihood.
     let private fitClears (e: ExpectedValueConfig) (corpus: Corpus) =
@@ -509,6 +523,16 @@ module BeliefFit =
             met.Length
             (met |> Array.filter _.Scored |> Array.length)
 
+        let missed = corpus.Crosses |> Array.filter (fun c -> not c.Met)
+
+        printfn
+            "  missed crosses %d, kept by the attack %.3f; believed met %.3f, met %.3f"
+            missed.Length
+            (float (missed |> Array.filter _.Retained |> Array.length)
+             / float (max 1 missed.Length))
+            (corpus.Crosses |> Array.averageBy _.Believed)
+            (float met.Length / float (max 1 corpus.Crosses.Length))
+
         printfn
             "  clearances %d: believed goals conceded %.2f, conceded %d"
             corpus.Clears.Length
@@ -533,7 +557,7 @@ module BeliefFit =
             let passScale, ceiling, passFloor, steps = fitPasses corpus
             let carry, advance = fitCarries e corpus
             let hold = fitHolds e corpus
-            let crossScale, conversion = fitCrosses e corpus
+            let crossScale, conversion, retention = fitCrosses e corpus
             let clear = fitClears e corpus
 
             printfn
@@ -551,7 +575,7 @@ module BeliefFit =
             printfn "  fit: pass scale %.2f ceiling %.3f floor %.3f skill steps %.1f" passScale ceiling passFloor steps
 
             printfn
-                "  fit: carry base %.3f skill %.4f pressure %.3f block %.3f advance %.2f m | hold near %.3f range %.1f m relief %.2f"
+                "  fit: carry base %.3f skill %.4f pressure %.3f block %.3f advance %.2f m | hold near %.3f range %.1f m relief %.2f floor %.3f"
                 carry[0]
                 carry[1]
                 carry[2]
@@ -560,11 +584,13 @@ module BeliefFit =
                 hold[0]
                 hold[1]
                 hold[2]
+                hold[3]
 
             printfn
-                "  fit: cross met %.3f header conversion %.3f | clearance concession %.3f"
+                "  fit: cross met %.3f header conversion %.3f retention %.3f | clearance concession %.3f"
                 crossScale
                 conversion
+                retention
                 clear
 
             // Half a step on a log scale: the policy reacts to the beliefs, and a full step swings between a side
@@ -597,10 +623,12 @@ module BeliefFit =
                             CarryBlockPenalty = mean e.CarryBlockPenalty carry[3]
                             CarryAdvance = halfway (float e.CarryAdvance) advance * 1.0<meter>
                             LossNear = mean e.LossNear hold[0]
+                            LossFloor = mean e.LossFloor hold[3]
                             LossRange = halfway (float e.LossRange) hold[1] * 1.0<meter>
                             SupportRelief = mean e.SupportRelief hold[2]
                             CrossBaseSuccess = mean e.CrossBaseSuccess crossScale
                             HeaderConversion = mean e.HeaderConversion conversion
+                            CrossRetention = mean e.CrossRetention retention
                             ClearConcession = mean e.ClearConcession clear } }
 
         let e = current.ExpectedValue
@@ -625,10 +653,12 @@ module BeliefFit =
               "CarryBlockPenalty", e.CarryBlockPenalty
               "CarryAdvance", float e.CarryAdvance
               "LossNear", e.LossNear
+              "LossFloor", e.LossFloor
               "LossRange", float e.LossRange
               "SupportRelief", e.SupportRelief
               "CrossBaseSuccess", e.CrossBaseSuccess
               "HeaderConversion", e.HeaderConversion
+              "CrossRetention", e.CrossRetention
               "ClearConcession", e.ClearConcession ]
 
         fields

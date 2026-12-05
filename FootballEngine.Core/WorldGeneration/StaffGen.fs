@@ -404,11 +404,40 @@ module StaffGen =
         let value, next = FootballEngine.Core.Match.Rng.normal mean std rng
         max lo (min hi (int (round value))), next
 
+    /// A club's identity pulls as hard as the whole national culture together, so a coach it produces plays its
+    /// football about half the time or more, and the country's schools share the rest.
+    let private philosophyWeights (culture: PlayingCulture) (identity: Philosophy option) =
+        let national = culture.Philosophies |> List.sumBy snd
+
+        match identity with
+        | None -> culture.Philosophies
+        | Some own ->
+            (own, national) :: culture.Philosophies
+            |> List.groupBy fst
+            |> List.map (fun (p, entries) -> p, entries |> List.sumBy snd)
+
+    let private pickPhilosophy (weights: (Philosophy * int) list) (roll: int) =
+        let rec walk remaining weights =
+            match weights with
+            | [] -> Philosophy.Possession
+            | [ (p, _) ] -> p
+            | (p, w) :: rest -> if remaining < w then p else walk (remaining - w) rest
+
+        walk roll (weights |> List.filter (fun (_, w) -> w > 0))
+
     /// Adaptability decides whether a coach answers the user's recipe, so a head coach spans the whole scale instead
     /// of clustering at the middle: dogmatists and chameleons both exist. Also returns the personality.
-    let traitsFor (seed: FootballEngine.Core.Match.Rng) : int * ManagerMind =
+    let traitsFor
+        (culture: PlayingCulture)
+        (identity: Philosophy option)
+        (seed: FootballEngine.Core.Match.Rng)
+        : int * ManagerMind =
+        let weights = philosophyWeights culture identity
         let adaptability, rng = drawInt 10.0 3.5 1 20 seed
-        let philosophyRoll, rng = FootballEngine.Core.Match.Rng.intIn 0 4 rng
+
+        let philosophyRoll, rng =
+            FootballEngine.Core.Match.Rng.intIn 0 (max 1 (weights |> List.sumBy snd) - 1) rng
+
         let boldness, rng = drawInt 10.0 4.0 1 20 rng
         let temperament, rng = drawInt 9.0 4.0 1 20 rng
         let pride, rng = drawInt 10.0 4.0 1 20 rng
@@ -422,13 +451,7 @@ module StaffGen =
                 drawInt 7.0 3.0 1 14 rng
 
         adaptability,
-        { Philosophy =
-            match philosophyRoll with
-            | 0 -> CoachPhilosophy.Possession
-            | 1 -> CoachPhilosophy.Pressing
-            | 2 -> CoachPhilosophy.Counter
-            | 3 -> CoachPhilosophy.Direct
-            | _ -> CoachPhilosophy.Fortress
+        { Philosophy = pickPhilosophy weights philosophyRoll
           Boldness = boldness
           Temperament = temperament
           Pride = pride
@@ -489,6 +512,7 @@ module StaffGen =
         (role: StaffRole)
         (clubId: ClubId)
         (countryData: CountryData)
+        (identity: Philosophy option)
         (leagueLevel: int)
         (year: int)
         : Staff =
@@ -497,7 +521,7 @@ module StaffGen =
         let currentSkill = currentSkillForLevel leagueLevel
         // Every draw below keeps the order it always had: the personality has a stream of its own.
         let adaptability, mind =
-            traitsFor (personalityStream staffId year age reputation currentSkill)
+            traitsFor countryData.Culture identity (personalityStream staffId year age reputation currentSkill)
 
         { Id = staffId
           Name =

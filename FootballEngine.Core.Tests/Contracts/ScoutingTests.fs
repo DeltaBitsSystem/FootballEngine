@@ -560,7 +560,9 @@ module ScoutingTests =
                         Tempo = 0.5f
                         Directness = 0.5f
                         Mentality = 0.5f
-                        PressTriggerZone = 0.5f }
+                        PressTriggerZone = 0.5f
+                        Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
+                        Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
 
                   let plan =
                       { Active = true
@@ -591,7 +593,9 @@ module ScoutingTests =
                         Tempo = 0.05f
                         Directness = 0.95f
                         Mentality = 0.5f
-                        PressTriggerZone = 0.5f }
+                        PressTriggerZone = 0.5f
+                        Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
+                        Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
 
                   let plan =
                       { Active = true
@@ -620,7 +624,9 @@ module ScoutingTests =
                         Tempo = 0.5f
                         Directness = 0.5f
                         Mentality = 0.5f
-                        PressTriggerZone = 0.5f }
+                        PressTriggerZone = 0.5f
+                        Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
+                        Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
 
                   let t = CounterPlan.apply defaultCounter baseTactics CounterPlan.empty
                   Expect.equal t baseTactics "unchanged"

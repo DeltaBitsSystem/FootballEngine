@@ -79,7 +79,8 @@ module QualificationTests =
           LeagueRules = []
           Clubs = []
           Cups = []
-          CupNames = [] }
+          CupNames = []
+          Culture = PlayingCulture.neutral }
 
     let private resolve slots confederation countries competitions entered =
         WorldGen.resolveSlots

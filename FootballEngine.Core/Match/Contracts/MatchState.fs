@@ -95,6 +95,9 @@ type PendingFootStrike =
         Slot: int
         /// Struck with the hands (a punch): the head or hands reach the ball, not the boot, so the reach is aerial.
         Hands: bool
+        /// Struck first time out of a flight nobody controls, as a defender clears a cross: the boot meets the ball at
+        /// the predicted contact instead of a ball already at the striker's feet.
+        Volley: bool
     }
 
 /// The most recent contact with a goal frame; Goal is the side that defends that goal.
@@ -208,14 +211,24 @@ type ShootoutBook =
         NextKickAt: int<subtick>
     }
 
+/// A restart awarded for something that happened as play stopped for an injury, such as the foul that hurt him: it is
+/// taken when the pause ends, in place of the dropped ball.
+[<Struct>]
+type AwardedRestart =
+    { Kind: SetPieceKind
+      Side: ClubSide
+      X: float<meter>
+      Y: float<meter> }
+
 /// Countdown states. Exactly ONE path can start a goal flow: the Goal event apply.
 type MatchFlow =
     | PreMatch
     | Live
     | GoalPause of remaining: int<tickDelta> * side: ClubSide * scorer: PlayerId option
     | VARReview of remaining: int<tickDelta> * incident: VARIncident
-    /// `down`: the player hurt in open play, lying where he fell until play restarts and he is carried off.
-    | InjuryPause of remaining: int<tickDelta> * down: PlayerId voption
+    /// `down`: the player hurt in open play, lying where he fell until play restarts and he is carried off. `awarded`:
+    /// the restart the pause ends with instead of a dropped ball.
+    | InjuryPause of remaining: int<tickDelta> * down: PlayerId voption * awarded: AwardedRestart voption
     | Restart of RestartState
     | HalfTime of remaining: int<tickDelta>
     | ExtraTimeBreak of remaining: int<tickDelta>

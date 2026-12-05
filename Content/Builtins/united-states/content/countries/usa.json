@@ -818,6 +818,20 @@
         "Name": "Nationwide Challenge Cup",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 3,
+        "Counter": 2,
+        "Direct": 2,
+        "Fortress": 1,
+        "Fluid": 1
+      },
+      "Technique": -1,
+      "Physique": 2,
+      "Pace": 1,
+      "Defending": 0
+    }
   }
 }

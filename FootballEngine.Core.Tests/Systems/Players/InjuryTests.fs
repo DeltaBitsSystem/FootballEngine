@@ -74,6 +74,39 @@ module InjuryTests =
 
             if injured session then Some session else None)
 
+    /// The seed, tick and player of the first major injury in `minutes` of any test seed whose events satisfy
+    /// `accept`, for a test that judges one kind of injury; the test replays the seed to it.
+    let private injuryWhere (minutes: int) (accept: MatchEvent list -> int<subtick> -> PlayerId -> bool) =
+        [ 9UL; 26UL; 41UL ]
+        |> List.tryPick (fun seed ->
+            let mutable events = []
+            let session = session seed 1.0
+            let limit = minutes * 60 * 40 * 1<subtick>
+
+            while session.World.State.Flow <> MatchFlow.MatchEnded
+                  && session.World.State.Tick < limit do
+                MatchSession.advanceTo (session.World.State.Tick + 400<subtick>) session
+                |> unwrap
+                |> ignore
+
+            events <- List.ofSeq session.Events
+
+            events
+            |> List.tryPick (fun ev ->
+                match ev.Data with
+                | EventData.Injury(pid, severity) when severity >= 3 && accept events ev.Tick pid ->
+                    Some(seed, ev.Tick, pid)
+                | _ -> None))
+
+    /// Whether `pid` committed a foul on `tick`: hurt in his own foul, he is followed by the free kick.
+    let private committedFoul (events: MatchEvent list) (tick: int<subtick>) (pid: PlayerId) =
+        events
+        |> List.exists (fun ev ->
+            ev.Tick = tick
+            && match ev.Data with
+               | EventData.Foul(fouler, _, _, _, _) -> fouler = pid
+               | _ -> false)
+
     let private injuries (events: MatchEvent list) =
         events
         |> List.choose (fun ev ->
@@ -87,15 +120,17 @@ module InjuryTests =
             [ testCase
                   "an injury follows a fair fall, stops play, is replaced and restarts with a dropped ball"
                   (fun _ ->
-                      let session =
-                          match injuredSession 30 with
-                          | Some session -> session
-                          | None -> failtest "a certain injury on every fair fall produced none in thirty minutes"
+                      // A player hurt committing a foul restarts play with the free kick; that case has its own test.
+                      let seed, injuryTick =
+                          match injuryWhere 90 (fun events tick pid -> not (committedFoul events tick pid)) with
+                          | Some(seed, tick, _) -> seed, tick
+                          | None -> failtest "a certain injury on every fair fall produced none without a foul"
 
-                      let events = playFor 30 session
+                      let session = session seed 1.0
+                      let events = playFor 90 session
 
-                      match injuries events with
-                      | [] -> failtest "a certain injury on every fair fall produced none in thirty minutes"
+                      match injuries events |> List.filter (fun (tick, _, _) -> tick >= injuryTick) with
+                      | [] -> failtest "the replayed seed has the injury"
                       | (tick, pid, severity) :: _ ->
                           let ctx = session.Input.Context
 
@@ -150,33 +185,84 @@ module InjuryTests =
 
                           Expect.isTrue replaced "the bench replaced the injured player"
 
-                          let firstFoul =
+                          let fouled =
                               events
                               |> List.exists (fun ev ->
                                   ev.Tick = tick
                                   && match ev.Data with
-                                     | EventData.Foul _ -> true
+                                     | EventData.Foul(_, victim, _, _, _) -> victim = pid
                                      | _ -> false)
 
-                          Expect.isFalse firstFoul "no foul is called for the challenge that injured him")
+                          Expect.isFalse fouled "no foul is called for the challenge that injured him")
+
+              testCase "a player hurt committing a foul stays down for the pause, then the free kick is taken" (fun _ ->
+                  // The foul's free kick and his injury land on the same tick; the kick must wait for the pause
+                  // instead of restarting play over the man on the ground, and the pause must end with it rather
+                  // than with a dropped ball.
+                  let ctx = TestBuilders.defaultCtx ()
+                  let world = TestBuilders.minimalWorld ()
+                  let fouler = ctx.HomeLineup.Profiles.[4].Id
+                  let tick = world.State.Tick
+                  Expect.equal world.State.Flow MatchFlow.Live "play is live when he fouls"
+
+                  EventApply.apply
+                      ctx
+                      world
+                      { Tick = tick
+                        Data = EventData.Injury(fouler, 3) }
+
+                  EventApply.apply
+                      ctx
+                      world
+                      { Tick = tick
+                        Data = EventData.SetPieceAt(SetPieceKind.FreeKick, ClubSide.Away, 10.0<meter>, 5.0<meter>) }
+
+                  // A ball that rolls out during the stoppage was already dead: the first award stands.
+                  EventApply.apply
+                      ctx
+                      world
+                      { Tick = tick
+                        Data = EventData.SetPieceAt(SetPieceKind.ThrowIn, ClubSide.Home, 0.0<meter>, 34.0<meter>) }
+
+                  match world.State.Flow with
+                  | MatchFlow.InjuryPause(remaining, down, ValueSome awarded) ->
+                      Expect.isGreaterThan remaining 0<tickDelta> "the pause is running"
+                      Expect.equal down (ValueSome fouler) "the pause is for him"
+                      Expect.equal awarded.Kind SetPieceKind.FreeKick "the free kick waits for the pause"
+                      Expect.equal awarded.Side ClubSide.Away "for the side he fouled"
+                      Expect.equal (awarded.X, awarded.Y) (10.0<meter>, 5.0<meter>) "where he fouled"
+
+                      let _, events =
+                          Flow.tick
+                              SimulationClock.defaultClock
+                              ctx
+                              world
+                              tick
+                              (MatchFlow.InjuryPause(1<tickDelta>, down, ValueSome awarded))
+
+                      match events with
+                      | [ { Data = EventData.SetPieceAt(SetPieceKind.FreeKick, ClubSide.Away, x, y) } ] ->
+                          Expect.equal (x, y) (10.0<meter>, 5.0<meter>) "the free kick is taken where it was given"
+                      | other -> failtestf "the pause ends with the free kick, not %A" other
+                  | other -> failtestf "play is held for the injury with the free kick awarded, not %A" other)
 
               testCase "the injured player stays down where he fell until play restarts, then leaves" (fun _ ->
-                  let session =
-                      match injuredSession 30 with
-                      | Some session -> session
-                      | None -> failtest "no injury"
+                  let seed, injuryTick =
+                      match injuryWhere 90 (fun events tick pid -> not (committedFoul events tick pid)) with
+                      | Some(seed, tick, _) -> seed, tick
+                      | None -> failtest "no injury without a foul"
 
-                  let limit = 30 * 60 * 40 * 1<subtick>
+                  let session = session seed 1.0
 
                   let injuryOf () =
                       session.Events
                       |> Seq.tryPick (fun ev ->
                           match ev.Data with
-                          | EventData.Injury(pid, _) -> Some(ev.Tick, pid)
+                          | EventData.Injury(pid, _) when ev.Tick = injuryTick -> Some(ev.Tick, pid)
                           | _ -> None)
 
-                  while (injuryOf ()).IsNone && session.World.State.Tick < limit do
-                      MatchSession.advanceTo (session.World.State.Tick + 40<subtick>) session
+                  while (injuryOf ()).IsNone && session.World.State.Tick <= injuryTick + 400<subtick> do
+                      MatchSession.advanceTo (session.World.State.Tick + 1<subtick>) session
                       |> unwrap
                       |> ignore
 
@@ -203,7 +289,7 @@ module InjuryTests =
                       MatchSession.advanceTo (tick + pause / 2) session |> unwrap |> ignore
 
                       match session.World.State.Flow with
-                      | MatchFlow.InjuryPause(_, down) -> Expect.equal down (ValueSome pid) "the pause is for him"
+                      | MatchFlow.InjuryPause(_, down, _) -> Expect.equal down (ValueSome pid) "the pause is for him"
                       | other -> failtestf "play is stopped for the injury, not %A" other
 
                       Expect.isTrue (active ()) "he is still on the pitch during the stoppage"
@@ -250,7 +336,7 @@ module InjuryTests =
 
                       while session.World.State.Flow <> MatchFlow.MatchEnded do
                           match session.World.State.Flow with
-                          | MatchFlow.InjuryPause(remaining, ValueSome pid) when int remaining < int settledBelow ->
+                          | MatchFlow.InjuryPause(remaining, ValueSome pid, _) when int remaining < int settledBelow ->
                               match MatchWorld.sideOfPlayer ctx pid with
                               | ValueSome side ->
                                   match MatchWorld.slotOf ctx side pid with
@@ -311,13 +397,11 @@ module InjuryTests =
                       let mutable cursor = 0
 
                       // Applying an injury releases the player's slot, so the contact state is recorded every tick
-                      // instead of read back after the event.
-                      let seen = System.Collections.Generic.Dictionary<PlayerId, int<subtick>>()
+                      // instead of read back after the event. Every tick is kept, not the last: the event is read a
+                      // tick later, and a rival can run into the man lying down in between.
+                      let seen = System.Collections.Generic.HashSet<struct (PlayerId * int<subtick>)>()
 
-                      let lastOpponentContact pid =
-                          match seen.TryGetValue pid with
-                          | true, at -> at
-                          | _ -> -1<subtick>
+                      let contactedAt pid tick = seen.Contains(struct (pid, tick))
 
                       // Stepped one subtick at a time, so the contact state read is the one of the tick that fell.
                       while session.World.State.Flow <> MatchFlow.MatchEnded do
@@ -334,7 +418,7 @@ module InjuryTests =
                                       let at = team.Frame.ContactState.[slot].LastOpponentContactAt
 
                                       if at >= 0<subtick> then
-                                          seen[team.RosterIds.[slot]] <- at
+                                          seen.Add(struct (team.RosterIds.[slot], at)) |> ignore
 
                           while cursor < session.Events.Count do
                               let ev = session.Events[cursor]
@@ -343,9 +427,9 @@ module InjuryTests =
                               | EventData.Injury(pid, _) ->
                                   injuries <- injuries + 1
 
-                                  if lastOpponentContact pid <> ev.Tick then
+                                  if not (contactedAt pid ev.Tick) then
                                       wrong <- (seed, pid, ev.Tick) :: wrong
-                              | EventData.PlayerDown(pid, ValueNone) when lastOpponentContact pid <> ev.Tick ->
+                              | EventData.PlayerDown(pid, ValueNone) when not (contactedAt pid ev.Tick) ->
                                   accidental <- accidental + 1
                               | _ -> ()
 
@@ -374,11 +458,13 @@ module InjuryTests =
 
               testCase "a replaced injured player restores the side to eleven" (fun _ ->
                   let session =
-                      match injuredSession 30 with
+                      // A whole match: with carries that no longer run through defenders a fair fall is rarer, and
+                      // the test seeds may not produce one in the first half hour.
+                      match injuredSession 90 with
                       | Some session -> session
                       | None -> failtest "no injury"
 
-                  let events = playFor 30 session
+                  let events = playFor 90 session
 
                   match injuries events with
                   | [] -> failtest "no injury"

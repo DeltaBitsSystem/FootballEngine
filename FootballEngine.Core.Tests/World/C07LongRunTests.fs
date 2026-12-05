@@ -43,7 +43,8 @@ module C07LongRunTests =
           LastAdministration = None
           AcademyQuality = 1.0
           AcademyRevealed = false
-          TeamSheet = None }
+          TeamSheet = None
+          Identity = None }
 
     let private competition id name level leagueRules clubs =
         let roundDates =

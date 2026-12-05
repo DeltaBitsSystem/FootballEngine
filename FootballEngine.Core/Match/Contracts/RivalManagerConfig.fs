@@ -1,12 +1,5 @@
 namespace FootballEngine.Core.Match
 
-/// How a coach of one philosophy lines up when nothing about the opponent changes his mind. The formation is a
-/// `Formation` case name ("F433"): a string keeps the preset overridable from the JSON config like every other value.
-/// The values are absolute slider positions (0..4).
-type PhilosophyPreset =
-    { PreferredFormation: string
-      Values: FootballEngine.Domain.TacticalInstructions }
-
 /// Rival managers: how a coach studies the user, which plan he prepares, how he reads and reacts inside the match,
 /// and how his skill moves the background model. Coach skill (CA/PA, 0..200) enters only through `reading` and
 /// `learning` (CA/200 and PA/200), so every number here is a plain gameplay value.
@@ -51,20 +44,15 @@ type RivalManagerConfig =
         /// Boldness (1..20) from which a coach answers a possession side by pressing rather than sitting deep.
         PressAnswerBoldness: int
         /// Shift (relative slider steps, so negative values are valid) applied to a coach's own identity when he seeks revenge: braver and higher up the pitch.
-        RevengeShift: FootballEngine.Domain.TacticalInstructions
+        RevengeShift: FootballEngine.Domain.InstructionShift
         /// Shift for a cautious underdog: deeper, slower to commit, direct on the break.
-        UnderdogCautiousShift: FootballEngine.Domain.TacticalInstructions
+        UnderdogCautiousShift: FootballEngine.Domain.InstructionShift
         /// Shift for a bold underdog: he takes the fight to the stronger side.
-        UnderdogBoldShift: FootballEngine.Domain.TacticalInstructions
+        UnderdogBoldShift: FootballEngine.Domain.InstructionShift
         /// Boldness (1..20) from which an underdog is bold.
         UnderdogBoldnessPivot: int
         /// How much a tired starter costs in the selection score of a coach who reads the squad perfectly.
         RotationWeight: float
-        PossessionPreset: PhilosophyPreset
-        PressingPreset: PhilosophyPreset
-        CounterPreset: PhilosophyPreset
-        DirectPreset: PhilosophyPreset
-        FortressPreset: PhilosophyPreset
         // Inside the match.
         /// Regular review cadence in match minutes.
         ReviewIntervalMin: int

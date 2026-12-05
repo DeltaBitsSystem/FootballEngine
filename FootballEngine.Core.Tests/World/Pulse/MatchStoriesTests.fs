@@ -40,7 +40,8 @@ module MatchStoriesTests =
           LastAdministration = None
           AcademyQuality = 1.0
           AcademyRevealed = false
-          TeamSheet = None }
+          TeamSheet = None
+          Identity = None }
 
     let private goal side scorer : FootballEngine.Core.Match.MatchEvent =
         { Tick = 0<FootballEngine.Core.Match.subtick>
@@ -60,7 +61,8 @@ module MatchStoriesTests =
           HomeScore = score |> Option.map fst
           AwayScore = score |> Option.map snd
           Events = events
-          Review = None }
+          Review = None
+          Plans = None }
 
     let private standing (id: int) played won drawn lost gf ga : LeagueStanding =
         { ClubId = ClubId id

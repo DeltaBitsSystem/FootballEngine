@@ -649,6 +649,7 @@ let discriminatedUnionRoundtripTests =
               RecentResults = []
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
+              Identity = None
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
@@ -810,6 +811,7 @@ let fullStateTests =
               RecentResults = [ MatchOutcomeTag.Won; MatchOutcomeTag.Drawn; MatchOutcomeTag.Lost ]
               ManagerSince = Some date
               Board = { Patience = 50; Ambition = 50 }
+              Identity = None
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
@@ -874,8 +876,8 @@ let fullStateTests =
 
         let teamSheet: FootballEngine.Domain.Lineup =
             { Formation = F442
-              Tactics = TeamTactics.Balanced
-              Instructions = None
+              Philosophy = Philosophy.Possession
+              Instructions = Philosophy.instructions Philosophy.Possession
               Slots =
                 [ { Index = 0
                     Role = GK
@@ -1073,7 +1075,8 @@ let playedMatchHistoryTests =
                     FootballEngine.Core.Match.MatchReview.build
                         (fun _ -> Some FootballEngine.Core.Match.ClubSide.Home)
                         events
-                ) }
+                )
+              Plans = None }
 
         let competition: Competition =
             { Id = (CompetitionId 1)
@@ -1308,6 +1311,7 @@ let chunkTests =
               RecentResults = []
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
+              Identity = None
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
@@ -2096,7 +2100,7 @@ let rivalManagerTests =
         let styled =
             { coach with
                 Mind =
-                    { Philosophy = CoachPhilosophy.Fortress
+                    { Philosophy = Philosophy.Fortress
                       Boldness = 3
                       Temperament = 17
                       Pride = 19

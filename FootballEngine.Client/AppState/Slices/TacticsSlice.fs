@@ -28,7 +28,7 @@ module TacticsSlice =
         | TacticsMsg.StartDrag id -> { state with DraggedPlayer = Some id }
         | TacticsMsg.EndDrag -> { state with DraggedPlayer = None }
         | TacticsMsg.SetFormation _
-        | TacticsMsg.SetTeamTactics _
+        | TacticsMsg.SetPhilosophy _
         | TacticsMsg.SetInstruction _
         | TacticsMsg.DropPlayerInSlot _
         | TacticsMsg.QuickPick

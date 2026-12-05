@@ -7,11 +7,10 @@ open FootballEngine.TacticsSlice
 
 let private lineup tempo =
     { Formation = F433
-      Tactics = Balanced
+      Philosophy = Philosophy.Possession
       Instructions =
-        Some
-            { TacticalInstructions.defaultInstructions with
-                Tempo = tempo }
+        { TacticalInstructions.defaultInstructions with
+            Tempo = tempo }
       Slots = [] }
 
 let tacticsTests =

@@ -48,29 +48,6 @@ module DefensiveCheckpoint =
         | Some case -> FSharpValue.MakeUnion(case, [||]) :?> 'T
         | None -> raise (InvalidDataException "unknown defensive checkpoint tag")
 
-    let private writeTactics (w: BinaryWriter) (t: TacticsConfig) =
-        w.Write t.Formation
-
-        for value in
-            [ t.DefensiveLine
-              t.PressIntensity
-              t.Width
-              t.Tempo
-              t.Directness
-              t.Mentality
-              t.PressTriggerZone ] do
-            w.Write value
-
-    let private readTactics (r: BinaryReader) : TacticsConfig =
-        { Formation = r.ReadString()
-          DefensiveLine = r.ReadSingle()
-          PressIntensity = r.ReadSingle()
-          Width = r.ReadSingle()
-          Tempo = r.ReadSingle()
-          Directness = r.ReadSingle()
-          Mentality = r.ReadSingle()
-          PressTriggerZone = r.ReadSingle() }
-
     let write (w: BinaryWriter) (state: DefensiveTransitionState) =
         let tick (value: int<subtick>) = w.Write(int value)
         let slot (value: int) = w.Write value
@@ -94,7 +71,7 @@ module DefensiveCheckpoint =
                 writeOption w slot e.Primary
                 writeOption w slot e.Cover
                 tick e.EvaluatedAt
-                writeTactics w e.Tactics
+                TacticsConfig.write w e.Tactics
                 w.Write e.ParticipationRevision
                 writeOption w tick e.StabilizingSince
                 writeOption w tick e.EndedAt
@@ -133,7 +110,7 @@ module DefensiveCheckpoint =
                   Primary = readOption r r.ReadInt32
                   Cover = readOption r r.ReadInt32
                   EvaluatedAt = tick ()
-                  Tactics = readTactics r
+                  Tactics = TacticsConfig.read r
                   ParticipationRevision = r.ReadInt32()
                   StabilizingSince = readOption r tick
                   EndedAt = readOption r tick

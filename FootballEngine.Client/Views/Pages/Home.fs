@@ -1101,6 +1101,114 @@ module Home =
 
         UI.panelCard header body
 
+    /// What the selected league plays, read from the plans its sides fielded, with where it stands among all leagues
+    /// on each dial: "the league that presses most" is a measurement, not a label from the data.
+    let private leagueProfilePanel (gs: GameState) (selectedId: CompetitionId) =
+        let header =
+            panelHeader IconName.tactics (Localization.resolve TranslationKey.LeagueProfileTitle []) None
+
+        let leagues = LeagueProfile.rank (fun _ -> 0.0) gs
+
+        let line (text: string) (color: string) =
+            TextBlock.create
+                [ TextBlock.text text
+                  TextBlock.fontSize 12.0
+                  TextBlock.foreground color
+                  TextBlock.textWrapping TextWrapping.Wrap ]
+            :> IView
+
+        let body =
+            match leagues |> List.tryFind (fun (competition, _) -> competition.Id = selectedId) with
+            | None -> line (Localization.resolve TranslationKey.LeagueProfileEmpty []) Theme.TextMuted
+            | Some(_, profile) ->
+                let sides = profile.Matches * 2
+
+                let rankOn (measure: LeagueProfile -> float) =
+                    let position =
+                        leagues
+                        |> List.sortByDescending (snd >> measure)
+                        |> List.findIndex (fun (competition, _) -> competition.Id = selectedId)
+
+                    Localization.resolve
+                        TranslationKey.LeagueProfileRank
+                        [ "rank", string (position + 1); "count", string leagues.Length ]
+
+                let dial (instruction: Instruction) (measure: LeagueProfile -> float) =
+                    Grid.create
+                        [ Grid.columnDefinitions "*, Auto"
+                          Grid.children
+                              [ TextBlock.create
+                                    [ Grid.column 0
+                                      TextBlock.text (
+                                          Localization.resolve
+                                              TranslationKey.LeagueProfileDial
+                                              [ "dial", Localization.resolve (TacticsText.instruction instruction) []
+                                                "value", (measure profile).ToString("0.0")
+                                                "max", string TacticalInstructions.MaxLevel ]
+                                      )
+                                      TextBlock.fontSize 12.0
+                                      TextBlock.foreground Theme.TextSub ]
+                                TextBlock.create
+                                    [ Grid.column 1
+                                      TextBlock.text (rankOn measure)
+                                      TextBlock.fontSize 11.0
+                                      TextBlock.foreground Theme.TextMuted ] ] ]
+                    :> IView
+
+                let percent share = (share * 100.0).ToString("0")
+
+                StackPanel.create
+                    [ StackPanel.spacing 6.0
+                      StackPanel.children
+                          [ for record in profile.Philosophies do
+                                Grid.create
+                                    [ Grid.columnDefinitions "*, Auto"
+                                      Grid.children
+                                          [ TextBlock.create
+                                                [ Grid.column 0
+                                                  TextBlock.text (
+                                                      Localization.resolve (TacticsText.philosophy record.Philosophy) []
+                                                  )
+                                                  TextBlock.fontSize 12.5
+                                                  TextBlock.fontWeight FontWeight.Bold
+                                                  TextBlock.foreground Theme.TextMain ]
+                                            TextBlock.create
+                                                [ Grid.column 1
+                                                  TextBlock.text (
+                                                      Localization.resolve
+                                                          TranslationKey.LeagueProfileFielded
+                                                          [ "sides", string record.Fielded
+                                                            "total", string sides
+                                                            "points",
+                                                            (LeagueProfile.pointsPerMatch record).ToString("0.00") ]
+                                                  )
+                                                  TextBlock.fontSize 11.0
+                                                  TextBlock.foreground Theme.TextMuted ] ] ]
+                                :> IView
+                            dial Instruction.PressingIntensity _.Pressing
+                            dial Instruction.DefensiveLine _.DefensiveLine
+                            dial Instruction.Directness _.Directness
+                            dial Instruction.Tempo _.Tempo
+                            dial Instruction.Width _.Width
+                            line
+                                (Localization.resolve
+                                    TranslationKey.LeagueProfileManMarking
+                                    [ "share", percent profile.ManMarking ])
+                                Theme.TextSub
+                            line
+                                (Localization.resolve
+                                    TranslationKey.LeagueProfileFreeMovement
+                                    [ "share", percent profile.FreeMovement ])
+                                Theme.TextSub
+                            line
+                                (Localization.resolve
+                                    TranslationKey.LeagueProfileBasis
+                                    [ "matches", string profile.Matches ])
+                                Theme.TextDim ] ]
+                :> IView
+
+        UI.panelCard header (Border.create [ Border.padding (14.0, 12.0); Border.child body ])
+
     let homeView
         (state: State)
         (selectedLeagueId: CompetitionId)
@@ -1129,6 +1237,7 @@ module Home =
                           StackPanel.children
                               [ competitionPicker groups selectedLeagueId onLeagueChange
                                 standingsPanel gs selectedLeagueId
+                                leagueProfilePanel gs selectedLeagueId
                                 recentResultsPanel recentResults
                                 upcomingPanel upcomingFixtures gs
                                 notificationsPanel state.Notifications dispatch ] ]
@@ -1152,6 +1261,7 @@ module Home =
                                                   StackPanel.spacing 16.0
                                                   StackPanel.children
                                                       [ standingsPanel gs selectedLeagueId
+                                                        leagueProfilePanel gs selectedLeagueId
                                                         recentResultsPanel recentResults ] ] ] ]
                                 StackPanel.create
                                     [ Grid.column 2

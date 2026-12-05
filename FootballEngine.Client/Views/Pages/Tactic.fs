@@ -320,22 +320,22 @@ module Tactics =
 
         sectionCard header body
 
-    let private playbookIcon situation =
-        match situation with
-        | TacticalSituation.ProtectLead -> Material.Icons.MaterialIconKind.Shield
-        | TacticalSituation.ChaseGoal -> Material.Icons.MaterialIconKind.ArrowUpBold
-        | TacticalSituation.ContainFastAttack -> Material.Icons.MaterialIconKind.ShieldOutline
-        | TacticalSituation.OpenLowBlock -> Material.Icons.MaterialIconKind.ExpandAll
+    let private playbookIcon playbook =
+        match playbook with
+        | TacticalPlaybook.ProtectLead -> Material.Icons.MaterialIconKind.Shield
+        | TacticalPlaybook.ChaseGoal -> Material.Icons.MaterialIconKind.ArrowUpBold
+        | TacticalPlaybook.ContainFastAttack -> Material.Icons.MaterialIconKind.ShieldOutline
+        | TacticalPlaybook.OpenLowBlock -> Material.Icons.MaterialIconKind.ExpandAll
 
     let private presetSection (currentInstructions: TacticalInstructions) dispatch =
         let header =
             sectionHeader IconName.lightning Theme.Warning (Localization.resolve TranslationKey.TacticsPlaybooks [])
 
         let makePlaybookCard (playbook: TacticalPlaybook) =
-            let target = TacticalPlaybooks.applyToInstructions playbook currentInstructions
+            let target = TacticalPlaybook.apply playbook currentInstructions
             let changed = target <> currentInstructions
-            let effectsText = String.concat " · " playbook.Effects
-            let commitmentsText = String.concat " · " playbook.Commitments
+            let text = TacticsText.playbook playbook
+            let resolve key = Localization.resolve key []
 
             Border.create
                 [ Border.padding (8.0, 7.0)
@@ -367,30 +367,31 @@ module Tactics =
                                                     Button.onClick (fun _ ->
                                                         dispatch (
                                                             AppMsgs.TacticsMsg(
-                                                                TacticsMsg.SetInstruction(fun instructions ->
-                                                                    TacticalPlaybooks.applyToInstructions
-                                                                        playbook
-                                                                        instructions)
+                                                                TacticsMsg.SetInstruction(
+                                                                    TacticalPlaybook.apply playbook
+                                                                )
                                                             )
                                                         )) ]
                                               StackPanel.create
                                                   [ StackPanel.orientation Orientation.Horizontal
                                                     StackPanel.spacing 5.0
                                                     StackPanel.children
-                                                        [ Icons.iconSm (playbookIcon playbook.Situation) Theme.Warning
+                                                        [ Icons.iconSm (playbookIcon playbook) Theme.Warning
                                                           TextBlock.create
-                                                              [ TextBlock.text playbook.Name
+                                                              [ TextBlock.text (resolve text.Name)
                                                                 TextBlock.fontWeight FontWeight.Bold
                                                                 TextBlock.fontSize 11.0
                                                                 TextBlock.foreground Theme.TextMain ] ] ] ] ]
                                   TextBlock.create
-                                      [ TextBlock.text playbook.Summary
+                                      [ TextBlock.text (resolve text.Summary)
                                         TextBlock.fontSize 10.0
                                         TextBlock.foreground Theme.TextDim
                                         TextBlock.textWrapping TextWrapping.Wrap ]
                                   TextBlock.create
                                       [ TextBlock.text (
-                                            Localization.resolve TranslationKey.PlaybookEffects [ "text", effectsText ]
+                                            Localization.resolve
+                                                TranslationKey.PlaybookEffects
+                                                [ "text", resolve text.Effects ]
                                         )
                                         TextBlock.fontSize 9.0
                                         TextBlock.foreground Theme.Success
@@ -398,8 +399,8 @@ module Tactics =
                                   TextBlock.create
                                       [ TextBlock.text (
                                             Localization.resolve
-                                                TranslationKey.PlaybookCommitments
-                                                [ "text", commitmentsText ]
+                                                TranslationKey.PlaybookCosts
+                                                [ "text", resolve text.Costs ]
                                         )
                                         TextBlock.fontSize 9.0
                                         TextBlock.foreground Theme.Warning
@@ -408,7 +409,7 @@ module Tactics =
                                       [ TextBlock.text (
                                             Localization.resolve
                                                 TranslationKey.PlaybookBasis
-                                                [ "text", playbook.RecommendationBasis ]
+                                                [ "text", resolve text.Basis ]
                                         )
                                         TextBlock.fontSize 9.0
                                         TextBlock.foreground Theme.TextMuted
@@ -419,18 +420,9 @@ module Tactics =
         let body =
             StackPanel.create
                 [ StackPanel.margin (10.0, 8.0)
-                  StackPanel.children (TacticalPlaybooks.all |> List.map makePlaybookCard) ]
+                  StackPanel.children (TacticalPlaybook.all |> List.map makePlaybookCard) ]
 
         sectionCard header body
-
-    let private instructionTitle (id: string) =
-        match id with
-        | "Mentality" -> TranslationKey.InstrMentality
-        | "DefensiveLine" -> TranslationKey.InstrDefensiveLine
-        | "PressingIntensity" -> TranslationKey.InstrPressingIntensity
-        | "Width" -> TranslationKey.InstrWidth
-        | "Tempo" -> TranslationKey.InstrTempo
-        | _ -> TranslationKey.InstrDirectness
 
     let private levelNames =
         [ TranslationKey.Level1
@@ -439,22 +431,16 @@ module Tactics =
           TranslationKey.Level4
           TranslationKey.Level5 ]
 
-    /// Instructions run 0..4; five steps show the whole range instead of three coarse presets.
-    let private instructionSlider (id: string) (currentValue: int) (dispatch: AppMsgs.Msg -> unit) =
-        let value = max 0 (min 4 currentValue)
-
-        let registryInfo = TacticalInstructionRegistry.tryFind id
-
-        let desc =
-            registryInfo
-            |> Option.map (fun (spec, _) -> spec.Description)
-            |> Option.defaultValue ""
+    /// Instructions run 0..MaxLevel; every step is shown instead of three coarse presets.
+    let private instructionSlider (instruction: Instruction) (instructions: TacticalInstructions) dispatch =
+        let value = TacticalInstructions.get instruction instructions
+        let levels = TacticalInstructions.MaxLevel + 1
 
         let step (level: int) : IView =
             Button.create
                 [ Grid.column level
                   Button.height 28.0
-                  Button.margin (0.0, 0.0, (if level < 4 then 4.0 else 0.0), 0.0)
+                  Button.margin (0.0, 0.0, (if level < levels - 1 then 4.0 else 0.0), 0.0)
                   Button.horizontalAlignment HorizontalAlignment.Stretch
                   Button.cornerRadius Theme.RadiusXs
                   Button.borderThickness 0.0
@@ -466,7 +452,9 @@ module Tactics =
                   )
                   ToolTip.tip (Localization.resolve levelNames[level] [])
                   Button.onClick (fun _ ->
-                      dispatch (AppMsgs.TacticsMsg(TacticsMsg.SetInstruction(TacticalInstructions.set id level)))) ]
+                      dispatch (
+                          AppMsgs.TacticsMsg(TacticsMsg.SetInstruction(TacticalInstructions.set instruction level))
+                      )) ]
             :> IView
 
         StackPanel.create
@@ -481,43 +469,65 @@ module Tactics =
                                       TextBlock.fontSize 13.0
                                       TextBlock.foreground Theme.TextMuted ]
                                 TextBlock.create
-                                    [ TextBlock.text (Localization.resolve (instructionTitle id) [])
+                                    [ TextBlock.text (Localization.resolve (TacticsText.instruction instruction) [])
                                       TextBlock.fontSize 14.0
                                       TextBlock.fontWeight FontWeight.SemiBold
                                       TextBlock.foreground Theme.TextMain ] ] ]
                     Grid.create
-                        [ Grid.columnDefinitions "*, *, *, *, *"
-                          Grid.children [ for level in 0..4 -> step level ] ]
-                    if desc <> "" then
-                        TextBlock.create
-                            [ TextBlock.text desc
-                              TextBlock.fontSize 12.0
-                              TextBlock.foreground Theme.TextDim
-                              TextBlock.textWrapping TextWrapping.Wrap ] ] ]
+                        [ Grid.columnDefinitions (String.concat ", " (List.replicate levels "*"))
+                          Grid.children [ for level in 0 .. levels - 1 -> step level ] ]
+                    TextBlock.create
+                        [ TextBlock.text (Localization.resolve (TacticsText.instructionDescription instruction) [])
+                          TextBlock.fontSize 12.0
+                          TextBlock.foreground Theme.TextDim
+                          TextBlock.textWrapping TextWrapping.Wrap ] ] ]
 
-    /// Names the idea behind the five dials, the way a commentator would.
-    let private styleName (i: TacticalInstructions) =
-        if i.PressingIntensity >= 3 && i.DefensiveLine >= 3 then
-            TranslationKey.StyleTotalPress
-        elif i.PressingIntensity >= 3 && i.Tempo >= 3 then
-            TranslationKey.StyleHuntBall
-        elif i.Mentality <= 1 && i.DefensiveLine <= 1 then
-            TranslationKey.StyleLowBlock
-        elif i.Tempo <= 1 then
-            TranslationKey.StylePatient
-        elif i.Width >= 3 then
-            TranslationKey.StyleWideGame
-        else
-            TranslationKey.StyleBalanced
+    /// One titled row of mutually exclusive choices with the chosen one's meaning underneath.
+    let private choiceRow
+        (title: TranslationKey)
+        (choices: ('a * TranslationKey) list)
+        (current: 'a)
+        description
+        select
+        =
+        StackPanel.create
+            [ StackPanel.spacing 6.0
+              StackPanel.margin (0.0, 0.0, 0.0, 10.0)
+              StackPanel.children
+                  [ TextBlock.create
+                        [ TextBlock.text (Localization.resolve title [])
+                          TextBlock.fontSize 14.0
+                          TextBlock.fontWeight FontWeight.SemiBold
+                          TextBlock.foreground Theme.TextMain ]
+                    WrapPanel.create
+                        [ WrapPanel.children
+                              [ for choice, label in choices ->
+                                    Border.create
+                                        [ Border.margin (0.0, 0.0, 6.0, 6.0)
+                                          Border.child (
+                                              UI.tabButton (Localization.resolve label []) (choice = current) (fun _ ->
+                                                  select choice)
+                                          ) ]
+                                    :> IView ] ]
+                    TextBlock.create
+                        [ TextBlock.text (Localization.resolve (description current) [])
+                          TextBlock.fontSize 12.0
+                          TextBlock.foreground Theme.TextDim
+                          TextBlock.textWrapping TextWrapping.Wrap ] ] ]
 
     let private instructionsPanel (currentLineup: Lineup option) dispatch =
+        let philosophy =
+            currentLineup
+            |> Option.map _.Philosophy
+            |> Option.defaultValue Philosophy.Possession
+
         let instructions =
             currentLineup
-            |> Option.bind _.Instructions
-            |> Option.defaultValue TacticalInstructions.defaultInstructions
+            |> Option.map _.Instructions
+            |> Option.defaultValue (Philosophy.instructions philosophy)
 
-        let currentTactics =
-            currentLineup |> Option.map _.Tactics |> Option.defaultValue Balanced
+        let setInstructions change =
+            dispatch (AppMsgs.TacticsMsg(TacticsMsg.SetInstruction change))
 
         let header =
             DockPanel.create
@@ -532,7 +542,8 @@ module Tactics =
                               Border.child (
                                   TextBlock.create
                                       [ TextBlock.text (
-                                            (Localization.resolve (styleName instructions) []).ToUpperInvariant()
+                                            (Localization.resolve (TacticsText.philosophy philosophy) [])
+                                                .ToUpperInvariant()
                                         )
                                         TextBlock.fontSize 13.0
                                         TextBlock.fontWeight FontWeight.Bold
@@ -545,42 +556,34 @@ module Tactics =
             :> IView
 
         let body =
-            StackPanel.create
-                [ StackPanel.spacing 0.0
-                  StackPanel.children
-                      [ Border.create
-                            [ Border.padding (12.0, 8.0)
-                              Border.borderBrush Theme.Border
-                              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                              Border.child (
-                                  ComboBox.create
-                                      [ ComboBox.dataItems [ Balanced; Attacking; Defensive; Pressing; Counter ]
-                                        ComboBox.selectedItem currentTactics
-                                        ComboBox.onSelectedItemChanged (fun obj ->
-                                            if obj <> null then
-                                                dispatch (
-                                                    AppMsgs.TacticsMsg(TacticsMsg.SetTeamTactics(obj :?> TeamTactics))
-                                                ))
-                                        ComboBox.horizontalAlignment HorizontalAlignment.Stretch
-                                        ComboBox.fontSize 12.0
-                                        ComboBox.fontWeight FontWeight.Bold ]
-                              ) ]
-                        Border.create
-                            [ Border.padding (18.0, 12.0, 18.0, 10.0)
-                              Border.child (
-                                  StackPanel.create
-                                      [ StackPanel.spacing 6.0
-                                        StackPanel.children
-                                            [ instructionSlider "Mentality" instructions.Mentality dispatch
-                                              instructionSlider "DefensiveLine" instructions.DefensiveLine dispatch
-                                              instructionSlider
-                                                  "PressingIntensity"
-                                                  instructions.PressingIntensity
-                                                  dispatch
-                                              instructionSlider "Width" instructions.Width dispatch
-                                              instructionSlider "Tempo" instructions.Tempo dispatch
-                                              instructionSlider "Directness" instructions.Directness dispatch ] ]
-                              ) ] ] ]
+            Border.create
+                [ Border.padding (18.0, 12.0, 18.0, 10.0)
+                  Border.child (
+                      StackPanel.create
+                          [ StackPanel.spacing 6.0
+                            StackPanel.children
+                                [ choiceRow
+                                      TranslationKey.TacticsPhilosophy
+                                      [ for p in Philosophy.all -> p, TacticsText.philosophy p ]
+                                      philosophy
+                                      TacticsText.philosophyDescription
+                                      (fun p -> dispatch (AppMsgs.TacticsMsg(TacticsMsg.SetPhilosophy p)))
+                                  choiceRow
+                                      TranslationKey.TacticsMarking
+                                      [ for m in [ Marking.Zonal; Marking.Mixed; Marking.ManToMan ] ->
+                                            m, TacticsText.marking m ]
+                                      instructions.Marking
+                                      TacticsText.markingDescription
+                                      (fun m -> setInstructions (fun i -> { i with Marking = m }))
+                                  choiceRow
+                                      TranslationKey.TacticsMovement
+                                      [ for m in [ Movement.Fixed; Movement.Free ] -> m, TacticsText.movement m ]
+                                      instructions.Movement
+                                      TacticsText.movementDescription
+                                      (fun m -> setInstructions (fun i -> { i with Movement = m }))
+                                  for instruction in TacticalInstructions.all do
+                                      instructionSlider instruction instructions dispatch ] ]
+                  ) ]
 
         sectionCard header body
 
@@ -1160,7 +1163,7 @@ module Tactics =
 
             let currentInstructions =
                 lineup
-                |> Option.bind _.Instructions
+                |> Option.map _.Instructions
                 |> Option.defaultValue TacticalInstructions.defaultInstructions
 
             Grid.create

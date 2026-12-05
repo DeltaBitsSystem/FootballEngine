@@ -721,6 +721,20 @@
         "Name": "Copa Nacional de Clubes",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 3,
+        "Pressing": 2,
+        "Counter": 2,
+        "Direct": 1,
+        "Fortress": 1,
+        "Fluid": 2
+      },
+      "Technique": 1,
+      "Physique": -1,
+      "Pace": 1,
+      "Defending": 0
+    }
   }
 }

@@ -90,6 +90,19 @@ module BallFootContact =
         && abs (float ball.Z - float frame.PosZ[slot])
            <= float ctx.Config.Ball.FootContactHeight
 
+    /// Whether a raised boot meets the ball's centre now: the foot's horizontal reach, up to the hip.
+    let volleyReachable (ctx: MatchContext) (world: World) side slot =
+        let frame = (MatchWorld.team world side).Frame
+        let ball = world.State.Ball.Position
+
+        let dx, dy =
+            float ball.X - float frame.PosX[slot], float ball.Y - float frame.PosY[slot]
+
+        MatchWorld.isActiveSlot frame.Occupancy[slot]
+        && dx * dx + dy * dy <= float ctx.Config.Ball.FootReach ** 2.0
+        && float ball.Z - float frame.PosZ[slot]
+           <= float ctx.Config.Ball.VolleyContactHeight
+
     /// A throw is caught and released by the hands, which reach the ball at the thrower's side; its height is his
     /// own hand height, so only the horizontal distance decides whether he can make it.
     let handsReachable (ctx: MatchContext) (world: World) side slot =
@@ -269,7 +282,8 @@ module BallFootContact =
                           ArrivalGate = arrival
                           Side = side
                           Slot = slot
-                          Hands = hands }
+                          Hands = hands
+                          Volley = false }
 
                     publish
                         world
@@ -287,6 +301,83 @@ module BallFootContact =
                             FootMotion = Some motion })
 
                     world.Observation.PrepareImpulse impulse.ActionId
+            | _ -> cancelled ()
+        | ValueNone -> cancelled ()
+
+    /// A first-time strike out of a loose flight: like a header, its contact tick is the one the caller predicted, so
+    /// the boot's reach is checked there, and only a ball the boot can rise to is taken this way.
+    let requestVolley
+        (ctx: SystemContext)
+        (world: World)
+        (buffer: EventBuffer)
+        (impulse: BallImpulse)
+        trajectory
+        arrival
+        =
+        let cancelled () =
+            buffer.Events.Add
+                { Tick = world.State.Tick
+                  Data = EventData.FootStrikeCancelled impulse.ActorId }
+
+        let contact = SimTick.value impulse.ContactTick
+
+        match MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId with
+        | ValueSome side ->
+            match MatchWorld.slotOf ctx.Ctx side impulse.ActorId with
+            | ValueSome slot when
+                world.State.Ball.PendingStrike.IsNone
+                && MatchWorld.isActiveSlot (MatchWorld.team world side).Frame.Occupancy[slot]
+                && contact > world.State.Tick
+                && float impulse.Origin.Z <= float ctx.Ctx.Config.Ball.VolleyContactHeight
+                ->
+                let cfg = ctx.Ctx.Config.Ball
+                let foot = lateralFoot world side slot
+
+                let motion =
+                    { Actor = impulse.ActorId
+                      Foot = foot
+                      Kind = FootTouchKind.Kick impulse.StrikeKind
+                      Surface =
+                        StrikeTechnique.choose
+                            ctx.Ctx.Config.StrikeTechnique
+                            impulse
+                            foot
+                            (float (MatchWorld.team world side).Frame.BodyFacing[slot])
+                      StartedAt = world.State.Tick + 1<subtick>
+                      ContactAt = contact + 1<subtick>
+                      EndsAt = contact + cfg.KickRecovery + 1<subtick>
+                      Point =
+                        { X = impulse.Origin.X
+                          Y = impulse.Origin.Y
+                          Z = impulse.Origin.Z + cfg.Radius }
+                      BallCenter = centre world.State.Ball }
+
+                let pending =
+                    { MotionTaskId = world.Motion.NextSequence
+                      Impulse = impulse
+                      Trajectory = trajectory
+                      ArrivalGate = arrival
+                      Side = side
+                      Slot = slot
+                      Hands = false
+                      Volley = true }
+
+                publish
+                    world
+                    pending.MotionTaskId
+                    MotionEvidencePhase.Prepared
+                    motion
+                    pending.Hands
+                    (vector motion.Point)
+                    ValueNone
+                    ValueNone
+
+                MatchWorld.updateBall world (fun ball ->
+                    { ball with
+                        PendingStrike = Some pending
+                        FootMotion = Some motion })
+
+                world.Observation.PrepareImpulse impulse.ActionId
             | _ -> cancelled ()
         | ValueNone -> cancelled ()
 
@@ -335,7 +426,8 @@ module BallFootContact =
                       ArrivalGate = arrival |> Option.map (fun gate -> gate + windup)
                       Side = side
                       Slot = slot
-                      Hands = false }
+                      Hands = false
+                      Volley = false }
 
                 publish
                     world
@@ -389,7 +481,8 @@ module BallFootContact =
                       ArrivalGate = arrival |> Option.map (fun gate -> gate + cfg.KickWindup)
                       Side = side
                       Slot = slot
-                      Hands = false }
+                      Hands = false
+                      Volley = false }
 
                 publish
                     world
@@ -528,6 +621,15 @@ module BallFootContact =
         | TrajectoryIntent.Aimed _, ExecutionContext.OpenPlay when impulse.StrikeKind = StrikeKind.Cross -> unchanged
         | TrajectoryIntent.Aimed(_, receiver, _), ExecutionContext.OpenPlay ->
             match MatchWorld.sideOfPlayer ctx.Ctx receiver with
+            // A ball played into the space behind the line keeps its aim: the runner attacks the space, and leading
+            // him from where he stands would put it back at his feet, where his marker is.
+            | ValueSome side when
+                impulse.IntendedTarget
+                |> Option.exists (fun target ->
+                    float (target.X - MatchWorld.offsideLine ctx.Ctx world side)
+                    * MatchMath.goalDirection side > 0.0)
+                ->
+                unchanged
             | ValueSome side ->
                 match MatchWorld.slotOf ctx.Ctx side receiver with
                 | ValueSome slot ->
@@ -630,7 +732,7 @@ module BallFootContact =
 
                 let flowAllows =
                     match world.State.Flow with
-                    | MatchFlow.Live when aerial -> loose
+                    | MatchFlow.Live when aerial || pending.Volley -> loose
                     | MatchFlow.Live -> ownsBall world pending.Side motion.Actor
                     | MatchFlow.Restart restart -> pending.Impulse.RestartId = Some restart.Id
                     | _ -> false
@@ -642,6 +744,9 @@ module BallFootContact =
                     if aerial then
                         tick < SimTick.value pending.Impulse.ContactTick
                         || aerialReachable ctx.Ctx world pending.Side pending.Slot pending.Hands
+                    elif pending.Volley then
+                        tick < SimTick.value pending.Impulse.ContactTick
+                        || volleyReachable ctx.Ctx world pending.Side pending.Slot
                     elif holds then
                         handsReachable ctx.Ctx world pending.Side pending.Slot
                     else

@@ -1,8 +1,15 @@
 namespace FootballEngine.Core.Match
 
-/// Where a side without the ball stands: zonal marking. Each outfielder owns the zone around his formation anchor;
-/// the most pressing opponent inside it is his, and he stands goal-side of that opponent, turned toward the ball so
-/// he also sits in the passing lane. A zone with nobody in it is held at the anchor, which keeps the block's shape.
+open FootballEngine.Domain
+
+/// Where a side without the ball stands and whom each man marks, under the manager's marking choice.
+///
+/// Zonal: each outfielder owns the zone around his formation anchor; the most pressing opponent inside it is his, and
+/// a man who walks into the next zone is handed over. Man-to-man: each outfielder takes the free opponent nearest him
+/// when the side loses the ball and follows him anywhere, tighter, until the ball is won back; the shape bends to the
+/// opponents' movement, and the deepest `ManToManSpareMen` mark nobody and sweep behind the duels. Mixed: zonal,
+/// except that a man within `MixedManRange` of goal is held on to and marked tight, so nobody is handed over in the box. A marker stands goal-side of his man, turned toward the ball so he also sits
+/// in the passing lane; a zone with nobody in it is held at the anchor, which keeps the block's shape.
 ///
 /// Positions are in the team's attacking frame (attack +X, own goal at -HalfLength), as in `positionTeam`. Pure and
 /// deterministic: the assignment is a greedy closest-pair match with ties broken by slot.
@@ -88,17 +95,33 @@ module DefensiveShape =
         && (match frame.DefensiveRoles[slot] with
             | DefensiveRole.FirstDefender
             | DefensiveRole.Contain
+            | DefensiveRole.Engage
             | DefensiveRole.Cover -> false
             | _ -> true)
 
-    /// The opponent slot each defender marks, or -1, indexed by slot. `anchors` and `opponents` are indexed by slot;
-    /// the carrier and the opponents' keeper are never marked: the first defender owns the carrier. Nor is a man well
-    /// behind the ball: a pass back to him threatens nothing, and his marker is needed nearer goal. The array is a
+    let private goalDistanceOf (point: PositionPoint) =
+        let goalX = -float Pitch.HalfLength
+        sqrt ((point.X - goalX) * (point.X - goalX) + point.Y * point.Y)
+
+    /// Whether a marker stays with this man instead of handing him over, and marks him at man-marking distance.
+    let holdsMan (cfg: PositioningConfig) (marking: Marking) (opponent: PositionPoint) =
+        match marking with
+        | Marking.ManToMan -> true
+        | Marking.Mixed -> goalDistanceOf opponent <= float cfg.MixedManRange
+        | Marking.Zonal -> false
+
+    /// The opponent slot each defender marks, or -1, indexed by slot. `anchors`, `positions` and `opponents` are
+    /// indexed by slot; `previous` is last update's marks. The carrier and the opponents' keeper are never marked: the
+    /// first defender owns the carrier. Under zonal marking nor is a man well behind the ball: a pass back to him
+    /// threatens nothing, and his marker is needed nearer goal; a man-marker follows his man there too. The array is a
     /// per-thread buffer, valid until the next call.
     let assign
         (cfg: PositioningConfig)
+        (marking: Marking)
         (frame: TeamFrame)
         (anchors: PositionPoint[])
+        (positions: PositionPoint[])
+        (previous: int[])
         (defenders: int[])
         (opponentFrame: TeamFrame)
         (opponents: PositionPoint[])
@@ -112,17 +135,66 @@ module DefensiveShape =
         System.Array.Fill(marked, -1)
         let takenBy = Scratch.TakenBy
         System.Array.Fill(takenBy, -1)
-        let radius = float cfg.MarkZoneRadius
-        let goalX = -float Pitch.HalfLength
-        let ballGoal = sqrt ((ballX - goalX) * (ballX - goalX) + ballY * ballY)
+        let manToMan = marking = Marking.ManToMan
+
+        // The spare men are the deepest markers by zone: they hold their place behind the duels and take whoever
+        // beats his man. Marked -2 so the matching below skips them; reset to -1 before returning.
+        if manToMan then
+            for _ in 1 .. cfg.ManToManSpareMen do
+                let mutable deepest = -1
+
+                for defender in defenders do
+                    if
+                        marked[defender] = -1
+                        && marks frame defender
+                        && (deepest < 0
+                            || anchors[defender].X < anchors[deepest].X
+                            || (anchors[defender].X = anchors[deepest].X && defender < deepest))
+                    then
+                        deepest <- defender
+
+                if deepest >= 0 then
+                    marked[deepest] <- -2
+        // A man-marker is not bound to a zone: whoever is nearest him when the ball is lost is his, however far.
+        let radius =
+            if manToMan then
+                System.Double.MaxValue
+            else
+                float cfg.MarkZoneRadius
+
+        let ballGoal = goalDistanceOf (FPoint.ofXY ballX ballY)
+
         let behind = float cfg.MarkBehindBall
+        let goalDistance attacker = goalDistanceOf opponents[attacker]
+
+        let markable attacker =
+            attacker <> carrier
+            && opponentFrame.SlotRoles[attacker] <> SlotRole.Goalkeeper
+            && System.Array.IndexOf(attackers, attacker) >= 0
+
+        // A man held on to keeps his marker from the last update; only zonal marking re-deals every man each time.
+        for defender in defenders do
+            let attacker =
+                if defender < previous.Length then
+                    previous[defender]
+                else
+                    -1
+
+            if
+                attacker >= 0
+                && attacker < opponentFrame.SlotCount
+                && marked[defender] = -1
+                && marks frame defender
+                && markable attacker
+                && takenBy[attacker] = -1
+                && holdsMan cfg marking opponents[attacker]
+            then
+                marked[defender] <- attacker
+                takenBy[attacker] <- defender
+
         // The most dangerous man is marked first, by the free defender whose zone is nearest him: matching the
         // closest pairs first let a defender take a harmless man beside his zone and leave the striker in front of
         // goal to nobody.
-        let goalDistance attacker =
-            let opponent = opponents[attacker]
-            sqrt ((opponent.X - goalX) * (opponent.X - goalX) + opponent.Y * opponent.Y)
-
         let mutable searching = true
 
         while searching do
@@ -130,15 +202,11 @@ module DefensiveShape =
             let mutable attackerGoal = System.Double.MaxValue
 
             for candidate in attackers do
-                if
-                    takenBy[candidate] = -1
-                    && candidate <> carrier
-                    && opponentFrame.SlotRoles[candidate] <> SlotRole.Goalkeeper
-                then
+                if takenBy[candidate] = -1 && markable candidate then
                     let d = goalDistance candidate
 
                     if
-                        d <= ballGoal + behind
+                        (manToMan || d <= ballGoal + behind)
                         && (d < attackerGoal || (d = attackerGoal && candidate < attacker))
                     then
                         attacker <- candidate
@@ -152,10 +220,11 @@ module DefensiveShape =
                 let mutable bestDefender = -1
 
                 for defender in defenders do
-                    if marked[defender] < 0 && marks frame defender then
-                        let anchor = anchors[defender]
-                        let dx = anchor.X - opponent.X
-                        let dy = anchor.Y - opponent.Y
+                    if marked[defender] = -1 && marks frame defender then
+                        // A man-marker is matched from where he stands; a zonal defender from his zone.
+                        let origin = if manToMan then positions[defender] else anchors[defender]
+                        let dx = origin.X - opponent.X
+                        let dy = origin.Y - opponent.Y
                         let distance = sqrt (dx * dx + dy * dy)
 
                         if
@@ -171,12 +240,22 @@ module DefensiveShape =
                 // A man nobody can reach is passed over (-2), not retried: the zones are full or too far.
                 takenBy[attacker] <- if bestDefender >= 0 then bestDefender else -2
 
+        for defender in defenders do
+            if marked[defender] = -2 then
+                marked[defender] <- -1
+
         marked
 
     /// The spot a marker takes: goal-side of the opponent, turned toward the ball by `MarkBallSide`, and further off
     /// him the further he is from the ball, since a man far from play can only receive a long pass the marker has
-    /// time to read.
-    let markPoint (cfg: PositioningConfig) (opponent: PositionPoint) (ballX: float) (ballY: float) : PositionPoint =
+    /// time to read. A man held on to is marked at the tighter man-marking distance.
+    let markPoint
+        (cfg: PositioningConfig)
+        (tight: bool)
+        (opponent: PositionPoint)
+        (ballX: float)
+        (ballY: float)
+        : PositionPoint =
         let gx = -float Pitch.HalfLength - opponent.X
         let gy = -opponent.Y
         let goalDistance = max 1e-6 (sqrt (gx * gx + gy * gy))
@@ -194,5 +273,11 @@ module DefensiveShape =
         let ux = (1.0 - share) * gx / goalDistance + share * towardBallX
         let uy = (1.0 - share) * gy / goalDistance + share * towardBallY
         let length = max 1e-6 (sqrt (ux * ux + uy * uy))
-        let gap = float cfg.MarkDistance + cfg.MarkSlackPerMeter * ballDistance
+
+        let gap =
+            if tight then
+                float cfg.ManMarkDistance + cfg.ManMarkSlackPerMeter * ballDistance
+            else
+                float cfg.MarkDistance + cfg.MarkSlackPerMeter * ballDistance
+
         FPoint.ofXY (opponent.X + gap * ux / length) (opponent.Y + gap * uy / length)

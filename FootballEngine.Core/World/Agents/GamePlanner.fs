@@ -36,9 +36,22 @@ module GamePlanner =
           i.Width
           i.Tempo
           i.Directness
-          i.PressTriggerZone
-          i.DefensiveShape ]
+          i.PressTriggerZone ]
         |> List.map (fun v -> min 2 (v / 2))
+        |> fun dials ->
+            // Marking and movement are choices a rival can see from the stands, so each is its own band.
+            let marking =
+                match i.Marking with
+                | Marking.Zonal -> 0
+                | Marking.Mixed -> 1
+                | Marking.ManToMan -> 2
+
+            let movement =
+                match i.Movement with
+                | Movement.Fixed -> 0
+                | Movement.Free -> 1
+
+            dials @ [ marking; movement ]
 
     let private recipeKey (r: UserMatchRecord) : Formation * int list = r.Formation, bandsOf r.Instructions
 
@@ -141,36 +154,6 @@ module GamePlanner =
         | [] -> 0.0
         | top -> top |> List.averageBy (fun p -> float p.CurrentSkill)
 
-    let private parseFormation (name: string) : Formation option =
-        FormationLineups.all |> List.tryFind (fun f -> string f = name)
-
-    let private presetOf (cfg: RivalManagerConfig) (philosophy: CoachPhilosophy) : PhilosophyPreset =
-        match philosophy with
-        | CoachPhilosophy.Possession -> cfg.PossessionPreset
-        | CoachPhilosophy.Pressing -> cfg.PressingPreset
-        | CoachPhilosophy.Counter -> cfg.CounterPreset
-        | CoachPhilosophy.Direct -> cfg.DirectPreset
-        | CoachPhilosophy.Fortress -> cfg.FortressPreset
-
-    /// Instruction sliders live on 0..4, so every shift is clamped back onto the scale.
-    let private shifted (shift: TacticalInstructions) (i: TacticalInstructions) : TacticalInstructions =
-        let add v d = max 0 (min 4 (v + d))
-
-        { Mentality = add i.Mentality shift.Mentality
-          DefensiveLine = add i.DefensiveLine shift.DefensiveLine
-          PressingIntensity = add i.PressingIntensity shift.PressingIntensity
-          Width = add i.Width shift.Width
-          Tempo = add i.Tempo shift.Tempo
-          Directness = add i.Directness shift.Directness
-          PressTriggerZone = add i.PressTriggerZone shift.PressTriggerZone
-          DefensiveShape = add i.DefensiveShape shift.DefensiveShape }
-
-    let private tacticsLabelOf (i: TacticalInstructions) : TeamTactics =
-        if i.PressingIntensity >= 3 then TeamTactics.Pressing
-        elif i.Mentality >= 3 then TeamTactics.Attacking
-        elif i.Mentality <= 1 then TeamTactics.Defensive
-        else TeamTactics.Balanced
-
     // ---- The plan ----
 
     /// Where the coach's own football leads him: his philosophy's shape if the squad can play it, otherwise the
@@ -184,7 +167,7 @@ module GamePlanner =
         : Formation =
         let preferred =
             coach.Attributes.Coaching.PreferredFormation
-            |> Option.orElse (parseFormation (presetOf cfg coach.Mind.Philosophy).PreferredFormation)
+            |> Option.orElse (Some(Philosophy.formation coach.Mind.Philosophy))
 
         match preferred with
         | Some f when suit f >= cfg.FormationSuitabilityMin * best -> f
@@ -275,7 +258,7 @@ module GamePlanner =
     /// The plan the rival coach `clubId` takes into `fixture` against the user. None for the user's own club, for a
     /// fixture without the user, and when the coach cannot field eleven.
     let prepare
-        (cfg: RivalManagerConfig)
+        (balance: BalanceConfig)
         (seed: uint64)
         (gs: GameState)
         (fixture: MatchFixture)
@@ -287,6 +270,7 @@ module GamePlanner =
             && MatchFixture.involves userClub fixture
             && MatchFixture.involves clubId fixture
             ->
+            let cfg = balance.RivalManager
             let players = availablePlayers gs clubId
 
             if players.Length < 11 then
@@ -306,8 +290,7 @@ module GamePlanner =
                 let suit f = table[f]
                 let best = table |> Map.values |> Seq.max
                 let identity = identityFormation cfg coach players suit best
-                let preset = presetOf cfg coach.Mind.Philosophy
-                let identityInstructions = preset.Values
+                let identityInstructions = Philosophy.instructions coach.Mind.Philosophy
 
                 let recipe = dominantRecipe cfg gs
                 let danger = threat cfg coach recipe
@@ -341,7 +324,8 @@ module GamePlanner =
                                 && r.LastMargin <= -cfg.HumiliationMargin)
 
                         match recipe with
-                        | _ when revenge -> identity, shifted cfg.RevengeShift identityInstructions, Revenge
+                        | _ when revenge ->
+                            identity, TacticalInstructions.shift cfg.RevengeShift identityInstructions, Revenge
                         | Some r when
                             danger >= cfg.CounterThreatMin
                             && counterDraw < float coach.Mental.Adaptability / 20.0
@@ -369,13 +353,13 @@ module GamePlanner =
                                 else
                                     cfg.UnderdogCautiousShift
 
-                            identity, shifted shift identityInstructions, Underdog
+                            identity, TacticalInstructions.shift shift identityInstructions, Underdog
                         | _ -> identity, identityInstructions, OwnIdentity
 
                 let lineup: Lineup =
                     { Formation = formation
-                      Tactics = tacticsLabelOf instructions
-                      Instructions = Some instructions
+                      Philosophy = coach.Mind.Philosophy
+                      Instructions = instructions
                       Slots = selectXi cfg reading formation players }
 
                 let note: GamePlanNote =
@@ -399,15 +383,15 @@ module GamePlanner =
                 fixture.HomeClubId)
 
     /// What the preview card shows: the same function with the same seed the match will use.
-    let preview (cfg: RivalManagerConfig) (gs: GameState) (fixture: MatchFixture) : (Lineup * GamePlanNote) option =
+    let preview (balance: BalanceConfig) (gs: GameState) (fixture: MatchFixture) : (Lineup * GamePlanNote) option =
         rivalOf gs fixture
         |> Option.bind (fun clubId ->
             GameState.headCoach clubId gs
-            |> Option.bind (fun coach -> prepare cfg (seedFor gs fixture coach.Id) gs fixture clubId))
+            |> Option.bind (fun coach -> prepare balance (seedFor gs fixture coach.Id) gs fixture clubId))
 
     /// Writes each plan into the rival's own coach; the managed club and every fixture without the user are left alone.
     let prepareForFixtures
-        (cfg: RivalManagerConfig)
+        (balance: BalanceConfig)
         (fixtures: (MatchId * MatchFixture) list)
         (gs: GameState)
         : GameState =
@@ -416,7 +400,7 @@ module GamePlanner =
             match rivalOf state fixture with
             | None -> state
             | Some clubId ->
-                match GameState.headCoach clubId state, preview cfg state fixture with
+                match GameState.headCoach clubId state, preview balance state fixture with
                 | Some coach, Some(lineup, note) ->
                     let planned =
                         { coach with

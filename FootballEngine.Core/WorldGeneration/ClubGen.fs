@@ -156,7 +156,15 @@ module ClubGen =
 
         let staff =
             StaffGen.rolesForClub
-            |> List.map (fun role -> StaffGen.create (nextStaffId ()) role clubId countryData entry.LeagueLevel year)
+            |> List.map (fun role ->
+                StaffGen.create (nextStaffId ()) role clubId countryData entry.Identity entry.LeagueLevel year)
+
+        // The squad first lines up the way its head coach believes in.
+        let philosophy =
+            staff
+            |> List.tryFind (fun s -> s.Role = HeadCoach)
+            |> Option.map _.Mind.Philosophy
+            |> Option.defaultValue Philosophy.Possession
 
         let club =
             { Id = clubId
@@ -183,7 +191,8 @@ module ClubGen =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
-              TeamSheet = Some(autoLineup None players (bestFormation players)) }
+              TeamSheet = Some(autoLineup philosophy None players (bestFormation players))
+              Identity = entry.Identity }
 
 
         let playerMap = players |> List.map (fun p -> p.Id, p) |> Map.ofList

@@ -753,6 +753,20 @@
         "Name": "Coppa Nazionale",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 2,
+        "Counter": 3,
+        "Direct": 1,
+        "Fortress": 4,
+        "Fluid": 1
+      },
+      "Technique": 1,
+      "Physique": 0,
+      "Pace": -1,
+      "Defending": 2
+    }
   }
 }

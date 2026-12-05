@@ -556,6 +556,130 @@ module WorldGenerationTests =
                           Expect.stringContains text "MOD-CONTENT-VALUE" "colour and pattern are validated"
                           Expect.stringContains text "/Kit/Primary" "the diagnostic points at the bad colour"
 
+              // A culture and a club identity are authored in the mod and decide who the world produces.
+              testCase "a mod's culture and club identity reach the world and a malformed culture is rejected"
+              <| fun _ ->
+                  let withCulture (cultureJson: string) =
+                      let json =
+                          countryJson
+                              .Replace(
+                                  "{\"Name\":\"North FC\",\"LeagueLevel\":0,\"Reputation\":7000}",
+                                  "{\"Name\":\"North FC\",\"LeagueLevel\":0,\"Reputation\":7000,\"Identity\":\"Fortress\"}"
+                              )
+                              .Replace("\"Cups\":[", "\"Culture\":" + cultureJson + ",\"Cups\":[")
+
+                      Expect.notEqual json countryJson "the fixture club and cups were found in the country document"
+
+                      ModResolution.resolve
+                          [ { RelativePath = "test-world.femod"
+                              Package =
+                                { package with
+                                    SportsContent =
+                                        Map.add (ContentId "test.world:country/tst") json package.SportsContent } } ]
+
+                  let culture =
+                      """{"Philosophies":{"Direct":3,"Counter":1},"Technique":-2,"Physique":3,"Pace":0,"Defending":1}"""
+
+                  match withCulture culture with
+                  | Error error -> failtestf "a valid culture was rejected: %A" error
+                  | Ok dataset ->
+                      match WorldGen.generateNewGame dataset 0xC02UL startDate "TST" "Test Manager" [] with
+                      | Error error -> failtestf "generation failed: %A" error
+                      | Ok state ->
+                          let country = state.Countries |> Map.find (CountryCode "TST")
+
+                          Expect.equal
+                              country.Culture
+                              { Philosophies = [ Philosophy.Direct, 3; Philosophy.Counter, 1 ]
+                                Technique = -2
+                                Physique = 3
+                                Pace = 0
+                                Defending = 1 }
+                              "the authored culture is the country's"
+
+                          let identityOf name =
+                              state.Clubs
+                              |> Map.toSeq
+                              |> Seq.map snd
+                              |> Seq.find (fun club -> club.Name = name)
+                              |> _.Identity
+
+                          Expect.equal
+                              (identityOf "North FC")
+                              (Some Philosophy.Fortress)
+                              "the authored identity is kept"
+
+                          Expect.isNone (identityOf "South FC") "a club without an identity has none"
+
+                  // A shift beyond the academy range is a content error, not a silently clamped value.
+                  match
+                      withCulture """{"Philosophies":{"Direct":3},"Technique":7,"Physique":0,"Pace":0,"Defending":0}"""
+                  with
+                  | Ok dataset ->
+                      match WorldGen.generateNewGame dataset 0xC02UL startDate "TST" "Test Manager" [] with
+                      | Ok _ -> failtest "a culture outside its range must not reach a career"
+                      | Error error ->
+                          Expect.stringContains (sprintf "%A" error) "MOD-CONTENT-VALUE" "the culture is validated"
+                  | Error error ->
+                      Expect.stringContains (sprintf "%A" error) "MOD-CONTENT-VALUE" "the culture is validated"
+
+              // The national schools set which coaches a country produces; a club identity pulls as hard as all of them.
+              testCase "a coach follows his country's schools and a club identity pulls about half of them"
+              <| fun _ ->
+                  let culture =
+                      { PlayingCulture.neutral with
+                          Philosophies = [ Philosophy.Possession, 4; Philosophy.Counter, 1 ] }
+
+                  let share identity philosophy =
+                      let picks =
+                          [ for seed in 1UL .. 600UL ->
+                                let _, mind = StaffGen.traitsFor culture identity (Rng.ofSeed seed)
+                                mind.Philosophy ]
+
+                      float (picks |> List.filter ((=) philosophy) |> List.length)
+                      / float picks.Length
+
+                  Expect.isTrue
+                      (abs (share None Philosophy.Possession - 0.8) < 0.06)
+                      $"four in five coaches follow the dominant school (got {share None Philosophy.Possession:F2})"
+
+                  Expect.equal (share None Philosophy.Fortress) 0.0 "a school the country lacks produces nobody"
+
+                  let fortress = share (Some Philosophy.Fortress) Philosophy.Fortress
+
+                  Expect.isTrue
+                      (abs (fortress - 0.5) < 0.06)
+                      $"a club identity weighs as much as the national schools together (got {fortress:F2})"
+
+              // An academy's tilt moves the mean of its group of qualities and leaves the others alone.
+              testCase "a technical culture raises passing and leaves heading alone"
+              <| fun _ ->
+                  let world = generate 0xC02UL []
+                  let country = world.Countries |> Map.find (CountryCode "TST")
+
+                  let mean shift (attribute: Player -> int) =
+                      let culture =
+                          { PlayingCulture.neutral with
+                              Technique = shift }
+
+                      [ for i in 1..500 ->
+                            PlayerGen.create (PlayerId i) MC (ClubId 1) { country with Culture = culture } 1 2034
+                            |> attribute ]
+                      |> List.averageBy float
+
+                  let passing shift = mean shift _.Technical.Passing
+                  let heading shift = mean shift _.Technical.Heading
+
+                  Expect.isGreaterThan
+                      (passing PlayingCulture.MaxShift - passing -PlayingCulture.MaxShift)
+                      4.0
+                      "six points of tilt move passing by more than four"
+
+                  Expect.isLessThan
+                      (abs (heading PlayingCulture.MaxShift - heading -PlayingCulture.MaxShift))
+                      1.0
+                      "heading is not a technical quality"
+
               testCase "applying one fixture outcome twice is idempotent"
               <| fun _ ->
                   let state = generate 0xC02UL []

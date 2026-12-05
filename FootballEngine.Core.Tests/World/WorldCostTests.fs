@@ -101,7 +101,8 @@ module WorldCostTests =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
-              TeamSheet = None }
+              TeamSheet = None
+              Identity = None }
 
         { CurrentDate = start
           Rivalries = Map.empty

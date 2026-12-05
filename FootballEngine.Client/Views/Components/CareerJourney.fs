@@ -325,7 +325,7 @@ module CareerJourney =
             vm
         | _ ->
             let cfg =
-                (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (Some settings)).RivalManager
+                FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (Some settings)
 
             let vm = RivalCoachPresenter.project es cfg gs
             coachCache <- Some(box gs, box settings, es, vm)

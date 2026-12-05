@@ -25,6 +25,9 @@ type DefensiveRole =
     /// A retreating side's man on the ball: he stands in the carrier's path and takes it only when it comes to his
     /// boot, where a pressing first defender would dive in.
     | Contain
+    /// The man on the ball once a team-mate stands goal-side behind him: he stops giving ground and holds the
+    /// carrier's path, so the carrier has to beat him, stop or pass. Jockeying back forever walked carriers into the box.
+    | Engage
     | Cover
     | Marker
     | Screen
@@ -78,12 +81,17 @@ module IntentCode =
     [<Literal>]
     let Contain = 11uy
 
+    // The man on the ball who has stopped giving ground: he holds the carrier's path and challenges as a presser does.
+    [<Literal>]
+    let Engage = 12uy
+
     let inline isContinuous kind =
         kind = BallCarry
         || kind = Support
         || kind = Press
         || kind = Mark
         || kind = Contain
+        || kind = Engage
         || kind = Recover
         || kind = Cover
         || kind = HoldPosition

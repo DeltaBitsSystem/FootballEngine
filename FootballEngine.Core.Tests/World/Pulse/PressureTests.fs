@@ -69,7 +69,8 @@ module PressureTests =
                   HomeScore = Some hs
                   AwayScore = Some aws
                   Events = []
-                  Review = None })
+                  Review = None
+                  Plans = None })
 
         let comp = gs.Competitions[cid]
 

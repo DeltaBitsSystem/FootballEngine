@@ -658,6 +658,20 @@
         "Name": "Copa Nacional Chilena",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 4,
+        "Counter": 2,
+        "Direct": 1,
+        "Fortress": 1,
+        "Fluid": 2
+      },
+      "Technique": 0,
+      "Physique": 0,
+      "Pace": 0,
+      "Defending": 0
+    }
   }
 }

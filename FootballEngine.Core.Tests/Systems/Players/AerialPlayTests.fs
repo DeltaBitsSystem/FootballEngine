@@ -227,9 +227,10 @@ module AerialPlayTests =
         [ for seed in 1UL .. 20UL do
               let world, sctx = arena ctx
               let buffer = emptyBuffer ()
-              place world ClubSide.Home strikerSlot 40.0 0.0
-              place world ClubSide.Away defenderSlot 40.3 -0.3
-              cross world sctx 40.15 -0.15 1.5
+              // Inside HeaderShotRange, so the winner's header is a shot and the flight ends with the one duel.
+              place world ClubSide.Home strikerSlot 42.0 0.0
+              place world ClubSide.Away defenderSlot 42.3 -0.3
+              cross world sctx 42.15 -0.15 1.5
               run sctx world buffer seed true 220
               yield buffer.Events ]
 
@@ -246,6 +247,41 @@ module AerialPlayTests =
 
                   Expect.isGreaterThan (headsBy buffer striker) 0 "the striker heads the cross"
                   Expect.isGreaterThan (shotsBy buffer striker) 0 "the header is a shot at goal")
+
+              testCase
+                  "a cross met in the box beyond header range is knocked down toward the penalty spot, not shot"
+                  (fun _ ->
+                      let world, sctx = arena baseCtx
+                      let buffer = emptyBuffer ()
+                      let striker = baseCtx.HomeLineup.Profiles[strikerSlot].Id
+                      let goalLine = float Pitch.HalfLength
+                      let meetX = goalLine - float sctx.Ctx.Config.Aerial.HeaderShotRange - 2.0
+                      place world ClubSide.Home strikerSlot meetX 0.0
+                      cross world sctx meetX 0.0 2.0
+                      let mutable headed = false
+                      let mutable landed = None
+
+                      for _ in 1..220 do
+                          tick sctx world buffer 1UL true false
+
+                          if headsBy buffer striker > 0 then
+                              headed <- true
+
+                          let ball = world.State.Ball.Position
+
+                          if headed && landed.IsNone && float ball.Z < 0.2 && float ball.Vz <= 0.0 then
+                              landed <- Some(float ball.X, float ball.Y)
+
+                      Expect.isTrue headed "the striker heads the cross"
+                      Expect.equal (shotsBy buffer striker) 0 "the header is not a shot"
+
+                      match landed with
+                      | Some(x, y) ->
+                          let spotX = goalLine - float Pitch.PenaltySpotDistance
+                          let off = sqrt ((x - spotX) ** 2.0 + y * y)
+                          // Flicked on toward goal it came down about 10 m further on, a shot the keeper never read.
+                          Expect.isLessThan off 3.0 $"it comes down near the penalty spot ({x:F1}, {y:F1})"
+                      | None -> failtest "the header never came down")
 
               testCase "without aerial play the same cross is not headed and no shot follows" (fun _ ->
                   let world, sctx = arena baseCtx

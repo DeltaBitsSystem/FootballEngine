@@ -517,6 +517,20 @@
         "Name": "Copa do Brasil",
         "Format": "SK:TwoLegs:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 3,
+        "Pressing": 1,
+        "Counter": 2,
+        "Direct": 1,
+        "Fortress": 1,
+        "Fluid": 4
+      },
+      "Technique": 2,
+      "Physique": 0,
+      "Pace": 1,
+      "Defending": -1
+    }
   }
 }

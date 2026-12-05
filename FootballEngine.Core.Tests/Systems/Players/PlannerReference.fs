@@ -11,18 +11,34 @@ module PlannerReference =
     /// A chain state in goal probability: the ball held where it ends, at risk from the nearest opponent and
     /// safer with a teammate in support (DecisionValue.held), the same scale the carrier's options are valued on.
     /// The share of a planned shot's chance its projected opponents leave, as the carrier's own shot reads it.
-    let shotOpenness (e: ExpectedValueConfig) (s: ChainState) : float =
-        let near =
+    /// `elapsed` is the chain's time from its root: outfield opponents close on the ball over it.
+    let shotOpenness (e: ExpectedValueConfig) (elapsed: float<second>) (s: ChainState) : float =
+        let bx, by = float s.BallX, float s.BallY
+
+        let closed =
             s.OppPos
-            |> Array.filter (fun (struct (_, ox, oy)) ->
-                MatchMath.dist s.BallX s.BallY ox oy <= float e.ShotPressureRadius)
+            |> Array.map (fun (struct (slot, ox, oy)) ->
+                let keeper = SlotMask.contains slot s.GoalkeeperSlots
+
+                let closing =
+                    if keeper then
+                        0.0
+                    else
+                        float (e.ChainClosingSpeed * elapsed)
+
+                let struct (x, y) = DecisionValue.closedOn bx by (float ox) (float oy) closing
+                keeper, x, y)
+
+        let near =
+            closed
+            |> Array.filter (fun (_, x, y) ->
+                (x - bx) * (x - bx) + (y - by) * (y - by)
+                <= float e.ShotPressureRadius * float e.ShotPressureRadius)
             |> Array.length
 
         let blocked =
-            s.OppPos
-            |> Array.filter (fun (struct (slot, ox, oy)) ->
-                not (SlotMask.contains slot s.GoalkeeperSlots)
-                && DecisionValue.inShotLane e s.Side (float s.BallX) (float s.BallY) (float ox) (float oy))
+            closed
+            |> Array.filter (fun (keeper, x, y) -> not keeper && DecisionValue.inShotLane e s.Side bx by x y)
             |> Array.length
 
         DecisionValue.shotOpenness e near blocked
@@ -199,12 +215,11 @@ module PlannerReference =
             | Some(struct (_, x, y)) -> ValueSome(struct (slot, x, y))
             | None -> ValueNone
 
-    /// Check if a pass from the current carrier to (rx,ry) is feasible:
-    /// the ball must arrive before any opponent. The opponent GK is not an
-    /// interceptor (a keeper never leaves his line for a pass) — this must
-    /// match PassIntercept.interceptorStep or the plan and the real pass
-    /// model would disagree about what is playable.
-    let private isPassFeasible
+    /// The intercept race margin of a pass from the current carrier to (rx,ry): the first opponent's step less the
+    /// receiver's, 0 when the pass is not playable. It is playable when the ball arrives before any opponent. The
+    /// opponent GK is not an interceptor (a keeper never leaves his line for a pass), matching
+    /// PassIntercept.interceptorStep, or the plan and the real pass model would disagree about what is playable.
+    let private passMargin
         (pparams: InterceptTable.InterceptParams)
         (rolled: InterceptTable.RolledBall)
         (s: ChainState)
@@ -212,9 +227,9 @@ module PlannerReference =
         (ry: float<meter>)
         (d: float)
         (roll: BallAero.GroundPass)
-        : bool =
+        : int =
         if d <= 0.0 || d > float s.MaxPassDistance then
-            false
+            0
         else
             let speed = roll.LaunchSpeed * 1.0<meterPerSecond>
 
@@ -228,23 +243,16 @@ module PlannerReference =
 
             rolled.Reset(pparams, ball)
             let receiverSteps = rolled.StepsFor(rx, ry)
-            // Feasible means no interceptor is there by the receiver's step: an opponent's exact step past it
-            // cannot change the verdict, so the roll stops there.
-            let mutable open' = receiverSteps < pparams.MaxSteps
-            let mutable index = 0
+            let mutable interceptor = pparams.MaxSteps
 
-            while open' && index < s.OppPos.Length do
-                let struct (oslot, ox, oy) = s.OppPos[index]
+            for struct (oslot, ox, oy) in s.OppPos do
+                if not (SlotMask.contains oslot s.GoalkeeperSlots) then
+                    interceptor <- min interceptor (rolled.StepsFor(ox, oy))
 
-                if
-                    not (SlotMask.contains oslot s.GoalkeeperSlots)
-                    && rolled.ReachesWithin(ox, oy, receiverSteps)
-                then
-                    open' <- false
-
-                index <- index + 1
-
-            open'
+            if receiverSteps < pparams.MaxSteps && interceptor > receiverSteps then
+                interceptor - receiverSteps
+            else
+                0
 
     /// Search: given level-1 options, simulate the first action, then
     /// expand the best continuation recursively up to MaxChainLength.
@@ -302,13 +310,21 @@ module PlannerReference =
                     let roll = tabledPass cfg.PassTableResolution state distance
                     let flight = roll.Seconds * 1.0<second>
 
-                    if
-                        distance >= float cfg.MinimumPassDistance
-                        && flight <= state.Horizon
-                        && isPassFeasible pparams rolled state x y distance roll
-                    then
+                    let margin =
+                        if distance >= float cfg.MinimumPassDistance && flight <= state.Horizon then
+                            passMargin pparams rolled state x y distance roll
+                        else
+                            0
+
+                    if margin > 0 then
                         let next = simulatePassWith state roll slot
-                        Some(next, Pass(slot, next.BallX, next.BallY))
+                        let completion = DecisionValue.passCompletion e e.ChainPassing margin
+
+                        let lost =
+                            (1.0 - completion)
+                            * DecisionValue.concession e state.Side ((state.BallX + x) / 2.0) ((state.BallY + y) / 2.0)
+
+                        Some(next, Pass(slot, next.BallX, next.BallY), completion, lost)
                     else
                         None
             | _ -> None
@@ -320,9 +336,7 @@ module PlannerReference =
                 None
             else
                 let x, y =
-                    MatchMath.pitchClamp
-                        (float (state.BallX + state.Dir * state.CarrySpeed * duration))
-                        (float state.BallY)
+                    MatchMath.pitchClamp (float (state.BallX + state.Dir * e.CarryAdvance)) (float state.BallY)
 
                 let bx, by = x * 1.0<meter>, y * 1.0<meter>
                 let carrier = state.CarrierSlot
@@ -330,7 +344,7 @@ module PlannerReference =
                 let next =
                     advanceWith state duration carrier bx by (fun _ -> struct (bx, by, carrier))
 
-                Some(next, Dribble)
+                Some(next, Dribble, 1.0, 0.0)
 
         let count = options.Length
         let chains = Array.init count (fun _ -> [||])
@@ -353,13 +367,14 @@ module PlannerReference =
                         match code with
                         | 1 -> pass s target
                         | 3 -> carry s
-                        | 2 -> Some(s, Shoot)
-                        | 4 -> Some(s, Clear)
-                        | 5 -> Some(s, Cross(target, s.BallX, s.BallY))
+                        | 2 -> Some(s, Shoot, 1.0, 0.0)
+                        | 4 -> Some(s, Clear, 1.0, 0.0)
+                        | 5 -> Some(s, Cross(target, s.BallX, s.BallY), 1.0, 0.0)
                         | _ -> None
 
+                // The option's utility already prices its first action; the chain is charged from there.
                 result
-                |> Option.iter (fun (state, action) ->
+                |> Option.iter (fun (state, action, _, _) ->
                     chains[index] <- [| action |]
                     rootValues[index] <- value e state
 
@@ -368,7 +383,9 @@ module PlannerReference =
                             Some
                                 [| (state,
                                     [| action |],
-                                    SlotMask.add s.CarrierSlot 0UL |> SlotMask.add state.CarrierSlot) |])
+                                    SlotMask.add s.CarrierSlot 0UL |> SlotMask.add state.CarrierSlot,
+                                    1.0,
+                                    0.0) |])
 
             work[index] <- used - before
 
@@ -379,9 +396,11 @@ module PlannerReference =
                     let before = used
                     let remainingRoots = states[index..] |> Array.filter Option.isSome |> Array.length
                     frontierLimit <- used + (cfg.MaxEvaluateLimit - used + remainingRoots - 1) / max 1 remainingRoots
-                    let branches = ResizeArray<ChainState * ChainAction[] * uint64 * float>()
 
-                    for state, path, visited in beam do
+                    let branches =
+                        ResizeArray<ChainState * ChainAction[] * uint64 * float * float * float>()
+
+                    for state, path, visited, reach, lost in beam do
                         // Stop and shoot competes with passing; it is not postponed until every pass fails.
                         if MatchMath.distanceToGoal state.Side state.BallX state.BallY < float cfg.ShootingRange then
                             if spend () then
@@ -390,11 +409,13 @@ module PlannerReference =
                                 let score =
                                     utility
                                     + s.Confidence
-                                      * (MatchMath.xGFrom
-                                          e
-                                          (MatchMath.goalAngle state.Side state.BallX state.BallY)
-                                          e.ChainFinishing
-                                          (shotOpenness e state)
+                                      * (reach
+                                         * MatchMath.xGFrom
+                                             e
+                                             (MatchMath.goalAngle state.Side state.BallX state.BallY)
+                                             e.ChainFinishing
+                                             (shotOpenness e (s.Horizon - state.Horizon) state)
+                                         - lost
                                          - rootValues[index])
 
                                 if score > scores[index] then
@@ -407,33 +428,38 @@ module PlannerReference =
                                 && not (SlotMask.contains slot state.OurGoalkeeperSlots)
                             then
                                 (if spend () then pass state slot else None)
-                                |> Option.iter (fun (next, action) ->
+                                |> Option.iter (fun (next, action, completion, cut) ->
+                                    let reach' = reach * completion
+                                    let lost' = lost + reach * cut
+
                                     let score =
                                         (let _, _, utility = options[index] in utility)
-                                        + s.Confidence * (value e next - rootValues[index])
+                                        + s.Confidence * (reach' * value e next - lost' - rootValues[index])
 
                                     branches.Add(
                                         next,
                                         Array.append path [| action |],
                                         SlotMask.add slot visited,
+                                        reach',
+                                        lost',
                                         score
                                     ))
 
                         (if spend () then carry state else None)
-                        |> Option.iter (fun (next, action) ->
+                        |> Option.iter (fun (next, action, _, _) ->
                             let score =
                                 (let _, _, utility = options[index] in utility)
-                                + s.Confidence * (value e next - rootValues[index])
+                                + s.Confidence * (reach * value e next - lost - rootValues[index])
 
-                            branches.Add(next, Array.append path [| action |], visited, score))
+                            branches.Add(next, Array.append path [| action |], visited, reach, lost, score))
 
                     let best =
                         branches
-                        |> Seq.sortByDescending (fun (_, _, _, score) -> score)
+                        |> Seq.sortByDescending (fun (_, _, _, _, _, score) -> score)
                         |> Seq.truncate cfg.BeamWidth
                         |> Seq.toArray
 
-                    for _, path, _, score in best do
+                    for _, path, _, _, _, score in best do
                         if score > scores[index] then
                             scores[index] <- score
                             chains[index] <- path
@@ -442,7 +468,11 @@ module PlannerReference =
                         if best.Length = 0 then
                             None
                         else
-                            Some(best |> Array.map (fun (state, path, visited, _) -> state, path, visited))
+                            Some(
+                                best
+                                |> Array.map (fun (state, path, visited, reach, lost, _) ->
+                                    state, path, visited, reach, lost)
+                            )
 
                     frontierLimit <- cfg.MaxEvaluateLimit
                     work[index] <- work[index] + used - before

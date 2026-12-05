@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/crc.json",
-      "sha256": "e9180bacbdd9a50c7977e6f85e7319645741d270cfe6d4dafe29a77b16148deb"
+      "sha256": "8f75ab976279ca7370252fc04897d8f1a35fd2473277b4b5f7840667b7cda289"
     }
   ],
   "signature": null,
-  "packageSha256": "188c714a9d995ebf601e80cb38adec5daf2d7a96ad06e64fa331290f8e26f3eb"
+  "packageSha256": "49e057b8d9235df4993b5d393db1789f3b807d2956cf1e758a5aaa6b80947400"
 }

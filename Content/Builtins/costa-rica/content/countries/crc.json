@@ -573,6 +573,20 @@
         "Name": "Copa Central de Campeones",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 1,
+        "Pressing": 1,
+        "Counter": 3,
+        "Direct": 2,
+        "Fortress": 3,
+        "Fluid": 1
+      },
+      "Technique": 0,
+      "Physique": 0,
+      "Pace": 0,
+      "Defending": 1
+    }
   }
 }

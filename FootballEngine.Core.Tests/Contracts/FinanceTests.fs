@@ -164,7 +164,8 @@ module FinanceTests =
                         LastAdministration = None
                         AcademyQuality = 1.0
                         AcademyRevealed = false
-                        TeamSheet = None }
+                        TeamSheet = None
+                        Identity = None }
 
                   let state =
                       { CurrentDate = DateTime(2026, 9, 1)

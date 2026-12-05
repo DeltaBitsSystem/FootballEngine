@@ -226,14 +226,61 @@ type TranslationKey =
     | Level3
     | Level4
     | Level5
-    | StyleTotalPress
-    | StyleHuntBall
-    | StyleLowBlock
-    | StylePatient
-    | StyleWideGame
-    | StyleBalanced
+    | InstrPressTriggerZone
+    | InstrMentalityDesc
+    | InstrDefensiveLineDesc
+    | InstrPressingIntensityDesc
+    | InstrWidthDesc
+    | InstrTempoDesc
+    | InstrDirectnessDesc
+    | InstrPressTriggerZoneDesc
+    | TacticsPhilosophy
+    | TacticsMarking
+    | TacticsMovement
+    | PhilosophyPossession
+    | PhilosophyPossessionDesc
+    | PhilosophyPressing
+    | PhilosophyPressingDesc
+    | PhilosophyCounter
+    | PhilosophyCounterDesc
+    | PhilosophyDirect
+    | PhilosophyDirectDesc
+    | PhilosophyFortress
+    | PhilosophyFortressDesc
+    | PhilosophyFluid
+    | PhilosophyFluidDesc
+    | MarkingZonal
+    | MarkingZonalDesc
+    | MarkingMixed
+    | MarkingMixedDesc
+    | MarkingManToMan
+    | MarkingManToManDesc
+    | MovementFixed
+    | MovementFixedDesc
+    | MovementFree
+    | MovementFreeDesc
+    | PlaybookProtectLead
+    | PlaybookProtectLeadSummary
+    | PlaybookProtectLeadEffects
+    | PlaybookProtectLeadCosts
+    | PlaybookProtectLeadBasis
+    | PlaybookChaseGoal
+    | PlaybookChaseGoalSummary
+    | PlaybookChaseGoalEffects
+    | PlaybookChaseGoalCosts
+    | PlaybookChaseGoalBasis
+    | PlaybookContainFastAttack
+    | PlaybookContainFastAttackSummary
+    | PlaybookContainFastAttackEffects
+    | PlaybookContainFastAttackCosts
+    | PlaybookContainFastAttackBasis
+    | PlaybookOpenLowBlock
+    | PlaybookOpenLowBlockSummary
+    | PlaybookOpenLowBlockEffects
+    | PlaybookOpenLowBlockCosts
+    | PlaybookOpenLowBlockBasis
     | PlaybookEffects
-    | PlaybookCommitments
+    | PlaybookCosts
     | PlaybookBasis
     | AttrGroupPhysical
     | AttrGroupMental
@@ -317,6 +364,14 @@ type TranslationKey =
     | TableRecord
     | TablePoints
     | NoStandings
+    | LeagueProfileTitle
+    | LeagueProfileEmpty
+    | LeagueProfileBasis
+    | LeagueProfileFielded
+    | LeagueProfileDial
+    | LeagueProfileRank
+    | LeagueProfileManMarking
+    | LeagueProfileFreeMovement
     | HomeTag
     | AwayTag
     | MatchdayBadge
@@ -725,20 +780,135 @@ module Localization =
           TranslationKey.InstrWidth, "Amplitud", "Width"
           TranslationKey.InstrTempo, "Ritmo", "Tempo"
           TranslationKey.InstrDirectness, "Juego directo", "Directness"
+          TranslationKey.InstrPressTriggerZone, "Zona de presión", "Press trigger zone"
+          TranslationKey.InstrMentalityDesc,
+          "Cuánto riesgo asumimos y cuántos jugadores llegan al ataque.",
+          "How much risk we take and how many players join the attack."
+          TranslationKey.InstrDefensiveLineDesc,
+          "Altura de la última línea: arriba comprime el campo, abajo protege la espalda.",
+          "Height of the back line: high squeezes the pitch, deep protects the space behind."
+          TranslationKey.InstrPressingIntensityDesc,
+          "Con cuánta agresividad vamos a buscar la pelota.",
+          "How aggressively we chase the ball."
+          TranslationKey.InstrWidthDesc,
+          "Cuánto abrimos el campo con la pelota.",
+          "How far we spread across the pitch with the ball."
+          TranslationKey.InstrTempoDesc,
+          "Velocidad de circulación: rápido progresa antes, lento asegura el pase.",
+          "Speed of circulation: fast moves forward sooner, slow keeps the pass safe."
+          TranslationKey.InstrDirectnessDesc,
+          "Largo de los pases: corto construye por tercios, directo busca la segunda pelota.",
+          "Length of passes: short builds through the thirds, direct plays for second balls."
+          TranslationKey.InstrPressTriggerZoneDesc,
+          "Dónde empieza la presión: lejos de nuestro arco o recién en campo propio.",
+          "Where pressing starts: high up the pitch or only in our own half."
+          TranslationKey.TacticsPhilosophy, "Filosofía", "Philosophy"
+          TranslationKey.TacticsMarking, "Marca", "Marking"
+          TranslationKey.TacticsMovement, "Posicionamiento", "Movement"
+          TranslationKey.PhilosophyPossession, "Posesión", "Possession"
+          TranslationKey.PhilosophyPossessionDesc,
+          "Tener la pelota y moverla con paciencia hasta encontrar el hueco.",
+          "Keep the ball and move it patiently until a gap opens."
+          TranslationKey.PhilosophyPressing, "Presión alta", "High press"
+          TranslationKey.PhilosophyPressingDesc,
+          "Recuperar arriba, cerca del arco rival, y atacar antes de que se ordenen.",
+          "Win the ball high, near their goal, and attack before they reorganise."
+          TranslationKey.PhilosophyCounter, "Contraataque", "Counter-attack"
+          TranslationKey.PhilosophyCounterDesc,
+          "Esperar ordenados y salir rápido a la espalda cuando recuperamos.",
+          "Wait in shape and break fast into the space behind once we win it."
+          TranslationKey.PhilosophyDirect, "Pelotazo", "Long ball"
+          TranslationKey.PhilosophyDirectDesc,
+          "Saltar líneas con pases largos y pelear la segunda pelota.",
+          "Skip lines with long passes and fight for the second ball."
+          TranslationKey.PhilosophyFortress, "Cerrojo", "Park the bus"
+          TranslationKey.PhilosophyFortressDesc,
+          "Bloque bajo y compacto que no regala espacios.",
+          "A deep, compact block that gives nothing away."
+          TranslationKey.PhilosophyFluid, "Toque", "Fluid"
+          TranslationKey.PhilosophyFluidDesc,
+          "Los jugadores dejan su puesto para asociarse cerca de la pelota.",
+          "Players leave their positions to combine close to the ball."
+          TranslationKey.MarkingZonal, "Zonal", "Zonal"
+          TranslationKey.MarkingZonalDesc,
+          "Cada uno cuida su zona y marca a quien entra.",
+          "Each player guards a zone and picks up whoever enters it."
+          TranslationKey.MarkingMixed, "Mixta", "Mixed"
+          TranslationKey.MarkingMixedDesc,
+          "Zona en general, al hombre cerca del área.",
+          "Zonal in general, man-to-man near the box."
+          TranslationKey.MarkingManToMan, "Al hombre", "Man-to-man"
+          TranslationKey.MarkingManToManDesc,
+          "Cada uno sigue a su rival a donde vaya.",
+          "Each player follows his opponent wherever he goes."
+          TranslationKey.MovementFixed, "Fijo", "Fixed"
+          TranslationKey.MovementFixedDesc,
+          "Cada jugador sostiene su lugar en la formación.",
+          "Each player holds his place in the formation."
+          TranslationKey.MovementFree, "Libre", "Free"
+          TranslationKey.MovementFreeDesc,
+          "Los jugadores se mueven hacia la pelota para dar opciones.",
+          "Players move toward the ball to offer options."
+          TranslationKey.PlaybookProtectLead, "Cerrar el partido", "See the game out"
+          TranslationKey.PlaybookProtectLeadSummary,
+          "Reduce el espacio concedido cuando el marcador ya favorece al equipo.",
+          "Gives away less space when the score already favours us."
+          TranslationKey.PlaybookProtectLeadEffects,
+          "Menos transiciones expuestas en campo propio.",
+          "Fewer exposed transitions in our half."
+          TranslationKey.PlaybookProtectLeadCosts,
+          "Cede metros y posesión, y genera menos llegadas propias.",
+          "Concedes ground and possession, and creates fewer chances."
+          TranslationKey.PlaybookProtectLeadBasis,
+          "Solo con ventaja confirmada en el marcador.",
+          "Only when we are ahead on the scoreboard."
+          TranslationKey.PlaybookChaseGoal, "Buscar el gol", "Go for the goal"
+          TranslationKey.PlaybookChaseGoalSummary,
+          "Aumenta la amenaza y la velocidad de progresión cuando hace falta marcar.",
+          "Raises the threat and the speed of progression when we need a goal."
+          TranslationKey.PlaybookChaseGoalEffects,
+          "Más jugadores llegan a zonas de remate.",
+          "More players reach shooting areas."
+          TranslationKey.PlaybookChaseGoalCosts,
+          "Deja más espacio después de perder la pelota y reduce el margen de ejecución.",
+          "Leaves more space after losing the ball and narrows the margin for error."
+          TranslationKey.PlaybookChaseGoalBasis,
+          "Solo con desventaja confirmada en el marcador.",
+          "Only when we are behind on the scoreboard."
+          TranslationKey.PlaybookContainFastAttack, "Proteger la espalda", "Protect the space behind"
+          TranslationKey.PlaybookContainFastAttackSummary,
+          "Ajusta la altura para limitar los balones a la espalda ante un ataque rápido.",
+          "Drops the line to limit balls in behind against a fast attack."
+          TranslationKey.PlaybookContainFastAttackEffects,
+          "Menos espacio a la espalda y una salida directa disponible.",
+          "Less space behind and a direct outlet available."
+          TranslationKey.PlaybookContainFastAttackCosts,
+          "Concede más territorio y presiona más tarde.",
+          "Concedes more territory and presses later."
+          TranslationKey.PlaybookContainFastAttackBasis,
+          "Cuando el ojeo confirmó un ataque rápido rival.",
+          "When scouting has confirmed a fast opposing attack."
+          TranslationKey.PlaybookOpenLowBlock, "Abrir un bloque bajo", "Break down a low block"
+          TranslationKey.PlaybookOpenLowBlockSummary,
+          "Estira el campo y acelera la circulación contra un rival encerrado.",
+          "Stretches the pitch and speeds up circulation against a deep rival."
+          TranslationKey.PlaybookOpenLowBlockEffects,
+          "Más pases por fuera y menos tiempo para que se reacomoden.",
+          "More passing lanes wide and less time for them to reset."
+          TranslationKey.PlaybookOpenLowBlockCosts,
+          "Deja menos cobertura por dentro tras la pérdida.",
+          "Leaves less central cover after losing the ball."
+          TranslationKey.PlaybookOpenLowBlockBasis,
+          "Cuando el ojeo confirmó que el rival se encierra.",
+          "When scouting has confirmed the rival sits deep."
+          TranslationKey.PlaybookEffects, "Efectos: {text}", "Effects: {text}"
+          TranslationKey.PlaybookCosts, "Costos: {text}", "Costs: {text}"
+          TranslationKey.PlaybookBasis, "Recomendado por: {text}", "Recommended because: {text}"
           TranslationKey.Level1, "Muy bajo", "Very low"
           TranslationKey.Level2, "Bajo", "Low"
           TranslationKey.Level3, "Medio", "Medium"
           TranslationKey.Level4, "Alto", "High"
           TranslationKey.Level5, "Muy alto", "Very high"
-          TranslationKey.StyleTotalPress, "Presión total", "Total press"
-          TranslationKey.StyleHuntBall, "Ir a buscarlos", "Hunt the ball"
-          TranslationKey.StyleLowBlock, "Cerrojo y contra", "Low block and counter"
-          TranslationKey.StylePatient, "Tenencia paciente", "Patient possession"
-          TranslationKey.StyleWideGame, "Juego por las bandas", "Wide game"
-          TranslationKey.StyleBalanced, "Equilibrio", "Balanced"
-          TranslationKey.PlaybookEffects, "Efectos: {text}", "Effects: {text}"
-          TranslationKey.PlaybookCommitments, "Compromisos: {text}", "Commitments: {text}"
-          TranslationKey.PlaybookBasis, "Recomendado por: {text}", "Recommended because: {text}"
           TranslationKey.AttrGroupPhysical, "Físico", "Physical"
           TranslationKey.AttrGroupMental, "Mental", "Mental"
           TranslationKey.AttrGroupTechnical, "Técnica", "Technical"
@@ -823,6 +993,20 @@ module Localization =
           TranslationKey.TableRecord, "G-E-P", "W-D-L"
           TranslationKey.TablePoints, "Pts", "Pts"
           TranslationKey.NoStandings, "Sin tabla disponible", "No standings available"
+          TranslationKey.LeagueProfileTitle, "Cómo se juega en esta liga", "How this league plays"
+          TranslationKey.LeagueProfileEmpty,
+          "Todavía no hay partidos jugados con los planes de cada equipo.",
+          "No match has been played here with each side's plan recorded yet."
+          TranslationKey.LeagueProfileBasis,
+          "Según los planes que pusieron en cancha en {matches} partidos.",
+          "From the plans sides fielded in {matches} matches."
+          TranslationKey.LeagueProfileFielded,
+          "{sides} de {total} veces en cancha · {points} pts por partido",
+          "{sides} of {total} times fielded · {points} pts per match"
+          TranslationKey.LeagueProfileDial, "{dial}: {value} de {max}", "{dial}: {value} of {max}"
+          TranslationKey.LeagueProfileRank, "{rank}.ª de {count} ligas", "#{rank} of {count} leagues"
+          TranslationKey.LeagueProfileManMarking, "Marca al hombre: {share} %", "Man marking: {share}%"
+          TranslationKey.LeagueProfileFreeMovement, "Posicionamiento libre: {share} %", "Free positioning: {share}%"
           TranslationKey.HomeTag, "L", "H"
           TranslationKey.AwayTag, "V", "A"
           TranslationKey.MatchdayBadge, "Día de partido", "Matchday"
@@ -1149,3 +1333,113 @@ module Localization =
         match Map.tryFind key source with
         | Some template -> render (string key) template parameters
         | None -> developmentFallback key
+
+    /// For text built for a locale chosen by the caller rather than the active one.
+    let resolveIn (locale: Locale) (key: TranslationKey) (parameters: (string * string) list) : string =
+        let source =
+            match locale with
+            | Locale.Es -> catalog.Es
+            | Locale.En -> catalog.En
+
+        match Map.tryFind key source with
+        | Some template -> render (string key) template parameters
+        | None -> developmentFallback key
+
+/// Core names tactical concepts by type only; their words live here, one exhaustive match per type, so adding a
+/// case fails to compile until it has text in every language.
+module TacticsText =
+    open FootballEngine.Domain
+
+    let philosophy (p: Philosophy) =
+        match p with
+        | Philosophy.Possession -> TranslationKey.PhilosophyPossession
+        | Philosophy.Pressing -> TranslationKey.PhilosophyPressing
+        | Philosophy.Counter -> TranslationKey.PhilosophyCounter
+        | Philosophy.Direct -> TranslationKey.PhilosophyDirect
+        | Philosophy.Fortress -> TranslationKey.PhilosophyFortress
+        | Philosophy.Fluid -> TranslationKey.PhilosophyFluid
+
+    let philosophyDescription (p: Philosophy) =
+        match p with
+        | Philosophy.Possession -> TranslationKey.PhilosophyPossessionDesc
+        | Philosophy.Pressing -> TranslationKey.PhilosophyPressingDesc
+        | Philosophy.Counter -> TranslationKey.PhilosophyCounterDesc
+        | Philosophy.Direct -> TranslationKey.PhilosophyDirectDesc
+        | Philosophy.Fortress -> TranslationKey.PhilosophyFortressDesc
+        | Philosophy.Fluid -> TranslationKey.PhilosophyFluidDesc
+
+    let marking (m: Marking) =
+        match m with
+        | Marking.Zonal -> TranslationKey.MarkingZonal
+        | Marking.Mixed -> TranslationKey.MarkingMixed
+        | Marking.ManToMan -> TranslationKey.MarkingManToMan
+
+    let markingDescription (m: Marking) =
+        match m with
+        | Marking.Zonal -> TranslationKey.MarkingZonalDesc
+        | Marking.Mixed -> TranslationKey.MarkingMixedDesc
+        | Marking.ManToMan -> TranslationKey.MarkingManToManDesc
+
+    let movement (m: Movement) =
+        match m with
+        | Movement.Fixed -> TranslationKey.MovementFixed
+        | Movement.Free -> TranslationKey.MovementFree
+
+    let movementDescription (m: Movement) =
+        match m with
+        | Movement.Fixed -> TranslationKey.MovementFixedDesc
+        | Movement.Free -> TranslationKey.MovementFreeDesc
+
+    let instruction (i: Instruction) =
+        match i with
+        | Instruction.Mentality -> TranslationKey.InstrMentality
+        | Instruction.DefensiveLine -> TranslationKey.InstrDefensiveLine
+        | Instruction.PressingIntensity -> TranslationKey.InstrPressingIntensity
+        | Instruction.Width -> TranslationKey.InstrWidth
+        | Instruction.Tempo -> TranslationKey.InstrTempo
+        | Instruction.Directness -> TranslationKey.InstrDirectness
+        | Instruction.PressTriggerZone -> TranslationKey.InstrPressTriggerZone
+
+    let instructionDescription (i: Instruction) =
+        match i with
+        | Instruction.Mentality -> TranslationKey.InstrMentalityDesc
+        | Instruction.DefensiveLine -> TranslationKey.InstrDefensiveLineDesc
+        | Instruction.PressingIntensity -> TranslationKey.InstrPressingIntensityDesc
+        | Instruction.Width -> TranslationKey.InstrWidthDesc
+        | Instruction.Tempo -> TranslationKey.InstrTempoDesc
+        | Instruction.Directness -> TranslationKey.InstrDirectnessDesc
+        | Instruction.PressTriggerZone -> TranslationKey.InstrPressTriggerZoneDesc
+
+    type PlaybookKeys =
+        { Name: TranslationKey
+          Summary: TranslationKey
+          Effects: TranslationKey
+          Costs: TranslationKey
+          Basis: TranslationKey }
+
+    let playbook (p: TacticalPlaybook) : PlaybookKeys =
+        match p with
+        | TacticalPlaybook.ProtectLead ->
+            { Name = TranslationKey.PlaybookProtectLead
+              Summary = TranslationKey.PlaybookProtectLeadSummary
+              Effects = TranslationKey.PlaybookProtectLeadEffects
+              Costs = TranslationKey.PlaybookProtectLeadCosts
+              Basis = TranslationKey.PlaybookProtectLeadBasis }
+        | TacticalPlaybook.ChaseGoal ->
+            { Name = TranslationKey.PlaybookChaseGoal
+              Summary = TranslationKey.PlaybookChaseGoalSummary
+              Effects = TranslationKey.PlaybookChaseGoalEffects
+              Costs = TranslationKey.PlaybookChaseGoalCosts
+              Basis = TranslationKey.PlaybookChaseGoalBasis }
+        | TacticalPlaybook.ContainFastAttack ->
+            { Name = TranslationKey.PlaybookContainFastAttack
+              Summary = TranslationKey.PlaybookContainFastAttackSummary
+              Effects = TranslationKey.PlaybookContainFastAttackEffects
+              Costs = TranslationKey.PlaybookContainFastAttackCosts
+              Basis = TranslationKey.PlaybookContainFastAttackBasis }
+        | TacticalPlaybook.OpenLowBlock ->
+            { Name = TranslationKey.PlaybookOpenLowBlock
+              Summary = TranslationKey.PlaybookOpenLowBlockSummary
+              Effects = TranslationKey.PlaybookOpenLowBlockEffects
+              Costs = TranslationKey.PlaybookOpenLowBlockCosts
+              Basis = TranslationKey.PlaybookOpenLowBlockBasis }

@@ -40,7 +40,9 @@ module ConfigValidation =
                 "CarryBlockRange", float e.CarryBlockRange, 1.0, 40.0
                 "CrossBaseSuccess", e.CrossBaseSuccess, 0.0, 1.0
                 "HeaderConversion", e.HeaderConversion, 0.0, 1.0
+                "CrossRetention", e.CrossRetention, 0.0, 1.0
                 "ClearConcession", e.ClearConcession, 0.0, 1.0
+                "LossFloor", e.LossFloor, 0.0, 0.5
                 "LossNear", e.LossNear, 0.0, 1.0
                 "LossRange", float e.LossRange, 0.5, 30.0
                 "SupportRelief", e.SupportRelief, 0.0, 1.0
@@ -48,6 +50,8 @@ module ConfigValidation =
                 "StyleValue", e.StyleValue, 0.0, 1.0
                 "Temperature", e.Temperature, 0.0001, 1.0
                 "ChainFinishing", e.ChainFinishing, 0.0, 100.0
+                "ChainPassing", e.ChainPassing, 0.0, 100.0
+                "ChainClosingSpeed", float e.ChainClosingSpeed, 0.0, 12.0
                 "StylePhasePenalty", e.StylePhasePenalty, -5.0, 5.0
                 "StyleTeamwork", e.StyleTeamwork, -5.0, 5.0
                 "StyleConcentration", e.StyleConcentration, -5.0, 5.0
@@ -161,16 +165,7 @@ module ConfigValidation =
         let ranged' (name: string) (value: int) (low: int) (high: int) =
             ranged name (float value) (float low) (float high)
 
-        let formation (name: string) (value: string) =
-            if
-                FootballEngine.Domain.FormationLineups.all
-                |> List.exists (fun f -> string f = value)
-            then
-                []
-            else
-                [ $"RivalManager.{name}.PreferredFormation '{value}' is not a known formation" ]
-
-        let values (name: string) (low: int) (high: int) (v: FootballEngine.Domain.TacticalInstructions) =
+        let shift (name: string) (v: FootballEngine.Domain.InstructionShift) =
             [ for field, value in
                   [ "Mentality", v.Mentality
                     "DefensiveLine", v.DefensiveLine
@@ -178,12 +173,8 @@ module ConfigValidation =
                     "Width", v.Width
                     "Tempo", v.Tempo
                     "Directness", v.Directness
-                    "PressTriggerZone", v.PressTriggerZone
-                    "DefensiveShape", v.DefensiveShape ] do
-                  yield! ranged' $"{name}.{field}" value low high ]
-
-        let preset (name: string) (p: PhilosophyPreset) =
-            formation name p.PreferredFormation @ values name 0 4 p.Values
+                    "PressTriggerZone", v.PressTriggerZone ] do
+                  yield! ranged' $"{name}.{field}" value -4 4 ]
 
         List.concat
             [ ranged' "StudyWindow" c.StudyWindow 1 100
@@ -204,16 +195,11 @@ module ConfigValidation =
               ranged "DirectLongPassShare" c.DirectLongPassShare 0.0 1.0
               ranged "PossessionShortPassShare" c.PossessionShortPassShare 0.0 1.0
               ranged' "PressAnswerBoldness" c.PressAnswerBoldness 1 20
-              values "RevengeShift" -4 4 c.RevengeShift
-              values "UnderdogCautiousShift" -4 4 c.UnderdogCautiousShift
-              values "UnderdogBoldShift" -4 4 c.UnderdogBoldShift
+              shift "RevengeShift" c.RevengeShift
+              shift "UnderdogCautiousShift" c.UnderdogCautiousShift
+              shift "UnderdogBoldShift" c.UnderdogBoldShift
               ranged' "UnderdogBoldnessPivot" c.UnderdogBoldnessPivot 1 20
               ranged "RotationWeight" c.RotationWeight 0.0 2.0
-              preset "PossessionPreset" c.PossessionPreset
-              preset "PressingPreset" c.PressingPreset
-              preset "CounterPreset" c.CounterPreset
-              preset "DirectPreset" c.DirectPreset
-              preset "FortressPreset" c.FortressPreset
               ranged' "ReviewIntervalMin" c.ReviewIntervalMin 1 30
               ranged "MaxReactionDelayMin" c.MaxReactionDelayMin 0.0 30.0
               ranged "TemperamentHaste" c.TemperamentHaste 0.0 1.0
@@ -409,6 +395,11 @@ module ConfigValidation =
               yield "Ball contact durations must be > 0"
           if b.FootReach <= b.Radius || b.CarryOffset >= b.FootReach then
               yield "Ball contact geometry must keep the carry offset inside foot reach"
+          if
+              b.VolleyContactHeight < b.FootContactHeight
+              || b.VolleyContactHeight > 1.5<meter>
+          then
+              yield "Ball.VolleyContactHeight must be in [FootContactHeight, 1.5] m"
           // BounceRestitution >1 would create energy on bounce, <0 would invert
           if b.BounceRestitution < 0.0 || b.BounceRestitution > 1.0 then
               yield "Ball.BounceRestitution must be in [0, 1]"
@@ -582,12 +573,32 @@ module ConfigValidation =
           // ConditionDecay >0.01 would drain fully in 100s, <0 would heal while sprinting
           if m.ConditionDecayPerSecond < 0.0 || m.ConditionDecayPerSecond > 0.01 then
               yield "Movement.ConditionDecayPerSecond must be in [0, 0.01]"
+
+          if
+              m.ConditionEffortSpeed <= 0.0<meterPerSecond>
+              || m.ConditionEffortSpeed > m.SprintSpeed
+          then
+              yield "Movement.ConditionEffortSpeed must be in (0, SprintSpeed]"
+
+          if m.ConditionEffortExponent < 1.0 || m.ConditionEffortExponent > 4.0 then
+              yield "Movement.ConditionEffortExponent must be in [1, 4]"
+
+          if m.ConditionEffortFloor < 0.0 || m.ConditionEffortFloor > 1.0 then
+              yield "Movement.ConditionEffortFloor must be in [0, 1]"
           if m.RecoveryPerSecond < 0.0 || m.RecoveryPerSecond > 0.1 then
               yield "Movement.RecoveryPerSecond must be in [0, 0.1]"
           if m.FatigueSignalCondition <= 0.0 || m.FatigueSignalCondition >= 1.0 then
               yield "Movement.FatigueSignalCondition must be in (0, 1)"
           if m.ReactiveRadius < 0.5<meter> || m.ReactiveRadius > 10.0<meter> then
               yield "Movement.ReactiveRadius must be in [0.5, 10] m"
+
+          if m.PaceEaseDistance <= m.ReactiveRadius || m.PaceEaseDistance > 50.0<meter> then
+              yield "Movement.PaceEaseDistance must be in (ReactiveRadius, 50] m"
+          if m.DutyEaseDistance <= m.ReactiveRadius || m.DutyEaseDistance > 50.0<meter> then
+              yield "Movement.DutyEaseDistance must be in (ReactiveRadius, 50] m"
+
+          if m.WalkSpeed <= 0.0<meterPerSecond> || m.WalkSpeed >= m.JogSpeed then
+              yield "Movement.WalkSpeed must be in (0, JogSpeed)"
           if m.SetPieceAvoidRadius < 0.5<meter> || m.SetPieceAvoidRadius > 5.0<meter> then
               yield "Movement.SetPieceAvoidRadius must be in [0.5, 5] m"
 
@@ -694,6 +705,21 @@ module ConfigValidation =
               || c.MaximumTrapSpeed <= c.BallControlSpeed
           then
               yield "Contact.MaximumTrapSpeed must be finite and greater than BallControlSpeed"
+          if
+              not (System.Double.IsFinite(float c.ShotCushionSpeed))
+              || c.ShotCushionSpeed < c.BallControlSpeed
+              || c.ShotCushionSpeed > c.MaximumTrapSpeed
+          then
+              yield "Contact.ShotCushionSpeed must be finite and in [BallControlSpeed, MaximumTrapSpeed]"
+          if
+              not (System.Double.IsFinite c.ShotBlockRestitution)
+              || c.ShotBlockRestitution < 0.0
+              || c.ShotBlockRestitution > 1.0
+          then
+              yield "Contact.ShotBlockRestitution must be finite and in [0, 1]"
+
+          if c.OwnGoalTrapRange < 0.0<meter> || c.OwnGoalTrapRange > 52.5<meter> then
+              yield "Contact.OwnGoalTrapRange must be in [0, 52.5] m"
           // Absorption is a share of the sliding speed: the best trap cannot absorb more than all of it.
           if
               c.TrapAbsorptionBase < 0.0
@@ -967,6 +993,8 @@ module ConfigValidation =
           positive "HeaderSpeedBase" (float a.HeaderSpeedBase) 40.0
           positive "HeaderSpeedHeading" (float a.HeaderSpeedHeading) 40.0
           positive "FlickDistance" (float a.FlickDistance) (float Pitch.HalfLength)
+          positive "KnockDownDistance" (float a.KnockDownDistance) (float Pitch.PenaltyAreaDepth)
+          positive "KnockDownSpeed" (float a.KnockDownSpeed) (float a.HeaderPassSpeedMax)
           probability "HeadBandLowRatio" a.HeadBandLowRatio
           probability "JumpCommitRatio" a.JumpCommitRatio
           probability "KeeperCatchChance" a.KeeperCatchChance
@@ -974,6 +1002,8 @@ module ConfigValidation =
           probability "AerialFoulRecklessShare" a.AerialFoulRecklessShare
           probability "HeaderIncomingShare" a.HeaderIncomingShare
           positive "ClearanceTurnError" a.ClearanceTurnError 5.0
+          positive "HeaderTurnError" a.HeaderTurnError 5.0
+          positive "HeaderContestError" a.HeaderContestError 5.0
           ordered "HeaderAimHeight" (float a.HeaderAimHeightLow) (float a.HeaderAimHeightHigh)
           ordered "ClearanceDistance" (float a.ClearanceMinDistance) (float a.ClearanceMaxDistance)
           ordered "ClearanceArrival" (float a.ClearanceArrivalMin) (float a.ClearanceArrivalMax)
@@ -1025,6 +1055,14 @@ module ConfigValidation =
           then
               yield "Actions.LoftedPassMinDistance/LoftedPassDistance must satisfy 0 < min <= distance <= max pass"
 
+          for name, value, high in
+              [ "ThroughBallBand", a.ThroughBallBand, 15.0<meter>
+                "ThroughBallDepth", a.ThroughBallDepth, 30.0<meter>
+                "ThroughBallKeeperGap", a.ThroughBallKeeperGap, 40.0<meter>
+                "ThroughBallMinRun", a.ThroughBallMinRun, 20.0<meter> ] do
+              if value < 0.0<meter> || value > high then
+                  yield $"Actions.{name} must be in [0, {float high}] m"
+
           if
               a.FootClearanceMinDistance <= 0.0<meter>
               || a.FootClearanceMaxDistance < a.FootClearanceMinDistance
@@ -1051,6 +1089,25 @@ module ConfigValidation =
               || a.FootClearanceSpeedMax > 40.0<meterPerSecond>
           then
               yield "Actions.FootClearanceSpeedMin/Max must satisfy 0 < min <= max <= 40 m/s"
+
+          if
+              a.FirstTimeClearanceRange < 0.0<meter>
+              || a.FirstTimeClearanceRange > 40.0<meter>
+          then
+              yield "Actions.FirstTimeClearanceRange must be in [0, 40] m"
+
+          if
+              a.FirstTimeClearancePressure < 0.0<meter>
+              || a.FirstTimeClearancePressure > 10.0<meter>
+          then
+              yield "Actions.FirstTimeClearancePressure must be in [0, 10] m"
+
+          for name, value in
+              [ "FirstTimeClearanceErrorBase", a.FirstTimeClearanceErrorBase
+                "FirstTimeClearanceErrorSkill", a.FirstTimeClearanceErrorSkill
+                "FirstTimeClearanceTurnError", a.FirstTimeClearanceTurnError ] do
+              if not (System.Double.IsFinite value) || value < 0.0 || value > 3.0 then
+                  yield $"Actions.{name} must be finite and in [0, 3]"
 
           if a.LoftedPassLaneRadius < 0.0<meter> || a.LoftedPassLaneRadius > 5.0<meter> then
               yield "Actions.LoftedPassLaneRadius must be in [0, 5] m"
@@ -1758,6 +1815,31 @@ module ConfigValidation =
               yield "Positioning.MarkBallSide must be in [0, 1]"
           if p.MarkBehindBall < 0.0<meter> || p.MarkBehindBall > 105.0<meter> then
               yield "Positioning.MarkBehindBall must be in [0, 105] m"
+          if p.ManMarkDistance < 0.3<meter> || p.ManMarkDistance > p.MarkDistance then
+              yield "Positioning.ManMarkDistance must be in [0.3 m, MarkDistance]"
+          if p.ManMarkSlackPerMeter < 0.0 || p.ManMarkSlackPerMeter > p.MarkSlackPerMeter then
+              yield "Positioning.ManMarkSlackPerMeter must be in [0, MarkSlackPerMeter]"
+          if p.MixedManRange < 0.0<meter> || p.MixedManRange > 105.0<meter> then
+              yield "Positioning.MixedManRange must be in [0, 105] m"
+
+          if p.ManToManSpareMen < 0 || p.ManToManSpareMen > 3 then
+              yield "Positioning.ManToManSpareMen must be in [0, 3]"
+
+          if p.BoxRunners < 0 || p.BoxRunners > 3 then
+              yield "Positioning.BoxRunners must be in [0, 3]"
+
+          if
+              p.StrikerLineShare < 0.0
+              || p.StrikerLineDirectness < 0.0
+              || p.StrikerLineShare + p.StrikerLineDirectness > 1.0
+          then
+              yield "Positioning.StrikerLineShare and StrikerLineDirectness must be >= 0 with a sum of at most 1"
+          if p.FreeBallPull < 0.0 || p.FreeBallPull > 1.0 then
+              yield "Positioning.FreeBallPull must be in [0, 1]"
+          if p.FreeBallStandoff < 0.0<meter> || p.FreeBallStandoff > 40.0<meter> then
+              yield "Positioning.FreeBallStandoff must be in [0, 40] m"
+          if p.FreeSearchRadius < p.EvalSearchRadius || p.FreeSearchRadius > 30.0<meter> then
+              yield "Positioning.FreeSearchRadius must be in [EvalSearchRadius, 30] m"
           if p.BlockLength < 10.0<meter> || p.BlockLength > 105.0<meter> then
               yield "Positioning.BlockLength must be in [10, 105] m"
           if p.LineBallGap < 0.0<meter> || p.LineBallGap > 50.0<meter> then

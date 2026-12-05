@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/mar.json",
-      "sha256": "647a298d445882dc525ed92c99e0e4cb5d99e0f7185b9ed4233c34a7bacd55df"
+      "sha256": "855a16a3a272ebc68f6b70305985927888932b8035b5ca328c7f9b790fdb923c"
     }
   ],
   "signature": null,
-  "packageSha256": "5c3a9fa1e1275c3f6a84bb8b945ce40af97d5256b1da08b0d33fc362fdcec4e2"
+  "packageSha256": "13b285316bd4276ba148e59cb2b1a205417c88b5a4e2b80ddb2e601c6713793e"
 }

@@ -642,6 +642,20 @@
         "Name": "Copa de la República",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 1,
+        "Pressing": 2,
+        "Counter": 3,
+        "Direct": 2,
+        "Fortress": 3,
+        "Fluid": 1
+      },
+      "Technique": 0,
+      "Physique": 1,
+      "Pace": 0,
+      "Defending": 2
+    }
   }
 }

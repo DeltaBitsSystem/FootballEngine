@@ -146,6 +146,97 @@ let private coachLineups (primary: string) : Map<int, JsonNode> =
         (Set.empty, Map.empty)
     |> snd
 
+/// Every object in a JSON tree, collected before any is edited.
+let rec private objectsIn (node: JsonNode) : JsonObject list =
+    match node with
+    | :? JsonObject as owner ->
+        owner
+        :: [ for KeyValue(_, value) in owner do
+                 if not (isNull value) then
+                     yield! objectsIn value ]
+    | :? JsonArray as items ->
+        [ for item in items do
+              if not (isNull item) then
+                  yield! objectsIn item ]
+    | _ -> []
+
+let private caseOf (node: JsonNode) =
+    (node.AsObject()["Case"]).GetValue<string>()
+
+/// The manager's dials; a recorded match plan has the same choices but names pressing in engine scale.
+let private isInstructions (owner: JsonObject) =
+    owner.ContainsKey "Movement" && owner.ContainsKey "PressingIntensity"
+
+let private isLineup (owner: JsonObject) =
+    owner.ContainsKey "Philosophy"
+    && owner.ContainsKey "Formation"
+    && owner.ContainsKey "Slots"
+
+/// What schema 19 stored: a marking dial instead of a marking choice, no movement choice, a lineup labelled with one of
+/// five tactics the match never read, and recorded match plans with neither choice. The dial levels are the ones the
+/// migration reads back to each choice.
+let private tacticsAsSchema19 (root: JsonNode) =
+    for owner in objectsIn root do
+        if isInstructions owner then
+            let level =
+                match caseOf owner["Marking"] with
+                | "Zonal" -> 1
+                | "ManToMan" -> 3
+                | _ -> 2
+
+            removeField owner "Marking"
+            removeField owner "Movement"
+            owner["DefensiveShape"] <- JsonValue.Create level
+
+        if isLineup owner then
+            let tactics =
+                match caseOf (owner["Philosophy"]) with
+                | "Pressing" -> "Pressing"
+                | "Counter" -> "Counter"
+                | "Fortress" -> "Defensive"
+                | _ -> "Balanced"
+
+            removeField owner "Philosophy"
+            owner["Tactics"] <- JsonNode.Parse $"""{{"Case":"{tactics}"}}"""
+
+        if owner.ContainsKey "PressIntensity" && owner.ContainsKey "PressTriggerZone" then
+            removeField owner "Marking"
+            removeField owner "Movement"
+
+        if owner.ContainsKey "ScheduledDate" && owner.ContainsKey "Plans" then
+            removeField owner "Plans"
+
+/// A schema 19 file cannot hold the long-ball or fluid philosophies or free movement, which did not exist yet; a
+/// fixture saved through it keeps only what it could express, so the migrated state is compared against this.
+let private representableIn19 (state: GameState) : GameState =
+    let root = JsonNode.Parse(JsonCodec.serialize state)
+
+    for owner in objectsIn root do
+        if isInstructions owner then
+            owner["Movement"] <- JsonNode.Parse(JsonCodec.serialize Movement.Fixed)
+
+        // Nor the plans a match was played with.
+        if owner.ContainsKey "ScheduledDate" && owner.ContainsKey "Plans" then
+            owner["Plans"] <- null
+
+        if isLineup owner then
+            match caseOf (owner["Philosophy"]) with
+            | "Direct"
+            | "Fluid" -> owner["Philosophy"] <- JsonNode.Parse(JsonCodec.serialize Philosophy.Possession)
+            | _ -> ()
+
+    let state = JsonCodec.deserialize<GameState> (root.ToJsonString())
+
+    // Nor a country's culture or a club's identity: the world it saved was neutral.
+    { state with
+        Countries =
+            state.Countries
+            |> Map.map (fun _ country ->
+                { country with
+                    Culture = PlayingCulture.neutral
+                    Clubs = country.Clubs |> List.map (fun entry -> { entry with Identity = None }) })
+        Clubs = state.Clubs |> Map.map (fun _ club -> { club with Identity = None }) }
+
 /// The fixture of a released (11) or development (12, 13) save: every field added after that schema is removed. The
 /// schema-11 fixture also loses the archive and retired players that schema 12 added.
 let private downgradeTo (schema: int) (root: string) (slot: string) =
@@ -158,6 +249,9 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
         slot
         schema
         (fun snapshot ->
+            if schema <= 19 then
+                tacticsAsSchema19 snapshot
+
             // Schema 17 folded the five id counters into one record and dropped the profile cache.
             if schema <= 16 then
                 let snapshotObject = snapshot.AsObject()
@@ -228,6 +322,20 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
             if schema <= 18 && key.StartsWith("country:", StringComparison.Ordinal) then
                 let country = (node.AsObject()["Country"]).AsObject()
                 removeField country "Flag"
+
+            // Schema 20 made marking a choice and named the lineup's philosophy; runs after the staff lineup above.
+            if schema <= 19 then
+                tacticsAsSchema19 node
+
+                if key.StartsWith("country:", StringComparison.Ordinal) then
+                    let country = node.AsObject()
+                    removeField country "Culture"
+
+                    for entry in country["Clubs"].AsArray() do
+                        removeField (entry.AsObject()) "Identity"
+
+                if key.StartsWith("club:", StringComparison.Ordinal) then
+                    removeField (node.AsObject()) "Identity"
 
             // Schema 18 nested a player's body state and mood; every older schema kept them flat.
             if schema <= 17 && key.StartsWith("player:", StringComparison.Ordinal) then
@@ -433,7 +541,7 @@ let private releasedSchemaTests =
         let root = tempRoot ()
         let slot = "released"
         let path = Path.Combine(root, "career-released.db3")
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
         save root slot original (clock 1UL)
         downgradeTo 11 root slot
 
@@ -470,7 +578,7 @@ let private developmentSchemaTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "development"
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
         save root slot original (clock 1UL)
         downgradeTo 12 root slot
 
@@ -485,7 +593,7 @@ let private reviewSchemaTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "before-review"
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
         save root slot original (clock 1UL)
         downgradeTo 13 root slot
 
@@ -500,7 +608,7 @@ let private transferRecordSchemaTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "before-completed"
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
 
         let queued: CompletedTransfer =
             { Player = PlayerId 3
@@ -530,7 +638,7 @@ let private migrationStepTests =
         for schema in [ 11; 12; 13; 14; 15; 16; 17; 18 ] do
             let root = tempRoot ()
             let slot = $"step-{schema}"
-            save root slot (richCareer ()) (clock 1UL)
+            save root slot (representableIn19 (richCareer ())) (clock 1UL)
             downgradeTo schema root slot
 
             let withoutStep =
@@ -550,7 +658,7 @@ let private schema15Tests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "before-squad"
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
         save root slot original (clock 1UL)
         downgradeTo 15 root slot
 
@@ -565,7 +673,7 @@ let private schema16Tests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "before-team-sheet"
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
         save root slot original (clock 1UL)
         downgradeTo 16 root slot
 
@@ -584,7 +692,7 @@ let private schema17Tests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "before-player-records"
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
         save root slot original (clock 1UL)
         downgradeTo 17 root slot
 
@@ -594,12 +702,153 @@ let private schema17Tests =
             Expect.equal loaded.Notices [ Db.SchemaMigrated(17, Db.CurrentSchema) ] "the migration is reported"
             Expect.equal loaded.State original "every player keeps his fitness, mood and history"
 
+let private schema19Tests =
+    let withSheets (state: GameState) =
+        let picks =
+            [ Philosophy.Fortress, Marking.ManToMan
+              Philosophy.Pressing, Marking.Zonal
+              Philosophy.Counter, Marking.Mixed ]
+
+        let sheeted =
+            state.Clubs
+            |> Map.toList
+            |> List.filter (fun (_, club) -> club.TeamSheet.IsSome)
+            |> List.truncate picks.Length
+
+        if sheeted.Length < picks.Length then
+            failtest "the fixture needs three clubs with a team sheet"
+
+        List.zip sheeted picks
+        |> List.fold
+            (fun (gs: GameState) ((id, club), (philosophy, marking)) ->
+                let sheet = club.TeamSheet.Value
+
+                let edited =
+                    { sheet with
+                        Philosophy = philosophy
+                        Instructions =
+                            { Philosophy.instructions philosophy with
+                                Marking = marking
+                                Movement = Movement.Fixed } }
+
+                { gs with
+                    Clubs = gs.Clubs.Add(id, { club with TeamSheet = Some edited }) })
+            state
+
+    testList
+        "schema 19"
+        [ testCase "a schema 19 save loads with each lineup's tactic named as a philosophy and its marking as a choice"
+          <| fun _ ->
+              let root = tempRoot ()
+              let slot = "before-philosophy"
+              let original = representableIn19 (richCareer ()) |> withSheets
+              save root slot original (clock 1UL)
+              downgradeTo 19 root slot
+
+              match loadWith SaveMigrations.steps root slot with
+              | Error error -> failtestf "the schema 19 save did not load: %A" error
+              | Ok loaded ->
+                  Expect.equal loaded.Notices [ Db.SchemaMigrated(19, Db.CurrentSchema) ] "the migration is reported"
+                  Expect.equal loaded.State original "each lineup keeps its philosophy, marking and instructions"
+
+          testCase "a schema 19 lineup that stated no instructions loads playing the neutral defaults"
+          <| fun _ ->
+              let root = tempRoot ()
+              let slot = "no-instructions"
+              let original = representableIn19 (richCareer ()) |> withSheets
+
+              let clubId, _ =
+                  original.Clubs
+                  |> Map.toList
+                  |> List.find (fun (_, club) -> club.TeamSheet.IsSome)
+
+              save root slot original (clock 1UL)
+              downgradeTo 19 root slot
+
+              rewriteSlot root slot 19 ignore (fun key node ->
+                  let club = node.AsObject()
+
+                  if
+                      key.StartsWith("club:", StringComparison.Ordinal)
+                      && club["Id"].GetValue<int>() = int clubId
+                  then
+                      club["TeamSheet"].AsObject()["Instructions"] <- null)
+
+              match loadWith SaveMigrations.steps root slot with
+              | Error error -> failtestf "the schema 19 save did not load: %A" error
+              | Ok loaded ->
+                  let sheet = loaded.State.Clubs[clubId].TeamSheet.Value
+
+                  Expect.equal
+                      sheet.Instructions
+                      TacticalInstructions.defaultInstructions
+                      "a lineup without instructions played the defaults"
+
+          testCase "a schema 19 recorded match loads with the zonal marking and fixed places it was played with"
+          <| fun _ ->
+              let root = tempRoot ()
+              let slot = "recorded-match"
+              let state = representableIn19 (richCareer ())
+
+              let matchId, fixture =
+                  state.Competitions
+                  |> Map.toSeq
+                  |> Seq.collect (fun (_, competition) -> competition.Fixtures |> Map.toSeq)
+                  |> Seq.find (fun (_, fixture) -> MatchFixture.involves state.UserClubId fixture)
+
+              let job =
+                  WorldRunner.prepareUserMatchJobWithBalance
+                      BalanceConfig.defaultConfig
+                      (WorldClockOps.init ())
+                      { state with
+                          CurrentDate = fixture.ScheduledDate }
+                      matchId
+                  |> function
+                      | Ok job -> job
+                      | Error error -> failtest error
+
+              let playedWith (club: ClubRef) =
+                  { club with
+                      BaseTactics =
+                          { club.BaseTactics with
+                              Marking = Marking.Zonal
+                              Movement = Movement.Fixed } }
+
+              let input =
+                  { job.Input with
+                      Context =
+                          { job.Input.Context with
+                              HomeClub = playedWith job.Input.Context.HomeClub
+                              AwayClub = playedWith job.Input.Context.AwayClub } }
+
+              let command =
+                  { EffectiveTick = 80<subtick>
+                    Sequence = 0UL
+                    Revision = input.EffectiveConfig.Revision
+                    Manager = input.Context.HomeClub.Id
+                    Action =
+                      ChangeTactics
+                          { input.Context.HomeClub.BaseTactics with
+                              Tempo = 0.8f } }
+
+              let worldClock =
+                  { WorldClockOps.init () with
+                      MatchExecutions = Map.ofList [ matchId, (input, [ command ]) ] }
+
+              save root slot state worldClock
+              downgradeTo 19 root slot
+
+              match loadWith SaveMigrations.steps root slot with
+              | Error error -> failtestf "the schema 19 save did not load: %A" error
+              | Ok loaded ->
+                  Expect.equal loaded.WorldClock.MatchExecutions worldClock.MatchExecutions "the recording is intact" ]
+
 let private schema18Tests =
     testCase "a schema 18 save loads with its countries flagless and nothing else changed"
     <| fun _ ->
         let root = tempRoot ()
         let slot = "before-flags"
-        let original = richCareer ()
+        let original = representableIn19 (richCareer ())
         save root slot original (clock 1UL)
         downgradeTo 18 root slot
 
@@ -619,7 +868,7 @@ let private nationalTeamTests =
     <| fun _ ->
         let root = tempRoot ()
         let slot = "national"
-        save root slot (richCareer ()) (clock 1UL)
+        save root slot (representableIn19 (richCareer ())) (clock 1UL)
         downgradeTo 11 root slot
 
         match loadWith SaveMigrations.steps root slot with
@@ -709,6 +958,7 @@ let tests =
           schema16Tests
           schema17Tests
           schema18Tests
+          schema19Tests
           migrationStepTests
           nationalTeamTests
           configDriftTests

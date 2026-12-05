@@ -102,6 +102,7 @@ let main argv =
           FootballEngine.Core.Tests.Contracts.MatchSessionTests.tests
           FootballEngine.Core.Tests.Contracts.LivePresentationTests.tests
           worldGenerationTests
+          FootballEngine.Core.Tests.World.LeagueProfileTests.tests
           authoredPlayersTests
           freeAgentPoolTests
           FootballEngine.Core.Tests.World.RivalManagersTests.integration
@@ -131,6 +132,8 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Ball.StrikeTechniqueTests.strikeTechniqueTests
           FootballEngine.Core.Tests.Systems.Players.KeeperSaveTests.keeperSaveTests
           FootballEngine.Core.Tests.Systems.Players.ShotBlockTests.shotBlockTests
+          FootballEngine.Core.Tests.Systems.Team.MarkingTests.tests
+          FootballEngine.Core.Tests.Systems.Team.MovementTests.tests
           FootballEngine.Core.Tests.Systems.Players.AerialPlayTests.aerialPlayTests
           schedulerTests
           FootballEngine.Core.Tests.Stepper.CognitionThreadTests.ownershipTests

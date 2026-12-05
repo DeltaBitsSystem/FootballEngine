@@ -118,30 +118,10 @@ module MatchSession =
         | None -> Error "this session does not retain a motion archive"
 
     // Event identity hashing changed to a non-allocating structural form.
-    let private checkpointVersion = 6
+    let private checkpointVersion = 7
     let maxTicks = 400000<subtick>
     // A journal accepted by the session must fit the same bounded checkpoint reader.
     let maxCommands = 100000
-
-    let private writeTactics (writer: BinaryWriter) tactics =
-        writer.Write tactics.Formation
-        writer.Write tactics.DefensiveLine
-        writer.Write tactics.PressIntensity
-        writer.Write tactics.Width
-        writer.Write tactics.Tempo
-        writer.Write tactics.Directness
-        writer.Write tactics.Mentality
-        writer.Write tactics.PressTriggerZone
-
-    let private readTactics (reader: BinaryReader) =
-        { Formation = reader.ReadString()
-          DefensiveLine = reader.ReadSingle()
-          PressIntensity = reader.ReadSingle()
-          Width = reader.ReadSingle()
-          Tempo = reader.ReadSingle()
-          Directness = reader.ReadSingle()
-          Mentality = reader.ReadSingle()
-          PressTriggerZone = reader.ReadSingle() }
 
     let private writeCommand (writer: BinaryWriter) (command: MatchCommand) =
         writer.Write(int command.EffectiveTick)
@@ -152,7 +132,7 @@ module MatchSession =
         match command.Action with
         | ChangeTactics tactics ->
             writer.Write 0
-            writeTactics writer tactics
+            TacticsConfig.write writer tactics
         | RequestSubstitution(PlayerId outgoing, PlayerId incoming) ->
             writer.Write 1
             writer.Write outgoing
@@ -166,7 +146,7 @@ module MatchSession =
 
         let action =
             match reader.ReadInt32() with
-            | 0 -> ChangeTactics(readTactics reader)
+            | 0 -> ChangeTactics(TacticsConfig.read reader)
             | 1 -> RequestSubstitution(PlayerId(reader.ReadInt32()), PlayerId(reader.ReadInt32()))
             | _ -> raise (InvalidDataException "checkpoint contains an unknown command action")
 

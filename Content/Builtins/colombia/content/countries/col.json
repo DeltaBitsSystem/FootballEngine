@@ -737,6 +737,20 @@
         "Name": "Copa de la Nación",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 3,
+        "Pressing": 2,
+        "Counter": 2,
+        "Direct": 1,
+        "Fortress": 1,
+        "Fluid": 3
+      },
+      "Technique": 1,
+      "Physique": 0,
+      "Pace": 1,
+      "Defending": -1
+    }
   }
 }

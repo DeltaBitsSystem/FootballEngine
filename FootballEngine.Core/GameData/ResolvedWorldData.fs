@@ -36,7 +36,7 @@ module ResolvedWorldData =
         set [ "id"; "kind"; "schema"; "nameKey"; "domain" ]
 
     let private countryDomainKeys =
-        set [ "Country"; "Names"; "LeagueNames"; "LeagueRules"; "Clubs"; "Cups" ]
+        set [ "Country"; "Names"; "LeagueNames"; "LeagueRules"; "Clubs"; "Cups"; "Culture" ]
 
     let private countryKeys = set [ "Code"; "Name"; "Confederation"; "Flag" ]
     let private namePoolKeys = set [ "FirstNames"; "LastNames" ]
@@ -44,7 +44,11 @@ module ResolvedWorldData =
     let private leagueRuleKeys =
         set [ "PointsForWin"; "PointsForDraw"; "Tiebreakers"; "Promotion"; "Relegation" ]
 
-    let private clubKeys = set [ "Name"; "LeagueLevel"; "Reputation"; "Kit"; "Players" ]
+    let private clubKeys =
+        set [ "Name"; "LeagueLevel"; "Reputation"; "Kit"; "Players"; "Identity" ]
+
+    let private cultureKeys =
+        set [ "Philosophies"; "Technique"; "Physique"; "Pace"; "Defending" ]
 
     let private playerKeys =
         set
@@ -771,6 +775,93 @@ module ResolvedWorldData =
                           Pattern = pattern }
                 | _ -> None
 
+    let private parsePhilosophy (ctx: Context) (path: string) (value: string) =
+        match Philosophy.tryParse value with
+        | Some philosophy -> Some philosophy
+        | None ->
+            addDiagnostic
+                ctx
+                "MOD-CONTENT-VALUE"
+                path
+                "Unknown philosophy."
+                (Philosophy.all
+                 |> List.map Philosophy.code
+                 |> String.concat ", "
+                 |> sprintf "Use one of %s.")
+
+            None
+
+    /// A club's identity is optional: null or absent means the club has none of its own.
+    let private parseIdentity (ctx: Context) (path: string) (properties: JsonProperty list) =
+        match properties |> List.tryFind (fun property -> property.Name = "Identity") with
+        | None -> Some None
+        | Some property when property.Value.ValueKind = JsonValueKind.Null -> Some None
+        | Some property ->
+            let identityPath = childPath path "Identity"
+
+            stringValue ctx identityPath property.Value
+            |> Option.bind (parsePhilosophy ctx identityPath)
+            |> Option.map Some
+
+    /// A country without a culture, absent or null, plays every philosophy alike and tilts no academy.
+    let private parseCulture (ctx: Context) (properties: JsonProperty list) =
+        match properties |> List.tryFind (fun property -> property.Name = "Culture") with
+        | None -> Some PlayingCulture.neutral
+        | Some property when property.Value.ValueKind = JsonValueKind.Null -> Some PlayingCulture.neutral
+        | Some property ->
+            let path = "/domain/Culture"
+
+            match objectProperties ctx path property.Value with
+            | None -> None
+            | Some culture ->
+                rejectUnknownProperties ctx path cultureKeys culture
+
+                let weights =
+                    requiredProperty ctx path culture "Philosophies"
+                    |> Option.bind (fun element ->
+                        let weightsPath = childPath path "Philosophies"
+
+                        objectProperties ctx weightsPath element
+                        |> Option.map (fun entries ->
+                            entries
+                            |> List.map (fun entry ->
+                                let entryPath = childPath weightsPath entry.Name
+
+                                match
+                                    parsePhilosophy ctx entryPath entry.Name, intValue ctx entryPath entry.Value
+                                with
+                                | Some philosophy, Some weight -> Some(philosophy, weight)
+                                | _ -> None))
+                        |> Option.bind (fun parsed ->
+                            if parsed |> List.forall Option.isSome then
+                                Some(parsed |> List.choose id)
+                            else
+                                None))
+
+                let shift name = requiredInt ctx path culture name
+
+                match weights, shift "Technique", shift "Physique", shift "Pace", shift "Defending" with
+                | Some weights, Some technique, Some physique, Some pace, Some defending ->
+                    match
+                        PlayingCulture.validate
+                            { Philosophies = weights
+                              Technique = technique
+                              Physique = physique
+                              Pace = pace
+                              Defending = defending }
+                    with
+                    | Ok culture -> Some culture
+                    | Error message ->
+                        addDiagnostic
+                            ctx
+                            "MOD-CONTENT-VALUE"
+                            path
+                            message
+                            $"Give shifts in -{PlayingCulture.MaxShift}..{PlayingCulture.MaxShift} and non-negative weights with a positive sum."
+
+                        None
+                | _ -> None
+
     let private parsePlayerEntry (ctx: Context) (path: string) (element: JsonElement) : PlayerEntry option =
         match objectProperties ctx path element with
         | None -> None
@@ -902,13 +993,16 @@ module ResolvedWorldData =
                     | None -> Some []
                     | Some property -> parsedArray ctx (childPath path "Players") property.Value (parsePlayerEntry ctx)
 
-                players
-                |> Option.map (fun players ->
-                    { Name = name
-                      LeagueLevel = level
-                      Reputation = reputation
-                      Kit = parseKit ctx path properties
-                      Players = players })
+                match players, parseIdentity ctx path properties with
+                | Some players, Some identity ->
+                    Some
+                        { Name = name
+                          LeagueLevel = level
+                          Reputation = reputation
+                          Kit = parseKit ctx path properties
+                          Players = players
+                          Identity = identity }
+                | _ -> None
             | _ -> None
 
     let private parseCupEntry (ctx: Context) (path: string) (element: JsonElement) =
@@ -1004,6 +1098,8 @@ module ResolvedWorldData =
             |> Option.bind (fun domain -> requiredProperty ctx "/domain" domain "Cups")
             |> Option.bind (fun element -> parsedArray ctx "/domain/Cups" element (parseCupEntry ctx))
 
+        let culture = domainProperties |> Option.bind (parseCulture ctx)
+
         match
             topCode,
             topConfederation,
@@ -1016,7 +1112,8 @@ module ResolvedWorldData =
             leagueNames,
             leagueRules,
             clubs,
-            cups
+            cups,
+            culture
         with
         | Some topCode,
           Some topConfederation,
@@ -1029,7 +1126,8 @@ module ResolvedWorldData =
           Some leagueNames,
           Some leagueRules,
           Some clubs,
-          Some cups ->
+          Some cups,
+          Some culture ->
             if
                 topCode.Length <> 3
                 || not (topCode |> Seq.forall (fun character -> character >= 'A' && character <= 'Z'))
@@ -1072,7 +1170,8 @@ module ResolvedWorldData =
                       LeagueRules = leagueRules
                       Clubs = clubs
                       Cups = cups |> List.map snd
-                      CupNames = cups |> List.map fst } }
+                      CupNames = cups |> List.map fst
+                      Culture = culture } }
         | _ -> None
 
     let private parseQualificationSlot ctx path element =

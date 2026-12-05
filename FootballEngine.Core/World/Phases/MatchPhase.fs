@@ -719,9 +719,7 @@ module MatchPhase =
         | Some userClub when MatchFixture.involves userClub fixture ->
             GameState.getLineup userClub gs
             |> Option.map (fun lineup ->
-                let instructions =
-                    lineup.Instructions
-                    |> Option.defaultValue TacticalInstructions.defaultInstructions
+                let instructions = lineup.Instructions
 
                 let clubOfEnginePlayer pid =
                     gs.Players |> Map.tryFind pid |> Option.bind Player.clubOf
@@ -778,7 +776,8 @@ module MatchPhase =
                         HomeScore = Some finalWorld.State.HomeScore
                         AwayScore = Some finalWorld.State.AwayScore
                         Events = MatchEvent.record result.Events
-                        Review = Some(review ctx result.Events) }
+                        Review = Some(review ctx result.Events)
+                        Plans = MatchContextBuilder.fieldedPlans gs fixture }
 
                 let outcome =
                     { FixtureId = fixtureId
@@ -820,7 +819,8 @@ module MatchPhase =
                         HomeScore = Some played.HomeScore
                         AwayScore = Some played.AwayScore
                         Events = played.Events
-                        Review = None }
+                        Review = None
+                        Plans = MatchContextBuilder.fieldedPlans gs fixture }
                   HomeScore = played.HomeScore
                   AwayScore = played.AwayScore
                   InjuredPlayers = played.Injured
@@ -876,7 +876,7 @@ module MatchPhase =
 
         let gsReady =
             state
-            |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures balance.RivalManager fixtures
+            |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures balance fixtures
             |> LineupOps.ensureForFixtures fixtures
 
         let executions =
@@ -980,9 +980,7 @@ module MatchPhase =
                 // shape; a rival that later changes it gets a dampened counter.
                 let rivalSignature =
                     match GameState.getLineup rivalId gsReady with
-                    | Some lu ->
-                        (string lu.Formation,
-                         lu.Instructions |> Option.defaultValue TacticalInstructions.defaultInstructions)
+                    | Some lu -> string lu.Formation, lu.Instructions
                     | None -> "", TacticalInstructions.defaultInstructions
 
                 let updatedMem =

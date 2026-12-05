@@ -560,6 +560,20 @@
         "Name": "Copa de Campeones Nacionales",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 1,
+        "Pressing": 1,
+        "Counter": 3,
+        "Direct": 3,
+        "Fortress": 2,
+        "Fluid": 1
+      },
+      "Technique": 0,
+      "Physique": 1,
+      "Pace": 1,
+      "Defending": 0
+    }
   }
 }

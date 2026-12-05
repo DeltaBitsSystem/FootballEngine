@@ -33,7 +33,10 @@ module Pass =
         let d = MatchMath.dist x y rx ry
         let originX = world.State.Ball.Position.X
         let originY = world.State.Ball.Position.Y
-        let plan = PassIntercept.plan cfg world side targetSlot
+
+        let plan =
+            PassIntercept.plan cfg world side targetSlot (MatchWorld.offsideLine ctx.Ctx world side)
+
         let targetRx = plan.TargetX
         let targetRy = plan.TargetY
         let direction = plan.Length

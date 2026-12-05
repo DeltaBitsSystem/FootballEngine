@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/ksa.json",
-      "sha256": "c9a226964177b6fe9e87492071575ded0e5bd4ead6395c1f3292c0cdc5b2607a"
+      "sha256": "765197541f5ae4afa7eeba78f3bf196b67961939205a841b3c9c3b1a3d1e85c3"
     }
   ],
   "signature": null,
-  "packageSha256": "737d4d47784f769305e5f414aa142083ec12f43be8fa9ac6699eb723ca56aa27"
+  "packageSha256": "6a18ff0b53da7212a6629255df910fc87df6c318dc8f74b4a65df77f0174b468"
 }

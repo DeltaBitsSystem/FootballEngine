@@ -23,7 +23,6 @@ type ChainState =
         PassArrivalSpeed: float<meterPerSecond>
         PassArrivalSpeedGain: float
         MaxPassDistance: float<meter>
-        CarrySpeed: float<meterPerSecond>
     }
 
 /// Slot sets as one word each: a lineup has far fewer than 64 slots.
@@ -250,6 +249,9 @@ module Planner =
         member val ActX: float[] = [||] with get, set
         member val ActY: float[] = [||] with get, set
         member val Score: float[] = [||] with get, set
+        /// Chance every pass of the chain so far arrives, and the opponent's threat conceded where one is cut out.
+        member val Reach: float[] = [||] with get, set
+        member val Lost: float[] = [||] with get, set
         member val Count = 0 with get, set
 
         /// Starts an empty search sized for `players` per side; storage is kept when it already fits.
@@ -288,6 +290,8 @@ module Planner =
             this.ActX <- sized this.ActX capacity
             this.ActY <- sized this.ActY capacity
             this.Score <- sized this.Score capacity
+            this.Reach <- sized this.Reach capacity
+            this.Lost <- sized this.Lost capacity
             this.Capacity <- capacity
 
         member this.New() =
@@ -439,6 +443,8 @@ module Planner =
         let ballY0 = r.BallY
 
         let root = arena.New()
+        arena.Reach[root] <- 1.0
+        arena.Lost[root] <- 0.0
 
         for i in 0 .. n - 1 do
             arena.OurX[root * players + i] <- r.OurX[i]
@@ -549,29 +555,33 @@ module Planner =
             let b = st * players
             let bx, by = arena.BallX[st], arena.BallY[st]
             let radius = float e.ShotPressureRadius
+            let closing = float e.ChainClosingSpeed * (arena.Horizon[root] - arena.Horizon[st])
             let mutable near = 0
             let mutable blocked = 0
 
             for i in 0 .. m - 1 do
-                let ox, oy = arena.OppX[b + i], arena.OppY[b + i]
+                let keeper = SlotMask.contains oppSlots[i] gk
+
+                let struct (ox, oy) =
+                    DecisionValue.closedOn bx by arena.OppX[b + i] arena.OppY[b + i] (if keeper then 0.0 else closing)
+
                 let dx, dy = ox - bx, oy - by
 
                 if dx * dx + dy * dy <= radius * radius then
                     near <- near + 1
 
-                if
-                    not (SlotMask.contains oppSlots[i] gk)
-                    && DecisionValue.inShotLane e side bx by ox oy
-                then
+                if not keeper && DecisionValue.inShotLane e side bx by ox oy then
                     blocked <- blocked + 1
 
             DecisionValue.shotOpenness e near blocked
 
-        /// Feasible means the ball reaches the receiver before any opponent can reach it. The opponent GK is not an
-        /// interceptor (a keeper never leaves his line for a pass), matching PassIntercept.interceptorStep.
-        let feasible (st: int) (rx: float) (ry: float) (d: float) (g: BallAero.GroundPass) =
+        /// The intercept race margin in steps, as PassIntercept.margin counts it: the first opponent's step less the
+        /// receiver's. A pass is feasible when it is positive, the ball reaching the receiver before any opponent can.
+        /// The opponent GK is not an interceptor (a keeper never leaves his line for a pass), matching
+        /// PassIntercept.interceptorStep.
+        let raceMargin (st: int) (rx: float) (ry: float) (d: float) (g: BallAero.GroundPass) =
             if d <= 0.0 || d > maxPass then
-                false
+                0
             else
                 let b = st * players
                 let speed = g.LaunchSpeed
@@ -599,11 +609,14 @@ module Planner =
                 let mutable rolled = 0.0
                 let mutable x = bx
                 let mutable y = by
-                // 0 undecided, -1 an opponent is there first (or ties), 1 the receiver is.
+                // 0 undecided, -1 an opponent is there first (or ties), 1 the receiver is. Once the receiver is
+                // there the roll goes on to the first opponent, whose step sets the margin.
                 let mutable verdict = 0
+                let mutable received = maxSteps
+                let mutable intercepted = maxSteps
                 let mutable k = 0
 
-                while verdict = 0 && k < maxSteps do
+                while verdict >= 0 && intercepted = maxSteps && k < maxSteps do
                     if k > 0 then
                         if cell >= 0 then
                             rolled <- rollTable.At(cell, speed, k)
@@ -618,12 +631,15 @@ module Planner =
                     let r2 = reach * reach
                     let mutable j = 0
 
-                    while verdict = 0 && j < candidates do
+                    while intercepted = maxSteps && j < candidates do
                         let dx = sc.CandX[j] - x
                         let dy = sc.CandY[j] - y
 
                         if dx * dx + dy * dy <= r2 then
-                            verdict <- -1
+                            intercepted <- k
+
+                            if verdict = 0 then
+                                verdict <- -1
 
                         j <- j + 1
 
@@ -633,10 +649,11 @@ module Planner =
 
                         if dx * dx + dy * dy <= r2 then
                             verdict <- 1
+                            received <- k
 
                     k <- k + 1
 
-                verdict = 1
+                if verdict = 1 then intercepted - received else 0
 
         /// `pass`: -1 when the pass is not playable, else the new state's index.
         let pass (st: int) (slot: int) =
@@ -661,9 +678,30 @@ module Planner =
                     else
                         let roll = interpolatePass samples resolution distance
 
-                        if roll.Seconds <= arena.Horizon[st] && feasible st x y distance roll then
+                        let margin =
+                            if roll.Seconds <= arena.Horizon[st] then
+                                raceMargin st x y distance roll
+                            else
+                                0
+
+                        if margin > 0 then
                             let flight = min arena.Horizon[st] roll.Seconds
                             let next = advance st flight -1 0.0 0.0
+                            let completion = DecisionValue.passCompletion e e.ChainPassing margin
+                            // A later pass is worth what it is expected to be worth: it arrives with its completion,
+                            // and where it is cut out the opponent has the ball, as DecisionValue.pass prices it.
+                            arena.Reach[next] <- arena.Reach[st] * completion
+
+                            let cut =
+                                (1.0 - completion)
+                                * DecisionValue.concession
+                                    e
+                                    side
+                                    ((bx + x) / 2.0 * 1.0<meter>)
+                                    ((by + y) / 2.0 * 1.0<meter>)
+
+                            arena.Lost[next] <- arena.Lost[st] + arena.Reach[st] * cut
+
                             let nb = next * players
                             arena.BallX[next] <- arena.OurX[nb + i]
                             arena.BallY[next] <- arena.OurY[nb + i]
@@ -682,7 +720,11 @@ module Planner =
             if duration <= 0.0 then
                 -1
             else
-                let x = min halfL (max (-halfL) (arena.BallX[st] + dir * r.CarrySpeed * duration))
+                // A planned carry gains what a carry is believed to gain before the next decision, the measure the
+                // carrier's own carry option is valued with. Run at dribbling speed straight at goal, through a
+                // defence that does not exist in the projection, it reached the goal line and every chain shot was
+                // worth more than the real one.
+                let x = min halfL (max (-halfL) (arena.BallX[st] + dir * float e.CarryAdvance))
                 let y = min halfW (max (-halfW) arena.BallY[st])
                 let carrier = arena.Carrier[st]
                 let next = advance st duration carrier x y
@@ -690,7 +732,12 @@ module Planner =
                 arena.BallY[next] <- y
                 arena.Carrier[next] <- carrier
                 arena.ActKind[next] <- 3
+                arena.Reach[next] <- arena.Reach[st]
+                arena.Lost[next] <- arena.Lost[st]
                 next
+
+        let chainValue (st: int) =
+            arena.Reach[st] * valueOf st - arena.Lost[st]
 
         let actionOf (st: int) =
             match arena.ActKind[st] with
@@ -761,6 +808,9 @@ module Planner =
 
                         if st >= 0 then
                             arena.Parent[st] <- -1
+                            // The option's utility already prices its first action; the chain is charged from here.
+                            arena.Reach[st] <- 1.0
+                            arena.Lost[st] <- 0.0
 
                             if wantChains then
                                 chains[index] <- [| actionOf st |]
@@ -815,11 +865,13 @@ module Planner =
                                 let score =
                                     utility
                                     + confidence
-                                      * (MatchMath.xGFrom
-                                          e
-                                          (MatchMath.goalAngle side (bx * 1.0<meter>) (by * 1.0<meter>))
-                                          e.ChainFinishing
-                                          (shotOpennessAt st)
+                                      * (arena.Reach[st]
+                                         * MatchMath.xGFrom
+                                             e
+                                             (MatchMath.goalAngle side (bx * 1.0<meter>) (by * 1.0<meter>))
+                                             e.ChainFinishing
+                                             (shotOpennessAt st)
+                                         - arena.Lost[st]
                                          - rootValues[index])
 
                                 if score > scores[index] then
@@ -838,7 +890,9 @@ module Planner =
                                     let next = pass st slot
 
                                     if next >= 0 then
-                                        arena.Score[next] <- utility + confidence * (valueOf next - rootValues[index])
+                                        arena.Score[next] <-
+                                            utility + confidence * (chainValue next - rootValues[index])
+
                                         arena.Visited[next] <- SlotMask.add slot visited
                                         branch[branches] <- next
                                         branches <- branches + 1
@@ -847,7 +901,7 @@ module Planner =
                             let next = carry st
 
                             if next >= 0 then
-                                arena.Score[next] <- utility + confidence * (valueOf next - rootValues[index])
+                                arena.Score[next] <- utility + confidence * (chainValue next - rootValues[index])
                                 arena.Visited[next] <- visited
                                 branch[branches] <- next
                                 branches <- branches + 1
@@ -919,7 +973,6 @@ module Planner =
         r.Confidence <- s.Confidence
         r.GoalkeeperSlots <- s.GoalkeeperSlots
         r.OurGoalkeeperSlots <- s.OurGoalkeeperSlots
-        r.CarrySpeed <- float s.CarrySpeed
         r.HasOppMotion <- s.OppMotion.Length > 0
 
         let resolve
@@ -1071,10 +1124,7 @@ module Planner =
           PassBall = ctx.Config.Ball
           PassArrivalSpeed = ctx.Config.Actions.PassArrivalSpeed
           PassArrivalSpeedGain = ctx.Config.Actions.PassArrivalSpeedGain
-          MaxPassDistance = ctx.Config.Actions.MaxPassExecutionDistance
-          CarrySpeed =
-            ctx.Config.Movement.SprintSpeed * float profile.Dribbling / 100.0
-            * float frame.Condition[slot] }
+          MaxPassDistance = ctx.Config.Actions.MaxPassExecutionDistance }
 
     /// `project` into a root's own arrays: the same values and arithmetic, no allocation once they have grown.
     let projectInto (root: ChainRoot) (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) =
@@ -1141,9 +1191,3 @@ module Planner =
             / 100.0
             * float frame.Cognitive[slot]
             * float frame.Condition[slot]
-
-        root.CarrySpeed <-
-            float (
-                ctx.Config.Movement.SprintSpeed * float profile.Dribbling / 100.0
-                * float frame.Condition[slot]
-            )

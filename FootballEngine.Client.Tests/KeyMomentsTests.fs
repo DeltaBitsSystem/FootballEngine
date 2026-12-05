@@ -23,6 +23,7 @@ let private baseInput tick : KeyMoments.SliceInput =
       Possession = Some ClubSide.Home
       HomeAttacksPositiveX = true
       PendingRestart = None
+      Upcoming = [||]
       InPlay = true
       UserSide = userSide
       UserPlayers =
@@ -63,6 +64,25 @@ let unitTests =
               Expect.equal soon.Pace KeyMoments.Watch "two seconds after the zone is inside the hysteresis"
               let late, _ = stepKeyMoments (outside (seconds 15)) soon
               Expect.equal late.Pace KeyMoments.Cruise "the hold of four seconds has expired"
+
+          testCase "a goal the forecast shows is watched from before it, far from either goal; a quiet one is not"
+          <| fun _ ->
+              let midfield =
+                  { baseInput (seconds 50) with
+                      BallX = -10.0 }
+
+              let quiet, _ = stepKeyMoments midfield KeyMoments.init
+              Expect.equal quiet.Pace KeyMoments.Cruise "nothing near a goal and nothing coming"
+
+              let coming =
+                  { midfield with
+                      Upcoming =
+                          [| { Tick = seconds 54
+                               Data = goalEvent ClubSide.Home } |] }
+
+              let warned, stop = stepKeyMoments coming KeyMoments.init
+              Expect.equal warned.Pace KeyMoments.Watch "the goal four seconds ahead starts the watch now"
+              Expect.isNone stop "a forecast goal is not a goal yet: it never stops the match"
 
           testCase "the rival's attacking zone is the other goal; a loose ball counts near either goal only"
           <| fun _ ->
@@ -484,6 +504,12 @@ let private directedRun (seed: uint64) (blind: bool) : Run =
         let stops = ResizeArray()
         let kinds = System.Collections.Generic.Dictionary<string, int>()
         let liveSlice = int LiveExecutionPolicy.defaultPolicy.WorkerSlice
+        let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
+
+        let lookAhead =
+            KeyMoments.lookAheadSeconds
+            * SimulationClock.defaultClock.SubTicksPerSecond
+            * 1<subtick>
 
         while session.World.State.Flow <> MatchFlow.MatchEnded do
             let current = session.World.State.Tick
@@ -508,7 +534,8 @@ let private directedRun (seed: uint64) (blind: bool) : Run =
                          | _ -> 1)
 
                 let input =
-                    KeyMoments.inputOf session.World userSide nameOf advance.Events advance.ReachedTick
+                    { KeyMoments.inputOf session.World userSide nameOf advance.Events advance.ReachedTick with
+                        Upcoming = forecast.Upcoming(session, lookAhead) }
 
                 let input =
                     if blind then
@@ -516,7 +543,8 @@ let private directedRun (seed: uint64) (blind: bool) : Run =
                             BallX = 0.0
                             BallY = 0.0
                             Possession = None
-                            PendingRestart = None }
+                            PendingRestart = None
+                            Upcoming = [||] }
                     else
                         input
 
@@ -602,9 +630,8 @@ let integrationTests =
                       $"the build-up to the goal at tick {goal} is inside a Watch window begun 3 s earlier"
 
               Expect.isGreaterThan share 0.10 "some play is watched"
-              // A director that only sees the present must start watching before it knows a goal is coming; on this
-              // corpus the zones that still show every goal's build-up cost about 38% of match time. Lower shares need
-              // look-ahead presentation (simulate ahead, present delayed), which is the next step, not a looser rule.
+              // The zones must start watching before anyone knows a goal is coming, so they cost a share of match
+              // time; the forecast adds goals that start far from either goal, and the unit tests cover it.
               Expect.isLessThan share 0.45 "most of the match is fast-forwarded"
               Expect.equal run.Hash plainHash "pacing leaves the sporting record identical"
               Expect.equal run.Score plainScore "and the final score"

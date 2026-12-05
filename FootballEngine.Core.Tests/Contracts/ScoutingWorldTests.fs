@@ -68,7 +68,9 @@ module ScoutingWorldTests =
           Tempo = 0.5f
           Directness = 0.5f
           Mentality = 0.5f
-          PressTriggerZone = 0.5f }
+          PressTriggerZone = 0.5f
+          Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
+          Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
 
     let private longBallMemory =
         { OpponentId = (ClubId 42)

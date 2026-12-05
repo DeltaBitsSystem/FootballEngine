@@ -52,9 +52,9 @@ module OfficialsTests =
           "far assistant", world.Officials.FarAssistant ]
 
     /// Plays the seeds in turn until one reaches a dropped ball. A dropped ball needs a fair fall against an opponent,
-    /// which a given seed may not produce in forty minutes; the law under test is what happens once there is one.
+    /// which a given seed may not produce in a whole match; the law under test is what happens once there is one.
     let private dropCase (make: uint64 -> MatchSession) =
-        let limit = 40 * 60 * 40 * 1<subtick>
+        let limit = 90 * 60 * 40 * 1<subtick>
 
         let dropping (session: MatchSession) =
             match session.World.State.Flow with
@@ -72,7 +72,7 @@ module OfficialsTests =
                 dropping session |> Option.map (fun restart -> session, restart))
 
         match found with
-        | None -> failtest "no dropped ball in forty minutes of any seed with a certain injury on every fair fall"
+        | None -> failtest "no dropped ball in a whole match of any seed with a certain injury on every fair fall"
         | Some(session, first) ->
             let ctx = session.Input.Context
             let height = float ctx.Config.SetPiece.DroppedBallReleaseHeight

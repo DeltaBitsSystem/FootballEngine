@@ -102,7 +102,8 @@ module SituationTests =
               HomeScore = None
               AwayScore = None
               Events = []
-              Review = None }
+              Review = None
+              Plans = None }
 
         { gs with
             Competitions =

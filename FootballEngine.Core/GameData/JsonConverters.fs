@@ -93,7 +93,8 @@ module JsonConverters =
                 { Primary = kit.Primary
                   Secondary = kit.Secondary
                   Pattern = kitPatternName kit.Pattern })
-          Players = ce.Players |> List.map playerEntryToDto }
+          Players = ce.Players |> List.map playerEntryToDto
+          Identity = ce.Identity |> Option.map Philosophy.code }
 
     let clubEntryFromDto (d: ClubEntryDto) : ClubEntry =
         { Name = d.Name
@@ -110,7 +111,43 @@ module JsonConverters =
             if isNull (box d.Players) then
                 []
             else
-                d.Players |> List.choose playerEntryFromDto }
+                d.Players |> List.choose playerEntryFromDto
+          Identity = d.Identity |> Option.bind Philosophy.tryParse }
+
+    // ─── PlayingCulture ───
+
+    let cultureToDto (c: PlayingCulture) : PlayingCultureDto =
+        { Philosophies = c.Philosophies |> List.map (fun (p, w) -> Philosophy.code p, w) |> Map.ofList
+          Technique = c.Technique
+          Physique = c.Physique
+          Pace = c.Pace
+          Defending = c.Defending }
+
+    /// The editor's form of a culture; an absent one is neutral, as the loader reads it.
+    let cultureFromDto (d: PlayingCultureDto option) : Result<PlayingCulture, string> =
+        match d |> Option.filter (fun c -> not (isNull (box c))) with
+        | None -> Ok PlayingCulture.neutral
+        | Some d ->
+            let weights =
+                (if isNull (box d.Philosophies) then
+                     Map.empty
+                 else
+                     d.Philosophies)
+                |> Map.toList
+                |> List.map (fun (code, weight) ->
+                    match Philosophy.tryParse code with
+                    | Some p -> Ok(p, weight)
+                    | None -> Error $"unknown philosophy '{code}'")
+                |> DomainEncoders.sequenceList
+
+            weights
+            |> Result.bind (fun weights ->
+                PlayingCulture.validate
+                    { Philosophies = weights
+                      Technique = d.Technique
+                      Physique = d.Physique
+                      Pace = d.Pace
+                      Defending = d.Defending })
 
     // ─── CupEntry ───
 
@@ -184,7 +221,8 @@ module JsonConverters =
           LeagueNames = cd.LeagueNames
           LeagueRules = cd.LeagueRules |> List.map leagueRulesToDto
           Clubs = cd.Clubs |> List.map clubEntryToDto
-          Cups = cups }
+          Cups = cups
+          Culture = Some(cultureToDto cd.Culture) }
 
     let countryDataFromDto (d: CountryDataDto) : Result<CountryData, string> =
         let country = countryFromDto d.Country
@@ -203,10 +241,14 @@ module JsonConverters =
                   LeagueRules = leagueRules
                   Clubs = d.Clubs |> List.map clubEntryFromDto
                   Cups = cups
-                  CupNames = cupNames })
+                  CupNames = cupNames
+                  Culture = PlayingCulture.neutral })
             country
             leagueRules
             cups
+        |> Result.bind (fun data ->
+            cultureFromDto d.Culture
+            |> Result.map (fun culture -> { data with Culture = culture }))
 
     // ─── QualificationSlot ───
 

@@ -70,8 +70,11 @@ module Population =
         : Staff option =
         gs.Clubs
         |> Map.tryFind clubId
-        |> Option.bind (fun club -> gs.Countries |> Map.tryFind club.Nationality)
-        |> Option.map (fun countryData ->
+        |> Option.bind (fun club ->
+            gs.Countries
+            |> Map.tryFind club.Nationality
+            |> Option.map (fun countryData -> club, countryData))
+        |> Option.map (fun (club, countryData) ->
             let nextId =
                 if gs.Staff.IsEmpty then
                     1
@@ -81,7 +84,14 @@ module Population =
             let seed = PulseRandom.seedFor gs.ExecutionSeed date detector entityId
 
             FootballEngine.RNG.withSeed seed (fun () ->
-                StaffGen.create (StaffId nextId) HeadCoach clubId countryData (leagueLevelOf gs clubId) date.Year))
+                StaffGen.create
+                    (StaffId nextId)
+                    HeadCoach
+                    clubId
+                    countryData
+                    club.Identity
+                    (leagueLevelOf gs clubId)
+                    date.Year))
 
     /// Coaches a club could hire without taking one away from another club.
     let private hireableUnemployed (gs: GameState) : Staff list =

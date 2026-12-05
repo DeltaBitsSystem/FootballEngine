@@ -341,9 +341,7 @@ module WorldRunner =
         | Some(fixtureId, fixture) ->
             let gsReady =
                 gs
-                |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures
-                    balance.RivalManager
-                    [ fixtureId, fixture ]
+                |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures balance [ fixtureId, fixture ]
                 |> LineupOps.ensureForClub fixture.HomeClubId
                 |> LineupOps.ensureForClub fixture.AwayClubId
 
@@ -424,9 +422,7 @@ module WorldRunner =
                 // prepared and the input hash still matches.
                 let gsReady =
                     gs
-                    |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures
-                        balance.RivalManager
-                        [ fixtureId, fixture ]
+                    |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures balance [ fixtureId, fixture ]
                     |> LineupOps.ensureForClub fixture.HomeClubId
                     |> LineupOps.ensureForClub fixture.AwayClubId
 
@@ -463,7 +459,8 @@ module WorldRunner =
                                 HomeScore = Some result.HomeScore
                                 AwayScore = Some result.AwayScore
                                 Events = result.Events
-                                Review = Some result.Review }
+                                Review = Some result.Review
+                                Plans = MatchContextBuilder.fieldedPlans gsReady fixture }
 
                         let outcome =
                             { FixtureId = fixtureId
@@ -523,9 +520,7 @@ module WorldRunner =
 
                             let rivalSignature =
                                 match GameState.getLineup rivalId gsReady with
-                                | Some lu ->
-                                    (string lu.Formation,
-                                     lu.Instructions |> Option.defaultValue TacticalInstructions.defaultInstructions)
+                                | Some lu -> string lu.Formation, lu.Instructions
                                 | None -> "", TacticalInstructions.defaultInstructions
 
                             match state.Clubs |> Map.tryFind clubId with

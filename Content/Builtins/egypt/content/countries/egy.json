@@ -731,6 +731,20 @@
         "Name": "Kas Al Ummah",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 1,
+        "Counter": 3,
+        "Direct": 1,
+        "Fortress": 3,
+        "Fluid": 1
+      },
+      "Technique": 1,
+      "Physique": 0,
+      "Pace": 0,
+      "Defending": 0
+    }
   }
 }

@@ -753,6 +753,20 @@
         "Name": "Coupe de la République",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 2,
+        "Counter": 3,
+        "Direct": 1,
+        "Fortress": 1,
+        "Fluid": 2
+      },
+      "Technique": 1,
+      "Physique": 1,
+      "Pace": 2,
+      "Defending": 0
+    }
   }
 }

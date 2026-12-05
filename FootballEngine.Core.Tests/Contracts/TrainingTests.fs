@@ -217,12 +217,13 @@ module TrainingTests =
           LastAdministration = None
           AcademyQuality = 1.0
           AcademyRevealed = false
-          TeamSheet = None }
+          TeamSheet = None
+          Identity = None }
 
     let private makeLineup (playerIds: PlayerId list) : Lineup =
         { Formation = F442
-          Tactics = Balanced
-          Instructions = None
+          Philosophy = Philosophy.Possession
+          Instructions = Philosophy.instructions Philosophy.Possession
           Slots =
             playerIds
             |> List.mapi (fun i pid ->
@@ -287,7 +288,8 @@ module TrainingTests =
               HomeScore = Some 1
               AwayScore = Some 0
               Events = []
-              Review = None }
+              Review = None
+              Plans = None }
 
         { FixtureId = MatchId 1
           Fixture = fixture

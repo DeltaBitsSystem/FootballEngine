@@ -70,6 +70,8 @@
     <Compile Include="Systems\Team\InterceptTableTests.fs"/>
     <Compile Include="Systems\Team\InterceptPressingTests.fs"/>
     <Compile Include="Systems\Team\PositionTests.fs"/>
+    <Compile Include="Systems\Team\MarkingTests.fs"/>
+    <Compile Include="Systems\Team\MovementTests.fs"/>
     <Compile Include="Systems\Team\DefensiveTransitionFixtures.fs"/>
     <Compile Include="Systems\Team\DefensiveTransitionTests.fs"/>
     <Compile Include="Systems\Team\CollectiveAttackFixtures.fs"/>
@@ -108,7 +110,9 @@
      <Compile Include="World\CompetitionTests.fs"/>
      <Compile Include="World\C07LongRunTests.fs"/>
      <Compile Include="World\WorldGenerationTests.fs"/>
+     <Compile Include="World\LeagueProfileTests.fs"/>
      <Compile Include="World\MatchCorpus.fs"/>
+     <Compile Include="World\StyleCorpus.fs"/>
      <Compile Include="World\BeliefCalibrationTests.fs"/>
      <Compile Include="World\TransfersTests.fs"/>
      <Compile Include="World\NationalTeamTests.fs"/>

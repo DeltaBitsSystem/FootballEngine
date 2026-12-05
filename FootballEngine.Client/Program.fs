@@ -403,7 +403,13 @@ module Program =
             Shots.Enabled <- true
 
             // Shots skip the startup path that activates the saved language, so captures would render the default.
-            match Localization.setActiveCode initialGlobal.Appearance.Language with
+            // `--shots-lang` captures another language without touching the user's saved settings.
+            let language =
+                match args |> Array.tryFindIndex ((=) "--shots-lang") with
+                | Some index when index + 1 < args.Length -> args[index + 1]
+                | _ -> initialGlobal.Appearance.Language
+
+            match Localization.setActiveCode language with
             | Ok() -> ()
             | Error _ -> ()
 

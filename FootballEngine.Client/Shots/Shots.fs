@@ -52,6 +52,8 @@ module Shots =
             MatchIndex: int
             /// Days the demo world runs before capture, so world pages (news, board) show real stories, not empty states.
             WorldDays: int
+            /// Pixels every scrolling page is moved down before capture, to review what lies below the fold.
+            ScrollY: int
             /// Capture the career right after a dismissal, so the job hunt is reviewable.
             Unemployed: bool
             InspectMatch: bool
@@ -256,6 +258,7 @@ module Shots =
                   VideoFrames = positiveValue "--video-frames" 3600
                   MatchIndex = nonNegativeValue "--match-index" 0
                   WorldDays = nonNegativeValue "--shots-days" 0
+                  ScrollY = nonNegativeValue "--shots-scroll" 0
                   Unemployed = args |> Array.contains "--shots-unemployed"
                   InspectMatch = args |> Array.contains "--match-evidence"
                   SetupCountries = args |> Array.contains "--shots-setup-countries"
@@ -1859,6 +1862,17 @@ module Shots =
 
                         if native then
                             do! waitForPitch window
+
+                        if ctx.Opts.ScrollY > 0 then
+                            Dispatcher.UIThread.Invoke(fun () ->
+                                for viewer in
+                                    window.GetVisualDescendants()
+                                    |> Seq.choose (function
+                                        | :? ScrollViewer as v -> Some v
+                                        | _ -> None) do
+                                    viewer.Offset <- Vector(viewer.Offset.X, float ctx.Opts.ScrollY))
+
+                            do! Async.Sleep 400
 
                         Dispatcher.UIThread.Invoke(fun () -> captureTo window file (native || ctx.Opts.WindowCapture))
                         printfn $"[shots] %A{page} -> {file}"

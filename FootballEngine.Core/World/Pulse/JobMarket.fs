@@ -180,7 +180,7 @@ module JobMarket =
 
                     let club =
                         { club with
-                            TeamSheet = Some(autoLineup None squad formation)
+                            TeamSheet = Some(autoLineup coach.Mind.Philosophy None squad formation)
                             ManagerSince = Some date
                             BoardConfidence = config.HoneymoonConfidence
                             StaffIds = (club.StaffIds |> List.filter (incumbentIds.Contains >> not)) @ [ manager.Id ] }

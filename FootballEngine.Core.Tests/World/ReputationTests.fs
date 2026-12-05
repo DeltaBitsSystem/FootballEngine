@@ -428,7 +428,8 @@ module ReputationTests =
                                       HomeScore = Some 0
                                       AwayScore = Some 3
                                       Events = []
-                                      Review = None } ]
+                                      Review = None
+                                      Plans = None } ]
 
                           let withMatches =
                               { start with

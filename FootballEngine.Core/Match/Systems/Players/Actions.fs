@@ -117,7 +117,11 @@ module Actions =
                         let intent = team.Frame.SteerIntent.Kind[slot]
 
                         let profile = MatchWorld.profileOf ctx.Ctx side slot
-                        let engaging = intent = IntentCode.Press || intent = IntentCode.Recover
+
+                        let engaging =
+                            intent = IntentCode.Press
+                            || intent = IntentCode.Recover
+                            || intent = IntentCode.Engage
 
                         // Shape duties do not stop an outfielder from playing a ball that is already at his boot; only
                         // the players sent to engage also close distance to make a challenge. A player on the ground
@@ -240,7 +244,99 @@ module Actions =
     let private path =
         new System.Threading.ThreadLocal<struct (float * float * float)[]>(fun () -> Array.zeroCreate 0)
 
-    let private prepareReceptions (ctx: SystemContext) (world: World) =
+    /// A defender meeting an opponent's ball near his own goal with a forward at his back puts it away first time,
+    /// up the pitch and toward its flank like any clearance, with the error of a boot swung at a moving ball.
+    let private volleyClearance
+        (ctx: SystemContext)
+        (rng: Rng)
+        (world: World)
+        (buffer: EventBuffer)
+        (side: ClubSide)
+        (slot: int)
+        (contact: int<subtick>)
+        struct (bx: float, by: float, bz: float)
+        (incomingVx: float)
+        (incomingVy: float)
+        : Rng =
+        let actions = ctx.Ctx.Config.Actions
+        let profile = MatchWorld.profileOf ctx.Ctx side slot
+        let dir = float (MatchMath.goalDirection side)
+
+        let distance, r1 =
+            Rng.uniform (float actions.FootClearanceMinDistance) (float actions.FootClearanceMaxDistance) rng
+
+        let arrival, r2 =
+            Rng.uniform (float actions.FootClearanceArrivalMin) (float actions.FootClearanceArrivalMax) r1
+
+        let speed, r3 =
+            Rng.uniform (float actions.FootClearanceSpeedMin) (float actions.FootClearanceSpeedMax) r2
+
+        let limitX = float Pitch.HalfLength - 1.0
+        let limitY = float Pitch.HalfWidth - 1.0
+        let shift = if by >= 0.0 then 1.0 else -1.0
+        let aimX = MatchMath.clamp (-limitX) limitX (bx + dir * distance)
+
+        let aimY =
+            MatchMath.clamp (-limitY) limitY (by + shift * float actions.FootClearanceLateralShift)
+
+        let touch =
+            MatchMath.clamp01 ((float profile.Dribbling + float profile.Passing) / 200.0)
+
+        let targetX, targetY, r4 =
+            ClearanceAim.skew
+                bx
+                by
+                aimX
+                aimY
+                incomingVx
+                incomingVy
+                (actions.FirstTimeClearanceErrorBase
+                 + actions.FirstTimeClearanceErrorSkill * (1.0 - touch))
+                actions.FirstTimeClearanceTurnError
+                r3
+
+        let origin: Vec3 =
+            { X = bx * 1.0<meter>
+              Y = by * 1.0<meter>
+              Z = bz * 1.0<meter> }
+
+        let launch =
+            BallFlight.solve
+                ctx.Ctx.Config.Ball
+                (float (SimulationClock.dt ctx.Clock))
+                origin
+                { X = targetX * 1.0<meter>
+                  Y = targetY * 1.0<meter>
+                  Z = arrival * 1.0<meter> }
+                (speed * 1.0<meterPerSecond>)
+                { Top = 0.0<radianPerSecond>
+                  Side = 0.0<radianPerSecond>
+                  Roll = 0.0<radianPerSecond> }
+
+        let impulse =
+            BallPhysics.createImpulse
+                profile.Id
+                origin
+                launch.Velocity
+                { Top = 0.0<radianPerSecond>
+                  Side = 0.0<radianPerSecond>
+                  Roll = 0.0<radianPerSecond> }
+                (Some
+                    { X = targetX * 1.0<meter>
+                      Y = targetY * 1.0<meter> })
+                StrikeKind.Clearance
+                (SimTick.ofSubTicks contact)
+                ExecutionContext.OpenPlay
+
+        let arrivalTick =
+            contact
+            + int (round (launch.Seconds * float ctx.Clock.SubTicksPerSecond)) * 1<subtick>
+
+        BallFootContact.requestVolley ctx world buffer impulse TrajectoryIntent.Cleared (Some arrivalTick)
+        r4
+
+    let private prepareReceptions (ctx: SystemContext) (rng: Rng) (world: World) (buffer: EventBuffer) : Rng =
+        let mutable rng = rng
         let ball = world.State.Ball
         let cfg = ctx.Ctx.Config.ContactAction
 
@@ -269,6 +365,19 @@ module Actions =
             match world.AerialClaim, ball.Impulse with
             | ValueSome claim, Some impulse when claim.Flight = impulse.ActionId -> ValueSome claim.Claimant
             | _ -> ValueNone
+
+        // Only a ball the other side played is cleared first time; a shot is blocked, not cleared.
+        let opponentBall side =
+            not struck
+            && match ball.Impulse with
+               | Some impulse -> MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId <> ValueSome side
+               | None -> false
+
+        // A defender already swinging at the ball does not also set to cushion it.
+        let volleying (player: FootballEngine.PlayerId) =
+            match ball.PendingStrike with
+            | Some pending -> pending.Volley && pending.Impulse.ActorId = player
+            | None -> false
 
         match ball.Control with
         | BallControl.Free
@@ -347,18 +456,56 @@ module Actions =
 
                             k <- k + 1
 
-                        if meets then
+                        let meet = k - 1
+
+                        let volleys =
+                            meets
+                            && meet >= 1
+                            && slot <> 0
+                            && world.State.Ball.PendingStrike.IsNone
+                            && opponentBall side
+                            && (let struct (bx, by, bz) = path[meet]
+                                let gx = bx - float (MatchMath.ownGoalX side)
+
+                                bz - pz <= float ctx.Ctx.Config.Ball.VolleyContactHeight
+                                && gx * gx + by * by <= float ctx.Ctx.Config.Actions.FirstTimeClearanceRange ** 2.0
+                                && MatchWorld.opponentsNear
+                                    ctx.Ctx
+                                    world
+                                    side
+                                    (bx * 1.0<meter>)
+                                    (by * 1.0<meter>)
+                                    (float ctx.Ctx.Config.Actions.FirstTimeClearancePressure) > 0)
+
+                        if volleys then
+                            let struct (bx, by, _) = path[meet]
+                            let struct (ox, oy, _) = path[meet - 1]
+
+                            rng <-
+                                volleyClearance
+                                    ctx
+                                    rng
+                                    world
+                                    buffer
+                                    side
+                                    slot
+                                    (world.State.Tick + meet * 1<subtick>)
+                                    path[meet]
+                                    ((bx - ox) / dt)
+                                    ((by - oy) / dt)
+                        elif meets && not (volleying team.RosterIds[slot]) then
                             ContactActionPlanner.prepare ctx world side slot ContactActionKind.ContactTrap None
                             |> ignore
         | _ -> ()
 
+        rng
+
     let step: SystemStep =
         fun ctx rng world buffer ->
             let tick = world.State.Tick
-            let mutable r = rng
 
             prepareChallenges ctx world
-            prepareReceptions ctx world
+            let mutable r = prepareReceptions ctx rng world buffer
 
             match world.State.Ball.PendingStrike, MatchWorld.ballCarrier ctx.Ctx world with
             | None, ValueSome(struct (side, slot, _)) ->

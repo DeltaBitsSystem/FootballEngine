@@ -17,6 +17,7 @@ open FootballEngine.Core.Tests.Infrastructure
 module RivalManagersTests =
 
     let private cfg = BalanceConfig.defaultConfig.RivalManager
+    let private balance = BalanceConfig.defaultConfig
 
     /// The underdog rule stays out of the way of tests about the other approaches.
     let private noUnderdog = { cfg with UnderdogGap = 1.0e9 }
@@ -73,16 +74,14 @@ module RivalManagersTests =
             PotentialSkill = pa }
 
     let private plan (cfg: RivalManagerConfig) (seed: uint64) (s: Scenario) =
-        GamePlanner.prepare cfg seed s.State s.Fixture s.Rival
+        GamePlanner.prepare { balance with RivalManager = cfg } seed s.State s.Fixture s.Rival
 
     let private approachOf (planned: (FootballEngine.Domain.Lineup * GamePlanNote) option) =
         planned |> Option.map (fun (_, note) -> note.Approach)
 
     let private instructionsOf (planned: (FootballEngine.Domain.Lineup * GamePlanNote) option) : TacticalInstructions =
         match planned with
-        | Some(lineup, _) ->
-            lineup.Instructions
-            |> Option.defaultValue TacticalInstructions.defaultInstructions
+        | Some(lineup, _) -> lineup.Instructions
         | None -> failtest "the coach should have a plan"
 
     // ---- The user's study ----
@@ -197,7 +196,7 @@ module RivalManagersTests =
         baseState.Value.Countries |> Map.toSeq |> Seq.head |> snd
 
     let private generatedCoach (seed: uint64) : Staff =
-        RNG.withSeed seed (fun () -> StaffGen.create (StaffId 1) HeadCoach (ClubId 1) (countryData ()) 0 2034)
+        RNG.withSeed seed (fun () -> StaffGen.create (StaffId 1) HeadCoach (ClubId 1) (countryData ()) None 0 2034)
 
     let private neutralCoach (traits: ManagerMind -> ManagerMind) (adaptability: int) (ca: int) : Staff =
         let coach = generatedCoach 5UL
@@ -292,7 +291,7 @@ module RivalManagersTests =
                           neutralCoach
                               (fun m ->
                                   { m with
-                                      Philosophy = CoachPhilosophy.Counter })
+                                      Philosophy = Philosophy.Counter })
                               5
                               100
                       ))
@@ -307,7 +306,7 @@ module RivalManagersTests =
                           neutralCoach
                               (fun m ->
                                   { m with
-                                      Philosophy = CoachPhilosophy.Fortress })
+                                      Philosophy = Philosophy.Fortress })
                               10
                               100
                       ))
@@ -342,11 +341,9 @@ module RivalManagersTests =
                   Expect.isTrue
                       (broken (fun c ->
                           { c with
-                              PressingPreset =
-                                  { c.PressingPreset with
-                                      PreferredFormation = "F999" } })
-                       |> List.exists (fun e -> e.Contains "PressingPreset"))
-                      "unknown preset formation"
+                              RevengeShift = { c.RevengeShift with Mentality = 9 } })
+                       |> List.exists (fun e -> e.Contains "RevengeShift"))
+                      "a shift beyond the dial range"
 
                   Expect.isTrue
                       (broken (fun c ->
@@ -513,7 +510,7 @@ module RivalManagersTests =
                       |> editRival (
                           withMind (fun m ->
                               { m with
-                                  Philosophy = CoachPhilosophy.Pressing
+                                  Philosophy = Philosophy.Pressing
                                   Imitation = 2
                                   Pride = 3 })
                           >> withAdaptability 20
@@ -629,7 +626,7 @@ module RivalManagersTests =
                       |> editRival (
                           withMind (fun m ->
                               { m with
-                                  Philosophy = CoachPhilosophy.Fortress
+                                  Philosophy = Philosophy.Fortress
                                   Pride = 20
                                   Imitation = 2 })
                           >> withAdaptability 1
@@ -676,7 +673,7 @@ module RivalManagersTests =
                       |> editRival (
                           withMind (fun m ->
                               { m with
-                                  Philosophy = CoachPhilosophy.Possession
+                                  Philosophy = Philosophy.Possession
                                   Imitation = 2
                                   Pride = 3 })
                           >> withAdaptability 1
@@ -723,7 +720,7 @@ module RivalManagersTests =
                       |> editRival (
                           withMind (fun m ->
                               { m with
-                                  Philosophy = CoachPhilosophy.Counter
+                                  Philosophy = Philosophy.Counter
                                   Imitation = 2
                                   Pride = 3 })
                           >> withAdaptability 1
@@ -732,7 +729,11 @@ module RivalManagersTests =
 
                   let planned = plan noUnderdog 4UL own
                   Expect.equal (approachOf planned) (Some OwnIdentity) "identity"
-                  Expect.equal (instructionsOf planned) cfg.CounterPreset.Values "the preset of his philosophy") ]
+
+                  Expect.equal
+                      (instructionsOf planned)
+                      (Philosophy.instructions Philosophy.Counter)
+                      "the instructions of his philosophy") ]
 
     // ---- Invariants ----
 
@@ -743,7 +744,9 @@ module RivalManagersTests =
                   "the planner writes only the rival's lineup and plan and never touches the managed club"
                   (fun _ ->
                       let s = scenario () |> withStudy (winning 4)
-                      let planned = GamePlanner.prepareForFixtures cfg [ s.FixtureId, s.Fixture ] s.State
+
+                      let planned =
+                          GamePlanner.prepareForFixtures balance [ s.FixtureId, s.Fixture ] s.State
 
                       let userCoach = (GameState.headCoach s.State.UserClubId s.State).Value
 
@@ -781,7 +784,7 @@ module RivalManagersTests =
                           MatchFixture.isPending f && not (MatchFixture.involves s.State.UserClubId f))
 
                   Expect.isTrue
-                      (obj.ReferenceEquals(GamePlanner.prepareForFixtures cfg [ foreign ] s.State, s.State))
+                      (obj.ReferenceEquals(GamePlanner.prepareForFixtures balance [ foreign ] s.State, s.State))
                       "an AI fixture is the background model's business"
 
                   let dismissed =
@@ -792,13 +795,13 @@ module RivalManagersTests =
 
                   Expect.isTrue
                       (obj.ReferenceEquals(
-                          GamePlanner.prepareForFixtures cfg [ s.FixtureId, s.Fixture ] dismissed,
+                          GamePlanner.prepareForFixtures balance [ s.FixtureId, s.Fixture ] dismissed,
                           dismissed
                       ))
                       "with no managed club there is nobody to study"
 
                   Expect.isNone
-                      (GamePlanner.prepare cfg 1UL s.State s.Fixture s.State.UserClubId)
+                      (GamePlanner.prepare balance 1UL s.State s.Fixture s.State.UserClubId)
                       "the user's own club never gets a plan")
 
               testCase "the preview is the plan the match gets" (fun _ ->
@@ -807,7 +810,7 @@ module RivalManagersTests =
 
                   let direct =
                       GamePlanner.prepare
-                          cfg
+                          balance
                           (GamePlanner.seedFor s.State s.Fixture coach.Id)
                           s.State
                           s.Fixture
@@ -816,16 +819,18 @@ module RivalManagersTests =
                   Expect.isSome direct "there is a plan"
 
                   Expect.equal
-                      (GamePlanner.preview cfg s.State s.Fixture)
+                      (GamePlanner.preview balance s.State s.Fixture)
                       direct
                       "preview equals prepare for the same state and seed"
 
                   Expect.equal
-                      (GamePlanner.preview cfg s.State s.Fixture)
-                      (GamePlanner.preview cfg s.State s.Fixture)
+                      (GamePlanner.preview balance s.State s.Fixture)
+                      (GamePlanner.preview balance s.State s.Fixture)
                       "and asking twice changes nothing"
 
-                  let planned = GamePlanner.prepareForFixtures cfg [ s.FixtureId, s.Fixture ] s.State
+                  let planned =
+                      GamePlanner.prepareForFixtures balance [ s.FixtureId, s.Fixture ] s.State
+
                   let written = (GameState.headCoach s.Rival planned).Value
 
                   Expect.equal
@@ -883,7 +888,7 @@ module RivalManagersTests =
                       )
 
                   let planned =
-                      GamePlanner.prepareForFixtures cfg [ s.FixtureId, s.Fixture ] s.State
+                      GamePlanner.prepareForFixtures balance [ s.FixtureId, s.Fixture ] s.State
                       |> LineupOps.ensureForFixtures [ s.FixtureId, s.Fixture ]
 
                   match MatchContextBuilder.build planned s.Fixture BalanceConfig.defaultConfig with
@@ -939,7 +944,9 @@ module RivalManagersTests =
                         Tempo = 0.5f
                         Directness = 0.5f
                         Mentality = 0.5f
-                        PressTriggerZone = 0.5f }
+                        PressTriggerZone = 0.5f
+                        Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
+                        Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
 
                   let at sharpness =
                       MatchContextBuilder.adjustTacticsBy sharpness counter mem (ClubId 7) signature baseTactics
@@ -1212,7 +1219,7 @@ module RivalManagersTests =
                   (fun _ ->
                       let s = scenario () |> withStudy (winning 4)
                       let clock = WorldClockOps.init ()
-                      let preview = GamePlanner.preview cfg s.State s.Fixture
+                      let preview = GamePlanner.preview balance s.State s.Fixture
 
                       let job =
                           match

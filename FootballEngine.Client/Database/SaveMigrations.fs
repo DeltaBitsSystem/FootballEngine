@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12 the population development format.
     [<Literal>]
-    let CurrentSchema = 19
+    let CurrentSchema = 20
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -390,6 +390,132 @@ module SaveMigrations =
             child country "Country"
             |> Result.bind (fun inner -> addField inner "Flag" (toNode (None: string option))))
 
+    /// Every object in the tree, children before their owner, so an edit to an owner sees its children already edited.
+    let rec private objectsBottomUp (node: JsonNode) : JsonObject list =
+        match node with
+        | :? JsonObject as owner ->
+            let children =
+                [ for KeyValue(_, value) in owner do
+                      if not (isNull value) then
+                          yield! objectsBottomUp value ]
+
+            children @ [ owner ]
+        | :? JsonArray as items ->
+            [ for item in items do
+                  if not (isNull item) then
+                      yield! objectsBottomUp item ]
+        | _ -> []
+
+    /// A fieldless union case as the codec writes it, a bare string or an object naming its case.
+    let private caseName (node: JsonNode) : string option =
+        match node with
+        | :? JsonValue as value ->
+            match value.TryGetValue<string>() with
+            | true, text -> Some text
+            | _ -> None
+        | :? JsonObject as owner -> tryProperty owner "Case" |> Option.bind (fun c -> Some(c.GetValue<string>()))
+        | _ -> None
+
+    // Schema 19 -> 20: the marking dial becomes a choice and a movement choice is added; a lineup names the philosophy
+    // it plays instead of a label the match never read, and always states its instructions. A lineup that had none
+    // played the neutral defaults, so it keeps them. Recorded matches gain the marking and movement they were played
+    // with. Countries gain the neutral culture and clubs no identity, which is how their world was generated. Fixtures
+    // gain the plans each side fielded, unknown for every match already played.
+    let private migrate19To20 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        let editInstructions (owner: JsonObject) =
+            result {
+                let! shape = field owner "DefensiveShape"
+                let level = shape.GetValue<int>()
+
+                let marking =
+                    if level <= 1 then Marking.Zonal
+                    elif level >= 3 then Marking.ManToMan
+                    else Marking.Mixed
+
+                do! removeField owner "DefensiveShape"
+                do! addField owner "Marking" (toNode marking)
+                do! addField owner "Movement" (toNode Movement.Fixed)
+            }
+
+        let editLineup (owner: JsonObject) =
+            result {
+                let! tactics = field owner "Tactics"
+
+                let philosophy =
+                    match caseName tactics with
+                    | Some "Pressing" -> Philosophy.Pressing
+                    | Some "Counter" -> Philosophy.Counter
+                    | Some "Defensive" -> Philosophy.Fortress
+                    | _ -> Philosophy.Possession
+
+                do! removeField owner "Tactics"
+                do! addField owner "Philosophy" (toNode philosophy)
+
+                match tryProperty owner "Instructions" with
+                | Some instructions when not (isNull instructions) -> ()
+                | _ ->
+                    owner.Remove("Instructions") |> ignore
+                    do! addField owner "Instructions" (toNode TacticalInstructions.defaultInstructions)
+            }
+
+        // A recorded match's plan in engine scales. The engine that played it only marked by zone and kept every
+        // man to his formation place, so that is what it records.
+        let editMatchTactics (owner: JsonObject) =
+            result {
+                do! addField owner "Marking" (toNode Marking.Zonal)
+                do! addField owner "Movement" (toNode Movement.Fixed)
+            }
+
+        let editTree (root: JsonNode) =
+            objectsBottomUp root
+            |> List.map (fun owner ->
+                if owner.ContainsKey "DefensiveShape" && owner.ContainsKey "PressTriggerZone" then
+                    editInstructions owner
+                elif owner.ContainsKey "PressIntensity" && owner.ContainsKey "PressTriggerZone" then
+                    editMatchTactics owner
+                elif
+                    owner.ContainsKey "Tactics"
+                    && owner.ContainsKey "Formation"
+                    && owner.ContainsKey "Slots"
+                then
+                    editLineup owner
+                // A match played before plans were recorded has none: its sides' plans were never kept.
+                elif
+                    owner.ContainsKey "ScheduledDate"
+                    && owner.ContainsKey "HomeClubId"
+                    && owner.ContainsKey "Review"
+                then
+                    addField owner "Plans" null
+                else
+                    Ok())
+            |> collect
+            |> Result.map ignore
+
+        // The world was generated before countries had a culture or clubs an identity: it was neutral and had none.
+        let editCountry (_: string) (country: JsonObject) =
+            result {
+                do! addField country "Culture" (toNode PlayingCulture.neutral)
+                let! clubs = field country "Clubs"
+
+                match clubs with
+                | :? JsonArray as entries ->
+                    for entry in entries do
+                        match entry with
+                        | :? JsonObject as club -> do! addField club "Identity" null
+                        | _ -> ()
+                | _ -> return! Error "country Clubs is not an array"
+            }
+
+        result {
+            do! editTree save.Snapshot
+
+            for KeyValue(_, chunk) in save.Chunks do
+                do! editTree chunk
+
+            let! withCountries = save |> editChunks "country" editCountry
+            return! withCountries |> editChunks "club" (fun _ club -> addField club "Identity" null)
+        }
+
     /// Released saves are schema 11. Schemas 12 to 18 exist only in development builds; all of them load.
     let steps: SaveMigration list =
         [ 11, migrate11To12
@@ -399,7 +525,8 @@ module SaveMigrations =
           15, migrate15To16
           16, migrate16To17
           17, migrate17To18
-          18, migrate18To19 ]
+          18, migrate18To19
+          19, migrate19To20 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

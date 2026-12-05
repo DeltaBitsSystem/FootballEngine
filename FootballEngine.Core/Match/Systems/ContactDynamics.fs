@@ -1537,9 +1537,29 @@ module ContactDynamics =
             else
                 missing
 
+        // An opponent's shot or cross too fast to cushion is blocked: whatever meets it, it comes off a braced limb.
+        // A cross met by a leg thrown across the crosser is no reception either; cushioned, every blocked cross was
+        // kept by the defence and hardly any went behind for a corner. A keeper's body block is KeeperSave's to decide.
+        let opponentStrike =
+            match ball.Trajectory, ball.Impulse with
+            | Some(TrajectoryIntent.Struck(shooter, _, _, _)), _ -> ValueSome shooter
+            | _, Some impulse when impulse.StrikeKind = StrikeKind.Cross && not trapping -> ValueSome impulse.ActorId
+            | _ -> ValueNone
+
+        let blockedShot =
+            match opponentStrike with
+            | ValueSome striker when not profile.IsGK && MatchWorld.sideOfPlayer ctx.Ctx striker <> ValueSome side ->
+                let v = ball.Position
+
+                sqrt (float v.Vx * float v.Vx + float v.Vy * float v.Vy + float v.Vz * float v.Vz) > float
+                    contactCfg.ShotCushionSpeed
+            | _ -> false
+
         let restitution =
             if candidate.Placement = Placement.Gloves then
                 ctx.Ctx.Config.Keeper.ParryRestitution
+            elif blockedShot then
+                contactCfg.ShotBlockRestitution
             elif trapping then
                 contactCfg.BallFootRestitution
                 + contactCfg.TrapPoorRestitution * missingTouch * missingTouch
@@ -1647,6 +1667,7 @@ module ContactDynamics =
             && relativeAfterSpeed <= float contactCfg.BallControlSpeed
             // Low restitution alone must not turn an uncontrollable impact into a controlled reception.
             && incomingSpeed <= float contactCfg.MaximumTrapSpeed
+            && not blockedShot
             && (incomingSpeed <= float contactCfg.BallControlSpeed
                 || (action
                     |> Option.exists (fun prepared -> prepared.Kind = ContactActionKind.ContactTrap)))
@@ -1686,6 +1707,32 @@ module ContactDynamics =
                     Control = BallControl.Controlled(side, profile.Id)
                     GKHoldSince = Some world.State.Tick }
             elif controlledContact then
+                // Near his own goal the touch kills the ball's run toward it: a defender running back plants and turns
+                // with the ball instead of taking it on at his pace into his own net.
+                let ownGoal = float (MatchMath.ownGoalX side)
+                let bx = float correctedBall.Position.X
+                let by = float correctedBall.Position.Y
+                let gx = ownGoal - bx
+                let gy = -by
+                let goalDistance = sqrt (gx * gx + gy * gy)
+                let vx = float correctedBall.Position.Vx
+                let vy = float correctedBall.Position.Vy
+
+                let toward =
+                    if goalDistance > 1e-6 then
+                        (vx * gx + vy * gy) / goalDistance
+                    else
+                        0.0
+
+                let position =
+                    if goalDistance < float contactCfg.OwnGoalTrapRange && toward > 0.0 then
+                        { correctedBall.Position with
+                            Vx = (vx - toward * gx / goalDistance) * 1.0<meterPerSecond>
+                            Vy = (vy - toward * gy / goalDistance) * 1.0<meterPerSecond> }
+                    else
+                        correctedBall.Position
+
+
                 // A controlled touch cushions the ball over a long contact; the foot's friction leaves it rolling
                 // with its new velocity. Spin the trap left behind would otherwise survive into the next strike, whose
                 // impulse cannot remove a component along its own direction, and curve the pass along the grass.
@@ -1693,13 +1740,14 @@ module ContactDynamics =
 
                 let spin =
                     if correctedBall.Position.Z <= correctedBall.Radius then
-                        { X = -float correctedBall.Position.Vy / radius * 1.0<radianPerSecond>
-                          Y = float correctedBall.Position.Vx / radius * 1.0<radianPerSecond>
+                        { X = -float position.Vy / radius * 1.0<radianPerSecond>
+                          Y = float position.Vx / radius * 1.0<radianPerSecond>
                           Z = 0.0<radianPerSecond> }
                     else
                         correctedBall.Spin
 
                 { correctedBall with
+                    Position = position
                     Spin = spin
                     Control = BallControl.Receiving(side, profile.Id, world.State.Tick) }
             else

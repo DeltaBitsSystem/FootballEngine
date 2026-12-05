@@ -709,13 +709,13 @@ module AppState =
                                 | Some l -> l
                                 | None ->
                                     { Formation = formation
-                                      Tactics = TeamTactics.Balanced
-                                      Instructions = Some TacticalInstructions.defaultInstructions
+                                      Philosophy = Philosophy.Possession
+                                      Instructions = Philosophy.instructions Philosophy.Possession
                                       Slots = [] }
 
                             Some
                                 { Formation = formation
-                                  Tactics = lineup.Tactics
+                                  Philosophy = lineup.Philosophy
                                   Instructions = lineup.Instructions
                                   Slots = buildNewLineupSlots formation currentLineupOpt })
                         gs
@@ -725,11 +725,19 @@ module AppState =
                     SelectedTactics = formation },
                 Cmd.none)
 
-        | TacticsMsg(TacticsMsg.SetTeamTactics tactics) ->
+        | TacticsMsg(TacticsMsg.SetPhilosophy philosophy) ->
             withGame (fun gs ->
                 let state = pushTacticsHistory gs state
 
-                let newGs = editLineup (Option.map (fun l -> { l with Tactics = tactics })) gs
+                // A philosophy is a named set of instructions, so picking one replaces them; the formation and the
+                // eleven stay the manager's own choice.
+                let newGs =
+                    editLineup
+                        (Option.map (fun l ->
+                            { l with
+                                Philosophy = philosophy
+                                Instructions = Philosophy.instructions philosophy }))
+                        gs
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs) },
@@ -742,12 +750,8 @@ module AppState =
                 let newGs =
                     editLineup
                         (Option.map (fun lineup ->
-                            let instr =
-                                lineup.Instructions
-                                |> Option.defaultValue TacticalInstructions.defaultInstructions
-
                             { lineup with
-                                Instructions = Some(f instr) }))
+                                Instructions = f lineup.Instructions }))
                         gs
 
                 { state with
@@ -781,8 +785,8 @@ module AppState =
                         (fun currentLineupOpt ->
                             let defaultLineup =
                                 { Formation = state.SelectedTactics
-                                  Tactics = TeamTactics.Balanced
-                                  Instructions = Some TacticalInstructions.defaultInstructions
+                                  Philosophy = Philosophy.Possession
+                                  Instructions = Philosophy.instructions Philosophy.Possession
                                   Slots =
                                     FormationData.getFormation state.SelectedTactics
                                     |> List.map (fun fs ->
@@ -843,8 +847,8 @@ module AppState =
                                 currentOpt
                                 |> Option.defaultValue
                                     { Formation = formation
-                                      Tactics = TeamTactics.Balanced
-                                      Instructions = Some TacticalInstructions.defaultInstructions
+                                      Philosophy = Philosophy.Possession
+                                      Instructions = Philosophy.instructions Philosophy.Possession
                                       Slots = [] }
 
                             let filled =

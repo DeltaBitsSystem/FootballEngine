@@ -80,13 +80,10 @@ module RivalCoachPresenter =
     let stars (coach: Staff) : int =
         1 + int (System.Math.Round(ManagerMind.reading coach * 4.0))
 
-    let private philosophyText (es: bool) (philosophy: CoachPhilosophy) =
-        match philosophy with
-        | CoachPhilosophy.Possession -> if es then "posesión" else "possession"
-        | CoachPhilosophy.Pressing -> if es then "presión alta" else "high press"
-        | CoachPhilosophy.Counter -> if es then "contragolpe" else "counter-attack"
-        | CoachPhilosophy.Direct -> if es then "juego directo" else "direct play"
-        | CoachPhilosophy.Fortress -> if es then "bloque bajo" else "low block"
+    let private philosophyText (es: bool) (philosophy: Philosophy) =
+        // The name sits mid-sentence after a colon, where both languages write it in lower case.
+        (Localization.resolveIn (if es then Locale.Es else Locale.En) (TacticsText.philosophy philosophy) [])
+            .ToLowerInvariant()
 
     let planReason (es: bool) (cfg: RivalManagerConfig) (coach: Staff) (user: Staff option) (note: GamePlanNote) =
         match note.Approach with
@@ -135,7 +132,9 @@ module RivalCoachPresenter =
                 "He feels outmatched: he will sit deep and hit on the break"
 
     /// None when the user has no next fixture, the rival has no head coach, or the coach cannot field a plan.
-    let project (es: bool) (cfg: RivalManagerConfig) (gs: GameState) : RivalCoachVM option =
+    let project (es: bool) (balance: BalanceConfig) (gs: GameState) : RivalCoachVM option =
+        let cfg = balance.RivalManager
+
         GameState.getUserNextFixture gs
         |> Option.bind (fun (_, fixture) ->
             let rivalId =
@@ -157,7 +156,7 @@ module RivalCoachPresenter =
                     |> Option.map (fun r -> Meetings(r.Played, r.Lost, r.Drawn, r.Won))
                     |> Option.defaultValue FirstMeeting
 
-                let plan = GamePlanner.preview cfg gs fixture
+                let plan = GamePlanner.preview balance gs fixture
 
                 { CoachName = coach.Name
                   Archetype = archetype

@@ -16,7 +16,8 @@ module UpdateModEditor =
           LeagueNames = []
           LeagueRules = []
           Clubs = []
-          Cups = [] }
+          Cups = []
+          Culture = None }
 
     let createEmptyLeague _name =
         { LeagueRulesDto.PointsForWin = 3
@@ -30,7 +31,8 @@ module UpdateModEditor =
           LeagueLevel = level
           Reputation = Some 5000
           Kit = None
-          Players = [] }
+          Players = []
+          Identity = None }
 
     let createEmptyPlayer name position =
         { PlayerEntryDto.Name = name

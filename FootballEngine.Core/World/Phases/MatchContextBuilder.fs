@@ -207,7 +207,9 @@ module MatchContextBuilder =
           Tempo = norm i.Tempo
           Directness = norm i.Directness
           Mentality = norm i.Mentality
-          PressTriggerZone = norm i.PressTriggerZone }
+          PressTriggerZone = norm i.PressTriggerZone
+          Marking = i.Marking
+          Movement = i.Movement }
 
     /// The signature is what the scouting memory keys its trust on: the same
     /// identity check CounterPlan.ofMemory runs, so both sides agree on what
@@ -334,6 +336,17 @@ module MatchContextBuilder =
                   SubstitutionRules = substitutionRules
                   Config = config
                   TieResolution = tieResolutionOf gs fixture }
+        }
+
+    /// The plans both sides take onto the pitch, read from the same lineups the context is built from.
+    let fieldedPlans (gs: GameState) (fixture: MatchFixture) : FieldedPlans option =
+        option {
+            let! home = GameState.getLineup fixture.HomeClubId gs
+            let! away = GameState.getLineup fixture.AwayClubId gs
+
+            return
+                { Home = TacticalPlan.fromLineup home
+                  Away = TacticalPlan.fromLineup away }
         }
 
     /// Save-aware helper: derives effective BalanceConfig from SaveSettings (Save > default).

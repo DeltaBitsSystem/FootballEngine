@@ -32,8 +32,7 @@ module PlannerEvaluatorTests =
           PassBall = BalanceConfig.defaultConfig.Ball
           PassArrivalSpeed = BalanceConfig.defaultConfig.Actions.PassArrivalSpeed
           PassArrivalSpeedGain = BalanceConfig.defaultConfig.Actions.PassArrivalSpeedGain
-          MaxPassDistance = BalanceConfig.defaultConfig.Actions.MaxPassExecutionDistance
-          CarrySpeed = 4.0<meterPerSecond> }
+          MaxPassDistance = BalanceConfig.defaultConfig.Actions.MaxPassExecutionDistance }
 
     let private farOpps =
         [ 1, -40.0, 25.0

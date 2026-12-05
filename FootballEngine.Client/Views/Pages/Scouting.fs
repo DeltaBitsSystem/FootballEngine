@@ -63,7 +63,7 @@ module Scouting =
               ) ]
         :> IView
 
-    let private instructionChip (label: string) (value: int) (maxValue: int) =
+    let private chip (text: string) =
         Border.create
             [ Border.background (Theme.withAlpha "15" Theme.AccentAlt)
               Border.borderBrush (Theme.withAlpha "35" Theme.AccentAlt)
@@ -72,25 +72,26 @@ module Scouting =
               Border.padding (8.0, 4.0)
               Border.child (
                   TextBlock.create
-                      [ TextBlock.text $"{label} {value}/{maxValue}"
+                      [ TextBlock.text text
                         TextBlock.fontSize 10.0
                         TextBlock.fontWeight FontWeight.SemiBold
                         TextBlock.foreground Theme.TextMain ]
               ) ]
 
     let private instructionsPanel (instructions: TacticalInstructions) =
+        let resolve key = Localization.resolve key []
+
         WrapPanel.create
             [ WrapPanel.margin (16.0, 0.0, 16.0, 12.0)
               WrapPanel.children (
-                  [ "Mentality", instructions.Mentality, 4
-                    "Defensive Line", instructions.DefensiveLine, 4
-                    "Pressing", instructions.PressingIntensity, 4
-                    "Width", instructions.Width, 4
-                    "Tempo", instructions.Tempo, 4
-                    "Directness", instructions.Directness, 4
-                    "Press Trigger", instructions.PressTriggerZone, 2
-                    "Defensive Shape", instructions.DefensiveShape, 4 ]
-                  |> List.map (fun (label, v, maxV) -> instructionChip label v maxV)
+                  [ for instruction in TacticalInstructions.all do
+                        chip
+                            $"{resolve (TacticsText.instruction instruction)} {TacticalInstructions.get instruction instructions}/{TacticalInstructions.MaxLevel}"
+                    chip
+                        $"{resolve TranslationKey.TacticsMarking}: {resolve (TacticsText.marking instructions.Marking)}"
+                    chip
+                        $"{resolve TranslationKey.TacticsMovement}: {resolve (TacticsText.movement instructions.Movement)}" ]
+                  |> List.map (fun view -> view :> IView)
               ) ]
         :> IView
 

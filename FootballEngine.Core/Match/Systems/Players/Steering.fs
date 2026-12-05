@@ -115,14 +115,36 @@ module PlayerSteering =
         if px2 >= radius * radius && along > 0.0 && along < 1.0 && c2 < radius * radius then
             let c = sqrt c2
 
-            let ux, uy =
+            let sx, sy =
                 if c > 1e-3 then
                     cx / c, cy / c
                 else
                     let w = sqrt w2
                     -wy / w, wx / w
 
-            struct (bx + ux * radius * 1.1, by + uy * radius * 1.1)
+            // Round the body along the tangent on that side and a radius past it: a straight line to a point beside
+            // the body cuts the chord of the clearance, and a player close to it walked onto the lying man.
+            let d = sqrt px2
+            let r = min (radius * 1.1) d
+            let theta = atan2 sy0 sx0
+            let alpha = acos (r / d)
+
+            let toward a =
+                cos (theta + a) * sx + sin (theta + a) * sy
+
+            let a = if toward alpha >= toward -alpha then alpha else -alpha
+            let tx, ty = r * cos (theta + a), r * sin (theta + a)
+            let dx, dy = tx - sx0, ty - sy0
+            let length = sqrt (dx * dx + dy * dy)
+
+            let ux, uy =
+                if length > 1e-3 then
+                    dx / length, dy / length
+                else
+                    let px, py = -sin theta, cos theta
+                    if px * sx + py * sy >= 0.0 then px, py else -px, -py
+
+            struct (bx + tx + ux * radius, by + ty + uy * radius)
         elif ox * ox + oy * oy < radius * radius || px2 < radius * radius then
             let n = sqrt px2
 
@@ -152,7 +174,7 @@ module PlayerSteering =
 
         // The carrier first: a fallen body is the harder limit, so it has the last word on the target.
         match own.SteerIntent.Kind.[slot], world.State.Ball.Control with
-        | (IntentCode.Press | IntentCode.Contain),
+        | (IntentCode.Press | IntentCode.Contain | IntentCode.Engage),
           (BallControl.Controlled(owner, carrier) | BallControl.Receiving(owner, carrier, _)) when owner <> side ->
             let carrierSlot = MatchWorld.slotIndex ctx owner carrier
 
@@ -271,7 +293,8 @@ module PlayerSteering =
         // he is waiting for, nor check the carrier's cut. Out of position he turns and sprints to his spot first:
         // shuffling there at backpedal pace, he lost every race with a carrier and let him walk into the box.
         let watchesBall =
-            frame.SteerIntent.Kind.[slot] = IntentCode.Contain
+            (frame.SteerIntent.Kind.[slot] = IntentCode.Contain
+             || frame.SteerIntent.Kind.[slot] = IntentCode.Engage)
             && (tx - px) * (tx - px) + (ty - py) * (ty - py) <= float cfg.JockeyDistance ** 2.0
 
         frame.TargetFacing.[slot] <-
@@ -304,7 +327,7 @@ module PlayerSteering =
         let leadX, leadY =
             match frame.SteerIntent.Kind.[slot], world.State.Ball.Control with
             | _ when world.State.Flow <> MatchFlow.Live -> 0.0, 0.0
-            | (IntentCode.Press | IntentCode.Contain),
+            | (IntentCode.Press | IntentCode.Contain | IntentCode.Engage),
               (BallControl.Controlled(owner, carrier) | BallControl.Receiving(owner, carrier, _)) when owner <> side ->
                 let carrierSlot = MatchWorld.slotIndex ctx owner carrier
                 let carrierFrame = (MatchWorld.team world owner).Frame
@@ -313,7 +336,19 @@ module PlayerSteering =
                     carrierSlot >= 0
                     && carrierFrame.ContactState.[carrierSlot].Status <> BodyContactStatus.BodyFalling
                 then
-                    float carrierFrame.VelX.[carrierSlot], float carrierFrame.VelY.[carrierSlot]
+                    let vx = float carrierFrame.VelX.[carrierSlot]
+                    let vy = float carrierFrame.VelY.[carrierSlot]
+
+                    if frame.SteerIntent.Kind.[slot] = IntentCode.Engage then
+                        // He follows the carrier across but not back toward goal: holding his ground is what makes
+                        // the carrier come into his reach instead of walking him into the box.
+                        let gx = float (MatchMath.ownGoalX side) - float world.State.Ball.Position.X
+                        let gy = -float world.State.Ball.Position.Y
+                        let length = max 1e-6 (sqrt (gx * gx + gy * gy))
+                        let retreat = max 0.0 ((vx * gx + vy * gy) / length)
+                        vx - retreat * gx / length, vy - retreat * gy / length
+                    else
+                        vx, vy
                 else
                     0.0, 0.0
             | IntentCode.Mark, _ when frame.SteerMarks.[slot] >= 0 ->
@@ -336,22 +371,38 @@ module PlayerSteering =
                 | PhaseKind.Defending -> 0.1
                 | PhaseKind.TransitionDefend -> 0.2
 
+            // A man keeping his place eases his pace over a long gap. A marker, a man regrouping and one taking his
+            // place at a dead ball ease over a shorter one, the regrouping man from a jog: their duty has a reason to
+            // hurry only while the gap is large. The rest (pressing, a run, the carrier) go at their effort.
+            let mutable shapePace = false
+            let mutable dutyFloor = ValueNone
+
             let speedMult =
                 let transition = team.Latched.InTransition
 
                 match frame.SteerIntent.Kind.[slot] with
                 // The man on the ball must keep pace with the carrier or the carrier simply runs past his path.
-                | IntentCode.Contain -> 1.0
+                | IntentCode.Contain
+                | IntentCode.Engage -> 1.0
                 | IntentCode.Cover when transition -> ctx.Config.DefensiveTransition.CoverEffort
-                | IntentCode.Mark -> ctx.Config.DefensiveTransition.MarkEffort
+                | IntentCode.Mark ->
+                    dutyFloor <- ValueSome(float cfg.WalkSpeed)
+                    ctx.Config.DefensiveTransition.MarkEffort
                 // A man behind the play or guarding depth is out of place by definition; jogging back once the
                 // transition latch had cleared left him outside the post while the carrier walked into the box.
-                | IntentCode.Regroup -> ctx.Config.DefensiveTransition.RecoveryEffort
+                | IntentCode.Regroup ->
+                    dutyFloor <- ValueSome(float cfg.JogSpeed)
+                    ctx.Config.DefensiveTransition.RecoveryEffort
                 | IntentCode.BallCarry -> cfg.CarryEffort
+                | IntentCode.SetPieceRun when world.State.Flow <> MatchFlow.Live ->
+                    dutyFloor <- ValueSome(float cfg.WalkSpeed)
+                    1.0
                 | IntentCode.ExecuteRun
                 | IntentCode.Press
                 | IntentCode.SetPieceRun -> 1.0
-                | _ -> phaseBoost
+                | _ ->
+                    shapePace <- true
+                    phaseBoost
 
             let runningSpeed =
                 float cfg.JogSpeed + (float cfg.SprintSpeed - float cfg.JogSpeed) * speedMult
@@ -386,9 +437,43 @@ module PlayerSteering =
                 if dist <= 0.05 then
                     0.0
                 elif dist < float cfg.ReactiveRadius then
-                    desiredSpeed * (dist / float cfg.ReactiveRadius)
+                    // A man a stride or two from his place steps into it; easing in from his running pace kept the
+                    // shape jogging after a spot that moves with every pass, two fifths of the match at 2 to 4 m/s.
+                    // The keeper's place is his angle on the ball, and he keeps it at his full pace.
+                    let arrival =
+                        if frame.SlotRoles.[slot] = SlotRole.Goalkeeper then
+                            desiredSpeed
+                        elif shapePace then
+                            min desiredSpeed (float cfg.WalkSpeed)
+                        else
+                            match dutyFloor with
+                            | ValueSome floor -> min desiredSpeed floor
+                            | ValueNone -> desiredSpeed
+
+                    arrival * (dist / float cfg.ReactiveRadius)
+                elif shapePace then
+                    let walk = min desiredSpeed (float cfg.WalkSpeed)
+
+                    let share =
+                        MatchMath.clamp01 (
+                            (dist - float cfg.ReactiveRadius)
+                            / (float cfg.PaceEaseDistance - float cfg.ReactiveRadius)
+                        )
+
+                    walk + (desiredSpeed - walk) * share
                 else
-                    desiredSpeed
+                    match dutyFloor with
+                    | ValueSome floor ->
+                        let floor = min desiredSpeed floor
+
+                        let share =
+                            MatchMath.clamp01 (
+                                (dist - float cfg.ReactiveRadius)
+                                / (float cfg.DutyEaseDistance - float cfg.ReactiveRadius)
+                            )
+
+                        floor + (desiredSpeed - floor) * share
+                    | ValueNone -> desiredSpeed
 
             let ux, uy =
                 if dist <= 0.05 then
@@ -443,12 +528,14 @@ module PlayerSteering =
                     // Tiredness follows effort: condition decays by actual
                     // running speed, and stops (halftime) recover it.
                     let running =
-                        sqrt (
-                            float frame.VelX.[slot] * float frame.VelX.[slot]
-                            + float frame.VelY.[slot] * float frame.VelY.[slot]
-                        )
-                        / 8.0
-                        |> MatchMath.clamp 0.2 1.0
+                        let speed =
+                            sqrt (
+                                float frame.VelX.[slot] * float frame.VelX.[slot]
+                                + float frame.VelY.[slot] * float frame.VelY.[slot]
+                            )
+
+                        (speed / float cfg.ConditionEffortSpeed) ** cfg.ConditionEffortExponent
+                        |> MatchMath.clamp cfg.ConditionEffortFloor 1.0
 
                     let stored = float32 (MatchMath.clamp01 (c - decay * running))
                     let next = float stored

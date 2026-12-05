@@ -30,18 +30,41 @@ module PassIntercept =
     /// then strikes (Pass.launch) both read this one solution, so the pass that is judged is the pass that is played.
     [<Struct>]
     type PassPlan =
-        { TargetX: float<meter>
-          TargetY: float<meter>
-          Length: float
-          Lofted: bool }
+        {
+            TargetX: float<meter>
+            TargetY: float<meter>
+            Length: float
+            Lofted: bool
+            /// Played into the space behind the offside line for the receiver to run onto.
+            Through: bool
+        }
 
-    let plan (cfg: BalanceConfig) (world: World) (side: ClubSide) (targetSlot: int) : PassPlan =
+    let plan
+        (cfg: BalanceConfig)
+        (world: World)
+        (side: ClubSide)
+        (targetSlot: int)
+        (offsideLine: float<meter>)
+        : PassPlan =
         let frame = (MatchWorld.team world side).Frame
         let actions = cfg.Actions
         let originX = world.State.Ball.Position.X
         let originY = world.State.Ball.Position.Y
         let rx = MatchWorld.posX frame targetSlot
         let ry = MatchWorld.posY frame targetSlot
+        let dir = MatchMath.goalDirection side
+        let onside = float (offsideLine - rx) * dir
+
+        let throughX =
+            float (offsideLine + actions.ThroughBallDepth * dir) * dir
+            |> min (float (Pitch.HalfLength - actions.ThroughBallKeeperGap))
+
+        let through =
+            targetSlot <> 0
+            && onside >= 0.0
+            && onside <= float actions.ThroughBallBand
+            && float rx * dir > float originX * dir
+            && throughX - float rx * dir >= float actions.ThroughBallMinRun
 
         let leadSeconds =
             (BallAero.pass
@@ -56,18 +79,26 @@ module PassIntercept =
         let inset = float cfg.Positioning.TargetInset
 
         let targetX =
-            MatchMath.clamp
-                (-(float Pitch.HalfLength - inset))
-                (float Pitch.HalfLength - inset)
-                (float rx + float frame.VelX.[targetSlot] * leadSeconds)
-            * 1.0<meter>
+            if through then
+                throughX * dir * 1.0<meter>
+            else
+                MatchMath.clamp
+                    (-(float Pitch.HalfLength - inset))
+                    (float Pitch.HalfLength - inset)
+                    (float rx + float frame.VelX.[targetSlot] * leadSeconds)
+                * 1.0<meter>
 
+        // A ball in behind is played straight down his side of the pitch; he runs onto it rather than across.
         let targetY =
-            MatchMath.clamp
-                (-(float Pitch.HalfWidth - inset))
-                (float Pitch.HalfWidth - inset)
-                (float ry + float frame.VelY.[targetSlot] * leadSeconds)
-            * 1.0<meter>
+            if through then
+                MatchMath.clamp (-(float Pitch.HalfWidth - inset)) (float Pitch.HalfWidth - inset) (float ry)
+                * 1.0<meter>
+            else
+                MatchMath.clamp
+                    (-(float Pitch.HalfWidth - inset))
+                    (float Pitch.HalfWidth - inset)
+                    (float ry + float frame.VelY.[targetSlot] * leadSeconds)
+                * 1.0<meter>
 
         let length = max (float (MatchMath.dist originX originY targetX targetY)) 0.001
 
@@ -92,7 +123,8 @@ module PassIntercept =
           Lofted =
             length >= float actions.LoftedPassDistance
             || (length >= float actions.LoftedPassMinDistance
-                && (laneBlocked || not frame.LaneClear.[targetSlot])) }
+                && (laneBlocked || not frame.LaneClear.[targetSlot]))
+          Through = through }
 
     /// The binding constraint: steps for the fastest non-GK opponent to reach
     /// the ball. The GK is excluded — a keeper never leaves his line for a

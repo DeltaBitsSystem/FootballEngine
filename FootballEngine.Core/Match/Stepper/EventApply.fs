@@ -10,6 +10,31 @@ module EventApply =
     let private restartSpot (kind: SetPieceKind) (side: ClubSide) (ball: BallState) =
         MatchMath.restartSpot kind side ball.Position.X ball.Position.Y
 
+    /// Whether a restart awarded now must wait for an injury pause that is still running.
+    let private holdsAward (world: World) =
+        match world.State.Flow with
+        | MatchFlow.InjuryPause(remaining, _, _) -> remaining > 0<tickDelta>
+        | _ -> false
+
+    /// The first restart awarded during the pause is the one it ends with: it is for what happened as play stopped,
+    /// usually the foul that hurt the player; a ball that rolls out afterwards was already dead.
+    let private holdAward (world: World) kind side x y =
+        match world.State.Flow with
+        | MatchFlow.InjuryPause(remaining, down, ValueNone) ->
+            world.State <-
+                { world.State with
+                    Flow =
+                        MatchFlow.InjuryPause(
+                            remaining,
+                            down,
+                            ValueSome
+                                { Kind = kind
+                                  Side = side
+                                  X = x
+                                  Y = y }
+                        ) }
+        | _ -> ()
+
     let private isStoppage flow =
         match flow with
         | MatchFlow.PreMatch
@@ -778,6 +803,11 @@ module EventApply =
                         y
                     |> ignore
                 | ValueNone -> ()
+            | EventData.SetPiece(kind, side) when holdsAward world ->
+                let x, y = restartSpot kind side world.State.Ball
+                holdAward world kind side x y
+            | EventData.SetPieceAt(kind, side, x, y) when holdsAward world && kind <> SetPieceKind.DroppedBall ->
+                holdAward world kind side x y
             | EventData.SetPiece(kind, side) ->
                 let x, y = restartSpot kind side world.State.Ball
 
@@ -812,7 +842,7 @@ module EventApply =
                         restartCause world kind
 
                 match world.State.Flow with
-                | MatchFlow.InjuryPause(_, ValueSome injured) -> sidelineInjured ctx world tick injured
+                | MatchFlow.InjuryPause(_, ValueSome injured, _) -> sidelineInjured ctx world tick injured
                 | _ -> ()
 
                 applyRestart ctx world tick cause kind side x y |> ignore
@@ -884,7 +914,7 @@ module EventApply =
                 if severity >= 3 && world.State.Flow = MatchFlow.Live then
                     world.State <-
                         { world.State with
-                            Flow = MatchFlow.InjuryPause(duration, ValueSome player) }
+                            Flow = MatchFlow.InjuryPause(duration, ValueSome player, ValueNone) }
                 else
                     sidelineInjured ctx world tick player
 
@@ -894,7 +924,7 @@ module EventApply =
                     | _ when severity >= 3 ->
                         world.State <-
                             { world.State with
-                                Flow = MatchFlow.InjuryPause(duration, ValueNone) }
+                                Flow = MatchFlow.InjuryPause(duration, ValueNone, ValueNone) }
                     | _ -> ()
             | EventData.Substitution(outgoing, incoming) ->
                 if not (applySubstitutionEffect ctx world tick outgoing incoming) then

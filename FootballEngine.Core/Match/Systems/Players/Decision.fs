@@ -171,7 +171,7 @@ module PlayerDecision =
             ValueNone
         else
             // The pass as it would be struck: led to the receiver's run, through the air when long or over a body.
-            let plan = PassIntercept.plan ctx.Config world side s2
+            let plan = PassIntercept.plan ctx.Config world side s2 offsideLine
 
             if
                 not (frame.LaneClear.[s2] || plan.Lofted)
@@ -272,8 +272,15 @@ module PlayerDecision =
         for s2 in MatchWorld.activeSlots frame do
             match passCompletionTo ctx world side slot pparams offsideLine s2 with
             | ValueSome completion ->
-                let rx = MatchWorld.posX frame s2
-                let ry = MatchWorld.posY frame s2
+                // A ball in behind is worth where it is collected, past the line, not where its receiver stands now.
+                let plan = PassIntercept.plan ctx.Config world side s2 offsideLine
+
+                let rx, ry =
+                    if plan.Through then
+                        plan.TargetX, plan.TargetY
+                    else
+                        MatchWorld.posX frame s2, MatchWorld.posY frame s2
+
                 let longBall = MatchMath.dist x y rx ry > float ctx.Config.Actions.PassLongThreshold
 
                 let style =
@@ -395,7 +402,13 @@ module PlayerDecision =
                 - ctx.Config.Team.PatternCenterBias * float team.Emergent.ChannelCenter
 
             let style = channelBias + e.StyleCrossWidth * float team.Directive.Params.Width
-            options.InsertFirst(DecisionValue.cross e ctx.Config.Actions side crossing + e.StyleValue * style, 5, -1)
+
+            options.InsertFirst(
+                DecisionValue.cross e ctx.Config.Actions side crossing x y
+                + e.StyleValue * style,
+                5,
+                -1
+            )
 
         let keep =
             let struct (dribbling, tackling, opponents, blockers) =

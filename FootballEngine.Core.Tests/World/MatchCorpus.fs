@@ -33,6 +33,20 @@ module MatchCorpus =
         | Some ctx -> ctx
         | None -> failtestf "corpus fixture %A has no context" fixture.Id
 
+    /// The corpus fixture a seed plays, under `cfg`, after `edit` changes the world it is built from (both clubs'
+    /// lineups, say). The fixture is the one `context` would play for the same seed.
+    let contextEdited
+        (cfg: BalanceConfig)
+        (seed: uint64)
+        (edit: FootballEngine.Domain.GameState -> FootballEngine.Domain.MatchFixture -> FootballEngine.Domain.GameState)
+        : MatchContext =
+        let gs, fixtures = world.Value
+        let fixture = fixtures[int (seed % uint64 fixtures.Length)]
+
+        match FootballEngine.World.Phases.MatchContextBuilder.build (edit gs fixture) fixture cfg with
+        | Some ctx -> ctx
+        | None -> failtestf "corpus fixture %A has no context" fixture.Id
+
     /// Seeds of an `n` match corpus starting at `seedBase`.
     let seeds (seedBase: uint64) (n: int) : uint64[] =
         [| for i in 0 .. n - 1 -> seedBase + uint64 i * 1013UL |]

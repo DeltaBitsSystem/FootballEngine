@@ -57,6 +57,15 @@ module DecisionValue =
             - e.CarryBlockPenalty * float blockers
         )
 
+    /// A body at (ox, oy) moved `closing` metres straight toward the ball at (bx, by), stopping on it.
+    let closedOn (bx: float) (by: float) (ox: float) (oy: float) (closing: float) : struct (float * float) =
+        let dx, dy = bx - ox, by - oy
+        let d = sqrt (dx * dx + dy * dy)
+
+        if d <= closing then struct (bx, by)
+        elif closing <= 0.0 then struct (ox, oy)
+        else struct (ox + dx / d * closing, oy + dy / d * closing)
+
     /// Whether a body at (ox, oy) stands inside the triangle from the ball at (x, y) to the posts, widened by
     /// ShotBlockBodyWidth. One rule for the carrier's shot, the planner's projected shots and the tests.
     let inShotLane (e: ExpectedValueConfig) (side: ClubSide) (x: float) (y: float) (ox: float) (oy: float) : bool =
@@ -193,12 +202,24 @@ module DecisionValue =
     let crossMet (e: ExpectedValueConfig) (crossing: float) : float =
         MatchMath.clamp01 (e.CrossBaseSuccess * crossing / 60.0)
 
-    /// A cross met by a teammate is a header at goal; one that is not is the opponent's ball in their own box.
-    let cross (e: ExpectedValueConfig) (a: ActionsConfig) (side: ClubSide) (crossing: float) : float =
+    /// A cross met by a teammate is a header at goal. One nobody meets is still the attack's ball some of the time,
+    /// worth about what holding it here was; otherwise it is the opponent's ball in their own box.
+    let cross
+        (e: ExpectedValueConfig)
+        (a: ActionsConfig)
+        (side: ClubSide)
+        (crossing: float)
+        (x: float<meter>)
+        (y: float<meter>)
+        : float =
         let met = crossMet e crossing
         let zone = (a.CrossZoneNear + a.CrossZoneFar) / 2.0
         let boxX = MatchMath.goalX side - zone * MatchMath.goalDirection side
-        met * e.HeaderConversion - (1.0 - met) * concession e side boxX 0.0<meter>
+
+        met * e.HeaderConversion
+        + (1.0 - met)
+          * (e.CrossRetention * threat e side x y
+             - (1.0 - e.CrossRetention) * concession e side boxX 0.0<meter>)
 
     /// A clearance gives up the ball but moves the danger: it concedes a share of the opponent's threat here.
     let clear (e: ExpectedValueConfig) (side: ClubSide) (x: float<meter>) (y: float<meter>) : float =
@@ -208,9 +229,12 @@ module DecisionValue =
     /// teammate in support.
     /// Chance a ball held with the nearest opponent this far away is lost before the holder's next action.
     let holdLoss (e: ExpectedValueConfig) (nearestOpponent: float) (supported: bool) : float =
-        e.LossNear
-        * exp (-nearestOpponent / float e.LossRange)
-        * (if supported then 1.0 - e.SupportRelief else 1.0)
+        let challenged =
+            e.LossNear
+            * exp (-nearestOpponent / float e.LossRange)
+            * (if supported then 1.0 - e.SupportRelief else 1.0)
+
+        min 1.0 (e.LossFloor + challenged)
 
     let held
         (e: ExpectedValueConfig)

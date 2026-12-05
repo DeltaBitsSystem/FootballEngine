@@ -88,16 +88,6 @@ type StaffContract =
       Salary: Money
       ExpiryYear: int }
 
-/// The football a coach believes in: it picks his base plan and the formation he prefers. Qualified access keeps
-/// `Pressing` and `Counter` from shadowing the TeamTactics cases of the same name.
-[<RequireQualifiedAccess>]
-type CoachPhilosophy =
-    | Possession
-    | Pressing
-    | Counter
-    | Direct
-    | Fortress
-
 /// What one coach remembers of his meetings with another coach. Keyed by coach, not club, so a grudge outlives
 /// the contract that started it.
 type RivalRecord =
@@ -133,7 +123,7 @@ type GamePlanNote =
 
 /// The personality of a coach. Traits run 1..20 like every other staff attribute.
 type ManagerMind =
-    { Philosophy: CoachPhilosophy
+    { Philosophy: Philosophy
       Boldness: int
       Temperament: int
       Pride: int

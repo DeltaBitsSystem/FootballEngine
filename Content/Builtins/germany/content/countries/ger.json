@@ -753,6 +753,20 @@
         "Name": "Deutscher Landespokal",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 4,
+        "Counter": 3,
+        "Direct": 1,
+        "Fortress": 1,
+        "Fluid": 1
+      },
+      "Technique": 0,
+      "Physique": 1,
+      "Pace": 0,
+      "Defending": 1
+    }
   }
 }

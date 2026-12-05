@@ -12,8 +12,8 @@ module BeliefCalibrationTests =
     /// Held out from the fit, which plays the corpus from seed 42.
     let private seedBase = 4660UL
     /// Enough decided shots that a shot belief off by a factor of two sits beyond the tolerance (24 matches left
-    /// a halved belief at 3.7 standard errors).
-    let private matches = 40
+    /// a halved belief at 3.7 standard errors; with carriers shooting less, 40 left it at 3.6).
+    let private matches = 60
 
     /// A band is judged when it holds enough samples for its rate to mean something.
     let private minimumCount = 150
@@ -107,6 +107,13 @@ module BeliefCalibrationTests =
         let met = crosses |> Array.filter _.Met |> Array.length
         (float met - Array.sum believed) / max 1e-9 spread
 
+    /// Standard errors between missed crosses the attack kept and the believed retention, scaled by `k`.
+    let private retentionZ (missed: BeliefAudit.CrossSample[]) (k: float) =
+        let p = min 1.0 (k * BalanceConfig.defaultConfig.ExpectedValue.CrossRetention)
+        let n = float missed.Length
+        let kept = missed |> Array.filter _.Retained |> Array.length
+        (float kept - n * p) / max 1e-9 (sqrt (n * p * (1.0 - p)))
+
     let tests =
         testList
             "BeliefCalibration"
@@ -160,6 +167,14 @@ module BeliefCalibrationTests =
                   let z = crossZ crosses 1.0
                   Expect.isLessThan (abs z) tolerance $"met crosses are {z:F2} standard errors from the belief")
 
+              testCase "a missed cross is kept by the attack as often as the crosser believes" (fun _ ->
+                  let _, _, crosses = actions.Value
+                  let missed = crosses |> Array.filter (fun c -> not c.Met)
+                  Expect.isGreaterThan missed.Length 100 "enough missed crosses to judge"
+                  let z = retentionZ missed 1.0
+
+                  Expect.isLessThan (abs z) tolerance $"kept missed crosses are {z:F2} standard errors from the belief")
+
               testCase "a belief twice too high or too low is caught" (fun _ ->
                   let possessions, shots, passes = samples.Value
 
@@ -180,4 +195,11 @@ module BeliefCalibrationTests =
                       Expect.isNonEmpty carryOff $"carry loss scaled by {k} is flagged"
                       let _, holdOff = holds |> holdLoss k ||> offLoss
                       Expect.isNonEmpty holdOff $"hold loss scaled by {k} is flagged"
-                      Expect.isGreaterThan (abs (crossZ crosses k)) tolerance $"cross chance scaled by {k} is flagged") ]
+                      Expect.isGreaterThan (abs (crossZ crosses k)) tolerance $"cross chance scaled by {k} is flagged"
+
+                      let missed = crosses |> Array.filter (fun c -> not c.Met)
+
+                      Expect.isGreaterThan
+                          (abs (retentionZ missed k))
+                          tolerance
+                          $"cross retention scaled by {k} is flagged") ]

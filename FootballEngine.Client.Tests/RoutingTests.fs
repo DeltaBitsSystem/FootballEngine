@@ -105,7 +105,8 @@ let matchNavigationTests =
                     HomeScore = None
                     AwayScore = None
                     Events = []
-                    Review = None }
+                    Review = None
+                    Plans = None }
 
               let competition =
                   { Id = CompetitionId 1

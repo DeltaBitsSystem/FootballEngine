@@ -124,14 +124,35 @@ module PlayerGen =
         | AMR -> normalInt 174.0 5.0 164 186, normalInt 70.0 4.0 60 80
         | ST -> normalInt 180.0 6.0 168 196, normalInt 76.0 5.0 66 88
 
-    let private attributeBiasFor (position: Position) (currentSkill: int) =
+    /// The points a country's academies add to an attribute's mean, by the group of qualities it belongs to.
+    let private cultureShift (culture: PlayingCulture) (attribute: string) =
+        match attribute with
+        | "BallControl"
+        | "Passing"
+        | "Dribbling" -> culture.Technique
+        | "Strength"
+        | "JumpingReach"
+        | "Stamina"
+        | "Heading" -> culture.Physique
+        | "Pace"
+        | "Acceleration"
+        | "Agility" -> culture.Pace
+        | "Tackling"
+        | "Marking"
+        | "Positioning" -> culture.Defending
+        | _ -> 0
+
+    let private attributeBiasFor (culture: PlayingCulture) (position: Position) (currentSkill: int) =
         let baseAbility = float currentSkill / 10.0
-        let atMean mean = normalInt mean 3.0 1 20
+        let mutable shift = 0
+        let atMean mean = normalInt (mean + float shift) 3.0 1 20
         let above delta = atMean (baseAbility + delta)
         let below delta = atMean (baseAbility - delta)
         let atBase () = atMean baseAbility
 
         fun (category: string) (attribute: string) ->
+            shift <- cultureShift culture attribute
+
             match category, attribute, position with
             | "tech", "Finishing", ST -> above 4.0
             | "tech", "Finishing", _ -> below 2.0
@@ -164,13 +185,13 @@ module PlayerGen =
           FreeKick = normalInt 8.0 4.0 1 20
           Penalty = normalInt 10.0 3.0 1 20 }
 
-    let private buildMental (currentSkill: int) : MentalStats =
+    let private buildMental (culture: PlayingCulture) (currentSkill: int) : MentalStats =
         let baseAbility = float currentSkill / 10.0
 
         { Aggression = normalInt 10.0 5.0 1 20
           Composure = normalInt baseAbility 3.0 1 20
           Vision = normalInt baseAbility 4.0 1 20
-          Positioning = normalInt baseAbility 3.0 1 20
+          Positioning = normalInt (baseAbility + float (cultureShift culture "Positioning")) 3.0 1 20
           Bravery = normalInt 10.0 4.0 1 20
           WorkRate = normalInt 12.0 3.0 1 20
           Concentration = normalInt baseAbility 2.0 1 20
@@ -213,9 +234,9 @@ module PlayerGen =
           PreferredFoot = preferredFootFor position
           Height = height
           Weight = weight
-          Physical = buildPhysical (attributeBiasFor position currentSkill)
-          Technical = buildTechnical (attributeBiasFor position currentSkill)
-          Mental = buildMental currentSkill
+          Physical = buildPhysical (attributeBiasFor countryData.Culture position currentSkill)
+          Technical = buildTechnical (attributeBiasFor countryData.Culture position currentSkill)
+          Mental = buildMental countryData.Culture currentSkill
           Goalkeeping = buildGoalkeeping position currentSkill
           Fitness =
             { Condition = normalInt 95.0 5.0 75 100
@@ -271,9 +292,9 @@ module PlayerGen =
             |> Option.defaultWith (fun () -> preferredFootFor entry.Position)
           Height = height
           Weight = weight
-          Physical = buildPhysical (attributeBiasFor entry.Position currentSkill)
-          Technical = buildTechnical (attributeBiasFor entry.Position currentSkill)
-          Mental = buildMental currentSkill
+          Physical = buildPhysical (attributeBiasFor countryData.Culture entry.Position currentSkill)
+          Technical = buildTechnical (attributeBiasFor countryData.Culture entry.Position currentSkill)
+          Mental = buildMental countryData.Culture currentSkill
           Goalkeeping = buildGoalkeeping entry.Position currentSkill
           Fitness =
             { Condition = normalInt 95.0 5.0 75 100

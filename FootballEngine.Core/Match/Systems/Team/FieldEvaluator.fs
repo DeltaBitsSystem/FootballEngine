@@ -219,3 +219,24 @@ module FieldEvaluator =
                 bestScore <- candidateScore
 
         best
+
+    /// Under free movement everyone in possession leaves his place to support the ball except the keeper and the
+    /// centre-backs, who stay as the rest defence that stops the counter when the ball is lost.
+    let roamsFreely (role: SlotRole) =
+        match role with
+        | SlotRole.Goalkeeper
+        | SlotRole.Defender -> false
+        | _ -> true
+
+    /// A free-moving attacker's anchor: his formation place shifted `pull` of the way toward the ball, but never
+    /// closer to it than `standoff`, where he would bring his marker onto the carrier instead of offering a pass.
+    let freeAnchor (pull: float) (standoff: float) (ballX: float) (ballY: float) (x: float) (y: float) =
+        let dx = ballX - x
+        let dy = ballY - y
+        let distance = sqrt (dx * dx + dy * dy)
+        let shift = min (pull * distance) (max 0.0 (distance - standoff))
+
+        if distance < 1e-6 then
+            FPoint.ofXY x y
+        else
+            FPoint.ofXY (x + shift * dx / distance) (y + shift * dy / distance)

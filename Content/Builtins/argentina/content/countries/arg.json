@@ -829,6 +829,20 @@
         "Name": "Copa Argentina",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 2,
+        "Pressing": 3,
+        "Counter": 3,
+        "Direct": 1,
+        "Fortress": 2,
+        "Fluid": 2
+      },
+      "Technique": 1,
+      "Physique": 0,
+      "Pace": 0,
+      "Defending": 1
+    }
   }
 }

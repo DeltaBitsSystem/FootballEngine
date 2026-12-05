@@ -162,6 +162,7 @@ module OwnGoalSafetyTests =
                                       kind = IntentCode.None
                                       || kind = IntentCode.Press
                                       || kind = IntentCode.Contain
+                                      || kind = IntentCode.Engage
                                       || kind = IntentCode.BallCarry
                                       || kind = IntentCode.ExecuteRun
                                       || kind = IntentCode.SetPieceRun

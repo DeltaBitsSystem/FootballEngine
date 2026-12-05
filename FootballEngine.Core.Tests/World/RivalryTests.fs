@@ -44,7 +44,8 @@ module RivalryTests =
               HomeScore = Some 1
               AwayScore = Some 0
               Events = []
-              Review = None }
+              Review = None
+              Plans = None }
 
         { Id = MatchId id
           Competition = cup
@@ -189,7 +190,8 @@ module RivalryTests =
                         HomeScore = None
                         AwayScore = None
                         Events = []
-                        Review = None }
+                        Review = None
+                        Plans = None }
 
                   let withFixtures (gs: GameState) =
                       let comp = gs.Competitions[league.Id]

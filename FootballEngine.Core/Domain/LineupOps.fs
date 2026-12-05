@@ -84,18 +84,24 @@ module LineupOps =
         assign formationSlots available []
 
     /// The lineup the club keeps when it still fields eleven of its players, or a fresh one for `formation`.
-    let autoLineup (current: Lineup option) (players: Player list) (formation: Formation) : Lineup =
+    /// A fresh lineup plays its coach's philosophy.
+    let autoLineup
+        (philosophy: Philosophy)
+        (current: Lineup option)
+        (players: Player list)
+        (formation: Formation)
+        : Lineup =
         match current with
         | Some lineup when countActiveSlots players lineup >= 11 -> lineup
         | _ ->
             { Formation = formation
-              Tactics = Balanced
-              Instructions = Some defaultInstructions
+              Philosophy = philosophy
+              Instructions = Philosophy.instructions philosophy
               Slots = buildSlots formation players }
 
     let ensureForClub (clubId: ClubId) (gs: GameState) : GameState =
         match gs.Clubs |> Map.tryFind clubId, GameState.headCoach clubId gs with
-        | Some club, Some _ ->
+        | Some club, Some coach ->
             let squad = club.Squad |> List.choose gs.Players.TryFind
 
             let isComplete =
@@ -106,7 +112,8 @@ module LineupOps =
             if isComplete then
                 gs
             else
-                let teamSheet = autoLineup club.TeamSheet squad (bestFormation squad)
+                let teamSheet =
+                    autoLineup coach.Mind.Philosophy club.TeamSheet squad (bestFormation squad)
 
                 { gs with
                     Clubs = gs.Clubs |> Map.add clubId { club with TeamSheet = Some teamSheet } }

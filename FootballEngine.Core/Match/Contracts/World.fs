@@ -353,7 +353,6 @@ type ChainRoot() =
     /// Bit per slot, as in `SlotMask`.
     member val GoalkeeperSlots = 0UL with get, set
     member val OurGoalkeeperSlots = 0UL with get, set
-    member val CarrySpeed = 0.0 with get, set
     member val OurCount = 0 with get, set
     member val OppCount = 0 with get, set
     /// A state with no opponent motion keeps its offside line instead of projecting it.

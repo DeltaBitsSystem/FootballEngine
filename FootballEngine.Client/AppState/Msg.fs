@@ -111,7 +111,7 @@ module AppMsgs =
     type TacticsMsg =
         | SelectSlot of int option
         | SetFormation of Formation
-        | SetTeamTactics of TeamTactics
+        | SetPhilosophy of Philosophy
         | SetInstruction of (TacticalInstructions -> TacticalInstructions)
         | DropPlayerInSlot of slotIndex: int * playerId: PlayerId
         | StartDrag of PlayerId

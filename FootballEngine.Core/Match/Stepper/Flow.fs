@@ -34,21 +34,24 @@ module Flow =
                 MatchFlow.VARReview(0<tickDelta>, incident), []
             else
                 MatchFlow.VARReview(remaining - 1<tickDelta>, incident), []
-        | MatchFlow.InjuryPause(remaining, down) ->
+        | MatchFlow.InjuryPause(remaining, down, awarded) ->
             if remaining <= 1<tickDelta> then
-                // Law 8.2: the ball is dropped where it was, to the side that last touched it.
-                let side =
-                    match MatchWorld.lastTouchSide ctx world with
-                    | ValueSome side -> side
-                    | ValueNone -> world.State.LastAttackingClub |> Option.defaultValue ClubSide.Home
+                let restart =
+                    match awarded with
+                    | ValueSome award -> EventData.SetPieceAt(award.Kind, award.Side, award.X, award.Y)
+                    | ValueNone ->
+                        // Law 8.2: the ball is dropped where it was, to the side that last touched it.
+                        let side =
+                            match MatchWorld.lastTouchSide ctx world with
+                            | ValueSome side -> side
+                            | ValueNone -> world.State.LastAttackingClub |> Option.defaultValue ClubSide.Home
 
-                let ball = world.State.Ball.Position
+                        let ball = world.State.Ball.Position
+                        EventData.SetPieceAt(SetPieceKind.DroppedBall, side, ball.X, ball.Y)
 
-                MatchFlow.InjuryPause(0<tickDelta>, down),
-                [ { Tick = tick
-                    Data = EventData.SetPieceAt(SetPieceKind.DroppedBall, side, ball.X, ball.Y) } ]
+                MatchFlow.InjuryPause(0<tickDelta>, down, awarded), [ { Tick = tick; Data = restart } ]
             else
-                MatchFlow.InjuryPause(remaining - 1<tickDelta>, down), []
+                MatchFlow.InjuryPause(remaining - 1<tickDelta>, down, awarded), []
         | MatchFlow.HalfTime(remaining) ->
             if remaining <= 1<tickDelta> then
                 MatchFlow.HalfTime 0<tickDelta>,

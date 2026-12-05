@@ -762,6 +762,20 @@
         "Name": "National Federation Cup",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 1,
+        "Pressing": 2,
+        "Counter": 3,
+        "Direct": 3,
+        "Fortress": 1,
+        "Fluid": 2
+      },
+      "Technique": 0,
+      "Physique": 2,
+      "Pace": 2,
+      "Defending": -1
+    }
   }
 }

@@ -61,7 +61,17 @@ type ClubEntryDto =
       LeagueLevel: int
       Reputation: int option
       Kit: ClubKitDto option
-      Players: PlayerEntryDto list }
+      Players: PlayerEntryDto list
+      Identity: string option }
+
+/// Philosophy weights keyed by philosophy code, and the four academy shifts.
+[<CLIMutable>]
+type PlayingCultureDto =
+    { Philosophies: Map<string, int>
+      Technique: int
+      Physique: int
+      Pace: int
+      Defending: int }
 
 /// Cup format with embedded name (unlike domain CupFormat which has no name).
 [<CLIMutable>]
@@ -83,7 +93,8 @@ type CountryDataDto =
       LeagueNames: string list
       LeagueRules: LeagueRulesDto list
       Clubs: ClubEntryDto list
-      Cups: CupEntryDto list }
+      Cups: CupEntryDto list
+      Culture: PlayingCultureDto option }
 
 // ─── International Competition DTOs ───
 

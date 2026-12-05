@@ -21,7 +21,6 @@
     <Compile Include="Match\Contracts\EngineTypes.fs"/>
     <Compile Include="Match\Contracts\MatchEvent.fs"/>
     <Compile Include="Match\Contracts\ScoutingConfig.fs"/>
-    <Compile Include="Match\Contracts\TacticsConfig.fs"/>
     <Compile Include="Domain\DomainTypes.fs"/>
     <Compile Include="Domain\WorldConfig.fs"/>
     <Compile Include="Domain\Country.fs"/>
@@ -32,6 +31,7 @@
     <Compile Include="Domain\TrainingPlans.fs"/>
     <Compile Include="Domain\PlayerExperience.fs"/>
     <Compile Include="Domain\Lineup.fs"/>
+    <Compile Include="Match\Contracts\TacticsConfig.fs"/>
     <Compile Include="Match\Contracts\RivalManagerConfig.fs"/>
     <Compile Include="Domain\TacticalSuitability.fs"/>
     <Compile Include="Domain\CoordinationMemory.fs"/>
@@ -55,6 +55,7 @@
     <Compile Include="Domain\Situation.fs"/>
     <Compile Include="Domain\DataLock.fs"/>
     <Compile Include="Domain\GameState.fs"/>
+    <Compile Include="Domain\LeagueProfile.fs"/>
     <Compile Include="Domain\Roster.fs"/>
     <Compile Include="Domain\Academy.fs"/>
     <Compile Include="Domain\Career.fs"/>
@@ -156,6 +157,7 @@
     <Compile Include="Match\Systems\Players\Actions\Cross.fs"/>
     <Compile Include="Match\Systems\Players\Actions\GK.fs"/>
     <Compile Include="Match\Systems\Players\Actions\SetPieceStrike.fs"/>
+     <Compile Include="Match\Systems\Players\ClearanceAim.fs"/>
      <Compile Include="Match\Systems\Players\AerialPlay.fs"/>
      <Compile Include="Match\Systems\Players\Actions.fs"/>
      <Compile Include="Match\Systems\Players\RestartPlanning.fs"/>

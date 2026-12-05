@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/egy.json",
-      "sha256": "31f0ab21ab077f1aa97ec2273432e76d16a08ff3ed13542abf63cf4d9445a383"
+      "sha256": "df53d75c38ccbc7f359f674306cbc15436ccecf6f0fee2f8de5d08f4062e1382"
     }
   ],
   "signature": null,
-  "packageSha256": "2bef379064d70e9f0d1139aef71a3367d2b091e5b2aced3891ca5a88ed5896b3"
+  "packageSha256": "fc41a641de8f9876637d003766c9551f39eff400d9f5582b7383517da6bb19ae"
 }

@@ -299,6 +299,7 @@ module AerialPlay =
         (contact: int<subtick>)
         (meetX: float)
         (meetY: float)
+        (contested: bool)
         : Rng =
         let cfg = ctx.Ctx.Config
         let aerial = cfg.Aerial
@@ -328,8 +329,16 @@ module AerialPlay =
             float aerial.HeaderAimHeightLow
             + (float aerial.HeaderAimHeightHigh - float aerial.HeaderAimHeightLow) * height
 
+        let turn =
+            let incoming = atan2 sample.Pvy sample.Pvx
+            let outgoing = atan2 (intendedY - meetY) (goalLineX - meetX)
+            abs (atan2 (sin (outgoing - incoming)) (cos (outgoing - incoming)))
+
         let errorSigma =
-            (aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading)) * reach
+            (aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading))
+            * reach
+            * (1.0 + aerial.HeaderTurnError * turn)
+            * (if contested then 1.0 + aerial.HeaderContestError else 1.0)
 
         let lateral, r3 = Rng.normal 0.0 errorSigma r2
 
@@ -400,6 +409,7 @@ module AerialPlay =
         (meetY: float)
         (kind: StrikeKind)
         (hands: bool)
+        (contested: bool)
         : Rng =
         let cfg = ctx.Ctx.Config
         let aerial = cfg.Aerial
@@ -422,8 +432,8 @@ module AerialPlay =
         let targetY =
             MatchMath.clamp (-limitY) limitY (meetY + shift * float aerial.ClearanceLateralShift)
 
-        // A head has the error of a header, larger the further the ball is turned from the line it came in on; a
-        // keeper's punch meets the ball square with both fists and keeps the aim.
+        // A head has the error of a header, larger the further the ball is turned from the line it came in on and
+        // with a rival at his shoulder; a keeper's punch meets the ball square with both fists and keeps the aim.
         let targetX, targetY, r4 =
             if hands then
                 targetX, targetY, r3
@@ -433,18 +443,17 @@ module AerialPlay =
                     | ValueSome slot -> float (MatchWorld.profileOf ctx.Ctx side slot).Heading / 100.0
                     | ValueNone -> 0.5
 
-                let ax, ay = targetX - meetX, targetY - meetY
-                let incoming = atan2 sample.Pvy sample.Pvx
-                let outgoing = atan2 ay ax
-                let turn = abs (atan2 (sin (outgoing - incoming)) (cos (outgoing - incoming)))
-
-                let sigma =
-                    (aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading))
-                    * (1.0 + aerial.ClearanceTurnError * turn)
-
-                let error, next = Rng.normal 0.0 sigma r3
-                let c, s = cos error, sin error
-                meetX + ax * c - ay * s, meetY + ax * s + ay * c, next
+                ClearanceAim.skew
+                    meetX
+                    meetY
+                    targetX
+                    targetY
+                    sample.Pvx
+                    sample.Pvy
+                    ((aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading))
+                     * (if contested then 1.0 + aerial.HeaderContestError else 1.0))
+                    aerial.ClearanceTurnError
+                    r3
 
         let target: Vec3 =
             { X = targetX * 1.0<meter>
@@ -500,7 +509,16 @@ module AerialPlay =
         let frame = team.Frame
         let minimum = float aerial.HeaderPassMinDistance
         let maximum = float aerial.HeaderPassMaxDistance
-        let ideal = 0.5 * (minimum + maximum)
+        let goalLineX = float (MatchMath.goalX side)
+        let knockDown = float aerial.KnockDownDistance
+
+        // In the box the header that is not a shot is laid off to a man arriving from any side; further out it is
+        // played on toward goal.
+        let inBox =
+            abs (goalLineX - meetX) <= float Pitch.PenaltyAreaDepth
+            && abs meetY <= float Pitch.PenaltyAreaHalfWidth
+
+        let ideal = if inBox then knockDown else 0.5 * (minimum + maximum)
         let mutable best = -1
         let mutable bestScore = System.Double.MaxValue
 
@@ -509,8 +527,15 @@ module AerialPlay =
                 let px = float frame.PosX[other]
                 let py = float frame.PosY[other]
                 let ahead = (px - meetX) * dir
+                let away = sqrt ((px - meetX) ** 2.0 + (py - meetY) ** 2.0)
 
-                if ahead >= minimum && ahead <= maximum then
+                let within =
+                    if inBox then
+                        away <= maximum
+                    else
+                        ahead >= minimum && ahead <= maximum
+
+                if within then
                     let marked =
                         MatchWorld.opponentsNear ctx.Ctx world side (px * 1.0<meter>) (py * 1.0<meter>) 4.0
 
@@ -559,16 +584,26 @@ module AerialPlay =
                 launch.Seconds
                 false
         else
-            let targetX =
-                MatchMath.clamp
-                    (-float Pitch.HalfLength + 1.0)
-                    (float Pitch.HalfLength - 1.0)
-                    (meetX + dir * float aerial.FlickDistance)
+            let targetX, targetY, targetZ =
+                if inBox then
+                    let spotX = goalLineX - dir * float Pitch.PenaltySpotDistance
+                    let dx = spotX - meetX
+                    let dy = -meetY
+                    let d = max 0.01 (sqrt (dx * dx + dy * dy))
+                    let step = min d knockDown
+                    meetX + dx / d * step, meetY + dy / d * step, 0.0<meter>
+                else
+                    MatchMath.clamp
+                        (-float Pitch.HalfLength + 1.0)
+                        (float Pitch.HalfLength - 1.0)
+                        (meetX + dir * float aerial.FlickDistance),
+                    meetY,
+                    aerial.HeaderAimHeightLow
 
             let target: Vec3 =
                 { X = targetX * 1.0<meter>
-                  Y = meetY * 1.0<meter>
-                  Z = aerial.HeaderAimHeightLow }
+                  Y = targetY * 1.0<meter>
+                  Z = targetZ }
 
             let launch =
                 BallFlight.solve
@@ -576,7 +611,10 @@ module AerialPlay =
                     (float (SimulationClock.dt ctx.Clock))
                     (originOf sample)
                     target
-                    (speed * 1.0<meterPerSecond>)
+                    (if inBox then
+                         aerial.KnockDownSpeed
+                     else
+                         speed * 1.0<meterPerSecond>)
                     zeroSpin
 
             requestStrike
@@ -590,7 +628,7 @@ module AerialPlay =
                 launch.Velocity
                 (Some
                     { X = targetX * 1.0<meter>
-                      Y = meetY * 1.0<meter> })
+                      Y = targetY * 1.0<meter> })
                 TrajectoryIntent.Cleared
                 launch.Seconds
                 false
@@ -826,7 +864,20 @@ module AerialPlay =
                 next
             else
                 let after =
-                    clearance ctx next world buffer winner.Side pid sample contact meetX meetY StrikeKind.Clearance true
+                    clearance
+                        ctx
+                        next
+                        world
+                        buffer
+                        winner.Side
+                        pid
+                        sample
+                        contact
+                        meetX
+                        meetY
+                        StrikeKind.Clearance
+                        true
+                        false
 
                 world.AerialClaim <- ValueSome(claimOf false)
                 after
@@ -841,9 +892,23 @@ module AerialPlay =
                 distanceToGoal <= float aerial.HeaderShotRange
                 && abs meetY < float aerial.HeaderGoalVisibleY
             then
-                rng <- headAtGoal ctx rng world buffer winner.Side pid profile sample contact meetX meetY
+                rng <- headAtGoal ctx rng world buffer winner.Side pid profile sample contact meetX meetY contested
             elif meetX * dir <= 0.0 then
-                rng <- clearance ctx rng world buffer winner.Side pid sample contact meetX meetY StrikeKind.Header false
+                rng <-
+                    clearance
+                        ctx
+                        rng
+                        world
+                        buffer
+                        winner.Side
+                        pid
+                        sample
+                        contact
+                        meetX
+                        meetY
+                        StrikeKind.Header
+                        false
+                        contested
             else
                 rng <- headPass ctx rng world buffer winner.Side winner.Slot pid sample contact meetX meetY
 

@@ -37,6 +37,11 @@ module KeyMoments =
     /// between fast and real time.
     let watchHoldSeconds = 4
 
+    /// How far ahead the director reads the forecast. A goal can come 3 s after a 40 m diagonal from the touchline, a
+    /// place no zone around the goal covers, so watching starts from the shot that is coming, a little before its
+    /// build-up; with one-second cruise slices this still begins at least 4 s before it.
+    let lookAheadSeconds = 5
+
     /// A goal stops the match only after the finish and the celebration have been seen.
     let goalStopDelaySeconds = 4
 
@@ -84,6 +89,8 @@ module KeyMoments =
             Possession: ClubSide option
             HomeAttacksPositiveX: bool
             PendingRestart: PendingRestart option
+            /// Events the match will produce in the next `lookAheadSeconds`, read from a forecast copy of it.
+            Upcoming: MatchEvent[]
             /// False during goal pauses, reviews and other flow states where a loose ball is not play.
             InPlay: bool
             UserSide: ClubSide
@@ -170,6 +177,7 @@ module KeyMoments =
                               * 1<subtick>
                         | None -> restart.AwardTick }
             | _ -> None
+          Upcoming = [||]
           InPlay = (world.State.Flow = MatchFlow.Live)
           UserSide = userSide
           UserPlayers = userPlayers
@@ -305,7 +313,10 @@ module KeyMoments =
             None
         | HighlightFilter.KeyMoments
         | HighlightFilter.GoalsOnly ->
-            let watching = inDangerZone input || (input.Events |> Array.exists isPlayEvent)
+            let watching =
+                inDangerZone input
+                || (input.Events |> Array.exists isPlayEvent)
+                || (input.Upcoming |> Array.exists isPlayEvent)
 
             let watchUntil =
                 if watching then
@@ -364,3 +375,53 @@ module KeyMoments =
               TiredAlerted = tiredAlerted
               Queue = leftover },
             stop |> Option.map snd
+
+/// The match a few seconds ahead of the one being shown, so the director can start watching before a chance instead of
+/// after it. The engine is deterministic, so a copy given the same commands produces exactly the events the shown match
+/// will; a new command or a rewind makes the copy stale, and it is rebuilt from a checkpoint of the shown match. It never
+/// touches the shown session, so the sporting record is the same with or without it.
+type KeyMomentForecast(systems: SystemSpec list, input: MatchInput) =
+    let mutable scout: MatchSession option = None
+    let mutable lastTick = -1<subtick>
+    let ahead = ResizeArray<MatchEvent>()
+
+    let rebuild (live: MatchSession) =
+        ahead.Clear()
+
+        scout <-
+            match
+                MatchSession.restore
+                    systems
+                    input
+                    { MatchSession.checkpoint live with
+                        Mode = MatchRunMode.Fast }
+            with
+            | Ok session -> Some session
+            | Error _ -> None
+
+    /// The events in (now, now + horizon] of the shown match, assuming no further command.
+    member _.Upcoming(live: MatchSession, horizon: int<subtick>) : MatchEvent[] =
+        let now = live.World.State.Tick
+
+        match scout with
+        | Some copy when
+            now >= lastTick
+            && MatchSession.replayCommands copy = MatchSession.replayCommands live
+            ->
+            ()
+        | _ -> rebuild live
+
+        lastTick <- now
+
+        match scout with
+        | None -> [||]
+        | Some copy ->
+            let target = min MatchSession.maxTicks (now + horizon)
+
+            if copy.World.State.Flow <> MatchFlow.MatchEnded && copy.World.State.Tick < target then
+                match MatchSession.advanceTo target copy with
+                | Ok advance -> ahead.AddRange advance.Events
+                | Error _ -> scout <- None
+
+            ahead.RemoveAll(fun event -> event.Tick <= now) |> ignore
+            ahead.ToArray()

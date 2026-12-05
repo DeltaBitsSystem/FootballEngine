@@ -529,6 +529,19 @@
         "Name": "Copa del Rey",
         "Format": "SK:TwoLegs:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 5,
+        "Pressing": 2,
+        "Counter": 1,
+        "Fortress": 1,
+        "Fluid": 3
+      },
+      "Technique": 2,
+      "Physique": -1,
+      "Pace": 0,
+      "Defending": 0
+    }
   }
 }

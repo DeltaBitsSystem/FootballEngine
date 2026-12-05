@@ -7,7 +7,8 @@ open FootballEngine.Core.Match
 open FootballEngine.Domain
 open FootballEngine.World.Agents
 
-let private cfg = (WeightMergeSettings.mergeWithOverridesSave None).RivalManager
+let private balance = WeightMergeSettings.mergeWithOverridesSave None
+let private cfg = balance.RivalManager
 
 let private world () =
     LiveMatchTests.scheduledCareer () |> snd
@@ -27,7 +28,7 @@ let private withCoachMind (gs: GameState) (change: ManagerMind -> ManagerMind) =
     GameState.updateStaff edited gs, edited
 
 let private project es gs =
-    RivalCoachPresenter.project es cfg gs
+    RivalCoachPresenter.project es balance gs
     |> Option.defaultWith (fun () -> failtest "the card was hidden")
 
 let private note approach : GamePlanNote =
@@ -50,7 +51,7 @@ let tests =
               Expect.equal vm.Behaviour "Si le ganás con algo, te lo copia." "what a copycat does"
 
               let _, previewed =
-                  (GamePlanner.preview cfg gs (GameState.getUserNextFixture gs |> Option.get |> snd)).Value
+                  (GamePlanner.preview balance gs (GameState.getUserNextFixture gs |> Option.get |> snd)).Value
 
               Expect.equal
                   vm.Formation
@@ -126,7 +127,7 @@ let tests =
                   { coach with
                       Mind =
                           { coach.Mind with
-                              Philosophy = CoachPhilosophy.Pressing
+                              Philosophy = Philosophy.Pressing
                               Boldness = 5 } }
 
               let reason approach =
@@ -192,7 +193,7 @@ let tests =
           <| fun _ ->
               let gs = world ()
               let finished = { gs with Competitions = Map.empty }
-              Expect.isNone (RivalCoachPresenter.project true cfg finished) "no fixture, no card"
+              Expect.isNone (RivalCoachPresenter.project true balance finished) "no fixture, no card"
 
           testCase "the card is hidden when the rival has no head coach"
           <| fun _ ->
@@ -209,4 +210,4 @@ let tests =
                       gs
 
               Expect.isNone (GameState.headCoach rival withoutCoach) "precondition: the coach is gone"
-              Expect.isNone (RivalCoachPresenter.project true cfg withoutCoach) "no coach, no card" ]
+              Expect.isNone (RivalCoachPresenter.project true balance withoutCoach) "no coach, no card" ]

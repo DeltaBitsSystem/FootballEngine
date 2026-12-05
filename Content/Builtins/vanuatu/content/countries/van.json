@@ -439,6 +439,20 @@
         "Name": "Coupe Nationale",
         "Format": "SK:SingleLeg:ExtraTimeThenPenalties"
       }
-    ]
+    ],
+    "Culture": {
+      "Philosophies": {
+        "Possession": 1,
+        "Pressing": 1,
+        "Counter": 2,
+        "Direct": 3,
+        "Fortress": 2,
+        "Fluid": 1
+      },
+      "Technique": -1,
+      "Physique": 1,
+      "Pace": 0,
+      "Defending": -1
+    }
   }
 }

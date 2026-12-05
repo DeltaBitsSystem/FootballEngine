@@ -50,8 +50,7 @@ module PlannerTests =
           PassBall = BalanceConfig.defaultConfig.Ball
           PassArrivalSpeed = BalanceConfig.defaultConfig.Actions.PassArrivalSpeed
           PassArrivalSpeedGain = BalanceConfig.defaultConfig.Actions.PassArrivalSpeedGain
-          MaxPassDistance = BalanceConfig.defaultConfig.Actions.MaxPassExecutionDistance
-          CarrySpeed = 4.0<meterPerSecond> }
+          MaxPassDistance = BalanceConfig.defaultConfig.Actions.MaxPassExecutionDistance }
 
     let private farOpps =
         [ 1, -40.0, 25.0
@@ -298,6 +297,139 @@ module PlannerTests =
                   let r = search sGkOnLine [ (1, 9, 0.6) ]
                   Expect.hasLength r 1 "one pass option"
                   Expect.isGreaterThanOrEqual r.[0].Chain.Length 2 "the pass stays playable past the keeper")
+
+              testCase "a planned carry gains the believed carry advance, not a sprint at goal" (fun _ ->
+                  // Alone with the keeper 12.5 m out: a carry the search ran at speed reached the goal line and
+                  // valued the shot after it far above any shot the carrier could take.
+                  let goal = float (MatchMath.goalX ClubSide.Home)
+                  let start = goal - 12.5
+                  let keeper = goal - 0.5
+
+                  let alone =
+                      { state 5 [ 5, start, 0.0 ] ((0, keeper, 0.0) :: farOpps) with
+                          BallX = start * 1.0<meter> }
+
+                  let r =
+                      Planner.search { cfg with MaxChainLength = 2 } weights pparams alone [| (3, -1, 0.0) |]
+
+                  Expect.equal r.[0].Chain [| Planner.Dribble; Planner.Shoot |] "carry, then stop and shoot"
+
+                  let spot = start + float weights.CarryAdvance
+
+                  let xG =
+                      MatchMath.xGFrom
+                          weights
+                          (MatchMath.goalAngle ClubSide.Home (spot * 1.0<meter>) 0.0<meter>)
+                          weights.ChainFinishing
+                          (DecisionValue.shotOpenness weights 0 0)
+
+                  let held =
+                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> (keeper - spot) false
+
+                  Expect.floatClose
+                      Accuracy.veryHigh
+                      r.[0].Value
+                      (alone.Confidence * (xG - held))
+                      "the shot is valued from one believed carry ahead of the carrier")
+
+              testCase "a defender beside a planned shot has closed on it by the time it is struck" (fun _ ->
+                  // Projected opponents keep their own velocity; one standing beside the shooter's spot never
+                  // pressed a planned shot, so every shot at the end of a chain looked unpressed.
+                  let goal = float (MatchMath.goalX ClubSide.Home)
+                  let start = goal - 12.5
+                  let keeper = goal - 0.5
+                  let spot = start + float weights.CarryAdvance
+
+                  let elapsed =
+                      float (
+                          min cfg.DribbleDuration (BalanceConfig.defaultConfig.CollectiveAttack.AnticipationHorizon)
+                      )
+
+                  let closing = float weights.ChainClosingSpeed * elapsed
+                  // Just outside the pressure radius where it stands, inside it once it has closed.
+                  let aside = float weights.ShotPressureRadius + closing / 2.0
+
+                  let pressed =
+                      { state 5 [ 5, start, 0.0 ] ((0, keeper, 0.0) :: (1, spot, -aside) :: List.tail farOpps) with
+                          BallX = start * 1.0<meter> }
+
+                  let r =
+                      Planner.search { cfg with MaxChainLength = 2 } weights pparams pressed [| (3, -1, 0.0) |]
+
+                  Expect.equal r.[0].Chain [| Planner.Dribble; Planner.Shoot |] "carry, then stop and shoot"
+
+                  let xG =
+                      MatchMath.xGFrom
+                          weights
+                          (MatchMath.goalAngle ClubSide.Home (spot * 1.0<meter>) 0.0<meter>)
+                          weights.ChainFinishing
+                          (DecisionValue.shotOpenness weights 1 0)
+
+                  let held =
+                      DecisionValue.held weights ClubSide.Home (spot * 1.0<meter>) 0.0<meter> aside false
+
+                  Expect.floatClose
+                      Accuracy.veryHigh
+                      r.[0].Value
+                      (pressed.Confidence * (xG - held))
+                      "the shot is valued with the closing defender pressing it")
+
+              testCase "a later pass in a chain is worth only its expected value" (fun _ ->
+                  // A teammate free 8 m out: the shot after a later pass was valued as if that pass could not fail.
+                  let goal = float (MatchMath.goalX ClubSide.Home)
+                  let start = goal - 30.0
+                  let receiver = goal - 8.0
+                  let keeper = goal - 0.5
+
+                  let open' =
+                      { state 5 [ 5, start, 0.0; 9, receiver, 0.0 ] ((0, keeper, 0.0) :: farOpps) with
+                          BallX = start * 1.0<meter>
+                          OffsideLine = keeper * 1.0<meter> }
+
+                  let r =
+                      Planner.search { cfg with MaxChainLength = 3 } weights pparams open' [| (3, -1, 0.0) |]
+
+                  match r.[0].Chain with
+                  | [| Planner.Dribble; Planner.Pass(9, _, _); Planner.Shoot |] -> ()
+                  | other -> failtestf "expected carry, pass, shot; got %A" other
+
+                  let carried = start + float weights.CarryAdvance
+
+                  let xG =
+                      MatchMath.xGFrom
+                          weights
+                          (MatchMath.goalAngle ClubSide.Home (receiver * 1.0<meter>) 0.0<meter>)
+                          weights.ChainFinishing
+                          (DecisionValue.shotOpenness weights 0 0)
+
+                  let held =
+                      DecisionValue.held
+                          weights
+                          ClubSide.Home
+                          (carried * 1.0<meter>)
+                          0.0<meter>
+                          (keeper - carried)
+                          (receiver - carried < float weights.SupportDistance)
+
+                  let cutOut =
+                      DecisionValue.concession
+                          weights
+                          ClubSide.Home
+                          ((carried + receiver) / 2.0 * 1.0<meter>)
+                          0.0<meter>
+
+                  let worth completion =
+                      open'.Confidence * (completion * xG - (1.0 - completion) * cutOut - held)
+
+                  Expect.isLessThanOrEqual
+                      r.[0].Value
+                      (worth weights.PassCompletionCeiling + 1e-12)
+                      "a later pass arrives at most with the completion ceiling"
+
+                  Expect.isGreaterThanOrEqual
+                      r.[0].Value
+                      (worth weights.PassCompletionFloor - 1e-12)
+                      "and at least with the completion floor")
 
               testCase "tabled passes fly the exact roll within a millisecond at every playable length" (fun _ ->
                   let s = state 5 [ 5, 0.0, 0.0 ] []

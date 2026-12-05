@@ -347,6 +347,13 @@ type private MatchRuntime
                             && initialHold >= MatchSession.maxTicks
 
                         let mutable director = KeyMoments.init
+                        let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
+
+                        let lookAhead =
+                            KeyMoments.lookAheadSeconds
+                            * SimulationClock.defaultClock.SubTicksPerSecond
+                            * 1<subtick>
+
                         let mutable cruising = false
 
                         let nameOf (id: PlayerId) =
@@ -795,12 +802,17 @@ type private MatchRuntime
 
                                     if pacing && not finished then
                                         let input =
-                                            KeyMoments.inputOf
-                                                session.World
-                                                userSide
-                                                nameOf
-                                                advance.Events
-                                                advance.ReachedTick
+                                            { KeyMoments.inputOf
+                                                  session.World
+                                                  userSide
+                                                  nameOf
+                                                  advance.Events
+                                                  advance.ReachedTick with
+                                                Upcoming =
+                                                    if highlight = HighlightFilter.All then
+                                                        [||]
+                                                    else
+                                                        forecast.Upcoming(session, lookAhead) }
 
                                         let next, stop = KeyMoments.step highlight input director
                                         director <- next

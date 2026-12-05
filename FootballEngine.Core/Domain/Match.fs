@@ -20,6 +20,11 @@ type MatchPhase =
     | Midfield
     | Attack
 
+/// The plan each side fielded at kickoff. What a league plays is read from these, never declared by its data.
+type FieldedPlans =
+    { Home: TacticalPlan
+      Away: TacticalPlan }
+
 type MatchFixture =
     {
         Id: MatchId
@@ -35,6 +40,8 @@ type MatchFixture =
         /// Read from every event at the final whistle; the stored record is too thin to rebuild it. None until
         /// played, and for a match the background model resolved without ticks.
         Review: FootballEngine.Core.Match.MatchReview option
+        /// None until played.
+        Plans: FieldedPlans option
     }
 
 type AttackDir =

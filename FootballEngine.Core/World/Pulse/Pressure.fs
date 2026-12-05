@@ -140,7 +140,7 @@ module Pressure =
             let club =
                 { club with
                     // The previous coach's sheet names his players; the new coach picks his own for this squad.
-                    TeamSheet = Some(autoLineup None squad formation)
+                    TeamSheet = Some(autoLineup hired.Mind.Philosophy None squad formation)
                     ManagerSince = Some date
                     BoardConfidence = config.HoneymoonConfidence
                     StaffIds =
@@ -356,7 +356,7 @@ module Pressure =
                                 clubId
                                 { club with
                                     // The sacked coach's sheet went with him; the coach who stays picks one for this squad.
-                                    TeamSheet = Some(autoLineup None squad formation)
+                                    TeamSheet = Some(autoLineup existing.Mind.Philosophy None squad formation)
                                     ManagerSince = Some date
                                     BoardConfidence = config.HoneymoonConfidence } },
                     [ { Seat = clubId; Hired = existing } ],

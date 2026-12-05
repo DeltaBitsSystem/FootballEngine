@@ -61,7 +61,8 @@ module WorldAgendaTests =
           HomeScore = Some(fst goals)
           AwayScore = Some(snd goals)
           Events = []
-          Review = None }
+          Review = None
+          Plans = None }
 
     /// Replaces the followed league's results with `fixtures` and returns the state and the league's id.
     let private withLeagueFixtures (fixtures: MatchFixture list) (gs: GameState) : GameState * CompetitionId =
@@ -96,7 +97,8 @@ module WorldAgendaTests =
           HomeScore = None
           AwayScore = None
           Events = []
-          Review = None }
+          Review = None
+          Plans = None }
 
     /// The first Saturday of October in `season`, the day a single league round is played on in the tests below.
     let private roundSaturday (season: int) : DateTime =

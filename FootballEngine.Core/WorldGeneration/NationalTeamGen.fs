@@ -79,7 +79,7 @@ module NationalTeamGen =
         (year: int)
         : Club * Staff =
         let code = country.Country.Code
-        let coach = StaffGen.create staffId HeadCoach clubId country 0 year
+        let coach = StaffGen.create staffId HeadCoach clubId country None 0 year
 
         let club =
             { Id = clubId
@@ -106,7 +106,8 @@ module NationalTeamGen =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
-              TeamSheet = None }
+              TeamSheet = None
+              Identity = None }
 
         club, coach
 

@@ -58,13 +58,15 @@ module BeliefAudit =
           Lost: bool }
 
     /// One cross struck: the crosser's Crossing, the believed chance a team-mate meets it, whether one touched it first,
-    /// and whether his side scored before the possession it started ended.
+    /// whether his side scored before the possession it started ended, and, for one nobody met, whether his side
+    /// still had the ball after it: its own control, a goal or a restart awarded to it.
     [<Struct>]
     type CrossSample =
         { Crossing: float
           Believed: float
           Met: bool
-          Scored: bool }
+          Scored: bool
+          Retained: bool }
 
     /// One clearance struck: the opponent's possession threat at the spot it left, the believed chance it concedes a
     /// goal, and whether the opponent scored before the clearing side had the ball back.
@@ -120,14 +122,15 @@ module BeliefAudit =
           StartDistance: float }
 
     /// A cross or clearance decided and not yet resolved: `Launched` is its impulse once struck, `Met` once a
-    /// team-mate has touched a struck cross.
+    /// team-mate has touched a struck cross, `Touched` once anyone but the crosser has.
     type private PendingStrike =
         { Side: ClubSide
           Skill: float
           Believed: float
           Concession: float
           mutable Launched: ActionId voption
-          mutable Met: bool }
+          mutable Met: bool
+          mutable Touched: bool }
 
     type private PendingPass =
         { Margin: int
@@ -193,12 +196,13 @@ module BeliefAudit =
             for pid in settled do
                 table.Remove pid |> ignore
 
-        let finishStrike (scored: bool) (strike: PendingStrike) =
+        let finishStrike (scored: bool) (retained: bool) (strike: PendingStrike) =
             crosses.Add
                 { Crossing = strike.Skill
                   Believed = strike.Believed
                   Met = strike.Met
-                  Scored = scored }
+                  Scored = scored
+                  Retained = strike.Met || retained }
 
         /// Settles carries, holds, crosses and clearances on this tick's goal, change of holder, strike and stoppage.
         let resolveActions (world: World) (scoredBy: ClubSide voption) =
@@ -233,13 +237,22 @@ module BeliefAudit =
                 | ValueSome _ ->
                     match scoredBy, controller with
                     | ValueSome side, _ ->
-                        finishStrike (side = cross.Side) cross
+                        finishStrike (side = cross.Side) (side = cross.Side) cross
                         true
                     | ValueNone, ValueSome(struct (side, _)) when side <> cross.Side ->
-                        finishStrike false cross
+                        finishStrike false false cross
+                        true
+                    // A missed cross his own side gathers is kept; a met one runs on to see whether it scores.
+                    | ValueNone, ValueSome _ when not cross.Met ->
+                        finishStrike false true cross
                         true
                     | _ when not live ->
-                        finishStrike false cross
+                        let restartedBy =
+                            match world.State.Flow with
+                            | MatchFlow.Restart restart -> restart.Side = cross.Side
+                            | _ -> false
+
+                        finishStrike false restartedBy cross
                         true
                     | _ -> false)
 
@@ -345,16 +358,12 @@ module BeliefAudit =
             // so it arrives as a FootContact; reading body contacts alone counted every headed cross as missed.
             let crossTouchedBy (actor: PlayerId) =
                 removeWhere crossing (fun crosser cross ->
-                    if cross.Launched.IsSome && not cross.Met && actor <> crosser then
-                        if MatchWorld.sideOfPlayer ctx actor = ValueSome cross.Side then
-                            cross.Met <- true
-                            false
-                        else
-                            // Taken by an opponent first: missed, and the possession it started is over.
-                            finishStrike false cross
-                            true
-                    else
-                        false)
+                    if cross.Launched.IsSome && not cross.Touched && actor <> crosser then
+                        cross.Touched <- true
+                        // Touched by an opponent first it is missed, but not yet lost: a header behind is a corner.
+                        cross.Met <- MatchWorld.sideOfPlayer ctx actor = ValueSome cross.Side
+
+                    false)
 
             // Before the passes resolve below: a reception's contact and its Pass event share a tick.
             for event in events do
@@ -499,7 +508,7 @@ module BeliefAudit =
                                 let profile = MatchWorld.profileOf ctx side slot
                                 let skill = float profile.Passing
                                 let believed = DecisionValue.passCompletion e skill margin
-                                let plan = PassIntercept.plan ctx.Config world side target
+                                let plan = PassIntercept.plan ctx.Config world side target line
 
                                 passing[profile.Id] <-
                                     { Margin = margin
@@ -578,7 +587,8 @@ module BeliefAudit =
                                   Believed = DecisionValue.crossMet e skill
                                   Concession = 0.0
                                   Launched = ValueNone
-                                  Met = false }
+                                  Met = false
+                                  Touched = false }
                         | ClearBall when not (clearing.ContainsKey pid && clearing[pid].Launched.IsSome) ->
                             let concession = DecisionValue.concession e side x y
 
@@ -588,7 +598,8 @@ module BeliefAudit =
                                   Believed = e.ClearConcession * concession
                                   Concession = concession
                                   Launched = ValueNone
-                                  Met = false }
+                                  Met = false
+                                  Touched = false }
                         | _ -> ()
 
         /// Closes the open possessions at the final whistle: none of them scored.
@@ -598,7 +609,7 @@ module BeliefAudit =
 
             for cross in crossing.Values do
                 if cross.Launched.IsSome then
-                    finishStrike false cross
+                    finishStrike false false cross
 
             for clear in clearing.Values do
                 if clear.Launched.IsSome then

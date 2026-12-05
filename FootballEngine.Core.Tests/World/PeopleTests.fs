@@ -249,7 +249,8 @@ module PeopleTests =
                             HomeScore = Some 1
                             AwayScore = Some 0
                             Events = [ goal ]
-                            Review = None }
+                            Review = None
+                            Plans = None }
 
                       { gs0 with
                           Players = gs0.Players |> Map.add scorer.Id scorer

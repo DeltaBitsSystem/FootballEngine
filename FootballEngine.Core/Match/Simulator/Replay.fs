@@ -204,7 +204,7 @@ module Replay =
             | _ -> 0y
           Down =
             match world.State.Flow with
-            | MatchFlow.InjuryPause(_, ValueSome(PlayerId value)) -> value
+            | MatchFlow.InjuryPause(_, ValueSome(PlayerId value), _) -> value
             | _ -> -1
           HomeX = Array.copy world.Home.Frame.PosX
           HomeY = Array.copy world.Home.Frame.PosY

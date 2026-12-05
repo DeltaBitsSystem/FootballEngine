@@ -132,17 +132,7 @@ module AttackCheckpoint =
                 w.Write e.OwnedSpace
                 w.Write e.OwnedExposure
                 tick e.FactTick
-                w.Write e.Tactics.Formation
-
-                for value in
-                    [ e.Tactics.DefensiveLine
-                      e.Tactics.PressIntensity
-                      e.Tactics.Width
-                      e.Tactics.Tempo
-                      e.Tactics.Directness
-                      e.Tactics.Mentality
-                      e.Tactics.PressTriggerZone ] do
-                    w.Write value
+                TacticsConfig.write w e.Tactics
 
                 option w tick e.BlockedSince)
             state.Episode
@@ -182,15 +172,7 @@ module AttackCheckpoint =
                 let ownedPoint, ownedSpace, ownedExposure, factTick =
                     readPoint r, r.ReadDouble(), r.ReadDouble(), tick ()
 
-                let tactics =
-                    { Formation = r.ReadString()
-                      DefensiveLine = r.ReadSingle()
-                      PressIntensity = r.ReadSingle()
-                      Width = r.ReadSingle()
-                      Tempo = r.ReadSingle()
-                      Directness = r.ReadSingle()
-                      Mentality = r.ReadSingle()
-                      PressTriggerZone = r.ReadSingle() }
+                let tactics = TacticsConfig.read r
 
                 let blocked = readOption r tick
 

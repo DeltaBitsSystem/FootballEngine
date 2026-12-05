@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/fij.json",
-      "sha256": "9186bac64277090e5f2d776c550d32cfec7061f34c3a80289b81d43e282608c5"
+      "sha256": "40bad3bad9abd7fd15745312434cfab244f9605f49a9e8911380435241c2c9e5"
     }
   ],
   "signature": null,
-  "packageSha256": "faa749fd4b86b1af3b67f8896f4c985f7137f0e1733f53ce5c766c8f810c3f5c"
+  "packageSha256": "e5ad5862bfe8fff41bdb80bc3555907aafbf8ee241dd43600255a1046ac9c475"
 }

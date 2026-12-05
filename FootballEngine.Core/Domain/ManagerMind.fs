@@ -18,7 +18,7 @@ module ManagerMind =
 
     /// A coach with no strong trait: what a hand-built staff member gets when nothing authored his personality.
     let neutral: ManagerMind =
-        { Philosophy = CoachPhilosophy.Possession
+        { Philosophy = Philosophy.Possession
           Boldness = 10
           Temperament = 10
           Pride = 10
@@ -48,13 +48,12 @@ module ManagerMind =
             Strategist
         elif
             s.Mental.Adaptability <= 7
-            && (m.Philosophy = CoachPhilosophy.Possession
-                || m.Philosophy = CoachPhilosophy.Pressing)
+            && (m.Philosophy = Philosophy.Possession || m.Philosophy = Philosophy.Pressing)
         then
             Romantic
         elif m.Boldness >= 15 then
             Gambler
-        elif m.Boldness <= 6 || m.Philosophy = CoachPhilosophy.Fortress then
+        elif m.Boldness <= 6 || m.Philosophy = Philosophy.Fortress then
             Conservative
         else
             Pragmatist

@@ -171,8 +171,7 @@ module PlannerEquivalenceTests =
                             PassBall = cfg.Ball
                             PassArrivalSpeed = cfg.Actions.PassArrivalSpeed
                             PassArrivalSpeedGain = cfg.Actions.PassArrivalSpeedGain
-                            MaxPassDistance = cfg.Actions.MaxPassExecutionDistance
-                            CarrySpeed = 4.0<meterPerSecond> }
+                            MaxPassDistance = cfg.Actions.MaxPassExecutionDistance }
 
                       let options = [| for s in 1..29 -> (1, s, 0.1) |] |> Array.append [| (3, -1, 0.2) |]
 

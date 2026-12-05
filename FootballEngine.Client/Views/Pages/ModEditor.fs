@@ -1003,6 +1003,69 @@ module ModEditor =
 
     // ─── World: country sections ──────────────────────────────────────────────
 
+    /// A country's culture as the editor shows it; an absent one is the neutral culture the loader would read.
+    let private cultureOf (country: CountryDataDto) : PlayingCultureDto =
+        match country.Culture |> Option.filter (fun c -> not (isNull (box c))) with
+        | Some culture -> culture
+        | None -> FootballEngine.Data.JsonConverters.cultureToDto PlayingCulture.neutral
+
+    let private cultureEditor (country: CountryDataDto) edit : IView =
+        let culture = cultureOf country
+
+        let weights =
+            if isNull (box culture.Philosophies) then
+                Map.empty
+            else
+                culture.Philosophies
+
+        let setCulture (change: PlayingCultureDto -> PlayingCultureDto) (c: CountryDataDto) =
+            { c with
+                Culture = Some(change (cultureOf c)) }
+
+        let weightField (philosophy: Philosophy) : IView =
+            let current =
+                weights |> Map.tryFind (Philosophy.code philosophy) |> Option.defaultValue 0
+
+            field
+                (Localization.resolve (TacticsText.philosophy philosophy) [])
+                (select [ for w in 0..5 -> string w ] (string current) (fun value ->
+                    edit
+                        $"culture:{Philosophy.code philosophy}"
+                        (setCulture (fun c ->
+                            { c with
+                                Philosophies =
+                                    (if isNull (box c.Philosophies) then
+                                         Map.empty
+                                     else
+                                         c.Philosophies)
+                                    |> Map.add (Philosophy.code philosophy) (int value) }))))
+
+        let shiftField (label: string) (current: int) (change: int -> PlayingCultureDto -> PlayingCultureDto) : IView =
+            field
+                label
+                (select
+                    [ for v in -PlayingCulture.MaxShift .. PlayingCulture.MaxShift -> sprintf "%+d" v ]
+                    (sprintf "%+d" current)
+                    (fun value -> edit $"culture:{label}" (setCulture (change (int value)))))
+
+        StackPanel.create
+            [ StackPanel.spacing 12.0
+              StackPanel.children
+                  [ sectionTitle
+                        (t "Cultura futbolística" "Football culture")
+                        (t
+                            "Qué filosofías aprenden sus entrenadores, en proporción a su peso, y qué cualidades forman sus canteras."
+                            "Which philosophies its coaches learn, in proportion to their weight, and which qualities its academies develop.")
+                    columns
+                        "*, 12, *, 12, *, 12, *, 12, *, 12, *"
+                        [ for philosophy in Philosophy.all -> weightField philosophy ]
+                    columns
+                        "*, 12, *, 12, *, 12, *"
+                        [ shiftField (t "Técnica" "Technique") culture.Technique (fun v c -> { c with Technique = v })
+                          shiftField (t "Físico" "Physique") culture.Physique (fun v c -> { c with Physique = v })
+                          shiftField (t "Velocidad" "Pace") culture.Pace (fun v c -> { c with Pace = v })
+                          shiftField (t "Defensa" "Defending") culture.Defending (fun v c -> { c with Defending = v }) ] ] ]
+
     let private generalSection (state: ModEditorState) (country: CountryDataDto) dispatch : IView =
         let code = country.Country.Code
         let isOverride = state.Document.Sources |> Map.containsKey code
@@ -1051,6 +1114,7 @@ module ModEditor =
                                           { c with
                                               Country = { c.Country with Confederation = value } }))) ]
                     )
+                    card (cultureEditor country edit)
                     // Removal is kept apart from the fields so it is never hit while editing them.
                     card (
                         DockPanel.create
@@ -1701,6 +1765,14 @@ module ModEditor =
 
             pillButton label isActive (fun _ -> edit "reputation" (fun c -> { c with Reputation = value }))
 
+        let identityPill (value: Philosophy option) (label: string) : IView =
+            let current = club.Identity |> Option.bind Philosophy.tryParse
+
+            pillButton label (current = value) (fun _ ->
+                edit "identity" (fun c ->
+                    { c with
+                        Identity = value |> Option.map Philosophy.code }))
+
         StackPanel.create
             [ StackPanel.spacing 14.0
               StackPanel.maxWidth 1100.0
@@ -1785,6 +1857,24 @@ module ModEditor =
                                                                     t
                                                                         "Pesa en fichajes, presupuesto y lo que esperan los hinchas."
                                                                         "It weighs on transfers, budget and what fans expect."
+                                                            ) ] ]
+                                                StackPanel.create
+                                                    [ StackPanel.spacing 6.0
+                                                      StackPanel.children
+                                                          [ caption (t "Identidad" "Identity")
+                                                            WrapPanel.create
+                                                                [ WrapPanel.children
+                                                                      [ identityPill None (t "Ninguna" "None")
+                                                                        for philosophy in Philosophy.all do
+                                                                            identityPill
+                                                                                (Some philosophy)
+                                                                                (Localization.resolve
+                                                                                    (TacticsText.philosophy philosophy)
+                                                                                    []) ] ]
+                                                            hint (
+                                                                t
+                                                                    "Los entrenadores que salen del club tienden a jugar así."
+                                                                    "Coaches who come through the club lean to this football."
                                                             ) ] ] ] ] ] ]
                     )
                     card (kitEditor club edit)

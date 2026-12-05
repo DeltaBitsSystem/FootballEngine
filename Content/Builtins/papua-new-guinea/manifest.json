@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/png.json",
-      "sha256": "2136c7a055e1e899f964028aa4314dcdfff1c6961d11e04839bfa2d3a23526fd"
+      "sha256": "b88a488656cc00c4196ca3d30f406f85fe55144d792467cc6a77d1b7694061a6"
     }
   ],
   "signature": null,
-  "packageSha256": "b47f88287dec24686f5bcbaea371c6f7c4623894b37df7050984c9d9bc2e9f4a"
+  "packageSha256": "d6b50f62c540c23a1704f844cf8ac3a7d26466e696bae865ef1c4f4729a6517b"
 }

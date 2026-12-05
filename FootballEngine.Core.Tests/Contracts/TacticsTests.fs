@@ -28,7 +28,9 @@ module TacticsTests =
           Tempo = tempo
           Directness = directness
           Mentality = 0.5f
-          PressTriggerZone = 0.5f }
+          PressTriggerZone = 0.5f
+          Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
+          Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
 
     let private basePhysical =
         { Acceleration = 10
@@ -174,8 +176,8 @@ module TacticsTests =
             [ test "a lineup resolves one plan for simple and advanced consumers" {
                   let lineup =
                       { Formation = F433
-                        Tactics = Pressing
-                        Instructions = Some TacticalInstructions.defaultInstructions
+                        Philosophy = Philosophy.Pressing
+                        Instructions = Philosophy.instructions Philosophy.Pressing
                         Slots = [] }
 
                   let plan = TacticalPlan.fromLineup lineup
@@ -189,55 +191,90 @@ module TacticsTests =
                       "signature is from the shared plan"
 
                   Expect.equal changed.Formation plan.Formation "editing instructions preserves identity"
+                  Expect.equal changed.Philosophy plan.Philosophy "editing instructions keeps the philosophy"
                   Expect.equal changed.Instructions.Tempo 4 "advanced edit updates the same plan"
               }
 
-              test "every registered instruction exposes a pure tradeoff and explanation" {
+              test "every philosophy sets every dial inside its range and no two philosophies are the same plan" {
+                  for philosophy in Philosophy.all do
+                      let instructions = Philosophy.instructions philosophy
+
+                      for instruction in TacticalInstructions.all do
+                          let value = TacticalInstructions.get instruction instructions
+
+                          Expect.isTrue
+                              (value >= 0 && value <= TacticalInstructions.MaxLevel)
+                              $"{philosophy} {instruction} = {value}"
+
+                  let plans =
+                      Philosophy.all
+                      |> List.map (fun p -> Philosophy.formation p, Philosophy.instructions p)
+
+                  Expect.equal (List.distinct plans).Length Philosophy.all.Length "each philosophy is its own plan"
+              }
+
+              test "set clamps a dial to its range and touches only that dial" {
+                  let start = TacticalInstructions.defaultInstructions
+                  let high = TacticalInstructions.set Instruction.Tempo 9 start
+                  let low = TacticalInstructions.set Instruction.Tempo -3 start
+
+                  Expect.equal high.Tempo TacticalInstructions.MaxLevel "above the range clamps to the top"
+                  Expect.equal low.Tempo 0 "below the range clamps to zero"
+                  Expect.equal { high with Tempo = start.Tempo } start "no other dial moved"
+              }
+
+              test "shift moves each dial by its delta and clamps at the ends" {
+                  let start =
+                      { TacticalInstructions.defaultInstructions with
+                          Mentality = 4
+                          DefensiveLine = 0
+                          Width = 2 }
+
+                  let shifted =
+                      TacticalInstructions.shift
+                          { TacticalInstructions.noShift with
+                              Mentality = 2
+                              DefensiveLine = -1
+                              Width = 1 }
+                          start
+
+                  Expect.equal shifted.Mentality TacticalInstructions.MaxLevel "clamped at the top"
+                  Expect.equal shifted.DefensiveLine 0 "clamped at zero"
+                  Expect.equal shifted.Width 3 "moved by its delta"
+
                   Expect.equal
-                      TacticalInstructionRegistry.all.Length
-                      InstructionSpecs.all.Length
-                      "registry covers every instruction"
-
-                  for spec, tradeoff in TacticalInstructionRegistry.all do
-                      Expect.isNonEmpty tradeoff.Condition (spec.Id + " condition")
-                      Expect.isNonEmpty tradeoff.Advantage (spec.Id + " advantage")
-                      Expect.isNonEmpty tradeoff.Cost (spec.Id + " cost")
-                      Expect.isTrue (tradeoff.Parameters.Length > 0) (spec.Id + " parameters")
-
-                      Expect.isNonEmpty
-                          (TacticalInstructionRegistry.explain TacticalInstructions.defaultInstructions spec.Id)
-                          (spec.Id + " explanation")
+                      (TacticalInstructions.shift TacticalInstructions.noShift start)
+                      start
+                      "no shift is identity"
               }
 
-              test "registry explanation is deterministic" {
-                  let a =
-                      TacticalInstructionRegistry.explain TacticalInstructions.defaultInstructions "PressingIntensity"
+              test "a playbook sets exactly its dials and keeps marking and movement" {
+                  let start =
+                      { Philosophy.instructions Philosophy.Fluid with
+                          Marking = Marking.ManToMan }
 
-                  let b =
-                      TacticalInstructionRegistry.explain TacticalInstructions.defaultInstructions "PressingIntensity"
+                  for playbook in TacticalPlaybook.all do
+                      let applied = TacticalPlaybook.apply playbook start
+                      let values = TacticalPlaybook.values playbook
 
-                  Expect.equal a b "same plan gives same explanation"
-              }
+                      for instruction, value in values do
+                          Expect.equal
+                              (TacticalInstructions.get instruction applied)
+                              value
+                              $"{playbook} sets {instruction}"
 
-              test "contextual playbooks reuse the shared plan and declare commitments" {
-                  let basePlan =
-                      { Formation = F4231
-                        Tactics = Balanced
-                        Instructions = TacticalInstructions.defaultInstructions }
+                      for instruction in TacticalInstructions.all do
+                          if not (values |> List.exists (fun (i, _) -> i = instruction)) then
+                              Expect.equal
+                                  (TacticalInstructions.get instruction applied)
+                                  (TacticalInstructions.get instruction start)
+                                  $"{playbook} leaves {instruction}"
 
-                  let playbook = TacticalPlaybooks.tryFind "protect-lead" |> Option.get
-                  let applied = playbook.Apply basePlan
-
-                  Expect.equal applied.Formation basePlan.Formation "playbook preserves formation"
-                  Expect.equal applied.Tactics basePlan.Tactics "playbook preserves team identity"
-                  Expect.notEqual applied.Instructions basePlan.Instructions "playbook changes instructions"
-                  Expect.isNonEmpty playbook.Effects "playbook exposes effects"
-                  Expect.isNonEmpty playbook.Commitments "playbook exposes commitments"
+                      Expect.equal applied.Marking start.Marking $"{playbook} keeps marking"
+                      Expect.equal applied.Movement start.Movement $"{playbook} keeps movement"
               }
 
               test "playbook recommendations require known evidence" {
-                  let close = TacticalPlaybooks.tryFind "contain-fast-attack" |> Option.get
-
                   let unknown =
                       { IsLeading = false
                         IsTrailing = false
@@ -249,8 +286,18 @@ module TacticsTests =
                       { unknown with
                           OpponentHasFastAttack = Some true }
 
-                  Expect.isNone (close.Recommendation unknown) "unknown scouting cannot recommend a counter"
-                  Expect.isSome (close.Recommendation known) "known scouting can recommend a counter"
+                  for playbook in TacticalPlaybook.all do
+                      Expect.isFalse
+                          (TacticalPlaybook.recommended playbook unknown)
+                          $"{playbook} is not recommended without evidence"
+
+                  Expect.isTrue
+                      (TacticalPlaybook.recommended TacticalPlaybook.ContainFastAttack known)
+                      "known scouting can recommend containing a fast attack"
+
+                  Expect.isTrue
+                      (TacticalPlaybook.recommended TacticalPlaybook.ProtectLead { unknown with IsLeading = true })
+                      "a known lead recommends protecting it"
               } ]
 
     let tacticsTests =

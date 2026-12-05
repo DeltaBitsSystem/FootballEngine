@@ -593,6 +593,37 @@ module Program =
             "  attack [n=8] [--seed-base B]          carrier decisions by distance: shot option, value against the best other, choice"
 
         printfn
+            "  styles [n=10] [--own-formation] [--seed-base B]  each philosophy against each other, both legs per fixture"
+
+        printfn
+            "  knobs [n=6] [--seed-base B]           a neutral side against itself with one knob or formation changed"
+
+        printfn
+            "  formation-share [--seed-base B]       share of a career's sides fielding their philosophy's formation"
+
+        printfn "  style-shots A B [n=12] [--seed-base B]  shots and goals by distance for two philosophies, both legs"
+
+        printfn
+            "  box-receptions A B [n=12]             how marked a receiver is when a pass reaches him within 11 m of goal"
+
+        printfn "  own-goals [n=24]                      the scorer's last touch before each own goal"
+        printfn "  offsides [n=8]                        the receiver's distance past the offside line as passes leave"
+        printfn "  crosses [n=8]                         each open-play cross by its first touch and what followed"
+        printfn "  shot-outcomes [n=8]                   each shot by its first touch and what followed"
+        printfn "  headers [n=8]                         headed shots and goals by the strike that delivered the ball"
+        printfn "  turnovers [n=8]                       each change of control by its cause and where the ball was won"
+        printfn "  fatigue A B [n=6]                     high-speed running and full-time condition per outfielder"
+
+        printfn
+            "  ablate A B [n=12]                     A against B with one of A's instructions at a time set to B's value"
+
+        printfn
+            "  carry-duels A B [n=12]                the nearest defender's intent and distance while A carries within 30 m of goal"
+
+        printfn
+            "  close-shots A B [n=12]                where a shooter within 11 m got the ball and how far he carried it"
+
+        printfn
             "  keepers [n=40] [--seed-base B]        shots on target by what decided them (keeper diagnosis), by distance and height"
 
         printfn
@@ -724,6 +755,86 @@ module Program =
                 0
             | "attack" :: rest ->
                 AttackReport.run cfg (countArg rest 8) (seedBaseArg rest)
+                0
+            | "formation-share" :: rest ->
+                StyleMatrix.formationShare cfg (seedBaseArg rest)
+                0
+            | "knobs" :: rest ->
+                StyleMatrix.knobs cfg (countArg rest 6) (seedBaseArg rest)
+                0
+            | "own-goals" :: rest ->
+                StyleMatrix.ownGoals cfg (countArg rest 24) (seedBaseArg rest)
+                0
+            | "offsides" :: rest ->
+                StyleMatrix.offsides cfg (countArg rest 8) (seedBaseArg rest)
+                0
+            | "crosses" :: rest ->
+                StyleMatrix.crosses false cfg (countArg rest 8) (seedBaseArg rest)
+                0
+            | "turnovers" :: rest ->
+                StyleMatrix.turnovers cfg (countArg rest 8) (seedBaseArg rest)
+                0
+            | "headers" :: rest ->
+                StyleMatrix.headers cfg (countArg rest 8) (seedBaseArg rest)
+                0
+            | "shot-outcomes" :: rest ->
+                StyleMatrix.crosses true cfg (countArg rest 8) (seedBaseArg rest)
+                0
+            | "fatigue" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.fatigue cfg (countArg rest 6) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn "unknown philosophy"
+                    1
+            | "ablate" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.ablate cfg (countArg rest 12) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn "unknown philosophy"
+                    1
+            | "carry-duels" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.carryDuels cfg (countArg rest 12) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn "unknown philosophy"
+                    1
+            | "close-shots" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.closeShots cfg (countArg rest 12) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn "unknown philosophy"
+                    1
+            | "box-receptions" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.boxReceptions cfg (countArg rest 12) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn "unknown philosophy"
+                    1
+            | "style-shots" :: a :: b :: rest ->
+                match FootballEngine.Domain.Philosophy.tryParse a, FootballEngine.Domain.Philosophy.tryParse b with
+                | Some a, Some b ->
+                    StyleMatrix.shots cfg (countArg rest 12) (seedBaseArg rest) a b
+                    0
+                | _ ->
+                    eprintfn
+                        "unknown philosophy: use %s"
+                        (FootballEngine.Domain.Philosophy.all
+                         |> List.map FootballEngine.Domain.Philosophy.code
+                         |> String.concat ", ")
+
+                    1
+            | "styles" :: rest ->
+                StyleMatrix.run (List.contains "--own-formation" rest) cfg (countArg rest 10) (seedBaseArg rest)
                 0
             | "world-bench" :: seasons :: countries :: rest ->
                 let days =
