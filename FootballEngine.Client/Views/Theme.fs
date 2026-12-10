@@ -69,35 +69,35 @@ module Theme =
         contrastRatio foreground background >= 4.5
 
     let night: ThemePalette =
-        { BgMain = "#0A1020"
-          BgSidebar = "#0C1428"
-          BgCard = "#121C33"
-          BgCardHover = "#1C2A4A"
-          BgElevated = "#182442"
-          BgSubtle = "#0F1830"
-          Border = "#22304F"
-          BorderLight = "#2A3A5E"
-          BorderStrong = "#3D5078"
-          TextMain = "#EEF2F6"
-          TextSub = "#CDD7EA"
-          TextMuted = "#A3B1CC"
-          TextDim = "#93A3C4"
-          TextFaint = "#5F6F92"
-          Accent = "#C8F031"
-          AccentHover = "#D8FF5A"
-          AccentPressed = "#A9D016"
-          OnAccent = "#0A1020"
-          AccentAlt = "#4DA3FF"
-          Success = "#2EE6A6"
-          Warning = "#FFC83D"
-          Danger = "#FF5A6A"
-          Hot = "#FF7A2F"
-          FocusRing = "#EEF2F6"
-          DisabledSurface = "#182442"
-          DisabledText = "#5F6F92" }
+        { BgMain = "#0D0F12"
+          BgSidebar = "#111418"
+          BgCard = "#161A20"
+          BgCardHover = "#1F242D"
+          BgElevated = "#252B36"
+          BgSubtle = "#13161B"
+          Border = "#252A33"
+          BorderLight = "#323844"
+          BorderStrong = "#4A5262"
+          TextMain = "#F2EFE9"
+          TextSub = "#D0CCC4"
+          TextMuted = "#969188"
+          TextDim = "#7A766E"
+          TextFaint = "#58554F"
+          Accent = "#E2B448"
+          AccentHover = "#ECC66B"
+          AccentPressed = "#C79A32"
+          OnAccent = "#0D0F12"
+          AccentAlt = "#5B9EE8"
+          Success = "#32C98A"
+          Warning = "#E8A838"
+          Danger = "#E85662"
+          Hot = "#E87A3E"
+          FocusRing = "#F2EFE9"
+          DisabledSurface = "#1F242D"
+          DisabledText = "#58554F" }
 
     // Accents shipped before the redesign were defaults, not choices; they map to the new default.
-    let private retiredDefaultAccents = set [ "#00d492"; "#19d3a2" ]
+    let private retiredDefaultAccents = set [ "#00d492"; "#19d3a2"; "#c8f031" ]
 
     let paletteForSettings (settings: AppearanceSettings) : ThemePalette =
         let configured =
@@ -185,13 +185,13 @@ module Theme =
     let mutable DragOverlay = withAlpha "22" night.AccentAlt
     let mutable FocusRing = night.FocusRing
 
-    // Radii follow the mockup: soft controls, generous cards, pill chips.
-    let RadiusXs = 6.0
-    let RadiusSm = 8.0
-    let RadiusMd = 12.0
-    let RadiusLg = 16.0
-    let RadiusXl = 20.0
-    let RadiusPill = 999.0
+    // Crisp editorial geometry: sharp architectural corners (2-6 px) instead of bubbly SaaS pills.
+    let RadiusXs = 2.0
+    let RadiusSm = 3.0
+    let RadiusMd = 4.0
+    let RadiusLg = 4.0
+    let RadiusXl = 6.0
+    let RadiusPill = 3.0
 
     /// Inter for reading, Barlow Condensed for scoreboard numerals and headings.
     let TextFontName = "fonts:Inter#Inter, $Default"
@@ -380,10 +380,10 @@ module Theme =
           Typography = typographyFor settings.FontScale
           Spacing = spacingFor mode
           Radii =
-            { Control = RadiusMd
-              Panel = RadiusLg + 2.0
-              Hero = RadiusXl + 2.0
-              Pill = RadiusPill }
+            { Control = RadiusSm
+              Panel = RadiusMd
+              Hero = RadiusMd
+              Pill = RadiusSm }
           Controls =
             { CompactHeight = 36.0
               StandardHeight = 44.0
@@ -485,23 +485,32 @@ module Theme =
 
     let private stop (hex: string) (offset: float) = GradientStop(Color.Parse hex, offset)
 
-    /// Stadium floodlights behind every page: a cool glow from the stands, a hint of accent low left.
+    let mutable private cachedFloodlightKey = "", ""
+    let mutable private cachedFloodlightBrushes: IBrush list = []
+
+    /// Restrained editorial carbon canvas with a subtle top-right warm vignette.
+    /// Cached per (BgMain, Accent) so FuncUI sees identical IBrush references and does not repaint the root every tick.
     let floodlightBrushes () : IBrush list =
-        let glow (centerX: float) (centerY: float) (radius: float) (color: string) =
-            let gradient = RadialGradientBrush()
-            gradient.Center <- RelativePoint(centerX, centerY, RelativeUnit.Relative)
-            gradient.GradientOrigin <- RelativePoint(centerX, centerY, RelativeUnit.Relative)
-            gradient.RadiusX <- RelativeScalar(radius, RelativeUnit.Relative)
-            gradient.RadiusY <- RelativeScalar(radius * 0.75, RelativeUnit.Relative)
-            gradient.GradientStops.Add(stop color 0.0)
-            gradient.GradientStops.Add(stop (withAlpha "00" color) 1.0)
-            gradient :> IBrush
+        let key = BgMain, Accent
 
-        [ brush BgMain
-          glow 0.78 -0.08 0.55 (withAlpha "38" AccentAlt)
-          glow -0.04 1.06 0.45 (withAlpha "1A" Accent) ]
+        if key <> cachedFloodlightKey || cachedFloodlightBrushes.IsEmpty then
+            let glow (centerX: float) (centerY: float) (radius: float) (color: string) =
+                let gradient = RadialGradientBrush()
+                gradient.Center <- RelativePoint(centerX, centerY, RelativeUnit.Relative)
+                gradient.GradientOrigin <- RelativePoint(centerX, centerY, RelativeUnit.Relative)
+                gradient.RadiusX <- RelativeScalar(radius, RelativeUnit.Relative)
+                gradient.RadiusY <- RelativeScalar(radius * 0.75, RelativeUnit.Relative)
+                gradient.GradientStops.Add(stop color 0.0)
+                gradient.GradientStops.Add(stop (withAlpha "00" color) 1.0)
+                gradient :> IBrush
 
-    /// A lit card: vivid at the top-left corner, fading into the night.
+            cachedFloodlightBrushes <- [ brush BgMain; glow 0.85 -0.10 0.55 (withAlpha "10" Accent) ]
+
+            cachedFloodlightKey <- key
+
+        cachedFloodlightBrushes
+
+    /// A lit card: subtle warm-top elevation fading cleanly into the dossier surface.
     let spotlightBrush (from: string) (middle: string) (until: string) : IBrush =
         let gradient = RadialGradientBrush()
         gradient.Center <- RelativePoint(0.0, 0.0, RelativeUnit.Relative)
@@ -513,12 +522,10 @@ module Theme =
         gradient.GradientStops.Add(stop until 1.0)
         gradient :> IBrush
 
-    /// Matches the glow under primary actions in the mockup.
-    let accentGlow () =
-        let glow = withAlpha "70" Accent
-        BoxShadow.Parse $"0 8 26 0 {glow}"
+    /// Crisp grounded elevation under primary actions without artificial neon bloom.
+    let accentGlow () = BoxShadow.Parse "0 3 10 0 #45000000"
 
-    let cardShadow () = BoxShadow.Parse "0 10 30 0 #55000000"
+    let cardShadow () = BoxShadow.Parse "0 4 16 0 #35000000"
 
     let moraleColor morale =
         if morale > 72 then Success

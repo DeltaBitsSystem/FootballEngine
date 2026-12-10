@@ -210,4 +210,35 @@ let tests =
                       gs
 
               Expect.isNone (GameState.headCoach rival withoutCoach) "precondition: the coach is gone"
-              Expect.isNone (RivalCoachPresenter.project true balance withoutCoach) "no coach, no card" ]
+              Expect.isNone (RivalCoachPresenter.project true balance withoutCoach) "no coach, no card"
+          testCase "formation variants are named in the reader's language, plain shapes only by their numbers"
+          <| fun _ ->
+              let label locale formation =
+                  RivalCoachPresenter.formationLabelIn locale formation
+
+              Expect.equal (label Locale.Es F442Diamond) "4-4-2 en rombo" "Spanish variant"
+              Expect.equal (label Locale.En F442Diamond) "4-4-2 Diamond" "English variant"
+              Expect.equal (label Locale.Es F433Flat) "4-3-3 en línea" "the other Spanish variant"
+              Expect.equal (label Locale.Es F4231) "4-2-3-1" "a plain shape has no word"
+
+              let all =
+                  [ F442
+                    F442Diamond
+                    F433
+                    F433Flat
+                    F451
+                    F4141
+                    F4231
+                    F4312
+                    F4321
+                    F352
+                    F343
+                    F3421
+                    F532
+                    F541
+                    F523 ]
+
+              Expect.equal
+                  (all |> List.map (label Locale.Es) |> List.distinct |> List.length)
+                  all.Length
+                  "every formation has its own label" ]

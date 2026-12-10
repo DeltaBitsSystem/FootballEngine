@@ -140,25 +140,18 @@ module AppMsgs =
     type LiveMsg =
         | RuntimePublicationAvailable of runtimeId: MatchRuntimeId
         | SessionConnected of LiveMatchSessionId * FixtureContext * revision: uint64 * LiveMatchSource
-        | SemanticReceived of
-            revision: uint64 *
-            LiveClock *
-            (int * int) *
-            FootballEngine.Core.Match.TeamStats *
-            FootballEngine.Core.Match.TeamStats *
-            FootballEngine.Core.Match.MatchEvent list
+        | SemanticReceived of LiveSemanticUpdate
         | CommandSubmitted of LiveMatchCommand
         | CommandAccepted of MatchCommandId * ApplicationPoint
         | CommandApplied of MatchCommandId * revision: uint64 * appliedAt: int<FootballEngine.Core.Match.subtick>
         | CommandRejected of MatchCommandId * CommandRejection
         | RuntimeStatusChanged of LiveMatchStatus
-        | SelectManagerWorkspace of MatchDayWorkspace
+        | SelectManagerWorkspace of MatchDayWorkspace option
         | SelectViewerCamera of FootballEngine.Client.Match3D.ViewerCamera
         | SelectIntelligenceWorkspace of IntelligenceWorkspace
         | SelectPlayer of PlayerId option
         | SetEvidenceQuery of FootballEngine.Core.Match.ObservationQuery
-        | SetDraftSubstitutions of SubstitutionChange list
-        | SubmitDraftSubstitutions
+        | SelectSubstitutionOutgoing of PlayerId option
         | DismissError
         /// Opens a recorded match at the tick: the match is re-simulated silently and the viewer lands there.
         | OpenReplay of MatchId * startAt: int<FootballEngine.Core.Match.subtick>

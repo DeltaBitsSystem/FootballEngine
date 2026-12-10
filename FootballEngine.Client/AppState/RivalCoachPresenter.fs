@@ -26,17 +26,33 @@ module RivalCoachPresenter =
             PlanReason: string
         }
 
-    /// "F4231" reads as "4-2-3-1": the shape a manager says out loud. Same rule as the Tactics page.
+    /// "F4231" reads as "4-2-3-1": the shape a manager says out loud. The two variants of a shape take a word in
+    /// the reader's language, since the case names are code, not text.
+    let formationLabelIn (locale: Locale) (formation: Formation) =
+        let shape, variant =
+            match formation with
+            | F442 -> "4-4-2", None
+            | F442Diamond -> "4-4-2", Some TranslationKey.FormationDiamond
+            | F433 -> "4-3-3", None
+            | F433Flat -> "4-3-3", Some TranslationKey.FormationFlat
+            | F451 -> "4-5-1", None
+            | F4141 -> "4-1-4-1", None
+            | F4231 -> "4-2-3-1", None
+            | F4312 -> "4-3-1-2", None
+            | F4321 -> "4-3-2-1", None
+            | F352 -> "3-5-2", None
+            | F343 -> "3-4-3", None
+            | F3421 -> "3-4-2-1", None
+            | F532 -> "5-3-2", None
+            | F541 -> "5-4-1", None
+            | F523 -> "5-2-3", None
+
+        match variant with
+        | Some key -> $"{shape} {Localization.resolveIn locale key []}"
+        | None -> shape
+
     let formationLabel (formation: Formation) =
-        let raw = (sprintf "%A" formation).TrimStart('F')
-
-        let digits =
-            raw |> Seq.takeWhile System.Char.IsDigit |> Seq.map string |> String.concat "-"
-
-        let suffix =
-            raw |> Seq.skipWhile System.Char.IsDigit |> Seq.toArray |> System.String
-
-        if suffix = "" then digits else $"{digits} {suffix}"
+        formationLabelIn (Localization.active ()) formation
 
     let archetypeText (es: bool) (archetype: ManagerArchetype) : string * string =
         match archetype with
@@ -95,14 +111,14 @@ module RivalCoachPresenter =
             else
                 $"Plays his own game: {style}"
         | CounterRecipe formation ->
-            let shape = formationLabel formation
+            let shape = formationLabelIn (if es then Locale.Es else Locale.En) formation
 
             if es then
                 $"Te estudió: va a neutralizar tu {shape}"
             else
                 $"He studied you: he will neutralise your {shape}"
         | CopyRecipe formation ->
-            let shape = formationLabel formation
+            let shape = formationLabelIn (if es then Locale.Es else Locale.En) formation
 
             if es then
                 $"Te copia el {shape} con el que le ganaste"
@@ -165,7 +181,8 @@ module RivalCoachPresenter =
                   RecordVs = record
                   Formation =
                     plan
-                    |> Option.map (fun (_, note) -> formationLabel note.Formation)
+                    |> Option.map (fun (_, note) ->
+                        formationLabelIn (if es then Locale.Es else Locale.En) note.Formation)
                     |> Option.defaultValue "—"
                   PlanReason =
                     plan

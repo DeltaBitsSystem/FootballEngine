@@ -13,33 +13,10 @@ module KeyMoments =
         | Cruise
         | Watch
 
-    /// How far from the goal it attacks the possessing side must be for play to be worth watching: inside the box,
-    /// where a shot is a real chance. A wider zone turned ordinary final-third possession into watched time and
-    /// stretched a match to tens of real minutes, which is what this mode exists to avoid.
-    let dangerZoneMeters = 22.0
+    /// Watching continues this long after the last highlight event so the finish and reaction are seen cleanly.
+    let watchHoldSeconds = 3
 
-    /// A loose ball is only a chance inside the box; further out it is mostly a contested clearance.
-    let looseBallZoneMeters = 32.0
-
-    /// A set piece this close to goal is a chance in itself, so it is watched from the award; a corner flag sits
-    /// about 34 m from the centre of the goal, so anything shorter would never show a corner.
-    let setPieceZoneMeters = 35.0
-
-    /// A loose ball leaving the goal it is near faster than this is a clearance, not a chance: counting cleared balls
-    /// made more than half of a match watched once play went to the air. Slower, it is a rebound someone can reach.
-    let clearanceSpeedMetersPerSecond = 8.0
-
-    /// A set piece is watched this long before the earliest authorization. A penalty is struck about two seconds after
-    /// it is authorized, so watching only from authorization would start its build-up too late to show three seconds of it.
-    let setPieceLeadSeconds = 4
-
-    /// Watching continues this long after the last trigger so play at the edge of the zone does not flicker
-    /// between fast and real time.
-    let watchHoldSeconds = 4
-
-    /// How far ahead the director reads the forecast. A goal can come 3 s after a 40 m diagonal from the touchline, a
-    /// place no zone around the goal covers, so watching starts from the shot that is coming, a little before its
-    /// build-up; with one-second cruise slices this still begins at least 4 s before it.
+    /// How far ahead the director reads the forecast, giving every shot, save, woodwork and goal a full build-up.
     let lookAheadSeconds = 5
 
     /// A goal stops the match only after the finish and the celebration have been seen.
@@ -48,11 +25,10 @@ module KeyMoments =
     /// A tiring player is a signal for the manager, not an emergency; below this the choice of a substitution is open.
     let tiredCondition = 0.55
 
-    /// Fast-forward speed relative to real time: fast enough to skip quiet play, slow enough to read as a game flowing.
-    let cruiseSpeedMultiplier = 12.0
+    /// Fast-forward speed relative to real time: skips quiet stretches quickly without pinning CPU cores.
+    let cruiseSpeedMultiplier = 36.0
 
-    /// One second of play per advance in Cruise: short enough that the danger zone is noticed before the shot it
-    /// leads to, long enough to be cheap.
+    /// One second of play per advance in Cruise: short enough that the 5 s forecast always catches build-up early.
     let cruiseSliceTicks = 40
 
     type OnPitchPlayer =
@@ -194,83 +170,43 @@ module KeyMoments =
 
     let private idOf (PlayerId id) = id
 
-    let private goalX attacksPositive (side: ClubSide) =
-        let sign =
-            if (side = ClubSide.Home) = attacksPositive then
-                1.0
-            else
-                -1.0
-
-        sign * float Pitch.HalfLength
-
-    let private distanceToAttackedGoal attacksPositive side x y =
-        let dx = x - goalX attacksPositive side
-        sqrt (dx * dx + y * y)
-
-    let private inDangerZone (input: SliceInput) =
-        let ballInZone =
-            match input.Possession with
-            // Through half-time the ball stays with whoever held it when the whistle went; a striker standing by
-            // the goal for fifteen minutes is not a chance, and it once made half of a match watched.
-            | Some _ when not input.InPlay -> false
-            | Some side ->
-                distanceToAttackedGoal input.HomeAttacksPositiveX side input.BallX input.BallY
-                <= dangerZoneMeters
-                // A carrier level with the box, out by the corner flag, is one cut-back from a chance: a goal from a
-                // run along the byline started watching only 2.8 s before the shot.
-                || abs (goalX input.HomeAttacksPositiveX side - input.BallX)
-                   <= float Pitch.PenaltyAreaDepth
-            // A ball in flight or loose has no possessor, yet a shot, a rebound or a clearance gone wrong near a goal is
-            // exactly what the manager came to see; without this a goal can land in the gap between two Watch windows.
-            // A restart or a goal pause is excluded: a goal kick waits with a loose ball inside the zone and a ball
-            // resting in the net is not a chance.
-            | None when input.InPlay && input.PendingRestart.IsNone ->
-                let threatens side =
-                    let gx = goalX input.HomeAttacksPositiveX side
-                    let dx, dy = input.BallX - gx, input.BallY
-                    let distance = sqrt (dx * dx + dy * dy)
-                    let leaving = (input.BallVX * dx + input.BallVY * dy) / max distance 1e-6
-
-                    distance <= looseBallZoneMeters && leaving <= clearanceSpeedMetersPerSecond
-
-                threatens ClubSide.Home || threatens ClubSide.Away
-            | None -> false
-
-        // The walk-up to a set piece is ~15-25 s of players getting into place; it is cruised, and the restart is
-        // watched from setPieceLeadSeconds before its earliest authorization, and always once it is authorized.
-        let restartInZone =
-            match input.PendingRestart with
-            | Some restart when
-                restart.Authorized
-                || input.Tick + setPieceLeadSeconds * input.SubticksPerSecond * 1<subtick>
-                   >= restart.DueTick
-                ->
-                let distance =
-                    distanceToAttackedGoal input.HomeAttacksPositiveX restart.Side restart.X restart.Y
-
-                match restart.Kind with
-                | SetPieceKind.Penalty
-                | SetPieceKind.Corner -> distance <= setPieceZoneMeters
-                | SetPieceKind.FreeKick
-                | SetPieceKind.IndirectFreeKick ->
-                    // Swung into the box from anywhere in the attacking half: a header three seconds after a 47 m
-                    // indirect free kick was missed when free kicks shared the corner's zone, and one after a free
-                    // kick 51 m out by the touchline when the zone was a 50 m radius.
-                    abs (goalX input.HomeAttacksPositiveX restart.Side - restart.X)
-                    <= float Pitch.HalfLength
-                | _ -> false
-            | _ -> false
-
-        ballInZone || restartInZone
-
-    let private isPlayEvent (event: MatchEvent) =
+    let isPlayEvent (event: MatchEvent) =
         match event.Data with
         | EventData.Shot _
+        | EventData.Save _
+        | EventData.Woodwork _
         | EventData.Goal _
         | EventData.RedCardIssued _
         | EventData.SetPiece(SetPieceKind.Penalty, _)
         | EventData.SetPieceAt(SetPieceKind.Penalty, _, _, _) -> true
         | _ -> false
+
+    let isGoalEvent (event: MatchEvent) =
+        match event.Data with
+        | EventData.Goal _
+        | EventData.SetPiece(SetPieceKind.Penalty, _)
+        | EventData.SetPieceAt(SetPieceKind.Penalty, _, _, _) -> true
+        | _ -> false
+
+    let isJumpTrigger (filter: HighlightFilter) (userSide: ClubSide) (event: MatchEvent) =
+        match filter with
+        | HighlightFilter.All -> true
+        | HighlightFilter.GoalsOnly ->
+            match event.Data with
+            | EventData.Goal _
+            | EventData.SetPiece(SetPieceKind.Penalty, _)
+            | EventData.SetPieceAt(SetPieceKind.Penalty, _, _, _)
+            | EventData.HalfTime
+            | EventData.FullTime -> true
+            | _ -> false
+        | HighlightFilter.KeyMoments ->
+            isPlayEvent event
+            || match event.Data with
+               | EventData.HalfTime
+               | EventData.FullTime
+               | EventData.SubstitutionApplied _ -> true
+               | EventData.ManagerShift(side, shift) when side <> userSide && shift <> ManagerShift.BackToPlan -> true
+               | _ -> false
 
     /// The rival shift of this slice for a side, when the coach made a move.
     let private rivalShiftOf (input: SliceInput) (side: ClubSide) =
@@ -313,10 +249,14 @@ module KeyMoments =
             None
         | HighlightFilter.KeyMoments
         | HighlightFilter.GoalsOnly ->
+            let isHighlight =
+                match mode with
+                | HighlightFilter.GoalsOnly -> isGoalEvent
+                | _ -> isPlayEvent
+
             let watching =
-                inDangerZone input
-                || (input.Events |> Array.exists isPlayEvent)
-                || (input.Upcoming |> Array.exists isPlayEvent)
+                (input.Events |> Array.exists isHighlight)
+                || (input.Upcoming |> Array.exists isHighlight)
 
             let watchUntil =
                 if watching then
@@ -383,10 +323,12 @@ module KeyMoments =
 type KeyMomentForecast(systems: SystemSpec list, input: MatchInput) =
     let mutable scout: MatchSession option = None
     let mutable lastTick = -1<subtick>
+    let mutable lastCommandCount = -1
     let ahead = ResizeArray<MatchEvent>()
 
     let rebuild (live: MatchSession) =
         ahead.Clear()
+        lastCommandCount <- live.Commands.Length
 
         scout <-
             match
@@ -406,7 +348,8 @@ type KeyMomentForecast(systems: SystemSpec list, input: MatchInput) =
         match scout with
         | Some copy when
             now >= lastTick
-            && MatchSession.replayCommands copy = MatchSession.replayCommands live
+            && live.Commands.Length = lastCommandCount
+            && copy.Pending.Length = live.Pending.Length
             ->
             ()
         | _ -> rebuild live
@@ -423,5 +366,99 @@ type KeyMomentForecast(systems: SystemSpec list, input: MatchInput) =
                 | Ok advance -> ahead.AddRange advance.Events
                 | Error _ -> scout <- None
 
-            ahead.RemoveAll(fun event -> event.Tick <= now) |> ignore
-            ahead.ToArray()
+            if ahead.Count > 0 then
+                ahead.RemoveAll(fun event -> event.Tick <= now) |> ignore
+
+            if ahead.Count = 0 then [||] else ahead.ToArray()
+
+    /// Scans ahead on the deterministic scout copy to find the next tick worth landing at for a silent jump-cut:
+    /// `leadTicks` before the next highlight/stop, right at a HalfTime/FullTime boundary, or at the end of
+    /// `maxHorizon` if the stretch is completely quiet. Returns `None` when the next highlight is already within
+    /// `leadTicks + minSkipTicks` so playback stays in 1x 3D Watch.
+    member _.NextJumpTarget
+        (
+            live: MatchSession,
+            filter: HighlightFilter,
+            userSide: ClubSide,
+            leadTicks: int<subtick>,
+            minSkipTicks: int<subtick>,
+            maxHorizon: int<subtick>
+        ) : int<subtick> option =
+        let now = live.World.State.Tick
+
+        match scout with
+        | Some copy when
+            now >= lastTick
+            && live.Commands.Length = lastCommandCount
+            && copy.Pending.Length = live.Pending.Length
+            ->
+            ()
+        | _ -> rebuild live
+
+        lastTick <- now
+
+        match scout with
+        | None -> None
+        | Some copy ->
+            if ahead.Count > 0 then
+                ahead.RemoveAll(fun event -> event.Tick <= now) |> ignore
+
+            let findHit () =
+                let mutable found = ValueNone
+
+                for i = 0 to ahead.Count - 1 do
+                    if found.IsNone then
+                        let ev = ahead[i]
+
+                        if ev.Tick > now && KeyMoments.isJumpTrigger filter userSide ev then
+                            found <- ValueSome ev
+
+                found
+
+            let limit = min MatchSession.maxTicks (now + maxHorizon)
+            let mutable hit = findHit ()
+            let mutable flowStop = ValueNone
+            let initialFlow = live.World.State.Flow
+
+            while hit.IsNone
+                  && flowStop.IsNone
+                  && copy.World.State.Flow <> MatchFlow.MatchEnded
+                  && copy.World.State.Tick < limit do
+                let prevFlow = copy.World.State.Flow
+                let stepTarget = min limit (copy.World.State.Tick + 400<subtick>)
+
+                match MatchSession.advanceTo stepTarget copy with
+                | Ok advance ->
+                    ahead.AddRange advance.Events
+                    hit <- findHit ()
+
+                    if hit.IsNone then
+                        match prevFlow, copy.World.State.Flow with
+                        | MatchFlow.HalfTime _, MatchFlow.HalfTime _
+                        | MatchFlow.ExtraTimeBreak _, MatchFlow.ExtraTimeBreak _ -> ()
+                        | _, MatchFlow.HalfTime _
+                        | _, MatchFlow.ExtraTimeBreak _ when initialFlow <> copy.World.State.Flow ->
+                            flowStop <- ValueSome copy.World.State.Tick
+                        | _, MatchFlow.MatchEnded -> flowStop <- ValueSome copy.World.State.Tick
+                        | _ -> ()
+                | Error _ ->
+                    scout <- None
+                    flowStop <- ValueSome now
+
+            match hit, flowStop with
+            | ValueSome ev, _ ->
+                let landing =
+                    match ev.Data with
+                    | EventData.HalfTime
+                    | EventData.FullTime -> ev.Tick
+                    | _ -> max now (ev.Tick - leadTicks)
+
+                if landing - now >= minSkipTicks then Some landing else None
+            | ValueNone, ValueSome stopTick ->
+                if stopTick - now >= minSkipTicks then
+                    Some stopTick
+                else
+                    None
+            | ValueNone, ValueNone ->
+                let landing = max now (copy.World.State.Tick - leadTicks)
+                if landing - now >= minSkipTicks then Some landing else None

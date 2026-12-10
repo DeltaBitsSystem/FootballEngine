@@ -85,9 +85,9 @@ module Board =
                                   [ ProgressBar.minimum 0.0
                                     ProgressBar.maximum 100.0
                                     ProgressBar.value (float value)
-                                    ProgressBar.height 10.0
-                                    ProgressBar.minHeight 10.0
-                                    ProgressBar.cornerRadius 5.0
+                                    ProgressBar.height 8.0
+                                    ProgressBar.minHeight 8.0
+                                    ProgressBar.cornerRadius Theme.RadiusXs
                                     ProgressBar.background Theme.Border
                                     ProgressBar.foreground color ] ] ]
               ) ]
@@ -103,7 +103,7 @@ module Board =
         Border.create
             [ Border.width 34.0
               Border.height 34.0
-              Border.cornerRadius 17.0
+              Border.cornerRadius Theme.RadiusSm
               Border.background (Theme.withAlpha "33" color)
               Border.borderBrush (Theme.withAlpha "88" color)
               Border.borderThickness 1.0

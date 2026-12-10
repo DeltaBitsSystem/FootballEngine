@@ -47,6 +47,8 @@ type private MatchRuntime
     ) =
     let cancellation = new CancellationTokenSource()
     let commandQueue = Channel.CreateUnbounded<LiveMatchCommand>()
+    let commandWake = new AutoResetEvent(false)
+    let waitHandles: WaitHandle[] = [| cancellation.Token.WaitHandle; commandWake |]
     let observationRequests = Channel.CreateBounded<MatchObservationRequest>(4)
 
     let policy =
@@ -115,6 +117,7 @@ type private MatchRuntime
             | ClockPhase.FullTime -> 120
 
         { Elapsed = session.World.State.Tick
+          PlayClockSeconds = int clock.Tick / SimulationClock.defaultClock.SubTicksPerSecond
           DisplayMinute = min minute boundary
           // The shootout's restarts run the clock on, but they are not added time.
           StoppageMinute =
@@ -140,12 +143,23 @@ type private MatchRuntime
             else
                 None }
 
+    let metricsOf (session: MatchSession) : LiveMetrics =
+        { Home = session.World.Home.Stats
+          Away = session.World.Away.Stats }
+
+    let squadsOf (session: MatchSession) : LiveSquads =
+        let context = session.Input.Context
+
+        { Home = LiveSquad.ofTeam context.HomeLineup.StarterCount session.World.Home
+          Away = LiveSquad.ofTeam context.AwayLineup.StarterCount session.World.Away }
+
     let coreCommand (session: MatchSession) (command: LiveMatchCommand) : MatchCommand option =
+        // Each change builds on the plan the team is playing now, so a dial moved after a formation change keeps both.
         let tactics =
             if uint64 (int gs.UserClubId) = session.Input.Context.HomeClub.Id then
-                session.Input.Context.HomeClub.BaseTactics
+                session.World.Home.Tactics
             else
-                session.Input.Context.AwayClub.BaseTactics
+                session.World.Away.Tactics
 
         let action =
             match command.Payload with
@@ -155,22 +169,22 @@ type private MatchRuntime
                         { tactics with
                             Formation = string formation }
                 )
-            | ChangeMentality mentality ->
-                let value =
-                    match mentality with
-                    | Defensive -> 0.1f
-                    | Cautious -> 0.3f
-                    | Balanced -> 0.5f
-                    | Positive -> 0.7f
-                    | Attacking -> 0.9f
-
-                Some(ChangeTactics { tactics with Mentality = value })
-            | ConfirmSubstitutions changes
-            | PrepareSubstitutions changes ->
-                changes
-                |> List.tryHead
-                |> Option.map (fun change -> RequestSubstitution(change.Outgoing, change.Incoming))
-            | _ -> None
+            | SetTacticalDial(instruction, level) ->
+                Some(ChangeTactics(TacticsConfig.withLevel instruction level tactics))
+            | SetMarking marking -> Some(ChangeTactics { tactics with Marking = marking })
+            | SetMovement movement -> Some(ChangeTactics { tactics with Movement = movement })
+            | ApplyPlaybook playbook ->
+                TacticalPlaybook.values playbook
+                |> List.fold (fun plan (instruction, level) -> TacticsConfig.withLevel instruction level plan) tactics
+                |> ChangeTactics
+                |> Some
+            | ConfirmSubstitution change -> Some(RequestSubstitution(change.Outgoing, change.Incoming))
+            | SetLiveSpeed _
+            | SetHighlightFilter _
+            | SkipAhead _
+            | HoldAt _
+            | PauseMatch
+            | ResumeMatch -> None
 
         action
         |> Option.map (fun action ->
@@ -218,7 +232,8 @@ type private MatchRuntime
               PrimaryColor = kit |> Option.map (fun kit -> packed kit.Primary) |> Option.defaultValue 0u
               SecondaryColor = kit |> Option.map (fun kit -> packed kit.Secondary) |> Option.defaultValue 0u
               Reputation = domainClub |> Option.map _.Reputation |> Option.defaultValue 5000
-              LeagueLevel = leagueLevel }
+              LeagueLevel = leagueLevel
+              Kit = kit }
 
         let playerNames (lineups: FootballEngine.Core.Match.Lineup array) =
             lineups
@@ -241,9 +256,17 @@ type private MatchRuntime
                 |> Array.map (fun profile ->
                     let id = profile.Id
 
+                    let player = gs.Players |> Map.tryFind id
+
                     { Id = id
-                      Name = gs.Players |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue ""
-                      IsGoalkeeper = profile.IsGK })
+                      Name = player |> Option.map _.Name |> Option.defaultValue ""
+                      IsGoalkeeper = profile.IsGK
+                      HeightCm = player |> Option.map _.Height |> Option.defaultValue 180
+                      Look =
+                        player
+                        |> Option.map _.Look
+                        // A lineup names only players of this world; the average athlete's body is a neutral stand-in.
+                        |> Option.defaultWith (fun () -> PlayerLook.derive LookProfile.neutral id 180 75) })
               StarterCount = lineup.StarterCount
               InitialTactics = tactics }
 
@@ -283,266 +306,402 @@ type private MatchRuntime
                     match sessionResult with
                     | Error error -> enqueue dispatch (Failed(sprintf "%A" error))
                     | Ok session ->
-                        let mutable replayCommands =
-                            match source with
-                            | RecordedReplay -> clock.MatchExecutions[matchId] |> snd
-                            | LiveSession -> []
-
-                        // A later outgoing player may have entered through an earlier substitution.
-                        // Validate recorded actions at their original frontier, not against kickoff occupancy.
-                        let rec receiveRecordedCommands () =
-                            match replayCommands with
-                            | command :: rest when command.EffectiveTick <= session.World.State.Tick ->
-                                MatchSession.receive command session
-                                |> Result.bind (fun () ->
-                                    replayCommands <- rest
-                                    receiveRecordedCommands ())
-                            | _ -> Ok()
-
-                        let rigPath =
-                            IO.Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "player.glb")
-
-                        let motionConfiguration =
-                            match
-                                FootballEngine.Client.Animation.MotionIdentity.forMatch
-                                    FootballEngine.Client.Animation.AnimationConfig.defaultConfig
-                                    rigPath
-                                    job.Input
-                            with
-                            | Error message -> Error message
-                            | Ok identity ->
-                                match presentation.ConfigureMotion identity with
-                                | Error error -> Error(sprintf "%A" error)
-                                | Ok() ->
-                                    match MatchSession.initialMotion session with
-                                    | Error error -> Error(sprintf "%A" error)
-                                    | Ok initial ->
-                                        presentation.PublishMotion [| initial |] |> Result.mapError (sprintf "%A")
-
-                        match motionConfiguration with
-                        | Ok() -> ()
-                        | Error message -> enqueue dispatch (Failed($"Motion identity configuration failed: {message}"))
-
-                        // A match held before its first advance has no pose to present; publishing the starting
-                        // snapshot gives the viewer one. Live play never starts held, so it is unaffected.
-                        if startAt = 0<subtick> && initialHold < MatchSession.maxTicks then
-                            let starting = Replay.capture session.World
-
-                            presentation.Publish(starting.Tick, starting, Stopwatch.GetTimestamp())
-                            |> ignore
-
-                        let ticksPerSlice =
+                        // Run cognition on its own thread during live playback so 4x and Cruise never stall the body loop.
+                        let useOwnThread =
                             match runMode with
-                            | MatchRunMode.Live _ -> int policy.WorkerSlice
-                            | MatchRunMode.Archive interval -> int interval
-                            | MatchRunMode.Fast -> int LiveExecutionPolicy.defaultPolicy.WorkerSlice
-
-                        let mutable speed = Normal
-                        // Capture workflows hold the match at a tick; they must see every frame, so pacing stays off.
-                        let pacing =
-                            (match runMode with
-                             | MatchRunMode.Live _ -> true
-                             | _ -> false)
-                            && source = LiveSession
-                            && initialHold >= MatchSession.maxTicks
-
-                        let mutable director = KeyMoments.init
-                        let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
-
-                        let lookAhead =
-                            KeyMoments.lookAheadSeconds
-                            * SimulationClock.defaultClock.SubTicksPerSecond
-                            * 1<subtick>
-
-                        let mutable cruising = false
-
-                        let nameOf (id: PlayerId) =
-                            fixtureContext.PlayerNames |> Map.tryFind id |> Option.defaultValue ""
-
-                        let userSide =
-                            if uint64 (int gs.UserClubId) = session.Input.Context.HomeClub.Id then
-                                ClubSide.Home
-                            else
-                                ClubSide.Away
-
-                        let mutable nextAdvance = Stopwatch.GetTimestamp()
-                        let mutable finished = Result.isError motionConfiguration
-                        let mutable paused = false
-                        let mutable holdAt = initialHold
-                        // Until this tick the worker advances unpaced, even paused: a seek is still publishing its way in.
-                        let mutable warmUntil = 0<subtick>
-
-                        // Motion matching reads a second of future trajectory and the viewer runs a second behind it,
-                        // so a seek lands this far before its target; landing on it left nothing to animate.
-                        let seekWarmupTicks =
-                            2
-                            * int (
-                                policy.PresentationDelay.TotalSeconds
-                                * float SimulationClock.defaultClock.SubTicksPerSecond
-                            )
-                            * 1<subtick>
-
-                        let mutable accepted: LiveMatchCommand list = []
-                        let mutable revision = 0UL
-                        let mutable lastCommandId = 0UL
-                        let mutable lastSemanticTick = 0<subtick>
-                        let mutable lastEvidence = 0UL
-                        let mutable lastSemanticScore = 0, 0
-                        let mutable pendingEvents: MatchEvent list = []
-
-                        let criticalEvent event =
-                            match MatchEvent.kind event with
-                            | EventKind.Goal
-                            | EventKind.Card
-                            | EventKind.RedCard
-                            | EventKind.Injury
-                            | EventKind.SubstitutionApplied
-                            | EventKind.VARDecision
-                            | EventKind.HalfTime
-                            | EventKind.FullTime -> true
+                            | MatchRunMode.Live _ -> true
                             | _ -> false
 
-                        let publishSemantic force frontier events =
-                            let score = session.World.State.HomeScore, session.World.State.AwayScore
-                            // The cadence is per second watched, not per simulated second: at 4x a fixed tick
-                            // interval quadrupled the HUD updates the UI thread had to render.
-                            let multiplier =
+                        if useOwnThread then
+                            MatchSession.runCognitionOnOwnThread session
+
+                        try
+                            let mutable replayCommands =
+                                match source with
+                                | RecordedReplay -> clock.MatchExecutions[matchId] |> snd
+                                | LiveSession -> []
+
+                            // A later outgoing player may have entered through an earlier substitution.
+                            // Validate recorded actions at their original frontier, not against kickoff occupancy.
+                            let rec receiveRecordedCommands () =
+                                match replayCommands with
+                                | command :: rest when command.EffectiveTick <= session.World.State.Tick ->
+                                    MatchSession.receive command session
+                                    |> Result.bind (fun () ->
+                                        replayCommands <- rest
+                                        receiveRecordedCommands ())
+                                | _ -> Ok()
+
+                            let rigPath =
+                                IO.Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "player.glb")
+
+                            let motionConfiguration =
+                                match
+                                    FootballEngine.Client.Animation.MotionIdentity.forMatch
+                                        FootballEngine.Client.Animation.AnimationConfig.defaultConfig
+                                        rigPath
+                                        job.Input
+                                with
+                                | Error message -> Error message
+                                | Ok identity ->
+                                    match presentation.ConfigureMotion identity with
+                                    | Error error -> Error(sprintf "%A" error)
+                                    | Ok() ->
+                                        match MatchSession.initialMotion session with
+                                        | Error error -> Error(sprintf "%A" error)
+                                        | Ok initial ->
+                                            presentation.PublishMotion [| initial |] |> Result.mapError (sprintf "%A")
+
+                            match motionConfiguration with
+                            | Ok() -> ()
+                            | Error message ->
+                                enqueue dispatch (Failed($"Motion identity configuration failed: {message}"))
+
+                            // A match held before its first advance has no pose to present; publishing the starting
+                            // snapshot gives the viewer one. Live play never starts held, so it is unaffected.
+                            if startAt = 0<subtick> && initialHold < MatchSession.maxTicks then
+                                let starting = Replay.capture session.World
+
+                                presentation.Publish(starting.Tick, starting, Stopwatch.GetTimestamp())
+                                |> ignore
+
+                            let ticksPerSlice =
+                                match runMode with
+                                | MatchRunMode.Live _ -> int policy.WorkerSlice
+                                | MatchRunMode.Archive interval -> int interval
+                                | MatchRunMode.Fast -> int LiveExecutionPolicy.defaultPolicy.WorkerSlice
+
+                            let mutable speed = Normal
+                            let mutable currentHighlight = highlight
+
+                            let cruiseMultiplier () =
                                 match speed with
-                                | Normal -> 1
-                                | Fast -> 2
-                                | VeryFast -> 4
+                                | Normal -> KeyMoments.cruiseSpeedMultiplier
+                                | Fast -> KeyMoments.cruiseSpeedMultiplier * 1.5
+                                | VeryFast -> KeyMoments.cruiseSpeedMultiplier * 2.0
+                            // Capture workflows hold the match at a tick; they must see every frame, so pacing stays off.
+                            let pacing =
+                                (match runMode with
+                                 | MatchRunMode.Live _ -> true
+                                 | _ -> false)
+                                && source = LiveSession
+                                && initialHold >= MatchSession.maxTicks
 
-                            let due =
-                                frontier - lastSemanticTick
-                                >= int policy.SemanticEvery * multiplier * 1<subtick>
+                            let mutable director = KeyMoments.init
+                            let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
 
-                            let scoreChanged = score <> lastSemanticScore
+                            let lookAhead =
+                                KeyMoments.lookAheadSeconds
+                                * SimulationClock.defaultClock.SubTicksPerSecond
+                                * 1<subtick>
 
-                            if force || due || scoreChanged then
-                                enqueue
-                                    dispatch
-                                    (Semantic
-                                        { RuntimeId = runtimeId
-                                          Revision = revision
-                                          Frontier = frontier
-                                          Evidence =
+                            let mutable cruising = false
+
+                            let nameOf (id: PlayerId) =
+                                fixtureContext.PlayerNames |> Map.tryFind id |> Option.defaultValue ""
+
+                            let userSide =
+                                if uint64 (int gs.UserClubId) = session.Input.Context.HomeClub.Id then
+                                    ClubSide.Home
+                                else
+                                    ClubSide.Away
+
+                            let mutable nextAdvance = Stopwatch.GetTimestamp()
+                            let mutable finished = Result.isError motionConfiguration
+                            let mutable paused = false
+                            let mutable holdAt = initialHold
+                            // Until this tick the worker advances unpaced, even paused: a seek is still publishing its way in.
+                            let mutable warmUntil = 0<subtick>
+
+                            // Motion matching reads a second of future trajectory and the viewer runs a second behind it,
+                            // so a seek lands this far before its target; landing on it left nothing to animate.
+                            let seekWarmupTicks =
+                                2
+                                * int (
+                                    policy.PresentationDelay.TotalSeconds
+                                    * float SimulationClock.defaultClock.SubTicksPerSecond
+                                )
+                                * 1<subtick>
+
+                            let mutable accepted: LiveMatchCommand list = []
+                            let mutable revision = 0UL
+                            let mutable lastCommandId = 0UL
+                            let mutable lastSemanticTick = 0<subtick>
+                            let mutable lastSemanticStamp = 0L
+                            let minSemanticInterval = Stopwatch.Frequency / 4L
+                            let mutable lastEvidence = 0UL
+                            let mutable lastSemanticScore = 0, 0
+                            let pendingEvents = ResizeArray<MatchEvent>()
+                            let mutable lastForecastTick = -1000<subtick>
+                            let mutable lastUpcoming: MatchEvent[] = [||]
+
+                            let criticalEvent event =
+                                match MatchEvent.kind event with
+                                | EventKind.Goal
+                                | EventKind.Card
+                                | EventKind.RedCard
+                                | EventKind.Injury
+                                | EventKind.SubstitutionApplied
+                                | EventKind.VARDecision
+                                | EventKind.HalfTime
+                                | EventKind.FullTime -> true
+                                | _ -> false
+
+                            let publishSemantic force frontier (events: ResizeArray<MatchEvent>) =
+                                let score = session.World.State.HomeScore, session.World.State.AwayScore
+                                // Cap routine UI publications by wall-clock time (~4 Hz) as well as simulated ticks so
+                                // high-speed Cruising never floods the Avalonia UI thread with dozens of rebuilds per second.
+                                let multiplier =
+                                    match speed with
+                                    | Normal -> 1
+                                    | Fast -> 2
+                                    | VeryFast -> 4
+
+                                let now = Stopwatch.GetTimestamp()
+
+                                let due =
+                                    frontier - lastSemanticTick
+                                    >= int policy.SemanticEvery * multiplier * 1<subtick>
+                                    && (lastSemanticStamp = 0L || now - lastSemanticStamp >= minSemanticInterval)
+
+                                let scoreChanged = score <> lastSemanticScore
+
+                                if force || due || scoreChanged then
+                                    enqueue
+                                        dispatch
+                                        (Semantic
+                                            { RuntimeId = runtimeId
+                                              Revision = revision
+                                              Frontier = frontier
+                                              Evidence =
+                                                if lastEvidence < session.World.Observation.Total then
+                                                    Some(session.World.Observation.SnapshotSince lastEvidence)
+                                                else
+                                                    None
+                                              Events = events.ToArray()
+                                              Clock = liveClock session
+                                              Score = score
+                                              Metrics = metricsOf session
+                                              Squads = squadsOf session })
+
+                                    lastSemanticTick <- frontier
+                                    lastSemanticStamp <- now
+                                    lastEvidence <- session.World.Observation.Total
+                                    lastSemanticScore <- score
+                                    pendingEvents.Clear()
+
+                            let concludeMatch (frontier: int<subtick>) =
+                                publishSemantic true frontier pendingEvents
+
+                                match MatchSession.finish session with
+                                | Error error -> enqueue dispatch (Failed(sprintf "%A" error))
+                                | Ok outcome ->
+                                    let recordedEvents =
+                                        gs.Competitions
+                                        |> Map.toSeq
+                                        |> Seq.collect (fun (_, competition) -> competition.Fixtures |> Map.toSeq)
+                                        |> Seq.tryFind (fun (id, _) -> id = matchId)
+                                        |> Option.map (fun (_, fixture) -> MatchOutcomeHash.eventsHash fixture.Events)
+
+                                    match source with
+                                    | RecordedReplay when recordedEvents <> Some outcome.EventsHash ->
+                                        enqueue
+                                            dispatch
+                                            (Failed "Recorded execution differs from the committed sporting events.")
+                                    | RecordedReplay ->
+                                        // A recording has nothing to commit; the events hash above is its only check.
+                                        enqueue dispatch (StatusChanged LiveMatchStatus.Finished)
+                                    | LiveSession -> enqueue dispatch (Finished(compactResult job session outcome))
+
+                                finished <- true
+
+                            let applied command =
+                                revision <- revision + 1UL
+                                enqueue dispatch (CommandApplied(command.CommandId, revision, session.World.State.Tick))
+
+                            let flushAccepted (events: MatchEvent[]) =
+                                let pending = ResizeArray<LiveMatchCommand>()
+
+                                for command in accepted do
+                                    let substitutionOutcome (change: SubstitutionChange) =
+                                        events
+                                        |> Array.tryPick (fun event ->
+                                            match event.Data with
+                                            | EventData.SubstitutionApplied(outgoing, incoming) when
+                                                outgoing = change.Outgoing && incoming = change.Incoming
+                                                ->
+                                                Some true
+                                            | EventData.SubstitutionRejected(outgoing, incoming) when
+                                                outgoing = change.Outgoing && incoming = change.Incoming
+                                                ->
+                                                Some false
+                                            | _ -> None)
+
+                                    match command.Payload with
+                                    | ConfirmSubstitution change ->
+                                        match substitutionOutcome change with
+                                        | Some true -> applied command
+                                        | Some false ->
+                                            enqueue
+                                                dispatch
+                                                (CommandRejected(
+                                                    command.CommandId,
+                                                    IllegalSubstitution "The change was no longer possible."
+                                                ))
+                                        | None -> pending.Add command
+                                    | _ when
+                                        session.Pending
+                                        |> List.exists (fun item ->
+                                            item.Sequence = LiveMatchCommand.idValue command.CommandId)
+                                        ->
+                                        pending.Add command
+                                    | _ -> applied command
+
+                                accepted <- List.ofSeq pending
+
+                            // A seek re-simulates unpublished, restarts the presentation where it lands and publishes
+                            // the last stretch up to the target, so the viewer has motion to animate when it arrives.
+                            let seekToCore (isJumpCut: bool) (target: int<subtick>) =
+                                if
+                                    target > session.World.State.Tick
+                                    && session.World.State.Flow <> MatchFlow.MatchEnded
+                                then
+                                    warmUntil <- max warmUntil target
+
+                                let landing = target - seekWarmupTicks
+
+                                if
+                                    landing > session.World.State.Tick
+                                    && session.World.State.Flow <> MatchFlow.MatchEnded
+                                then
+                                    enqueue dispatch (StatusChanged(if isJumpCut then Cruising else Seeking))
+                                    let mutable failure: string option = None
+                                    let eventCountBefore = session.Events.Count
+                                    let chunk = if isJumpCut then 2000<subtick> else 4000<subtick>
+
+                                    while session.World.State.Tick < landing
+                                          && session.World.State.Flow <> MatchFlow.MatchEnded
+                                          && failure.IsNone
+                                          && not cancellation.IsCancellationRequested
+                                          && (not isJumpCut || commandQueue.Reader.Count = 0) do
+                                        // The cap keeps a long seek responsive to cancellation, pause and closing the viewer.
+                                        let nextCommand =
+                                            match replayCommands with
+                                            | command :: _ -> command.EffectiveTick
+                                            | [] -> landing
+
+                                        let stop = min (min landing nextCommand) (session.World.State.Tick + chunk)
+
+                                        match
+                                            receiveRecordedCommands ()
+                                            |> Result.bind (fun () -> MatchSession.advanceSilentlyTo stop session)
+                                        with
+                                        | Ok _ -> ()
+                                        | Error error -> failure <- Some(sprintf "%A" error)
+
+                                    match failure with
+                                    | Some message ->
+                                        enqueue dispatch (Failed message)
+                                        finished <- true
+                                    | None when cancellation.IsCancellationRequested -> ()
+                                    | None ->
+                                        let tick = session.World.State.Tick
+
+                                        if session.Events.Count > eventCountBefore then
+                                            let jumpedEvents =
+                                                Array.init (session.Events.Count - eventCountBefore) (fun i ->
+                                                    session.Events[eventCountBefore + i])
+
+                                            flushAccepted jumpedEvents
+                                        else
+                                            flushAccepted [||]
+
+                                        if isJumpCut then
+                                            cruising <- false
+                                            presentation.SetPace(1.0, Stopwatch.GetTimestamp())
+
+                                        presentation.Reset(tick + 1<subtick>, MatchSession.motionCursor session)
+
+                                        presentation.Publish(
+                                            tick,
+                                            Replay.capture session.World,
+                                            Stopwatch.GetTimestamp()
+                                        )
+                                        |> ignore
+
+                                        let score = session.World.State.HomeScore, session.World.State.AwayScore
+
+                                        let evidence =
                                             if lastEvidence < session.World.Observation.Total then
                                                 Some(session.World.Observation.SnapshotSince lastEvidence)
                                             else
                                                 None
-                                          Events = events |> List.toArray
-                                          Clock = liveClock session
-                                          Score = score
-                                          Stats = session.World.Home.Stats, session.World.Away.Stats })
 
-                                lastSemanticTick <- frontier
-                                lastEvidence <- session.World.Observation.Total
-                                lastSemanticScore <- score
-                                pendingEvents <- []
+                                        // The whole story so far, not a recent window: the reset rebuilds the commentary and the
+                                        // chance flow from it, and a window would erase everything before the last few seconds.
+                                        let story = session.Events |> Seq.toArray
 
-                        let concludeMatch (frontier: int<subtick>) =
-                            publishSemantic true frontier pendingEvents
+                                        enqueue
+                                            dispatch
+                                            (SemanticReset
+                                                { RuntimeId = runtimeId
+                                                  Revision = revision
+                                                  Frontier = tick
+                                                  Evidence = evidence
+                                                  Events = story
+                                                  Clock = liveClock session
+                                                  Score = score
+                                                  Metrics = metricsOf session
+                                                  Squads = squadsOf session })
 
-                            match MatchSession.finish session with
-                            | Error error -> enqueue dispatch (Failed(sprintf "%A" error))
-                            | Ok outcome ->
-                                let recordedEvents =
-                                    gs.Competitions
-                                    |> Map.toSeq
-                                    |> Seq.collect (fun (_, competition) -> competition.Fixtures |> Map.toSeq)
-                                    |> Seq.tryFind (fun (id, _) -> id = matchId)
-                                    |> Option.map (fun (_, fixture) -> MatchOutcomeHash.eventsHash fixture.Events)
+                                        lastSemanticTick <- tick
+                                        lastSemanticStamp <- Stopwatch.GetTimestamp()
+                                        lastSemanticScore <- score
+                                        lastEvidence <- session.World.Observation.Total
+                                        pendingEvents.Clear()
 
-                                match source with
-                                | RecordedReplay when recordedEvents <> Some outcome.EventsHash ->
-                                    enqueue
-                                        dispatch
-                                        (Failed "Recorded execution differs from the committed sporting events.")
-                                | RecordedReplay ->
-                                    // A recording has nothing to commit; the events hash above is its only check.
-                                    enqueue dispatch (StatusChanged LiveMatchStatus.Finished)
-                                | LiveSession -> enqueue dispatch (Finished(compactResult job session outcome))
+                                        nextAdvance <- Stopwatch.GetTimestamp()
 
-                            finished <- true
+                                        enqueue
+                                            dispatch
+                                            (StatusChanged(
+                                                if paused then Paused
+                                                elif cruising then Cruising
+                                                else Live speed
+                                            ))
 
-                        // A seek re-simulates unpublished, restarts the presentation where it lands and publishes
-                        // the last stretch up to the target, so the viewer has motion to animate when it arrives.
-                        let seekTo (target: int<subtick>) =
-                            if
-                                target > session.World.State.Tick
-                                && session.World.State.Flow <> MatchFlow.MatchEnded
-                            then
-                                warmUntil <- max warmUntil target
+                                        if session.World.State.Flow = MatchFlow.MatchEnded then
+                                            concludeMatch tick
 
-                            let landing = target - seekWarmupTicks
+                            let seekTo (target: int<subtick>) = seekToCore false target
+                            let jumpTo (target: int<subtick>) = seekToCore true target
 
-                            if
-                                landing > session.World.State.Tick
-                                && session.World.State.Flow <> MatchFlow.MatchEnded
-                            then
-                                enqueue dispatch (StatusChanged Seeking)
-                                let mutable failure: string option = None
+                            let acceptImmediate command =
+                                enqueue dispatch (CommandAccepted(command.CommandId, Immediate))
+                                applied command
 
-                                while session.World.State.Tick < landing
-                                      && session.World.State.Flow <> MatchFlow.MatchEnded
-                                      && failure.IsNone
-                                      && not cancellation.IsCancellationRequested do
-                                    // The cap keeps a long seek responsive to cancellation and closing the viewer.
-                                    let nextCommand =
-                                        match replayCommands with
-                                        | command :: _ -> command.EffectiveTick
-                                        | [] -> landing
-
-                                    let stop = min (min landing nextCommand) (session.World.State.Tick + 4000<subtick>)
-
-                                    match
-                                        receiveRecordedCommands ()
-                                        |> Result.bind (fun () -> MatchSession.advanceSilentlyTo stop session)
-                                    with
-                                    | Ok _ -> ()
-                                    | Error error -> failure <- Some(sprintf "%A" error)
-
-                                match failure with
-                                | Some message ->
-                                    enqueue dispatch (Failed message)
-                                    finished <- true
-                                | None when cancellation.IsCancellationRequested -> ()
-                                | None ->
-                                    let tick = session.World.State.Tick
-                                    presentation.Reset(tick + 1<subtick>, MatchSession.motionCursor session)
-
-                                    presentation.Publish(tick, Replay.capture session.World, Stopwatch.GetTimestamp())
-                                    |> ignore
-
-                                    let score = session.World.State.HomeScore, session.World.State.AwayScore
-
-                                    let evidence =
-                                        if lastEvidence < session.World.Observation.Total then
-                                            Some(session.World.Observation.SnapshotSince lastEvidence)
-                                        else
-                                            None
-
-                                    let recent =
-                                        session.Events |> Seq.skip (max 0 (session.Events.Count - 128)) |> Seq.toArray
-
-                                    enqueue
-                                        dispatch
-                                        (SemanticReset
-                                            { RuntimeId = runtimeId
-                                              Revision = revision
-                                              Frontier = tick
-                                              Evidence = evidence
-                                              Events = recent
-                                              Clock = liveClock session
-                                              Score = score
-                                              Stats = session.World.Home.Stats, session.World.Away.Stats })
-
-                                    lastSemanticTick <- tick
-                                    lastSemanticScore <- score
-                                    lastEvidence <- session.World.Observation.Total
-                                    pendingEvents <- []
-
+                            let handleCommand (command: LiveMatchCommand) =
+                                match command.Payload with
+                                | PauseMatch ->
+                                    paused <- true
+                                    presentation.SetPlayback(speed, true, Stopwatch.GetTimestamp())
+                                    acceptImmediate command
+                                    enqueue dispatch (StatusChanged Paused)
+                                | ResumeMatch ->
+                                    paused <- false
                                     nextAdvance <- Stopwatch.GetTimestamp()
+                                    presentation.SetPlayback(speed, false, Stopwatch.GetTimestamp())
+                                    acceptImmediate command
+                                    enqueue dispatch (StatusChanged(if cruising then Cruising else Live speed))
+                                | SetLiveSpeed value ->
+                                    speed <- value
+                                    nextAdvance <- Stopwatch.GetTimestamp()
+                                    presentation.SetPlayback(value, paused, Stopwatch.GetTimestamp())
+
+                                    if cruising then
+                                        presentation.SetPace(cruiseMultiplier (), Stopwatch.GetTimestamp())
+
+                                    acceptImmediate command
 
                                     enqueue
                                         dispatch
@@ -551,357 +710,389 @@ type private MatchRuntime
                                             elif cruising then Cruising
                                             else Live speed
                                         ))
+                                | SetHighlightFilter value ->
+                                    currentHighlight <- value
+                                    lastForecastTick <- -1000<subtick>
+                                    lastUpcoming <- [||]
+                                    nextAdvance <- Stopwatch.GetTimestamp()
 
-                                    if session.World.State.Flow = MatchFlow.MatchEnded then
-                                        concludeMatch tick
+                                    if value = HighlightFilter.All && cruising then
+                                        cruising <- false
+                                        presentation.SetPace(1.0, Stopwatch.GetTimestamp())
 
-                        let applied command =
-                            revision <- revision + 1UL
-                            enqueue dispatch (CommandApplied(command.CommandId, revision, session.World.State.Tick))
+                                    acceptImmediate command
 
-                        let acceptImmediate command =
-                            enqueue dispatch (CommandAccepted(command.CommandId, Immediate))
-                            applied command
-
-                        let handleCommand (command: LiveMatchCommand) =
-                            match command.Payload with
-                            | PauseMatch ->
-                                paused <- true
-                                presentation.SetPlayback(speed, true, Stopwatch.GetTimestamp())
-                                acceptImmediate command
-                                enqueue dispatch (StatusChanged Paused)
-                            | ResumeMatch ->
-                                paused <- false
-                                nextAdvance <- Stopwatch.GetTimestamp()
-                                presentation.SetPlayback(speed, false, Stopwatch.GetTimestamp())
-                                acceptImmediate command
-                                enqueue dispatch (StatusChanged(if cruising then Cruising else Live speed))
-                            | SetLiveSpeed value ->
-                                speed <- value
-                                nextAdvance <- Stopwatch.GetTimestamp()
-                                presentation.SetPlayback(value, paused, Stopwatch.GetTimestamp())
-                                acceptImmediate command
-
-                                enqueue
-                                    dispatch
-                                    (StatusChanged(
-                                        if paused then Paused
-                                        elif cruising then Cruising
-                                        else Live speed
-                                    ))
-                            | SkipAhead untilTick ->
-                                acceptImmediate command
-                                seekTo (min untilTick MatchSession.maxTicks)
-                            | HoldAt untilTick ->
-                                holdAt <- untilTick
-                                nextAdvance <- Stopwatch.GetTimestamp()
-                                acceptImmediate command
-                            | _ when source = RecordedReplay ->
-                                enqueue
-                                    dispatch
-                                    (CommandRejected(
-                                        command.CommandId,
-                                        CommandNotPermitted "A recorded match cannot accept managerial changes."
-                                    ))
-                            | _ ->
-                                match coreCommand session command with
-                                | None ->
+                                    enqueue
+                                        dispatch
+                                        (StatusChanged(
+                                            if paused then Paused
+                                            elif cruising then Cruising
+                                            else Live speed
+                                        ))
+                                | SkipAhead untilTick ->
+                                    acceptImmediate command
+                                    seekTo (min untilTick MatchSession.maxTicks)
+                                | HoldAt untilTick ->
+                                    holdAt <- untilTick
+                                    nextAdvance <- Stopwatch.GetTimestamp()
+                                    acceptImmediate command
+                                | _ when source = RecordedReplay ->
                                     enqueue
                                         dispatch
                                         (CommandRejected(
                                             command.CommandId,
-                                            CommandNotPermitted "The selected command has no engine action."
+                                            CommandNotPermitted "A recorded match cannot accept managerial changes."
                                         ))
-                                | Some engineCommand ->
-                                    match MatchSession.receive engineCommand session with
-                                    | Ok() ->
-                                        accepted <- accepted @ [ command ]
-
-                                        enqueue
-                                            dispatch
-                                            (CommandAccepted(
-                                                command.CommandId,
-                                                LiveMatchCommand.applicationPoint command.Payload
-                                            ))
-                                    | Error error ->
-                                        enqueue
-                                            dispatch
-                                            (CommandRejected(command.CommandId, CommandNotPermitted(sprintf "%A" error)))
-
-                        let rec drainCommands () =
-                            match commandQueue.Reader.TryRead() with
-                            | true, command ->
-                                if command.SessionId <> sessionId then
-                                    enqueue
-                                        dispatch
-                                        (CommandRejected(
-                                            command.CommandId,
-                                            CommandNotPermitted "Command belongs to another session."
-                                        ))
-                                elif LiveMatchCommand.idValue command.CommandId <= lastCommandId then
-                                    ()
-                                else
-                                    lastCommandId <- LiveMatchCommand.idValue command.CommandId
-
-                                    if command.ExpectedRevision <> revision then
+                                | _ ->
+                                    match coreCommand session command with
+                                    | None ->
                                         enqueue
                                             dispatch
                                             (CommandRejected(
                                                 command.CommandId,
-                                                StaleRevision(command.ExpectedRevision, revision)
+                                                CommandNotPermitted "The selected command has no engine action."
                                             ))
+                                    | Some engineCommand ->
+                                        match MatchSession.receive engineCommand session with
+                                        | Ok() ->
+                                            accepted <- accepted @ [ command ]
+
+                                            enqueue
+                                                dispatch
+                                                (CommandAccepted(
+                                                    command.CommandId,
+                                                    LiveMatchCommand.applicationPoint command.Payload
+                                                ))
+                                        | Error error ->
+                                            enqueue
+                                                dispatch
+                                                (CommandRejected(
+                                                    command.CommandId,
+                                                    CommandNotPermitted(sprintf "%A" error)
+                                                ))
+
+                            let isTransportCommand payload =
+                                match payload with
+                                | PauseMatch
+                                | ResumeMatch
+                                | SetLiveSpeed _
+                                | SetHighlightFilter _
+                                | SkipAhead _
+                                | HoldAt _ -> true
+                                | _ -> false
+
+                            let rec drainCommands () =
+                                match commandQueue.Reader.TryRead() with
+                                | true, command ->
+                                    if command.SessionId <> sessionId then
+                                        enqueue
+                                            dispatch
+                                            (CommandRejected(
+                                                command.CommandId,
+                                                CommandNotPermitted "Command belongs to another session."
+                                            ))
+                                    elif LiveMatchCommand.idValue command.CommandId <= lastCommandId then
+                                        ()
                                     else
-                                        handleCommand command
+                                        lastCommandId <- LiveMatchCommand.idValue command.CommandId
+
+                                        // Transport controls (pause/resume/speed/mode) never mutate sporting state and
+                                        // must not be dropped when a tactical command just bumped revision.
+                                        if
+                                            not (isTransportCommand command.Payload)
+                                            && command.ExpectedRevision <> revision
+                                        then
+                                            enqueue
+                                                dispatch
+                                                (CommandRejected(
+                                                    command.CommandId,
+                                                    StaleRevision(command.ExpectedRevision, revision)
+                                                ))
+                                        else
+                                            handleCommand command
+
+                                    drainCommands ()
+                                | _ -> ()
+
+                            // A recording opened at a tick is re-simulated to it before the viewer is shown anything.
+                            if startAt > 0<subtick> && not finished then
+                                seekTo startAt
+
+                            while not finished && not cancellation.IsCancellationRequested do
+                                let mutable takeObservation = true
+
+                                while takeObservation do
+                                    match observationRequests.Reader.TryRead() with
+                                    | true, SelectDetail selection ->
+                                        session.World.Observation.SelectDetail selection |> ignore
+                                    | true, SelectUpcoming(actor, duration) ->
+                                        session.World.Observation.SelectDetail(
+                                            Some
+                                                { Actor = actor
+                                                  FromTick = session.World.State.Tick
+                                                  UntilTick = session.World.State.Tick + int duration * 1<subtick> }
+                                        )
+                                        |> ignore
+                                    | true, CaptureArchive completion ->
+                                        try
+                                            completion.TrySetResult(Ok(MatchObservationArchive.snapshot session))
+                                            |> ignore
+                                        with error ->
+                                            completion.TrySetResult(Error error.Message) |> ignore
+                                    | _ -> takeObservation <- false
 
                                 drainCommands ()
-                            | _ -> ()
 
-                        // A recording opened at a tick is re-simulated to it before the viewer is shown anything.
-                        if startAt > 0<subtick> && not finished then
-                            seekTo startAt
-
-                        while not finished && not cancellation.IsCancellationRequested do
-                            let mutable takeObservation = true
-
-                            while takeObservation do
-                                match observationRequests.Reader.TryRead() with
-                                | true, SelectDetail selection ->
-                                    session.World.Observation.SelectDetail selection |> ignore
-                                | true, SelectUpcoming(actor, duration) ->
-                                    session.World.Observation.SelectDetail(
-                                        Some
-                                            { Actor = actor
-                                              FromTick = session.World.State.Tick
-                                              UntilTick = session.World.State.Tick + int duration * 1<subtick> }
+                                match
+                                    presentation.RecoverMotion(
+                                        (fun tick -> MatchSession.motionBlock tick session),
+                                        cancellation.Token
                                     )
-                                    |> ignore
-                                | true, CaptureArchive completion ->
-                                    try
-                                        completion.TrySetResult(Ok(MatchObservationArchive.snapshot session)) |> ignore
-                                    with error ->
-                                        completion.TrySetResult(Error error.Message) |> ignore
-                                | _ -> takeObservation <- false
+                                with
+                                | Error message when not cancellation.IsCancellationRequested ->
+                                    Diagnostics.Trace.WriteLine($"Motion recovery held presentation: {message}")
+                                | _ -> ()
 
-                            drainCommands ()
+                                let held = session.World.State.Tick >= holdAt
+                                let fastForward = cruising
 
-                            match
-                                presentation.RecoverMotion(
-                                    (fun tick -> MatchSession.motionBlock tick session),
-                                    cancellation.Token
-                                )
-                            with
-                            | Error message when not cancellation.IsCancellationRequested ->
-                                Diagnostics.Trace.WriteLine($"Motion recovery held presentation: {message}")
-                            | _ -> ()
+                                // A seek drained above may have ended the match; one more advance would fail it.
+                                if finished then
+                                    ()
+                                elif
+                                    pacing
+                                    && not paused
+                                    && not held
+                                    && cruising
+                                    && currentHighlight <> HighlightFilter.All
+                                    && session.World.State.Tick >= warmUntil
+                                    && commandQueue.Reader.Count = 0
+                                then
+                                    // Jump-cut highlights: silently skip quiet midfield stretches in ~50-150 ms
+                                    // and land 5 s before the next real chance/stop for full-speed 1x 3D viewing.
+                                    match
+                                        forecast.NextJumpTarget(
+                                            session,
+                                            currentHighlight,
+                                            userSide,
+                                            lookAhead,
+                                            120<subtick>,
+                                            8000<subtick>
+                                        )
+                                    with
+                                    | Some target -> jumpTo (min target holdAt)
+                                    | None ->
+                                        cruising <- false
+                                        presentation.SetPace(1.0, Stopwatch.GetTimestamp())
+                                        enqueue dispatch (StatusChanged(Live speed))
+                                elif
+                                    held
+                                    || (session.World.State.Tick >= warmUntil
+                                        && (paused || Stopwatch.GetTimestamp() < nextAdvance))
+                                then
+                                    if held || paused then
+                                        WaitHandle.WaitAny(waitHandles, 50) |> ignore
+                                    else
+                                        let remainingMs =
+                                            (nextAdvance - Stopwatch.GetTimestamp()) * 1000L / Stopwatch.Frequency
 
-                            let held = session.World.State.Tick >= holdAt
-                            let fastForward = cruising
+                                        if remainingMs > 2L then
+                                            WaitHandle.WaitAny(waitHandles, int (min 15L (remainingMs - 1L))) |> ignore
+                                        else
+                                            Thread.Yield() |> ignore
+                                else
+                                    let current = session.World.State.Tick
+                                    let previousFlow = session.World.State.Flow
 
-                            // A seek drained above may have ended the match; one more advance would fail it.
-                            if finished then
-                                ()
-                            elif
-                                held
-                                || (session.World.State.Tick >= warmUntil
-                                    && (paused || Stopwatch.GetTimestamp() < nextAdvance))
-                            then
-                                cancellation.Token.WaitHandle.WaitOne 5 |> ignore
-                            else
-                                let current = session.World.State.Tick
-                                let previousFlow = session.World.State.Flow
+                                    let advanceResult =
+                                        receiveRecordedCommands ()
+                                        |> Result.bind (fun () ->
+                                            // Scale slice with playback speed so 2x and 4x keep ~20 worker wakeups/s
+                                            // instead of flooding the loop and presentation lock at 80 Hz.
+                                            let slice =
+                                                match previousFlow with
+                                                | MatchFlow.HalfTime _
+                                                | MatchFlow.ExtraTimeBreak _ when fastForward -> 800
+                                                | _ when fastForward -> KeyMoments.cruiseSliceTicks
+                                                | _ ->
+                                                    match speed with
+                                                    | Normal -> ticksPerSlice
+                                                    | Fast -> ticksPerSlice * 2
+                                                    | VeryFast -> ticksPerSlice * 4
 
-                                let advanceResult =
-                                    receiveRecordedCommands ()
-                                    |> Result.bind (fun () ->
-                                        // Live slices are tiny to keep the viewer smooth.
-                                        let slice =
-                                            if fastForward then
-                                                KeyMoments.cruiseSliceTicks
-                                            else
-                                                ticksPerSlice
+                                            let target = min MatchSession.maxTicks (current + slice * 1<subtick>)
 
-                                        let target = min MatchSession.maxTicks (current + slice * 1<subtick>)
+                                            let target =
+                                                match replayCommands with
+                                                | command :: _ -> min target command.EffectiveTick
+                                                | [] -> target
 
-                                        let target =
-                                            match replayCommands with
-                                            | command :: _ -> min target command.EffectiveTick
-                                            | [] -> target
+                                            let target = min target holdAt
+                                            // A seek lands on its exact tick; a slice past it would show a paused match
+                                            // one step beyond where it was asked to stop.
+                                            let target = if current < warmUntil then min target warmUntil else target
+                                            MatchSession.advanceTo target session)
 
-                                        let target = min target holdAt
-                                        // A seek lands on its exact tick; a slice past it would show a paused match
-                                        // one step beyond where it was asked to stop.
-                                        let target = if current < warmUntil then min target warmUntil else target
-                                        MatchSession.advanceTo target session)
-
-                                match advanceResult with
-                                | Error error ->
-                                    enqueue dispatch (Failed(sprintf "%A" error))
-                                    finished <- true
-                                | Ok advance ->
-                                    match presentation.PublishMotion advance.Motion with
-                                    | Ok() -> ()
+                                    match advanceResult with
                                     | Error error ->
-                                        enqueue dispatch (Failed(sprintf "Motion continuity failed: %A" error))
+                                        enqueue dispatch (Failed(sprintf "%A" error))
                                         finished <- true
+                                    | Ok advance ->
+                                        match presentation.PublishMotion advance.Motion with
+                                        | Ok() -> ()
+                                        | Error error ->
+                                            enqueue dispatch (Failed(sprintf "Motion continuity failed: %A" error))
+                                            finished <- true
 
-                                    let pending = ResizeArray<LiveMatchCommand>()
+                                        flushAccepted advance.Events
+                                        let capturedAt = Stopwatch.GetTimestamp()
 
-                                    for command in accepted do
-                                        let hasApplied =
-                                            match command.Payload with
-                                            | ConfirmSubstitutions changes
-                                            | PrepareSubstitutions changes ->
-                                                changes
-                                                |> List.forall (fun change ->
-                                                    advance.Events
-                                                    |> Array.exists (fun event ->
-                                                        match event.Data with
-                                                        | EventData.SubstitutionApplied(outgoing, incoming) ->
-                                                            outgoing = change.Outgoing && incoming = change.Incoming
-                                                        | _ -> false))
-                                            | _ ->
-                                                session.Pending
-                                                |> List.exists (fun item ->
-                                                    item.Sequence = LiveMatchCommand.idValue command.CommandId)
-                                                |> not
+                                        let poseTimestamp (pose: Replay.ReplaySnapshot) =
+                                            let multiplier =
+                                                match speed with
+                                                | Normal -> 1.0
+                                                | Fast -> 2.0
+                                                | VeryFast -> 4.0
 
-                                        if hasApplied then applied command else pending.Add command
+                                            let secondsBehind =
+                                                float (advance.ReachedTick - pose.Tick)
+                                                / float SimulationClock.defaultClock.SubTicksPerSecond
+                                                / multiplier
 
-                                    accepted <- List.ofSeq pending
-                                    let capturedAt = Stopwatch.GetTimestamp()
+                                            capturedAt - int64 (secondsBehind * float Stopwatch.Frequency)
 
-                                    let poseTimestamp (pose: Replay.ReplaySnapshot) =
+                                        // Skipped poses would only be drawn as a burst; the newest keeps the viewer current.
+                                        let published =
+                                            if fastForward then
+                                                advance.Poses |> Array.tryLast |> Option.toArray
+                                            else
+                                                advance.Poses
+
+                                        // Batch publish holds the presentation lock once per slice instead of once per pose.
+                                        presentation.PublishBatch(
+                                            published,
+                                            fun pose -> if fastForward then capturedAt else poseTimestamp pose
+                                        )
+                                        |> ignore
+
+                                        presentation.PublishEvents advance.Events |> ignore
+                                        pendingEvents.AddRange advance.Events
+
+                                        if pacing && not finished then
+                                            // In Cruise, sampling the 5 s look-ahead every 2 s (80 ticks) still guarantees
+                                            // 3-5 s of build-up before every highlight while halving scout simulation load.
+                                            let forecastInterval = if cruising then 80<subtick> else 20<subtick>
+
+                                            let upcoming =
+                                                if currentHighlight = HighlightFilter.All then
+                                                    [||]
+                                                elif advance.ReachedTick - lastForecastTick >= forecastInterval then
+                                                    lastForecastTick <- advance.ReachedTick
+                                                    lastUpcoming <- forecast.Upcoming(session, lookAhead)
+                                                    lastUpcoming
+                                                else
+                                                    lastUpcoming
+
+                                            let input =
+                                                { KeyMoments.inputOf
+                                                      session.World
+                                                      userSide
+                                                      nameOf
+                                                      advance.Events
+                                                      advance.ReachedTick with
+                                                    Upcoming = upcoming }
+
+                                            let next, stop = KeyMoments.step currentHighlight input director
+                                            director <- next
+
+                                            let wantsCruise =
+                                                currentHighlight <> HighlightFilter.All && next.Pace = KeyMoments.Cruise
+
+                                            if wantsCruise <> cruising then
+                                                cruising <- wantsCruise
+
+                                                presentation.SetPace(
+                                                    (if cruising then cruiseMultiplier () else 1.0),
+                                                    Stopwatch.GetTimestamp()
+                                                )
+
+                                                if not paused then
+                                                    enqueue
+                                                        dispatch
+                                                        (StatusChanged(if cruising then Cruising else Live speed))
+
+                                            match stop with
+                                            | Some reason when not paused ->
+                                                paused <- true
+                                                presentation.SetPlayback(speed, true, Stopwatch.GetTimestamp())
+                                                enqueue dispatch (StatusChanged(KeyMomentStop reason))
+                                            | _ -> ()
+
+                                        let flowBoundary = previousFlow <> advance.Flow
+                                        let critical = advance.Events |> Array.exists criticalEvent
+
+                                        match previousFlow, advance.Flow with
+                                        | MatchFlow.HalfTime _, MatchFlow.HalfTime _
+                                        | MatchFlow.ExtraTimeBreak _, MatchFlow.ExtraTimeBreak _ -> ()
+                                        | _, MatchFlow.HalfTime _
+                                        | _, MatchFlow.ExtraTimeBreak _ when source = LiveSession ->
+                                            paused <- true
+                                            presentation.SetPlayback(speed, true, Stopwatch.GetTimestamp())
+                                            enqueue dispatch (StatusChanged HalfTime)
+                                        | _ -> ()
+
+                                        // Reaching a hold or a seek target must report the exact tick: the regular cadence could
+                                        // leave the HUD clock, and anything waiting on it, short of where the match stopped.
+                                        let stopped =
+                                            advance.ReachedTick >= holdAt
+                                            || (current < warmUntil && advance.ReachedTick >= warmUntil)
+
+                                        publishSemantic
+                                            (flowBoundary || critical || stopped)
+                                            advance.ReachedTick
+                                            pendingEvents
+
+                                        if
+                                            flowBoundary
+                                            && advance.Poses
+                                               |> Array.tryLast
+                                               |> Option.forall (fun pose -> pose.Tick <> advance.ReachedTick)
+                                        then
+                                            let boundary = Replay.capture session.World
+
+                                            presentation.Publish(boundary.Tick, boundary, Stopwatch.GetTimestamp())
+                                            |> ignore
+
+                                        if session.World.State.Flow = MatchFlow.MatchEnded then
+                                            concludeMatch advance.ReachedTick
+                                        elif advance.ReachedTick >= MatchSession.maxTicks then
+                                            enqueue
+                                                dispatch
+                                                (Failed(sprintf "%A" (TickLimitExceeded MatchSession.maxTicks)))
+
+                                            finished <- true
+
                                         let multiplier =
-                                            match speed with
-                                            | Normal -> 1.0
-                                            | Fast -> 2.0
-                                            | VeryFast -> 4.0
+                                            if fastForward then
+                                                cruiseMultiplier ()
+                                            else
+                                                match speed with
+                                                | Normal -> 1.0
+                                                | Fast -> 2.0
+                                                | VeryFast -> 4.0
 
-                                        let secondsBehind =
-                                            float (advance.ReachedTick - pose.Tick)
+                                        // Rebase after backpressure: a stalled UI must not
+                                        // trigger an unbounded catch-up burst on recovery.
+                                        let seconds =
+                                            float (advance.ReachedTick - current)
                                             / float SimulationClock.defaultClock.SubTicksPerSecond
                                             / multiplier
 
-                                        capturedAt - int64 (secondsBehind * float Stopwatch.Frequency)
-
-                                    // Skipped poses would only be drawn as a burst; the newest keeps the viewer current.
-                                    let published =
-                                        if fastForward then
-                                            advance.Poses |> Array.tryLast |> Option.toArray
-                                        else
-                                            advance.Poses
-
-                                    published
-                                    |> Array.iter (fun pose ->
-                                        let timestamp = if fastForward then capturedAt else poseTimestamp pose
-
-                                        presentation.Publish(pose.Tick, pose, timestamp) |> ignore)
-
-                                    presentation.PublishEvents advance.Events |> ignore
-                                    pendingEvents <- pendingEvents @ (Array.toList advance.Events)
-
-                                    if pacing && not finished then
-                                        let input =
-                                            { KeyMoments.inputOf
-                                                  session.World
-                                                  userSide
-                                                  nameOf
-                                                  advance.Events
-                                                  advance.ReachedTick with
-                                                Upcoming =
-                                                    if highlight = HighlightFilter.All then
-                                                        [||]
-                                                    else
-                                                        forecast.Upcoming(session, lookAhead) }
-
-                                        let next, stop = KeyMoments.step highlight input director
-                                        director <- next
-
-                                        let wantsCruise =
-                                            highlight <> HighlightFilter.All && next.Pace = KeyMoments.Cruise
-
-                                        if wantsCruise <> cruising then
-                                            cruising <- wantsCruise
-
-                                            presentation.SetPace(
-                                                (if cruising then KeyMoments.cruiseSpeedMultiplier else 1.0),
-                                                Stopwatch.GetTimestamp()
-                                            )
-
-                                            if not paused then
-                                                enqueue
-                                                    dispatch
-                                                    (StatusChanged(if cruising then Cruising else Live speed))
-
-                                        match stop with
-                                        | Some reason when not paused ->
-                                            paused <- true
-                                            presentation.SetPlayback(speed, true, Stopwatch.GetTimestamp())
-                                            enqueue dispatch (StatusChanged(KeyMomentStop reason))
-                                        | _ -> ()
-
-                                    let flowBoundary = previousFlow <> advance.Flow
-                                    let critical = advance.Events |> Array.exists criticalEvent
-
-                                    match previousFlow, advance.Flow with
-                                    | MatchFlow.HalfTime _, MatchFlow.HalfTime _
-                                    | MatchFlow.ExtraTimeBreak _, MatchFlow.ExtraTimeBreak _ -> ()
-                                    | _, MatchFlow.HalfTime _
-                                    | _, MatchFlow.ExtraTimeBreak _ when source = LiveSession ->
-                                        paused <- true
-                                        presentation.SetPlayback(speed, true, Stopwatch.GetTimestamp())
-                                        enqueue dispatch (StatusChanged HalfTime)
-                                    | _ -> ()
-
-                                    // Reaching a hold or a seek target must report the exact tick: the regular cadence could
-                                    // leave the HUD clock, and anything waiting on it, short of where the match stopped.
-                                    let stopped =
-                                        advance.ReachedTick >= holdAt
-                                        || (current < warmUntil && advance.ReachedTick >= warmUntil)
-
-                                    publishSemantic
-                                        (flowBoundary || critical || stopped)
-                                        advance.ReachedTick
-                                        pendingEvents
-
-                                    if
-                                        flowBoundary
-                                        && advance.Poses
-                                           |> Array.tryLast
-                                           |> Option.forall (fun pose -> pose.Tick <> advance.ReachedTick)
-                                    then
-                                        let boundary = Replay.capture session.World
-
-                                        presentation.Publish(boundary.Tick, boundary, Stopwatch.GetTimestamp())
-                                        |> ignore
-
-                                    if session.World.State.Flow = MatchFlow.MatchEnded then
-                                        concludeMatch advance.ReachedTick
-                                    elif advance.ReachedTick >= MatchSession.maxTicks then
-                                        enqueue
-                                            dispatch
-                                            (Failed(sprintf "%A" (TickLimitExceeded MatchSession.maxTicks)))
-
-                                        finished <- true
-
-                                    let multiplier =
-                                        if fastForward then
-                                            KeyMoments.cruiseSpeedMultiplier
-                                        else
-                                            match speed with
-                                            | Normal -> 1.0
-                                            | Fast -> 2.0
-                                            | VeryFast -> 4.0
-
-                                    // Rebase after backpressure: a stalled UI must not
-                                    // trigger an unbounded catch-up burst on recovery.
-                                    let seconds =
-                                        float (advance.ReachedTick - current)
-                                        / float SimulationClock.defaultClock.SubTicksPerSecond
-                                        / multiplier
-
-                                    nextAdvance <-
-                                        Stopwatch.GetTimestamp() + int64 (seconds * float Stopwatch.Frequency)
+                                        nextAdvance <-
+                                            Stopwatch.GetTimestamp() + int64 (seconds * float Stopwatch.Frequency)
+                        finally
+                            if useOwnThread then
+                                MatchSession.releaseCognition session
         with
         | :? OperationCanceledException -> ()
         | _ when cancellation.IsCancellationRequested -> ()
@@ -941,7 +1132,18 @@ type private MatchRuntime
             | _ -> None
 
     member _.Submit(command: LiveMatchCommand) =
+        // Freeze 3D presentation on the exact click of Pause so the pitch stops immediately
+        // without waiting for the worker thread's current slice to finish.
+        match command.Payload with
+        | PauseMatch -> presentation.SetPaused(true, Stopwatch.GetTimestamp())
+        | _ -> ()
+
         commandQueue.Writer.TryWrite command |> ignore
+
+        try
+            commandWake.Set() |> ignore
+        with :? ObjectDisposedException ->
+            ()
 
     member _.SelectObservation(selection: ObservationSelection option) =
         match selection with
@@ -1013,6 +1215,7 @@ type private MatchRuntime
         | _ -> ()
 
         cancellation.Dispose()
+        commandWake.Dispose()
 
 type MatchRuntimeHost() =
     let syncRoot = obj ()

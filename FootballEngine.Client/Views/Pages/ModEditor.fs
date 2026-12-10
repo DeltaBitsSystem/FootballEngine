@@ -336,6 +336,10 @@ module ModEditor =
         | Some kit when isHexColor kit.Primary && isHexColor kit.Secondary ->
             { Primary = kit.Primary
               Secondary = kit.Secondary
+              Trim =
+                kit.Trim
+                |> Option.filter isHexColor
+                |> Option.defaultWith (fun () -> ClubKit.defaultTrim kit.Primary kit.Secondary)
               Pattern =
                 match kit.Pattern with
                 | "Stripes" -> Stripes
@@ -392,6 +396,7 @@ module ModEditor =
     let private kitDtoOf (kit: ClubKit) : ClubKitDto =
         { Primary = kit.Primary
           Secondary = kit.Secondary
+          Trim = Some kit.Trim
           Pattern = string kit.Pattern }
 
     let private leagueName (country: CountryDataDto) (level: int) =

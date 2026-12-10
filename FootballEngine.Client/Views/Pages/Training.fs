@@ -837,6 +837,13 @@ module Training =
 
             let groups = TrainingPresenter.groupedByUnit squad
 
+            let effectivePlayer =
+                state.Training.SelectedPlayer
+                |> Option.bind (fun id -> gs.Players |> Map.tryFind id)
+                |> Option.orElseWith (fun () -> groups |> List.tryPick (fun (_, ps) -> List.tryHead ps))
+
+            let effectiveSelectedId = effectivePlayer |> Option.map _.Id
+
             let rowCtx: TrainingPresenter.RowCtx =
                 { Cfg = cfg
                   Date = gs.CurrentDate
@@ -878,7 +885,7 @@ module Training =
                                                                                         playerRow
                                                                                             rowCtx
                                                                                             p
-                                                                                            (state.Training.SelectedPlayer = Some
+                                                                                            (effectiveSelectedId = Some
                                                                                                 p.Id)
                                                                                             (fun () ->
                                                                                                 dispatch (
@@ -895,10 +902,7 @@ module Training =
                                           Border.borderBrush Theme.Border
                                           Border.borderThickness (1.0, 0.0, 0.0, 0.0)
                                           Border.child (
-                                              match
-                                                  state.Training.SelectedPlayer
-                                                  |> Option.bind (fun id -> gs.Players |> Map.tryFind id)
-                                              with
+                                              match effectivePlayer with
                                               | Some player -> detailPanel gs cfg player dispatch
                                               | None ->
                                                   UI.emptyState
@@ -906,6 +910,6 @@ module Training =
                                                       "Select a player"
                                                       "Pick a player to set their weekly plan"
                                           ) ] ] ] ] ]
-            |> View.withKey $"training-{state.Training.SelectedPlayer}-{gs.TeamEmphasis}"
+            |> View.withKey $"training-{effectiveSelectedId}-{gs.TeamEmphasis}"
             :> IView
         | _ -> Border.create [] :> IView

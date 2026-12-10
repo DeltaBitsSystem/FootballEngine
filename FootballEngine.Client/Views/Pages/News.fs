@@ -134,9 +134,14 @@ module News =
         Border.create
             [ Border.background (if isHeadline then Theme.BgCardHover else Theme.BgCard)
               Border.borderBrush (if isHeadline then Theme.Accent else Theme.Border)
-              Border.borderThickness (if isHeadline then 2.0 else 1.0)
+              Border.borderThickness (
+                  if isHeadline then
+                      Avalonia.Thickness(3.0, 1.0, 1.0, 1.0)
+                  else
+                      Avalonia.Thickness(1.0)
+              )
               Border.cornerRadius Theme.RadiusLg
-              Border.padding (18.0, 14.0)
+              Border.padding (16.0, 12.0)
               Border.margin (0.0, 0.0, 0.0, 8.0)
               Border.child (
                   DockPanel.create

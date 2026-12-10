@@ -34,6 +34,7 @@ let main argv =
               SetPieceClipCatalogueTests.tests
               RivalCoachPresenterTests.tests
               CharacterAnimationTests.tests
+              AthleteDressTests.tests
               Animation.MotionRuntimeTests.tests
               Animation.MotionTimelineTests.tests
               Animation.MotionDatabaseTests.tests

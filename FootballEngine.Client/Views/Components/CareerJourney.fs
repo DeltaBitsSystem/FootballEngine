@@ -178,42 +178,44 @@ module CareerJourney =
             | None -> tr TranslationKey.RivalUnknownTitle, tr TranslationKey.RivalUnknownBody, []
 
         Border.create
-            [ Border.background (Theme.withAlpha "8C" Theme.BgMain)
-              Border.borderBrush (Theme.withAlpha "55" Theme.Hot)
+            [ Border.background Theme.BgElevated
+              Border.borderBrush Theme.Border
               Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusLg
-              Border.padding (20.0, 18.0)
+              Border.cornerRadius Theme.RadiusMd
+              Border.padding (16.0, 14.0)
               Border.child (
                   StackPanel.create
-                      [ StackPanel.spacing 12.0
+                      [ StackPanel.spacing 10.0
                         StackPanel.children
                             [ StackPanel.create
                                   [ StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 10.0
+                                    StackPanel.spacing 8.0
                                     StackPanel.children
-                                        [ Icons.icon Material.Icons.MaterialIconKind.History 20.0 Theme.Hot
+                                        [ Icons.icon Material.Icons.MaterialIconKind.History 18.0 Theme.Hot
                                           TextBlock.create
                                               [ TextBlock.text title
-                                                TextBlock.fontSize 15.0
+                                                TextBlock.fontSize 14.0
                                                 TextBlock.fontWeight FontWeight.Bold
                                                 TextBlock.foreground Theme.TextMain
                                                 TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-                              text 14.0 Theme.TextSub body
+                              text 13.0 Theme.TextSub body
                               if not chips.IsEmpty then
                                   WrapPanel.create
                                       [ WrapPanel.children
                                             [ for label in chips ->
                                                   Border.create
-                                                      [ Border.background (Theme.withAlpha "26" Theme.Hot)
-                                                        Border.cornerRadius Theme.RadiusSm
-                                                        Border.padding (10.0, 5.0)
-                                                        Border.margin (0.0, 0.0, 8.0, 0.0)
+                                                      [ Border.background (Theme.withAlpha "22" Theme.Hot)
+                                                        Border.borderBrush (Theme.withAlpha "55" Theme.Hot)
+                                                        Border.borderThickness 1.0
+                                                        Border.cornerRadius Theme.RadiusXs
+                                                        Border.padding (8.0, 4.0)
+                                                        Border.margin (0.0, 0.0, 6.0, 4.0)
                                                         Border.child (
                                                             TextBlock.create
                                                                 [ TextBlock.text label
-                                                                  TextBlock.fontSize 13.0
+                                                                  TextBlock.fontSize 12.0
                                                                   TextBlock.fontWeight FontWeight.SemiBold
-                                                                  TextBlock.foreground "#FFB27A" ]
+                                                                  TextBlock.foreground "#F2A06B" ]
                                                         ) ] ] ]
                               Button.create
                                   [ Button.background "Transparent"
@@ -224,7 +226,7 @@ module CareerJourney =
                                     Button.content (
                                         TextBlock.create
                                             [ TextBlock.text (tr TranslationKey.AdjustTactics)
-                                              TextBlock.fontSize 14.0
+                                              TextBlock.fontSize 13.0
                                               TextBlock.fontWeight FontWeight.SemiBold
                                               TextBlock.foreground Theme.Accent ]
                                     ) ] ] ]
@@ -274,29 +276,29 @@ module CareerJourney =
             :> IView
 
         Border.create
-            [ Border.background (Theme.withAlpha "8C" Theme.BgMain)
-              Border.borderBrush (Theme.withAlpha "55" Theme.Accent)
+            [ Border.background Theme.BgElevated
+              Border.borderBrush Theme.Border
               Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusLg
-              Border.padding (20.0, 16.0)
+              Border.cornerRadius Theme.RadiusMd
+              Border.padding (16.0, 14.0)
               Border.child (
                   StackPanel.create
-                      [ StackPanel.spacing 10.0
+                      [ StackPanel.spacing 8.0
                         StackPanel.children
                             [ WrapPanel.create
                                   [ WrapPanel.children
-                                        [ Icons.icon Material.Icons.MaterialIconKind.Whistle 20.0 Theme.Accent
+                                        [ Icons.icon Material.Icons.MaterialIconKind.Whistle 18.0 Theme.Accent
                                           Border.create
-                                              [ Border.margin (10.0, 0.0, 12.0, 0.0)
+                                              [ Border.margin (8.0, 0.0, 10.0, 0.0)
                                                 Border.child (
                                                     TextBlock.create
                                                         [ TextBlock.text vm.CoachName
-                                                          TextBlock.fontSize 16.0
+                                                          TextBlock.fontSize 15.0
                                                           TextBlock.fontWeight FontWeight.Bold
                                                           TextBlock.foreground Theme.TextMain
                                                           TextBlock.verticalAlignment VerticalAlignment.Center ]
                                                 ) ]
-                                          chip vm.Archetype Theme.Accent (Theme.withAlpha "24" Theme.Accent) ] ]
+                                          chip vm.Archetype Theme.Accent (Theme.withAlpha "20" Theme.Accent) ] ]
                               text 13.0 Theme.TextSub vm.Behaviour
                               WrapPanel.create
                                   [ WrapPanel.children
@@ -306,7 +308,7 @@ module CareerJourney =
                                               (text 13.0 Theme.TextMain record) ] ]
                               column
                                   (if es then "Cómo te va a jugar" else "How he'll play you")
-                                  (text 13.0 "#FFB27A" $"{vm.Formation} · {vm.PlanReason}") ] ]
+                                  (text 13.0 "#F2A06B" $"{vm.Formation} · {vm.PlanReason}") ] ]
               ) ]
         :> IView
 
@@ -350,36 +352,36 @@ module CareerJourney =
                     let team (clubId: ClubId) (color: string) =
                         StackPanel.create
                             [ StackPanel.orientation Orientation.Horizontal
-                              StackPanel.spacing 14.0
+                              StackPanel.spacing 12.0
                               StackPanel.children
-                                  [ UI.crest (ClubIdentity.kitOf gs clubId) 46.0
-                                    UI.display (teamName gs clubId) 52.0 color ] ]
+                                  [ UI.crest (ClubIdentity.kitOf gs clubId) 38.0
+                                    UI.display (teamName gs clubId) 40.0 color ] ]
                         :> IView
 
                     [ (if isToday then
-                           chip (tr TranslationKey.MatchdayBadge) Theme.Accent (Theme.withAlpha "24" Theme.Accent)
+                           chip (tr TranslationKey.MatchdayBadge) Theme.Accent (Theme.withAlpha "22" Theme.Accent)
                        else
                            chip
                                (Localization.resolve
                                    TranslationKey.NextMatchBadge
                                    [ "date", date fixture.ScheduledDate ])
                                Theme.TextSub
-                               (Theme.withAlpha "1F" Theme.TextMain))
+                               Theme.BgElevated)
                       WrapPanel.create
                           [ WrapPanel.children
                                 [ Border.create
-                                      [ Border.margin (0.0, 0.0, 22.0, 6.0)
+                                      [ Border.margin (0.0, 0.0, 18.0, 4.0)
                                         Border.child (team fixture.HomeClubId Theme.TextMain) ]
                                   Border.create
-                                      [ Border.margin (0.0, 0.0, 22.0, 6.0)
+                                      [ Border.margin (0.0, 0.0, 18.0, 4.0)
                                         Border.verticalAlignment VerticalAlignment.Center
-                                        Border.child (UI.display (tr TranslationKey.Versus) 28.0 Theme.TextDim) ]
+                                        Border.child (UI.display (tr TranslationKey.Versus) 22.0 Theme.TextDim) ]
                                   Border.create
-                                      [ Border.margin (0.0, 0.0, 0.0, 6.0)
-                                        Border.child (team fixture.AwayClubId "#CFE0D6") ] ] ]
+                                      [ Border.margin (0.0, 0.0, 0.0, 4.0)
+                                        Border.child (team fixture.AwayClubId Theme.TextSub) ] ] ]
                       text
-                          15.0
-                          "#B9C7BF"
+                          14.0
+                          Theme.TextMuted
                           ($"{date fixture.ScheduledDate} · "
                            + tr (
                                if isHome then
@@ -440,7 +442,7 @@ module CareerJourney =
                                       button (tr TranslationKey.OpenLastResult) false true (fun () ->
                                           dispatch (Navigate(Route.Match(id, Postmatch))))
                                   | None -> () ]
-                            text 13.0 "#9FB3A8" hint ] ]
+                            text 12.5 Theme.TextDim hint ] ]
 
             let rival =
                 next
@@ -454,76 +456,29 @@ module CareerJourney =
                     rivalCard gs rivalId dispatch)
 
             Border.create
-                [ Border.background (Theme.spotlightBrush "#2E7A46" "#154A2C" "#0F2240")
-                  Border.borderBrush "#3F8A57"
+                [ Border.background Theme.BgCard
+                  Border.borderBrush Theme.BorderLight
                   Border.borderThickness 1.0
-                  Border.cornerRadius (Theme.RadiusXl + 2.0)
-                  Border.boxShadow (BoxShadow.Parse "0 18 50 0 #402E7A46")
-                  Border.padding (32.0, 28.0)
+                  Border.cornerRadius Theme.RadiusLg
+                  Border.clipToBounds true
                   Border.child (
-                      Grid.create
-                          [ Grid.columnDefinitions (if rival.IsSome then "*, 28, 360" else "*")
-                            Grid.children
-                                [ Border.create [ Grid.column 0; Border.child left ]
-                                  match rival with
-                                  | Some card ->
-                                      Border.create
-                                          [ Grid.column 2
-                                            Border.verticalAlignment VerticalAlignment.Center
-                                            Border.child card ]
-                                  | None -> () ] ]
-                  ) ]
-            :> IView
-        | _ -> Border.create [] :> IView
-
-    let preparation (state: State) matchId dispatch =
-        match state.Mode with
-        | InGame(gs, _) ->
-            let fixture =
-                gs.Competitions
-                |> Map.toSeq
-                |> Seq.tryPick (fun (_, competition) -> Map.tryFind matchId competition.Fixtures)
-
-            let readiness = CareerFlow.lineupReadiness gs
-
-            let canStart =
-                not state.IsProcessing
-                && readiness.IsReady
-                && (fixture
-                    |> Option.exists (fun fixture ->
-                        not fixture.Played
-                        && fixture.ScheduledDate.Date = gs.CurrentDate.Date
-                        && MatchFixture.involves gs.UserClubId fixture))
-
-            ScrollViewer.create
-                [ ScrollViewer.content (
-                      StackPanel.create
-                          [ StackPanel.margin 24.0
-                            StackPanel.spacing 16.0
-                            StackPanel.children
-                                [ panel
-                                      (tr TranslationKey.BeforeKickoff)
-                                      [ match fixture with
-                                        | Some fixture -> text 24.0 Theme.TextMain (fixtureTitle gs fixture)
-                                        | None -> text 16.0 Theme.Warning (tr TranslationKey.NoScheduledFixture)
-                                        text 14.0 Theme.TextSub (tr TranslationKey.PreparationHint)
-                                        yield! lineupDetails gs
-                                        match TacticsSlice.Query.currentLineup gs with
-                                        | Some lineup ->
-                                            text
-                                                14.0
-                                                Theme.TextMain
-                                                (Localization.resolve
-                                                    TranslationKey.CurrentPlan
-                                                    [ "formation", string lineup.Formation ])
-                                        | None -> ()
-                                        actions
-                                            [ button (tr TranslationKey.StartPreparedMatch) true canStart (fun () ->
-                                                  dispatch (Navigate(Route.Match(matchId, Live))))
-                                              button (tr TranslationKey.ReviewLineup) false true (fun () ->
-                                                  dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
-                                              button (tr TranslationKey.ReturnHome) false true (fun () ->
-                                                  dispatch (Navigate Route.Home)) ] ] ] ]
+                      Border.create
+                          [ Border.borderBrush Theme.Accent
+                            Border.borderThickness (4.0, 0.0, 0.0, 0.0)
+                            Border.padding (24.0, 20.0)
+                            Border.child (
+                                Grid.create
+                                    [ Grid.columnDefinitions (if rival.IsSome then "*, 24, 340" else "*")
+                                      Grid.children
+                                          [ Border.create [ Grid.column 0; Border.child left ]
+                                            match rival with
+                                            | Some card ->
+                                                Border.create
+                                                    [ Grid.column 2
+                                                      Border.verticalAlignment VerticalAlignment.Top
+                                                      Border.child card ]
+                                            | None -> () ] ]
+                            ) ]
                   ) ]
             :> IView
         | _ -> Border.create [] :> IView
@@ -579,6 +534,284 @@ module CareerJourney =
                   for cause in causes do
                       row cause ]
 
+    /// The kit colour stands for the club on the scoreboard; a club without a kit takes the theme colour.
+    let private kitColor (gs: GameState) clubId fallback =
+        gs.Clubs
+        |> Map.tryFind clubId
+        |> Option.bind _.Kit
+        |> Option.map _.Primary
+        |> Option.defaultValue fallback
+
+    /// Goals per scorer in the order they came, "Name 54', 59'", read from the report so every screen agrees.
+    let private scorers (gs: GameState) (report: FootballEngine.Core.Match.MatchReport) side =
+        let name id =
+            gs.Players |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue "—"
+
+        report.Timeline
+        |> List.filter (fun entry -> entry.Side = side)
+        |> List.choose (fun entry ->
+            let minute = FootballEngine.Core.Match.MatchReport.minuteLabel report.Clock entry.At
+
+            match entry.Kind with
+            | FootballEngine.Core.Match.TimelineKind.GoalScored(Some scorer, _) -> Some(name scorer, minute)
+            | FootballEngine.Core.Match.TimelineKind.OwnGoal player ->
+                Some(Localization.resolve TranslationKey.OwnGoalBy [ "name", name player ], minute)
+            | _ -> None)
+        |> List.groupBy fst
+        |> List.map (fun (scorer, goals) -> $"""{scorer} {goals |> List.map snd |> String.concat ", "}""")
+
+    let private scoreboard
+        (gs: GameState)
+        (fixture: MatchFixture)
+        (score: (int * int) option)
+        (report: FootballEngine.Core.Match.MatchReport option)
+        (status: string)
+        : IView =
+        let competition =
+            gs.Competitions
+            |> Map.toSeq
+            |> Seq.tryPick (fun (_, competition) ->
+                if Map.containsKey fixture.Id competition.Fixtures then
+                    Some competition.Name
+                else
+                    None)
+            |> Option.defaultValue ""
+
+        let side clubId (color: string) alignment goals : IView =
+            StackPanel.create
+                [ StackPanel.spacing 8.0
+                  StackPanel.verticalAlignment VerticalAlignment.Center
+                  StackPanel.children
+                      [ StackPanel.create
+                            [ StackPanel.orientation Orientation.Horizontal
+                              StackPanel.spacing 12.0
+                              StackPanel.horizontalAlignment alignment
+                              StackPanel.children
+                                  [ Border.create
+                                        [ Border.width 8.0
+                                          Border.height 34.0
+                                          Border.cornerRadius 4.0
+                                          Border.background color
+                                          Border.borderBrush Theme.BorderLight
+                                          Border.borderThickness 1.0 ]
+                                    UI.display
+                                        (gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue "—")
+                                        30.0
+                                        Theme.TextMain ] ]
+                        yield!
+                            goals
+                            |> List.map (fun (line: string) ->
+                                TextBlock.create
+                                    [ TextBlock.text line
+                                      TextBlock.fontSize 14.0
+                                      TextBlock.foreground Theme.TextSub
+                                      TextBlock.horizontalAlignment alignment ]
+                                :> IView) ] ]
+
+        let goals side =
+            report
+            |> Option.map (fun report -> scorers gs report side)
+            |> Option.defaultValue []
+
+        StackPanel.create
+            [ StackPanel.spacing 18.0
+              StackPanel.children
+                  [ [ status; competition; date fixture.ScheduledDate ]
+                    |> List.filter (fun part -> part <> "")
+                    |> String.concat " · "
+                    |> text 12.0 Theme.Accent
+                    Grid.create
+                        [ Grid.columnDefinitions "*, Auto, *"
+                          Grid.children
+                              [ ContentControl.create
+                                    [ Grid.column 0
+                                      ContentControl.verticalAlignment VerticalAlignment.Top
+                                      ContentControl.content (
+                                          side
+                                              fixture.HomeClubId
+                                              (kitColor gs fixture.HomeClubId Theme.Accent)
+                                              HorizontalAlignment.Right
+                                              (goals FootballEngine.Core.Match.ClubSide.Home)
+                                      ) ]
+                                Border.create
+                                    [ Grid.column 1
+                                      Border.margin (28.0, 0.0)
+                                      Border.padding (22.0, 6.0)
+                                      Border.cornerRadius Theme.RadiusMd
+                                      Border.background Theme.BgElevated
+                                      Border.verticalAlignment VerticalAlignment.Top
+                                      Border.child (
+                                          UI.display
+                                              (match score with
+                                               | Some(home, away) -> $"{home} – {away}"
+                                               | None -> "VS")
+                                              56.0
+                                              Theme.TextMain
+                                      ) ]
+                                ContentControl.create
+                                    [ Grid.column 2
+                                      ContentControl.verticalAlignment VerticalAlignment.Top
+                                      ContentControl.content (
+                                          side
+                                              fixture.AwayClubId
+                                              (kitColor gs fixture.AwayClubId Theme.Info)
+                                              HorizontalAlignment.Left
+                                              (goals FootballEngine.Core.Match.ClubSide.Away)
+                                      ) ] ] ] ] ]
+
+    /// Three high-signal causal cards right below the post-match scoreboard: the decisive moment with 1-click replay,
+    /// the real chance/possession edge from the engine report, and the immediate career impact (table + next opponent).
+    let private causalDigestStrip
+        (state: State)
+        (gs: GameState)
+        (fixture: MatchFixture)
+        (matchReview: FootballEngine.Core.Match.MatchReview)
+        (hasRecording: bool)
+        (matchId: MatchId)
+        dispatch
+        : IView =
+        let report = matchReview.Report
+        let isHome = fixture.HomeClubId = gs.UserClubId
+
+        let ours, theirs =
+            if isHome then
+                report.Home, report.Away
+            else
+                report.Away, report.Home
+
+        let digestCard (label: string) (accent: string) (body: IView list) : IView =
+            Border.create
+                [ Border.background Theme.BgCard
+                  Border.borderBrush Theme.BorderLight
+                  Border.borderThickness 1.0
+                  Border.cornerRadius Theme.RadiusLg
+                  Border.clipToBounds true
+                  Border.child (
+                      Border.create
+                          [ Border.borderBrush accent
+                            Border.borderThickness (3.0, 0.0, 0.0, 0.0)
+                            Border.padding (16.0, 14.0)
+                            Border.child (
+                                StackPanel.create
+                                    [ StackPanel.spacing 8.0
+                                      StackPanel.children
+                                          [ TextBlock.create
+                                                [ TextBlock.text (label.ToUpperInvariant())
+                                                  TextBlock.fontSize 11.0
+                                                  TextBlock.fontWeight FontWeight.Bold
+                                                  TextBlock.foreground accent ]
+                                            yield! body ] ]
+                            ) ]
+                  ) ]
+            :> IView
+
+        let turningPointCard =
+            match matchReview.Causes with
+            | top :: _ ->
+                let minute = FootballEngine.Core.Match.MatchReport.minuteLabel report.Clock top.At
+
+                digestCard
+                    $"{tr TranslationKey.DigestTurningPoint} · {minute}"
+                    Theme.Accent
+                    [ text 14.0 Theme.TextMain (CausePhrases.sentence gs fixture report.Clock top.Cause)
+                      if hasRecording then
+                          button (tr TranslationKey.CauseWatch) false true (fun () ->
+                              let lead =
+                                  causeLeadSeconds
+                                  * FootballEngine.Core.Match.SimulationClock.defaultClock.SubTicksPerSecond
+                                  * 1<FootballEngine.Core.Match.subtick>
+
+                              dispatch (
+                                  LiveMsg(
+                                      LiveMsg.OpenReplay(
+                                          matchId,
+                                          max 0<FootballEngine.Core.Match.subtick> (top.At - lead)
+                                      )
+                                  )
+                              )) ]
+            | [] ->
+                digestCard
+                    (tr TranslationKey.DigestTurningPoint)
+                    Theme.Accent
+                    [ text 14.0 Theme.TextSub (tr TranslationKey.CauseNone) ]
+
+        let edgeVerdict =
+            let xgDiff = ours.XG - theirs.XG
+
+            if ours.Goals > theirs.Goals && xgDiff < -0.25 then
+                tr TranslationKey.DigestVerdictClinical
+            elif xgDiff >= 0.45 then
+                tr TranslationKey.DigestVerdictDominated
+            elif xgDiff <= -0.45 then
+                tr TranslationKey.DigestVerdictOutplayed
+            else
+                tr TranslationKey.DigestVerdictEven
+
+        let edgeCard =
+            let possOurs = int (System.Math.Round(ours.Possession * 100.0))
+            let possTheirs = 100 - possOurs
+
+            digestCard
+                (tr TranslationKey.DigestChanceEdge)
+                Theme.Info
+                [ text
+                      15.0
+                      Theme.TextMain
+                      $"xG {ours.XG:F2} – {theirs.XG:F2}  ·  {ours.OnTarget}/{ours.Shots} vs {theirs.OnTarget}/{theirs.Shots}"
+                  text 13.0 Theme.TextSub $"{tr TranslationKey.MatchPossession}: {possOurs}%% – {possTheirs}%%"
+                  text 13.0 Theme.TextSub edgeVerdict ]
+
+        let standingLine =
+            gs.Competitions
+            |> Map.tryFind state.SelectedLeagueId
+            |> Option.bind (fun comp ->
+                let ranked = Competition.rankedStandings comp
+
+                ranked
+                |> List.tryFindIndex (fun (id, _) -> id = gs.UserClubId)
+                |> Option.map (fun idx ->
+                    let _, row = ranked[idx]
+                    let gd = row.GoalsFor - row.GoalsAgainst
+                    let gdText = if gd > 0 then $"+{gd}" else string gd
+
+                    Localization.resolve
+                        TranslationKey.DigestLeagueStanding
+                        [ "rank", string (idx + 1); "points", string row.Points; "gd", gdText ]))
+
+        let nextFixtureLine =
+            match GameState.getUserNextFixture gs with
+            | Some(_, nextFix) ->
+                let oppId =
+                    if nextFix.HomeClubId = gs.UserClubId then
+                        nextFix.AwayClubId
+                    else
+                        nextFix.HomeClubId
+
+                let oppName =
+                    gs.Clubs |> Map.tryFind oppId |> Option.map _.Name |> Option.defaultValue "—"
+
+                Localization.resolve
+                    TranslationKey.DigestNextFixture
+                    [ "opponent", oppName; "date", date nextFix.ScheduledDate ]
+            | None -> tr TranslationKey.DigestNoNextFixture
+
+        let impactCard =
+            digestCard
+                (tr TranslationKey.DigestCareerImpact)
+                Theme.Hot
+                [ match standingLine with
+                  | Some line -> text 15.0 Theme.TextMain line
+                  | None -> ()
+                  text 13.0 Theme.TextSub nextFixtureLine ]
+
+        Grid.create
+            [ Grid.columnDefinitions "*, 12, *, 12, *"
+              Grid.children
+                  [ ContentControl.create [ Grid.column 0; ContentControl.content turningPointCard ]
+                    ContentControl.create [ Grid.column 2; ContentControl.content edgeCard ]
+                    ContentControl.create [ Grid.column 4; ContentControl.content impactCard ] ] ]
+        :> IView
+
     let review (state: State) matchId dispatch =
         match state.Mode with
         | InGame(gs, _) ->
@@ -593,13 +826,33 @@ module CareerJourney =
 
             let hasRecording = Map.containsKey matchId state.WorldClock.MatchExecutions
 
-            let score, matchReview =
+            let result =
                 match pending, fixture with
-                | Some result, _ -> $"{result.HomeScore} – {result.AwayScore}", Some result.Review
+                | Some result, _ -> Some((result.HomeScore, result.AwayScore), Some result.Review)
                 | None, Some fixture when fixture.Played ->
-                    $"{fixture.HomeScore |> Option.defaultValue 0} – {fixture.AwayScore |> Option.defaultValue 0}",
-                    fixture.Review
-                | _ -> "—", None
+                    Some(
+                        (fixture.HomeScore |> Option.defaultValue 0, fixture.AwayScore |> Option.defaultValue 0),
+                        fixture.Review
+                    )
+                | _ -> None
+
+            let status =
+                tr (
+                    if pending.IsSome then
+                        TranslationKey.ResultAwaitingConfirmation
+                    else
+                        TranslationKey.ResultRecorded
+                )
+
+            let header =
+                match fixture, result with
+                | Some fixture, Some(score, matchReview) ->
+                    [ scoreboard gs fixture (Some score) (matchReview |> Option.map _.Report) status ]
+                // A review opened before kickoff has no result to show; it says so instead of a blank score.
+                | Some fixture, None ->
+                    [ text 22.0 Theme.TextMain (fixtureTitle gs fixture)
+                      text 15.0 Theme.TextSub (tr TranslationKey.MatchNotPlayedYet) ]
+                | None, _ -> [ text 16.0 Theme.Warning (tr TranslationKey.NoScheduledFixture) ]
 
             ScrollViewer.create
                 [ ScrollViewer.content (
@@ -607,48 +860,85 @@ module CareerJourney =
                           [ StackPanel.margin 24.0
                             StackPanel.spacing 16.0
                             StackPanel.children
-                                [ panel
-                                      (tr (
-                                          if pending.IsSome then
-                                              TranslationKey.ResultAwaitingConfirmation
-                                          else
-                                              TranslationKey.ResultRecorded
-                                      ))
-                                      [ match fixture with
-                                        | Some fixture -> text 22.0 Theme.TextMain (fixtureTitle gs fixture)
-                                        | None -> ()
-                                        text 40.0 Theme.TextMain score
-                                        match state.Match.Error with
-                                        | Some error -> text 13.0 Theme.Warning error
-                                        | None -> ()
-                                        actions
-                                            [ if pending.IsSome then
-                                                  button
-                                                      (tr TranslationKey.ConfirmMatchResult)
-                                                      true
-                                                      (not state.IsProcessing)
-                                                      (fun () -> dispatch (LiveMsg LiveMsg.ConfirmFinish))
-                                              else
-                                                  button (continueLabel state) true (canContinue state) (fun () ->
-                                                      dispatch (SimMsg ContinueCareer))
+                                [ Border.create
+                                      [ Border.background Theme.BgCard
+                                        Border.borderBrush Theme.BorderLight
+                                        Border.borderThickness 1.0
+                                        Border.cornerRadius Theme.RadiusLg
+                                        Border.padding 24.0
+                                        Border.child (
+                                            StackPanel.create
+                                                [ StackPanel.spacing 16.0
+                                                  StackPanel.children
+                                                      [ yield! header
+                                                        match state.Match.Error with
+                                                        | Some error -> text 13.0 Theme.Warning error
+                                                        | None -> ()
+                                                        actions
+                                                            [ if pending.IsSome then
+                                                                  button
+                                                                      (tr TranslationKey.ConfirmMatchResult)
+                                                                      true
+                                                                      (not state.IsProcessing)
+                                                                      (fun () ->
+                                                                          dispatch (LiveMsg LiveMsg.ConfirmFinish))
+                                                              elif result.IsNone then
+                                                                  button
+                                                                      (tr TranslationKey.PrepareNextMatch)
+                                                                      true
+                                                                      true
+                                                                      (fun () ->
+                                                                          dispatch (
+                                                                              Navigate(Route.Match(matchId, Prematch))
+                                                                          ))
+                                                              else
+                                                                  button
+                                                                      (tr TranslationKey.NextMatchFast)
+                                                                      true
+                                                                      (canContinue state)
+                                                                      (fun () -> dispatch (SimMsg AdvanceToNextEvent))
 
-                                                  button (tr TranslationKey.ReviewLineup) false true (fun () ->
-                                                      dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
+                                                                  button
+                                                                      (continueLabel state)
+                                                                      false
+                                                                      (canContinue state)
+                                                                      (fun () -> dispatch (SimMsg ContinueCareer))
 
-                                                  if hasRecording then
-                                                      button (tr TranslationKey.WatchReplay) false true (fun () ->
-                                                          dispatch (
-                                                              LiveMsg(
-                                                                  LiveMsg.OpenReplay(
-                                                                      matchId,
-                                                                      0<FootballEngine.Core.Match.subtick>
-                                                                  )
-                                                              )
-                                                          ))
-                                              button (tr TranslationKey.ReturnHome) false true (fun () ->
-                                                  dispatch (Navigate Route.Home)) ] ]
-                                  match fixture, matchReview with
-                                  | Some fixture, Some matchReview ->
+                                                                  if hasRecording then
+                                                                      button
+                                                                          (tr TranslationKey.WatchReplay)
+                                                                          false
+                                                                          true
+                                                                          (fun () ->
+                                                                              dispatch (
+                                                                                  LiveMsg(
+                                                                                      LiveMsg.OpenReplay(
+                                                                                          matchId,
+                                                                                          0<FootballEngine.Core.Match.subtick>
+                                                                                      )
+                                                                                  )
+                                                                              ))
+
+                                                                  button
+                                                                      (tr TranslationKey.ReviewLineup)
+                                                                      false
+                                                                      true
+                                                                      (fun () ->
+                                                                          dispatch (
+                                                                              Navigate(
+                                                                                  Route.Tactics TacticsRoute.Overview
+                                                                              )
+                                                                          ))
+                                                              button
+                                                                  (tr TranslationKey.ReturnHome)
+                                                                  false
+                                                                  true
+                                                                  (fun () -> dispatch (Navigate Route.Home)) ] ] ]
+                                        ) ]
+                                  match fixture, result with
+                                  | Some fixture, Some(_, Some matchReview) ->
+                                      causalDigestStrip state gs fixture matchReview hasRecording matchId dispatch
+
                                       causesPanel
                                           gs
                                           fixture
@@ -660,6 +950,68 @@ module CareerJourney =
 
                                       yield! MatchReportView.sections gs fixture matchReview.Report
                                   | _ -> () ] ]
+                  ) ]
+            :> IView
+        | _ -> Border.create [] :> IView
+
+    let preparation (state: State) matchId dispatch =
+        match state.Mode with
+        | InGame(gs, _) ->
+            let fixture =
+                gs.Competitions
+                |> Map.toSeq
+                |> Seq.tryPick (fun (_, competition) -> Map.tryFind matchId competition.Fixtures)
+
+            let readiness = CareerFlow.lineupReadiness gs
+
+            let canStart =
+                not state.IsProcessing
+                && readiness.IsReady
+                && (fixture
+                    |> Option.exists (fun fixture ->
+                        not fixture.Played
+                        && fixture.ScheduledDate.Date = gs.CurrentDate.Date
+                        && MatchFixture.involves gs.UserClubId fixture))
+
+            ScrollViewer.create
+                [ ScrollViewer.content (
+                      StackPanel.create
+                          [ StackPanel.margin 24.0
+                            StackPanel.spacing 16.0
+                            StackPanel.children
+                                [ panel
+                                      (tr TranslationKey.BeforeKickoff)
+                                      [ match fixture with
+                                        | Some fixture -> scoreboard gs fixture None None ""
+                                        | None -> text 16.0 Theme.Warning (tr TranslationKey.NoScheduledFixture)
+                                        text 14.0 Theme.TextSub (tr TranslationKey.PreparationHint)
+                                        yield! lineupDetails gs
+                                        match TacticsSlice.Query.currentLineup gs with
+                                        | Some lineup ->
+                                            text
+                                                14.0
+                                                Theme.TextMain
+                                                (Localization.resolve
+                                                    TranslationKey.CurrentPlan
+                                                    [ "formation", RivalCoachPresenter.formationLabel lineup.Formation ])
+                                        | None -> ()
+                                        actions
+                                            [ button (tr TranslationKey.StartPreparedMatch) true canStart (fun () ->
+                                                  dispatch (Navigate(Route.Match(matchId, Live))))
+                                              button (tr TranslationKey.ReviewLineup) false true (fun () ->
+                                                  dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
+                                              button (tr TranslationKey.ReturnHome) false true (fun () ->
+                                                  dispatch (Navigate Route.Home)) ] ]
+                                  match fixture with
+                                  | Some fixture ->
+                                      rivalCard
+                                          gs
+                                          (if fixture.HomeClubId = gs.UserClubId then
+                                               fixture.AwayClubId
+                                           else
+                                               fixture.HomeClubId)
+                                          dispatch
+                                  | None -> () ] ]
                   ) ]
             :> IView
         | _ -> Border.create [] :> IView

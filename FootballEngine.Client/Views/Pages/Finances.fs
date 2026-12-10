@@ -78,16 +78,16 @@ module Finances =
 
             let fact (label: TranslationKey) (value: string) =
                 Border.create
-                    [ Border.background Theme.BgCard
+                    [ Border.background Theme.BgElevated
                       Border.borderBrush Theme.Border
                       Border.borderThickness 1.0
-                      Border.cornerRadius Theme.RadiusPill
-                      Border.padding (14.0, 8.0)
+                      Border.cornerRadius Theme.RadiusSm
+                      Border.padding (12.0, 7.0)
                       Border.margin (0.0, 0.0, 10.0, 10.0)
                       Border.child (
                           TextBlock.create
                               [ TextBlock.text $"{tr label}: {value}"
-                                TextBlock.fontSize 14.0
+                                TextBlock.fontSize 13.0
                                 TextBlock.foreground Theme.TextSub ]
                       ) ]
                 :> IView

@@ -58,6 +58,8 @@ module InboxPresenter =
             | SituationKind.JournalistTip _ -> TranslationKey.SituationTipSubject, TranslationKey.SituationTipBody
             | SituationKind.BoardOffer _ -> TranslationKey.SituationBoardSubject, TranslationKey.SituationBoardBody
             | SituationKind.YouthPlea _ -> TranslationKey.SituationYouthSubject, TranslationKey.SituationYouthBody
+            | SituationKind.PlayingTimeDemand _ ->
+                TranslationKey.SituationPlayingTimeSubject, TranslationKey.SituationPlayingTimeBody
 
         let parameters =
             match SituationRules.kindPlayer situation.Kind, situation.Kind with
@@ -83,6 +85,9 @@ module InboxPresenter =
             | SituationChoice.PromoteNow -> TranslationKey.ChoicePromoteNow
             | SituationChoice.KeepInAcademy -> TranslationKey.ChoiceKeepInAcademy
             | SituationChoice.LetGo -> TranslationKey.ChoiceLetGo
+            | SituationChoice.PromisePlayingTime -> TranslationKey.ChoicePromisePlayingTime
+            | SituationChoice.ExplainSquadRole -> TranslationKey.ChoiceExplainSquadRole
+            | SituationChoice.OfferLoanOrSale -> TranslationKey.ChoiceOfferLoanOrSale
 
         Localization.resolve key []
 
@@ -498,7 +503,12 @@ module Inbox =
 
     let inboxView (state: State) dispatch : IView =
         let messages = InboxPresenter.getMessageList state
-        let selectedMessage = InboxPresenter.getSelectedMessage state
+
+        let selectedMessage =
+            InboxPresenter.getSelectedMessage state
+            |> Option.orElseWith (fun () -> List.tryHead messages)
+
+        let selectedId = selectedMessage |> Option.map _.Id
 
         let game =
             match state.Mode with
@@ -526,7 +536,7 @@ module Inbox =
                                 [ Grid.column 0
                                   Border.borderBrush Theme.Border
                                   Border.borderThickness (0.0, 0.0, 1.0, 0.0)
-                                  Border.child (messageList messages state.Inbox.SelectedMessageId currentDate dispatch) ]
+                                  Border.child (messageList messages selectedId currentDate dispatch) ]
 
                             Border.create
                                 [ Grid.column 1
@@ -535,37 +545,43 @@ module Inbox =
                 :> IView
 
         let filter label selected action =
-            UI.secondaryButton
-                label
-                None
-                (if selected then
-                     UI.ControlState.Pressed
-                 else
-                     UI.ControlState.Default)
-                (fun _ -> action ())
+            Border.create
+                [ Border.margin (0.0, 0.0, 6.0, 0.0)
+                  Border.child (UI.tabButton label selected (fun _ -> action ())) ]
+            :> IView
 
         DockPanel.create
             [ DockPanel.lastChildFill true
               DockPanel.children
-                  [ WrapPanel.create
+                  [ Border.create
                         [ DockPanel.dock Dock.Top
-                          WrapPanel.margin 12.0
-                          WrapPanel.children
-                              [ filter
-                                    (Localization.resolve TranslationKey.InboxAll [])
-                                    (not state.Inbox.RequiresActionOnly && not state.Inbox.UnreadOnly)
-                                    (fun () ->
-                                        dispatch (InboxMsg(SetRequiresActionOnly false))
-                                        dispatch (InboxMsg(SetUnreadOnly false))
-                                        dispatch (InboxMsg(SetCategoryFilter AllInboxCategories)))
-                                filter
-                                    (Localization.resolve TranslationKey.InboxDecisions [])
-                                    state.Inbox.RequiresActionOnly
-                                    (fun () ->
-                                        dispatch (InboxMsg(SetRequiresActionOnly(not state.Inbox.RequiresActionOnly))))
-                                filter
-                                    (Localization.resolve TranslationKey.InboxUnread [])
-                                    state.Inbox.UnreadOnly
-                                    (fun () -> dispatch (InboxMsg(SetUnreadOnly(not state.Inbox.UnreadOnly)))) ] ]
+                          Border.background Theme.BgSidebar
+                          Border.borderBrush Theme.Border
+                          Border.borderThickness (0.0, 0.0, 0.0, 1.0)
+                          Border.padding (16.0, 10.0)
+                          Border.child (
+                              WrapPanel.create
+                                  [ WrapPanel.children
+                                        [ filter
+                                              (Localization.resolve TranslationKey.InboxAll [])
+                                              (not state.Inbox.RequiresActionOnly && not state.Inbox.UnreadOnly)
+                                              (fun () ->
+                                                  dispatch (InboxMsg(SetRequiresActionOnly false))
+                                                  dispatch (InboxMsg(SetUnreadOnly false))
+                                                  dispatch (InboxMsg(SetCategoryFilter AllInboxCategories)))
+                                          filter
+                                              (Localization.resolve TranslationKey.InboxDecisions [])
+                                              state.Inbox.RequiresActionOnly
+                                              (fun () ->
+                                                  dispatch (
+                                                      InboxMsg(
+                                                          SetRequiresActionOnly(not state.Inbox.RequiresActionOnly)
+                                                      )
+                                                  ))
+                                          filter
+                                              (Localization.resolve TranslationKey.InboxUnread [])
+                                              state.Inbox.UnreadOnly
+                                              (fun () -> dispatch (InboxMsg(SetUnreadOnly(not state.Inbox.UnreadOnly)))) ] ]
+                          ) ]
                     content ] ]
         :> IView

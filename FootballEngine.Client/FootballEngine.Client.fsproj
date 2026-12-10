@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <OutputType>WinExe</OutputType>
-        <TargetFramework>net10.0</TargetFramework>
+        <TargetFramework>net11.0</TargetFramework>
         <OtherFlags>--warnon:1182</OtherFlags>
     </PropertyGroup>
 
@@ -90,8 +90,11 @@
         <Compile Include="Match3D\ViewerMesh.fs"/>
         <Compile Include="Match3D\PitchMarkings.fs"/>
         <Compile Include="Match3D\AthleteMaterial.fs"/>
+        <Compile Include="Match3D\AthleteDress.fs"/>
         <Compile Include="Match3D\CharacterAsset.fs"/>
         <Compile Include="Match3D\Scene\SceneTypes.fs"/>
+        <Compile Include="Match3D\MatchDress.fs"/>
+        <Compile Include="Match3D\Showcase.fs"/>
         <Compile Include="Match3D\MotionPalette.fs"/>
         <Compile Include="Match3D\SurfaceTexturePack.fs"/>
         <Compile Include="Match3D\HdrLighting.fs"/>
@@ -119,6 +122,7 @@
         <Compile Include="Match3D\ViewerAssets.fs"/>
         <Compile Include="Match3D\Systems\ViewerSystems.fs"/>
         <Compile Include="Match3D\Systems\StadiumSystem.fs"/>
+        <Compile Include="Match3D\Systems\GoalNetPhysics.fs"/>
         <Compile Include="Match3D\Frame\RenderTargets.fs"/>
         <Compile Include="Match3D\Frame\SceneResources.fs"/>
         <Compile Include="Match3D\Frame\HudOverlay.fs"/>
@@ -176,7 +180,7 @@
         <Content Include="Assets\MatchViewer\stadium.environment.json;Assets\MatchViewer\StadiumKit\kit.json;Assets\MatchViewer\StadiumKit\stadium-kit.glb;Assets\MatchViewer\StadiumKit\Textures\*.png;Assets\MatchViewer\Boards\boards.json;Assets\Fonts\BarlowCondensed-ExtraBold.ttf;Assets\Fonts\BarlowCondensed-SemiBold.ttf">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <Content Include="Assets\MatchViewer\player.glb;Assets\MatchViewer\player-motion.json;Assets\MatchViewer\motion-db.bin;Assets\MatchViewer\player-albedo*.png;Assets\MatchViewer\player-normal-roughness*.png">
+        <Content Include="Assets\MatchViewer\player.glb;Assets\MatchViewer\player-motion.json;Assets\MatchViewer\motion-db.bin;Assets\MatchViewer\crowd.bin;Assets\MatchViewer\player-albedo*.png;Assets\MatchViewer\player-normal-roughness*.png">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
     </ItemGroup>

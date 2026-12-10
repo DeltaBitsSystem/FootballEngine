@@ -1432,14 +1432,22 @@ let tests =
           <| fun _ ->
               withRuntime (fun _ _ session fixture _ ->
                   let initial = LiveMatchState.create session fixture 0UL LiveSession
-                  let stats = initial.Metrics.Home
 
                   let clock =
                       { Elapsed = 1200<subtick>
+                        PlayClockSeconds = 30
                         DisplayMinute = 0
                         StoppageMinute = None
                         Period = FirstHalf
                         Shootout = None }
+
+                  let update revision score events : LiveSemanticUpdate =
+                      { Revision = revision
+                        Clock = clock
+                        Score = score
+                        Metrics = initial.Metrics
+                        Squads = initial.Squads
+                        Events = events }
 
                   let goal: MatchEvent =
                       { Tick = 900<subtick>
@@ -1450,13 +1458,11 @@ let tests =
                         Data = EventData.Offside(PlayerId 2) }
 
                   let received =
-                      LiveMatchUpdate.update
-                          (SemanticReceived(1UL, clock, (1, 0), stats, stats, [ goal ]))
-                          (Some initial)
+                      LiveMatchUpdate.update (SemanticReceived(update 1UL (1, 0) [ goal ])) (Some initial)
                       |> fst
 
                   let reset =
-                      LiveMatchUpdate.update (SemanticReset(2UL, clock, (0, 0), stats, stats, [ offside ])) received
+                      LiveMatchUpdate.update (SemanticReset(update 2UL (0, 0) [ offside ])) received
                       |> fst
                       |> Option.get
 
@@ -1469,9 +1475,7 @@ let tests =
                       "commentary is rebuilt"
 
                   let appended =
-                      LiveMatchUpdate.update
-                          (SemanticReceived(3UL, clock, (0, 1), stats, stats, [ goal ]))
-                          (Some reset)
+                      LiveMatchUpdate.update (SemanticReceived(update 3UL (0, 1) [ goal ])) (Some reset)
                       |> fst
                       |> Option.get
 
@@ -1597,6 +1601,107 @@ let tests =
                   Expect.equal (Array.last poses).Tick 1200<subtick> "the poses are published up to the tick"
               finally
                   host.Close runtime
+
+          testCase "the chance flow keeps every shot and goal across a long match and a reset rebuilds it once"
+          <| fun _ ->
+              withRuntime (fun _ _ session fixture _ ->
+                  let initial = LiveMatchState.create session fixture 0UL LiveSession
+                  let homeShooter = fixture.HomeLineup.Players[0].Id
+                  let awayShooter = fixture.AwayLineup.Players[0].Id
+
+                  let clock =
+                      { Elapsed = 9000<subtick>
+                        PlayClockSeconds = 225
+                        DisplayMinute = 3
+                        StoppageMinute = None
+                        Period = FirstHalf
+                        Shootout = None }
+
+                  let update revision events : LiveSemanticUpdate =
+                      { Revision = revision
+                        Clock = clock
+                        Score = (1, 0)
+                        Metrics = initial.Metrics
+                        Squads = initial.Squads
+                        Events = events }
+
+                  let shot tick shooter xG : MatchEvent =
+                      { Tick = tick
+                        Data =
+                          EventData.Shot(
+                              shooter,
+                              ShotResult.OffTarget,
+                              xG,
+                              20.0<meterPerSecond>,
+                              0.0<meter>,
+                              0.0<meter>
+                          ) }
+
+                  let early = shot 100<subtick> homeShooter 0.31
+
+                  let goal: MatchEvent =
+                      { Tick = 110<subtick>
+                        Data = EventData.Goal(ClubSide.Home, Some homeShooter, None, 0.31) }
+
+                  // More events than the bounded event window holds, so an early shot only survives if chances are kept apart.
+                  let filler =
+                      [ for i in 1..300 ->
+                            { Tick = 200<subtick> + i * 1<subtick>
+                              Data = EventData.Offside(PlayerId 2) } ]
+
+                  let story = early :: goal :: filler
+                  let late = shot 8000<subtick> awayShooter 0.12
+
+                  let step msg state =
+                      LiveMatchUpdate.update msg (Some state) |> fst |> Option.get
+
+                  let received = initial |> step (SemanticReceived(update 1UL story))
+                  let appended = received |> step (SemanticReceived(update 2UL [ late ]))
+                  let reset = appended |> step (SemanticReset(update 3UL (story @ [ late ])))
+
+                  Expect.equal
+                      (received.Chances |> List.map (fun chance -> chance.Side, chance.Xg))
+                      [ ClubSide.Home, 0.31 ]
+                      "the early shot outlives 300 later events"
+
+                  Expect.equal
+                      (appended.Chances |> List.map (fun chance -> chance.Side, chance.Shooter))
+                      [ ClubSide.Home, homeShooter; ClubSide.Away, awayShooter ]
+                      "a later publication appends the next chance to the right side"
+
+                  Expect.equal reset.Chances appended.Chances "a reset rebuilds the same chances, none twice"
+                  Expect.equal reset.Goals.Length 1 "the goal is kept once"
+                  Expect.equal reset.Goals.Head.Scorer (Some homeShooter) "with its scorer")
+
+          testCase "a long skip publishes the whole story so far, not only the last seconds"
+          <| fun _ ->
+              withRuntime (fun host runtime session _ _ ->
+                  let semantic =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.Semantic value -> Some value
+                          | _ -> None)
+
+                  host.Submit(
+                      runtime,
+                      { CommandId = MatchCommandId 1UL
+                        SessionId = session
+                        ExpectedRevision = semantic.Revision
+                        IssuedAt = semantic.Frontier
+                        // Three minutes already hold far more events than a recent window, and stay quick under a loaded gate.
+                        Payload = SkipAhead(3 * 60 * SimulationClock.defaultClock.SubTicksPerSecond * 1<subtick>) }
+                  )
+
+                  let reset =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.SemanticReset value -> Some value
+                          | _ -> None)
+
+                  Expect.isGreaterThan reset.Events.Length 128 "more than a recent window"
+
+                  Expect.isLessThanOrEqual
+                      reset.Events[0].Tick
+                      semantic.Frontier
+                      "the story starts where the match did, before the skip")
 
           testCase "a skip in a live match restarts the presentation at a seeked epoch"
           <| fun _ ->

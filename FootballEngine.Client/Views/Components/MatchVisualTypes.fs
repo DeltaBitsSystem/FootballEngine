@@ -97,18 +97,10 @@ type MatchHudStats =
         HomeShortName: string
         AwayShortName: string
         Period: MatchPeriod
-        HomePossession: int
-        AwayPossession: int
-        HomeShots: int
-        AwayShots: int
-        HomeOnTarget: int
-        AwayOnTarget: int
-        HomePasses: int
-        AwayPasses: int
         HomeColor: uint32
         AwayColor: uint32
-        /// Kicks scored by each side once a shootout has begun; the clock means nothing while the kicks are taken.
-        ShootoutScore: (int * int) option
+        /// Regulation broadcast clock (or shootout score), never raw simulation elapsed seconds.
+        Clock: BroadcastClock
     }
 
 type RenderFrame =

@@ -31,8 +31,8 @@ module internal SettingsCards =
 
               let desc2 =
                   (tr
-                      "Hex como #C8F031 — usado en botones y enlaces, validado en vivo"
-                      "Hex like #C8F031. Used on buttons and links, checked as you type")
+                      "Hex como #E2B448 — usado en botones y enlaces, validado en vivo"
+                      "Hex like #E2B448. Used on buttons and links, checked as you type")
 
               let ctl2 =
                   TextBox.create

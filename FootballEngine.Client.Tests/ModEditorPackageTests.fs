@@ -68,7 +68,10 @@ let private keeper: PlayerEntryDto =
       Rating = 78
       Potential = 80
       PreferredFoot = None
-      Nationality = None }
+      Nationality = None
+      Height = None
+      Weight = None
+      Look = None }
 
 let private striker: PlayerEntryDto =
     { Name = "Omega Teststriker"
@@ -77,7 +80,10 @@ let private striker: PlayerEntryDto =
       Rating = 66
       Potential = 88
       PreferredFoot = None
-      Nationality = Some "URU" }
+      Nationality = Some "URU"
+      Height = None
+      Weight = None
+      Look = None }
 
 let private withClub0Players (players: PlayerEntryDto list) (document: EditorDocument) =
     let country = document.Countries["ARG"]

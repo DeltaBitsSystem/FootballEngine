@@ -173,7 +173,8 @@ module AppTypes =
           Events: MatchEvent array
           Clock: FootballEngine.LiveMatch.LiveClock
           Score: int * int
-          Stats: TeamStats * TeamStats }
+          Metrics: FootballEngine.LiveMatch.LiveMetrics
+          Squads: FootballEngine.LiveMatch.LiveSquads }
 
     type InboxCategoryFilter =
         | AllInboxCategories

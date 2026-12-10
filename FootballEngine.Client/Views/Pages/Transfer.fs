@@ -1116,6 +1116,10 @@ module Transfers =
                                                             ) ] ] ] ] ]
                       ) ]
 
+            let effectiveSelectedId =
+                ts.SelectedPlayerId
+                |> Option.orElseWith (fun () -> pagedPlayers |> List.tryHead |> Option.map _.Id)
+
             let playerListPanel =
                 if ts.IsLoading then
                     UI.loadingState ()
@@ -1142,7 +1146,7 @@ module Transfers =
                                                               playerRow
                                                                   p
                                                                   (getClubName p.Id)
-                                                                  (ts.SelectedPlayerId = Some p.Id)
+                                                                  (effectiveSelectedId = Some p.Id)
                                                                   (List.contains p.Id ts.WatchlistIds)
                                                                   (fun () -> dispatch (TransferMsg(PlayerSelect p.Id)))
                                                                   (fun () -> dispatch (TransferMsg(WatchToggle p.Id))) ] ]
@@ -1153,7 +1157,7 @@ module Transfers =
                     :> IView
 
             let detailPanel =
-                match ts.SelectedPlayerId with
+                match effectiveSelectedId with
                 | None -> UI.emptyState PlayerIcon.position "No player selected" "Click a player to view details"
                 | Some pid ->
                     match ts.CachedPlayers |> List.tryFind (fun p -> p.Id = pid) with

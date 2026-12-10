@@ -8,7 +8,7 @@
     </ItemGroup>
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
@@ -30,6 +30,7 @@
     <Compile Include="SetPieceClipCatalogueTests.fs" />
     <Compile Include="RivalCoachPresenterTests.fs" />
     <Compile Include="CharacterAnimationTests.fs" />
+    <Compile Include="AthleteDressTests.fs" />
     <Compile Include="Animation\MotionRuntimeTests.fs" />
     <Compile Include="Animation\MotionTimelineTests.fs" />
     <Compile Include="Animation\MotionDatabaseTests.fs" />

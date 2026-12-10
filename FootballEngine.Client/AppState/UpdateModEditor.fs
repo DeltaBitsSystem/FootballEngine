@@ -17,7 +17,8 @@ module UpdateModEditor =
           LeagueRules = []
           Clubs = []
           Cups = []
-          Culture = None }
+          Culture = None
+          Appearance = None }
 
     let createEmptyLeague _name =
         { LeagueRulesDto.PointsForWin = 3
@@ -41,7 +42,10 @@ module UpdateModEditor =
           Rating = 60
           Potential = 70
           PreferredFoot = None
-          Nationality = None }
+          Nationality = None
+          Height = None
+          Weight = None
+          Look = None }
 
     let private positionCodes =
         set
@@ -111,7 +115,10 @@ module UpdateModEditor =
                         cells
                         |> Array.tryItem 6
                         |> Option.filter (fun cell -> cell.Length = 3)
-                        |> Option.map _.ToUpperInvariant() }
+                        |> Option.map _.ToUpperInvariant()
+                      Height = None
+                      Weight = None
+                      Look = None }
             | _ -> None
 
         let lines =

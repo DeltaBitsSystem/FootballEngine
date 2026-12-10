@@ -59,28 +59,31 @@ module Calendar =
                       TextBlock.verticalAlignment VerticalAlignment.Center ]
 
         Border.create
-            [ Border.background (if isNext then Theme.BgCardHover else Theme.BgCard)
+            [ Border.background (if isNext then Theme.BgCardHover else "Transparent")
               Border.borderBrush (if isNext then Theme.Accent else Theme.Border)
-              Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusLg
-              Border.padding (18.0, 12.0)
-              Border.margin (0.0, 0.0, 0.0, 8.0)
+              Border.borderThickness (
+                  if isNext then
+                      Avalonia.Thickness(3.0, 0.0, 0.0, 1.0)
+                  else
+                      Avalonia.Thickness(0.0, 0.0, 0.0, 1.0)
+              )
+              Border.padding (16.0, 10.0)
               Border.child (
                   Grid.create
-                      [ Grid.columnDefinitions "64, 20, *, 20, Auto, 20, 110"
+                      [ Grid.columnDefinitions "56, 18, *, 18, Auto, 18, 104"
                         Grid.children
                             [ StackPanel.create
                                   [ Grid.column 0
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children
-                                        [ UI.display (fixture.ScheduledDate.ToString("dd")) 32.0 Theme.TextMain
+                                        [ UI.display (fixture.ScheduledDate.ToString("dd")) 26.0 Theme.TextMain
                                           TextBlock.create
                                               [ TextBlock.text (fixture.ScheduledDate.ToString("ddd", culture ()))
-                                                TextBlock.fontSize 12.0
+                                                TextBlock.fontSize 11.5
                                                 TextBlock.foreground Theme.TextMuted ] ] ]
                               StackPanel.create
                                   [ Grid.column 2
-                                    StackPanel.spacing 8.0
+                                    StackPanel.spacing 5.0
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children [ team fixture.HomeClubId; team fixture.AwayClubId ] ]
                               StackPanel.create
@@ -152,15 +155,34 @@ module Calendar =
                                         TextBlock.foreground Theme.TextMuted ]
                                   for (year, month), items in months do
                                       Border.create
-                                          [ Border.margin (4.0, 18.0, 0.0, 10.0)
+                                          [ Border.background Theme.BgCard
+                                            Border.borderBrush Theme.Border
+                                            Border.borderThickness 1.0
+                                            Border.cornerRadius Theme.RadiusLg
+                                            Border.clipToBounds true
+                                            Border.margin (0.0, 14.0, 0.0, 0.0)
                                             Border.child (
-                                                UI.eyebrow
-                                                    (System.DateTime(year, month, 1).ToString("MMMM yyyy", culture ()))
-                                                    Theme.TextDim
-                                            ) ]
-
-                                      for competition, fixture in items do
-                                          fixtureCard gs competition fixture (Some fixture.ScheduledDate = nextDate) ] ]
+                                                StackPanel.create
+                                                    [ StackPanel.children
+                                                          [ Border.create
+                                                                [ Border.background Theme.BgElevated
+                                                                  Border.borderBrush Theme.Border
+                                                                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
+                                                                  Border.padding (16.0, 8.0)
+                                                                  Border.child (
+                                                                      UI.eyebrow
+                                                                          (System
+                                                                              .DateTime(year, month, 1)
+                                                                              .ToString("MMMM yyyy", culture ()))
+                                                                          Theme.TextDim
+                                                                  ) ]
+                                                            for competition, fixture in items do
+                                                                fixtureCard
+                                                                    gs
+                                                                    competition
+                                                                    fixture
+                                                                    (Some fixture.ScheduledDate = nextDate) ] ]
+                                            ) ] ] ]
                   ) ]
             :> IView
         | _ -> TextBlock.create [ TextBlock.text (tr TranslationKey.NoCareerLoaded) ] :> IView

@@ -93,7 +93,10 @@ module Squad =
 
     let private lineHeader (label: string) : IView =
         Border.create
-            [ Border.margin (4.0, 14.0, 0.0, 8.0)
+            [ Border.background Theme.BgElevated
+              Border.borderBrush Theme.Border
+              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
+              Border.padding (14.0, 7.0)
               Border.child (UI.eyebrow label Theme.TextDim) ]
         :> IView
 
@@ -143,45 +146,55 @@ module Squad =
                                         sortPill (tr TranslationKey.SortByValue) (sort = ByValue) (setSort ByValue)
                                         sortPill (tr TranslationKey.SortByName) (sort = ByName) (setSort ByName) ] ] ] ]
 
-            let list =
-                ScrollViewer.create
-                    [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-                      ScrollViewer.padding (0.0, 0.0, 12.0, 0.0)
-                      ScrollViewer.content (
-                          StackPanel.create
-                              [ StackPanel.children
-                                    [ for label, players in groups do
-                                          match label with
-                                          | Some text -> lineHeader text
-                                          | None -> ()
-
-                                          for player in players do
-                                              let isSelected =
-                                                  state.Squad.SelectedPlayer |> Option.exists (fun id -> id = player.Id)
-
-                                              PlayerView.row
-                                                  player
-                                                  gs.CurrentDate
-                                                  isSelected
-                                                  (state.Squad.DraggedPlayer = Some player.Id)
-                                                  (fun () -> dispatch (SquadMsg(SquadMsg.SelectPlayer player.Id)))
-                                              |> View.withKey (string (int player.Id)) ] ]
-                      ) ]
-
             let selected =
                 state.Squad.SelectedPlayer
                 |> Option.bind (fun id -> gs.Players |> Map.tryFind id)
+                |> Option.orElseWith (fun () -> groups |> List.tryPick (fun (_, ps) -> List.tryHead ps))
+
+            let selectedId = selected |> Option.map _.Id
+
+            let list =
+                Border.create
+                    [ Border.background Theme.BgCard
+                      Border.borderBrush Theme.Border
+                      Border.borderThickness 1.0
+                      Border.cornerRadius Theme.RadiusLg
+                      Border.clipToBounds true
+                      Border.child (
+                          ScrollViewer.create
+                              [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
+                                ScrollViewer.content (
+                                    StackPanel.create
+                                        [ StackPanel.children
+                                              [ for label, players in groups do
+                                                    match label with
+                                                    | Some text -> lineHeader text
+                                                    | None -> ()
+
+                                                    for player in players do
+                                                        let isSelected = selectedId = Some player.Id
+
+                                                        PlayerView.row
+                                                            player
+                                                            gs.CurrentDate
+                                                            isSelected
+                                                            (state.Squad.DraggedPlayer = Some player.Id)
+                                                            (fun () ->
+                                                                dispatch (SquadMsg(SquadMsg.SelectPlayer player.Id)))
+                                                        |> View.withKey (string (int player.Id)) ] ]
+                                ) ]
+                      ) ]
 
             Grid.create
-                [ Grid.columnDefinitions "*, 24, 420"
+                [ Grid.columnDefinitions "*, 20, 420"
                   Grid.rowDefinitions "Auto, *"
-                  Grid.margin (32.0, 8.0, 32.0, 24.0)
+                  Grid.margin (24.0, 10.0, 24.0, 24.0)
                   Grid.children
                       [ Border.create [ Grid.row 0; Grid.columnSpan 3; Border.child header ]
                         Border.create [ Grid.row 1; Grid.column 0; Border.child list ]
                         Border.create
                             [ Grid.row 1
                               Grid.column 2
-                              Border.child (PlayerView.detail selected gs.CurrentDate clubKit) ] ] ]
+                              Border.child (PlayerView.detail selected gs.CurrentDate clubKit gs.Situations) ] ] ]
             :> IView
         | _ -> Border.create [] :> IView

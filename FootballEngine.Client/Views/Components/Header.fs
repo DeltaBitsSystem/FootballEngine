@@ -126,11 +126,11 @@ module Header =
         let search =
             Border.create
                 [ Border.width 260.0
-                  Border.height 44.0
+                  Border.height 38.0
                   Border.background Theme.BgCard
-                  Border.borderBrush Theme.BorderLight
+                  Border.borderBrush Theme.Border
                   Border.borderThickness 1.0
-                  Border.cornerRadius Theme.RadiusPill
+                  Border.cornerRadius Theme.RadiusSm
                   Border.verticalAlignment VerticalAlignment.Center
                   Border.child (
                       DockPanel.create
@@ -165,9 +165,9 @@ module Header =
                 [ Button.isEnabled canContinue
                   Button.background (if canContinue then Theme.Accent else Theme.BgElevated)
                   Button.borderThickness 0.0
-                  Button.cornerRadius Theme.RadiusMd
-                  Button.padding (24.0, 0.0)
-                  Button.height 52.0
+                  Button.cornerRadius Theme.RadiusSm
+                  Button.padding (22.0, 0.0)
+                  Button.height 44.0
                   Button.onClick (fun event ->
                       event.Handled <- true
                       dispatch (SimMsg ContinueCareer))
@@ -179,17 +179,16 @@ module Header =
                             StackPanel.children
                                 [ UI.display
                                       (CareerJourney.continueLabel state)
-                                      22.0
+                                      20.0
                                       (if canContinue then Theme.OnAccent else Theme.TextMuted)
                                   Icons.icon
                                       (if isProcessing then IconName.refresh else Nav.next)
-                                      20.0
+                                      18.0
                                       (if canContinue then Theme.OnAccent else Theme.TextMuted) ] ]
                   ) ]
             |> fun view ->
-                // The one action that moves the career forward glows like the mockup's "Continuar".
                 Border.create
-                    [ Border.cornerRadius Theme.RadiusMd
+                    [ Border.cornerRadius Theme.RadiusSm
                       Border.verticalAlignment VerticalAlignment.Center
                       if canContinue then
                           Border.boxShadow (Theme.accentGlow ())
@@ -228,7 +227,9 @@ module Header =
                         continueButton ] ]
 
         Border.create
-            [ Border.height 88.0
-              Border.background "Transparent"
-              Border.padding (32.0, 0.0, 28.0, 0.0)
+            [ Border.height 72.0
+              Border.background Theme.BgSidebar
+              Border.borderBrush Theme.Border
+              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
+              Border.padding (28.0, 0.0, 24.0, 0.0)
               Border.child (Grid.create [ Grid.columnDefinitions "*, Auto"; Grid.children [ left; right ] ]) ]

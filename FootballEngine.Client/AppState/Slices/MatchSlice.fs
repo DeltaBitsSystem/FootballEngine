@@ -23,28 +23,19 @@ module MatchSlice =
         | _ -> { state with Live = live }
 
     let private applyLiveSemantic (reset: bool) (semantic: LiveRuntimeSemantic) (state: AppTypes.MatchState) =
-        let events = Array.toList semantic.Events
-        let home, away = semantic.Stats
+        let update: LiveSemanticUpdate =
+            { Revision = semantic.Revision
+              Clock = semantic.Clock
+              Score = semantic.Score
+              Metrics = semantic.Metrics
+              Squads = semantic.Squads
+              Events = Array.toList semantic.Events }
 
         let message =
             if reset then
-                FootballEngine.LiveMatch.SemanticReset(
-                    semantic.Revision,
-                    semantic.Clock,
-                    semantic.Score,
-                    home,
-                    away,
-                    events
-                )
+                FootballEngine.LiveMatch.SemanticReset update
             else
-                FootballEngine.LiveMatch.SemanticReceived(
-                    semantic.Revision,
-                    semantic.Clock,
-                    semantic.Score,
-                    home,
-                    away,
-                    events
-                )
+                FootballEngine.LiveMatch.SemanticReceived update
 
         let updated = applyCore message state
 
@@ -90,10 +81,7 @@ module MatchSlice =
         match message with
         | LiveMsg.SessionConnected(sessionId, fixture, revision, source) ->
             applyCore (FootballEngine.LiveMatch.SessionConnected(sessionId, fixture, revision, source)) state
-        | LiveMsg.SemanticReceived(revision, clock, score, homeStats, awayStats, events) ->
-            applyCore
-                (FootballEngine.LiveMatch.SemanticReceived(revision, clock, score, homeStats, awayStats, events))
-                state
+        | LiveMsg.SemanticReceived update -> applyCore (FootballEngine.LiveMatch.SemanticReceived update) state
         | LiveMsg.CommandSubmitted command -> applyCore (FootballEngine.LiveMatch.CommandSubmitted command) state
         | LiveMsg.CommandAccepted(commandId, point) ->
             applyCore (FootballEngine.LiveMatch.CommandAccepted(commandId, point)) state
@@ -109,9 +97,8 @@ module MatchSlice =
             applyCore (FootballEngine.LiveMatch.SelectIntelligenceWorkspace workspace) state
         | LiveMsg.SelectPlayer playerId -> applyCore (FootballEngine.LiveMatch.SelectPlayer playerId) state
         | LiveMsg.SetEvidenceQuery query -> applyCore (FootballEngine.LiveMatch.SetEvidenceQuery query) state
-        | LiveMsg.SetDraftSubstitutions changes ->
-            applyCore (FootballEngine.LiveMatch.SetDraftSubstitutions changes) state
-        | LiveMsg.SubmitDraftSubstitutions -> applyCore FootballEngine.LiveMatch.SubmitDraftSubstitutions state
+        | LiveMsg.SelectSubstitutionOutgoing playerId ->
+            applyCore (FootballEngine.LiveMatch.SelectSubstitutionOutgoing playerId) state
         | LiveMsg.DismissError -> applyCore FootballEngine.LiveMatch.DismissError state
         | LiveMsg.OpenReplay _ -> state
         | LiveMsg.SeekReplay _ -> state

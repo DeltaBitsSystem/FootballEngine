@@ -49,24 +49,27 @@ module PlayerView =
         elif value >= 55 then Theme.Warning
         else Theme.Hot
 
-    /// A squad row is a card: position chip, who, how fit, and the level a manager scans first.
+    /// A dense tabular squad row: position chip, who, how fit, value and current level.
     let row (p: Player) (currentDate: DateTime) (isSelected: bool) (isDragged: bool) onSelect =
         Border.create
-            [ Border.background (if isSelected then Theme.BgCardHover else Theme.BgCard)
+            [ Border.background (if isSelected then Theme.BgCardHover else "Transparent")
               Border.borderBrush (
                   if isSelected then Theme.Accent
                   elif isDragged then Theme.DragBorder
                   else Theme.Border
               )
-              Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusLg
-              Border.padding (16.0, 12.0)
-              Border.margin (0.0, 0.0, 0.0, 8.0)
+              Border.borderThickness (
+                  if isSelected then
+                      Avalonia.Thickness(3.0, 0.0, 0.0, 1.0)
+                  else
+                      Avalonia.Thickness(0.0, 0.0, 0.0, 1.0)
+              )
+              Border.padding (14.0, 8.0)
               Border.cursor UI.handCursor
               Border.onTapped (fun _ -> onSelect ())
               Border.child (
                   Grid.create
-                      [ Grid.columnDefinitions "Auto, 16, *, 16, 120, 16, 64, 12, 64"
+                      [ Grid.columnDefinitions "Auto, 12, *, 14, 110, 14, 58, 12, 48"
                         Grid.children
                             [ Border.create
                                   [ Grid.column 0
@@ -74,7 +77,7 @@ module PlayerView =
                                     Border.child (UI.positionBadge p.Position) ]
                               StackPanel.create
                                   [ Grid.column 2
-                                    StackPanel.spacing 3.0
+                                    StackPanel.spacing 1.0
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children
                                         [ StackPanel.create
@@ -83,8 +86,8 @@ module PlayerView =
                                                 StackPanel.children
                                                     [ TextBlock.create
                                                           [ TextBlock.text p.Name
-                                                            TextBlock.fontWeight FontWeight.Bold
-                                                            TextBlock.fontSize 15.0
+                                                            TextBlock.fontWeight FontWeight.SemiBold
+                                                            TextBlock.fontSize 14.0
                                                             TextBlock.foreground Theme.TextMain
                                                             TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
                                                       yield! statusBadge p ] ]
@@ -95,29 +98,29 @@ module PlayerView =
                                                         [ "age", string (Player.age currentDate p)
                                                           "morale", string p.Mood.Morale ]
                                                 )
-                                                TextBlock.fontSize 13.0
+                                                TextBlock.fontSize 12.0
                                                 TextBlock.foreground Theme.TextMuted ] ] ]
                               StackPanel.create
                                   [ Grid.column 4
-                                    StackPanel.spacing 6.0
+                                    StackPanel.spacing 4.0
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children
                                         [ TextBlock.create
-                                              [ TextBlock.text (tr TranslationKey.PlayerCondition)
-                                                TextBlock.fontSize 12.0
+                                              [ TextBlock.text $"{p.Fitness.Condition}%%"
+                                                TextBlock.fontSize 11.0
                                                 TextBlock.foreground Theme.TextMuted ]
-                                          bar (float p.Fitness.Condition) 100.0 (conditionColor p.Fitness.Condition) 6.0 ] ]
+                                          bar (float p.Fitness.Condition) 100.0 (conditionColor p.Fitness.Condition) 5.0 ] ]
                               TextBlock.create
                                   [ Grid.column 6
                                     TextBlock.text $"€{int (Player.playerValue p.CurrentSkill / 1_000_000m<eur>)}M"
-                                    TextBlock.fontSize 13.0
+                                    TextBlock.fontSize 12.5
                                     TextBlock.foreground Theme.TextSub
                                     TextBlock.horizontalAlignment HorizontalAlignment.Right
                                     TextBlock.verticalAlignment VerticalAlignment.Center ]
                               Border.create
                                   [ Grid.column 8
                                     Border.horizontalAlignment HorizontalAlignment.Right
-                                    Border.child (UI.display (string p.CurrentSkill) 32.0 Theme.TextMain) ] ] ]
+                                    Border.child (UI.display (string p.CurrentSkill) 24.0 Theme.TextMain) ] ] ]
               ) ]
 
     type private StatGroup =
@@ -221,12 +224,130 @@ module PlayerView =
               ) ]
         :> IView
 
-    let detail (player: Player option) (currentDate: DateTime) (clubKit: ClubIdentity.Kit) =
+    let private moraleCauseText (cause: MoraleCause) =
+        match cause with
+        | MoraleCause.MatchWin -> tr TranslationKey.MoraleCauseMatchWin
+        | MoraleCause.MatchDraw -> tr TranslationKey.MoraleCauseMatchDraw
+        | MoraleCause.MatchLoss -> tr TranslationKey.MoraleCauseMatchLoss
+        | MoraleCause.DerbyWin -> tr TranslationKey.MoraleCauseDerbyWin
+        | MoraleCause.DerbyLoss -> tr TranslationKey.MoraleCauseDerbyLoss
+        | MoraleCause.ScoredGoal -> tr TranslationKey.MoraleCauseScoredGoal
+        | MoraleCause.Unrest UnrestReason.LackOfMinutes -> tr TranslationKey.MoraleCauseUnrestMinutes
+        | MoraleCause.Unrest UnrestReason.BiggerClubInterest -> tr TranslationKey.MoraleCauseUnrestInterest
+        | MoraleCause.Unrest UnrestReason.ContractStalled -> tr TranslationKey.MoraleCauseUnrestContract
+        | MoraleCause.PromiseKept -> tr TranslationKey.MoraleCausePromiseKept
+        | MoraleCause.PromiseBroken -> tr TranslationKey.MoraleCausePromiseBroken
+        | MoraleCause.WageRaised -> tr TranslationKey.MoraleCauseWageRaised
+        | MoraleCause.WageRefused -> tr TranslationKey.MoraleCauseWageRefused
+        | MoraleCause.LeaveGranted -> tr TranslationKey.MoraleCauseLeaveGranted
+        | MoraleCause.LeaveRefused -> tr TranslationKey.MoraleCauseLeaveRefused
+        | MoraleCause.PromotedToFirstTeam -> tr TranslationKey.MoraleCausePromoted
+        | MoraleCause.PlayingTimePromised -> tr TranslationKey.MoraleCausePlayingTimePromised
+        | MoraleCause.SquadRoleExplained -> tr TranslationKey.MoraleCauseSquadRoleExplained
+        | MoraleCause.SignedForClub -> tr TranslationKey.MoraleCauseSignedForClub
+        | MoraleCause.LoanMove -> tr TranslationKey.MoraleCauseLoanMove
+        | MoraleCause.NewSeason -> tr TranslationKey.MoraleCauseNewSeason
+        | MoraleCause.TransferBlocked -> tr TranslationKey.MoraleCauseTransferBlocked
+
+    let private promiseSection (p: Player) (situations: Situation list) : IView option =
+        let active =
+            situations
+            |> List.tryPick (fun s ->
+                match s.FollowUp with
+                | Some(PromiseDue(pid, _, due)) when pid = p.Id ->
+                    Some(Localization.resolve TranslationKey.ActivePromiseWage [ "date", due.ToString("dd MMM yyyy") ])
+                | Some(PlayingTimePromiseDue(pid, _, due)) when pid = p.Id ->
+                    Some(
+                        Localization.resolve
+                            TranslationKey.ActivePromiseMinutes
+                            [ "date", due.ToString("dd MMM yyyy") ]
+                    )
+                | _ -> None)
+
+        active
+        |> Option.map (fun description ->
+            Border.create
+                [ Border.margin (0.0, 12.0, 0.0, 4.0)
+                  Border.background (Theme.withAlpha "1C" Theme.Warning)
+                  Border.borderBrush Theme.Warning
+                  Border.borderThickness (3.0, 0.0, 0.0, 0.0)
+                  Border.cornerRadius Theme.RadiusSm
+                  Border.padding (12.0, 8.0)
+                  Border.child (
+                      StackPanel.create
+                          [ StackPanel.spacing 2.0
+                            StackPanel.children
+                                [ TextBlock.create
+                                      [ TextBlock.text (tr TranslationKey.ActivePromiseTitle)
+                                        TextBlock.fontSize 10.0
+                                        TextBlock.fontWeight FontWeight.Bold
+                                        TextBlock.foreground Theme.Warning ]
+                                  TextBlock.create
+                                      [ TextBlock.text description
+                                        TextBlock.fontSize 13.0
+                                        TextBlock.fontWeight FontWeight.SemiBold
+                                        TextBlock.foreground Theme.TextMain
+                                        TextBlock.textWrapping TextWrapping.Wrap ] ] ]
+                  ) ]
+            :> IView)
+
+    let private moraleHistorySection (p: Player) : IView =
+        Border.create
+            [ Border.margin (0.0, 12.0, 0.0, 4.0)
+              Border.background Theme.BgElevated
+              Border.borderBrush Theme.Border
+              Border.borderThickness 1.0
+              Border.cornerRadius Theme.RadiusSm
+              Border.padding (12.0, 10.0)
+              Border.child (
+                  StackPanel.create
+                      [ StackPanel.spacing 6.0
+                        StackPanel.children
+                            [ UI.eyebrow (tr TranslationKey.MoraleHistoryTitle) (Theme.moraleColor p.Mood.Morale)
+                              if p.Mood.RecentEvents.IsEmpty then
+                                  TextBlock.create
+                                      [ TextBlock.text (tr TranslationKey.MoraleHistoryEmpty)
+                                        TextBlock.fontSize 12.0
+                                        TextBlock.foreground Theme.TextMuted ]
+                              else
+                                  for ev in p.Mood.RecentEvents do
+                                      let signColor = if ev.Delta >= 0 then Theme.Success else Theme.Danger
+                                      let deltaText = if ev.Delta > 0 then $"+{ev.Delta}" else string ev.Delta
+
+                                      Grid.create
+                                          [ Grid.columnDefinitions "36, *, Auto"
+                                            Grid.children
+                                                [ TextBlock.create
+                                                      [ Grid.column 0
+                                                        TextBlock.text deltaText
+                                                        TextBlock.fontSize 12.0
+                                                        TextBlock.fontWeight FontWeight.Bold
+                                                        TextBlock.foreground signColor ]
+                                                  TextBlock.create
+                                                      [ Grid.column 1
+                                                        TextBlock.text (moraleCauseText ev.Cause)
+                                                        TextBlock.fontSize 12.0
+                                                        TextBlock.foreground Theme.TextSub
+                                                        TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
+                                                  TextBlock.create
+                                                      [ Grid.column 2
+                                                        TextBlock.text (ev.Date.ToString("dd MMM"))
+                                                        TextBlock.fontSize 11.0
+                                                        TextBlock.foreground Theme.TextMuted ] ] ] ] ]
+              ) ]
+        :> IView
+
+    let detail
+        (player: Player option)
+        (currentDate: DateTime)
+        (clubKit: ClubIdentity.Kit)
+        (situations: Situation list)
+        =
         Border.create
             [ Border.background Theme.BgCard
               Border.borderBrush Theme.Border
               Border.borderThickness 1.0
-              Border.cornerRadius (Theme.RadiusXl + 2.0)
+              Border.cornerRadius Theme.RadiusLg
               Border.clipToBounds true
               Border.child (
                   match player with
@@ -242,13 +363,10 @@ module PlayerView =
                             Grid.children
                                 [ Border.create
                                       [ Grid.row 0
-                                        Border.background (
-                                            Theme.spotlightBrush
-                                                (Theme.withAlpha "66" tint)
-                                                (Theme.withAlpha "22" tint)
-                                                Theme.BgCard
-                                        )
-                                        Border.padding (24.0, 24.0, 24.0, 18.0)
+                                        Border.background Theme.BgElevated
+                                        Border.borderBrush tint
+                                        Border.borderThickness (0.0, 0.0, 0.0, 2.0)
+                                        Border.padding (20.0, 18.0, 20.0, 16.0)
                                         Border.child (
                                             StackPanel.create
                                                 [ StackPanel.spacing 16.0
@@ -322,7 +440,11 @@ module PlayerView =
                                             StackPanel.create
                                                 [ StackPanel.spacing 4.0
                                                   StackPanel.children
-                                                      [ for group in statGroupsFor p do
+                                                      [ match promiseSection p situations with
+                                                        | Some banner -> banner
+                                                        | None -> ()
+                                                        moraleHistorySection p
+                                                        for group in statGroupsFor p do
                                                             Border.create
                                                                 [ Border.margin (0.0, 14.0, 0.0, 4.0)
                                                                   Border.child (UI.eyebrow group.Title group.Color) ]

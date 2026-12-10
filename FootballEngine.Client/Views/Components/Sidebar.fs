@@ -135,10 +135,16 @@ module Sidebar =
 
         Button.create
             [ Button.background (if isActive then Theme.BgCardHover else "Transparent")
-              Button.borderThickness 0.0
-              Button.cornerRadius Theme.RadiusMd
-              Button.padding (14.0, 11.0)
-              Button.margin (12.0, 1.0)
+              Button.borderBrush (if isActive then Theme.Accent else "Transparent")
+              Button.borderThickness (
+                  if isActive then
+                      Avalonia.Thickness(3.0, 0.0, 0.0, 0.0)
+                  else
+                      Avalonia.Thickness(0.0)
+              )
+              Button.cornerRadius Theme.RadiusSm
+              Button.padding (12.0, 9.0)
+              Button.margin (10.0, 1.0)
               Button.horizontalAlignment HorizontalAlignment.Stretch
               Button.horizontalContentAlignment HorizontalAlignment.Stretch
               Button.onClick (fun _ -> dispatch (Navigate route))
@@ -149,13 +155,13 @@ module Sidebar =
                             [ yield! badge
                               StackPanel.create
                                   [ StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 12.0
+                                    StackPanel.spacing 11.0
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children
-                                        [ Icons.icon item.Icon 20.0 (if isActive then Theme.Accent else Theme.TextMuted)
+                                        [ Icons.icon item.Icon 18.0 (if isActive then Theme.Accent else Theme.TextMuted)
                                           TextBlock.create
                                               [ TextBlock.text (Localization.resolve item.Label [])
-                                                TextBlock.fontSize 15.0
+                                                TextBlock.fontSize 14.0
                                                 TextBlock.fontWeight (
                                                     if isActive then FontWeight.SemiBold else FontWeight.Medium
                                                 )
@@ -183,19 +189,11 @@ module Sidebar =
             | Some(league, None) -> league
             | None -> ""
 
-        let background =
-            let gradient = LinearGradientBrush()
-            gradient.StartPoint <- Avalonia.RelativePoint(0.0, 0.0, Avalonia.RelativeUnit.Relative)
-            gradient.EndPoint <- Avalonia.RelativePoint(1.0, 1.0, Avalonia.RelativeUnit.Relative)
-            gradient.GradientStops.Add(GradientStop(Color.Parse(Theme.withAlpha "40" tint), 0.0))
-            gradient.GradientStops.Add(GradientStop(Color.Parse(Theme.withAlpha "0A" tint), 0.75))
-            gradient
-
         Button.create
-            [ Button.background background
-              Button.borderBrush (Theme.withAlpha "66" tint)
-              Button.borderThickness 1.0
-              Button.cornerRadius Theme.RadiusLg
+            [ Button.background Theme.BgCard
+              Button.borderBrush tint
+              Button.borderThickness (Avalonia.Thickness(4.0, 0.0, 0.0, 0.0))
+              Button.cornerRadius Theme.RadiusSm
               Button.padding (12.0, 10.0)
               Button.horizontalAlignment HorizontalAlignment.Stretch
               Button.horizontalContentAlignment HorizontalAlignment.Left
@@ -230,7 +228,7 @@ module Sidebar =
             [ Button.background Theme.BgCard
               Button.borderBrush Theme.BorderLight
               Button.borderThickness 1.0
-              Button.cornerRadius Theme.RadiusLg
+              Button.cornerRadius Theme.RadiusSm
               Button.padding (12.0, 10.0)
               Button.horizontalAlignment HorizontalAlignment.Stretch
               Button.horizontalContentAlignment HorizontalAlignment.Left

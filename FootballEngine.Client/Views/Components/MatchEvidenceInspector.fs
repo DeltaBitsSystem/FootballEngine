@@ -63,7 +63,7 @@ module MatchEvidenceInspector =
                               if choice <> selected then
                                   onSelected choice)) ]
         // Live publications may replace dropdown items before the selection callback runs.
-        let decodeChoice allLabel prefix wrap (label: string) =
+        let decodeChoice allLabel (prefix: string) wrap (label: string) =
             if label = allLabel then
                 Some None
             elif label.StartsWith(prefix, StringComparison.Ordinal) then

@@ -115,6 +115,7 @@ module Tactics =
                 | _ ->
                     { Primary = "#33FFFFFF"
                       Secondary = "#33FFFFFF"
+                      Trim = "#33FFFFFF"
                       Pattern = Plain }
 
             UI.shirt
@@ -289,32 +290,39 @@ module Tactics =
 
     // ── Left panel sections ───────────────────────────────────────────
 
-    /// "F4231" reads as "4-2-3-1": the shape a manager says out loud.
-    let private formationLabel (formation: Formation) =
-        let raw = (sprintf "%A" formation).TrimStart('F')
-
-        let digits =
-            raw |> Seq.takeWhile System.Char.IsDigit |> Seq.map string |> String.concat "-"
-
-        let suffix =
-            raw |> Seq.skipWhile System.Char.IsDigit |> Seq.toArray |> System.String
-
-        if suffix = "" then digits else $"{digits} {suffix}"
+    let private formationLabel = RivalCoachPresenter.formationLabel
 
     let private formationSection (currentFormation: Formation) dispatch =
         let header =
             sectionHeader IconName.tactics Theme.Accent (Localization.resolve TranslationKey.TacticsFormation [])
 
         let body =
-            WrapPanel.create
-                [ WrapPanel.margin (18.0, 6.0, 10.0, 12.0)
-                  WrapPanel.children
+            UniformGrid.create
+                [ UniformGrid.columns 2
+                  UniformGrid.margin (14.0, 6.0, 14.0, 12.0)
+                  UniformGrid.children
                       [ for formation in FormationLineups.all ->
-                            Border.create
-                                [ Border.margin (0.0, 0.0, 8.0, 8.0)
-                                  Border.child (
-                                      UI.tabButton (formationLabel formation) (formation = currentFormation) (fun _ ->
-                                          dispatch (AppMsgs.TacticsMsg(TacticsMsg.SetFormation formation)))
+                            let isActive = formation = currentFormation
+
+                            Button.create
+                                [ Button.margin (0.0, 0.0, 6.0, 6.0)
+                                  Button.padding (4.0, 5.0)
+                                  Button.horizontalAlignment HorizontalAlignment.Stretch
+                                  Button.horizontalContentAlignment HorizontalAlignment.Center
+                                  Button.background (if isActive then Theme.AccentLight else Theme.BgElevated)
+                                  Button.borderBrush (if isActive then Theme.Accent else Theme.Border)
+                                  Button.borderThickness 1.0
+                                  Button.cornerRadius Theme.RadiusSm
+                                  Button.onClick (fun _ ->
+                                      dispatch (AppMsgs.TacticsMsg(TacticsMsg.SetFormation formation)))
+                                  Button.content (
+                                      TextBlock.create
+                                          [ TextBlock.text (formationLabel formation)
+                                            TextBlock.fontSize 11.0
+                                            TextBlock.fontWeight (
+                                                if isActive then FontWeight.Bold else FontWeight.Medium
+                                            )
+                                            TextBlock.foreground (if isActive then Theme.Accent else Theme.TextSub) ]
                                   ) ]
                             :> IView ] ]
 
@@ -1098,32 +1106,14 @@ module Tactics =
                                     StackPanel.spacing 8.0
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children
-                                        [ UI.secondaryButton
-                                              (Localization.resolve
-                                                  (if (CareerFlow.todayFixture gs).IsSome then
-                                                       TranslationKey.PrepareNextMatch
-                                                   else
-                                                       TranslationKey.ReturnHome)
-                                                  [])
-                                              None
-                                              UI.ControlState.Default
-                                              (fun _ ->
-                                                  let route =
-                                                      match CareerFlow.continuation state with
-                                                      | CareerFlow.ReturnToMatch(id, phase) -> Route.Match(id, phase)
-                                                      | CareerFlow.PrepareMatch id ->
-                                                          Route.Match(id, FootballEngine.Routing.Prematch)
-                                                      | _ -> Route.Home
-
-                                                  dispatch (AppMsgs.Navigate route))
-                                          Button.create
+                                        [ Button.create
                                               [ Button.content (Localization.resolve TranslationKey.UndoLineup [])
                                                 Button.fontSize 11.0
                                                 Button.padding (12.0, 7.0)
                                                 Button.background Theme.BgCard
                                                 Button.borderBrush Theme.Border
                                                 Button.borderThickness 1.0
-                                                Button.cornerRadius 6.0
+                                                Button.cornerRadius Theme.RadiusSm
                                                 Button.foreground Theme.TextSub
                                                 Button.isEnabled (not state.Tactics.History.IsEmpty)
                                                 Button.onClick (fun _ ->
@@ -1135,7 +1125,7 @@ module Tactics =
                                                 Button.padding (12.0, 7.0)
                                                 Button.background Theme.Accent
                                                 Button.borderThickness 0.0
-                                                Button.cornerRadius 6.0
+                                                Button.cornerRadius Theme.RadiusSm
                                                 Button.foreground Theme.BgSidebar
                                                 Button.onClick (fun _ ->
                                                     dispatch (AppMsgs.TacticsMsg(TacticsMsg.QuickPick))) ] ] ] ] ]

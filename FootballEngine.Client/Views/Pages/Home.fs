@@ -262,14 +262,13 @@ module Home =
             let color = categoryColor message.Category
 
             Border.create
-                [ Border.background Theme.BgElevated
-                  Border.borderBrush Theme.BorderLight
-                  Border.borderThickness 1.0
-                  Border.cornerRadius Theme.RadiusMd
-                  Border.padding (14.0, 12.0)
+                [ Border.background "Transparent"
+                  Border.borderBrush Theme.Border
+                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
+                  Border.padding (0.0, 10.0)
                   Border.child (
                       Grid.create
-                          [ Grid.columnDefinitions "Auto, 14, *, 14, Auto"
+                          [ Grid.columnDefinitions "Auto, 12, *, 12, Auto"
                             Grid.children
                                 [ Border.create
                                       [ Grid.column 0
@@ -284,13 +283,13 @@ module Home =
                                         StackPanel.children
                                             [ TextBlock.create
                                                   [ TextBlock.text message.Subject
-                                                    TextBlock.fontSize 15.0
-                                                    TextBlock.fontWeight FontWeight.Bold
+                                                    TextBlock.fontSize 14.0
+                                                    TextBlock.fontWeight FontWeight.SemiBold
                                                     TextBlock.foreground Theme.TextMain
                                                     TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
                                               TextBlock.create
                                                   [ TextBlock.text $"{message.From} · {message.Body}"
-                                                    TextBlock.fontSize 13.0
+                                                    TextBlock.fontSize 12.5
                                                     TextBlock.foreground Theme.TextMuted
                                                     TextBlock.textTrimming TextTrimming.CharacterEllipsis ] ] ]
                                   StackPanel.create
@@ -441,7 +440,7 @@ module Home =
         Border.create
             [ Border.width 22.0
               Border.height 22.0
-              Border.cornerRadius 11.0
+              Border.cornerRadius Theme.RadiusSm
               Border.background (Theme.withAlpha "33" color)
               Border.borderBrush (Theme.withAlpha "88" color)
               Border.borderThickness 1.0
@@ -799,7 +798,7 @@ module Home =
                                     Border.background (Theme.withAlpha "22" resultColor)
                                     Border.borderBrush (Theme.withAlpha "55" resultColor)
                                     Border.borderThickness 1.0
-                                    Border.cornerRadius 6.0
+                                    Border.cornerRadius Theme.RadiusSm
                                     Border.padding (10.0, 4.0)
                                     Border.margin (10.0, 0.0)
                                     Border.verticalAlignment VerticalAlignment.Center
@@ -1028,7 +1027,7 @@ module Home =
                                                                 Border.create
                                                                     [ Grid.column 0
                                                                       Border.background badgeBg
-                                                                      Border.cornerRadius 6.0
+                                                                      Border.cornerRadius Theme.RadiusXs
                                                                       Border.width 22.0
                                                                       Border.height 20.0
                                                                       Border.verticalAlignment VerticalAlignment.Center
@@ -1209,6 +1208,106 @@ module Home =
 
         UI.panelCard header (Border.create [ Border.padding (14.0, 12.0); Border.child body ])
 
+    /// Live dressing-room and market pulse strip on Your Desk so open decisions, ticking promises, incoming bids,
+    /// unsettled players, and market moves are 1 click away between matches.
+    let private clubPulsePanel (gs: GameState) dispatch : IView =
+        let openDecisions = gs.Situations |> List.filter SituationRules.isOpen
+
+        let activePromises = FootballEngine.World.Pulse.Situations.activePromises gs
+
+        let incomingBids =
+            gs.PendingNegotiations.Values
+            |> Seq.filter (fun n -> n.SellerClubId = gs.UserClubId && Negotiation.isOfferMade n)
+            |> Seq.toList
+
+        let unsettledPlayers =
+            GameState.getUserSquad gs
+            |> List.filter (fun p -> p.Mood.Unrest.IsSome || p.Mood.TransferListed)
+
+        let recentDeals = gs.Market.Completed.Length + gs.Market.Loans.Count
+
+        let pulseChip (label: string) (accent: string) (onClick: unit -> unit) : IView =
+            Button.create
+                [ Button.content label
+                  Button.background (Theme.withAlpha "20" accent)
+                  Button.foreground Theme.TextMain
+                  Button.borderBrush accent
+                  Button.borderThickness 1.0
+                  Button.cornerRadius Theme.RadiusPill
+                  Button.padding (12.0, 5.0)
+                  Button.margin (0.0, 0.0, 8.0, 6.0)
+                  Button.fontSize 12.0
+                  Button.fontWeight FontWeight.SemiBold
+                  Button.onClick (fun _ -> onClick ()) ]
+            :> IView
+
+        let chips =
+            [ if not openDecisions.IsEmpty then
+                  let first = openDecisions.Head
+
+                  yield
+                      pulseChip
+                          (Localization.resolve
+                              TranslationKey.ClubPulseOpenDecisions
+                              [ "count", string openDecisions.Length ])
+                          Theme.Warning
+                          (fun () -> dispatch (Navigate(Route.Inbox(InboxRoute(Some first.MessageId)))))
+              if not activePromises.IsEmpty then
+                  let _, firstPlayer, _ = activePromises.Head
+
+                  yield
+                      pulseChip
+                          (Localization.resolve
+                              TranslationKey.ClubPulseActivePromises
+                              [ "count", string activePromises.Length ])
+                          Theme.Accent
+                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail firstPlayer))))
+              if not incomingBids.IsEmpty then
+                  yield
+                      pulseChip
+                          (Localization.resolve
+                              TranslationKey.ClubPulseIncomingBids
+                              [ "count", string incomingBids.Length ])
+                          Theme.Success
+                          (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.IncomingOffers)))
+              if not unsettledPlayers.IsEmpty then
+                  let first = unsettledPlayers.Head
+
+                  yield
+                      pulseChip
+                          (Localization.resolve
+                              TranslationKey.ClubPulseUnhappyPlayers
+                              [ "count", string unsettledPlayers.Length ])
+                          Theme.Hot
+                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail first.Id))))
+              if recentDeals > 0 then
+                  yield
+                      pulseChip
+                          (Localization.resolve TranslationKey.ClubPulseMarketMoves [ "count", string recentDeals ])
+                          Theme.Info
+                          (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.History))) ]
+
+        Border.create
+            [ Border.background Theme.BgCard
+              Border.borderBrush Theme.Border
+              Border.borderThickness 1.0
+              Border.cornerRadius Theme.RadiusLg
+              Border.padding (18.0, 12.0)
+              Border.child (
+                  StackPanel.create
+                      [ StackPanel.spacing 8.0
+                        StackPanel.children
+                            [ UI.eyebrow (Localization.resolve TranslationKey.ClubPulseTitle []) Theme.Accent
+                              if chips.IsEmpty then
+                                  TextBlock.create
+                                      [ TextBlock.text (Localization.resolve TranslationKey.ClubPulseQuiet [])
+                                        TextBlock.fontSize 13.0
+                                        TextBlock.foreground Theme.TextMuted ]
+                              else
+                                  WrapPanel.create [ WrapPanel.children chips ] ] ]
+              ) ]
+        :> IView
+
     let homeView
         (state: State)
         (selectedLeagueId: CompetitionId)
@@ -1274,10 +1373,11 @@ module Home =
             ScrollViewer.create
                 [ ScrollViewer.content (
                       StackPanel.create
-                          [ StackPanel.margin (32.0, 8.0, 32.0, 32.0)
-                            StackPanel.spacing 20.0
+                          [ StackPanel.margin (24.0, 12.0, 24.0, 28.0)
+                            StackPanel.spacing 16.0
                             StackPanel.children
                                 [ CareerJourney.home state dispatch
+                                  clubPulsePanel gs dispatch
                                   inboxPreview gs dispatch
                                   worldPanel gs dispatch
                                   summaryBar compact userTeam pos total standing

@@ -50,20 +50,47 @@ let private stepKeyMoments = KeyMoments.step HighlightFilter.KeyMoments
 let unitTests =
     testList
         "unit"
-        [ testCase "possession inside the danger zone is watched"
+        [ testCase "a forecast shot starts Watch immediately and never stops the match"
           <| fun _ ->
-              let next, stop = stepKeyMoments (nearAwayGoal (seconds 10)) KeyMoments.init
-              Expect.equal next.Pace KeyMoments.Watch "a chance is being built"
+              let upcomingShot =
+                  { baseInput (seconds 10) with
+                      Upcoming =
+                          [| { Tick = seconds 14
+                               Data =
+                                 EventData.Shot(
+                                     PlayerId 1,
+                                     ShotResult.OnTarget true,
+                                     0.15,
+                                     20.0<meterPerSecond>,
+                                     0.0<meter>,
+                                     0.0<meter>
+                                 ) } |] }
+
+              let next, stop = stepKeyMoments upcomingShot KeyMoments.init
+              Expect.equal next.Pace KeyMoments.Watch "a shot in the forecast starts Watch"
               Expect.isNone stop "watching alone never stops the match"
 
-          testCase "the ball leaving the zone keeps Watch until the hold expires, then Cruise"
+          testCase "after a highlight event Watch holds for watchHoldSeconds, then returns to Cruise"
           <| fun _ ->
-              let inZone, _ = stepKeyMoments (nearAwayGoal (seconds 10)) KeyMoments.init
-              let outside tick = { baseInput tick with BallX = -10.0 }
-              let soon, _ = stepKeyMoments (outside (seconds 12)) inZone
-              Expect.equal soon.Pace KeyMoments.Watch "two seconds after the zone is inside the hysteresis"
-              let late, _ = stepKeyMoments (outside (seconds 15)) soon
-              Expect.equal late.Pace KeyMoments.Cruise "the hold of four seconds has expired"
+              let shotAt10 =
+                  baseInput (seconds 10)
+                  |> withEvent
+                      (seconds 10)
+                      (EventData.Shot(
+                          PlayerId 1,
+                          ShotResult.OnTarget true,
+                          0.15,
+                          20.0<meterPerSecond>,
+                          0.0<meter>,
+                          0.0<meter>
+                      ))
+
+              let inHighlight, _ = stepKeyMoments shotAt10 KeyMoments.init
+              let quiet tick = { baseInput tick with BallX = -10.0 }
+              let soon, _ = stepKeyMoments (quiet (seconds 12)) inHighlight
+              Expect.equal soon.Pace KeyMoments.Watch "two seconds after the shot is inside the hold window"
+              let late, _ = stepKeyMoments (quiet (seconds 14)) soon
+              Expect.equal late.Pace KeyMoments.Cruise "the hold of three seconds has expired"
 
           testCase "a goal the forecast shows is watched from before it, far from either goal; a quiet one is not"
           <| fun _ ->
@@ -72,7 +99,7 @@ let unitTests =
                       BallX = -10.0 }
 
               let quiet, _ = stepKeyMoments midfield KeyMoments.init
-              Expect.equal quiet.Pace KeyMoments.Cruise "nothing near a goal and nothing coming"
+              Expect.equal quiet.Pace KeyMoments.Cruise "nothing coming in the forecast"
 
               let coming =
                   { midfield with
@@ -84,115 +111,51 @@ let unitTests =
               Expect.equal warned.Pace KeyMoments.Watch "the goal four seconds ahead starts the watch now"
               Expect.isNone stop "a forecast goal is not a goal yet: it never stops the match"
 
-          testCase "the rival's attacking zone is the other goal; a loose ball counts near either goal only"
+          testCase "GoalsOnly cruises through non-goal shots and watches forecast goals"
           <| fun _ ->
-              let awayPossession =
-                  { baseInput (seconds 10) with
-                      BallX = 40.0
-                      Possession = Some ClubSide.Away }
+              let upcomingShot =
+                  { baseInput (seconds 20) with
+                      Upcoming =
+                          [| { Tick = seconds 24
+                               Data =
+                                 EventData.Shot(
+                                     PlayerId 1,
+                                     ShotResult.OnTarget true,
+                                     0.15,
+                                     20.0<meterPerSecond>,
+                                     0.0<meter>,
+                                     0.0<meter>
+                                 ) } |] }
 
-              let next, _ = stepKeyMoments awayPossession KeyMoments.init
-              Expect.equal next.Pace KeyMoments.Cruise "away attacks the goal at -X, 40 m is far from it"
+              let skipped, _ =
+                  KeyMoments.step HighlightFilter.GoalsOnly upcomingShot KeyMoments.init
 
-              let looseNearGoal =
+              Expect.equal skipped.Pace KeyMoments.Cruise "GoalsOnly skips a shot that does not score"
+
+              let upcomingGoal =
+                  { baseInput (seconds 20) with
+                      Upcoming =
+                          [| { Tick = seconds 24
+                               Data = goalEvent ClubSide.Home } |] }
+
+              let watched, _ =
+                  KeyMoments.step HighlightFilter.GoalsOnly upcomingGoal KeyMoments.init
+
+              Expect.equal watched.Pace KeyMoments.Watch "GoalsOnly watches a forecast goal"
+
+          testCase "routine possession near goal without a forecast chance stays in Cruise"
+          <| fun _ ->
+              let quietInBox, _ = stepKeyMoments (nearAwayGoal (seconds 10)) KeyMoments.init
+              Expect.equal quietInBox.Pace KeyMoments.Cruise "ball in the box with no upcoming chance is cruised"
+
+              let upcomingSave =
                   { nearAwayGoal (seconds 10) with
-                      Possession = None }
+                      Upcoming =
+                          [| { Tick = seconds 13
+                               Data = EventData.Save(PlayerId 2, PlayerId 1) } |] }
 
-              let next, _ = stepKeyMoments looseNearGoal KeyMoments.init
-              Expect.equal next.Pace KeyMoments.Watch "a ball in flight or loose near a goal is a chance in the making"
-
-              let looseMidfield =
-                  { baseInput (seconds 10) with
-                      Possession = None }
-
-              let next, _ = stepKeyMoments looseMidfield KeyMoments.init
-              Expect.equal next.Pace KeyMoments.Cruise "a loose ball far from both goals is quiet"
-
-          testCase
-              "a corner near goal is cruised while players get into place, watched in the lead and once it is authorized"
-          <| fun _ ->
-              let due = seconds 30
-
-              let corner tick authorized =
-                  { baseInput tick with
-                      Possession = None
-                      PendingRestart =
-                          Some
-                              { Kind = SetPieceKind.Corner
-                                Side = ClubSide.Home
-                                X = 52.0
-                                Y = 33.0
-                                Authorized = authorized
-                                DueTick = due } }
-
-              let walkUp, _ = stepKeyMoments (corner (seconds 10) false) KeyMoments.init
-              Expect.equal walkUp.Pace KeyMoments.Cruise "the walk-up to a corner is not yet a chance"
-
-              let lead, _ = stepKeyMoments (corner (seconds 27) false) KeyMoments.init
-              Expect.equal lead.Pace KeyMoments.Watch "the last seconds before the kick is due are watched"
-
-              let authorized, _ = stepKeyMoments (corner (seconds 30) true) KeyMoments.init
-              Expect.equal authorized.Pace KeyMoments.Watch "the delivery of an authorized corner is watched"
-
-          testCase "a ball held while play is stopped is not a chance, however near the goal"
-          <| fun _ ->
-              let halfTime =
-                  { nearAwayGoal (seconds 10) with
-                      InPlay = false }
-
-              let next, _ = stepKeyMoments halfTime KeyMoments.init
-              Expect.equal next.Pace KeyMoments.Cruise "a striker standing by the goal through half-time is cruised"
-
-              let live, _ = stepKeyMoments (nearAwayGoal (seconds 10)) KeyMoments.init
-              Expect.equal live.Pace KeyMoments.Watch "the same ball in live play is watched"
-
-          testCase "a loose ball leaving the box fast is a clearance; one dropping into it is a chance"
-          <| fun _ ->
-              let loose vx =
-                  { nearAwayGoal (seconds 10) with
-                      Possession = None
-                      BallVX = vx }
-
-              let cleared, _ = stepKeyMoments (loose -20.0) KeyMoments.init
-              Expect.equal cleared.Pace KeyMoments.Cruise "a clearance hit away from the goal is not watched"
-
-              let dropping, _ = stepKeyMoments (loose 15.0) KeyMoments.init
-              Expect.equal dropping.Pace KeyMoments.Watch "a ball played toward the goal is watched"
-
-              let rebound, _ = stepKeyMoments (loose -3.0) KeyMoments.init
-              Expect.equal rebound.Pace KeyMoments.Watch "a slow ball off the box can still be reached"
-
-          testCase "a free kick deep in the attacking half is watched, a corner-length limit still holds for corners"
-          <| fun _ ->
-              let due = seconds 30
-
-              let restart kind x y =
-                  { baseInput due with
-                      Possession = None
-                      PendingRestart =
-                          Some
-                              { Kind = kind
-                                Side = ClubSide.Home
-                                X = x
-                                Y = y
-                                Authorized = true
-                                DueTick = due } }
-
-              // 47 m from the goal, the distance of the indirect free kick whose header goal was once missed.
-              let deep, _ =
-                  stepKeyMoments (restart SetPieceKind.IndirectFreeKick 14.0 27.6) KeyMoments.init
-
-              Expect.equal deep.Pace KeyMoments.Watch "a free kick that can be swung into the box is watched"
-
-              let own, _ =
-                  stepKeyMoments (restart SetPieceKind.FreeKick -10.0 0.0) KeyMoments.init
-
-              Expect.equal own.Pace KeyMoments.Cruise "a free kick in the own half is not a chance"
-
-              let throwIn, _ =
-                  stepKeyMoments (restart SetPieceKind.ThrowIn 14.0 34.0) KeyMoments.init
-
-              Expect.equal throwIn.Pace KeyMoments.Cruise "a throw-in at the same depth is not"
+              let watched, _ = stepKeyMoments upcomingSave KeyMoments.init
+              Expect.equal watched.Pace KeyMoments.Watch "an upcoming save starts Watch"
 
           testCase "a goal stops exactly once, only after four seconds past the goal tick"
           <| fun _ ->
@@ -435,7 +398,58 @@ let unitTests =
 
               let d, _ = step withGoal d
               let _, stop = step (baseInput (tick + seconds 24)) d
-              Expect.equal stop (Some(GoalScored true)) "goals still stop" ]
+              Expect.equal stop (Some(GoalScored true)) "goals still stop"
+
+          testCase "isJumpTrigger filters highlights and stops accurately per HighlightFilter"
+          <| fun _ ->
+              let mk data = { Tick = seconds 30; Data = data }
+
+              let goal = mk (goalEvent ClubSide.Home)
+              let save = mk (EventData.Save(PlayerId 1, PlayerId 2))
+              let rivalShift = mk (EventData.ManagerShift(ClubSide.Away, ManagerShift.AllOut))
+              let ownShift = mk (EventData.ManagerShift(ClubSide.Home, ManagerShift.AllOut))
+              let halfTime = mk EventData.HalfTime
+              let routine = mk (EventData.BallLoose(0.0<meter>, 0.0<meter>))
+
+              Expect.isTrue
+                  (KeyMoments.isJumpTrigger HighlightFilter.KeyMoments userSide goal)
+                  "KeyMoments jumps to goals"
+
+              Expect.isTrue
+                  (KeyMoments.isJumpTrigger HighlightFilter.KeyMoments userSide save)
+                  "KeyMoments jumps to saves"
+
+              Expect.isTrue
+                  (KeyMoments.isJumpTrigger HighlightFilter.KeyMoments userSide rivalShift)
+                  "KeyMoments jumps to rival shifts"
+
+              Expect.isFalse
+                  (KeyMoments.isJumpTrigger HighlightFilter.KeyMoments userSide ownShift)
+                  "own shift is not a jump trigger"
+
+              Expect.isTrue
+                  (KeyMoments.isJumpTrigger HighlightFilter.KeyMoments userSide halfTime)
+                  "HalfTime stops a jump"
+
+              Expect.isFalse
+                  (KeyMoments.isJumpTrigger HighlightFilter.KeyMoments userSide routine)
+                  "routine play never triggers a jump"
+
+              Expect.isTrue
+                  (KeyMoments.isJumpTrigger HighlightFilter.GoalsOnly userSide goal)
+                  "GoalsOnly jumps to goals"
+
+              Expect.isFalse
+                  (KeyMoments.isJumpTrigger HighlightFilter.GoalsOnly userSide save)
+                  "GoalsOnly skips non-goal saves"
+
+              Expect.isFalse
+                  (KeyMoments.isJumpTrigger HighlightFilter.GoalsOnly userSide rivalShift)
+                  "GoalsOnly skips rival shifts"
+
+              Expect.isTrue
+                  (KeyMoments.isJumpTrigger HighlightFilter.GoalsOnly userSide halfTime)
+                  "GoalsOnly respects HalfTime" ]
 
 // ---- headless integration: one real seeded match through the director ----
 
@@ -629,10 +643,9 @@ let integrationTests =
                       (buildUpSeen run goal)
                       $"the build-up to the goal at tick {goal} is inside a Watch window begun 3 s earlier"
 
-              Expect.isGreaterThan share 0.10 "some play is watched"
-              // The zones must start watching before anyone knows a goal is coming, so they cost a share of match
-              // time; the forecast adds goals that start far from either goal, and the unit tests cover it.
-              Expect.isLessThan share 0.45 "most of the match is fast-forwarded"
+              Expect.isGreaterThan share 0.01 "real highlights are watched"
+              // Forecast-driven KeyMoments skips routine possession and watches only genuine chances (~2-12%).
+              Expect.isLessThan share 0.25 "most of the match is fast-forwarded"
               Expect.equal run.Hash plainHash "pacing leaves the sporting record identical"
               Expect.equal run.Score plainScore "and the final score"
 
@@ -642,6 +655,39 @@ let integrationTests =
               // Only the Shot/Goal events of the goal's own slice trigger Watch, so some goal must lack the 3 s lead.
               let missed = blind.Goals |> List.filter (fun goal -> not (buildUpSeen blind goal))
               Expect.isNonEmpty missed "the build-up assertion fails for a blind director"
-              Expect.equal blind.Hash run.Hash "and the match is the same one" ]
+              Expect.equal blind.Hash run.Hash "and the match is the same one"
+
+          testCase "NextJumpTarget skips quiet stretches and lands before highlights without touching the live session"
+          <| fun _ ->
+              let seed = seedWithGoals ()
+              let job, gs = job seed
+
+              let userSide =
+                  if uint64 (int gs.UserClubId) = job.Input.Context.HomeClub.Id then
+                      ClubSide.Home
+                  else
+                      ClubSide.Away
+
+              let session =
+                  match
+                      MatchSession.create
+                          Scheduler.systems
+                          job.Input
+                          (MatchRunMode.Live LiveExecutionPolicy.defaultPolicy)
+                  with
+                  | Ok s -> s
+                  | Error error -> failtestf "%A" error
+
+              let forecast = KeyMomentForecast(Scheduler.systems, job.Input)
+              let tickBefore = session.World.State.Tick
+              let lead = seconds KeyMoments.lookAheadSeconds
+
+              let target =
+                  forecast.NextJumpTarget(session, HighlightFilter.GoalsOnly, userSide, lead, seconds 3, seconds 200)
+
+              Expect.equal session.World.State.Tick tickBefore "NextJumpTarget never mutates the live session"
+              Expect.isSome target "GoalsOnly finds a silent jump target over a quiet opening stretch"
+              let jumpTick = target.Value
+              Expect.isGreaterThan jumpTick (tickBefore + seconds 2) "jump skips meaningfully forward" ]
 
 let tests = testList "KeyMoments" [ unitTests; integrationTests ]

@@ -79,9 +79,14 @@ type TranslationKey =
     | MatchCameraBehindGoal
     | MatchCameraTouchline
     | MatchCameraCloseUp
+    | MatchModeKeyMoments
+    | MatchModeGoalsOnly
+    | MatchModeFullMatch
+    | TouchlineSubTired
+    | TouchlineRivalShift
+    | TouchlineQuickTactics
     | MatchPlayers
     | MatchSubstitutions
-    | MatchTouchline
     | MatchPause
     | MatchResume
     | MatchLeave
@@ -90,16 +95,8 @@ type TranslationKey =
     | MatchSeeking
     | ReplayPreviousMoment
     | ReplayNextMoment
-    | MatchDefensive
-    | MatchBalanced
-    | MatchPositive
-    | MatchAttacking
-    | MatchEncourage
-    | MatchDemandMore
-    | MatchCalmDown
     | MatchConfirmSubstitution
     | MatchNoEligibleSubstitute
-    | MatchStartersAndSubstitutes
     | JourneyTitle
     | NewsChipPlayer
     | NewsChipSeason
@@ -467,6 +464,17 @@ type TranslationKey =
     | ReportAssists
     | CausesTitle
     | CauseWatch
+    | DigestTurningPoint
+    | DigestChanceEdge
+    | DigestCareerImpact
+    | DigestVerdictClinical
+    | DigestVerdictDominated
+    | DigestVerdictOutplayed
+    | DigestVerdictEven
+    | DigestLeagueStanding
+    | DigestNextFixture
+    | DigestNoNextFixture
+    | NextMatchFast
     | CauseNone
     | CauseYourTeam
     | CauseTired
@@ -509,6 +517,45 @@ type TranslationKey =
     | SituationBoardBody
     | SituationYouthSubject
     | SituationYouthBody
+    | SituationPlayingTimeSubject
+    | SituationPlayingTimeBody
+    | ChoicePromisePlayingTime
+    | ChoiceExplainSquadRole
+    | ChoiceOfferLoanOrSale
+    | MoraleHistoryTitle
+    | MoraleHistoryEmpty
+    | ActivePromiseTitle
+    | ActivePromiseWage
+    | ActivePromiseMinutes
+    | MoraleCauseMatchWin
+    | MoraleCauseMatchDraw
+    | MoraleCauseMatchLoss
+    | MoraleCauseDerbyWin
+    | MoraleCauseDerbyLoss
+    | MoraleCauseScoredGoal
+    | MoraleCauseUnrestMinutes
+    | MoraleCauseUnrestInterest
+    | MoraleCauseUnrestContract
+    | MoraleCausePromiseKept
+    | MoraleCausePromiseBroken
+    | MoraleCauseWageRaised
+    | MoraleCauseWageRefused
+    | MoraleCauseLeaveGranted
+    | MoraleCauseLeaveRefused
+    | MoraleCausePromoted
+    | MoraleCausePlayingTimePromised
+    | MoraleCauseSquadRoleExplained
+    | MoraleCauseSignedForClub
+    | MoraleCauseLoanMove
+    | MoraleCauseNewSeason
+    | MoraleCauseTransferBlocked
+    | ClubPulseTitle
+    | ClubPulseOpenDecisions
+    | ClubPulseActivePromises
+    | ClubPulseIncomingBids
+    | ClubPulseUnhappyPlayers
+    | ClubPulseMarketMoves
+    | ClubPulseQuiet
     | ChoiceRaiseSalary
     | ChoicePromiseNextSummer
     | ChoiceRefuseDemand
@@ -540,7 +587,83 @@ type TranslationKey =
     | MatchChangeApplied
     | MatchChangeRejected
     | MatchChangeHint
-    | MatchMentalityHint
+    | MatchStatusConnecting
+    | MatchStatusPreparing
+    | MatchStatusLive
+    | MatchStatusFastForward
+    | MatchStatusPaused
+    | MatchStatusDecision
+    | MatchStatusHalfTime
+    | MatchStatusFullTime
+    | MatchStatusFailed
+    | MatchKeyMoment
+    | MatchKeyOurGoal
+    | MatchKeyRivalGoal
+    | MatchKeyOurRed
+    | MatchKeyRivalRed
+    | MatchKeyTiring
+    | MatchKeyRivalApproach
+    | MatchKeyRivalSub
+    | MatchShiftChaseGame
+    | MatchShiftAllOut
+    | MatchShiftProtectLead
+    | MatchShiftWeatherStorm
+    | MatchShiftTakeInitiative
+    | MatchShiftBackToPlan
+    | MatchShiftRedCardReshape
+    | MatchCommentary
+    | MatchCommentaryEmpty
+    | MatchCorners
+    | MatchFouls
+    | MatchOffsides
+    | MatchExpectedGoals
+    | MatchPassAccuracy
+    | MatchQuickPlans
+    | MatchChanceFlow
+    | FormationDiamond
+    | FormationFlat
+    | MatchTacticsHint
+    | MatchSubsUsed
+    | MatchSubOff
+    | MatchSubOn
+    | MatchSubPickOff
+    | MatchSubPickOn
+    | MatchSubWaiting
+    | MatchSubLimit
+    | MatchSubCancel
+    | MatchPlayerOnBench
+    | MatchPlayerSubbedOff
+    | MatchPlayerInjured
+    | MatchPlayerSentOff
+    | MatchPlayerLine
+    | MatchEnergy
+    | MatchYourTeam
+    | MatchRivalTeam
+    | MatchCouldNotStart
+    | MatchPreparingTitle
+    | MatchConnectingDetail
+    | MatchRejectStale
+    | MatchRejectState
+    | MatchRejectSubstitution
+    | MatchRejectTactics
+    | MatchRejectEngine
+    | MatchCommGoalAssisted
+    | MatchCommGoal
+    | MatchCommShotSaved
+    | MatchCommShot
+    | MatchCommShotBlocked
+    | MatchCommYellow
+    | MatchCommRed
+    | MatchCommInjury
+    | MatchCommSubstitution
+    | MatchCommVarOverturned
+    | MatchCommVarStands
+    | MatchCommHalfTime
+    | MatchCommFullTime
+    | MatchCommFoul
+    | MatchCommOffside
+    | OwnGoalBy
+    | MatchNotPlayedYet
     | MatchPauseOnLeave
     | MatchSessionHint
     | AdvanceFailed
@@ -606,9 +729,14 @@ module Localization =
           TranslationKey.MatchCameraBehindGoal, "Detrás del arco", "Behind goal"
           TranslationKey.MatchCameraTouchline, "Banda", "Touchline"
           TranslationKey.MatchCameraCloseUp, "Primer plano", "Close-up"
+          TranslationKey.MatchModeKeyMoments, "Momentos clave", "Key moments"
+          TranslationKey.MatchModeGoalsOnly, "Solo goles", "Goals only"
+          TranslationKey.MatchModeFullMatch, "Partido completo", "Full match"
+          TranslationKey.TouchlineSubTired, "Cambiar a {name} ({energy}%)", "Sub {name} ({energy}%)"
+          TranslationKey.TouchlineRivalShift, "Rival: {shift}", "Rival: {shift}"
+          TranslationKey.TouchlineQuickTactics, "Ajustar táctica", "Adjust tactics"
           TranslationKey.MatchPlayers, "Jugadores", "Players"
           TranslationKey.MatchSubstitutions, "Cambios", "Subs"
-          TranslationKey.MatchTouchline, "Banda", "Touchline"
           TranslationKey.MatchPause, "Pausa", "Pause"
           TranslationKey.MatchResume, "Reanudar", "Resume"
           TranslationKey.MatchLeave, "Salir", "Leave"
@@ -617,18 +745,8 @@ module Localization =
           TranslationKey.MatchSeeking, "Buscando", "Seeking"
           TranslationKey.ReplayPreviousMoment, "Momento anterior", "Previous moment"
           TranslationKey.ReplayNextMoment, "Momento siguiente", "Next moment"
-          TranslationKey.MatchDefensive, "Defensiva", "Defensive"
-          TranslationKey.MatchBalanced, "Equilibrada", "Balanced"
-          TranslationKey.MatchPositive, "Positiva", "Positive"
-          TranslationKey.MatchAttacking, "Ofensiva", "Attacking"
-          TranslationKey.MatchEncourage, "Animar", "Encourage"
-          TranslationKey.MatchDemandMore, "Exigir más", "Demand more"
-          TranslationKey.MatchCalmDown, "Calmar", "Calm down"
           TranslationKey.MatchConfirmSubstitution, "Confirmar cambio", "Confirm substitution"
           TranslationKey.MatchNoEligibleSubstitute, "Sin suplentes disponibles", "No eligible substitute"
-          TranslationKey.MatchStartersAndSubstitutes,
-          "{starters} titulares · {substitutes} suplentes",
-          "{starters} starters · {substitutes} substitutes"
           TranslationKey.JourneyTitle, "Tu próxima decisión", "Your next decision"
           TranslationKey.NewsChipPlayer, "Jugador", "Player"
           TranslationKey.NewsChipSeason, "Temporada", "Season"
@@ -1126,6 +1244,27 @@ module Localization =
           TranslationKey.ReportAssists, "Asist.", "Assists"
           TranslationKey.CausesTitle, "Por qué terminó así", "Why it ended this way"
           TranslationKey.CauseWatch, "Ver jugada", "Watch"
+          TranslationKey.DigestTurningPoint, "Momento clave", "Turning point"
+          TranslationKey.DigestChanceEdge, "Ventaja en el juego", "Match edge"
+          TranslationKey.DigestCareerImpact, "Impacto en la temporada", "Season impact"
+          TranslationKey.DigestVerdictClinical,
+          "Definición clínica frente al arco.",
+          "Clinical finishing in front of goal."
+          TranslationKey.DigestVerdictDominated,
+          "Generaste mejores ocasiones que el rival.",
+          "You created the better chances."
+          TranslationKey.DigestVerdictOutplayed,
+          "El rival generó ocasiones más claras.",
+          "The opponent created the clearer chances."
+          TranslationKey.DigestVerdictEven,
+          "Partido parejo, definido en los detalles.",
+          "Even contest, decided on fine margins."
+          TranslationKey.DigestLeagueStanding,
+          "Puesto #{rank} · {points} pts (DG {gd})",
+          "#{rank} in league · {points} pts (GD {gd})"
+          TranslationKey.DigestNextFixture, "Próximo: {opponent} · {date}", "Next: {opponent} · {date}"
+          TranslationKey.DigestNoNextFixture, "Sin próximos partidos programados.", "No upcoming fixtures scheduled."
+          TranslationKey.NextMatchFast, "Siguiente partido", "Next match"
           TranslationKey.CauseNone,
           "Ninguna causa sola explica este resultado: se decidió por detalles.",
           "No single cause explains this result: it came down to fine margins."
@@ -1206,6 +1345,49 @@ module Localization =
           TranslationKey.SituationYouthBody,
           "La cantera tiene que decidir su futuro: ascenderlo, mantenerlo un año más o dejarlo ir.",
           "The academy has to decide his future: promote him, keep him one more year, or let him go."
+          TranslationKey.SituationPlayingTimeSubject, "{player} pide minutos", "{player} wants playing time"
+          TranslationKey.SituationPlayingTimeBody,
+          "{player} lleva semanas fuera del once y quiere saber si cuenta para el primer equipo.",
+          "{player} has spent weeks out of the starting eleven and wants to know if he has a place in your plans."
+          TranslationKey.ChoicePromisePlayingTime, "Prometer titularidad (30 días)", "Promise starts (30 days)"
+          TranslationKey.ChoiceExplainSquadRole, "Explicar su rol", "Explain squad role"
+          TranslationKey.ChoiceOfferLoanOrSale, "Ponerlo transferible", "List for move"
+          TranslationKey.MoraleHistoryTitle, "MORAL Y CAUSAS RECIENTES", "MORALE & RECENT CAUSES"
+          TranslationKey.MoraleHistoryEmpty, "Sin cambios recientes de moral.", "No recent morale shifts."
+          TranslationKey.ActivePromiseTitle, "PROMESA ACTIVA", "ACTIVE PROMISE"
+          TranslationKey.ActivePromiseWage, "Renovar contrato antes del {date}", "Renew contract by {date}"
+          TranslationKey.ActivePromiseMinutes, "Darle titularidad antes del {date}", "Give first-team starts by {date}"
+          TranslationKey.MoraleCauseMatchWin, "Victoria en partido", "Match victory"
+          TranslationKey.MoraleCauseMatchDraw, "Empate en partido", "Match draw"
+          TranslationKey.MoraleCauseMatchLoss, "Derrota en partido", "Match defeat"
+          TranslationKey.MoraleCauseDerbyWin, "Victoria en clásico", "Derby win"
+          TranslationKey.MoraleCauseDerbyLoss, "Derrota en clásico", "Derby defeat"
+          TranslationKey.MoraleCauseScoredGoal, "Gol convertido", "Scored a goal"
+          TranslationKey.MoraleCauseUnrestMinutes, "Malestar por falta de minutos", "Unhappy with playing time"
+          TranslationKey.MoraleCauseUnrestInterest, "Interés de un club mayor", "Interest from a bigger club"
+          TranslationKey.MoraleCauseUnrestContract, "Contrato estancado", "Contract talks stalled"
+          TranslationKey.MoraleCausePromiseKept, "Promesa cumplida", "Promise kept"
+          TranslationKey.MoraleCausePromiseBroken, "Promesa incumplida", "Promise broken"
+          TranslationKey.MoraleCauseWageRaised, "Aumento salarial", "Salary raised"
+          TranslationKey.MoraleCauseWageRefused, "Pedido salarial rechazado", "Wage demand refused"
+          TranslationKey.MoraleCauseLeaveGranted, "Licencia familiar concedida", "Family leave granted"
+          TranslationKey.MoraleCauseLeaveRefused, "Licencia familiar rechazada", "Family leave refused"
+          TranslationKey.MoraleCausePromoted, "Promovido al primer equipo", "Promoted to first team"
+          TranslationKey.MoraleCausePlayingTimePromised, "Minutos prometidos", "Playing time promised"
+          TranslationKey.MoraleCauseSquadRoleExplained, "Rol en el plantel explicado", "Squad role explained"
+          TranslationKey.MoraleCauseSignedForClub, "Fichaje por el club", "Signed for the club"
+          TranslationKey.MoraleCauseLoanMove, "Préstamo en busca de minutos", "Loan move for minutes"
+          TranslationKey.MoraleCauseNewSeason, "Inicio de nueva temporada", "Start of new season"
+          TranslationKey.MoraleCauseTransferBlocked, "Salida bloqueada", "Transfer blocked"
+          TranslationKey.ClubPulseTitle, "PULSO DEL VESTUARIO Y MERCADO", "DRESSING ROOM & MARKET PULSE"
+          TranslationKey.ClubPulseOpenDecisions, "{count} decisiones abiertas", "{count} open decisions"
+          TranslationKey.ClubPulseActivePromises, "{count} promesas activas", "{count} active promises"
+          TranslationKey.ClubPulseIncomingBids, "{count} ofertas recibidas", "{count} incoming bids"
+          TranslationKey.ClubPulseUnhappyPlayers, "{count} jugadores inquietos", "{count} unsettled players"
+          TranslationKey.ClubPulseMarketMoves, "{count} movimientos en el mercado", "{count} recent market moves"
+          TranslationKey.ClubPulseQuiet,
+          "Vestuario tranquilo y sin ofertas pendientes.",
+          "Calm dressing room and no pending bids."
           TranslationKey.ChoiceRaiseSalary, "Subirle el salario", "Raise his wage"
           TranslationKey.ChoicePromiseNextSummer, "Prometer revisarlo en verano", "Promise to review it next summer"
           TranslationKey.ChoiceRefuseDemand, "Negarse", "Refuse"
@@ -1257,9 +1439,111 @@ module Localization =
           TranslationKey.MatchChangeHint,
           "Aplicada confirma la orden, no su eficacia. Contrasta las jugadas y estadísticas posteriores en Evidencia.",
           "Applied confirms the instruction, not its effectiveness. Compare later play and statistics in Evidence."
-          TranslationKey.MatchMentalityHint,
-          "Una mentalidad más ofensiva aumenta el riesgo; no garantiza ocasiones ni goles.",
-          "A more attacking mentality increases risk; it does not guarantee chances or goals."
+          TranslationKey.MatchStatusConnecting, "CONECTANDO", "CONNECTING"
+          TranslationKey.MatchStatusPreparing, "PREPARANDO", "PREPARING"
+          TranslationKey.MatchStatusLive, "EN VIVO", "LIVE"
+          TranslationKey.MatchStatusFastForward, "AVANZANDO", "FAST-FORWARD"
+          TranslationKey.MatchStatusPaused, "EN PAUSA", "PAUSED"
+          TranslationKey.MatchStatusDecision, "DECISIÓN PENDIENTE", "DECISION REQUIRED"
+          TranslationKey.MatchStatusHalfTime, "DESCANSO", "HALF-TIME"
+          TranslationKey.MatchStatusFullTime, "FINAL", "FULL-TIME"
+          TranslationKey.MatchStatusFailed, "ERROR: {message}", "ERROR: {message}"
+          TranslationKey.MatchKeyMoment, "MOMENTO CLAVE", "KEY MOMENT"
+          TranslationKey.MatchKeyOurGoal, "¡Gol de tu equipo!", "Your team scores!"
+          TranslationKey.MatchKeyRivalGoal, "Gol del rival", "The rival scores"
+          TranslationKey.MatchKeyOurRed, "{name}, expulsado", "{name} is sent off"
+          TranslationKey.MatchKeyRivalRed, "{name} (rival), expulsado", "{name} (rival) is sent off"
+          TranslationKey.MatchKeyTiring, "{name} está agotado ({condition}%)", "{name} is exhausted ({condition}%)"
+          TranslationKey.MatchKeyRivalApproach, "El rival cambió su planteamiento", "The rival changed approach"
+          TranslationKey.MatchKeyRivalSub, "Cambio del rival: {change}", "Rival substitution: {change}"
+          TranslationKey.MatchShiftChaseGame, "El rival sale a buscarlo", "The rival is going for it"
+          TranslationKey.MatchShiftAllOut, "El rival va con todo", "The rival is going all out"
+          TranslationKey.MatchShiftProtectLead,
+          "El rival se cierra para cuidar el resultado",
+          "The rival is sitting back to protect the lead"
+          TranslationKey.MatchShiftWeatherStorm,
+          "El rival se atrinchera para aguantar",
+          "The rival is digging in to ride out the pressure"
+          TranslationKey.MatchShiftTakeInitiative, "El rival adelanta líneas", "The rival is pushing up"
+          TranslationKey.MatchShiftBackToPlan, "El rival vuelve a su plan", "The rival is back to the plan"
+          TranslationKey.MatchShiftRedCardReshape,
+          "El rival se reacomoda con uno menos",
+          "The rival is reshaping with ten men"
+          TranslationKey.MatchCommentary, "Relato", "Commentary"
+          TranslationKey.MatchCommentaryEmpty,
+          "Esperando la primera acción importante.",
+          "Waiting for the first meaningful action."
+          TranslationKey.MatchCorners, "CÓRNERS", "CORNERS"
+          TranslationKey.MatchFouls, "FALTAS", "FOULS"
+          TranslationKey.MatchOffsides, "FUERAS DE JUEGO", "OFFSIDES"
+          TranslationKey.MatchExpectedGoals, "GOLES ESPERADOS", "EXPECTED GOALS"
+          TranslationKey.MatchPassAccuracy, "PRECISIÓN DE PASE", "PASS ACCURACY"
+          TranslationKey.MatchQuickPlans, "Planes rápidos", "Quick plans"
+          TranslationKey.FormationDiamond, "en rombo", "Diamond"
+          TranslationKey.FormationFlat, "en línea", "Flat"
+          TranslationKey.MatchChanceFlow, "Ocasiones · xG acumulado", "Chances · cumulative xG"
+          TranslationKey.MatchTacticsHint,
+          "Cada cambio se aplica en la próxima decisión del equipo. Más riesgo no garantiza ocasiones.",
+          "Each change takes effect at the team's next decision. More risk does not guarantee chances."
+          TranslationKey.MatchSubsUsed, "{used} de {max} cambios", "{used} of {max} substitutions"
+          TranslationKey.MatchSubOff, "Sale", "Off"
+          TranslationKey.MatchSubOn, "Entra", "On"
+          TranslationKey.MatchSubPickOff, "Elige quién sale", "Pick who comes off"
+          TranslationKey.MatchSubPickOn, "Elige quién entra por {name}", "Pick who replaces {name}"
+          TranslationKey.MatchSubWaiting,
+          "{incoming} por {outgoing}: entra en la próxima interrupción",
+          "{incoming} for {outgoing}: comes on at the next stoppage"
+          TranslationKey.MatchSubLimit, "Ya hiciste todos los cambios", "All substitutions used"
+          TranslationKey.MatchSubCancel, "Cancelar", "Cancel"
+          TranslationKey.MatchPlayerOnBench, "Suplentes", "Substitutes"
+          TranslationKey.MatchPlayerSubbedOff, "Reemplazado", "Substituted"
+          TranslationKey.MatchPlayerInjured, "Lesionado", "Injured"
+          TranslationKey.MatchPlayerSentOff, "Expulsado", "Sent off"
+          TranslationKey.MatchPlayerLine,
+          "{passes} pases · {shots} tiros · {duels} duelos ganados",
+          "{passes} passes · {shots} shots · {duels} duels won"
+          TranslationKey.MatchEnergy, "Energía", "Energy"
+          TranslationKey.MatchYourTeam, "Tu equipo", "Your team"
+          TranslationKey.MatchRivalTeam, "Rival", "Rival"
+          TranslationKey.MatchCouldNotStart, "El partido no pudo empezar", "The match could not start"
+          TranslationKey.MatchPreparingTitle, "Preparando el partido", "Preparing the match"
+          TranslationKey.MatchConnectingDetail,
+          "Conectando con el partido programado...",
+          "Connecting to the scheduled fixture..."
+          TranslationKey.MatchRejectStale,
+          "el partido avanzó mientras se enviaba",
+          "the match moved on while it was sent"
+          TranslationKey.MatchRejectState,
+          "el partido no admite cambios ahora",
+          "the match cannot take changes right now"
+          TranslationKey.MatchRejectSubstitution, "el cambio ya no es posible", "the substitution is no longer possible"
+          TranslationKey.MatchRejectTactics, "el plan no es válido", "the plan is not valid"
+          TranslationKey.MatchRejectEngine, "el motor no la aceptó", "the engine did not accept it"
+          TranslationKey.MatchCommGoalAssisted,
+          "¡Gol de {player}! Asistencia de {assist}.",
+          "Goal for {player}! Assisted by {assist}."
+          TranslationKey.MatchCommGoal, "¡Gol de {player}!", "Goal for {player}!"
+          TranslationKey.MatchCommShotSaved,
+          "{player} prueba y el arquero responde. xG {xg}",
+          "{player} forces a save. xG {xg}"
+          TranslationKey.MatchCommShot, "{player} remata desviado. xG {xg}", "{player} shoots wide. xG {xg}"
+          TranslationKey.MatchCommShotBlocked,
+          "Le tapan el remate a {player}. xG {xg}",
+          "{player} has the shot blocked. xG {xg}"
+          TranslationKey.MatchCommYellow, "Amarilla para {player}.", "{player} is booked."
+          TranslationKey.MatchCommRed, "Roja para {player}.", "{player} is sent off."
+          TranslationKey.MatchCommInjury, "{player} se lesiona.", "{player} is injured."
+          TranslationKey.MatchCommSubstitution, "Entra {incoming}, sale {outgoing}.", "{incoming} replaces {outgoing}."
+          TranslationKey.MatchCommVarOverturned, "El VAR anula el gol.", "VAR overturns the goal."
+          TranslationKey.MatchCommVarStands, "El VAR confirma el gol.", "VAR confirms the goal."
+          TranslationKey.MatchCommHalfTime, "Final del primer tiempo.", "Half-time."
+          TranslationKey.MatchCommFullTime, "Final del partido.", "Full-time."
+          TranslationKey.MatchCommFoul, "Falta de {player}.", "Foul by {player}."
+          TranslationKey.MatchCommOffside, "{player} en fuera de juego.", "{player} is offside."
+          TranslationKey.OwnGoalBy, "{name} (en contra)", "{name} (o.g.)"
+          TranslationKey.MatchNotPlayedYet,
+          "Este partido todavía no se jugó. Prepáralo y juégalo para ver aquí el resultado y por qué terminó así.",
+          "This match has not been played yet. Prepare and play it to see the result and why it ended that way here."
           TranslationKey.MatchPauseOnLeave,
           "Vuelve a Hoy y pausa el partido sin descartarlo. Retómalo con Continuar.",
           "Return home and pause without discarding the match. Resume it with Continue."

@@ -40,25 +40,25 @@ module Setup =
                           ScrollViewer.content (
                               StackPanel.create
                                   [ StackPanel.horizontalAlignment HorizontalAlignment.Center
-                                    StackPanel.maxWidth 900.0
-                                    StackPanel.margin (32.0, 36.0)
+                                    StackPanel.maxWidth 1040.0
+                                    StackPanel.margin (32.0, 44.0)
                                     StackPanel.spacing 28.0
                                     StackPanel.children
                                         [ StackPanel.create
                                               [ StackPanel.horizontalAlignment HorizontalAlignment.Center
-                                                StackPanel.spacing 3.0
+                                                StackPanel.spacing 6.0
                                                 StackPanel.children
-                                                    [ TextBlock.create
-                                                          [ TextBlock.text "FOOTBALL ENGINE"
-                                                            TextBlock.fontSize 30.0
-                                                            TextBlock.fontWeight FontWeight.Black
-                                                            TextBlock.foreground Theme.TextMain
-                                                            TextBlock.horizontalAlignment HorizontalAlignment.Center ]
+                                                    [ UI.display "FOOTBALL ENGINE" 44.0 Theme.TextMain
+                                                      Border.create
+                                                          [ Border.width 48.0
+                                                            Border.height 2.0
+                                                            Border.background Theme.Accent
+                                                            Border.horizontalAlignment HorizontalAlignment.Center ]
                                                       TextBlock.create
                                                           [ TextBlock.text "CAREER SETUP"
-                                                            TextBlock.fontSize 12.0
-                                                            TextBlock.fontWeight FontWeight.SemiBold
-                                                            TextBlock.foreground Theme.Accent
+                                                            TextBlock.fontSize 11.0
+                                                            TextBlock.fontWeight FontWeight.Bold
+                                                            TextBlock.foreground Theme.TextMuted
                                                             TextBlock.horizontalAlignment HorizontalAlignment.Center ] ] ]
                                           content ] ]
                           ) ] ] ]
@@ -174,7 +174,7 @@ module Setup =
                 [ Border.background Theme.BgCard
                   Border.borderBrush Theme.Border
                   Border.borderThickness 1.0
-                  Border.cornerRadius 10.0
+                  Border.cornerRadius Theme.RadiusMd
                   Border.padding 14.0
                   Border.child (
                       StackPanel.create
@@ -350,7 +350,7 @@ module Setup =
                 [ Border.background Theme.BgCard
                   Border.borderBrush Theme.Border
                   Border.borderThickness 1.0
-                  Border.cornerRadius 10.0
+                  Border.cornerRadius Theme.RadiusMd
                   Border.clipToBounds true
                   Border.child (
                       ScrollViewer.create
@@ -575,7 +575,7 @@ module Setup =
                             heading
                                 "Start a career"
                                 "Build a manager profile first. No world is generated until the final confirmation."
-                            UniformGrid.create [ UniformGrid.columns 2; UniformGrid.children menuItems ] ] ]
+                            UniformGrid.create [ UniformGrid.columns 3; UniformGrid.children menuItems ] ] ]
             )
         | CountrySelection ->
             setupContainer (
@@ -697,7 +697,7 @@ module Setup =
                                 [ Border.background Theme.BgCard
                                   Border.borderBrush Theme.Border
                                   Border.borderThickness 1.0
-                                  Border.cornerRadius 10.0
+                                  Border.cornerRadius Theme.RadiusMd
                                   Border.padding 18.0
                                   Border.child (
                                       StackPanel.create

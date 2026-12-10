@@ -79,6 +79,9 @@ module Views =
         let shellVisible =
             match state.Mode, state.Navigation.Current with
             | InGame _, (Route.Loading | Route.Setup | Route.ModEditor) -> false
+            // The live match takes the whole window: the pitch is the page and the dock replaces the navigation.
+            | InGame _, Route.Match(_, (MatchPhase.Live | MatchPhase.Replay)) when state.Match.PendingResult.IsNone ->
+                false
             | _, Route.ModEditor -> false
             | InGame _, _ -> true
             | _ -> false
@@ -172,28 +175,32 @@ module Views =
                             Border.create [ Border.background brush; Border.isHitTestVisible false ] :> IView
                         child ] ]
 
-        backdrop
-        <| if not shellVisible then
-               content
-           elif isMatchRoute then
-               if viewportWidth () < compactThreshold then
+        if not shellVisible && isMatchRoute then
+            // The live/replay match viewer owns the entire window; skip the full-screen Skia gradient backdrop behind it.
+            content
+        else
+            backdrop
+            <| if not shellVisible then
                    content
+               elif isMatchRoute then
+                   if viewportWidth () < compactThreshold then
+                       content
+                   else
+                       DockPanel.create
+                           [ DockPanel.lastChildFill true
+                             DockPanel.children [ sidebar state dispatch; content ] ]
+               elif viewportWidth () < compactThreshold then
+                   DockPanel.create [ DockPanel.lastChildFill true; DockPanel.children [ compactHeader; content ] ]
                else
                    DockPanel.create
-                       [ DockPanel.lastChildFill true
-                         DockPanel.children [ sidebar state dispatch; content ] ]
-           elif viewportWidth () < compactThreshold then
-               DockPanel.create [ DockPanel.lastChildFill true; DockPanel.children [ compactHeader; content ] ]
-           else
-               DockPanel.create
-                   [ DockPanel.children
-                         [ sidebar state dispatch
-                           DockPanel.create
-                               [ DockPanel.lastChildFill true
-                                 DockPanel.children
-                                     [ header state dispatch
-                                       |> fun h -> Border.create [ Border.dock Dock.Top; Border.child h ]
-                                       content ] ] ] ]
+                       [ DockPanel.children
+                             [ sidebar state dispatch
+                               DockPanel.create
+                                   [ DockPanel.lastChildFill true
+                                     DockPanel.children
+                                         [ header state dispatch
+                                           |> fun h -> Border.create [ Border.dock Dock.Top; Border.child h ]
+                                           content ] ] ] ]
 
 type MainWindow(initialGlobal: GlobalSettings, resolvedData: Data.ResolvedDataSet option, ?shots: Shots.Context) as this
     =

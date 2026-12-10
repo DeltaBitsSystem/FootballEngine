@@ -329,7 +329,7 @@ module Scouting =
             [ Border.background Theme.BgCard
               Border.borderBrush Theme.Border
               Border.borderThickness 1.0
-              Border.cornerRadius 8.0
+              Border.cornerRadius Theme.RadiusMd
               Border.padding (14.0, 12.0)
               Border.margin (0.0, 0.0, 0.0, 8.0)
               Border.child (StackPanel.create [ StackPanel.spacing 5.0; StackPanel.children (header @ reportLines) ]) ]
@@ -361,25 +361,79 @@ module Scouting =
                   Button.background (if selected then Theme.AccentLight else Theme.BgCard)
                   Button.borderBrush (if selected then Theme.Accent else Theme.Border)
                   Button.borderThickness 1.0
-                  Button.cornerRadius 5.0
+                  Button.cornerRadius Theme.RadiusSm
                   Button.onClick (fun _ -> onClick ())
                   Button.content (
                       TextBlock.create
                           [ TextBlock.text text
                             TextBlock.fontSize 11.0
-                            TextBlock.foreground Theme.TextMain ]
+                            TextBlock.foreground (if selected then Theme.Accent else Theme.TextMain) ]
                   ) ]
+
+        let clubNameOf (p: Player) =
+            Player.clubOf p
+            |> Option.bind (fun cid -> gs.Clubs |> Map.tryFind cid)
+            |> Option.map _.Name
+            |> Option.defaultValue (t "Libre" "Free agent")
+
+        let candidateRow (p: Player) (selected: bool) : IView =
+            Button.create
+                [ Button.horizontalAlignment HorizontalAlignment.Stretch
+                  Button.horizontalContentAlignment HorizontalAlignment.Stretch
+                  Button.background (if selected then Theme.BgCardHover else "Transparent")
+                  Button.borderBrush (if selected then Theme.Accent else Theme.Border)
+                  Button.borderThickness (
+                      if selected then
+                          Avalonia.Thickness(3.0, 0.0, 0.0, 1.0)
+                      else
+                          Avalonia.Thickness(0.0, 0.0, 0.0, 1.0)
+                  )
+                  Button.cornerRadius 0.0
+                  Button.padding (10.0, 6.0)
+                  Button.onClick (fun _ -> dispatch (TransferMsg(SelectScoutingPlayer(Some p.Id))))
+                  Button.content (
+                      Grid.create
+                          [ Grid.columnDefinitions "54, 10, *, 12, 180, 12, 42"
+                            Grid.children
+                                [ Border.create
+                                      [ Grid.column 0
+                                        Border.verticalAlignment VerticalAlignment.Center
+                                        Border.child (UI.positionBadge p.Position) ]
+                                  TextBlock.create
+                                      [ Grid.column 2
+                                        TextBlock.text p.Name
+                                        TextBlock.fontSize 12.5
+                                        TextBlock.fontWeight (if selected then FontWeight.Bold else FontWeight.SemiBold)
+                                        TextBlock.foreground (if selected then Theme.Accent else Theme.TextMain)
+                                        TextBlock.verticalAlignment VerticalAlignment.Center
+                                        TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
+                                  TextBlock.create
+                                      [ Grid.column 4
+                                        TextBlock.text (clubNameOf p)
+                                        TextBlock.fontSize 11.5
+                                        TextBlock.foreground Theme.TextSub
+                                        TextBlock.verticalAlignment VerticalAlignment.Center
+                                        TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
+                                  TextBlock.create
+                                      [ Grid.column 6
+                                        TextBlock.text $"{Player.age gs.CurrentDate p}y"
+                                        TextBlock.fontSize 11.5
+                                        TextBlock.foreground Theme.TextMuted
+                                        TextBlock.horizontalAlignment HorizontalAlignment.Right
+                                        TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
+                  ) ]
+            :> IView
 
         let createPanel =
             Border.create
                 [ Border.background Theme.BgSidebar
                   Border.borderBrush Theme.Border
                   Border.borderThickness 1.0
-                  Border.cornerRadius 10.0
+                  Border.cornerRadius Theme.RadiusMd
                   Border.padding 14.0
                   Border.child (
                       StackPanel.create
-                          [ StackPanel.spacing 7.0
+                          [ StackPanel.spacing 8.0
                             StackPanel.children
                                 [ TextBlock.create
                                       [ TextBlock.text (t "NUEVO ENCARGO" "NEW ASSIGNMENT")
@@ -393,15 +447,25 @@ module Scouting =
                                         )
                                         TextBlock.fontSize 11.0
                                         TextBlock.foreground Theme.TextMuted ]
-                                  WrapPanel.create
-                                      [ WrapPanel.children
-                                            [ for p in candidates |> List.truncate 24 do
-                                                  yield
-                                                      pickButton
-                                                          p.Name
-                                                          (transfer.ScoutingPlayerId = Some p.Id)
-                                                          (fun () ->
-                                                              dispatch (TransferMsg(SelectScoutingPlayer(Some p.Id)))) ] ]
+                                  Border.create
+                                      [ Border.background Theme.BgCard
+                                        Border.borderBrush Theme.Border
+                                        Border.borderThickness 1.0
+                                        Border.cornerRadius Theme.RadiusSm
+                                        Border.clipToBounds true
+                                        Border.child (
+                                            ScrollViewer.create
+                                                [ ScrollViewer.maxHeight 210.0
+                                                  ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
+                                                  ScrollViewer.content (
+                                                      StackPanel.create
+                                                          [ StackPanel.children
+                                                                [ for p in candidates |> List.truncate 24 do
+                                                                      candidateRow
+                                                                          p
+                                                                          (transfer.ScoutingPlayerId = Some p.Id) ] ]
+                                                  ) ]
+                                        ) ]
                                   if staff.IsEmpty then
                                       UI.emptyState
                                           ClubIcon.scouting
@@ -481,7 +545,7 @@ module Scouting =
                 [ Border.background Theme.BgCard
                   Border.borderBrush Theme.Border
                   Border.borderThickness 1.0
-                  Border.cornerRadius 10.0
+                  Border.cornerRadius Theme.RadiusMd
                   Border.padding 14.0
                   Border.child (
                       StackPanel.create

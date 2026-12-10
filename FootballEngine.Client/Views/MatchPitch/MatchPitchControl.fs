@@ -15,6 +15,18 @@ open FootballEngine.Core.Match
 open FootballEngine.LiveMatch
 open FootballEngine.Client.Animation
 
+/// The club id seeds the layout, so a club plays every home match in the same ground.
+module private PitchStadium =
+    let ofFixture (fixture: FootballEngine.LiveMatch.FixtureContext) =
+        let home = fixture.Home
+
+        StadiumIdentity.create
+            home.Reputation
+            (defaultArg home.LeagueLevel 2)
+            (int home.ClubId)
+            home.PrimaryColor
+            home.SecondaryColor
+
 type private PitchBindingState =
     { Binding: MatchPitchBinding
       Stream: MatchPresentationStream
@@ -94,7 +106,11 @@ type MatchPitchControl() as this =
     static let cameraProperty =
         AvaloniaProperty.Register<MatchPitchControl, ViewerCamera>("Camera", ViewerCamera.Broadcast)
 
-    let mutable worker: RenderWorker<PixelRect * ViewerCamera * PitchBindingState option, WebGpuStadiumRenderer> option =
+    static let rightOverlayWidthProperty =
+        AvaloniaProperty.Register<MatchPitchControl, float>("RightOverlayWidth", 0.0)
+
+    let mutable worker
+        : RenderWorker<PixelRect * ViewerCamera * PitchBindingState option * int, WebGpuStadiumRenderer> option =
         None
 
     let mutable state: PitchBindingState option = None
@@ -130,15 +146,29 @@ type MatchPitchControl() as this =
     let publishLayout () =
         let visibleState = if this.IsEffectivelyVisible then state else None
 
+        let overlayPx =
+            if this.RightOverlayWidth <= 0.0 then
+                0
+            else
+                match TopLevel.GetTopLevel(this) with
+                | null -> int (Math.Round this.RightOverlayWidth)
+                | topLevel -> int (Math.Round(this.RightOverlayWidth * topLevel.RenderScaling))
+
         worker
-        |> Option.iter (fun active -> active.Publish(MatchPitchNative.bounds this, this.Camera, visibleState))
+        |> Option.iter (fun active ->
+            active.Publish(MatchPitchNative.bounds this, this.Camera, visibleState, overlayPx))
 
     static member BindingProperty = bindingProperty
     static member CameraProperty = cameraProperty
+    static member RightOverlayWidthProperty = rightOverlayWidthProperty
 
     member this.Camera
         with get () = this.GetValue cameraProperty
         and set value = this.SetValue(cameraProperty, value) |> ignore
+
+    member this.RightOverlayWidth
+        with get () = this.GetValue rightOverlayWidthProperty
+        and set value = this.SetValue(rightOverlayWidthProperty, value) |> ignore
 
     member this.Binding
         with get () = this.GetValue bindingProperty
@@ -147,10 +177,12 @@ type MatchPitchControl() as this =
     override this.OnPropertyChanged change =
         base.OnPropertyChanged change
 
-        if change.Property = cameraProperty then
+        if change.Property = cameraProperty || change.Property = rightOverlayWidthProperty then
             publishLayout ()
 
         if change.Property = bindingProperty then
+            let mutable changed = true
+
             state <-
                 match this.Binding with
                 | Some binding ->
@@ -159,16 +191,23 @@ type MatchPitchControl() as this =
                         previous.Binding.RuntimeId = binding.RuntimeId
                         && obj.ReferenceEquals(previous.Binding.Fixture, binding.Fixture)
                         ->
+                        changed <- previous.HudStats <> binding.HudStats
+
                         Some
                             { previous with
                                 Binding = binding
                                 HudStats = binding.HudStats }
                     | _ ->
+                        // Warm both the stadium geometry and CPU viewer assets in the background as soon as the match is bound.
+                        ViewerAssets.prefetch MatchPitchNative.assetDirectory
+                        StadiumPrefetch.request MatchPitchNative.assetDirectory (PitchStadium.ofFixture binding.Fixture)
+
                         MatchRuntime.presentationStream binding.RuntimeId
                         |> Option.map (PitchBindingState.create binding)
                 | None -> None
 
-            publishLayout ()
+            if changed then
+                publishLayout ()
 
     override this.OnAttachedToVisualTree args =
         base.OnAttachedToVisualTree args
@@ -189,7 +228,38 @@ type MatchPitchControl() as this =
 
                 let mutable evaluator: MotionPaletteEvaluator option = None
 
-                let render (renderer: WebGpuStadiumRenderer) ((bounds: PixelRect), camera, state) =
+                let mutable dressed: (FootballEngine.LiveMatch.FixtureContext * string option * FixtureDress) option =
+                    None
+
+                let mutable showcased: (string * Showcase option) option = None
+
+                let showcase (catalogue: DressCatalogue) =
+                    match ViewerDiagnostics.showcasePin (), showcased with
+                    | None, _ -> None
+                    | Some path, Some(loaded, value) when loaded = path -> value
+                    | Some path, _ ->
+                        let value =
+                            match Showcase.load catalogue path with
+                            | Ok value -> Some value
+                            | Error message ->
+                                Diagnostics.Trace.WriteLine($"Showcase ignored: {message}")
+                                None
+
+                        showcased <- Some(path, value)
+                        value
+                // Asset review moves the pinned lens and swaps the showcase while paused on one frame; both belong to the key.
+                let mutable lastPresented
+                    : (PixelRect *
+                      ViewerCamera *
+                      ViewerCameraFrame option *
+                      string option *
+                      int *
+                      MatchRuntimeId *
+                      MotionTime *
+                      MatchHudStats) voption =
+                    ValueNone
+
+                let render (renderer: WebGpuStadiumRenderer) ((bounds: PixelRect), camera, state, rightOverlayPx) =
                     // Reuse the renderer's validated rig instead of decoding the entire player again on the UI thread.
                     let activeEvaluator =
                         match evaluator with
@@ -220,34 +290,85 @@ type MatchPitchControl() as this =
 
                     match state with
                     | Some state when bounds.Width > 0 && bounds.Height > 0 ->
-                        let home = state.Binding.Fixture.Home
-                        // The club id seeds the layout, so a club plays every home match in the same ground.
-                        renderer.SetStadium(
-                            StadiumIdentity.create
-                                home.Reputation
-                                (defaultArg home.LeagueLevel 2)
-                                (int home.ClubId)
-                                home.PrimaryColor
-                                home.SecondaryColor
-                        )
+                        renderer.SetStadium(PitchStadium.ofFixture state.Binding.Fixture)
+
+                        match dressed with
+                        | Some(fixture, pin, _) when
+                            obj.ReferenceEquals(fixture, state.Binding.Fixture)
+                            && pin = ViewerDiagnostics.showcasePin ()
+                            ->
+                            ()
+                        | _ ->
+                            let fixture = state.Binding.Fixture
+                            let dress = MatchDress.ofFixture renderer.Dress fixture
+
+                            let dress =
+                                showcase renderer.Dress
+                                |> Option.fold (fun dress row -> Showcase.dress row fixture dress) dress
+
+                            renderer.SetDress dress
+                            dressed <- Some(state.Binding.Fixture, ViewerDiagnostics.showcasePin (), dress)
 
                         match currentFrame cache state with
                         | Some(frame, time) ->
-                            match activeEvaluator with
-                            | evaluator when
-                                state.Stream.MotionRigMatches evaluator.RigHash
-                                && evaluator.Evaluate(state.Stream, frame, time)
-                                ->
-                                let presented =
-                                    renderer.Render(bounds, frame, evaluator.Palettes, [||], state.HudStats)
+                            let frame =
+                                showcase renderer.Dress
+                                |> Option.fold (fun frame row -> Showcase.stand row state.Binding.Fixture frame) frame
 
-                                if presented && not ready.Task.IsCompleted then
-                                    // SurfacePresent queues work; capture readiness must also wait for the first GPU submission.
-                                    renderer.WaitForGpu()
-                                    ready.TrySetResult(()) |> ignore
+                            let frameKey =
+                                bounds,
+                                camera,
+                                ViewerDiagnostics.cameraPin (),
+                                ViewerDiagnostics.showcasePin (),
+                                rightOverlayPx,
+                                state.Binding.RuntimeId,
+                                time,
+                                state.HudStats
 
-                                presented
-                            | _ -> false
+                            // Skip full 3D evaluation and GPU submission when paused on an unchanged frame,
+                            // so idle/paused matches drop to ~0% CPU and GPU instead of re-rendering at 60-120 Hz.
+                            let unchanged =
+                                ready.Task.IsCompleted
+                                && not (ViewerDiagnostics.isMeasuring ())
+                                && (match lastPresented with
+                                    | ValueSome prev -> prev = frameKey
+                                    | ValueNone -> false)
+
+                            if unchanged then
+                                false
+                            else
+                                match activeEvaluator with
+                                | evaluator when
+                                    state.Stream.WithMotionReadLock(
+                                        evaluator.RigHash,
+                                        (fun source -> evaluator.Evaluate(source, frame, time)),
+                                        false
+                                    )
+                                    ->
+                                    let cutouts =
+                                        if rightOverlayPx > 0 && bounds.Width > rightOverlayPx then
+                                            [| PixelRect(
+                                                   bounds.Width - rightOverlayPx,
+                                                   0,
+                                                   rightOverlayPx,
+                                                   bounds.Height
+                                               ) |]
+                                        else
+                                            [||]
+
+                                    let presented =
+                                        renderer.Render(bounds, frame, evaluator.Palettes, cutouts, state.HudStats)
+
+                                    if presented then
+                                        lastPresented <- ValueSome frameKey
+
+                                        if not ready.Task.IsCompleted then
+                                            // SurfacePresent queues work; capture readiness must also wait for the first GPU submission.
+                                            renderer.WaitForGpu()
+                                            ready.TrySetResult(()) |> ignore
+
+                                    presented
+                                | _ -> false
                         | None -> false
                     | _ -> false
 
@@ -255,7 +376,7 @@ type MatchPitchControl() as this =
                     ready.TrySetException(error: exn) |> ignore
                     Diagnostics.Trace.WriteLine($"WebGPU match viewer stopped after a render error: {error}")
 
-                worker <- Some(new RenderWorker<_, _>((fun (bounds, _, _) -> create bounds), render, onError))
+                worker <- Some(new RenderWorker<_, _>((fun (bounds, _, _, _) -> create bounds), render, onError))
                 publishLayout ()
 
                 let loop =
@@ -282,41 +403,23 @@ type MatchPitchControl() as this =
         base.OnDetachedFromVisualTree args
 
 module MatchPitch =
+    /// The statistics live in the side panel; the pitch carries only the scoreboard, the carrier and the map.
     let private hudStats (live: LiveMatchState) =
         let fixture = live.Fixture
-
-        let clubsByPlayer =
-            [| yield!
-                   fixture.HomeLineup.Players
-                   |> Array.map (fun player -> player.Id, fixture.Home.ClubId)
-               yield!
-                   fixture.AwayLineup.Players
-                   |> Array.map (fun player -> player.Id, fixture.Away.ClubId) |]
-            |> Map.ofArray
-
-        let metrics =
-            FootballEngine.Domain.MatchMetrics.extract
-                live.Events
-                fixture.Home.ClubId
-                fixture.Away.ClubId
-                (fun playerId -> Map.tryFind playerId clubsByPlayer)
 
         { HomeShortName = fixture.Home.ShortName
           AwayShortName = fixture.Away.ShortName
           Period = live.Clock.Period
-          HomePossession = int (Math.Round(metrics.PossessionHome * 100.0))
-          AwayPossession = int (Math.Round(metrics.PossessionAway * 100.0))
-          HomeShots = live.Metrics.Home.Shots
-          AwayShots = live.Metrics.Away.Shots
-          HomeOnTarget = live.Metrics.Home.OnTarget
-          AwayOnTarget = live.Metrics.Away.OnTarget
-          HomePasses = live.Metrics.Home.PassesCompleted
-          AwayPasses = live.Metrics.Away.PassesCompleted
           HomeColor = fixture.Home.PrimaryColor
           AwayColor = fixture.Away.PrimaryColor
-          ShootoutScore = live.Clock.Shootout }
+          Clock = BroadcastClock.fromLiveClock live.Clock }
 
-    let view (runtimeId: MatchRuntimeId) (live: LiveMatchState) (camera: ViewerCamera) : IView =
+    let view
+        (runtimeId: MatchRuntimeId)
+        (live: LiveMatchState)
+        (camera: ViewerCamera)
+        (rightOverlayWidth: float)
+        : IView =
         let binding =
             { RuntimeId = runtimeId
               Fixture = live.Fixture
@@ -326,6 +429,8 @@ module MatchPitch =
             [ AttrBuilder<MatchPitchControl>
                   .CreateProperty<MatchPitchBinding option>(MatchPitchControl.BindingProperty, Some binding, ValueNone)
               AttrBuilder<MatchPitchControl>
-                  .CreateProperty<ViewerCamera>(MatchPitchControl.CameraProperty, camera, ValueNone) ]
+                  .CreateProperty<ViewerCamera>(MatchPitchControl.CameraProperty, camera, ValueNone)
+              AttrBuilder<MatchPitchControl>
+                  .CreateProperty<float>(MatchPitchControl.RightOverlayWidthProperty, rightOverlayWidth, ValueNone) ]
         )
         :> IView
