@@ -75,6 +75,8 @@ module MotionCorpus =
             MedianBootErrorMetres: float32
             P90BootErrorMetres: float32
             P95BootErrorMetres: float32
+            /// Captured strikes the matcher played on Core's announcements.
+            StrikesPlayed: int64
         }
 
     let private require =
@@ -185,12 +187,17 @@ module MotionCorpus =
                             |> ValueOption.defaultValue 0.0f
 
                         claim (if speed > 18.0f then WindowKind.Shot else WindowKind.Pass) evidence.Actor at
-                    | MotionFamily.Reception -> claim WindowKind.Reception evidence.Actor at
+                    | MotionFamily.Reception
+                    | MotionFamily.Trap -> claim WindowKind.Reception evidence.Actor at
                     | MotionFamily.Dribble -> claim WindowKind.Dribble evidence.Actor at
                     | MotionFamily.Header -> claim WindowKind.Header evidence.Actor at
                     | MotionFamily.Jump -> claim WindowKind.Jump evidence.Actor at
                     // Core resolves challenges as physical contact tasks; the Tackle event only names a winner.
-                    | MotionFamily.PhysicalContact -> claim WindowKind.Tackle evidence.Actor at
+                    | MotionFamily.Tackle
+                    | MotionFamily.SlidingTackle
+                    | MotionFamily.Challenge
+                    | MotionFamily.Shield
+                    | MotionFamily.Contain -> claim WindowKind.Tackle evidence.Actor at
                     | MotionFamily.Goalkeeper -> claim WindowKind.Goalkeeper evidence.Actor at
                     | _ -> ()
 
@@ -257,9 +264,12 @@ module MotionCorpus =
             else
                 None
 
+        // With the matcher's mirrored action clips appended, so a pose's frame indexes the same clip it played.
         let database =
             MotionDatabase.load (Path.Combine(assets, "motion-db.bin"))
             |> Result.mapError string
+            |> Result.bind (fun db ->
+                MotionFeatures.withMirroredActions db rig MatchingConfig.defaultConfig.MirrorFamilies)
             |> require
 
         let identity =
@@ -342,7 +352,8 @@ module MotionCorpus =
                         + root
 
                     let joints =
-                        Array.init rig.JointNodes.Length (fun joint -> worldOf Vector3.Zero joint)
+                        // World matrices are per node; the skin's joints are a subset in their own order.
+                        Array.init rig.JointNodes.Length (fun joint -> worldOf Vector3.Zero rig.JointNodes[joint])
 
                     if acc.Previous.Length = joints.Length then
                         let velocities =
@@ -502,10 +513,6 @@ module MotionCorpus =
                 then
                     pendingTouches.Enqueue evidence
 
-            // A touch is judged once the boundary after it exists, as the presentation delay guarantees.
-            while pendingTouches.Count > 0 && int (pendingTouches.Peek()).CommitAt + 1 <= tick do
-                judgeTouch (pendingTouches.Dequeue())
-
             // Display frames are evaluated once the boundary after them exists, as the presentation delay guarantees.
             while nextFrame + 1.0 <= float tick do
                 for acc in accumulators do
@@ -517,7 +524,13 @@ module MotionCorpus =
                     then
                         sample acc nextFrame
 
-                nextFrame <- nextFrame + ticksPerFrame)
+                nextFrame <- nextFrame + ticksPerFrame
+
+            // A touch is judged once the boundary after it exists, as the presentation delay guarantees, and after
+            // the display frames before it: the matcher plays forward, and judging a touch ahead of an earlier frame
+            // rebuilt that actor's chain from its anchor, so the next frame came from a different chain and popped.
+            while pendingTouches.Count > 0 && int (pendingTouches.Peek()).CommitAt + 1 <= tick do
+                judgeTouch (pendingTouches.Dequeue()))
 
         let sorted = bootErrors |> Seq.sort |> Array.ofSeq
 
@@ -536,7 +549,8 @@ module MotionCorpus =
               Announced = announced
               MedianBootErrorMetres = quantile 0.5
               P90BootErrorMetres = quantile 0.9
-              P95BootErrorMetres = quantile 0.95 }
+              P95BootErrorMetres = quantile 0.95
+              StrikesPlayed = matcher |> Option.map _.Strikes |> Option.defaultValue 0L }
 
         touchReport,
         accumulators

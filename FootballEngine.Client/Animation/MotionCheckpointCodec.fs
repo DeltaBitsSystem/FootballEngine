@@ -62,8 +62,10 @@ module MotionCheckpointCodec =
         writer.Write overlay.RecoverySocketStart
         writer.Write overlay.PreparationSocketVelocity
         writer.Write overlay.RecoverySocketVelocity
+        writer.Write overlay.Power
         writeSegment writer overlay.Preparation
         writeSegment writer overlay.Recovery
+        writer.Write(int overlay.Family)
 
     let private readOverlay (reader: BinaryReader) =
         { TaskId = reader.ReadUInt64()
@@ -73,12 +75,15 @@ module MotionCheckpointCodec =
           RecoverySocketStart = reader.ReadSingle()
           PreparationSocketVelocity = reader.ReadSingle()
           RecoverySocketVelocity = reader.ReadSingle()
+          Power = reader.ReadSingle()
           Preparation = readSegment reader
-          Recovery = readSegment reader }
+          Recovery = readSegment reader
+          Family = enum<MotionFamily> (reader.ReadInt32()) }
 
     let private writeHands (writer: BinaryWriter) (hands: HandOverlay) =
         writer.Write hands.TaskId
         writer.Write hands.Active
+        writer.Write hands.IsKeeper
         writer.Write hands.Start
         writer.Write hands.Commit
         writer.Write hands.Finish
@@ -87,6 +92,7 @@ module MotionCheckpointCodec =
     let private readHands (reader: BinaryReader) =
         { TaskId = reader.ReadUInt64()
           Active = reader.ReadBoolean()
+          IsKeeper = reader.ReadBoolean()
           Start = reader.ReadSingle()
           Commit = reader.ReadSingle()
           Finish = reader.ReadSingle()
@@ -102,6 +108,7 @@ module MotionCheckpointCodec =
         writer.Write body.Direction.X
         writer.Write body.Direction.Y
         writer.Write body.Prone
+        writer.Write body.RightLeads
 
     let private readBody (reader: BinaryReader) =
         { TaskId = reader.ReadUInt64()
@@ -111,13 +118,14 @@ module MotionCheckpointCodec =
           Ground = reader.ReadSingle()
           Finish = reader.ReadSingle()
           Direction = Vector2(reader.ReadSingle(), reader.ReadSingle())
-          Prone = reader.ReadBoolean() }
+          Prone = reader.ReadBoolean()
+          RightLeads = reader.ReadBoolean() }
 
     let serialize (checkpoint: MotionCheckpoint) =
         use stream = new MemoryStream()
         use writer = new BinaryWriter(stream)
         writer.Write 0x46454D43
-        writer.Write 4
+        writer.Write 5
         writer.Write checkpoint.Identity.PlannerVersion
         writer.Write checkpoint.Identity.ConfigHash
         writer.Write checkpoint.Identity.RigHash
@@ -165,7 +173,7 @@ module MotionCheckpointCodec =
                 use stream = new MemoryStream(payload, false)
                 use reader = new BinaryReader(stream)
 
-                if reader.ReadInt32() <> 0x46454D43 || reader.ReadInt32() <> 4 then
+                if reader.ReadInt32() <> 0x46454D43 || reader.ReadInt32() <> 5 then
                     Error "checkpoint format is incompatible"
                 else
                     let identity =

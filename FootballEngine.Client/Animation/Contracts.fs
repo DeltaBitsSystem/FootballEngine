@@ -47,15 +47,21 @@ type FootPlan =
 
 [<Struct>]
 type FootOverlay =
-    { TaskId: uint64
-      Sequence: uint64
-      Active: bool
-      PreparationSocketStart: float32
-      RecoverySocketStart: float32
-      PreparationSocketVelocity: float32
-      RecoverySocketVelocity: float32
-      Preparation: MotionSegment
-      Recovery: MotionSegment }
+    {
+        TaskId: uint64
+        Sequence: uint64
+        Active: bool
+        PreparationSocketStart: float32
+        RecoverySocketStart: float32
+        PreparationSocketVelocity: float32
+        RecoverySocketVelocity: float32
+        /// Speed (m/s) the ball leaves the foot at, 0 when the contact sends nothing (a trap, a carry touch).
+        Power: float32
+        Preparation: MotionSegment
+        Recovery: MotionSegment
+        /// What the contact is, so a strike can be played as a whole-body kick and a trap as a reach.
+        Family: MotionFamily
+    }
 
 module FootOverlay =
     let empty =
@@ -75,14 +81,17 @@ module FootOverlay =
           RecoverySocketStart = 0.0f
           PreparationSocketVelocity = 0.0f
           RecoverySocketVelocity = 0.0f
+          Power = 0.0f
           Preparation = segment
-          Recovery = segment }
+          Recovery = segment
+          Family = MotionFamily.Dribble }
 
-/// Hands of a two-handed task. Times are subticks, like the foot segments; Ball is the release point in viewer space.
+/// Hands of a two-handed task. Times are subticks, like the foot segments; Ball is the release or glove target point in viewer space.
 [<Struct>]
 type HandOverlay =
     { TaskId: uint64
       Active: bool
+      IsKeeper: bool
       Start: float32
       Commit: float32
       Finish: float32
@@ -102,6 +111,7 @@ module HandOverlay =
     let empty =
         { TaskId = 0UL
           Active = false
+          IsKeeper = false
           Start = 0.0f
           Commit = 0.0f
           Finish = 0.0f
@@ -110,10 +120,24 @@ module HandOverlay =
 type BodyKind =
     | Fall = 0uy
     | Stagger = 1uy
+    /// Leaning a shoulder or the back into another player: a challenge, a shield or a contain.
+    | Brace = 2uy
+    /// A standing tackle: hips down and chest over the lunging leg.
+    | Lunge = 3uy
+    /// A sliding tackle: down onto the hip with the leading leg along the pitch.
+    | Slide = 4uy
+    /// A goalkeeper diving horizontally toward a shot: body lays out with both hands reaching the ball.
+    | Dive = 5uy
+    /// A header: chest arches back on approach and snaps forward into the ball at contact.
+    | Header = 6uy
+    /// Landing from a jump: hips absorb the impact with a brief knee bend before recovering.
+    | Landing = 7uy
 
-/// Whole body of a fall or stagger. Times are subticks like the hand overlay: Start is the contact, Ground the
-/// moment the body reaches the ground, Finish the end of the get-up. Direction is the unit horizontal push in
-/// viewer space and Prone the side the body lands on; both are fixed when the task is sealed.
+/// Whole body of a fall, stagger or body contact. Times are subticks like the hand overlay: Start is the start of the
+/// movement, Ground the contact or the moment the body reaches the ground, Finish the end of the recovery or get-up.
+/// Direction is a unit horizontal vector in viewer space: the push for a fall or stagger, toward the other player
+/// for a body contact and toward the ball for a tackle. Prone is the side a fall lands on and RightLeads the leg a
+/// slide leads with; all are fixed when the task is sealed.
 // Byte-sized flags last: every actor plan carries this, so padding costs the two MiB budget twice per actor.
 [<Struct>]
 type BodyOverlay =
@@ -124,6 +148,7 @@ type BodyOverlay =
       Direction: Vector2
       Active: bool
       Prone: bool
+      RightLeads: bool
       Kind: BodyKind }
 
 module BodyOverlay =
@@ -135,7 +160,8 @@ module BodyOverlay =
           Ground = 0.0f
           Finish = 0.0f
           Direction = Vector2.UnitY
-          Prone = true }
+          Prone = true
+          RightLeads = false }
 
 [<Struct>]
 type ActorPlan =

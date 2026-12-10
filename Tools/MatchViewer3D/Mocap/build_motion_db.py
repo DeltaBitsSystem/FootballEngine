@@ -22,6 +22,8 @@ import numpy as np
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SOURCE = ROOT / "source"
+# Cycles authored on the player rig by author_run.py: original motion, committed as the build's input.
+AUTHORED = ROOT / "authored"
 OUTPUT_HZ = 60
 # CMU ASF lengths are in units where 0.45 corresponds to one inch.
 ASF_TO_METRES = (1.0 / 0.45) * 0.0254
@@ -568,6 +570,35 @@ def build_clip(rig, skeleton, trial, family, fps):
     frames = read_amc(SOURCE / trial.split("_")[0] / f"{trial}.amc")
     step = fps // OUTPUT_HZ
     world, pelvis, scale, direction_error = retarget(rig, skeleton, frames, step)
+    return finish_clip(rig, world, pelvis, trial, family, scale, direction_error)
+
+
+def read_authored(rig, path):
+    """World rotations and pelvis path of a cycle authored on this rig by author_run.py (already in glTF axes)."""
+    data = json.loads(pathlib.Path(path).read_text())
+    if data["rateHz"] != OUTPUT_HZ:
+        raise SystemExit(f"{path} is authored at {data['rateHz']} Hz, not {OUTPUT_HZ}")
+    count = len(data["frames"])
+    world = np.zeros((count, len(rig.names), 3, 3))
+    pelvis = np.zeros((count, 3))
+    for f, frame in enumerate(data["frames"]):
+        for joint in rig.order:
+            name = rig.names[joint]
+            parent = rig.parent[joint]
+            if name in frame["rotations"]:
+                since = quat_to_matrix(frame["rotations"][name])
+                world[f, joint] = since @ rig.rest_rotation[joint]
+            elif parent < 0:
+                world[f, joint] = rig.rest_rotation[joint]
+            else:
+                world[f, joint] = world[f, parent] @ rig.bind_rotation[joint]
+        pelvis[f] = frame["pelvis"]
+    contacts = np.array([frame["contacts"] for frame in data["frames"]], dtype=bool)
+    touches = np.array([frame.get("touches", [False, False]) for frame in data["frames"]], dtype=bool)
+    return data, world, pelvis, contacts, touches
+
+
+def finish_clip(rig, world, pelvis, trial, family, scale, direction_error, authored_contacts=None):
     head_pitch, head_roll = stabilise_head(rig, world)
     count = len(world)
 
@@ -612,6 +643,10 @@ def build_clip(rig, skeleton, trial, family, fps):
             else:
                 f += 1
 
+    if authored_contacts is not None:
+        # An authored cycle knows when each foot holds the pitch; the heights above cannot tell a flat foot from one
+        # turning about the ball for its push-off.
+        contacts = authored_contacts
     ground = gaussian_smooth(pelvis[:, [0, 2]], ROOT_SMOOTHING_SECONDS * OUTPUT_HZ)
     pelvis_forward = np.array([world[f, rig.index["pelvis"]] @ np.linalg.inv(rig.rest_rotation[rig.index["pelvis"]]) @ [0, 0, 1] for f in range(count)])
     yaw = np.unwrap(np.arctan2(pelvis_forward[:, 0], pelvis_forward[:, 2]))
@@ -648,7 +683,9 @@ def build_clip(rig, skeleton, trial, family, fps):
         "sourceHeadRollDegrees": round(head_roll, 1),
         "meanSpeed": round(float(np.mean(np.linalg.norm(np.diff(ground, axis=0), axis=1)) * OUTPUT_HZ), 3),
     }
-    return {"ground": ground, "yaw": yaw, "pelvis": pelvis_local, "local": local, "contacts": contacts}, stats
+    clip = {"ground": ground, "yaw": yaw, "pelvis": pelvis_local, "local": local, "contacts": contacts,
+            "touches": np.zeros((count, 2), dtype=bool)}
+    return clip, stats
 
 
 # ---------------------------------------------------------------- output
@@ -657,6 +694,25 @@ def build_clip(rig, skeleton, trial, family, fps):
 def write_string(out, text):
     data = text.encode("utf-8")
     out += struct.pack("<H", len(data)) + data
+
+
+def write_clip(out, name, source, family, clip, stats):
+    write_string(out, name)
+    write_string(out, source)
+    write_string(out, family)
+    out += struct.pack("<I", stats["frames"])
+    for f in range(stats["frames"]):
+        out += struct.pack(
+            "<6fB",
+            clip["ground"][f, 0],
+            clip["ground"][f, 1],
+            clip["yaw"][f],
+            *clip["pelvis"][f],
+            int(clip["contacts"][f, 0]) | (int(clip["contacts"][f, 1]) << 1)
+            | (int(clip["touches"][f, 0]) << 2) | (int(clip["touches"][f, 1]) << 3),
+        )
+        quantized = np.clip(np.round(clip["local"][f] * 32767.0), -32767, 32767).astype("<i2")
+        out += quantized.tobytes()
 
 
 def main():
@@ -678,7 +734,8 @@ def main():
     out += struct.pack("<IHH", 1, OUTPUT_HZ, len(rig.driven))
     for joint in rig.driven:
         write_string(out, rig.names[joint])
-    out += struct.pack("<I", len(selection))
+    count_offset = len(out)
+    out += struct.pack("<I", 0)
 
     skeletons = {}
     clips = []
@@ -691,23 +748,21 @@ def main():
         clip, stats = build_clip(rig, skeleton, trial, group, trials[trial]["fps"])
         stats["description"] = trials[trial]["description"]
         clips.append(stats)
-        write_string(out, trial)
-        write_string(out, f"CMU {trial}: {trials[trial]['description']}")
-        write_string(out, group)
-        out += struct.pack("<I", stats["frames"])
-        for f in range(stats["frames"]):
-            out += struct.pack(
-                "<6fB",
-                clip["ground"][f, 0],
-                clip["ground"][f, 1],
-                clip["yaw"][f],
-                *clip["pelvis"][f],
-                int(clip["contacts"][f, 0]) | (int(clip["contacts"][f, 1]) << 1),
-            )
-            quantized = np.clip(np.round(clip["local"][f] * 32767.0), -32767, 32767).astype("<i2")
-            out += quantized.tobytes()
+        write_clip(out, trial, f"CMU {trial}: {trials[trial]['description']}", group, clip, stats)
         print(f"{trial:7s} {group:12s} {stats['frames']:5d} frames  dir-err {stats['maxDirectionErrorDegrees']:.2f}°  contact {stats['contactFraction']}")
 
+    for path in sorted(AUTHORED.glob("*_[0-9][0-9].json")):
+        data, world, pelvis, contacts, touches = read_authored(rig, path)
+        family = data.get("family", "locomotion")
+        clip, stats = finish_clip(rig, world, pelvis, data["name"], family, 1.0, 0.0, contacts)
+        # The frame an authored foot meets the ball, which the viewer brings onto Core's contact.
+        clip["touches"] = touches
+        stats["description"] = data["source"]
+        stats["touchFrames"] = [[int(f) for f in np.flatnonzero(touches[:, s])] for s in range(2)]
+        clips.append(stats)
+        write_clip(out, data["name"], data["source"], family, clip, stats)
+
+    struct.pack_into("<I", out, count_offset, len(clips))
     pathlib.Path(output).write_bytes(bytes(out))
     families = {}
     for clip in clips:

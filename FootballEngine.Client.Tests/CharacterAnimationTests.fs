@@ -549,28 +549,122 @@ let tests =
                           (abs (normal.Length() - 1.0f))
                           0.015f
                           "normal filtering cannot shrink the shading frame")
+          testCase "a shirt's inner face is flagged inward and its outer face is not, so build cannot cross them"
+          <| fun _ ->
+              let vertices = asset.Value.Batches[0].Vertices
+
+              let inward (vertex: GpuVertex) =
+                  vertex.Surface &&& AthleteMaterial.InwardFace <> 0u
+
+              let material (vertex: GpuVertex) = vertex.Surface &&& 255u
+
+              Expect.isFalse
+                  (vertices
+                   |> Array.exists (fun vertex ->
+                       inward vertex
+                       && not (AthleteMaterial.isCloth (enum<AthleteMaterial> (int (material vertex))))))
+                  "only cloth carries the flag: skin, hair, boots and eyes have one face"
+
+              // The chest and the middle of the back, where the torso's own axis decides which way is out. The shirt
+              // layout's torso axis sits 2.7 cm behind the rig origin.
+              let torso =
+                  vertices
+                  |> Array.filter (fun vertex ->
+                      material vertex = uint32 AthleteMaterial.Jersey
+                      && abs vertex.Position.X < 0.08f
+                      && vertex.Position.Y > 1.1f
+                      && vertex.Position.Y < 1.4f
+                      && abs vertex.Normal.Z > 0.8f)
+
+              Expect.isGreaterThan torso.Length 100 "the torso has front and back cloth to judge"
+
+              let wrong =
+                  torso
+                  |> Array.filter (fun vertex ->
+                      let out = sign (vertex.Position.Z + 0.027f) |> float32
+                      inward vertex <> (vertex.Normal.Z * out < 0.0f))
+
+              Expect.isEmpty wrong "inward exactly where the normal faces the torso's axis"
+
           testCase "athlete material identity is explicit and stable across every triangle" (fun _ ->
               let batch = asset.Value.Batches[0]
               let expected = [ 16u .. 23u ] |> Set.ofList
 
-              let actual =
+              let surfaces =
                   batch.Vertices |> Array.map (fun vertex -> vertex.Surface) |> Set.ofArray
+
+              let actual =
+                  surfaces
+                  |> Set.map (fun surface -> surface &&& ((1u <<< AthleteMaterial.MaterialBits) - 1u))
 
               Expect.isTrue (Set.isSubset actual expected) "only declared atlas materials survive loading"
 
               Expect.isTrue
-                  (Set.isSubset (Set.ofList [ 16u; 17u; 18u; 19u; 21u; 23u ]) actual)
-                  "cloth, skin, boots and eyes retain distinct identities"
+                  (Set.isSubset (Set.ofList [ 16u; 17u; 18u; 19u; 20u; 21u; 22u; 23u ]) actual)
+                  "cloth, skin, hair, boots, trim and eyes retain distinct identities"
 
-              for slot in 0..7 do
+              // Ten haircuts, two beard shells and the long sleeves, each its own index range; 0 is the base body.
+              Expect.equal
+                  (asset.Value.PartRanges |> Array.map _.Part)
+                  [| 0..13 |]
+                  "every optional part keeps its own range, base body first"
+
+              let ranges = asset.Value.PartRanges
+
+              Expect.equal
+                  (ranges |> Array.sumBy (fun range -> int range.IndexCount))
+                  batch.Indices.Length
+                  "the ranges cover every index once"
+
+              Expect.isTrue
+                  (ranges
+                   |> Array.pairwise
+                   |> Array.forall (fun (a, b) -> a.FirstIndex + a.IndexCount = b.FirstIndex))
+                  "the ranges are contiguous"
+
+              Expect.equal
+                  (surfaces
+                   |> Set.map (fun surface -> surface >>> AthleteMaterial.MaterialBits)
+                   |> Set.isSubset (set [ 0u; AthleteMaterial.InwardFace >>> AthleteMaterial.MaterialBits ]))
+                  true
+                  "above the material only the inward-face flag is set"
+
+              // The pack's tile order, written out: a reordered manifest must fail here, not recolour players.
+              let abi =
+                  [| ValueSome 16u
+                     ValueSome 17u
+                     ValueSome 18u
+                     ValueSome 19u
+                     ValueSome 20u
+                     ValueSome 21u
+                     ValueSome 22u
+                     ValueSome 23u
+                     ValueSome 19u
+                     ValueSome 20u
+                     ValueSome 20u
+                     ValueSome 20u
+                     ValueSome 16u
+                     ValueNone
+                     ValueNone
+                     ValueNone |]
+
+              for tile in 0..15 do
                   let uv =
-                      Vector2((float32 (slot % 4) + 0.5f) / 4.0f, (float32 (slot / 4) + 0.5f) / 4.0f)
+                      Vector2((float32 (tile % 4) + 0.5f) / 4.0f, (float32 (tile / 4) + 0.5f) / 4.0f)
 
-                  Expect.equal (AthleteMaterial.ofTriangle uv uv uv |> uint32) (16u + uint32 slot) "authored slot ABI"
+                  Expect.equal
+                      (AthleteMaterial.ofTriangle uv uv uv |> ValueOption.map uint32)
+                      abi[tile]
+                      "authored tile ABI"
 
+              // The material reaches the fragment flat, so it must agree across a triangle; the inward flag is per
+              // vertex on purpose, since a hem's fold joins an inner and an outer face.
               for triangle in batch.Indices |> Array.chunkBySize 3 do
                   let surfaces =
-                      triangle |> Array.map (fun index -> batch.Vertices[int index].Surface)
+                      triangle
+                      |> Array.map (fun index ->
+                          batch.Vertices[int index].Surface
+                          &&& ((1u <<< AthleteMaterial.MaterialBits) - 1u))
 
                   Expect.equal surfaces[0] surfaces[1] "no interpolated material identity"
                   Expect.equal surfaces[1] surfaces[2] "no interpolated material identity")
@@ -582,8 +676,13 @@ let tests =
                   "no per-player geometry duplication"
 
               Expect.isTrue
-                  (vertices |> Array.forall (fun vertex -> vertex.Uv.Y <= 0.5f))
-                  "canonical home atlas half; instance shader selects away half"
+                  (vertices
+                   |> Array.forall (fun vertex ->
+                       vertex.Uv.X >= 0.0f
+                       && vertex.Uv.X <= 1.0f
+                       && vertex.Uv.Y >= 0.0f
+                       && vertex.Uv.Y <= 1.0f))
+                  "one neutral atlas for every kit; the dress buffer colours each instance"
 
               Expect.isTrue
                   (vertices |> Array.exists (fun vertex -> vertex.Uv <> Vector2.Zero))
@@ -621,6 +720,19 @@ let tests =
                   | Ok _ -> failtest "modified texture was accepted"
               finally
                   Directory.Delete(directory, true))
+          testCase "clips sampled in parallel are identical on every load" (fun _ ->
+              // A shared sampler raced between clips would make two loads of the same pack disagree.
+              for _ in 1..3 do
+                  match CharacterAsset.load path with
+                  | Ok again ->
+                      Expect.equal
+                          (again.Clips |> Map.keys |> Seq.toList)
+                          (asset.Value.Clips |> Map.keys |> Seq.toList)
+                          "same clips"
+
+                      for KeyValue(id, clip) in asset.Value.Clips do
+                          Expect.isTrue (again.Clips[id].Frames = clip.Frames) $"clip {id} samples the same frames"
+                  | Error error -> failtestf "reload failed: %s" error)
           testCase "missing pack reports a structured load error" (fun _ ->
               match CharacterAsset.load (Path.Combine(AppContext.BaseDirectory, "missing-first-party-player.glb")) with
               | Error _ -> ()

@@ -97,13 +97,20 @@ module TaskPlanner =
                 e.Family = MotionFamily.FootStrike
                 || e.Family = MotionFamily.Reception
                 || e.Family = MotionFamily.Dribble
-                || e.Family = MotionFamily.PhysicalContact
+                || e.Family = MotionFamily.Tackle
+                || e.Family = MotionFamily.SlidingTackle
 
             let pointAvailable =
                 e.Phase = MotionEvidencePhase.Prepared || e.ConfirmedPoint.IsSome
 
-            // A confirmation revises the task it confirms: the swing already under way continues through contact.
-            let existing = previous.Active && previous.TaskId = e.TaskId
+            // A confirmation revises the task it confirms: the swing already under way continues through contact. A
+            // reception marker is not retained past its tick: kept, it outranked the pass that followed the touch
+            // until the carry interval ran out, and that foot then jumped onto the late strike.
+            let marker =
+                previous.Family = MotionFamily.Reception
+                && previous.Recovery.Finish <= previous.Preparation.Start
+
+            let existing = previous.Active && previous.TaskId = e.TaskId && not marker
             // A task announced ahead (the next carry touch) waits for its own start: before toe-off the foot is
             // still the support the gait needs.
             if
@@ -114,7 +121,10 @@ module TaskPlanner =
                 && int e.StartedAt <= tick
                 && int e.EndsAt >= tick
                 && pointAvailable
-                && (int e.CommitAt > tick || existing)
+                // Core publishes a reception at the touch, available on its contact tick: that tick is its only one.
+                && (int e.CommitAt > tick
+                    || existing
+                    || (e.Family = MotionFamily.Reception && int e.CommitAt = tick))
             then
                 if
                     selected < 0
@@ -142,6 +152,34 @@ module TaskPlanner =
             if previous.Active && previous.TaskId = evidence.TaskId then
                 { refreshRecovery config time root effector previous with
                     Sequence = evidence.Sequence }
+            elif
+                evidence.Family = MotionFamily.Reception
+                && float32 (int evidence.CommitAt) <= time
+            then
+                // A reception first seen on its contact tick has nothing left to prepare: it only marks the touch for
+                // the matcher, which plays an authored reception onto it, and the foot keeps its path. Reaching for
+                // the contact point after the touch dragged the foot back to where the ball had been, and the corpus
+                // counted 21 pops instead of 3.
+                let stay =
+                    { Start = time
+                      Finish = time
+                      From = current
+                      Target = current
+                      FromVelocity = velocity
+                      TargetVelocity = velocity
+                      Clearance = 0.0f }
+
+                { TaskId = evidence.TaskId
+                  Sequence = evidence.Sequence
+                  Active = true
+                  PreparationSocketStart = currentSocket
+                  RecoverySocketStart = currentSocket
+                  PreparationSocketVelocity = socketVelocity
+                  RecoverySocketVelocity = socketVelocity
+                  Power = 0.0f
+                  Preparation = stay
+                  Recovery = stay
+                  Family = evidence.Family }
             else
                 let target =
                     if evidence.Phase = MotionEvidencePhase.Confirmed then
@@ -179,8 +217,13 @@ module TaskPlanner =
                   RecoverySocketStart = 1.0f
                   PreparationSocketVelocity = socketVelocity
                   RecoverySocketVelocity = 0.0f
+                  Power =
+                    match evidence.OutgoingVelocity with
+                    | ValueSome velocity -> velocity.Length()
+                    | ValueNone -> 0.0f
                   Preparation = preparation
-                  Recovery = recovery }
+                  Recovery = recovery
+                  Family = evidence.Family }
         elif previous.Active && time < previous.Recovery.Finish then
             if previous.Sequence = 0UL then
                 refreshRecovery config time root effector previous
@@ -211,8 +254,8 @@ module TaskPlanner =
         else
             FootOverlay.empty
 
-    /// A throw-in owns both hands and no foot, so its overlay is sealed from the reservations without touching the
-    /// support plans. Only the newest live task counts: an older throw still in its blend yields to a new one.
+    /// A throw-in or goalkeeper hand action owns both hands and no foot, so its overlay is sealed from the reservations
+    /// without touching the support plans. Only the newest live task counts: an older action still in its blend yields to a new one.
     let sealHands config tick (reservations: TaskReservation[]) offset capacity =
         let time = float32 tick
         let fade = config.HandBlendSeconds / config.TickSeconds
@@ -225,7 +268,7 @@ module TaskPlanner =
 
             if
                 r.Active
-                && e.Family = MotionFamily.ThrowIn
+                && (e.Family = MotionFamily.ThrowIn || e.Family = MotionFamily.Goalkeeper)
                 && e.Effector = MotionEffector.BothHands
                 && time <= finish + fade
                 && (selected < 0 || e.TaskId > reservations[selected].Evidence.TaskId)
@@ -243,16 +286,30 @@ module TaskPlanner =
                 else
                     e.PredictedPoint
 
+            let commit = float32 (int e.CommitAt)
+            let rawFinish = max (commit + 1.0f) (float32 (int e.EndsAt))
+            let diveGetUp = config.DiveGetUpSeconds / config.TickSeconds
+
+            // A diving keeper's glove reach ends before his get-up starts, so the hands never snap back to the ball
+            // once the dive body overlay finishes.
+            let finish =
+                if e.Family = MotionFamily.Goalkeeper && rawFinish - commit >= diveGetUp then
+                    max commit (rawFinish - diveGetUp)
+                else
+                    rawFinish
+
             { TaskId = e.TaskId
               Active = true
+              IsKeeper = e.Family = MotionFamily.Goalkeeper
               Start = float32 (int e.StartedAt)
-              Commit = float32 (int e.CommitAt)
-              Finish = max (float32 (int e.CommitAt) + 1.0f) (float32 (int e.EndsAt))
+              Commit = commit
+              Finish = finish
               Ball = MotionInput.vector point }
 
     /// A fall or stagger is a contact, not a wind-up, so it is sealed from its own record without a preparation.
-    /// Direction comes from the impulse; the facing fallback and the landing side are kept from the previous
-    /// boundary so a turning root cannot flip the body between two landings.
+    /// Its direction comes from the impulse. A body contact or a tackle takes its direction from the point Core
+    /// published: the other player for a body contact, the ball for a tackle. Direction and landing side are kept
+    /// from the previous boundary so a turning root cannot flip the body between two landings.
     let sealBody
         config
         tick
@@ -264,19 +321,62 @@ module TaskPlanner =
         =
         let time = float32 tick
         let mutable selected = -1
+        let mutable selectedRank = 0
+
+        // Being knocked over, pushed or diving outranks the contact a player was making.
+        // Once a dive is sealed, keep it through its recovery even as the keeper's root moves onto the glove point.
+        // Only a dive (with enough post-contact ground time to get up) lays the keeper out; a short keeper throw stays upright.
+        let isDive (e: MotionEvidence) =
+            if e.Family = MotionFamily.Goalkeeper && e.Effector = MotionEffector.BothHands then
+                if previous.Active && previous.TaskId = e.TaskId then
+                    previous.Kind = BodyKind.Dive
+                else
+                    let dx = e.PredictedPoint.X - root.Position.X
+                    let dy = e.PredictedPoint.Y - root.Position.Y
+                    let span = float32 (int e.EndsAt - int e.CommitAt)
+
+                    dx * dx + dy * dy >= config.DiveMinReachMeters * config.DiveMinReachMeters
+                    && span >= config.DiveGetUpSeconds / config.TickSeconds
+            else
+                false
+
+        let rank (e: MotionEvidence) =
+            match e.Family with
+            | MotionFamily.Fall
+            | MotionFamily.Reaction when e.Effector = MotionEffector.Body -> 2
+            | MotionFamily.Goalkeeper when isDive e -> 2
+            | MotionFamily.Challenge
+            | MotionFamily.Shield
+            | MotionFamily.Contain
+            | MotionFamily.Landing when e.Effector = MotionEffector.Body -> 1
+            | MotionFamily.Header when e.Effector = MotionEffector.Head -> 1
+            | MotionFamily.Tackle
+            | MotionFamily.SlidingTackle -> 1
+            | _ -> 0
+
+        let landingSpan = config.LandingDurationSeconds / config.TickSeconds
 
         for i = offset to offset + capacity - 1 do
             let r = reservations[i]
             let e = r.Evidence
+            let order = rank e
+
+            let finish =
+                if e.Family = MotionFamily.Landing then
+                    max (float32 (int e.EndsAt)) (float32 (int e.StartedAt) + landingSpan)
+                else
+                    float32 (int e.EndsAt)
 
             if
                 r.Active
-                && e.Effector = MotionEffector.Body
-                && (e.Family = MotionFamily.Fall || e.Family = MotionFamily.Reaction)
-                && time <= float32 (int e.EndsAt)
-                && (selected < 0 || e.TaskId > reservations[selected].Evidence.TaskId)
+                && order > 0
+                && time <= finish
+                && (selected < 0
+                    || order > selectedRank
+                    || (order = selectedRank && e.TaskId > reservations[selected].Evidence.TaskId))
             then
                 selected <- i
+                selectedRank <- order
 
         if selected < 0 then
             BodyOverlay.empty
@@ -285,30 +385,58 @@ module TaskPlanner =
             let yaw = MotionInput.facing root.Facing
             let facing = Vector2(MathF.Sin yaw, MathF.Cos yaw)
 
+            let kind =
+                match e.Family with
+                | MotionFamily.Fall -> BodyKind.Fall
+                | MotionFamily.Reaction -> BodyKind.Stagger
+                | MotionFamily.Tackle -> BodyKind.Lunge
+                | MotionFamily.SlidingTackle -> BodyKind.Slide
+                | MotionFamily.Goalkeeper -> BodyKind.Dive
+                | MotionFamily.Header -> BodyKind.Header
+                | MotionFamily.Landing -> BodyKind.Landing
+                | _ -> BodyKind.Brace
+
+            // Core points are on its pitch plane; the viewer's horizontal plane flips its second axis, as for the push.
+            let toward (point: Vector3) =
+                let d = Vector2(point.X - root.Position.X, -(point.Y - root.Position.Y))
+
+                if d.LengthSquared() > 1e-6f then
+                    Vector2.Normalize d
+                else
+                    facing
+
             let direction, prone =
                 if previous.Active && previous.TaskId = e.TaskId then
                     previous.Direction, previous.Prone
                 else
-                    let push =
-                        match e.IncomingVelocity with
-                        | ValueSome v when v.X * v.X + v.Y * v.Y > 1e-8f -> Vector2(v.X, -v.Y)
-                        | _ -> facing
+                    match kind with
+                    | BodyKind.Fall
+                    | BodyKind.Stagger ->
+                        let push =
+                            match e.IncomingVelocity with
+                            | ValueSome v when v.X * v.X + v.Y * v.Y > 1e-8f -> Vector2(v.X, -v.Y)
+                            | _ -> facing
 
-                    let heading = Vector2.Normalize push
-                    heading, Vector2.Dot(heading, facing) >= config.FallProneThreshold
+                        let heading = Vector2.Normalize push
+                        heading, Vector2.Dot(heading, facing) >= config.FallProneThreshold
+                    | BodyKind.Dive -> toward e.PredictedPoint, true
+                    | _ -> toward e.PredictedPoint, false
+
+            let finish =
+                if kind = BodyKind.Landing then
+                    max (float32 (int e.EndsAt)) (float32 (int e.StartedAt) + landingSpan)
+                else
+                    float32 (int e.EndsAt)
 
             { TaskId = e.TaskId
               Active = true
-              Kind =
-                if e.Family = MotionFamily.Fall then
-                    BodyKind.Fall
-                else
-                    BodyKind.Stagger
+              Kind = kind
               Start = float32 (int e.StartedAt)
               Ground = float32 (int e.CommitAt)
-              Finish = float32 (int e.EndsAt)
+              Finish = finish
               Direction = direction
-              Prone = prone }
+              Prone = prone
+              RightLeads = e.Effector = MotionEffector.RightFoot }
 
     let ingest (reservations: TaskReservation[]) offset capacity (record: MotionEvidence) =
         let mutable slot = -1

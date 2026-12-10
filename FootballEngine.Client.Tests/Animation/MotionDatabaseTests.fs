@@ -126,7 +126,11 @@ module MotionDatabaseTests =
                       Expect.isGreaterThanOrEqual db.FrameCount 30000 "enough poses for matching"
 
                       for clip in db.Clips do
-                          Expect.stringStarts clip.Source "CMU " $"{clip.Name} names its capture source"
+                          // Captured clips name their CMU trial; original clips name the script that authored them.
+                          Expect.isTrue
+                              (clip.Source.StartsWith "CMU "
+                               || clip.Source.StartsWith "FootballEngine authored")
+                              $"{clip.Name} names its source: {clip.Source}"
 
                       let families = db.Clips |> Array.map _.Family |> Set.ofArray
 

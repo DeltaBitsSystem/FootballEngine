@@ -58,7 +58,7 @@ cadence: Core touches the ball with the foot that is swinging under the hips whi
 dotnet fsi scripts/test.fsx --project Core --filter "FootballEngine.Core.FootballEngine.Core.Systems.Ball"
 dotnet fsi scripts/test.fsx --project Client --filter "FootballEngine.Client.Motion"
 dotnet build Tools/MatchViewer3D/StadiumRendererProbe.fsproj -c Release
-dotnet Tools/MatchViewer3D/bin/Release/net10.0/StadiumRendererProbe.dll --motion-corpus --matched docs/evidence/motion-corpus/matched-a3.json
+dotnet Tools/MatchViewer3D/bin/Release/net11.0/StadiumRendererProbe.dll --motion-corpus --matched docs/evidence/motion-corpus/matched-a3.json
 ```
 
 ## Unit acceptance

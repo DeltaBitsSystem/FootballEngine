@@ -1,0 +1,78 @@
+[
+ {
+  "name": "receive_00",
+  "speed": 0.0,
+  "authoredSpeed": 0.0,
+  "period": 2.0,
+  "touchFrame": 60,
+  "touchAnkleFromPelvis": [
+   -0.165,
+   -0.704,
+   0.308
+  ],
+  "frames": 121,
+  "poleAngleDegrees": -105,
+  "poleError": 0.0097,
+  "maxBakeError": 3e-06,
+  "maxPlantedLegExtension": 0.9033,
+  "maxBallSlipPerFrame": 0.0,
+  "lowestBall": 0.0203
+ },
+ {
+  "name": "receive_15",
+  "speed": 1.5,
+  "authoredSpeed": 1.5235,
+  "period": 0.8333,
+  "touchFrame": 111,
+  "touchAnkleFromPelvis": [
+   -0.144,
+   -0.706,
+   0.281
+  ],
+  "frames": 201,
+  "poleAngleDegrees": -90,
+  "poleError": 0.0329,
+  "maxBakeError": 3e-06,
+  "maxPlantedLegExtension": 0.9047,
+  "maxBallSlipPerFrame": 0.0,
+  "lowestBall": 0.0203
+ },
+ {
+  "name": "receive_30",
+  "speed": 3.0,
+  "authoredSpeed": 3.0329,
+  "period": 0.7333,
+  "touchFrame": 94,
+  "touchAnkleFromPelvis": [
+   -0.139,
+   -0.7,
+   0.278
+  ],
+  "frames": 177,
+  "poleAngleDegrees": -90,
+  "poleError": 0.0376,
+  "maxBakeError": 7e-06,
+  "maxPlantedLegExtension": 0.9083,
+  "maxBallSlipPerFrame": 0.0,
+  "lowestBall": 0.0203
+ },
+ {
+  "name": "receive_55",
+  "speed": 5.5,
+  "authoredSpeed": 5.6314,
+  "period": 0.6,
+  "touchFrame": 76,
+  "touchAnkleFromPelvis": [
+   -0.133,
+   -0.689,
+   0.272
+  ],
+  "frames": 145,
+  "poleAngleDegrees": -90,
+  "poleError": 0.0439,
+  "maxBakeError": 8e-06,
+  "maxPlantedLegExtension": 0.9082,
+  "maxBallSlipPerFrame": 0.0,
+  "lowestBall": 0.0203
+ }
+]

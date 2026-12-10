@@ -447,6 +447,275 @@ module FallPoseTests =
 
                           Expect.isGreaterThan (List.last heads) 1.4f "the head is up at the end") ]
 
+    /// A contact Core announces at contactTick, meeting at commitTick and recovered by endTick. The point is in Core's
+    /// pitch frame: the other player for a body contact, the ball for a tackle.
+    let private contactCommit = contactTick + 6
+    let private contactEnd = contactTick + 20
+
+    let private contactRecord (family: MotionFamily) (effector: MotionEffector) (point: Vector3) : MotionEvidence =
+        { Sequence = 1UL
+          TaskId = 41UL
+          Actor = PlayerId 1
+          Generation = 1
+          Family = family
+          Effector = effector
+          Phase = MotionEvidencePhase.Prepared
+          OccurredAt = contactTick * 1<subtick>
+          AvailableAt = contactTick * 1<subtick>
+          StartedAt = contactTick * 1<subtick>
+          CommitAt = contactCommit * 1<subtick>
+          EndsAt = contactEnd * 1<subtick>
+          PredictedPoint = point
+          ConfirmedPoint = ValueNone
+          BallCenter = point
+          IncomingVelocity = ValueNone
+          OutgoingVelocity = ValueNone }
+
+    /// Core's +X seen in the actor-local frame of a root facing 0.
+    let private ahead =
+        Vector3.TransformNormal(Vector3.UnitX, Matrix4x4.CreateRotationY(-MotionInput.facing 0.0f))
+
+    let private contactSuite (label: string) (path: Path) =
+        let rig = rigOf path
+        let opponent = Vector3(1.2f, 0.0f, 0.0f)
+
+        let challenge =
+            solo [| contactRecord MotionFamily.Challenge MotionEffector.Body opponent |] 60
+
+        let base' time = worldOf path (noFall ()) time
+        let hand (world: Matrix4x4[]) (arm: RigLimb) = world[arm.End].Translation
+
+        testList
+            label
+            [ testCase "a shoulder challenge leans the chest into the other player and lowers the hips" (fun _ ->
+                  let meeting = worldOf path challenge (float contactCommit)
+                  let upright = base' (float contactCommit)
+                  let headShift = meeting[rig.Head].Translation - upright[rig.Head].Translation
+
+                  Expect.isGreaterThan (Vector3.Dot(headShift, ahead)) 0.05f "the head goes toward the other player"
+
+                  Expect.isLessThan
+                      meeting[rig.Pelvis].Translation.Y
+                      (upright[rig.Pelvis].Translation.Y - 0.03f)
+                      "the hips are lower"
+
+                  // The matched solve eases the last few centimetres of reach (soft IK), so a lowered hip can draw
+                  // a nearly straight leg in by a centimetre or two; a skating foot would move by decimetres.
+                  for leg in [| rig.LeftLeg; rig.RightLeg |] do
+                      Expect.isLessThan
+                          (Vector3.Distance(meeting[leg.End].Translation, upright[leg.End].Translation))
+                          0.025f
+                          "the feet stay where they were planted")
+              testCase "the near hand goes out toward the other player" (fun _ ->
+                  let meeting = worldOf path challenge (float contactCommit)
+                  let upright = base' (float contactCommit)
+
+                  let reach (world: Matrix4x4[]) =
+                      max (Vector3.Dot(hand world rig.LeftArm, ahead)) (Vector3.Dot(hand world rig.RightArm, ahead))
+
+                  Expect.isGreaterThan (reach meeting) (reach upright + 0.1f) "one hand is well out toward him")
+              testCase "after its recovery a body contact leaves the base pose" (fun _ ->
+                  Expect.isLessThan
+                      (maxDifference (worldOf path challenge (float contactEnd)) (base' (float contactEnd)))
+                      1e-3f
+                      "the run takes the body back")
+              testCase "a standing tackle drops the hips and leans over the ball" (fun _ ->
+                  let ball = Vector3(0.9f, -0.15f, 0.11f)
+
+                  let lunge =
+                      solo [| contactRecord MotionFamily.Tackle MotionEffector.RightFoot ball |] 60
+
+                  let meeting = worldOf path lunge (float contactCommit)
+                  let upright = base' (float contactCommit)
+                  let headShift = meeting[rig.Head].Translation - upright[rig.Head].Translation
+
+                  Expect.isGreaterThan (Vector3.Dot(headShift, ahead)) 0.08f "the head goes over the ball"
+
+                  Expect.isLessThan
+                      meeting[rig.Pelvis].Translation.Y
+                      (upright[rig.Pelvis].Translation.Y - 0.06f)
+                      "the hips are lower")
+              testCase "a sliding tackle sits the hips down with the leading boot on the ball" (fun _ ->
+                  let ball = Vector3(1.0f, -0.15f, 0.11f)
+
+                  let slide =
+                      solo [| contactRecord MotionFamily.SlidingTackle MotionEffector.RightFoot ball |] 60
+
+                  let meeting = worldOf path slide (float contactCommit)
+                  let upright = base' (float contactCommit)
+                  let boot = Vector3.Transform(rig.RightLeg.BallSocket, meeting[rig.RightLeg.End])
+
+                  let target =
+                      MotionInput.localPoint Vector3.Zero (MotionInput.facing 0.0f) (MotionInput.vector ball)
+
+                  Expect.isLessThan
+                      meeting[rig.Pelvis].Translation.Y
+                      (upright[rig.Pelvis].Translation.Y - 0.3f)
+                      "the hips are down by the pitch"
+
+                  Expect.isLessThan (Vector3.Distance(boot, target)) 0.03f "the leading boot meets the ball"
+
+                  Expect.isGreaterThan meeting[rig.Head].Translation.Y 0.6f "the chest stays up to see the ball"
+
+                  let lowest = meeting |> Array.indexed |> Array.minBy (fun (_, m) -> m.Translation.Y)
+
+                  Expect.isGreaterThanOrEqual
+                      (snd lowest).Translation.Y
+                      -0.03f
+                      $"nothing goes through the pitch (lowest is {rig.Names[fst lowest]})")
+              testCase
+                  "a wide goalkeeper dive lays the body out toward the ball without going through the pitch"
+                  (fun _ ->
+                      let diveEnd = contactCommit + 48
+                      let ball = Vector3(1.5f, 0.0f, 0.6f)
+
+                      let dive =
+                          solo
+                              [| { contactRecord MotionFamily.Goalkeeper MotionEffector.BothHands ball with
+                                     EndsAt = diveEnd * 1<subtick> } |]
+                              80
+
+                      let meeting = worldOf path dive (float contactCommit)
+                      let upright = base' (float contactCommit)
+
+                      Expect.isLessThan
+                          meeting[rig.Pelvis].Translation.Y
+                          (upright[rig.Pelvis].Translation.Y - 0.35f)
+                          "the keeper drops into the horizontal dive"
+
+                      let lowest = meeting |> Array.indexed |> Array.minBy (fun (_, m) -> m.Translation.Y)
+
+                      Expect.isGreaterThanOrEqual
+                          (snd lowest).Translation.Y
+                          -0.03f
+                          $"nothing goes through the pitch during the dive (lowest is {rig.Names[fst lowest]})"
+
+                      let recovered = worldOf path dive (float diveEnd)
+
+                      Expect.isGreaterThan
+                          recovered[rig.Head].Translation.Y
+                          1.4f
+                          "the keeper is back on his feet at the end")
+              testCase "a header arches back on approach and snaps forward through the ball" (fun _ ->
+                  let ball = Vector3(1.2f, 0.0f, 1.85f)
+
+                  let header =
+                      solo [| contactRecord MotionFamily.Header MotionEffector.Head ball |] 60
+
+                  let approach = worldOf path header (float contactCommit - 1.0)
+                  let uprightApproach = base' (float contactCommit - 1.0)
+                  let strikeTick = float contactCommit + float (contactEnd - contactCommit) * 0.35
+                  let strike = worldOf path header strikeTick
+                  let uprightStrike = base' strikeTick
+
+                  let backShift =
+                      approach[rig.Head].Translation - uprightApproach[rig.Head].Translation
+
+                  let forwardShift =
+                      strike[rig.Head].Translation - uprightStrike[rig.Head].Translation
+
+                  Expect.isLessThan (Vector3.Dot(backShift, ahead)) -0.05f "the head cocks back before contact"
+                  Expect.isGreaterThan (Vector3.Dot(forwardShift, ahead)) 0.08f "the head snaps forward into the ball"
+
+                  Expect.isLessThan
+                      (maxDifference (worldOf path header (float contactEnd)) (base' (float contactEnd)))
+                      1e-3f
+                      "the body recovers after the header")
+              testCase "a jump landing absorbs impact by dropping the hips and recovers" (fun _ ->
+                  let landing =
+                      solo
+                          [| { contactRecord MotionFamily.Landing MotionEffector.Body Vector3.Zero with
+                                 CommitAt = contactTick * 1<subtick>
+                                 EndsAt = contactTick * 1<subtick> } |]
+                          60
+
+                  let mid =
+                      float contactTick
+                      + float (config.LandingDurationSeconds / config.TickSeconds) * 0.5
+
+                  let absorbed = worldOf path landing mid
+                  let upright = base' mid
+
+                  Expect.isLessThan
+                      absorbed[rig.Pelvis].Translation.Y
+                      (upright[rig.Pelvis].Translation.Y - 0.08f)
+                      "the hips drop to absorb the landing"
+
+                  let finish =
+                      float contactTick
+                      + float (config.LandingDurationSeconds / config.TickSeconds)
+                      + 1.0
+
+                  Expect.isLessThan
+                      (maxDifference (worldOf path landing finish) (base' finish))
+                      1e-3f
+                      "the hips return after absorbing the landing") ]
+
+    let private contactRanking =
+        testList
+            "contact ranking"
+            [ testCase "being knocked over outranks the contact he was making" (fun _ ->
+                  let runtime =
+                      solo
+                          // Core's ids as published: contact actions carry the high bit, body reactions the next
+                          // one down, so the challenge has the larger id and only the ranking lets the fall win.
+                          [| { contactRecord MotionFamily.Challenge MotionEffector.Body (Vector3(1.2f, 0.0f, 0.0f)) with
+                                 TaskId = 0x8000000000000001UL }
+                             { fallRecord (Vector2(1.0f, 0.0f)) with
+                                 Sequence = 2UL
+                                 TaskId = 0x4000000000000001UL } |]
+                          40
+
+                  Expect.equal (planOf runtime 1 30.0).Body.Kind BodyKind.Fall "the fall is drawn, not the challenge")
+              testCase "each contact family has its own body and a slide knows its leading leg" (fun _ ->
+                  let kindOf family effector =
+                      (planOf (solo [| contactRecord family effector (Vector3(1.2f, 0.0f, 0.0f)) |] 20) 1 14.0).Body
+
+                  Expect.equal (kindOf MotionFamily.Challenge MotionEffector.Body).Kind BodyKind.Brace "challenge"
+                  Expect.equal (kindOf MotionFamily.Shield MotionEffector.Body).Kind BodyKind.Brace "shield"
+                  Expect.equal (kindOf MotionFamily.Contain MotionEffector.Body).Kind BodyKind.Brace "contain"
+                  Expect.equal (kindOf MotionFamily.Tackle MotionEffector.LeftFoot).Kind BodyKind.Lunge "tackle"
+
+                  let slide = kindOf MotionFamily.SlidingTackle MotionEffector.LeftFoot
+                  Expect.equal slide.Kind BodyKind.Slide "sliding tackle"
+                  Expect.isFalse slide.RightLeads "a left-foot slide leads with the left"
+
+                  Expect.isTrue
+                      (kindOf MotionFamily.SlidingTackle MotionEffector.RightFoot).RightLeads
+                      "a right-foot slide leads with the right"
+
+                  let wideDive =
+                      (planOf
+                          (solo
+                              [| { contactRecord
+                                       MotionFamily.Goalkeeper
+                                       MotionEffector.BothHands
+                                       (Vector3(1.2f, 0.0f, 0.6f)) with
+                                     EndsAt = (contactCommit + 48) * 1<subtick> } |]
+                              20)
+                          1
+                          14.0)
+
+                  Expect.equal wideDive.Body.Kind BodyKind.Dive "wide goalkeeper save dives"
+
+                  let closeSave =
+                      (planOf
+                          (solo
+                              [| contactRecord
+                                     MotionFamily.Goalkeeper
+                                     MotionEffector.BothHands
+                                     (Vector3(0.2f, 0.0f, 1.2f)) |]
+                              20)
+                          1
+                          14.0)
+
+                  Expect.isFalse closeSave.Body.Active "a close goalkeeper gather stays on his feet"
+                  Expect.isTrue closeSave.Hands.IsKeeper "a close goalkeeper gather still drives both hands"
+
+                  Expect.equal (kindOf MotionFamily.Header MotionEffector.Head).Kind BodyKind.Header "header"
+
+                  Expect.equal (kindOf MotionFamily.Landing MotionEffector.Body).Kind BodyKind.Landing "landing") ]
+
     let tests =
         testList
             "FallPose"
@@ -456,4 +725,7 @@ module FallPoseTests =
               staggerTests
               otherActorTests
               stoppageTests
-              getUpTests ]
+              getUpTests
+              contactSuite "body contact (PoseEvaluation)" Procedural
+              contactSuite "body contact (MotionMatching)" Matched
+              contactRanking ]

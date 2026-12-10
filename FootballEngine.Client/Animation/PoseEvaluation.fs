@@ -133,7 +133,7 @@ module PoseEvaluation =
     let internal throwMix (config: AnimationConfig) time (hands: HandOverlay) =
         let hold = throwHold config hands
 
-        if not hands.Active || time < hands.Start then
+        if not hands.Active || hands.IsKeeper || time < hands.Start then
             0.0f
         elif time < hold then
             smoothstep (progress hands.Start hold time)
@@ -145,7 +145,7 @@ module PoseEvaluation =
     /// The chest carries the wind-up arch and then the forward drive; it is the same local channel the lean uses,
     /// so the rig needs no spine corrective for it.
     let internal throwTorsoPitch (config: AnimationConfig) time (hands: HandOverlay) =
-        if not hands.Active || time < hands.Start then
+        if not hands.Active || hands.IsKeeper || time < hands.Start then
             0.0f
         elif time <= hands.Commit then
             -config.ThrowLoadingArch * smoothstep (progress hands.Start hands.Commit time)
@@ -381,31 +381,45 @@ module PoseEvaluation =
             { rig.RightLeg with
                 Socket = taskSocket config time plan.RightOverlay rig.RightLeg stature }
 
+        let leftAim =
+            MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Left plan.LeftOverlay)
+
+        let rightAim =
+            MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Right plan.RightOverlay)
+
         let left =
-            BodyFall.footGoal
-                config
-                (MotionTime.value time)
-                plan.Body
-                leftLeg
-                scratch.World
-                (MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Left plan.LeftOverlay))
+            BodyFall.footGoal config (MotionTime.value time) plan.Body leftLeg scratch.World leftAim
 
         let right =
-            BodyFall.footGoal
-                config
-                (MotionTime.value time)
-                plan.Body
-                rightLeg
-                scratch.World
-                (MotionInput.localPoint rootPosition facing (footTaskTarget config time plan.Right plan.RightOverlay))
+            BodyFall.footGoal config (MotionTime.value time) plan.Body rightLeg scratch.World rightAim
+
+        let left =
+            BodyFall.slideFoot config (MotionTime.value time) plan.Body facing rig scratch.World 0 left
+
+        let leftLeg =
+            { leftLeg with
+                Pole = BodyFall.slidePole config (MotionTime.value time) plan.Body rig scratch.World 0 leftLeg.Pole }
+
+        let rightLeg =
+            { rightLeg with
+                Pole = BodyFall.slidePole config (MotionTime.value time) plan.Body rig scratch.World 1 rightLeg.Pole }
+
+        let right =
+            BodyFall.slideFoot config (MotionTime.value time) plan.Body facing rig scratch.World 1 right
         // Fix socket orientation before solving its point, then restore it after chain rotations.
         orientFoot config time rig scratch.World leftLeg plan.Left
         orientFoot config time rig scratch.World rightLeg plan.Right
 
         let pelvisDrop =
-            min
-                (config.PelvisMaxDrop * stature)
-                (max (requiredPelvisDrop scratch.World leftLeg left) (requiredPelvisDrop scratch.World rightLeg right))
+            max
+                (min
+                    (config.PelvisMaxDrop * stature)
+                    (max
+                        (requiredPelvisDrop scratch.World leftLeg left)
+                        (requiredPelvisDrop scratch.World rightLeg right)))
+                (max
+                    (BodyFall.crouchDrop config (MotionTime.value time) plan.Body * stature)
+                    (BodyFall.slideDrop config (MotionTime.value time) plan.Body rig scratch.World left right stature))
 
         if pelvisDrop > 0.0f then
             let offset = Matrix4x4.CreateTranslation(0.0f, -pelvisDrop, 0.0f)
@@ -424,6 +438,7 @@ module PoseEvaluation =
         // The topple comes after the legs are solved: the feet are not planted during a fall, so the solve sees the
         // upright body it was posed for, and the arms below are placed on the toppled body.
         BodyFall.applyTopple config rig plan.Body (MotionTime.value time) facing scratch.World
+
         let speed = Vector3(plan.Root.Velocity.X, plan.Root.Velocity.Y, 0.0f).Length()
         let stride = left.Z - right.Z
         let leftProcedural = armTarget config speed scratch.World rig.LeftArm (-stride)
@@ -440,6 +455,25 @@ module PoseEvaluation =
                 leftProcedural
                 rightProcedural
 
+        let struct (leftFallen, rightFallen) =
+            match
+                BodyFall.keeperHands
+                    config
+                    (MotionTime.value time)
+                    plan.Hands
+                    rig
+                    scratch.World
+                    (MotionInput.localPoint rootPosition facing plan.Hands.Ball)
+            with
+            | ValueSome(struct (leftGoal, rightGoal, weight)) ->
+                struct (Vector3.Lerp(leftFallen, leftGoal, weight), Vector3.Lerp(rightFallen, rightGoal, weight))
+            | ValueNone ->
+                match BodyFall.braceArm config (MotionTime.value time) plan.Body facing rig scratch.World with
+                | ValueSome(struct (_, MotionEffector.LeftHand, goal, weight)) ->
+                    struct (Vector3.Lerp(leftFallen, goal, weight), rightFallen)
+                | ValueSome(struct (_, _, goal, weight)) -> struct (leftFallen, Vector3.Lerp(rightFallen, goal, weight))
+                | ValueNone -> struct (leftFallen, rightFallen)
+
         solveHands
             config
             (MotionTime.value time)
@@ -454,8 +488,15 @@ module PoseEvaluation =
             Vector3.UnitX
 
         BodyFall.clampPitch config rig plan.Body (MotionTime.value time) scratch.World
+
         ConstraintSolve.correctives rig scratch.World
         BodyFall.applyStagger config rig plan.Body (MotionTime.value time) facing scratch.World
+        BodyFall.applyLean config rig plan.Body (MotionTime.value time) facing scratch.World
+
+        match BodyFall.slideHand config (MotionTime.value time) plan.Body facing rig scratch.World with
+        | ValueSome(struct (arm, effector, goal, weight)) ->
+            BodyFall.solveArmBlended rig scratch.World plan.Root.Actor effector arm goal weight
+        | ValueNone -> ()
 
         for joint = 0 to rig.JointNodes.Length - 1 do
             palette[offset + joint] <-

@@ -24,13 +24,13 @@
   "foot.R",
   "toe.R"
  ],
- "bytes": 11081267,
- "sha256": "631daf4c4b456765a376bda61b2adf90f5dd7756d77af20065b491a2c9f87584",
- "frames": 57375,
+ "bytes": 11460312,
+ "sha256": "9b7209425b5a9e27545c9d192b2d01fb5f12813e004fded4c01447cc719197d0",
+ "frames": 59333,
  "families": {
   "locomotion": {
-   "clips": 70,
-   "frames": 7656
+   "clips": 76,
+   "frames": 8970
   },
   "footwork": {
    "clips": 28,
@@ -47,6 +47,10 @@
   "reach": {
    "clips": 18,
    "frames": 9967
+  },
+  "receive": {
+   "clips": 4,
+   "frames": 644
   }
  },
  "clips": [
@@ -2861,6 +2865,244 @@
    "sourceHeadRollDegrees": 1.0,
    "meanSpeed": 0.634,
    "description": "Throw and Catch"
+  },
+  {
+   "trial": "jog_30",
+   "family": "locomotion",
+   "frames": 265,
+   "seconds": 4.417,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.185,
+    0.181
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.98,
+   "description": "FootballEngine authored: jog at 3.0 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "jog_40",
+   "family": "locomotion",
+   "frames": 253,
+   "seconds": 4.217,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.17,
+    0.166
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.84,
+   "description": "FootballEngine authored: jog at 4.0 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "receive_00",
+   "family": "receive",
+   "frames": 121,
+   "seconds": 2.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    1.0,
+    0.636
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.038,
+   "description": "FootballEngine authored: standing reception at 0.0 m/s, inside of the right foot, Blender IK (author_receive.py)",
+   "touchFrames": [
+    [],
+    [
+     60
+    ]
+   ]
+  },
+  {
+   "trial": "receive_15",
+   "family": "receive",
+   "frames": 201,
+   "seconds": 3.35,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0036,
+   "lowestFootMetres": -0.0002,
+   "contactFraction": [
+    0.284,
+    0.279
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.49,
+   "description": "FootballEngine authored: walking reception at 1.5 m/s, inside of the right foot, Blender IK (author_receive.py)",
+   "touchFrames": [
+    [],
+    [
+     111
+    ]
+   ]
+  },
+  {
+   "trial": "receive_30",
+   "family": "receive",
+   "frames": 177,
+   "seconds": 2.95,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.186,
+    0.181
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 2.952,
+   "description": "FootballEngine authored: reception in stride at 3.0 m/s, inside of the right foot, Blender IK (author_receive.py)",
+   "touchFrames": [
+    [],
+    [
+     94
+    ]
+   ]
+  },
+  {
+   "trial": "receive_55",
+   "family": "receive",
+   "frames": 145,
+   "seconds": 2.417,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.145,
+    0.138
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 5.446,
+   "description": "FootballEngine authored: reception in stride at 5.5 m/s, inside of the right foot, Blender IK (author_receive.py)",
+   "touchFrames": [
+    [],
+    [
+     76
+    ]
+   ]
+  },
+  {
+   "trial": "run_55",
+   "family": "locomotion",
+   "frames": 217,
+   "seconds": 3.617,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.143,
+    0.138
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 5.508,
+   "description": "FootballEngine authored: run at 5.5 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "run_65",
+   "family": "locomotion",
+   "frames": 205,
+   "seconds": 3.417,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.151,
+    0.146
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 6.442,
+   "description": "FootballEngine authored: run at 6.5 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "run_75",
+   "family": "locomotion",
+   "frames": 193,
+   "seconds": 3.217,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.13,
+    0.124
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 7.41,
+   "description": "FootballEngine authored: run at 7.5 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "run_85",
+   "family": "locomotion",
+   "frames": 181,
+   "seconds": 3.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.138,
+    0.133
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 8.434,
+   "description": "FootballEngine authored: run at 8.5 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
   }
  ]
 }

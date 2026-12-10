@@ -8,7 +8,7 @@ open System.Security.Cryptography
 open FootballEngine.Core.Match
 
 module MotionIdentity =
-    let plannerVersion = 6
+    let plannerVersion = 9
 
     let rigHash (rigPath: string) =
         let manifestPath = Path.ChangeExtension(rigPath, null) + "-motion.json"

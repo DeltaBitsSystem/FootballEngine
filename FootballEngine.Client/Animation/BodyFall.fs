@@ -20,8 +20,13 @@ module BodyFall =
 
     /// Progress through the get-up in [0, 1], or -1 before it. The rise cannot start before the body has landed.
     let private rise (config: AnimationConfig) (time: float32) (body: BodyOverlay) =
-        let riseStart =
-            max body.Ground (body.Finish - config.FallGetUpSeconds / config.TickSeconds)
+        let getUpSeconds =
+            if body.Kind = BodyKind.Dive then
+                config.DiveGetUpSeconds
+            else
+                config.FallGetUpSeconds
+
+        let riseStart = max body.Ground (body.Finish - getUpSeconds / config.TickSeconds)
 
         if time < riseStart then
             -1.0f
@@ -58,80 +63,113 @@ module BodyFall =
     /// prone he pushes up on straight arms and draws his knees under him, supine he sits up on his hands and draws
     /// his feet in, and both rise out of a crouch over the feet, so the body never lifts off the pitch as a plank.
     let private stage (config: AnimationConfig) (time: float32) (body: BodyOverlay) =
+        let isDive = within body BodyKind.Dive time
+
         let lying: GetUpPose =
-            { Pitch =
-                if body.Prone then
-                    config.FallPronePitch
-                else
-                    config.FallSupinePitch
-              Hip = config.FallHipFlex
-              Knee = config.FallKneeFlex }
-
-        if not (within body BodyKind.Fall time) then
-            upright
-        elif time < body.Ground then
-            // The topple accelerates from rest, so the body starts to go at the contact; the knees buckle first.
-            let u = progress body.Start body.Ground time
-            let w = u * u
-            let buckle = min 1.0f (w / config.FallLegBuckleShare)
-
-            { Rest = w
-              Hip = lying.Hip * buckle
-              Knee = lying.Knee * buckle
-              Pitch = lying.Pitch * w
-              Snap = 0.0f
-              Hands = w }
-        else
-            let r = rise config time body
-
-            let first, second =
-                if body.Prone then
-                    config.FallPushUpPose, config.FallKneelPose
-                else
-                    config.FallSitUpPose, config.FallSitTuckPose
-
-            // Prone he leans on toward the push over his feet; supine he rocks forward against it onto them.
-            let crouch =
-                if body.Prone then
-                    config.FallCrouchPose
-                else
-                    { config.FallCrouchPose with
-                        Pitch = -config.FallCrouchPose.Pitch }
-
-            let span (a: float32) (b: float32) = smoothstep ((r - a) / (b - a))
-
-            let held (pose: GetUpPose) rest hands =
-                { Rest = rest
-                  Hip = pose.Hip
-                  Knee = pose.Knee
-                  Pitch = pose.Pitch
-                  Snap = rest
-                  Hands = hands }
-
-            if r < 0.0f then
-                { held lying 1.0f 1.0f with
-                    Snap = 0.0f }
-            elif r < config.FallPushUpShare then
-                held (toward lying first (span 0.0f config.FallPushUpShare)) 1.0f 1.0f
-            elif r < config.FallTuckShare then
-                held (toward first second (span config.FallPushUpShare config.FallTuckShare)) 1.0f 1.0f
-            elif r < config.FallCrouchShare then
-                let u = span config.FallTuckShare config.FallCrouchShare
-                // The hands leave the pitch as the weight comes over the feet.
-                held (toward second crouch u) 1.0f (1.0f - u)
+            if isDive then
+                { Pitch = config.DivePitch
+                  Hip = config.DiveHipFlex
+                  Knee = config.DiveKneeFlex }
             else
-                let u = span config.FallCrouchShare 1.0f
-                let rest = 1.0f - u
+                { Pitch =
+                    if body.Prone then
+                        config.FallPronePitch
+                    else
+                        config.FallSupinePitch
+                  Hip = config.FallHipFlex
+                  Knee = config.FallKneeFlex }
 
-                let standing: GetUpPose =
-                    { Pitch = 0.0f
-                      Hip = 0.0f
-                      Knee = 0.0f }
+        if not (within body BodyKind.Fall time || isDive) then
+            upright
+        else
+            let ground =
+                if isDive then
+                    let ramp = config.ContactRampSeconds / config.TickSeconds
+                    min (max body.Ground (body.Start + ramp)) (body.Finish - 1.0f)
+                else
+                    body.Ground
 
-                held (toward crouch standing u) rest 0.0f
+            if time < ground then
+                let u = progress body.Start ground time
+
+                if isDive then
+                    // A keeper launches smoothly toward the shot, extending the body without pinning hands to the pitch.
+                    let w = smoothstep u
+
+                    { Rest = w
+                      Hip = lying.Hip * w
+                      Knee = lying.Knee * w
+                      Pitch = lying.Pitch * w
+                      Snap = 0.0f
+                      Hands = 0.0f }
+                else
+                    // The topple accelerates from rest, so the body starts to go at the contact; the knees buckle first.
+                    let w = u * u
+                    let buckle = min 1.0f (w / config.FallLegBuckleShare)
+
+                    { Rest = w
+                      Hip = lying.Hip * buckle
+                      Knee = lying.Knee * buckle
+                      Pitch = lying.Pitch * w
+                      Snap = 0.0f
+                      Hands = w }
+            else
+                let r = rise config time body
+
+                let first, second =
+                    if body.Prone then
+                        config.FallPushUpPose, config.FallKneelPose
+                    else
+                        config.FallSitUpPose, config.FallSitTuckPose
+
+                // Prone he leans on toward the push over his feet; supine he rocks forward against it onto them.
+                let crouch =
+                    if body.Prone then
+                        config.FallCrouchPose
+                    else
+                        { config.FallCrouchPose with
+                            Pitch = -config.FallCrouchPose.Pitch }
+
+                let span (a: float32) (b: float32) = smoothstep ((r - a) / (b - a))
+
+                let held (pose: GetUpPose) rest hands snap =
+                    { Rest = rest
+                      Hip = pose.Hip
+                      Knee = pose.Knee
+                      Pitch = pose.Pitch
+                      Snap = snap
+                      Hands = hands }
+
+                if r < 0.0f then
+                    held lying 1.0f (if isDive then 0.0f else 1.0f) 0.0f
+                elif r < config.FallPushUpShare then
+                    let u = span 0.0f config.FallPushUpShare
+                    // Ease Snap and Hands in during the push-up so a diving keeper never teleports onto the pitch.
+                    let hands = if isDive then u else 1.0f
+                    let snap = if isDive then u else 1.0f
+                    held (toward lying first u) 1.0f hands snap
+                elif r < config.FallTuckShare then
+                    held (toward first second (span config.FallPushUpShare config.FallTuckShare)) 1.0f 1.0f 1.0f
+                elif r < config.FallCrouchShare then
+                    let u = span config.FallTuckShare config.FallCrouchShare
+                    // The hands leave the pitch as the weight comes over the feet.
+                    held (toward second crouch u) 1.0f (1.0f - u) 1.0f
+                else
+                    let u = span config.FallCrouchShare 1.0f
+                    let rest = 1.0f - u
+
+                    let standing: GetUpPose =
+                        { Pitch = 0.0f
+                          Hip = 0.0f
+                          Knee = 0.0f }
+
+                    held (toward crouch standing u) rest 0.0f rest
 
     /// Share of the fall in the body, from 0 upright to 1 lying or getting up; it falls to 0 as he stands.
     let fallWeight (config: AnimationConfig) (time: float32) (body: BodyOverlay) = (stage config time body).Rest
+
+    /// Share of the pitch-support hands during a fall or get-up, 0 while a diving keeper is reaching for the ball.
+    let handWeight (config: AnimationConfig) (time: float32) (body: BodyOverlay) = (stage config time body).Hands
 
     /// A stagger is one lean against the push: it peaks mid-interval and returns the chest upright.
     let staggerWeight (time: float32) (body: BodyOverlay) =
@@ -161,6 +199,21 @@ module BodyFall =
         bend local leg.Upper (-hip)
         bend local leg.Lower knee
 
+    /// Share of airborne knee tuck in [0, 1] when a jumping player's root is off the pitch.
+    let airborneWeight (rootHeight: float32) =
+        if rootHeight <= 0.03f then
+            0.0f
+        else
+            smoothstep ((rootHeight - 0.03f) / 0.32f)
+
+    /// While airborne from a jump, fold hips and knees slightly so the legs tuck athletically instead of dangling.
+    let applyAirborne (rig: RigDefinition) (rootHeight: float32) (local: RigLocalPose[]) =
+        let w = airborneWeight rootHeight
+
+        if w > 0.0f then
+            flexLeg local rig.LeftLeg (0.24f * w) (0.48f * w)
+            flexLeg local rig.RightLeg (0.24f * w) (0.48f * w)
+
     /// The fall replaces the running pose with the rest pose as it takes hold, so a lying body does not keep
     /// running under the clip. Hips and knees then fold in the local pose, before forward kinematics.
     let applyLocal
@@ -185,6 +238,7 @@ module BodyFall =
 
             flexLeg local rig.LeftLeg held.Hip held.Knee
             flexLeg local rig.RightLeg held.Hip held.Knee
+
 
     /// Where a leg's ankle socket sits in the solved pose. The caller passes the leg with its socket already
     /// resolved, exactly as the solver will see it.
@@ -308,8 +362,10 @@ module BodyFall =
             // The chest faces the push when prone and away from it when supine; the turn follows that chest.
             let chest = if body.Prone then push else -push
 
+            // Asin(chest.X) matches Atan2 in the forward hemisphere and stays continuous when the push passes behind
+            // the actor, avoiding the +-pi branch cut that snapped a diving keeper's yaw by 2 * FallYawLimit in one frame.
             let turn =
-                Math.Clamp(MathF.Atan2(chest.X, chest.Z), -config.FallYawLimit, config.FallYawLimit)
+                Math.Clamp(MathF.Asin(Math.Clamp(chest.X, -1.0f, 1.0f)), -config.FallYawLimit, config.FallYawLimit)
                 * weight
 
             let pivot =
@@ -401,3 +457,386 @@ module BodyFall =
 
             for node = rig.Torso to rig.DescendantEnds[rig.Torso] do
                 world[node] <- world[node] * motion
+
+    /// How much of a body contact or tackle is in the body: it builds up to the contact, over at least the ramp, and
+    /// eases back through the recovery, so the player leans in or goes down, meets the other body or the ball, and
+    /// comes back to his run. A contact announced late peaks just after it lands rather than popping into place.
+    let contactWeight (config: AnimationConfig) (time: float32) (body: BodyOverlay) =
+        if
+            not (
+                within body BodyKind.Brace time
+                || within body BodyKind.Lunge time
+                || within body BodyKind.Slide time
+            )
+        then
+            0.0f
+        else
+            let ramp = config.ContactRampSeconds / config.TickSeconds
+            let peak = min (max body.Ground (body.Start + ramp)) (body.Finish - 1.0f)
+
+            // A slider stays down while Core holds him on the ground and only rises over the get-up at its end.
+            let release =
+                if body.Kind = BodyKind.Slide then
+                    max peak (body.Finish - config.SlideGetUpSeconds / config.TickSeconds)
+                else
+                    peak
+
+            if time < peak then
+                smoothstep (progress body.Start peak time)
+            elif time < release then
+                1.0f
+            else
+                1.0f - smoothstep (progress release body.Finish time)
+
+    /// Hip drop of a body contact, tackle or jump landing, in metres at standard stature. The feet stay on their
+    /// targets, so the solve bends the knees under the lowered hips.
+    let crouchDrop (config: AnimationConfig) (time: float32) (body: BodyOverlay) =
+        if within body BodyKind.Landing time then
+            let u = progress body.Start body.Finish time
+            MathF.Sin(MathF.PI * u) * config.LandingDrop
+        else
+            let weight = contactWeight config time body
+
+            if weight <= 0.0f then
+                0.0f
+            else
+                match body.Kind with
+                | BodyKind.Lunge -> weight * config.LungeDrop
+                | BodyKind.Slide -> 0.0f
+                | _ -> weight * config.BraceDrop
+
+    /// Hip drop of a slide, in the units of the solve: as low as the leading leg needs to arrive nearly straight on
+    /// its target, never lower than SlideDrop. A ball far ahead takes the hips all the way down; one at the feet
+    /// barely lowers them, since a folded leg could not reach it.
+    let slideDrop
+        (config: AnimationConfig)
+        (time: float32)
+        (body: BodyOverlay)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        (leftTarget: Vector3)
+        (rightTarget: Vector3)
+        (stature: float32)
+        =
+        let weight = contactWeight config time body
+
+        if weight <= 0.0f || body.Kind <> BodyKind.Slide then
+            0.0f
+        else
+            let struct (leg, target) =
+                if body.RightLeads then
+                    struct (rig.RightLeg, rightTarget)
+                else
+                    struct (rig.LeftLeg, leftTarget)
+
+            let hip = world[leg.Upper].Translation
+            let knee = world[leg.Lower].Translation
+            let ankle = world[leg.End].Translation
+
+            let reach =
+                (Vector3.Distance(hip, knee) + Vector3.Distance(knee, ankle))
+                * config.SlideLegExtension
+
+            let across = Vector2(target.X - hip.X, target.Z - hip.Z).LengthSquared()
+            let height = hip.Y - target.Y
+            let wanted = height - MathF.Sqrt(max 0.0f (reach * reach - across))
+            weight * Math.Clamp(wanted, 0.0f, config.SlideDrop * stature)
+
+    /// Horizontal unit vector from the right hip to the left one, and whether the left side is nearer to the
+    /// direction of the contact. The hips, not the shoulders: the captured shoulders swing with every stride, and the
+    /// near side would flip from arm to arm while the other player stands still.
+    let private nearSide (rig: RigDefinition) (world: Matrix4x4[]) (toward: Vector3) =
+        let across =
+            world[rig.LeftLeg.Upper].Translation - world[rig.RightLeg.Upper].Translation
+
+        let side = Vector3(across.X, 0.0f, across.Z)
+
+        let side =
+            if side.LengthSquared() > 1e-8f then
+                Vector3.Normalize side
+            else
+                Vector3.UnitX
+
+        struct (side, Vector3.Dot(side, toward) >= 0.0f)
+
+    /// The near arm of a body contact goes out toward the other player, forearm across, to hold him off. Returns the
+    /// arm, its effector, the hand's goal and the contact's weight.
+    let braceArm
+        (config: AnimationConfig)
+        (time: float32)
+        (body: BodyOverlay)
+        (facing: float32)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        =
+        let weight = contactWeight config time body
+
+        if weight <= 0.0f || body.Kind <> BodyKind.Brace then
+            ValueNone
+        else
+            let toward = localPush body facing
+            let struct (_, leftNear) = nearSide rig world toward
+
+            let struct (arm, effector) =
+                if leftNear then
+                    struct (rig.LeftArm, MotionEffector.LeftHand)
+                else
+                    struct (rig.RightArm, MotionEffector.RightHand)
+
+            let shoulder = world[arm.Upper].Translation
+
+            let goal =
+                shoulder + toward * config.BraceArmReach - Vector3.UnitY * config.BraceHandDrop
+
+            ValueSome(struct (arm, effector, goal, weight))
+
+    /// The trailing foot of a slide folds in under its hip while the leading one keeps its target on the ball.
+    /// Foot 0 is the left. Targets are in the actor-local frame of the solve.
+    let slideFoot
+        (config: AnimationConfig)
+        (time: float32)
+        (body: BodyOverlay)
+        (facing: float32)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        (foot: int)
+        (target: Vector3)
+        =
+        let weight = contactWeight config time body
+        let trailing = if body.RightLeads then 0 else 1
+
+        if weight <= 0.0f || body.Kind <> BodyKind.Slide || foot <> trailing then
+            target
+        else
+            let toward = localPush body facing
+            let leg = if foot = 0 then rig.LeftLeg else rig.RightLeg
+            let hip = world[leg.Upper].Translation
+            let tuck = Vector3(hip.X, target.Y, hip.Z) - toward * config.SlideTuckBack
+            Vector3.Lerp(target, tuck, weight)
+
+    /// The trailing knee of a slide folds outward, the shin on its side under the thigh; bent forward like a stride
+    /// it would go through the pitch under the lowered hips. Returns the knee pole for the solve of leg `foot`.
+    let slidePole
+        (config: AnimationConfig)
+        (time: float32)
+        (body: BodyOverlay)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        (foot: int)
+        (pole: Vector3)
+        =
+        let weight = contactWeight config time body
+        let trailing = if body.RightLeads then 0 else 1
+
+        if weight <= 0.0f || body.Kind <> BodyKind.Slide || foot <> trailing then
+            pole
+        else
+            let leg = if foot = 0 then rig.LeftLeg else rig.RightLeg
+            let lateral = world[leg.Upper].Translation - world[rig.Pelvis].Translation
+            let outward = Vector3(lateral.X, 0.0f, lateral.Z)
+
+            if outward.LengthSquared() < 1e-8f || pole.LengthSquared() < 1e-8f then
+                pole
+            else
+                let turned = Vector3.Lerp(Vector3.Normalize pole, Vector3.Normalize outward, weight)
+
+                if turned.LengthSquared() < 1e-8f then
+                    pole
+                else
+                    Vector3.Normalize turned * pole.Length()
+
+    /// The trailing hand of a slide props the body on the pitch a little behind its shoulder. Solved after the lean,
+    /// on the final chest. Returns the arm, its effector, the hand's goal and the slide's weight.
+    let slideHand
+        (config: AnimationConfig)
+        (time: float32)
+        (body: BodyOverlay)
+        (facing: float32)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        =
+        let weight = contactWeight config time body
+
+        if weight <= 0.0f || body.Kind <> BodyKind.Slide then
+            ValueNone
+        else
+            let toward = localPush body facing
+
+            let struct (arm, effector) =
+                if body.RightLeads then
+                    struct (rig.LeftArm, MotionEffector.LeftHand)
+                else
+                    struct (rig.RightArm, MotionEffector.RightHand)
+
+            let shoulder = world[arm.Upper].Translation
+
+            let goal =
+                Vector3(shoulder.X, config.FallHandFloor, shoulder.Z)
+                - toward * config.SlideHandBack
+
+            ValueSome(struct (arm, effector, goal, weight))
+
+    /// Both hands of a goalkeeper reaching for a save or gather. Returns the left and right glove targets in actor-local
+    /// space and the blend weight; fades out before a diving keeper enters his get-up so the hands can push off the pitch.
+    let keeperHands
+        (config: AnimationConfig)
+        (time: float32)
+        (hands: HandOverlay)
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        (ballLocal: Vector3)
+        =
+        if not hands.Active || not hands.IsKeeper || time < hands.Start then
+            ValueNone
+        else
+            let fade = config.HandBlendSeconds / config.TickSeconds
+            let ramp = config.ContactRampSeconds / config.TickSeconds
+            let endAt = hands.Finish
+            let releaseAt = max hands.Start (endAt - fade)
+
+            if time > endAt then
+                ValueNone
+            else
+                let reachPeak = min releaseAt (max hands.Commit (hands.Start + ramp))
+
+                let weight =
+                    if time < reachPeak then
+                        smoothstep (progress hands.Start reachPeak time)
+                    elif time <= releaseAt then
+                        1.0f
+                    else
+                        1.0f - smoothstep (progress releaseAt endAt time)
+
+                if weight <= 0.0f then
+                    ValueNone
+                else
+                    let across =
+                        world[rig.LeftArm.Upper].Translation - world[rig.RightArm.Upper].Translation
+
+                    let lateral =
+                        if across.LengthSquared() > 1e-8f then
+                            Vector3.Normalize across
+                        else
+                            Vector3.UnitX
+
+                    let offset = lateral * config.KeeperHandSpacing
+                    ValueSome(struct (ballLocal + offset, ballLocal - offset, weight))
+
+    /// The chest leans into the contact, and for a body contact turns so the near shoulder leads; a slider leans
+    /// back away from the ball; a header arches back on approach and snaps forward into the ball at contact.
+    /// Only the torso subtree moves, after the legs are solved, so the feet stay where the solve planted them.
+    let applyLean
+        (config: AnimationConfig)
+        (rig: RigDefinition)
+        (body: BodyOverlay)
+        (time: float32)
+        (facing: float32)
+        (world: Matrix4x4[])
+        =
+        if within body BodyKind.Header time then
+            let toward = localPush body facing
+            let chest = world[rig.Torso].Translation
+            let axis = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, toward))
+
+            let pitch =
+                if time < body.Ground then
+                    -config.HeaderCockPitch * smoothstep (progress body.Start body.Ground time)
+                else
+                    let snapEnd = body.Ground + (body.Finish - body.Ground) * 0.35f
+
+                    if time < snapEnd then
+                        let u = smoothstep (progress body.Ground snapEnd time)
+
+                        -config.HeaderCockPitch
+                        + (config.HeaderCockPitch + config.HeaderStrikePitch) * u
+                    else
+                        config.HeaderStrikePitch
+                        * (1.0f - smoothstep (progress snapEnd body.Finish time))
+
+            if abs pitch > 1e-5f then
+                let rotation = Quaternion.CreateFromAxisAngle(axis, pitch)
+
+                let motion =
+                    Matrix4x4.CreateTranslation(-chest)
+                    * Matrix4x4.CreateFromQuaternion rotation
+                    * Matrix4x4.CreateTranslation chest
+
+                for node = rig.Torso to rig.DescendantEnds[rig.Torso] do
+                    world[node] <- world[node] * motion
+        else
+            let weight = contactWeight config time body
+
+            if weight > 0.0f then
+                let toward = localPush body facing
+                let chest = world[rig.Torso].Translation
+                let axis = Vector3.Normalize(Vector3.Cross(Vector3.UnitY, toward))
+
+                let pitch =
+                    match body.Kind with
+                    | BodyKind.Lunge -> config.LungePitch * weight
+                    | BodyKind.Slide -> -config.SlidePitch * weight
+                    | _ -> config.BracePitch * weight
+
+                let twist =
+                    if body.Kind = BodyKind.Brace then
+                        let struct (side, leftNear) = nearSide rig world toward
+                        let near = if leftNear then side else -side
+                        let between = MathF.Acos(Math.Clamp(Vector3.Dot(near, toward), -1.0f, 1.0f))
+                        let turn = float32 (sign (Vector3.Cross(near, toward).Y))
+                        turn * min config.BraceTwist between * weight
+                    else
+                        0.0f
+
+                let rotation =
+                    Quaternion.CreateFromAxisAngle(Vector3.UnitY, twist)
+                    * Quaternion.CreateFromAxisAngle(axis, pitch)
+
+                let motion =
+                    Matrix4x4.CreateTranslation(-chest)
+                    * Matrix4x4.CreateFromQuaternion rotation
+                    * Matrix4x4.CreateTranslation chest
+
+                for node = rig.Torso to rig.DescendantEnds[rig.Torso] do
+                    world[node] <- world[node] * motion
+
+    /// Solves an arm onto its goal and keeps `weight` of the solve over the captured arm. Blending the solved joints,
+    /// not the goal, keeps the elbow continuous as a contact fades: a two-bone solve onto the hand's own point
+    /// still turns the elbow to its pole, and stopping it would snap the arm back to the capture.
+    let solveArmBlended
+        (rig: RigDefinition)
+        (world: Matrix4x4[])
+        actor
+        (effector: MotionEffector)
+        (arm: RigLimb)
+        (goal: Vector3)
+        (weight: float32)
+        =
+        if weight > 0.0f then
+            let first = arm.Upper
+            let last = rig.DescendantEnds[arm.Upper]
+            let count = last - first + 1
+            let saved = System.Buffers.ArrayPool<Matrix4x4>.Shared.Rent count
+
+            try
+                Array.blit world first saved 0 count
+                ConstraintSolve.limb (rig, world, actor, effector, arm, goal) |> ignore
+
+                if weight < 1.0f then
+                    for index = 0 to count - 1 do
+                        let mutable s0 = Vector3.Zero
+                        let mutable r0 = Quaternion.Identity
+                        let mutable t0 = Vector3.Zero
+                        let mutable s1 = Vector3.Zero
+                        let mutable r1 = Quaternion.Identity
+                        let mutable t1 = Vector3.Zero
+
+                        if
+                            Matrix4x4.Decompose(saved[index], &s0, &r0, &t0)
+                            && Matrix4x4.Decompose(world[first + index], &s1, &r1, &t1)
+                        then
+                            world[first + index] <-
+                                Matrix4x4.CreateScale(Vector3.Lerp(s0, s1, weight))
+                                * Matrix4x4.CreateFromQuaternion(Quaternion.Slerp(r0, r1, weight))
+                                * Matrix4x4.CreateTranslation(Vector3.Lerp(t0, t1, weight))
+            finally
+                System.Buffers.ArrayPool<Matrix4x4>.Shared.Return saved

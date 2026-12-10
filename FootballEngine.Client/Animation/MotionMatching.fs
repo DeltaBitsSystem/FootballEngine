@@ -49,9 +49,50 @@ type MatchingConfig =
         /// The same easing for a planted foot. It never reaches zero: an anchor at the edge of reach would otherwise
         /// snap the knee straight as the lock engages, yet the most it can cost the anchor is ~37 % of this.
         LockedSoftReach: float32
+        /// How much the thigh's hinge adds to the captured knee bend when aiming an IK knee, per metre of stature.
+        KneeFacingWeight: float32
         /// Families the locomotion search may enter; kicks and reaches are action clips, not gait.
         Families: string[]
+        /// Families whose clips are scanned for strikes the viewer can play in place of a leg-only swing.
+        StrikeFamilies: string[]
+        /// Sole speed (m/s) a swing must peak above, with the other foot planted, to count as a strike.
+        StrikeMinFootSpeed: float32
+        /// Shortest gap between two strikes of the same foot; closer peaks are one swing measured twice.
+        StrikeSeparationSeconds: float32
+        /// Capture played before the contact frame (approach and backswing) and after it (follow-through).
+        StrikeLeadSeconds: float32
+        StrikeFollowSeconds: float32
+        /// Sole height (m) above which a peak is not a ball strike: at contact, and anywhere in the swing.
+        StrikeMaxContactHeight: float32
+        StrikeMaxSwingHeight: float32
+        /// Action families also played reflected, so either foot has the same repertoire.
+        MirrorFamilies: string[]
+        /// Families whose clips mark the frame a foot meets a received ball (contact bits 2 and 3).
+        ReceptionFamilies: string[]
+        /// Largest gap (m/s) between a reception clip's approach and the receiver's speed for it to be played; a
+        /// receiver further off keeps his gait and only the foot reaches.
+        ReceptionMaxSpeedMismatch: float32
+        /// Ball speed per unit of sole speed at contact; turns Core's strike power into the swing to look for.
+        StrikeBallPerFootSpeed: float32
+        /// Cost of a capture approach one m/s off Core's speed, against one m/s of swing speed.
+        StrikeApproachWeight: float32
+        /// Time-warp an action may take to land its contact frame on Core's commit.
+        StrikeMinRate: float32
+        StrikeMaxRate: float32
     }
+
+/// One strike found in the capture: its contact frame is the swing foot's peak speed with the other foot planted,
+/// which is where a kick meets the ball. Entry and Exit bound the approach and the follow-through inside the clip.
+/// An authored reception is held the same way, at the touch frame its clip marks.
+[<Struct>]
+type MotionStrike =
+    { Family: MotionFamily
+      Clip: int
+      Entry: int
+      Contact: int
+      Exit: int
+      Foot: int
+      FootSpeed: float32 }
 
 [<Struct>]
 type MatchedPose =
@@ -105,7 +146,35 @@ module MatchingConfig =
           OverlayBlendSeconds = 0.12f
           SoftReach = 0.04f
           LockedSoftReach = 0.012f
-          Families = [| "locomotion"; "walking"; "footwork" |] }
+          // As much as a 10 degree knee bend on a 0.44 m thigh (7.6 cm), at standard stature: a bent leg keeps its
+          // captured plane, and a straight one, which has none, keeps facing where its thigh faces.
+          KneeFacingWeight = 0.042f
+          Families = [| "locomotion"; "walking"; "footwork" |]
+          StrikeFamilies = [| "kick" |]
+          // A side-foot pass swings the sole at ~5 m/s; walking swing peaks near 3 m/s, so this separates the two.
+          StrikeMinFootSpeed = 4.5f
+          // Shorter than a real double kick takes to reload the leg, longer than one swing's speed wobble.
+          StrikeSeparationSeconds = 0.6f
+          // About two steps of approach and the backswing; the follow-through settles in under half a second.
+          StrikeLeadSeconds = 0.6f
+          StrikeFollowSeconds = 0.45f
+          // A ball sits 0.11 m up; a volley still meets it below the knee. Martial-arts front kicks in the capture
+          // pass the speed test with the sole at hip height and have to be told apart.
+          StrikeMaxContactHeight = 0.3f
+          StrikeMaxSwingHeight = 0.9f
+          // The capture's footballers kick almost only with the right foot.
+          MirrorFamilies = [| "kick"; "receive" |]
+          ReceptionFamilies = [| "receive" |]
+          // The authored receptions are 3 and 5.5 m/s runs. One m/s either way is what the strike warp and the foot
+          // lock absorb; a walking receiver played at a jog's stride would slide his planted foot.
+          ReceptionMaxSpeedMismatch = 1.0f
+          // A struck ball leaves faster than the boot: ~1.2-1.4 for an instep drive, near 1 for a side-foot pass.
+          StrikeBallPerFootSpeed = 1.3f
+          // An approach at the wrong speed slides the support foot; a swing at the wrong speed only reads as effort.
+          StrikeApproachWeight = 2.0f
+          // A kick read at ±40 % still reads as the same kick; beyond it the backswing visibly lunges or drags.
+          StrikeMinRate = 0.6f
+          StrikeMaxRate = 1.4f }
 
     let validate (config: MatchingConfig) =
         let positive values =
@@ -133,6 +202,7 @@ module MatchingConfig =
                        config.OverlayBlendSeconds
                        config.SoftReach
                        config.LockedSoftReach
+                       config.KneeFacingWeight
                        config.PhaseLockSeconds
                        config.RateSlewPerSecond
                        config.RunningSpeed |]
@@ -157,8 +227,28 @@ module MatchingConfig =
             || config.HeadroomFrames < 1
             || config.LockSlipEnd <= config.LockSlipStart
             || config.Families.Length = 0
+            || not (
+                Single.IsFinite config.StrikeApproachWeight
+                && config.StrikeApproachWeight >= 0.0f
+            )
+            || config.StrikeMinRate > 1.0f
+            || config.StrikeMaxRate < 1.0f
+            || not (
+                positive
+                    [| config.StrikeMinFootSpeed
+                       config.StrikeBallPerFootSpeed
+                       config.StrikeMinRate
+                       config.StrikeMaxRate
+                       config.StrikeMaxContactHeight
+                       config.StrikeMaxSwingHeight
+                       config.StrikeSeparationSeconds
+                       config.StrikeLeadSeconds
+                       config.StrikeFollowSeconds
+                       config.ReceptionMaxSpeedMismatch |]
+            )
         then
-            Error "matching weights must be finite and non-negative, with at least one family"
+            Error
+                "matching weights must be finite and non-negative, with at least one family and positive strike limits"
         else
             Ok config
 
@@ -201,6 +291,12 @@ type private Chain(start: int, joints: int) =
     member val PelvisX = Vector3.Zero with get, set
     member val PelvisV = Vector3.Zero with get, set
     member val Locks = Array.zeroCreate<FootLock> 2
+    /// The strike being played (index into the features' strikes), or -1 while the search drives the chain.
+    member val Action = -1 with get, set
+    /// Core's commit for that strike in subticks, where its contact frame has to land.
+    member val ActionContact = 0.0f with get, set
+    /// The task last played, so a strike's own recovery does not start it a second time.
+    member val ActionTask = 0UL with get, set
 
 [<Struct>]
 type private RootState =
@@ -258,6 +354,8 @@ type MotionFeatures =
         /// stride, and its rate in cycles per capture frame.
         Phase: float32[]
         PhaseRate: float32[]
+        /// Strikes in the action families, ordered by clip and contact frame.
+        Strikes: MotionStrike[]
     }
 
 module MotionFeatures =
@@ -398,6 +496,134 @@ module MotionFeatures =
                 Ok nodes
             else
                 Error "pelvis ancestors are not identity binds"
+
+    /// The database with every clip of `families` appended again reflected across the body's sagittal plane: the
+    /// left joints take the right ones' motion and the trajectory turns the other way. Reflection happens on world
+    /// transforms, with a per-joint correction that maps the bind pose onto itself, so it does not depend on the
+    /// left and right bones having mirrored axes.
+    let withMirroredActions (db: MotionDatabase) (rig: RigDefinition) (families: string[]) =
+        validNodes db rig
+        |> Result.map (fun nodes ->
+            let families = Set.ofArray families
+            let sources = db.Clips |> Array.filter (fun clip -> families.Contains clip.Family)
+
+            if sources.Length = 0 then
+                db
+            else
+                let counterpart (name: string) =
+                    let swapped =
+                        if name.EndsWith ".L" then name[.. name.Length - 3] + ".R"
+                        elif name.EndsWith ".R" then name[.. name.Length - 3] + ".L"
+                        else name
+
+                    Array.IndexOf(rig.Names, swapped)
+
+                let mirrorNode = rig.Names |> Array.map counterpart
+                let reflect = Matrix4x4.CreateScale(-1.0f, 1.0f, 1.0f)
+                let count = rig.Bind.Length
+                let bindLocal = Array.copy rig.Bind
+                let bindWorld = Array.create count Matrix4x4.Identity
+                forward rig bindLocal bindWorld
+
+                let rotationOnly (m: Matrix4x4) =
+                    Matrix4x4(
+                        m.M11,
+                        m.M12,
+                        m.M13,
+                        0.0f,
+                        m.M21,
+                        m.M22,
+                        m.M23,
+                        0.0f,
+                        m.M31,
+                        m.M32,
+                        m.M33,
+                        0.0f,
+                        0.0f,
+                        0.0f,
+                        0.0f,
+                        1.0f
+                    )
+
+                let invert (m: Matrix4x4) =
+                    match Matrix4x4.Invert m with
+                    | true, inverse -> inverse
+                    | false, _ -> Matrix4x4.Identity
+
+                // W'_j = B_j · M · B_m⁻¹ · W_m · M: at bind (W_m = B_m) this is B_j, so the rest pose is a fixed point.
+                let correction =
+                    Array.init count (fun node ->
+                        let m = mirrorNode[node]
+
+                        rotationOnly bindWorld[node] * reflect * invert (rotationOnly bindWorld[m]))
+
+                let joints = db.DrivenJoints.Length
+                let total = sources |> Array.sumBy _.Count
+                let start = db.FrameCount
+                let groundX = Array.zeroCreate<float32> total
+                let groundZ = Array.zeroCreate<float32> total
+                let yaw = Array.zeroCreate<float32> total
+                let pelvis = Array.zeroCreate<Vector3> total
+                let contacts = Array.zeroCreate<byte> total
+                let rotations = Array.zeroCreate<Quaternion> (total * joints)
+                let local = Array.zeroCreate<RigLocalPose> count
+                let world = Array.create count Matrix4x4.Identity
+                let mirrored = Array.create count Matrix4x4.Identity
+                let mutable at = 0
+
+                let clips =
+                    [| for clip in sources do
+                           yield
+                               { clip with
+                                   Name = clip.Name + "~mirror"
+                                   Start = start + at
+                                   Count = clip.Count }
+
+                           for frame = clip.Start to clip.Start + clip.Count - 1 do
+                               framePose db rig nodes 1.0f frame local
+                               forward rig local world
+
+                               for node = 0 to count - 1 do
+                                   mirrored[node] <- correction[node] * world[mirrorNode[node]] * reflect
+
+                               for joint = 0 to joints - 1 do
+                                   let node = nodes[joint]
+                                   let parent = rig.Parents[node]
+
+                                   let relative =
+                                       if parent < 0 then
+                                           mirrored[node]
+                                       else
+                                           mirrored[node] * invert mirrored[parent]
+
+                                   rotations[at * joints + joint] <-
+                                       Quaternion.Normalize(Quaternion.CreateFromRotationMatrix(rotationOnly relative))
+
+                               let parent = rig.Parents[rig.Pelvis]
+
+                               let pelvisLocal =
+                                   if parent < 0 then
+                                       mirrored[rig.Pelvis]
+                                   else
+                                       mirrored[rig.Pelvis] * invert mirrored[parent]
+
+                               pelvis[at] <- pelvisLocal.Translation
+                               groundX[at] <- -db.GroundX[frame]
+                               groundZ[at] <- db.GroundZ[frame]
+                               yaw[at] <- -db.Yaw[frame]
+                               let bits = int db.Contacts[frame]
+                               // Left and right swap in each pair: planted feet in bits 0 and 1, touches in 2 and 3.
+                               contacts[at] <- byte (((bits &&& 0b0101) <<< 1) ||| ((bits >>> 1) &&& 0b0101))
+                               at <- at + 1 |]
+
+                { db with
+                    Clips = Array.append db.Clips clips
+                    GroundX = Array.append db.GroundX groundX
+                    GroundZ = Array.append db.GroundZ groundZ
+                    Yaw = Array.append db.Yaw yaw
+                    Pelvis = Array.append db.Pelvis pelvis
+                    Contacts = Array.append db.Contacts contacts
+                    Rotations = Array.append db.Rotations rotations })
 
     let build (db: MotionDatabase) (rig: RigDefinition) (config: MatchingConfig) =
         validNodes db rig
@@ -567,7 +793,78 @@ module MotionFeatures =
                     groupMin[group * d + dim] <- min groupMin[group * d + dim] chunkMin[chunk * d + dim]
                     groupMax[group * d + dim] <- max groupMax[group * d + dim] chunkMax[chunk * d + dim]
 
+            let strikes =
+                let families = Set.ofArray config.StrikeFamilies
+                let receptions = Set.ofArray config.ReceptionFamilies
+                let separation = int (config.StrikeSeparationSeconds * float32 db.RateHz)
+                let lead = int (config.StrikeLeadSeconds * float32 db.RateHz)
+                let follow = int (config.StrikeFollowSeconds * float32 db.RateHz)
+
+                [| for clipIndex = 0 to db.Clips.Length - 1 do
+                       let clip = db.Clips[clipIndex]
+
+                       if families.Contains clip.Family then
+                           let first, last = clip.Start + 1, clip.Start + clip.Count - 2
+
+                           let footSpeed frame foot =
+                               (soles[(frame + 1) * 2 + foot] - soles[(frame - 1) * 2 + foot]).Length()
+                               / (2.0f * dt)
+
+                           for foot = 0 to 1 do
+                               let planted frame =
+                                   (int db.Contacts[frame] >>> (1 - foot)) &&& 1 = 1
+
+                               let mutable lastContact = ValueNone
+
+                               let swingHeight frame foot =
+                                   let mutable highest = 0.0f
+
+                                   for at = max clip.Start (frame - lead) to min last (frame + follow) do
+                                       highest <- max highest soles[at * 2 + foot].Y
+
+                                   highest
+
+                               for frame = first + 1 to last - 1 do
+                                   let v = footSpeed frame foot
+
+                                   if
+                                       v >= config.StrikeMinFootSpeed
+                                       && v >= footSpeed (frame - 1) foot
+                                       && v > footSpeed (frame + 1) foot
+                                       && planted frame
+                                       && soles[frame * 2 + foot].Y <= config.StrikeMaxContactHeight
+                                       && swingHeight frame foot <= config.StrikeMaxSwingHeight
+                                       && (match lastContact with
+                                           | ValueSome previous -> frame - previous >= separation
+                                           | ValueNone -> true)
+                                   then
+                                       lastContact <- ValueSome frame
+
+                                       yield
+                                           { Family = MotionFamily.FootStrike
+                                             Clip = clipIndex
+                                             Entry = max clip.Start (frame - lead)
+                                             Contact = frame
+                                             Exit = min (clip.Start + clip.Count - 1) (frame + follow)
+                                             Foot = foot
+                                             FootSpeed = v }
+
+                       if receptions.Contains clip.Family then
+                           for frame = clip.Start to clip.Start + clip.Count - 1 do
+                               for foot = 0 to 1 do
+                                   if (int db.Contacts[frame] >>> (2 + foot)) &&& 1 = 1 then
+                                       yield
+                                           { Family = MotionFamily.Reception
+                                             Clip = clipIndex
+                                             Entry = max clip.Start (frame - lead)
+                                             Contact = frame
+                                             Exit = min (clip.Start + clip.Count - 1) (frame + follow)
+                                             Foot = foot
+                                             FootSpeed = 0.0f } |]
+                |> Array.sortBy (fun strike -> strike.Clip, strike.Contact)
+
             { Dimensions = d
+              Strikes = strikes
               Values = values
               Mean = mean
               Scale = scale
@@ -667,6 +964,7 @@ type MotionMatcher
     let mutable lastBest = 0.0f
     let mutable lastForced = false
     let mutable searches = 0L
+    let mutable strikes = 0L
 
     let template =
         SupportPlanner.initialize
@@ -1088,6 +1386,34 @@ type MotionMatcher
         | ValueSome root -> ValueSome(fun (world: Vector3) -> MotionInput.localPoint root.Position root.Yaw world)
         | ValueNone -> ValueNone
 
+    /// The stance ends where the capture lifts the foot beyond the leg's reach of its anchor, if that comes before
+    /// the label ends. Labels run until the toes leave, while the push-off already raises the sole; held there, the
+    /// knee locks straight and the foot still falls short. Ending the stance hands the foot to the release instead.
+    let reachableEnd source actor (chain: Chain) (timeOf: float32 -> float32) start finish foot world stature =
+        let leg = leg foot
+        let mutable cursor = start + 1
+        let mutable finishAt = finish
+
+        while cursor < finishAt do
+            let time = timeOf (float32 cursor)
+
+            match toLocalAt source actor time with
+            | ValueSome local ->
+                let sole = localSole chain (float32 cursor) time foot stature
+                let hip = lockWorld[leg.Upper].Translation
+                let knee = lockWorld[leg.Lower].Translation
+                let ankle = lockWorld[leg.End].Translation
+                let limit = Vector3.Distance(hip, knee) + Vector3.Distance(knee, ankle)
+                let reach = (local world - (sole - ankle) - hip).Length()
+
+                if reach > limit - config.LockedSoftReach * stature then
+                    finishAt <- cursor
+                else
+                    cursor <- cursor + 1
+            | ValueNone -> cursor <- cursor + 1
+
+        finishAt
+
     /// Locks follow the capture's contact labels. `switchedFrom` is the frame shown just before a switch, if any.
     let planLocks source actor (chain: Chain) (previous: FootLock[]) (switchedFrom: float32 voption) stature =
         let frame = chain.Frame
@@ -1096,6 +1422,10 @@ type MotionMatcher
         let horizon = frame + rate * float32 config.SearchIntervalTicks
         let last = clipLast start
         let tick = float32 chain.Tick
+        let timeOf (at: float32) = tick + (at - frame) / rate
+
+        let stanceUntil from foot world =
+            reachableEnd source actor chain timeOf from (stanceEnd from foot) foot world stature
 
         for foot = 0 to 1 do
             let current = previous[foot]
@@ -1107,11 +1437,12 @@ type MotionMatcher
                 let sole = localSole chain frame tick foot stature
                 let struct (target, held) = pull current before tick sole local stature
 
-                let planted =
+                let standing =
                     current.Active
                     && before >= float32 current.Start
                     && before < float32 current.End
-                    && not current.RampIn
+
+                let planted = standing && not current.RampIn
 
                 let carried =
                     { idle with
@@ -1125,15 +1456,28 @@ type MotionMatcher
                         { idle with
                             Active = true
                             Start = start
-                            End = stanceEnd start foot
+                            End = stanceUntil start foot current.World
                             World = current.World }
+                    elif contact start foot && standing then
+                        // A foot still landing keeps its anchor too, and its ramp goes on where it was: a fresh anchor
+                        // with the old pull carried as a fading offset slid the target a centimetre or two as the new
+                        // lock took over.
+                        { idle with
+                            Active = true
+                            Start = start - int (MathF.Round(before - float32 current.Start))
+                            End = stanceUntil start foot current.World
+                            World = current.World
+                            RampIn = true
+                            SwitchOffset = current.SwitchOffset
+                            SwitchWeight = current.SwitchWeight
+                            SwitchTick = current.SwitchTick }
                     elif contact start foot then
                         match anchorAt source actor chain frame tick foot stature with
                         | ValueSome world ->
                             { carried with
                                 Active = true
                                 Start = start
-                                End = stanceEnd start foot
+                                End = stanceUntil start foot world
                                 World = world
                                 RampIn = true }
                         | ValueNone -> carried
@@ -1159,8 +1503,10 @@ type MotionMatcher
                                 SwitchOffset = Vector3.Zero
                                 ReleaseEnd = Int32.MinValue }
 
+                        // The float just below End: past frame 16384 a fixed 1e-3 rounds back onto End itself, which
+                        // read as no hold and dropped a planted foot in one frame.
                         let struct (held, weight) =
-                            pull stance (float32 lock.End - 1e-3f) time sole local stature
+                            pull stance (MathF.BitDecrement(float32 lock.End)) time sole local stature
 
                         chain.Locks[foot] <-
                             { lock with
@@ -1193,7 +1539,7 @@ type MotionMatcher
 
                     match anchorAt source actor chain (float32 cursor) time foot stature with
                     | ValueSome world ->
-                        chain.Locks[foot] <- replace lock cursor (stanceEnd cursor foot) world
+                        chain.Locks[foot] <- replace lock cursor (stanceUntil cursor foot world) world
                         settleEnd ()
                     | ValueNone -> ()
 
@@ -1245,6 +1591,130 @@ type MotionMatcher
                 planLocks source actor chain [| idle; idle |] ValueNone stature
                 true
 
+    let strikeLead = config.StrikeLeadSeconds / animation.TickSeconds
+
+    /// The earliest strike Core has published whose contact falls within the lead from this step. Plans up to the
+    /// presentation delay ahead are already sealed, as for the trajectory query, so looking ahead is deterministic.
+    let strikeAhead source actor (chain: Chain) =
+        let mutable plan = template
+        let mutable found = ValueNone
+        let mutable ahead = 0
+
+        while found.IsNone && float32 ahead <= strikeLead do
+            if tryPlan source actor (chain.Tick + ahead) &plan then
+                let consider foot (overlay: FootOverlay) =
+                    let untilContact = overlay.Preparation.Finish - float32 chain.Tick
+
+                    if
+                        found.IsNone
+                        && overlay.Active
+                        && (overlay.Family = MotionFamily.FootStrike
+                            || overlay.Family = MotionFamily.Reception)
+                        && overlay.TaskId <> chain.ActionTask
+                        && untilContact > 0.0f
+                        && untilContact <= strikeLead
+                    then
+                        found <- ValueSome(struct (foot, overlay))
+
+                consider 0 plan.LeftOverlay
+                consider 1 plan.RightOverlay
+
+            // Every tick: Core publishes a reception at the touch itself, so its task is in the plan of its contact tick
+            // only, and a search-interval stride stepped over it three times in four.
+            ahead <- ahead + 1
+
+        found
+
+    /// The captured strike of this foot closest to the swing Core's ball speed asks for and to the speed the
+    /// player arrives at; ties keep the earlier strike, so the choice is a pure function of the inputs. A reception
+    /// is chosen by its approach alone, and only within ReceptionMaxSpeedMismatch of the receiver's speed.
+    let chooseStrike source actor (chain: Chain) foot (overlay: FootOverlay) =
+        let swing = overlay.Power / config.StrikeBallPerFootSpeed
+
+        let arriving =
+            match rootAt source actor (float32 chain.Tick) with
+            | ValueSome root -> Vector2(root.Velocity.X, root.Velocity.Z).Length()
+            | ValueNone -> 0.0f
+
+        let mutable best = -1
+        let mutable bestCost = Single.MaxValue
+
+        for index = 0 to features.Strikes.Length - 1 do
+            let strike = features.Strikes[index]
+
+            if strike.Foot = foot && strike.Family = overlay.Family then
+                let approach = features.Speed[(strike.Entry + strike.Contact) / 2]
+                let mismatch = abs (approach - arriving)
+
+                let cost =
+                    if strike.Family = MotionFamily.Reception then
+                        if mismatch <= config.ReceptionMaxSpeedMismatch then
+                            mismatch
+                        else
+                            Single.MaxValue
+                    else
+                        abs (strike.FootSpeed - swing) + config.StrikeApproachWeight * mismatch
+
+                if cost < bestCost then
+                    best <- index
+                    bestCost <- cost
+
+        best
+
+    /// Rate that brings `frame` to the strike's contact frame exactly at Core's commit.
+    let strikeRate (chain: Chain) (strike: MotionStrike) =
+        let remaining = (chain.ActionContact - float32 chain.Tick) * framesPerTick
+
+        if remaining <= 0.0f then
+            1.0f
+        else
+            Math.Clamp((float32 strike.Contact - chain.Frame) / remaining, config.StrikeMinRate, config.StrikeMaxRate)
+
+    /// Whether the strike being played is still Core's: a cancelled task stops the kick before it lands. An announced
+    /// strike is in the plan of this step; a reception, published at the touch, only in that of its contact tick.
+    let strikeStands source actor (chain: Chain) =
+        let mutable plan = template
+
+        let holds tick =
+            tryPlan source actor tick &plan
+            && ((plan.LeftOverlay.Active && plan.LeftOverlay.TaskId = chain.ActionTask)
+                || (plan.RightOverlay.Active && plan.RightOverlay.TaskId = chain.ActionTask))
+
+        float32 chain.Tick >= chain.ActionContact
+        || holds chain.Tick
+        || holds (int (MathF.Ceiling chain.ActionContact))
+
+    /// Plays a strike in place of the search: entered when Core announces one, warped onto its commit, and left
+    /// after the follow-through, when the search takes over again through the usual inertialized switch.
+    /// Returns whether the action owns this step, and whether it switched clips.
+    let actionStep source actor (chain: Chain) =
+        if chain.Action >= 0 then
+            let strike = features.Strikes[chain.Action]
+
+            if chain.Frame < float32 strike.Exit && strikeStands source actor chain then
+                chain.Rate <- strikeRate chain strike
+                struct (true, false)
+            else
+                chain.Action <- -1
+                struct (false, false)
+        else
+            match strikeAhead source actor chain with
+            | ValueSome(struct (foot, overlay)) ->
+                match chooseStrike source actor chain foot overlay with
+                | index when index >= 0 ->
+                    let strike = features.Strikes[index]
+                    let need = (overlay.Preparation.Finish - float32 chain.Tick) * framesPerTick
+                    let lead = min need (float32 (strike.Contact - strike.Entry))
+                    switchTo chain (strike.Contact - int (MathF.Round lead))
+                    strikes <- strikes + 1L
+                    chain.Action <- index
+                    chain.ActionContact <- overlay.Preparation.Finish
+                    chain.ActionTask <- overlay.TaskId
+                    chain.Rate <- strikeRate chain strike
+                    struct (true, true)
+                | _ -> struct (false, false)
+            | ValueNone -> struct (false, false)
+
     let step source actor (chain: Chain) stature =
         let previous = Array.copy chain.Locks
 
@@ -1261,9 +1731,12 @@ type MotionMatcher
         chain.Frame <- min advanced (float32 (clipLast (int chain.Frame)))
 
         let before = chain.Frame
+        let struct (acting, actionSwitched) = actionStep source actor chain
 
         let switched =
-            if trajectoryQuery source actor chain.Tick then
+            if acting then
+                actionSwitched
+            elif trajectoryQuery source actor chain.Tick then
                 poseQuery chain.Frame
                 searches <- searches + 1L
 
@@ -1311,7 +1784,11 @@ type MotionMatcher
                 false
 
         chain.Switched <- switched
-        chain.Rate <- slew chain.Rate (playbackRate source actor chain.Tick (int chain.Frame))
+
+        // An action's rate is its time-warp onto Core's commit; slewing it would land the contact late.
+        if not acting then
+            chain.Rate <- slew chain.Rate (playbackRate source actor chain.Tick (int chain.Frame))
+
         planLocks source actor chain previous (if switched then ValueSome before else ValueNone) stature
 
     let chainAt source actor (chains: Dictionary<int, Chain>) startTick grid stature =
@@ -1350,18 +1827,25 @@ type MotionMatcher
             let ramp = config.OverlayBlendSeconds / animation.TickSeconds
             let rising = (now - overlay.Preparation.Start) / ramp
             let falling = (overlay.Recovery.Finish - now) / ramp
-            Math.Clamp(min rising falling, 0.0f, 1.0f)
+            // Eased, so the foot leaves the capture for the task with no step in speed: a linear ramp swung the leg
+            // toward a touch half a metre away and the knee jerked at 515 m/s² on the first frame.
+            let u = Math.Clamp(min rising falling, 0.0f, 1.0f)
+            u * u * (3.0f - 2.0f * u)
 
     member _.Features = features
     member _.Searches = searches
+    /// Captured strikes entered on Core's announcement, for the corpus meter.
+    member _.Strikes = strikes
     /// Costs of the latest search step: continuing, best candidate, and whether continuing was impossible.
     member _.LastSearch = struct (lastStay, lastBest, lastForced)
 
     static member Create(db: MotionDatabase, rig: RigDefinition, animation: AnimationConfig, config: MatchingConfig) =
         MatchingConfig.validate config
         |> Result.bind (fun config ->
-            MotionFeatures.build db rig config
-            |> Result.map (fun features -> MotionMatcher(db, rig, animation, config, features)))
+            MotionFeatures.withMirroredActions db rig config.MirrorFamilies
+            |> Result.bind (fun db ->
+                MotionFeatures.build db rig config
+                |> Result.map (fun features -> MotionMatcher(db, rig, animation, config, features))))
 
     /// Drops every cached chain; the next evaluation rebuilds from its anchor exactly as a cold start would.
     member _.Reset() = caches.Clear()
@@ -1472,6 +1956,7 @@ type MotionMatcher
                 | ValueNone -> ValueNone
 
             BodyPose.applyGaze animation rig plan 0.0f 0.0f mainLocal
+            BodyFall.applyAirborne rig rootPosition.Y mainLocal
             BodyFall.applyLocal animation rig plan.Body now stature mainLocal
             let world = scratch.World
             MotionFeatures.forward rig mainLocal world
@@ -1506,26 +1991,43 @@ type MotionMatcher
                 else
                     struct (target, weight, 0.0f)
 
-            let solverLeg foot (target: Vector3) =
+            let solverLeg foot =
                 let leg = leg foot
                 let overlay = if foot = 0 then plan.LeftOverlay else plan.RightOverlay
                 let hip = world[leg.Upper].Translation
-                let reach = target - hip
+                let thigh = world[leg.Lower].Translation - hip
+                let captured = world[leg.End].Translation - hip
 
-                let direction =
-                    if reach.LengthSquared() > 1e-8f then
-                        Vector3.Normalize reach
+                let line =
+                    if captured.LengthSquared() > 1e-8f then
+                        Vector3.Normalize captured
                     else
                         -Vector3.UnitY
 
-                let thigh = world[leg.Lower].Translation - hip
-                let bend = thigh - direction * Vector3.Dot(thigh, direction)
-                // The captured knee already points where this stride needs it; IK only corrects the reach. Capture
-                // slightly hyperextends at push-off, which would aim the pole backwards and fold the knee the wrong
-                // way for a frame, so the bend is never allowed behind the body (the actor-local frame faces +Z).
+                // The captured knee already points where this stride needs it; IK only corrects the reach. The bend
+                // is measured against the captured leg's own hip-to-ankle line: measured against the task target, a
+                // ball touch far from the captured foot read as a bend and swung the knee 20 to 45 cm in one frame.
+                // A nearly straight leg has no bend, so the thigh's hinge says where the knee faces; it weighs as much
+                // as a bend of a few degrees and never flips. The knee is never aimed behind the body (the actor-local
+                // frame faces +Z).
+                let bend = thigh - line * Vector3.Dot(thigh, line)
+
+                let facing =
+                    Vector3.Cross(thigh, Vector3.TransformNormal(leg.HingeAxis, world[leg.Upper]))
+
+                let facing =
+                    if facing.LengthSquared() > 1e-10f then
+                        Vector3.Normalize facing
+                    else
+                        Vector3.UnitZ
+
+                let kneeward = bend + facing * (config.KneeFacingWeight * stature)
+
                 { leg with
                     Socket = PoseEvaluation.taskSocket animation time overlay leg stature
-                    Pole = Vector3(bend.X, bend.Y, max 0.0f bend.Z) + Vector3.UnitZ * (0.05f * stature) }
+                    Pole =
+                        Vector3(kneeward.X, kneeward.Y, max 0.0f kneeward.Z)
+                        + Vector3.UnitZ * (0.05f * stature) }
 
             let struct (leftTarget, leftLock, leftTask) = withTask 0 leftCapture leftCaptureLock
 
@@ -1540,24 +2042,58 @@ type MotionMatcher
                 { leg with
                     Socket = PoseEvaluation.taskSocket animation time overlay leg stature }
 
+            let air = BodyFall.airborneWeight rootPosition.Y
+
+            let leftTarget, leftLock =
+                if air > 0.0f then
+                    Vector3.Lerp(leftTarget, BodyFall.footPoint (fallenFoot 0) world, air), leftLock * (1.0f - air)
+                else
+                    leftTarget, leftLock
+
+            let rightTarget, rightLock =
+                if air > 0.0f then
+                    Vector3.Lerp(rightTarget, BodyFall.footPoint (fallenFoot 1) world, air), rightLock * (1.0f - air)
+                else
+                    rightTarget, rightLock
+
             let leftTarget =
                 BodyFall.footGoal animation now plan.Body (fallenFoot 0) world leftTarget
 
             let rightTarget =
                 BodyFall.footGoal animation now plan.Body (fallenFoot 1) world rightTarget
 
-            let leftLeg = solverLeg 0 leftTarget
-            let rightLeg = solverLeg 1 rightTarget
+            let leftTarget =
+                BodyFall.slideFoot animation now plan.Body facing rig world 0 leftTarget
+
+            let rightTarget =
+                BodyFall.slideFoot animation now plan.Body facing rig world 1 rightTarget
+
+            let leftLeg =
+                let leg = solverLeg 0
+
+                { leg with
+                    Pole = BodyFall.slidePole animation now plan.Body rig world 0 leg.Pole }
+
+            let rightLeg =
+                let leg = solverLeg 1
+
+                { leg with
+                    Pole = BodyFall.slidePole animation now plan.Body rig world 1 leg.Pole }
 
             // The capture already carries the right pelvis height for its gait; only a ball task reaching below the
             // captured hip lowers it, and only as far as that task owns the foot. Gait targets never do: the drop
             // grows like a square root near full extension and would bob the whole body as a foot releases.
+            // A body contact or a standing tackle lowers the hips on purpose, beyond what a reach needs.
             let drop =
-                min
-                    (animation.PelvisMaxDrop * stature)
+                max
+                    (min
+                        (animation.PelvisMaxDrop * stature)
+                        (max
+                            (leftTask * PoseEvaluation.requiredPelvisDrop world leftLeg leftTarget)
+                            (rightTask * PoseEvaluation.requiredPelvisDrop world rightLeg rightTarget)))
                     (max
-                        (leftTask * PoseEvaluation.requiredPelvisDrop world leftLeg leftTarget)
-                        (rightTask * PoseEvaluation.requiredPelvisDrop world rightLeg rightTarget))
+                        (BodyFall.crouchDrop animation now plan.Body * stature)
+                        (BodyFall.slideDrop animation now plan.Body rig world leftTarget rightTarget stature))
 
             if drop > 0.0f then
                 let lowered = Matrix4x4.CreateTranslation(0.0f, -drop, 0.0f)
@@ -1636,7 +2172,24 @@ type MotionMatcher
                     (PoseEvaluation.handPoint world rig.RightArm)
                     (PoseEvaluation.palmNormal world rig.LeftArm)
                     (PoseEvaluation.palmNormal world rig.RightArm)
-            elif BodyFall.fallWeight animation now plan.Body > 0.0f then
+            elif
+                match
+                    BodyFall.keeperHands
+                        animation
+                        now
+                        plan.Hands
+                        rig
+                        world
+                        (MotionInput.localPoint rootPosition facing plan.Hands.Ball)
+                with
+                | ValueSome(struct (leftGoal, rightGoal, weight)) ->
+                    BodyFall.solveArmBlended rig world actor MotionEffector.LeftHand rig.LeftArm leftGoal weight
+                    BodyFall.solveArmBlended rig world actor MotionEffector.RightHand rig.RightArm rightGoal weight
+                    true
+                | ValueNone -> false
+            then
+                ()
+            elif BodyFall.handWeight animation now plan.Body > 0.0f then
                 let struct (leftTarget, rightTarget) =
                     BodyFall.armTargets
                         animation
@@ -1648,11 +2201,14 @@ type MotionMatcher
                         (PoseEvaluation.handPoint world rig.LeftArm)
                         (PoseEvaluation.handPoint world rig.RightArm)
 
-                ConstraintSolve.limb (rig, world, actor, MotionEffector.LeftHand, rig.LeftArm, leftTarget)
-                |> ignore
-
-                ConstraintSolve.limb (rig, world, actor, MotionEffector.RightHand, rig.RightArm, rightTarget)
-                |> ignore
+                let armWeight = BodyFall.handWeight animation now plan.Body
+                BodyFall.solveArmBlended rig world actor MotionEffector.LeftHand rig.LeftArm leftTarget armWeight
+                BodyFall.solveArmBlended rig world actor MotionEffector.RightHand rig.RightArm rightTarget armWeight
+            else
+                match BodyFall.braceArm animation now plan.Body facing rig world with
+                | ValueSome(struct (arm, effector, goal, weight)) ->
+                    BodyFall.solveArmBlended rig world actor effector arm goal weight
+                | ValueNone -> ()
 
             match defaultArg gesture OfficialGesture.NoGesture with
             | OfficialGesture.HoldBall(ball, radius) -> PoseEvaluation.holdBall rig world actor ball radius
@@ -1660,8 +2216,15 @@ type MotionMatcher
             | OfficialGesture.NoGesture -> ()
 
             BodyFall.clampPitch animation rig plan.Body now world
+
             ConstraintSolve.correctives rig world
             BodyFall.applyStagger animation rig plan.Body now facing world
+            BodyFall.applyLean animation rig plan.Body now facing world
+
+            match BodyFall.slideHand animation now plan.Body facing rig world with
+            | ValueSome(struct (arm, effector, goal, weight)) ->
+                BodyFall.solveArmBlended rig world actor effector arm goal weight
+            | ValueNone -> ()
 
             for joint = 0 to rig.JointNodes.Length - 1 do
                 palette[offset + joint] <-

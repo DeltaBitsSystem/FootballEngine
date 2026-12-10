@@ -8,8 +8,8 @@ corpus meter as A0, on real match motion.
 
 ```bash
 dotnet build Tools/MatchViewer3D/StadiumRendererProbe.fsproj -c Release
-dotnet Tools/MatchViewer3D/bin/Release/net10.0/StadiumRendererProbe.dll --motion-corpus docs/evidence/motion-corpus/procedural-a2.json
-dotnet Tools/MatchViewer3D/bin/Release/net10.0/StadiumRendererProbe.dll --motion-corpus --matched docs/evidence/motion-corpus/matched-a2.json
+dotnet Tools/MatchViewer3D/bin/Release/net11.0/StadiumRendererProbe.dll --motion-corpus docs/evidence/motion-corpus/procedural-a2.json
+dotnet Tools/MatchViewer3D/bin/Release/net11.0/StadiumRendererProbe.dll --motion-corpus --matched docs/evidence/motion-corpus/matched-a2.json
 dotnet fsi scripts/test.fsx --project Client
 ```
 

@@ -239,7 +239,7 @@ module MotionRuntimeTests =
                       scratch.World[rig.RightArm.End].Translation.Z
                       "arms counter the opposite legs")
               testCase
-                  "both feet consume strike reception dribble and physical contacts without moving the root"
+                  "both feet consume strike, reception, dribble and tackle contacts without moving the root"
                   (fun _ ->
                       let path =
                           System.IO.Path.Combine(
@@ -255,7 +255,8 @@ module MotionRuntimeTests =
                           [| MotionFamily.FootStrike
                              MotionFamily.Reception
                              MotionFamily.Dribble
-                             MotionFamily.PhysicalContact |] do
+                             MotionFamily.Tackle
+                             MotionFamily.SlidingTackle |] do
                           for isLeft in [| true; false |] do
                               let runtime = MotionRuntime(config, identity)
                               let point = Vector3(0.20f, (if isLeft then 0.18f else -0.18f), 0.07f)
@@ -346,6 +347,53 @@ module MotionRuntimeTests =
                                   (sprintf "actual boot contact for %A, left=%b, residual=%A" family isLeft result)
 
                               Expect.equal plan.Root.Position Vector3.Zero "animation cannot move the sporting root")
+              testCase "a reception published at the touch reaches the plan of its contact tick" (fun _ ->
+                  let runtime = MotionRuntime(config, identity)
+
+                  let root =
+                      { (boundary 0).Roots[0] with
+                          Position = Vector3.Zero
+                          Velocity = Vector3.Zero }
+
+                  // As BallFootContact.recordTouch publishes it: confirmed on the touch tick, available and committed
+                  // one tick later. Before the fix no tick had it both available and still ahead of its commit.
+                  let touch =
+                      { Sequence = 1UL
+                        TaskId = 11UL
+                        Actor = root.Actor
+                        Generation = 1
+                        Family = MotionFamily.Reception
+                        Effector = MotionEffector.LeftFoot
+                        Phase = MotionEvidencePhase.Confirmed
+                        OccurredAt = 2<subtick>
+                        AvailableAt = 3<subtick>
+                        StartedAt = 2<subtick>
+                        CommitAt = 3<subtick>
+                        EndsAt = 12<subtick>
+                        PredictedPoint = Vector3(0.3f, 0.0f, 0.1f)
+                        ConfirmedPoint = ValueSome(Vector3(0.3f, 0.0f, 0.1f))
+                        BallCenter = Vector3(0.4f, 0.0f, 0.1f)
+                        IncomingVelocity = ValueNone
+                        OutgoingVelocity = ValueNone }
+
+                  for tick in 0..4 do
+                      runtime.Ingest
+                          { Tick = tick * 1<subtick>
+                            Roots = [| root |]
+                            Evidence = if tick = 3 then [| touch |] else [||] }
+                      |> unwrap
+
+                  let overlayAt tick =
+                      (runtime.TryPlan(root.Actor, { Tick = tick; Fraction = 0.0f })
+                       |> unwrap
+                       |> ValueOption.get)
+                          .LeftOverlay
+
+                  Expect.isFalse (overlayAt 2).Active "nothing before the touch is available"
+                  let atContact = overlayAt 3
+                  Expect.isTrue atContact.Active "the reception is in the plan of its contact tick"
+                  Expect.equal atContact.TaskId touch.TaskId "it is the touch's task"
+                  Expect.equal atContact.Family MotionFamily.Reception "with its family")
               testCase "unreachable contact returns a residual and replacement cannot inherit the task" (fun _ ->
                   let path =
                       System.IO.Path.Combine(System.AppContext.BaseDirectory, "Assets", "MatchViewer", "player.glb")
@@ -642,8 +690,46 @@ module MotionRuntimeTests =
               testCase "binary checkpoint roundtrip preserves the entire state and rejects foreign identities" (fun _ ->
                   let runtime = MotionRuntime(config, identity)
 
+                  // A strike still in preparation at the checkpoint carries its power and family across the bytes.
+                  let strike =
+                      { Sequence = 1UL
+                        TaskId = 31UL
+                        Actor = PlayerId 1
+                        Generation = 1
+                        Family = MotionFamily.FootStrike
+                        Effector = MotionEffector.RightFoot
+                        Phase = MotionEvidencePhase.Prepared
+                        OccurredAt = 70<subtick>
+                        AvailableAt = 70<subtick>
+                        StartedAt = 70<subtick>
+                        CommitAt = 90<subtick>
+                        EndsAt = 100<subtick>
+                        PredictedPoint = Vector3(4.0f, 0.2f, 0.1f)
+                        ConfirmedPoint = ValueNone
+                        BallCenter = Vector3(4.0f, 0.2f, 0.11f)
+                        IncomingVelocity = ValueNone
+                        OutgoingVelocity = ValueSome(Vector3(21.0f, 2.0f, 3.0f)) }
+
                   for tick = 0 to 80 do
-                      runtime.Ingest(boundary tick) |> unwrap
+                      let b = boundary tick
+
+                      runtime.Ingest(if tick = 70 then { b with Evidence = [| strike |] } else b)
+                      |> unwrap
+
+                  let live =
+                      runtime.TryPlan(PlayerId 1, { Tick = 80; Fraction = 0.0f })
+                      |> unwrap
+                      |> ValueOption.get
+
+                  let overlay =
+                      if live.RightOverlay.Active then
+                          live.RightOverlay
+                      else
+                          live.LeftOverlay
+
+                  Expect.isTrue overlay.Active "the strike is still being prepared at the checkpoint"
+                  Expect.equal overlay.Family MotionFamily.FootStrike "the overlay knows it is a strike"
+                  Expect.isGreaterThan overlay.Power 20.0f "the overlay knows how hard the ball will leave"
 
                   let checkpoint = runtime.Checkpoint()
                   let bytes = MotionCheckpointCodec.serialize checkpoint

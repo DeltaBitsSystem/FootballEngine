@@ -93,6 +93,7 @@ type MotionRuntime
     let bodyOf (cell: uint16) = int (cell >>> 8) - 1
     let ticks = Array.create windowTicks -1
     let counts = Array.zeroCreate<int> windowTicks
+    let mutable lastActorIndex = 0
     let current = Array.zeroCreate<ActorPlan> config.MaxActors
     let previousPlans = Array.zeroCreate<ActorPlan> config.MaxActors
     let mutable recovery: MotionRuntime option = None
@@ -616,15 +617,26 @@ type MotionRuntime
                 && tick >= 0
                 && ticks[tick % windowTicks] = tick
             then
-                let offset = (tick % windowTicks) * config.MaxActors
-                let mutable index = 0
+                let slot = tick % windowTicks
+                let count = counts[slot]
+                let offset = slot * config.MaxActors
 
-                while index < counts[tick % windowTicks] && not found do
-                    if plans[offset + index].Root.Actor = actor then
-                        plan <- expand tick plans[offset + index] overlayIndices[offset + index]
-                        found <- true
+                // MotionMatching queries 6-8 consecutive ticks for the same actor; checking the previous index first hits in O(1).
+                let hint = lastActorIndex
 
-                    index <- index + 1
+                if hint < count && plans[offset + hint].Root.Actor = actor then
+                    plan <- expand tick plans[offset + hint] overlayIndices[offset + hint]
+                    found <- true
+                else
+                    let mutable index = 0
+
+                    while index < count && not found do
+                        if plans[offset + index].Root.Actor = actor then
+                            plan <- expand tick plans[offset + index] overlayIndices[offset + index]
+                            lastActorIndex <- index
+                            found <- true
+
+                        index <- index + 1
 
             if not found then
                 match recovery with

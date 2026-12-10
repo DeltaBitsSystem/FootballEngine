@@ -177,6 +177,45 @@ module MotionMatchingTests =
 
                   let mean = List.average speeds
                   Expect.isTrue (mean > 5.1f && mean < 6.9f) $"played speed {mean:F2} m/s for a 6 m/s root")
+              testCase "a sprint at Core's top speed plays an authored sprint near that speed" (fun _ ->
+                  let rig, db = loaded.Force()
+                  let matcher = matcher ()
+                  let path = steady 8.5f
+                  let source = path.Source(path.Ticks - 1)
+                  let scratch = PoseScratch rig
+                  let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                  let mutable speeds = []
+
+                  for tick in 120..4..300 do
+                      let pose, _, _ = evaluate matcher path source actor (float tick) scratch palette
+                      speeds <- capturedSpeed matcher pose * pose.PlaybackRate :: speeds
+                      let clip = db.Clips[pose.Clip]
+                      // The capture tops out at 6.4 m/s, which even the fastest playback rate cannot stretch to 8.5.
+                      Expect.stringStarts
+                          clip.Source
+                          "FootballEngine authored"
+                          $"8.5 m/s played {clip.Name} (tick {tick})"
+
+                  let mean = List.average speeds
+                  Expect.isTrue (mean > 7.7f && mean < 9.3f) $"played speed {mean:F2} m/s for an 8.5 m/s root")
+              testCase "a steady 4 m/s jog plays an authored jog near that speed" (fun _ ->
+                  let rig, db = loaded.Force()
+                  let matcher = matcher ()
+                  let path = steady 4.0f
+                  let source = path.Source(path.Ticks - 1)
+                  let scratch = PoseScratch rig
+                  let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                  let mutable speeds = []
+
+                  for tick in 120..4..300 do
+                      let pose, _, _ = evaluate matcher path source actor (float tick) scratch palette
+                      speeds <- capturedSpeed matcher pose * pose.PlaybackRate :: speeds
+                      let clip = db.Clips[pose.Clip]
+                      // Without the authored jogs this pace played captured runs, whose stride is not Core's.
+                      Expect.stringStarts clip.Name "jog_" $"4 m/s played {clip.Name} (tick {tick})"
+
+                  let mean = List.average speeds
+                  Expect.isTrue (mean > 3.6f && mean < 4.4f) $"played speed {mean:F2} m/s for a 4 m/s root")
               testCase "a player standing still is matched to near-still capture" (fun _ ->
                   let rig, _ = loaded.Force()
                   let matcher = matcher ()
@@ -294,6 +333,49 @@ module MotionMatchingTests =
 
                   Expect.isGreaterThan locked 100 "the run must plant its feet"
                   Expect.isLessThan worst 0.01f $"planted sole drifted {worst:F4} m, {worstAt}")
+              // A jog's and a sprint's stances: the authored cycles cover both, and a sprint stance is shorter than
+              // the lock's ramp, so the clip's own label says when a foot is down.
+              for speed in [ 4.0f; 8.5f ] do
+                  testCase $"at {speed} m/s a foot the clip plants does not slide on the pitch" (fun _ ->
+                      let rig, db = loaded.Force()
+                      let matcher = matcher ()
+                      let path = steady speed
+                      let source = path.Source(path.Ticks - 1)
+                      let scratch = PoseScratch rig
+                      let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                      let landed = Array.create 2 (ValueNone: Vector2 voption)
+                      let mutable worst = 0.0f
+                      let mutable worstAt = ""
+                      let mutable planted = 0
+                      let mutable time = 80.0
+
+                      while time < 360.0 do
+                          let pose, rootPosition, facing =
+                              evaluate matcher path source actor time scratch palette
+
+                          for foot, leg in [ 0, rig.LeftLeg; 1, rig.RightLeg ] do
+                              // A sprint stance is shorter than the lock's ramp, so the clip's own label says when the
+                              // foot is down. Only sliding is judged: the sole settles as the forefoot landing rolls flat.
+                              if db.Contacts[int pose.Frame] &&& (1uy <<< foot) <> 0uy then
+                                  let sole = soleWorld rig scratch.World leg rootPosition facing
+                                  let ground = Vector2(sole.X, sole.Z)
+                                  planted <- planted + 1
+
+                                  match landed[foot] with
+                                  | ValueSome first ->
+                                      let slide = Vector2.Distance(first, ground)
+
+                                      if slide > worst then
+                                          worst <- slide
+                                          worstAt <- $"foot {foot} at {time:F2}: {pose}"
+                                  | ValueNone -> landed[foot] <- ValueSome ground
+                              else
+                                  landed[foot] <- ValueNone
+
+                          time <- time + 0.25
+
+                      Expect.isGreaterThan planted 100 "the run must plant its feet"
+                      Expect.isLessThan worst 0.01f $"planted sole slid {worst:F4} m, {worstAt}")
               // Timing is only meaningful without the rest of the suite competing for the same cores.
               testCase
                   "a run follows Core's stride clock, so the support foot is planted when Core touches the ball"
@@ -343,6 +425,337 @@ module MotionMatchingTests =
                               (float supported / float touches)
                               0.9
                               $"offset {offset}: support foot planted at {supported}/{touches} touch points")
+              testCase
+                  "captured kicks are found for both feet, and each mirror strikes like its source with the other foot"
+                  (fun _ ->
+                      let rig, db = loaded.Force()
+                      let config = MatchingConfig.defaultConfig
+
+                      let mirrored =
+                          match MotionFeatures.withMirroredActions db rig config.MirrorFamilies with
+                          | Ok value -> value
+                          | Error error -> failtestf "mirroring failed: %s" error
+
+                      let features =
+                          match MotionFeatures.build mirrored rig config with
+                          | Ok value -> value
+                          | Error error -> failtestf "features failed: %s" error
+
+                      let named (strike: MotionStrike) = mirrored.Clips[strike.Clip]
+
+                      let sources =
+                          features.Strikes
+                          |> Array.filter (fun strike -> not ((named strike).Name.EndsWith "~mirror"))
+
+                      Expect.isNonEmpty sources "the capture holds kicks"
+
+                      for foot in 0..1 do
+                          Expect.exists features.Strikes (fun strike -> strike.Foot = foot) $"foot {foot} has a kick"
+
+                      for source in sources do
+                          let clip = named source
+
+                          let twin =
+                              features.Strikes
+                              |> Array.tryFind (fun strike ->
+                                  (named strike).Name = clip.Name + "~mirror"
+                                  && strike.Contact - (named strike).Start = source.Contact - clip.Start)
+
+                          match twin with
+                          | None -> failtestf "%s has no mirrored strike on frame %d" clip.Name source.Contact
+                          | Some twin ->
+                              Expect.equal
+                                  twin.Foot
+                                  (1 - source.Foot)
+                                  $"{clip.Name}: the mirror strikes with the other foot"
+
+                              Expect.floatClose
+                                  { absolute = 0.05; relative = 0.01 }
+                                  (float twin.FootSpeed)
+                                  (float source.FootSpeed)
+                                  $"{clip.Name}: the mirror swings as fast")
+              testCase "reflecting a reflected kick gives back the captured motion" (fun _ ->
+                  let rig, db = loaded.Force()
+                  let config = MatchingConfig.defaultConfig
+
+                  let reflect database =
+                      match MotionFeatures.withMirroredActions database rig config.MirrorFamilies with
+                      | Ok value -> value
+                      | Error error -> failtestf "mirroring failed: %s" error
+
+                  let once = reflect db
+                  let twice = reflect once
+                  let joints = db.DrivenJoints.Length
+
+                  for clip in
+                      db.Clips
+                      |> Array.filter (fun clip -> Array.contains clip.Family config.MirrorFamilies) do
+                      let back =
+                          twice.Clips
+                          |> Array.find (fun other -> other.Name = clip.Name + "~mirror~mirror")
+
+                      for offset in 0 .. clip.Count - 1 do
+                          let a = clip.Start + offset
+                          let b = back.Start + offset
+
+                          Expect.floatClose Accuracy.low (float twice.Yaw[b]) (float db.Yaw[a]) $"{clip.Name} yaw"
+
+                          Expect.isLessThan
+                              (Vector3.Distance(twice.Pelvis[b], db.Pelvis[a]))
+                              1e-3f
+                              $"{clip.Name} pelvis at {offset}"
+
+                          Expect.equal twice.Contacts[b] db.Contacts[a] $"{clip.Name} contacts at {offset}"
+
+                          for joint = 0 to joints - 1 do
+                              let dot = abs (Quaternion.Dot(twice.Rotation(b, joint), db.Rotation(a, joint)))
+
+                              Expect.isGreaterThan dot 0.9999f $"{clip.Name} joint {joint} at {offset}")
+              testCase "an announced strike plays a captured kick whose contact lands on Core's commit" (fun _ ->
+                  let rig, _ = loaded.Force()
+                  let matcher = matcher ()
+                  let path = Path(400, (fun _ -> 4.0f), (fun _ -> 0.0f), Vector2.Zero)
+                  let commit = 240
+
+                  let strike =
+                      { FootOverlay.empty with
+                          TaskId = 77UL
+                          Sequence = 77UL
+                          Active = true
+                          Power = 22.0f
+                          Family = MotionFamily.FootStrike
+                          Preparation =
+                              { FootOverlay.empty.Preparation with
+                                  Start = float32 (commit - 20)
+                                  Finish = float32 commit } }
+
+                  // Core keeps the task in the plan until contact, as FootContact publishes it.
+                  let source =
+                      { new IMotionPlanSource with
+                          member _.TryCopyPlan(actor, time, plan) =
+                              let tick = max 0 time.Tick
+                              let initial = SupportPlanner.initialize animation tick (path.Root(actor, tick))
+
+                              plan <-
+                                  if tick <= commit then
+                                      { initial with RightOverlay = strike }
+                                  else
+                                      initial
+
+                              true }
+
+                  let scratch = PoseScratch rig
+                  let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                  let mutable atCommit = ValueNone
+                  let mutable time = 0.0
+
+                  while time <= float commit do
+                      let pose, _, _ = evaluate matcher path source actor time scratch palette
+
+                      if time = float commit then
+                          atCommit <- ValueSome pose
+
+                      time <- time + 0.5
+
+                  match atCommit with
+                  | ValueNone -> failtest "no pose at the commit"
+                  | ValueSome pose ->
+                      let features = matcher.Features
+                      let clip = features.ClipOf[int pose.Frame]
+
+                      let played =
+                          features.Strikes
+                          |> Array.tryFind (fun candidate -> candidate.Clip = clip && candidate.Foot = 1)
+
+                      match played with
+                      | None -> failtestf "frame %.1f is not a right-foot kick" pose.Frame
+                      | Some played ->
+                          Expect.isLessThanOrEqual
+                              (abs (pose.Frame - float32 played.Contact))
+                              1.5f
+                              $"contact frame {played.Contact}, played {pose.Frame} at the commit"
+
+                          Expect.equal matcher.Strikes 1L "one announcement, one kick")
+              yield!
+                  [ for speed, foot, expectPlayed in
+                        [ 0.0f, 1, true; 1.5f, 0, true; 3.0f, 1, true; 5.5f, 0, true; 8.5f, 1, false ] ->
+                        let side = if foot = 0 then "left" else "right"
+
+                        testCase
+                            $"a {side}-foot reception announced at {speed} m/s plays an authored reception only within its pace"
+                            (fun _ ->
+                                let rig, _ = loaded.Force()
+                                let matcher = matcher ()
+                                let path = Path(400, (fun _ -> speed), (fun _ -> 0.0f), Vector2.Zero)
+                                let commit = 240
+
+                                let reception =
+                                    { FootOverlay.empty with
+                                        TaskId = 78UL
+                                        Sequence = 78UL
+                                        Active = true
+                                        Family = MotionFamily.Reception
+                                        Preparation =
+                                            { FootOverlay.empty.Preparation with
+                                                Start = float32 commit
+                                                Finish = float32 commit } }
+
+                                let source =
+                                    { new IMotionPlanSource with
+                                        member _.TryCopyPlan(actor, time, plan) =
+                                            let tick = max 0 time.Tick
+
+                                            let initial =
+                                                SupportPlanner.initialize animation tick (path.Root(actor, tick))
+
+                                            // Core publishes a reception at the touch: its task is in the plan
+                                            // of the contact tick only.
+                                            plan <-
+                                                if tick <> commit then
+                                                    initial
+                                                elif foot = 0 then
+                                                    { initial with LeftOverlay = reception }
+                                                else
+                                                    { initial with
+                                                        RightOverlay = reception }
+
+                                            true }
+
+                                let scratch = PoseScratch rig
+                                let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                                let mutable atCommit = ValueNone
+                                let mutable time = 0.0
+
+                                while time <= float commit do
+                                    let pose, _, _ = evaluate matcher path source actor time scratch palette
+
+                                    if time = float commit then
+                                        atCommit <- ValueSome pose
+
+                                    time <- time + 0.5
+
+                                let features = matcher.Features
+
+                                match atCommit with
+                                | ValueNone -> failtest "no pose at the commit"
+                                | ValueSome pose ->
+                                    let played =
+                                        features.Strikes
+                                        |> Array.tryFind (fun candidate ->
+                                            candidate.Family = MotionFamily.Reception
+                                            && candidate.Clip = features.ClipOf[int pose.Frame]
+                                            && candidate.Foot = foot)
+
+                                    if not expectPlayed then
+                                        // A sprinting receiver past every reception clip's pace keeps his own stride
+                                        // rather than skating on a slower clip.
+                                        Expect.isNone played "an out-of-pace receiver keeps his own stride"
+                                        Expect.equal matcher.Strikes 0L "no reception is played"
+                                    else
+                                        match played with
+                                        | None -> failtestf "frame %.1f is not a %s-foot reception" pose.Frame side
+                                        | Some played ->
+                                            Expect.isLessThanOrEqual
+                                                (abs (pose.Frame - float32 played.Contact))
+                                                1.5f
+                                                $"touch frame {played.Contact}, played {pose.Frame} at the commit"
+
+                                            Expect.equal matcher.Strikes 1L "one announcement, one reception") ]
+              testCase "ball touches reaching away from the captured foot never swing the knee" (fun _ ->
+                  let rig, _ = loaded.Force()
+                  let matcher = matcher ()
+                  let path = Path(900, (fun _ -> 2.0f), (fun _ -> 0.0f), Vector2.Zero)
+
+                  // Touches every 37 ticks land at every phase of the captured stride, the planted and nearly straight
+                  // leg included. Each reaches ahead and out to the right of the run, in the viewer's axes (Y up;
+                  // heading 0 runs along +X, so the right is +Z), where no captured stride puts the foot.
+                  let touches =
+                      [| for k in 0..11 ->
+                             let commit = 200 + 37 * k
+                             let at = MotionInput.vector (path.Root(actor, commit).Position)
+
+                             let ball =
+                                 at
+                                 + Vector3(0.28f + 0.03f * float32 (k % 4), 0.11f, 0.14f + 0.04f * float32 (k % 3))
+
+                             let segment start finish =
+                                 { FootOverlay.empty.Preparation with
+                                     Start = float32 start
+                                     Finish = float32 finish
+                                     From = ball
+                                     Target = ball }
+
+                             commit,
+                             ball,
+                             { FootOverlay.empty with
+                                 TaskId = uint64 (100 + k)
+                                 Sequence = uint64 (100 + k)
+                                 Active = true
+                                 Family = MotionFamily.Dribble
+                                 Preparation = segment (commit - 10) commit
+                                 Recovery = segment commit (commit + 10) } |]
+
+                  let source =
+                      { new IMotionPlanSource with
+                          member _.TryCopyPlan(actor, time, plan) =
+                              let tick = max 0 time.Tick
+                              let initial = SupportPlanner.initialize animation tick (path.Root(actor, tick))
+
+                              plan <-
+                                  match touches |> Array.tryFind (fun (commit, _, _) -> abs (tick - commit) <= 14) with
+                                  | Some(_, _, touch) -> { initial with RightOverlay = touch }
+                                  | None -> initial
+
+                              true }
+
+                  let scratch = PoseScratch rig
+                  let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                  let frame = 40.0 / 60.0
+                  let seconds = float32 (frame * float animation.TickSeconds)
+                  let knees = ResizeArray<struct (float * Vector3)>()
+                  let mutable reach = 0.0f
+                  let mutable time = 180.0
+
+                  while time <= 640.0 do
+                      let _, rootPosition, facing =
+                          evaluate matcher path source actor time scratch palette
+
+                      let place (point: Vector3) =
+                          Vector3.Transform(point, Matrix4x4.CreateRotationY facing) + rootPosition
+
+                      knees.Add(struct (time, place scratch.World[rig.RightLeg.Lower].Translation))
+
+                      // The task carries the boot from its sole to its ball socket for the contact.
+                      let boot =
+                          let ending = scratch.World[rig.RightLeg.End]
+
+                          [| rig.RightLeg.Socket; rig.RightLeg.BallSocket |]
+                          |> Array.map (fun socket ->
+                              place (ending.Translation + Vector3.TransformNormal(socket, ending)))
+
+                      for commit, ball, _ in touches do
+                          if abs (time - float commit) < frame / 2.0 then
+                              reach <-
+                                  max
+                                      reach
+                                      (boot |> Array.map (fun point -> Vector3.Distance(point, ball)) |> Array.min)
+
+                      time <- time + frame
+
+                  Expect.isLessThan reach 0.12f "every touch brings the boot to its ball"
+
+                  let struct (at, worst) =
+                      Seq.init (knees.Count - 2) (fun i ->
+                          let struct (_, a) = knees[i]
+                          let struct (t, b) = knees[i + 1]
+                          let struct (_, c) = knees[i + 2]
+                          struct (t, (c - 2.0f * b + a).Length() / (seconds * seconds)))
+                      |> Seq.maxBy (fun (struct (_, value)) -> value)
+
+                  // A knee swung about the leg by its pole reached 1000 to 1600 m/s² here; the touch's own contact,
+                  // with the knee where the stride had it, stays under 700. The meter's 400 m/s² pop is not met at
+                  // contact yet, and is reported as such rather than widened here.
+                  Expect.isLessThan worst 1000.0f $"knee acceleration {worst:F0} m/s² at tick {at:F2}")
               testSequenced
               <| testCase "twenty-two players are matched within the frame budget" (fun _ ->
                   let rig, _ = loaded.Force()

@@ -39,6 +39,8 @@ module MotionValidation =
         && value.RecoverySocketStart <= 1.0f
         && Single.IsFinite value.PreparationSocketVelocity
         && Single.IsFinite value.RecoverySocketVelocity
+        && Single.IsFinite value.Power
+        && value.Power >= 0.0f
         && (not value.Active || value.TaskId > 0UL)
 
     let private hands (value: HandOverlay) =
@@ -54,7 +56,8 @@ module MotionValidation =
     let private body (value: BodyOverlay) =
         not value.Active
         || (value.TaskId > 0UL
-            && (value.Kind = BodyKind.Fall || value.Kind = BodyKind.Stagger)
+            && value.Kind >= BodyKind.Fall
+            && value.Kind <= BodyKind.Slide
             && Single.IsFinite value.Start
             && Single.IsFinite value.Ground
             && Single.IsFinite value.Finish

@@ -26,7 +26,8 @@ type MotionDatabase =
         GroundZ: float32[]
         Yaw: float32[]
         Pelvis: Vector3[]
-        /// Bit 0 left foot planted, bit 1 right foot planted.
+        /// Bit 0 left foot planted, bit 1 right foot planted; bits 2 and 3 mark the frame the left or right foot of an
+        /// authored reception meets the ball.
         Contacts: byte[]
         Rotations: Quaternion[]
         Sha256: string
@@ -120,7 +121,7 @@ module MotionDatabase =
                     )
                 then
                     problem <- Some $"non-finite root at frame {frame - clip.Start}"
-                elif db.Contacts[frame] > 3uy then
+                elif db.Contacts[frame] > 15uy then
                     problem <- Some $"unknown contact bits at frame {frame - clip.Start}"
                 elif frame > clip.Start then
                     let dx = db.GroundX[frame] - db.GroundX[frame - 1]
