@@ -47,7 +47,7 @@ let test full =
 let training args =
   sequence
     [ fun () -> run "dotnet" [ "build"; "Training"; "-c"; "Release"; "--nologo" ]
-      fun () -> run "dotnet" ([ "Training/bin/Release/net10.0/Training.dll" ] @ args) ]
+      fun () -> run "dotnet" ([ "Training/bin/Release/net11.0/Training.dll" ] @ args) ]
 
 // The built-in world is edited as mod workspaces in Content/Builtins; Data/Builtins holds only their packed output.
 let builtins () =

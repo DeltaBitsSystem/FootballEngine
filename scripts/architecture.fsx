@@ -343,10 +343,10 @@ let scan (asm: Assembly) (methodFile: Dictionary<int, string>) others =
     | _ -> ()
 
 let core, coreMethods =
-  load (Path.Combine(root, "FootballEngine.Core/bin/Release/net10.0/FootballEngine.Core.dll"))
+  load (Path.Combine(root, "FootballEngine.Core/bin/Release/net11.0/FootballEngine.Core.dll"))
 
 let client, clientMethods =
-  load (Path.Combine(root, "FootballEngine.Client/bin/Release/net10.0/FootballEngine.Client.dll"))
+  load (Path.Combine(root, "FootballEngine.Client/bin/Release/net11.0/FootballEngine.Client.dll"))
 
 scan core coreMethods []
 scan client clientMethods [ core ]

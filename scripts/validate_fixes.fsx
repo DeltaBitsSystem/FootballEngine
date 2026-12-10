@@ -1,6 +1,6 @@
 // validate_fixes.fsx
-#r "/home/pablo/Projects/FootballEngine/FootballEngine.Tests/bin/Debug/net10.0/FootballEngine.Tests.dll"
-#r "/home/pablo/Projects/FootballEngine/FootballEngine.Client/bin/Debug/net10.0/FootballEngine.Client.dll"
+#r "/home/pablo/Projects/FootballEngine/FootballEngine.Tests/bin/Debug/net11.0/FootballEngine.Tests.dll"
+#r "/home/pablo/Projects/FootballEngine/FootballEngine.Client/bin/Debug/net11.0/FootballEngine.Client.dll"
 
 open System
 open FootballEngine
