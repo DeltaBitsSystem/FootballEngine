@@ -44,8 +44,8 @@ module SeasonPhase =
                     { p with
                         Fitness = { p.Fitness with Condition = 100 }
                         Mood =
-                            { p.Mood with
-                                Morale = clamp 40 100 (p.Mood.Morale + 10) }
+                            let target = clamp 40 100 (p.Mood.Morale + 10)
+                            PlayerMood.shift nextSeasonStart MoraleCause.NewSeason (target - p.Mood.Morale) p.Mood
                         Status =
                             match p.Status with
                             | Injured(_, until) when until <= nextSeasonStart -> Available

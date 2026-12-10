@@ -22,9 +22,9 @@ type SaveMigration = int * (SavePayloadJson -> Result<SavePayloadJson, string>)
 /// Save format migrations. Field names are the PascalCase names the snapshot codec writes.
 module SaveMigrations =
 
-    /// The schema this build writes. 11 is the released format, 12 the population development format.
+    /// The schema this build writes. 11 is the released format, 12+ the development formats.
     [<Literal>]
-    let CurrentSchema = 20
+    let CurrentSchema = 22
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -516,7 +516,54 @@ module SaveMigrations =
             return! withCountries |> editChunks "club" (fun _ club -> addField club "Identity" null)
         }
 
-    /// Released saves are schema 11. Schemas 12 to 18 exist only in development builds; all of them load.
+    // Schema 20 -> 21: PlayerMood carries RecentEvents so every morale shift is traceable on the player's profile.
+    let private migrate20To21 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        save
+        |> editChunks "player" (fun _ player ->
+            child player "Mood"
+            |> Result.bind (fun mood -> addField mood "RecentEvents" (toNode (List.empty<MoraleEvent>))))
+
+    // Schema 21 -> 22: every player gains the look the viewer draws, derived from his id and body exactly as a new
+    // world derives it, so a migrated career shows the same faces a fresh one would. Kits gain the trim their colours
+    // imply. Players and kits are found by shape wherever they are stored, chunks and snapshot alike.
+    let private migrate21To22 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        let isPlayer (owner: JsonObject) =
+            [ "Id"; "Height"; "Weight"; "Physical"; "Technical" ]
+            |> List.forall owner.ContainsKey
+            && not (owner.ContainsKey "Look")
+
+        let isKit (owner: JsonObject) =
+            [ "Primary"; "Secondary"; "Pattern" ] |> List.forall owner.ContainsKey
+            && not (owner.ContainsKey "Trim")
+
+        let editTree (node: JsonNode) =
+            objectsBottomUp node
+            |> List.map (fun owner ->
+                if isPlayer owner then
+                    attempt (fun () ->
+                        let read (name: string) = owner[name].GetValue<int>()
+                        PlayerLook.derive LookProfile.neutral (PlayerId(read "Id")) (read "Height") (read "Weight"))
+                    |> Result.bind (fun look -> addField owner "Look" (toNode look))
+                elif isKit owner then
+                    attempt (fun () ->
+                        let read (name: string) = owner[name].GetValue<string>()
+                        ClubKit.defaultTrim (read "Primary") (read "Secondary"))
+                    |> Result.bind (fun trim -> addField owner "Trim" (toNode trim))
+                else
+                    Ok())
+            |> collect
+            |> Result.map ignore
+
+        result {
+            do! editTree save.Snapshot
+
+            for KeyValue(_, chunk) in save.Chunks do
+                do! editTree chunk
+
+            return save
+        }
+
+    /// Released saves are schema 11. Schemas 12 to 21 exist only in development builds; all of them load.
     let steps: SaveMigration list =
         [ 11, migrate11To12
           12, migrate12To13
@@ -526,7 +573,9 @@ module SaveMigrations =
           16, migrate16To17
           17, migrate17To18
           18, migrate18To19
-          19, migrate19To20 ]
+          19, migrate19To20
+          20, migrate20To21
+          21, migrate21To22 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

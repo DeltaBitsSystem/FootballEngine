@@ -189,9 +189,7 @@ module Transfer =
 
             let updatedPlayer (signedPlayer: Player) =
                 { signedPlayer with
-                    Mood =
-                        { signedPlayer.Mood with
-                            Morale = min 100 (player.Mood.Morale + 10) } }
+                    Mood = PlayerMood.shift gs.CurrentDate MoraleCause.SignedForClub 10 signedPlayer.Mood }
                 |> PlayerSpells.moveTo gs.CurrentDate (Some buyerId) false
 
             { signed with

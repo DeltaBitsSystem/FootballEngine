@@ -27,6 +27,9 @@ type SituationChoice =
     | PromoteNow
     | KeepInAcademy
     | LetGo
+    | PromisePlayingTime
+    | ExplainSquadRole
+    | OfferLoanOrSale
 
 /// A decision the world puts in front of the user, born from state the detectors read.
 [<RequireQualifiedAccess>]
@@ -41,6 +44,8 @@ type SituationKind =
     | BoardOffer of club: ClubId
     /// A prospect turns eighteen; the academy asks what to do with him.
     | YouthPlea of player: PlayerId
+    /// A regular or high-skill squad player has been left out of the XI and demands clarity on his minutes.
+    | PlayingTimeDemand of player: PlayerId
 
 /// Something that happens after the answer, on a date the answer fixed.
 type SituationFollowUp =
@@ -50,6 +55,8 @@ type SituationFollowUp =
     | TipLeaks of due: DateTime
     /// A player given leave is available again once it ends.
     | LeaveEnds of player: PlayerId * due: DateTime
+    /// A promise of first-team starts is kept if the player adds appearances before `due`.
+    | PlayingTimePromiseDue of player: PlayerId * appearancesAtPromise: int * due: DateTime
 
 [<Struct>]
 type SituationId = SituationId of int
@@ -90,6 +97,10 @@ module SituationRules =
             [ SituationChoice.PromoteNow
               SituationChoice.KeepInAcademy
               SituationChoice.LetGo ]
+        | SituationKind.PlayingTimeDemand _ ->
+            [ SituationChoice.PromisePlayingTime
+              SituationChoice.ExplainSquadRole
+              SituationChoice.OfferLoanOrSale ]
 
     /// The answer a lapsed situation takes. It is the one that changes nothing the user did not choose, except a
     /// family leave, where letting the request lapse counts as a refusal.
@@ -100,12 +111,14 @@ module SituationRules =
         | SituationKind.JournalistTip _ -> SituationChoice.DeclineTip
         | SituationKind.BoardOffer _ -> SituationChoice.KeepObjective
         | SituationKind.YouthPlea _ -> SituationChoice.KeepInAcademy
+        | SituationKind.PlayingTimeDemand _ -> SituationChoice.ExplainSquadRole
 
     let kindPlayer (kind: SituationKind) : PlayerId option =
         match kind with
         | SituationKind.WageDemand p
         | SituationKind.FamilyLeave p
-        | SituationKind.YouthPlea p -> Some p
+        | SituationKind.YouthPlea p
+        | SituationKind.PlayingTimeDemand p -> Some p
         | SituationKind.JournalistTip _
         | SituationKind.BoardOffer _ -> None
 

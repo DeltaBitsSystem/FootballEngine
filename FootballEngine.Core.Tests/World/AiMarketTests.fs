@@ -52,6 +52,7 @@ module AiMarketTests =
           PreferredFoot = Right
           Height = 180
           Weight = 75
+          Look = FootballEngine.Domain.PlayerLook.derive LookProfile.neutral (PlayerId id) 180 75
           Physical =
             { Acceleration = 70
               Pace = 70
@@ -97,7 +98,8 @@ module AiMarketTests =
               Unrest = None
               BenchWeeks = 0
               UnrestWeeks = 0
-              TransferListed = false }
+              TransferListed = false
+              RecentEvents = [] }
           Status = Available
           CurrentSkill = skill
           PotentialSkill = skill
@@ -971,4 +973,192 @@ module AiMarketTests =
                       "winter closes on the last of January"
 
                   Expect.isFalse (MarketConfig.windowOpen market (DateTime(2026, 3, 2))) "closed in March"
-                  Expect.isFalse (MarketConfig.windowOpen market (DateTime(2026, 9, 1))) "closed in September" ]
+                  Expect.isFalse (MarketConfig.windowOpen market (DateTime(2026, 9, 1))) "closed in September"
+
+              testCase "PlayerMood.shift records dated causes, clamps to 0..100, and caps at MaxRecentEvents"
+              <| fun _ ->
+                  let d0 = DateTime(2026, 8, 1)
+
+                  let mood =
+                      PlayerMood.create 95
+                      |> PlayerMood.shift d0 MoraleCause.MatchWin 10
+                      |> PlayerMood.shift (d0.AddDays 1.0) MoraleCause.MatchWin 10
+
+                  Expect.equal mood.Morale 100 "clamped at 100"
+                  Expect.equal mood.RecentEvents.Length 1 "second shift applied 0 delta and is not logged"
+                  Expect.equal mood.RecentEvents.Head.Delta 5 "logged delta is actual clamped change"
+                  Expect.equal mood.RecentEvents.Head.Cause MoraleCause.MatchWin "cause preserved"
+
+                  let capped =
+                      [ 1..10 ]
+                      |> List.fold (fun m i -> PlayerMood.shift (d0.AddDays(float i)) MoraleCause.MatchLoss -2 m) mood
+
+                  Expect.equal capped.RecentEvents.Length PlayerMood.MaxRecentEvents "capped at MaxRecentEvents"
+                  Expect.equal capped.RecentEvents.Head.Date (d0.AddDays 10.0) "newest event first"
+
+              testCase
+                  "PlayingTimeDemand promise kept lifts morale and clears unrest; broken promise transfer-lists player"
+              <| fun _ ->
+                  let d0 = DateTime(2026, 8, 3)
+                  let userClub = mkClub (ClubId 1) 5000 10_000_000m<eur> [ PlayerId 1 ]
+
+                  let unhappy =
+                      { mkPlayer 1 (ClubId 1) ST 120 100_000m<eur> with
+                          Mood =
+                              { PlayerMood.create 70 with
+                                  Unrest = Some UnrestReason.LackOfMinutes
+                                  BenchWeeks = 3 }
+                          History =
+                              [ { Club = ClubId 1
+                                  From = DateTime(2025, 7, 1)
+                                  Until = None
+                                  Appearances = 4
+                                  Goals = 1
+                                  Youth = false
+                                  SkillAtJoin = 120 } ] }
+
+                  let baseState =
+                      { mkState d0 [ userClub ] [ unhappy ] [ coachFor (ClubId 1) ] [] with
+                          UserClubId = ClubId 1 }
+
+                  let situationConfig = WorldEngineConfig.defaultWorldEngine.Situations
+                  let pulseConfig = WorldPulseConfig.defaultWorldPulse
+
+                  let raised, _ =
+                      FootballEngine.World.Pulse.Situations.apply
+                          situationConfig
+                          pulseConfig
+                          [ WeekStarts ]
+                          []
+                          d0
+                          baseState
+
+                  let openSit =
+                      raised.Situations
+                      |> List.tryFind (fun s ->
+                          s.Kind = SituationKind.PlayingTimeDemand(PlayerId 1) && SituationRules.isOpen s)
+
+                  Expect.isSome openSit "PlayingTimeDemand situation is raised for benched player"
+                  let sitId = openSit.Value.Id
+
+                  let promised =
+                      FootballEngine.World.Pulse.Situations.answer
+                          situationConfig
+                          sitId
+                          SituationChoice.PromisePlayingTime
+                          raised
+
+                  let active = FootballEngine.World.Pulse.Situations.activePromises promised
+                  Expect.equal active.Length 1 "promise is tracked in activePromises"
+                  let _, _, due = active.Head
+
+                  Expect.isTrue
+                      (promised.Players[PlayerId 1].Mood.RecentEvents
+                       |> List.exists (fun e -> e.Cause = MoraleCause.PlayingTimePromised))
+                      "initial promise morale shift is logged"
+
+                  // Case 1: Promise kept (player adds 2 appearances before due date)
+                  let withApps =
+                      GameState.updatePlayer
+                          { promised.Players[PlayerId 1] with
+                              History =
+                                  [ { Club = ClubId 1
+                                      From = DateTime(2025, 7, 1)
+                                      Until = None
+                                      Appearances = 6
+                                      Goals = 2
+                                      Youth = false
+                                      SkillAtJoin = 120 } ] }
+                          promised
+
+                  let keptState, _ =
+                      FootballEngine.World.Pulse.Situations.apply situationConfig pulseConfig [] [] due withApps
+
+                  let keptPlayer = keptState.Players[PlayerId 1]
+                  Expect.isNone keptPlayer.Mood.Unrest "LackOfMinutes unrest cleared when promise kept"
+                  Expect.equal keptPlayer.Mood.BenchWeeks 0 "BenchWeeks reset when promise kept"
+                  Expect.equal keptPlayer.Mood.RecentEvents.Head.Cause MoraleCause.PromiseKept "PromiseKept logged"
+
+                  // Case 2: Promise broken (no new appearances by due date)
+                  let brokenState, _ =
+                      FootballEngine.World.Pulse.Situations.apply situationConfig pulseConfig [] [] due promised
+
+                  let brokenPlayer = brokenState.Players[PlayerId 1]
+                  Expect.isTrue brokenPlayer.Mood.TransferListed "broken promise transfer-lists player"
+
+                  Expect.equal
+                      brokenPlayer.Mood.RecentEvents.Head.Cause
+                      MoraleCause.PromiseBroken
+                      "PromiseBroken logged"
+
+              testCase
+                  "arrangeAiLoans loans a surplus young AI player to a lower-reputation same-country club on window Mondays"
+              <| fun _ ->
+                  let mondayInWindow = DateTime(2026, 7, 6) // Monday in July summer window
+                  let tuesdayInWindow = DateTime(2026, 7, 7)
+
+                  // Deep AI lender (Club 2, 28 players so >= TargetSquadMin + 3) + needy AI borrower (Club 3, 14 players)
+                  let lenderIds = [ for i in 1..28 -> PlayerId i ]
+                  let borrowerIds = [ for i in 101..114 -> PlayerId i ]
+                  let userIds = [ PlayerId 201 ]
+
+                  let userClub = mkClub (ClubId 1) 6000 10_000_000m<eur> userIds
+                  let lenderClub = mkClub (ClubId 2) 7000 20_000_000m<eur> lenderIds
+                  let borrowerClub = mkClub (ClubId 3) 4000 5_000_000m<eur> borrowerIds
+
+                  let lenderPlayers =
+                      [ for i in 1..28 ->
+                            let pos =
+                                if i <= 2 then GK
+                                else if i <= 15 then DC
+                                else ST
+
+                            let skill = if i <= 14 then 130 else 105
+
+                            { mkPlayer i (ClubId 2) pos skill 50_000m<eur> with
+                                Birthday = DateTime(2006, 5, 1) } ]
+
+                  let borrowerPlayers =
+                      [ for i in 101..114 ->
+                            let pos = if i <= 102 then GK else DC
+                            mkPlayer i (ClubId 3) pos 100 30_000m<eur> ]
+
+                  let userPlayer = mkPlayer 201 (ClubId 1) ST 110 40_000m<eur>
+
+                  let userCoach = coachFor (ClubId 1)
+
+                  let stateMonday =
+                      { mkState
+                            mondayInWindow
+                            [ userClub; lenderClub; borrowerClub ]
+                            (userPlayer :: lenderPlayers @ borrowerPlayers)
+                            [ userCoach; coachFor (ClubId 2); coachFor (ClubId 3) ]
+                            [] with
+                          UserClubId = ClubId 1
+                          UserStaffId = userCoach.Id }
+
+                  let stateTuesday =
+                      { stateMonday with
+                          CurrentDate = tuesdayInWindow }
+
+                  let afterTuesday =
+                      FootballEngine.World.Phases.TransferPhase.arrangeAiLoans market stateTuesday
+
+                  Expect.isEmpty afterTuesday.Market.Loans "non-Monday runs do not arrange AI loans"
+
+                  let afterMonday =
+                      FootballEngine.World.Phases.TransferPhase.arrangeAiLoans market stateMonday
+
+                  Expect.isNonEmpty afterMonday.Market.Loans "AI club loans a surplus young player on a window Monday"
+
+                  let loan = afterMonday.Market.Loans.Values |> Seq.head
+                  Expect.equal loan.Origin (ClubId 2) "origin is the deep AI club"
+                  Expect.equal loan.Destination (ClubId 3) "destination is the lower-reputation AI club"
+                  Expect.notEqual loan.Origin (ClubId 1) "user club is never touched by AI loan logic"
+
+                  let loanedPlayer = afterMonday.Players[loan.Player]
+
+                  Expect.equal
+                      loanedPlayer.Mood.RecentEvents.Head.Cause
+                      MoraleCause.LoanMove
+                      "LoanMove morale event logged" ]

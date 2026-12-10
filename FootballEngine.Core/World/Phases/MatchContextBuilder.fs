@@ -191,25 +191,11 @@ module MatchContextBuilder =
                     )
         | _ -> None
 
-    /// Slider units (ints 0..4) mean nothing to the engine: intensities run 0..1
-    /// and the line runs in meters (~20 deep .. ~60 high). Normalizing here keeps
-    /// every consumer honest; raw slider math made 1..4 behave identically.
+    /// Slider units (ints 0..4) mean nothing to the engine; TacticsConfig.ofInstructions owns the conversion so the
+    /// pre-match plan and a dial moved during the match land on the same values.
     let private tacticsOf (lu: Lineup) : TacticsConfig =
         let plan = TacticalPlan.fromLineup lu
-        let i = plan.Instructions
-
-        let norm (v: int) = float32 v / 4.0f
-
-        { Formation = string plan.Formation
-          DefensiveLine = 20.0f + float32 i.DefensiveLine * 10.0f
-          PressIntensity = norm i.PressingIntensity
-          Width = norm i.Width
-          Tempo = norm i.Tempo
-          Directness = norm i.Directness
-          Mentality = norm i.Mentality
-          PressTriggerZone = norm i.PressTriggerZone
-          Marking = i.Marking
-          Movement = i.Movement }
+        TacticsConfig.ofInstructions (string plan.Formation) plan.Instructions
 
     /// The signature is what the scouting memory keys its trust on: the same
     /// identity check CounterPlan.ofMemory runs, so both sides agree on what

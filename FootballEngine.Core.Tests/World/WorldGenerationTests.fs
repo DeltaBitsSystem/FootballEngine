@@ -539,6 +539,8 @@ module WorldGenerationTests =
                               (Some
                                   { Primary = "#FFFFFF"
                                     Secondary = "#E2353B"
+                                    // No trim in the mod: a white shirt takes its dark second colour as trim.
+                                    Trim = "#E2353B"
                                     Pattern = Sash })
                               "the mod's kit is the club's kit"
 

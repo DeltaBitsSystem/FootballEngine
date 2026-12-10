@@ -216,6 +216,13 @@ module MatchOutcome =
                                 Morale = Scale.clamp100 (c.Morale + clubDelta id) }))
 
                 let movePlayers id players =
+                    let delta = playerDelta id
+
+                    let cause =
+                        if delta > 0 then MoraleCause.MatchWin
+                        elif delta < 0 then MoraleCause.MatchLoss
+                        else MoraleCause.MatchDraw
+
                     members[id]
                     |> List.fold
                         (fun players pid ->
@@ -224,9 +231,7 @@ module MatchOutcome =
                                 pid
                                 (Option.map (fun (p: Player) ->
                                     { p with
-                                        Mood =
-                                            { p.Mood with
-                                                Morale = Scale.clamp100 (p.Mood.Morale + playerDelta id) } })))
+                                        Mood = PlayerMood.shift state.CurrentDate cause delta p.Mood })))
                         players
 
                 // A club named on both sides swings once, not twice.

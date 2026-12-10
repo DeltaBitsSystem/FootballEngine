@@ -137,18 +137,18 @@ module PlayerStories =
         let weeks = if cause.IsSome then p.Mood.UnrestWeeks + 1 else 0
         let request = cause.IsSome && weeks = config.TransferRequestWeeks
 
+        let shiftedMood =
+            match cause with
+            | Some reason -> PlayerMood.shift date (MoraleCause.Unrest reason) -config.UnrestMoralePerWeek p.Mood
+            | None -> p.Mood
+
         let updated =
             { p with
                 Mood =
-                    { p.Mood with
+                    { shiftedMood with
                         BenchWeeks = benchWeeks
                         Unrest = cause
                         UnrestWeeks = weeks
-                        Morale =
-                            if cause.IsSome then
-                                Scale.clamp100 (p.Mood.Morale - config.UnrestMoralePerWeek)
-                            else
-                                p.Mood.Morale
                         TransferListed =
                             match cause with
                             | None -> false

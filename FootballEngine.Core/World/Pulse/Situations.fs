@@ -61,7 +61,7 @@ module Situations =
         | None -> 1.0
 
     /// Losses are softened by the manager's people management; gains are never reduced.
-    let private shifted (shield: float) (delta: int) (p: Player) : Player =
+    let private shifted (date: DateTime) (cause: MoraleCause) (shield: float) (delta: int) (p: Player) : Player =
         let amount =
             if delta < 0 then
                 int (Math.Round(float delta * shield, MidpointRounding.AwayFromZero))
@@ -69,9 +69,7 @@ module Situations =
                 delta
 
         { p with
-            Mood =
-                { p.Mood with
-                    Morale = Scale.clamp100 (p.Mood.Morale + amount) } }
+            Mood = PlayerMood.shift date cause amount p.Mood }
 
     let private updatePlayerIn (pid: PlayerId) (update: Player -> Player) (gs: GameState) : GameState =
         match gs.Players.TryFind pid with
@@ -208,8 +206,18 @@ module Situations =
         |> Seq.map (fun p -> SituationKind.YouthPlea p.Id)
         |> List.ofSeq
 
+    let private playingTimeDemands (gs: GameState) : SituationKind list =
+        userSquad gs
+        |> contracted
+        |> List.filter (fun p ->
+            p.Status = Available
+            && (p.Mood.Unrest = Some UnrestReason.LackOfMinutes || p.Mood.BenchWeeks >= 2)
+            && not (openFor p.Id gs))
+        |> List.map (fun p -> SituationKind.PlayingTimeDemand p.Id)
+
     let private eligible (config: WorldSituationConfig) (today: AgendaEvent list) (date: DateTime) (gs: GameState) =
         [ yield! wageDemands config gs
+          yield! playingTimeDemands gs
           yield! familyLeaves config date gs
           yield! tips config date gs
           yield! boardOffers config today gs
@@ -235,6 +243,10 @@ module Situations =
             "Academy",
             $"Academy decision: {nameOf pid}",
             $"{nameOf pid} turns eighteen this week; the academy needs your decision."
+        | SituationKind.PlayingTimeDemand pid ->
+            "Squad management",
+            $"Playing time: {nameOf pid}",
+            $"{nameOf pid} wants to know whether he has a place in the starting eleven."
 
     let private raiseSituation (config: WorldSituationConfig) (kind: SituationKind) (gs: GameState) : GameState =
         let from, subject, body = messageFor kind gs
@@ -336,7 +348,9 @@ module Situations =
                 0
                 gs
             |> Result.mapError (fun _ -> "The prospect cannot be promoted now.")
-            |> Result.map (updatePlayerIn pid (shifted 1.0 config.PromoteMorale))
+            |> Result.map (
+                updatePlayerIn pid (shifted gs.CurrentDate MoraleCause.PromotedToFirstTeam 1.0 config.PromoteMorale)
+            )
 
 
     let private resolve
@@ -365,7 +379,7 @@ module Situations =
                             { c with
                                 Salary = max c.Salary (Player.playerSalary p.CurrentSkill) })
 
-                    shifted 1.0 config.WageRaiseMorale raised)
+                    shifted date MoraleCause.WageRaised 1.0 config.WageRaiseMorale raised)
                 |> Economy.refreshWageCommitments
 
             outcome state true None
@@ -378,14 +392,17 @@ module Situations =
                 |> Option.defaultValue gs.Season
 
             let due = DateTime(gs.Season + 1, 7, 1)
-            let state = updatePlayerIn pid (shifted 1.0 config.WagePromiseMorale) gs
+
+            let state =
+                updatePlayerIn pid (shifted date MoraleCause.PromiseKept 1.0 config.WagePromiseMorale) gs
+
             outcome state true (Some(PromiseDue(pid, expiry, due)))
 
         | SituationKind.WageDemand pid, SituationChoice.RefuseDemand ->
             let state =
                 gs
                 |> updatePlayerIn pid (fun p ->
-                    let shiftedP = shifted shield config.WageRefuseMorale p
+                    let shiftedP = shifted date MoraleCause.WageRefused shield config.WageRefuseMorale p
 
                     { shiftedP with
                         Mood =
@@ -398,7 +415,7 @@ module Situations =
             let state =
                 gs
                 |> updatePlayerIn pid (fun p ->
-                    { shifted 1.0 config.LeaveRecoveryMorale p with
+                    { shifted date MoraleCause.LeaveGranted 1.0 config.LeaveRecoveryMorale p with
                         Status = Suspended 1 })
 
             outcome state true (Some(LeaveEnds(pid, date.AddDays(float config.LeaveDays))))
@@ -415,10 +432,16 @@ module Situations =
 
             let state =
                 gs
-                |> updatePlayerIn pid (shifted shield config.LeaveRefuseMorale)
+                |> updatePlayerIn pid (shifted date MoraleCause.LeaveRefused shield config.LeaveRefuseMorale)
                 |> fun g ->
                     seniors
-                    |> Set.fold (fun acc id -> updatePlayerIn id (shifted shield config.SeniorTeamMorale) acc) g
+                    |> Set.fold
+                        (fun acc id ->
+                            updatePlayerIn
+                                id
+                                (shifted date MoraleCause.LeaveRefused shield config.SeniorTeamMorale)
+                                acc)
+                        g
 
             outcome state false None
 
@@ -439,6 +462,35 @@ module Situations =
         | SituationKind.YouthPlea _, SituationChoice.KeepInAcademy -> outcome gs false None
 
         | SituationKind.YouthPlea pid, SituationChoice.LetGo -> outcome (Transfer.release pid gs) false None
+
+        | SituationKind.PlayingTimeDemand pid, SituationChoice.PromisePlayingTime ->
+            let appsNow =
+                gs.Players.TryFind pid
+                |> Option.bind PlayerSpells.current
+                |> Option.map _.Appearances
+                |> Option.defaultValue 0
+
+            let due = date.AddDays 30.0
+
+            let state =
+                updatePlayerIn pid (shifted date MoraleCause.PlayingTimePromised 1.0 config.WagePromiseMorale) gs
+
+            outcome state true (Some(PlayingTimePromiseDue(pid, appsNow, due)))
+
+        | SituationKind.PlayingTimeDemand pid, SituationChoice.ExplainSquadRole ->
+            let state =
+                updatePlayerIn pid (shifted date MoraleCause.SquadRoleExplained shield config.SeniorTeamMorale) gs
+
+            outcome state false None
+
+        | SituationKind.PlayingTimeDemand pid, SituationChoice.OfferLoanOrSale ->
+            let state =
+                gs
+                |> updatePlayerIn pid (fun p ->
+                    { p with
+                        Mood = { p.Mood with TransferListed = true } })
+
+            outcome state false None
 
         | _ -> Error "That answer does not belong to this situation."
 
@@ -481,6 +533,16 @@ module Situations =
             withMilestone
             |> fun g -> { g with Situations = closed }
             |> GameState.markMessageActionTaken situation.MessageId
+
+    /// Active promises still awaiting fulfilment, ordered by soonest deadline.
+    let activePromises (gs: GameState) : (Situation * PlayerId * DateTime) list =
+        gs.Situations
+        |> List.choose (fun s ->
+            match s.FollowUp with
+            | Some(PromiseDue(pid, _, due)) -> Some(s, pid, due)
+            | Some(PlayingTimePromiseDue(pid, _, due)) -> Some(s, pid, due)
+            | _ -> None)
+        |> List.sortBy (fun (_, _, due) -> due)
 
     /// An accepted tip makes the lineup preview of that opponent certain, but only for the fixture the tip was about.
     let tipCovers (gs: GameState) (opponent: ClubId) (fixtureDate: DateTime) : bool =
@@ -541,13 +603,23 @@ module Situations =
                         |> Option.bind Player.contractOf
                         |> Option.exists (fun c -> c.ExpiryYear > expiry)
 
-                    let stalled =
+                    let settled =
                         match acc.Players.TryFind pid with
+                        | Some p when (Player.contractOf p).IsSome && renewed ->
+                            acc
+                            |> updatePlayerIn pid (shifted date MoraleCause.PromiseKept 1.0 config.WageRaiseMorale)
+                            |> addMilestone ManagerAbility.ManManagement
                         | Some p when (Player.contractOf p).IsSome && not renewed ->
                             updatePlayerIn
                                 pid
                                 (fun p ->
-                                    let shiftedP = shifted (shieldOf config acc) config.StallMorale p
+                                    let shiftedP =
+                                        shifted
+                                            date
+                                            MoraleCause.PromiseBroken
+                                            (shieldOf config acc)
+                                            config.StallMorale
+                                            p
 
                                     { shiftedP with
                                         Mood =
@@ -556,7 +628,53 @@ module Situations =
                                 acc
                         | _ -> acc
 
-                    setFollowUpDone situation.Id stalled
+                    setFollowUpDone situation.Id settled
+                | Some(PlayingTimePromiseDue(pid, appsAtPromise, due)) when date.Date >= due.Date ->
+                    let settled =
+                        match acc.Players.TryFind pid with
+                        | Some p when Player.clubOf p = Some acc.UserClubId ->
+                            let appsNow =
+                                PlayerSpells.current p
+                                |> Option.map _.Appearances
+                                |> Option.defaultValue appsAtPromise
+
+                            let kept = appsNow - appsAtPromise >= 2
+
+                            if kept then
+                                acc
+                                |> updatePlayerIn pid (fun player ->
+                                    let lifted =
+                                        shifted date MoraleCause.PromiseKept 1.0 config.WageRaiseMorale player
+
+                                    { lifted with
+                                        Mood =
+                                            { lifted.Mood with
+                                                Unrest =
+                                                    if lifted.Mood.Unrest = Some UnrestReason.LackOfMinutes then
+                                                        None
+                                                    else
+                                                        lifted.Mood.Unrest
+                                                BenchWeeks = 0 } })
+                                |> addMilestone ManagerAbility.ManManagement
+                            else
+                                acc
+                                |> updatePlayerIn pid (fun player ->
+                                    let dropped =
+                                        shifted
+                                            date
+                                            MoraleCause.PromiseBroken
+                                            (shieldOf config acc)
+                                            config.StallMorale
+                                            player
+
+                                    { dropped with
+                                        Mood =
+                                            { dropped.Mood with
+                                                Unrest = Some UnrestReason.LackOfMinutes
+                                                TransferListed = true } })
+                        | _ -> acc
+
+                    setFollowUpDone situation.Id settled
                 | Some(TipLeaks due) when date.Date >= due.Date ->
                     let roll =
                         PulseRandom.roll (

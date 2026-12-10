@@ -93,6 +93,35 @@ type PlayerFitness =
       MatchFitness: int
       RecentLoad: int }
 
+/// Why a player's morale moved, so every shift is traceable on his profile.
+[<RequireQualifiedAccess>]
+type MoraleCause =
+    | MatchWin
+    | MatchDraw
+    | MatchLoss
+    | DerbyWin
+    | DerbyLoss
+    | ScoredGoal
+    | Unrest of UnrestReason
+    | PromiseKept
+    | PromiseBroken
+    | WageRaised
+    | WageRefused
+    | LeaveGranted
+    | LeaveRefused
+    | PromotedToFirstTeam
+    | PlayingTimePromised
+    | SquadRoleExplained
+    | SignedForClub
+    | LoanMove
+    | NewSeason
+    | TransferBlocked
+
+type MoraleEvent =
+    { Date: DateTime
+      Cause: MoraleCause
+      Delta: int }
+
 /// How the player feels about his situation at the club, and what that has led to.
 type PlayerMood =
     {
@@ -104,7 +133,37 @@ type PlayerMood =
         UnrestWeeks: int
         /// The player asked to leave: AI clubs treat him as available to anyone.
         TransferListed: bool
+        /// Most recent dated morale shifts (newest first, capped at 6) so every change is traceable.
+        RecentEvents: MoraleEvent list
     }
+
+module PlayerMood =
+    [<Literal>]
+    let MaxRecentEvents = 6
+
+    let create morale : PlayerMood =
+        { Morale = Scale.clamp100 morale
+          Unrest = None
+          BenchWeeks = 0
+          UnrestWeeks = 0
+          TransferListed = false
+          RecentEvents = [] }
+
+    let shift (date: DateTime) (cause: MoraleCause) (delta: int) (mood: PlayerMood) : PlayerMood =
+        let nextMorale = Scale.clamp100 (mood.Morale + delta)
+        let applied = nextMorale - mood.Morale
+
+        if applied = 0 then
+            mood
+        else
+            let entry =
+                { Date = date
+                  Cause = cause
+                  Delta = applied }
+
+            { mood with
+                Morale = nextMorale
+                RecentEvents = entry :: mood.RecentEvents |> List.truncate MaxRecentEvents }
 
 type Player =
     {
@@ -116,6 +175,8 @@ type Player =
         PreferredFoot: PreferredFoot
         Height: int
         Weight: int
+        /// What the viewer draws: hair, skin, boots, build and the shirt number he asks for.
+        Look: PlayerLook
         Physical: PhysicalStats
         Technical: TechnicalStats
         Mental: MentalStats

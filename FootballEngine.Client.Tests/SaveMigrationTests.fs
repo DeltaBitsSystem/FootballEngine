@@ -304,6 +304,12 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
                 for knowledge in mapValues (state["Market"].AsObject()["Knowledge"]) do
                     removeField (knowledge.AsObject()) "Evidence")
         (fun key node ->
+            // Schema 21 added RecentEvents to PlayerMood for traceable morale history.
+            if schema <= 20 && key.StartsWith("player:", StringComparison.Ordinal) then
+                let playerObj = node.AsObject()
+                let mood = playerObj["Mood"].AsObject()
+                removeField mood "RecentEvents"
+
             // Schema 17 moved the lineup from the head coach to the club's team sheet.
             if schema <= 16 && key.StartsWith("club:", StringComparison.Ordinal) then
                 removeField (node.AsObject()) "TeamSheet"
@@ -947,10 +953,58 @@ let private refusedSchemaTests =
 
             Expect.equal (File.ReadAllBytes path) before $"schema {schema}: loading leaves the file as it was"
 
+/// Schema 22 gave every player a look and every kit a trim. A schema 21 save holds neither; loading it must derive the
+/// same look a new world gives that player and the trim a kit without one wears, so nothing else changes.
+let private lookSchemaTests =
+    testCase "a schema 21 save loads with each player's look derived from his id and body and each kit trimmed"
+    <| fun _ ->
+        let root = tempRoot ()
+        let slot = "before-looks"
+        let career = richCareer ()
+        let clubId = career.Clubs.Keys |> Seq.head
+
+        let kit =
+            { Primary = "#FFFFFF"
+              Secondary = "#E2353B"
+              Trim = "#E2353B"
+              Pattern = Sash }
+
+        let original =
+            { career with
+                Clubs =
+                    career.Clubs
+                    |> Map.change clubId (Option.map (fun club -> { club with Kit = Some kit })) }
+
+        save root slot original (clock 1UL)
+        let mutable looks, trims = 0, 0
+
+        let strip (node: JsonNode) =
+            for owner in objectsIn node do
+                if owner.ContainsKey "Look" && owner.ContainsKey "Physical" then
+                    removeField owner "Look"
+                    looks <- looks + 1
+
+                if owner.ContainsKey "Trim" && owner.ContainsKey "Pattern" then
+                    removeField owner "Trim"
+                    trims <- trims + 1
+
+        rewriteSlot root slot 21 strip (fun _ node -> strip node)
+        Expect.isGreaterThan looks 0 "the fixture lost its players' looks"
+        Expect.isGreaterThan trims 0 "the fixture lost its kit trim"
+
+        match loadWith SaveMigrations.steps root slot with
+        | Error error -> failtestf "the schema 21 save did not load: %A" error
+        | Ok loaded ->
+            Expect.equal loaded.Notices [ Db.SchemaMigrated(21, Db.CurrentSchema) ] "the migration is reported"
+            Expect.equal loaded.State.Clubs[clubId].Kit (Some kit) "a white shirt takes its dark second colour as trim"
+
+            Expect.equal loaded.State original "every generated player gets back exactly the look a new world gives him"
+
 let tests =
     testList
         "SaveMigrations"
-        [ releasedSchemaTests
+        [ lookSchemaTests
+          releasedSchemaTests
           developmentSchemaTests
           reviewSchemaTests
           transferRecordSchemaTests
