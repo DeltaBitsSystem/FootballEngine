@@ -511,6 +511,9 @@
       "Physique": 2,
       "Pace": 0,
       "Defending": 0
+    },
+    "Appearance": {
+      "Preset": "australasia"
     }
   }
 }

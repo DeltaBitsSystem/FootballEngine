@@ -579,6 +579,9 @@
       "Physique": 0,
       "Pace": 0,
       "Defending": 0
+    },
+    "Appearance": {
+      "Preset": "latinAmerica"
     }
   }
 }

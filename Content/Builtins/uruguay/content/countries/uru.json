@@ -656,6 +656,9 @@
       "Physique": 1,
       "Pace": 0,
       "Defending": 2
+    },
+    "Appearance": {
+      "Preset": "southernCone"
     }
   }
 }

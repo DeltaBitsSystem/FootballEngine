@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/rsa.json",
-      "sha256": "0c4fdd9b03203609a6e1d1b93d90813f4735a5cf41d65b8c9f1d89062450b86b"
+      "sha256": "b9f7d7464a07814a5d17ed04af8c9bb6b4b70a757fbe7903bdaa3966d0c9c224"
     }
   ],
   "signature": null,
-  "packageSha256": "b7cb373c37ab131d8c4eeaae5e97f23d36e11c1c8d722502fe9c8f5560fd4fcc"
+  "packageSha256": "da0fcfbacbf93cffa19fe19a15d2f300e9d8d7f65812671916346689c8e1ecb8"
 }

@@ -43,7 +43,21 @@ type NamePoolDto =
 type ClubKitDto =
     { Primary: string
       Secondary: string
+      Trim: string option
       Pattern: string }
+
+/// A player's look as mods write it; the same keys ResolvedWorldData accepts, every one optional.
+[<CLIMutable>]
+type PlayerLookDto =
+    { HairStyle: string option
+      HairColour: string option
+      Beard: string option
+      SkinTone: int option
+      BootColour: string option
+      BootAccent: string option
+      Sleeves: string option
+      Build: string option
+      ShirtNumber: int option }
 
 [<CLIMutable>]
 type PlayerEntryDto =
@@ -53,7 +67,10 @@ type PlayerEntryDto =
       Rating: int
       Potential: int
       PreferredFoot: string option
-      Nationality: string option }
+      Nationality: string option
+      Height: int option
+      Weight: int option
+      Look: PlayerLookDto option }
 
 [<CLIMutable>]
 type ClubEntryDto =
@@ -72,6 +89,12 @@ type PlayingCultureDto =
       Physique: int
       Pace: int
       Defending: int }
+
+/// A country's look profile as content writes it: a preset id and, optionally, its skin scale reweighed.
+[<CLIMutable>]
+type LookProfileDto =
+    { Preset: string
+      SkinTones: int list option }
 
 /// Cup format with embedded name (unlike domain CupFormat which has no name).
 [<CLIMutable>]
@@ -94,7 +117,8 @@ type CountryDataDto =
       LeagueRules: LeagueRulesDto list
       Clubs: ClubEntryDto list
       Cups: CupEntryDto list
-      Culture: PlayingCultureDto option }
+      Culture: PlayingCultureDto option
+      Appearance: LookProfileDto option }
 
 // ─── International Competition DTOs ───
 

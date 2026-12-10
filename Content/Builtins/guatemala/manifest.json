@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/gua.json",
-      "sha256": "5a0655075256902aa5c7b2627b842471f092837ceeb76a53b508badce91f8b20"
+      "sha256": "b307a10ca320accb9578e08f4448a090ddc47149428f4172f6f9d11ba11c91cb"
     }
   ],
   "signature": null,
-  "packageSha256": "cd29efff1115ca402c6a68c37c1fd67942262a4c2a376de72de66c9fa5b1457d"
+  "packageSha256": "12f3cfaeda9e8c47e7134f229007f9aedecb6bc7418be59fabcac49535f9d2e1"
 }

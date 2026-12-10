@@ -767,6 +767,9 @@
       "Physique": 1,
       "Pace": 2,
       "Defending": 0
+    },
+    "Appearance": {
+      "Preset": "westernEurope"
     }
   }
 }

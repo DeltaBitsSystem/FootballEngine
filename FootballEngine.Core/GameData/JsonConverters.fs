@@ -61,6 +61,29 @@ module JsonConverters =
         | "Both" -> Some Both
         | _ -> None
 
+    let private lookToDto (look: PlayerLookEntry) : PlayerLookDto =
+        { HairStyle = look.HairStyle |> Option.map PlayerLook.hairStyleId
+          HairColour = look.HairColour |> Option.map PlayerLook.hairColourId
+          Beard = look.BeardStyle |> Option.map PlayerLook.beardStyleId
+          SkinTone = look.SkinTone
+          BootColour = look.BootColour
+          BootAccent = look.BootAccent
+          Sleeves = look.Sleeves |> Option.map PlayerLook.sleeveId
+          Build = look.Build |> Option.map PlayerLook.buildId
+          ShirtNumber = look.ShirtNumber }
+
+    // Resolved content has already rejected unknown ids, so a value that still fails to map is dropped.
+    let private lookFromDto (d: PlayerLookDto) : PlayerLookEntry =
+        { HairStyle = d.HairStyle |> Option.bind PlayerLook.parseHairStyle
+          HairColour = d.HairColour |> Option.bind PlayerLook.parseHairColour
+          BeardStyle = d.Beard |> Option.bind PlayerLook.parseBeardStyle
+          SkinTone = d.SkinTone
+          BootColour = d.BootColour |> Option.filter PlayerLook.isColour
+          BootAccent = d.BootAccent |> Option.filter PlayerLook.isColour
+          Sleeves = d.Sleeves |> Option.bind PlayerLook.parseSleeves
+          Build = d.Build |> Option.bind PlayerLook.parseBuild
+          ShirtNumber = d.ShirtNumber }
+
     let private playerEntryToDto (pe: PlayerEntry) : PlayerEntryDto =
         { Name = pe.Name
           Position = string pe.Position
@@ -68,7 +91,10 @@ module JsonConverters =
           Rating = pe.Rating
           Potential = pe.Potential
           PreferredFoot = pe.PreferredFoot |> Option.map string
-          Nationality = pe.Nationality }
+          Nationality = pe.Nationality
+          Height = pe.Height
+          Weight = pe.Weight
+          Look = pe.Look |> Option.map lookToDto }
 
     // Resolved content has already rejected unknown positions, so a DTO that still fails to map is dropped rather than crashing.
     let private playerEntryFromDto (d: PlayerEntryDto) : PlayerEntry option =
@@ -81,7 +107,13 @@ module JsonConverters =
               Rating = d.Rating
               Potential = d.Potential
               PreferredFoot = d.PreferredFoot |> Option.bind footFromName
-              Nationality = d.Nationality })
+              Nationality = d.Nationality
+              Height = d.Height
+              Weight = d.Weight
+              Look =
+                d.Look
+                |> Option.filter (fun look -> not (isNull (box look)))
+                |> Option.map lookFromDto })
 
     let clubEntryToDto (ce: ClubEntry) : ClubEntryDto =
         { Name = ce.Name
@@ -92,6 +124,7 @@ module JsonConverters =
             |> Option.map (fun kit ->
                 { Primary = kit.Primary
                   Secondary = kit.Secondary
+                  Trim = Some kit.Trim
                   Pattern = kitPatternName kit.Pattern })
           Players = ce.Players |> List.map playerEntryToDto
           Identity = ce.Identity |> Option.map Philosophy.code }
@@ -106,6 +139,10 @@ module JsonConverters =
             |> Option.map (fun kit ->
                 { Primary = kit.Primary
                   Secondary = kit.Secondary
+                  Trim =
+                    kit.Trim
+                    |> Option.filter PlayerLook.isColour
+                    |> Option.defaultWith (fun () -> ClubKit.defaultTrim kit.Primary kit.Secondary)
                   Pattern = kitPatternOf kit.Pattern })
           Players =
             if isNull (box d.Players) then
@@ -205,6 +242,24 @@ module JsonConverters =
         | code, 0 -> $"Cup {code}"
         | code, i -> $"Cup {code} {i}"
 
+    let lookProfileToDto (profile: LookProfile) : LookProfileDto =
+        let preset = LookProfile.tryPreset profile.Preset
+
+        { Preset = profile.Preset
+          SkinTones =
+            match preset with
+            | Some preset when preset.SkinTones = profile.SkinTones -> None
+            | _ -> Some(List.ofArray profile.SkinTones) }
+
+    let lookProfileFromDto (dto: LookProfileDto option) : Result<LookProfile, string> =
+        match dto with
+        | None -> Ok LookProfile.neutral
+        | Some dto ->
+            match LookProfile.tryPreset dto.Preset, dto.SkinTones with
+            | None, _ -> Error $"Unknown appearance preset '{dto.Preset}'"
+            | Some preset, None -> Ok preset
+            | Some preset, Some weights -> LookProfile.withSkinTones weights preset
+
     let countryDataToDto (cd: CountryData) : CountryDataDto =
         let cups =
             cd.Cups
@@ -222,7 +277,8 @@ module JsonConverters =
           LeagueRules = cd.LeagueRules |> List.map leagueRulesToDto
           Clubs = cd.Clubs |> List.map clubEntryToDto
           Cups = cups
-          Culture = Some(cultureToDto cd.Culture) }
+          Culture = Some(cultureToDto cd.Culture)
+          Appearance = Some(lookProfileToDto cd.Appearance) }
 
     let countryDataFromDto (d: CountryDataDto) : Result<CountryData, string> =
         let country = countryFromDto d.Country
@@ -242,13 +298,17 @@ module JsonConverters =
                   Clubs = d.Clubs |> List.map clubEntryFromDto
                   Cups = cups
                   CupNames = cupNames
-                  Culture = PlayingCulture.neutral })
+                  Culture = PlayingCulture.neutral
+                  Appearance = LookProfile.neutral })
             country
             leagueRules
             cups
         |> Result.bind (fun data ->
             cultureFromDto d.Culture
             |> Result.map (fun culture -> { data with Culture = culture }))
+        |> Result.bind (fun data ->
+            lookProfileFromDto d.Appearance
+            |> Result.map (fun appearance -> { data with Appearance = appearance }))
 
     // ─── QualificationSlot ───
 

@@ -83,6 +83,7 @@ let main argv =
           FootballEngine.Core.Tests.World.BeliefCalibrationTests.tests
           FootballEngine.Core.Tests.Systems.Players.OwnGoalSafetyTests.matchTests
           FootballEngine.Core.Tests.Contracts.MotionEvidenceTests.tests
+          FootballEngine.Core.Tests.Contracts.PlayerLookTests.tests
           FootballEngine.Core.Tests.Contracts.ObservationTests.tests
           determinismTests
           chainSequenceTests
@@ -100,6 +101,7 @@ let main argv =
           FootballEngine.Core.Tests.Stepper.SetPieceExecutionTests.setPieceExecutionTests
           FootballEngine.Core.Tests.Stepper.CognitionThreadTests.matchTests
           FootballEngine.Core.Tests.Contracts.MatchSessionTests.tests
+          FootballEngine.Core.Tests.Contracts.LiveSquadTests.tests
           FootballEngine.Core.Tests.Contracts.LivePresentationTests.tests
           worldGenerationTests
           FootballEngine.Core.Tests.World.LeagueProfileTests.tests

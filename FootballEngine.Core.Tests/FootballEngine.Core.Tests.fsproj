@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <OtherFlags>--warnon:1182</OtherFlags>
   </PropertyGroup>
 
@@ -16,6 +16,7 @@
     <Compile Include="Contracts\EventFlagTests.fs"/>
     <Compile Include="Contracts\ConfigTests.fs"/>
     <Compile Include="Contracts\ShotBeliefTests.fs"/>
+    <Compile Include="Contracts\PlayerLookTests.fs"/>
     <Compile Include="Systems\Ball\PhysicsTests.fs"/>
     <Compile Include="Systems\Ball\Gate1ImpulseTests.fs"/>
     <Compile Include="Systems\Ball\FootMotionTests.fs"/>
@@ -100,6 +101,7 @@
     <Compile Include="Contracts\AutosaveQueueTests.fs"/>
     <Compile Include="Contracts\FinanceTests.fs"/>
      <Compile Include="Contracts\MatchSessionTests.fs"/>
+     <Compile Include="Contracts\LiveSquadTests.fs"/>
      <Compile Include="Contracts\ObservationTests.fs"/>
      <Compile Include="Contracts\LivePresentationTests.fs"/>
     <Compile Include="Contracts\DataLockTests.fs"/>

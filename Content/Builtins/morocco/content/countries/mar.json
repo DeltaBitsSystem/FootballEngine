@@ -702,6 +702,9 @@
       "Physique": 0,
       "Pace": 1,
       "Defending": 1
+    },
+    "Appearance": {
+      "Preset": "northAfricaMiddleEast"
     }
   }
 }

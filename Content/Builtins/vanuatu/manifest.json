@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/van.json",
-      "sha256": "475b021186fc02d4b70a9d5e86e7e00a7870d11917e22b5939b2416d08f742e2"
+      "sha256": "f52125ed3e439e0bc5eafa368368ddf67930d7a358daa8d0f6cd042194c18a0d"
     }
   ],
   "signature": null,
-  "packageSha256": "7c8db01866c188037d7a08d05c7e2b5f03a998fbdee297e453633b309f1ddcab"
+  "packageSha256": "230b736a7f01abe9b80f6ef23c54d26c9962f6d19d8e4d6c48570b6c2b31f59a"
 }

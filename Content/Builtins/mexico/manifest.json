@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/mex.json",
-      "sha256": "b71ace4d6e5b491b4676518094752b6b916cb0725241debc4293b648d1f7c4a8"
+      "sha256": "596c27a1254a67314db3c6f6ef005a748d00214e0251d8eb31d04e55ef8bf249"
     }
   ],
   "signature": null,
-  "packageSha256": "8914620536cdf423d4781c0e7ed2eab41e94e0616ffbb449a32c2a4a8157f251"
+  "packageSha256": "8da6a651ba6a3f0eacd0a1232fa7d71cae2a94abd959127ea5cf43c9fea5dbb5"
 }

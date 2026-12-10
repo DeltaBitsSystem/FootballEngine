@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/ita.json",
-      "sha256": "e950307ca12ff9c2b312c4a213cc20c12d37651cb2500789a7cb59134f299586"
+      "sha256": "8fb1d6fc6716920a4133e19b21e3d57c5ffbe290ef2edfdd07bb1ee99a560edf"
     }
   ],
   "signature": null,
-  "packageSha256": "2e6cea03704d07758ac5bde64a835b01c21f2bbe219bd002acb69a0b58d544ff"
+  "packageSha256": "003b618ebef65dbee4cc2ad6b142e19b7547d9201eae41de423c26c32c43b529"
 }

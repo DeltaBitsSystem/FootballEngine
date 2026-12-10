@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/nga.json",
-      "sha256": "d39afd3fff4c34b559a5e429432ef28e63fe554e1a49c07c89faa7d140a184b3"
+      "sha256": "28cf091fe4f3588e1b440b5a0376a0cd925d4200b6f14bcc0c368e2cec4b8896"
     }
   ],
   "signature": null,
-  "packageSha256": "826fae88328cc43f801cc724582a50ca68a4d52c1677f92cf4856a49f2a32bac"
+  "packageSha256": "2ad47f7a974b69ccc0a7881c9693efc83b88034837a32c776da2755f84f3d539"
 }

@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/gha.json",
-      "sha256": "d77f31a919a67930181e598c55de98faa13263c73c112d7e449ce33c68cd995b"
+      "sha256": "8fa6bb3d8bee7dd627a5b2c50add1b981701b1d3022ba8f1b794b5849dcc2f78"
     }
   ],
   "signature": null,
-  "packageSha256": "9896e2e910d45956129c20c741094d35707c8a8f8b042b3604af1d68ebd21439"
+  "packageSha256": "a8b4cfa99d55580aab6999903f622d2ebbebaa7eb745144928ab37f1e398aad7"
 }

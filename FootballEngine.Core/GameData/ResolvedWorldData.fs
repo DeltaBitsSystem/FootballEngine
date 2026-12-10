@@ -20,6 +20,14 @@ type ResolvedWorldData =
       CountryEntities: MaterializedCountry list
       CompetitionEntities: MaterializedCompetition list }
 
+/// What the asset bench dresses one athlete in; see ResolvedWorldData.parseAppearanceRecipe.
+type AppearanceRecipe =
+    { Name: string
+      HeightCm: int
+      WeightKg: int
+      Look: PlayerLookEntry
+      Kit: ClubKit }
+
 module ResolvedWorldData =
     type private Context =
         { ContentId: ContentId
@@ -36,7 +44,17 @@ module ResolvedWorldData =
         set [ "id"; "kind"; "schema"; "nameKey"; "domain" ]
 
     let private countryDomainKeys =
-        set [ "Country"; "Names"; "LeagueNames"; "LeagueRules"; "Clubs"; "Cups"; "Culture" ]
+        set
+            [ "Country"
+              "Names"
+              "LeagueNames"
+              "LeagueRules"
+              "Clubs"
+              "Cups"
+              "Culture"
+              "Appearance" ]
+
+    let private appearanceKeys = set [ "Preset"; "SkinTones" ]
 
     let private countryKeys = set [ "Code"; "Name"; "Confederation"; "Flag" ]
     let private namePoolKeys = set [ "FirstNames"; "LastNames" ]
@@ -58,9 +76,25 @@ module ResolvedWorldData =
               "Rating"
               "Potential"
               "PreferredFoot"
-              "Nationality" ]
+              "Nationality"
+              "Height"
+              "Weight"
+              "Look" ]
 
-    let private kitKeys = set [ "Primary"; "Secondary"; "Pattern" ]
+    let private kitKeys = set [ "Primary"; "Secondary"; "Trim"; "Pattern" ]
+
+    let private lookKeys =
+        set
+            [ "HairStyle"
+              "HairColour"
+              "Beard"
+              "SkinTone"
+              "BootColour"
+              "BootAccent"
+              "Sleeves"
+              "Build"
+              "ShirtNumber" ]
+
     let private cupKeys = set [ "Name"; "Format" ]
 
     let private competitionDomainKeys =
@@ -719,7 +753,8 @@ module ResolvedWorldData =
                       Relegation = relegation }
             | _ -> None
 
-    /// Optional shirt colours: "#RRGGBB" pair plus a pattern; absent or null leaves the UI to generate one.
+    /// Optional shirt colours: "#RRGGBB" primary and secondary, an optional trim, and a pattern; absent or null leaves
+    /// the UI to generate one. A kit without a trim wears ClubKit.defaultTrim.
     let private parseKit (ctx: Context) (path: string) (properties: JsonProperty list) : ClubKit option =
         match properties |> List.tryFind (fun property -> property.Name = "Kit") with
         | None -> None
@@ -767,11 +802,18 @@ module ResolvedWorldData =
 
                             None)
 
-                match color "Primary", color "Secondary", pattern with
-                | Some primary, Some secondary, Some pattern ->
+                let trim =
+                    match kitProperties |> List.tryFind (fun property -> property.Name = "Trim") with
+                    | None -> Some None
+                    | Some property when property.Value.ValueKind = JsonValueKind.Null -> Some None
+                    | Some _ -> color "Trim" |> Option.map Some
+
+                match color "Primary", color "Secondary", trim, pattern with
+                | Some primary, Some secondary, Some trim, Some pattern ->
                     Some
                         { Primary = primary
                           Secondary = secondary
+                          Trim = trim |> Option.defaultWith (fun () -> ClubKit.defaultTrim primary secondary)
                           Pattern = pattern }
                 | _ -> None
 
@@ -861,6 +903,150 @@ module ResolvedWorldData =
 
                         None
                 | _ -> None
+
+    /// How the country's players look by default: a preset by id, its skin scale optionally reweighed. A country
+    /// that says nothing gets the neutral profile.
+    let private parseAppearance (ctx: Context) (properties: JsonProperty list) =
+        match properties |> List.tryFind (fun property -> property.Name = "Appearance") with
+        | None -> Some LookProfile.neutral
+        | Some property when property.Value.ValueKind = JsonValueKind.Null -> Some LookProfile.neutral
+        | Some property ->
+            let path = "/domain/Appearance"
+
+            match objectProperties ctx path property.Value with
+            | None -> None
+            | Some appearance ->
+                rejectUnknownProperties ctx path appearanceKeys appearance
+
+                match requiredString ctx path appearance "Preset" with
+                | None -> None
+                | Some id ->
+                    match LookProfile.tryPreset id with
+                    | None ->
+                        let known = LookProfile.presets |> List.map _.Preset |> String.concat ", "
+
+                        addDiagnostic
+                            ctx
+                            "MOD-CONTENT-VALUE"
+                            (childPath path "Preset")
+                            $"Unknown appearance preset '{id}'."
+                            $"Use one of: {known}."
+
+                        None
+                    | Some preset ->
+                        match appearance |> List.tryFind (fun entry -> entry.Name = "SkinTones") with
+                        | None -> Some preset
+                        // The mod editor writes the preset's own scale as null.
+                        | Some tones when tones.Value.ValueKind = JsonValueKind.Null -> Some preset
+                        | Some tones ->
+                            let tonesPath = childPath path "SkinTones"
+
+                            parsedArray ctx tonesPath tones.Value (fun itemPath item -> intValue ctx itemPath item)
+                            |> Option.bind (fun weights ->
+                                match LookProfile.withSkinTones (List.ofSeq weights) preset with
+                                | Ok profile -> Some profile
+                                | Error message ->
+                                    addDiagnostic
+                                        ctx
+                                        "MOD-CONTENT-VALUE"
+                                        tonesPath
+                                        message
+                                        "Give ten non-negative weights, lightest tone first."
+
+                                    None)
+
+    /// A player's look: every field optional, each one checked against the catalogue the viewer draws.
+    let private parseLook (ctx: Context) (path: string) (element: JsonElement) : PlayerLookEntry option =
+        match objectProperties ctx path element with
+        | None -> None
+        | Some properties ->
+            rejectUnknownProperties ctx path lookKeys properties
+
+            let field name (parse: JsonElement -> 'T option) : 'T option option =
+                match properties |> List.tryFind (fun property -> property.Name = name) with
+                | None -> Some None
+                | Some property when property.Value.ValueKind = JsonValueKind.Null -> Some None
+                | Some property -> parse property.Value |> Option.map Some
+
+            let named name (all: 'T[]) (id: 'T -> string) =
+                field name (fun value ->
+                    stringValue ctx (childPath path name) value
+                    |> Option.bind (fun text ->
+                        match all |> Array.tryFind (fun item -> id item = text) with
+                        | Some item -> Some item
+                        | None ->
+                            addDiagnostic
+                                ctx
+                                "MOD-CONTENT-VALUE"
+                                (childPath path name)
+                                $"Unknown {name}."
+                                (all |> Array.map id |> String.concat ", " |> sprintf "Use one of %s.")
+
+                            None))
+
+            let colour name =
+                field name (fun value ->
+                    stringValue ctx (childPath path name) value
+                    |> Option.bind (fun text ->
+                        if PlayerLook.isColour text then
+                            Some text
+                        else
+                            addDiagnostic
+                                ctx
+                                "MOD-CONTENT-VALUE"
+                                (childPath path name)
+                                "Boot colours must be #RRGGBB hex values."
+                                "Use a six-digit hex colour such as #E2353B."
+
+                            None))
+
+            let ranged name low high =
+                field name (fun value ->
+                    intValue ctx (childPath path name) value
+                    |> Option.bind (fun number ->
+                        if number < low || number > high then
+                            addDiagnostic
+                                ctx
+                                "MOD-CONTENT-VALUE"
+                                (childPath path name)
+                                $"{name} must be {low} to {high}."
+                                $"Use a value from {low} to {high}."
+
+                            None
+                        else
+                            Some number))
+
+            match
+                named "HairStyle" PlayerLook.hairStyles PlayerLook.hairStyleId,
+                named "HairColour" PlayerLook.hairColours PlayerLook.hairColourId,
+                named "Beard" PlayerLook.beardStyles PlayerLook.beardStyleId,
+                ranged "SkinTone" PlayerLook.LightestSkin PlayerLook.DarkestSkin,
+                colour "BootColour",
+                colour "BootAccent",
+                named "Sleeves" [| ShortSleeves; LongSleeves |] PlayerLook.sleeveId,
+                named "Build" PlayerLook.builds PlayerLook.buildId,
+                ranged "ShirtNumber" 1 99
+            with
+            | Some hair,
+              Some colour,
+              Some beard,
+              Some skin,
+              Some boot,
+              Some accent,
+              Some sleeves,
+              Some build,
+              Some number ->
+                Some
+                    { HairStyle = hair
+                      HairColour = colour
+                      BeardStyle = beard
+                      SkinTone = skin
+                      BootColour = boot
+                      BootAccent = accent
+                      Sleeves = sleeves
+                      Build = build
+                      ShirtNumber = number }
+            | _ -> None
 
     let private parsePlayerEntry (ctx: Context) (path: string) (element: JsonElement) : PlayerEntry option =
         match objectProperties ctx path element with
@@ -952,8 +1138,40 @@ module ResolvedWorldData =
                 | None -> Some None
                 | Some property -> stringValue ctx (childPath path "Nationality") property.Value |> Option.map Some
 
-            match name, position, age, rating, potential, foot, nationality with
-            | Some name, Some position, Some age, Some rating, Some potential, Some foot, Some nationality ->
+            let bounded name low high unit =
+                match optionalProperty name with
+                | None -> Some None
+                | Some property ->
+                    intValue ctx (childPath path name) property.Value
+                    |> Option.bind (fun value ->
+                        if value < low || value > high then
+                            fieldError
+                                name
+                                $"Player {name.ToLowerInvariant()} must be {low} to {high} {unit}."
+                                $"Use a value from {low} to {high}."
+                        else
+                            Some(Some value))
+
+            // Adult statures and weights well beyond the professional range; the viewer draws every value in them.
+            let height = bounded "Height" 145 220 "cm"
+            let weight = bounded "Weight" 45 130 "kg"
+
+            let look =
+                match optionalProperty "Look" with
+                | None -> Some None
+                | Some property -> parseLook ctx (childPath path "Look") property.Value |> Option.map Some
+
+            match name, position, age, rating, potential, foot, nationality, height, weight, look with
+            | Some name,
+              Some position,
+              Some age,
+              Some rating,
+              Some potential,
+              Some foot,
+              Some nationality,
+              Some height,
+              Some weight,
+              Some look ->
                 Some
                     { Name = name
                       Position = position
@@ -961,7 +1179,10 @@ module ResolvedWorldData =
                       Rating = rating
                       Potential = potential
                       PreferredFoot = foot
-                      Nationality = nationality }
+                      Nationality = nationality
+                      Height = height
+                      Weight = weight
+                      Look = look }
             | _ -> None
 
     let private parseClubEntry (ctx: Context) (path: string) (element: JsonElement) =
@@ -1099,6 +1320,7 @@ module ResolvedWorldData =
             |> Option.bind (fun element -> parsedArray ctx "/domain/Cups" element (parseCupEntry ctx))
 
         let culture = domainProperties |> Option.bind (parseCulture ctx)
+        let appearance = domainProperties |> Option.bind (parseAppearance ctx)
 
         match
             topCode,
@@ -1113,7 +1335,8 @@ module ResolvedWorldData =
             leagueRules,
             clubs,
             cups,
-            culture
+            culture,
+            appearance
         with
         | Some topCode,
           Some topConfederation,
@@ -1127,7 +1350,8 @@ module ResolvedWorldData =
           Some leagueRules,
           Some clubs,
           Some cups,
-          Some culture ->
+          Some culture,
+          Some appearance ->
             if
                 topCode.Length <> 3
                 || not (topCode |> Seq.forall (fun character -> character >= 'A' && character <= 'Z'))
@@ -1171,7 +1395,8 @@ module ResolvedWorldData =
                       Clubs = clubs
                       Cups = cups |> List.map snd
                       CupNames = cups |> List.map fst
-                      Culture = culture } }
+                      Culture = culture
+                      Appearance = appearance } }
         | _ -> None
 
     let private parseQualificationSlot ctx path element =
@@ -1585,6 +1810,72 @@ module ResolvedWorldData =
                 unknown "CupRunnerUp" name
             | NotQualifiedFor name when not (Set.contains name internationalNames) -> unknown "NotQualifiedFor" name
             | _ -> ())
+
+    let private recipeKeys = set [ "Name"; "Height"; "Weight"; "Look"; "Kit" ]
+
+    /// An appearance recipe for the asset bench: one player's stature, weight and look and the kit he wears, written
+    /// with the same keys and checked by the same rules as a mod's player and club. Diagnostics name the JSON path.
+    let parseAppearanceRecipe
+        (contentId: ContentId)
+        (element: JsonElement)
+        : Result<AppearanceRecipe, ModDiagnostic list> =
+        let ctx =
+            { ContentId = contentId
+              Diagnostics = ResizeArray<ModDiagnostic>() }
+
+        let recipe =
+            objectProperties ctx "" element
+            |> Option.bind (fun properties ->
+                rejectUnknownProperties ctx "" recipeKeys properties
+
+                let bounded name low high =
+                    requiredInt ctx "" properties name
+                    |> Option.bind (fun value ->
+                        if value < low || value > high then
+                            addDiagnostic
+                                ctx
+                                "MOD-CONTENT-VALUE"
+                                (childPath "" name)
+                                $"{name} must be {low} to {high}."
+                                $"Use a value from {low} to {high}."
+
+                            None
+                        else
+                            Some value)
+
+                let look =
+                    match properties |> List.tryFind (fun property -> property.Name = "Look") with
+                    | None -> Some PlayerLookEntry.empty
+                    | Some property -> parseLook ctx "/Look" property.Value
+
+                let kit =
+                    match parseKit ctx "" properties with
+                    | Some kit -> Some kit
+                    | None ->
+                        if ctx.Diagnostics.Count = 0 then
+                            addDiagnostic ctx "MOD-CONTENT-VALUE" "/Kit" "A recipe needs a kit." "Add a Kit object."
+
+                        None
+
+                match
+                    requiredNonEmptyString ctx "" properties "Name",
+                    bounded "Height" 145 220,
+                    bounded "Weight" 45 130,
+                    look,
+                    kit
+                with
+                | Some name, Some height, Some weight, Some look, Some kit ->
+                    Some
+                        { Name = name
+                          HeightCm = height
+                          WeightKg = weight
+                          Look = look
+                          Kit = kit }
+                | _ -> None)
+
+        match recipe with
+        | Some recipe when ctx.Diagnostics.Count = 0 -> Ok recipe
+        | _ -> Error(List.ofSeq ctx.Diagnostics)
 
     let materialize (resolved: ResolvedDataSet) : Result<ResolvedWorldData, ModError> =
         let diagnostics = ResizeArray<ModDiagnostic>()

@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/bra.json",
-      "sha256": "07853a29e5fa6fb6997c3e0fdfe5d622082d8fbfb9d351b8ad9e90864385c828"
+      "sha256": "2c5ad47b03ee42cf0cc54bd8dfe42ca8ea79de85e59d5a6cd5cd66b4972af034"
     }
   ],
   "signature": null,
-  "packageSha256": "3dea60ef5283b314f1e151a06dae236914475a6b26aa693a86e66abc35e584c1"
+  "packageSha256": "7042476d829136706222e4d427c5d9b9a14bf67237bf8fbb24c55d7cebf9ba93"
 }

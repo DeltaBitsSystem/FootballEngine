@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/uru.json",
-      "sha256": "8b7933bb236201313dacdebfe7be0b9e985f1c6e08315d29a7c85cd5f591cd77"
+      "sha256": "21dd7356a0ea4002b81005a02e4139ce3c1c71e3186d23acd25753973acf331b"
     }
   ],
   "signature": null,
-  "packageSha256": "9cd40119332827ac3d2537149bcccb0656b9fd5d13961344dac312c8176c911e"
+  "packageSha256": "7db582a22bfe392dcc96acdb8a526d3e440da0c9f42b1f6391ba5e09e4eb4605"
 }

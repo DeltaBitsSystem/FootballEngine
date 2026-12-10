@@ -2,13 +2,19 @@ namespace FootballEngine.Domain
 
 /// A mod-authored player; Rating and Potential use the 1..100 scale shown to humans.
 type PlayerEntry =
-    { Name: string
-      Position: Position
-      Age: int
-      Rating: int
-      Potential: int
-      PreferredFoot: PreferredFoot option
-      Nationality: string option }
+    {
+        Name: string
+        Position: Position
+        Age: int
+        Rating: int
+        Potential: int
+        PreferredFoot: PreferredFoot option
+        Nationality: string option
+        /// Centimetres and kilograms; generated from the position when absent.
+        Height: int option
+        Weight: int option
+        Look: PlayerLookEntry option
+    }
 
 /// The football a club is known for. Coaches who come up through it lean to this philosophy, as a club's identity
 /// outlives any one manager.
@@ -70,11 +76,15 @@ type NamePool =
       LastNames: string list }
 
 type CountryData =
-    { Country: Country
-      Names: NamePool
-      LeagueNames: string list
-      LeagueRules: LeagueRules list
-      Clubs: ClubEntry list
-      Cups: CupFormat list
-      CupNames: string list
-      Culture: PlayingCulture }
+    {
+        Country: Country
+        Names: NamePool
+        LeagueNames: string list
+        LeagueRules: LeagueRules list
+        Clubs: ClubEntry list
+        Cups: CupFormat list
+        CupNames: string list
+        Culture: PlayingCulture
+        /// How the country's players look when their data names nothing.
+        Appearance: LookProfile
+    }

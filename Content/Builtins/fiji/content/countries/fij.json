@@ -512,6 +512,9 @@
       "Physique": 1,
       "Pace": 1,
       "Defending": -1
+    },
+    "Appearance": {
+      "Preset": "pacificIslands"
     }
   }
 }

@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/nzl.json",
-      "sha256": "ab2e63f191ee459a6495270408c211c76eddf7daad0a714512544d87ffd0881c"
+      "sha256": "4e19056e5a0b3bebef0a0c9268587c4ad63b434acb5fc2cd60a005a07b61ab90"
     }
   ],
   "signature": null,
-  "packageSha256": "5b5c00bcd338830805d27e96244bb2229a8533135a0c6571d8852f3ae3398c51"
+  "packageSha256": "dbf791b302aee68946c20475fcad196a7fd0224ef24e881bfb484e85f79ca9eb"
 }

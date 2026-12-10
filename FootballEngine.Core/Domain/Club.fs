@@ -31,10 +31,32 @@ type KitPattern =
     | Band
     | Halves
 
+/// Colours are "#RRGGBB". Trim is the collar, cuffs, sock tops and shirt numbers.
 type ClubKit =
     { Primary: string
       Secondary: string
+      Trim: string
       Pattern: KitPattern }
+
+module ClubKit =
+    let private channel (hex: string) (index: int) =
+        System.Convert.ToInt32(hex.Substring(1 + 2 * index, 2), 16)
+
+    /// Relative luminance on 0..255, enough to tell a light colour from a dark one.
+    let private luminance (hex: string) =
+        if hex.Length = 7 && hex[0] = '#' && hex[1..] |> Seq.forall System.Uri.IsHexDigit then
+            0.2126 * float (channel hex 0)
+            + 0.7152 * float (channel hex 1)
+            + 0.0722 * float (channel hex 2)
+        else
+            0.0
+
+    /// The trim a kit without one wears: white on a dark shirt; on a light shirt the second colour when it is dark
+    /// enough to read, else near black. 150 of 255 is the luminance above which white trim stops standing out.
+    let defaultTrim (primary: string) (secondary: string) : string =
+        if luminance primary < 150.0 then "#F2F2EE"
+        elif luminance secondary < 150.0 then secondary
+        else "#16181C"
 
 /// How the board treats its manager, both on a 0..100 scale. Patience moves the sacking line and the games it waits;
 /// ambition moves the season objective the board sets from the club's expected finish.

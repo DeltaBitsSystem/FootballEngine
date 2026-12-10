@@ -29,9 +29,9 @@
   "files": [
     {
       "path": "content/countries/aus.json",
-      "sha256": "ea6dd2ce1af0a1a473e19e8cb5802ee45fddb06220f191e17ef52c6c3cb781c1"
+      "sha256": "dc6c1aa135d3608f70e332d987321d15ac18cd94b127ba0d83acd934f8c4e2af"
     }
   ],
   "signature": null,
-  "packageSha256": "1b1e5f13e3a338431b0176f24ed99a6bb9b349ae4365e1c2d3aaad45f99369ac"
+  "packageSha256": "5ffc7ebde8c6dc00b96418f35eae033e3eac168b9d28edecb1c03a1fda275bde"
 }
