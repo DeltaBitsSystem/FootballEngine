@@ -8,26 +8,26 @@ struct GrassVertexOutput {
     @location(5) @interpolate(flat) root: vec2<f32>,
 }
 
-// 240 x 240 cells of 8 cm, five blades each: ~780 blades per square metre inside a 9 m radius around the play.
-const GRASS_GRID: u32 = 240u;
-const GRASS_CELL: f32 = 0.08;
-const GRASS_RADIUS: f32 = 9.0;
+// 180 x 180 cells of 9.5 cm, four triangular blades each: ~440 blades per square metre inside an 8.5 m radius.
+const GRASS_GRID: u32 = 180u;
+const GRASS_CELL: f32 = 0.095;
+const GRASS_RADIUS: f32 = 8.5;
 
 @vertex fn grassVs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> GrassVertexOutput {
     // World-anchored cells retain blade identities when the close camera or ball moves across the pitch.
     let centre = camera.rootTransforms[22][3].xz;
     let half = i32(GRASS_GRID / 2u);
     let cell = vec2<i32>(i32(instance % GRASS_GRID), i32(instance / GRASS_GRID)) + vec2<i32>(floor(centre / GRASS_CELL)) - vec2<i32>(half);
-    let blade = vertex / 6u;
+    let blade = vertex / 3u;
     let seed = cell + vec2<i32>(i32(blade) * 71, i32(blade) * 113);
     let jitter = vec2<f32>(materialHash(seed), materialHash(seed + vec2<i32>(19, 37)));
     let root = (vec2<f32>(cell) + jitter) * GRASS_CELL;
     let angle = materialHash(seed + vec2<i32>(7, 5)) * 6.28318530718;
     let across = vec2<f32>(cos(angle), sin(angle));
     let height = 0.024 + materialHash(seed + vec2<i32>(43, 11)) * 0.018;
-    let width = 0.004 + materialHash(seed + vec2<i32>(3, 23)) * 0.003;
-    var coordinates = array<vec2<f32>, 6>(vec2<f32>(-0.5, 0.0), vec2<f32>(0.5, 0.0), vec2<f32>(-0.06, 1.0), vec2<f32>(-0.06, 1.0), vec2<f32>(0.5, 0.0), vec2<f32>(0.06, 1.0));
-    let coordinate = coordinates[vertex % 6u];
+    let width = 0.005 + materialHash(seed + vec2<i32>(3, 23)) * 0.003;
+    var coordinates = array<vec2<f32>, 3>(vec2<f32>(-0.5, 0.0), vec2<f32>(0.5, 0.0), vec2<f32>(0.0, 1.0));
+    let coordinate = coordinates[vertex % 3u];
     // Blades lean with their mowing band (same rule as the turf shader), so close detail and stripes agree.
     let band = sin((root.x + PITCH_HALF_LENGTH) / PITCH_MOWING_BAND * 3.14159265359);
     let lean = select(-1.0, 1.0, band > 0.0);

@@ -1,0 +1,569 @@
+{
+  "comment": "Modular appearance catalogue. Ids are the runtime contract: FootballEngine.Domain.HairStyle, BeardStyle and SleeveLength name the same parts. Lengths in metres, angles in degrees; azimuth 0 faces forward (-Y) and 180 is the nape. 'below' moves the measured classic hairline (kit-report hairline) down (positive) or up (negative) at each azimuth; the build first lifts the scalp the old sculpted hair had sunk, within scalpRestore.",
+  "headCentre": [
+    0.0,
+    -0.046,
+    1.722
+  ],
+  "sphereSubdivisions": 4,
+  "fringeWidth": 0.016,
+  "outsideLift": 0.0006,
+  "envelopeSmoothing": 6,
+  "hair": [
+    {
+      "id": "shaved",
+      "part": 1,
+      "density": 0.14,
+      "base": 0.0011,
+      "crown": 0.0,
+      "side": 0.0,
+      "front": 0.0,
+      "noise": 0.0,
+      "noiseScale": 40,
+      "below": {
+        "azimuthDeg": [
+          0,
+          60,
+          180
+        ],
+        "metres": [
+          -0.004,
+          0.0,
+          0.004
+        ]
+      }
+    },
+    {
+      "id": "buzz",
+      "part": 2,
+      "density": 0.82,
+      "base": 0.0026,
+      "crown": 0.001,
+      "side": 0.0,
+      "front": 0.0,
+      "noise": 0.0,
+      "noiseScale": 40,
+      "below": {
+        "azimuthDeg": [
+          0,
+          60,
+          180
+        ],
+        "metres": [
+          -0.006,
+          0.0,
+          0.004
+        ]
+      }
+    },
+    {
+      "id": "fade",
+      "part": 3,
+      "density": 1.0,
+      "base": 0.0012,
+      "crown": 0.017,
+      "side": -0.016,
+      "front": 0.004,
+      "noise": 0.0015,
+      "noiseScale": 45,
+      "sideFade": [
+        0.035,
+        0.065
+      ],
+      "below": {
+        "azimuthDeg": [
+          0,
+          180
+        ],
+        "metres": [
+          -0.01,
+          0.006
+        ]
+      },
+      "fadeDensity": 0.3
+    },
+    {
+      "id": "short",
+      "part": 4,
+      "density": 1.0,
+      "base": 0.005,
+      "crown": 0.013,
+      "side": -0.004,
+      "front": 0.003,
+      "noise": 0.0012,
+      "noiseScale": 35,
+      "below": {
+        "azimuthDeg": [
+          0,
+          90,
+          180
+        ],
+        "metres": [
+          -0.01,
+          0.006,
+          0.01
+        ]
+      }
+    },
+    {
+      "id": "quiff",
+      "part": 5,
+      "density": 1.0,
+      "base": 0.004,
+      "crown": 0.02,
+      "side": -0.003,
+      "front": 0.042,
+      "noise": 0.003,
+      "noiseScale": 30,
+      "below": {
+        "azimuthDeg": [
+          0,
+          90,
+          180
+        ],
+        "metres": [
+          -0.01,
+          0.006,
+          0.01
+        ]
+      }
+    },
+    {
+      "id": "curly",
+      "part": 6,
+      "density": 1.0,
+      "base": 0.002,
+      "crown": 0.034,
+      "side": -0.024,
+      "front": 0.004,
+      "noise": 0.012,
+      "noiseScale": 42,
+      "sideFade": [
+        0.045,
+        0.07
+      ],
+      "below": {
+        "azimuthDeg": [
+          0,
+          180
+        ],
+        "metres": [
+          -0.01,
+          0.008
+        ]
+      },
+      "fadeDensity": 0.3,
+      "curl": true,
+      "clumps": {
+        "subdivide": 1,
+        "frequency": [
+          16,
+          38
+        ],
+        "amplitude": [
+          0.004,
+          0.0025
+        ]
+      }
+    },
+    {
+      "id": "afro",
+      "part": 7,
+      "density": 1.0,
+      "base": 0.046,
+      "crown": 0.026,
+      "side": 0.0,
+      "front": -0.016,
+      "noise": 0.006,
+      "noiseScale": 50,
+      "below": {
+        "azimuthDeg": [
+          0,
+          60,
+          120,
+          180
+        ],
+        "metres": [
+          -0.006,
+          0.006,
+          0.012,
+          0.014
+        ]
+      },
+      "curl": true,
+      "clumps": {
+        "subdivide": 1,
+        "frequency": [
+          12,
+          30
+        ],
+        "amplitude": [
+          0.009,
+          0.004
+        ]
+      }
+    },
+    {
+      "id": "medium",
+      "part": 8,
+      "density": 1.0,
+      "base": 0.012,
+      "crown": 0.012,
+      "side": 0.002,
+      "front": 0.004,
+      "noise": 0.003,
+      "noiseScale": 30,
+      "coversEars": true,
+      "below": {
+        "azimuthDeg": [
+          0,
+          40,
+          70,
+          100,
+          140,
+          180
+        ],
+        "metres": [
+          -0.006,
+          0.004,
+          0.03,
+          0.05,
+          0.068,
+          0.075
+        ]
+      }
+    },
+    {
+      "id": "ponytail",
+      "part": 9,
+      "density": 1.0,
+      "base": 0.005,
+      "crown": 0.007,
+      "side": -0.001,
+      "front": 0.0,
+      "noise": 0.0008,
+      "noiseScale": 30,
+      "below": {
+        "azimuthDeg": [
+          0,
+          90,
+          180
+        ],
+        "metres": [
+          -0.01,
+          0.008,
+          0.016
+        ]
+      },
+      "tail": {
+        "azimuthDeg": 180,
+        "z": 1.728,
+        "length": 0.16,
+        "radius": 0.028,
+        "tipRadius": 0.009,
+        "drop": 0.9
+      }
+    },
+    {
+      "id": "bun",
+      "part": 10,
+      "density": 1.0,
+      "base": 0.006,
+      "crown": 0.009,
+      "side": -0.001,
+      "front": 0.0,
+      "noise": 0.0008,
+      "noiseScale": 30,
+      "below": {
+        "azimuthDeg": [
+          0,
+          90,
+          180
+        ],
+        "metres": [
+          -0.01,
+          0.008,
+          0.016
+        ]
+      },
+      "knot": {
+        "azimuthDeg": 180,
+        "elevationDeg": 30,
+        "radius": 0.041,
+        "squash": [
+          1.0,
+          0.78,
+          0.86
+        ],
+        "bands": 6
+      }
+    }
+  ],
+  "beard": {
+    "comment": "The beard rank field is 1 on chin and moustache and lower across the cheeks and sideburns; a style shows where the rank passes its threshold, fading in over 'edge'. The region is drawn by anatomical lines in the hairline's azimuth (degrees about the head's vertical axis, 0 forward): 'outline' gives, per azimuth, the top line (moustache up to the nose, then the cheek line rising to the sideburn, which meets the hairline) and the neck line, in metres from the lip centre. The field fades in inside those lines over the outline's softTop (metres, per azimuth: a trimmed moustache edge, a cheek line that thins over a centimetre as real growth does) and softBottom and over sideburnBack (degrees, full to none) before the ear. 'core' keeps the rank 1 within its azimuths (moustache and chin) and lowers it to 'side' beyond them and below the chin's underside (belowChin, metres), so a goatee's threshold takes the centre only. Shell styles add volume over the same field: the shell starts shellInset above the style's threshold and is solid shellEdge further in, its hair thinning to shellEdgeDensity at the edge; even the dense interior lets shellDensity's complement of skin through, as a beard is never a solid coat. Near the edge the painted rank breaks into patches (patchFrequency, cycles per metre). Growth fades out between lipClearance's two values of the lip mask, and at the mouth's corners by mouthCorner's depth within its radius (metres) of each corner.",
+    "outline": {
+      "azimuthDeg": [
+        0,
+        12,
+        22,
+        38,
+        55,
+        66,
+        74
+      ],
+      "top": [
+        0.021,
+        0.022,
+        0.017,
+        0.026,
+        0.037,
+        0.05,
+        0.09
+      ],
+      "bottom": [
+        -0.069,
+        -0.068,
+        -0.066,
+        -0.06,
+        -0.05,
+        -0.036,
+        -0.022
+      ],
+      "softTop": [
+        0.003,
+        0.003,
+        0.005,
+        0.011,
+        0.013,
+        0.012,
+        0.01
+      ]
+    },
+    "softBottom": 0.01,
+    "sideburnBack": [
+      70,
+      76
+    ],
+    "core": {
+      "azimuthDeg": [
+        12,
+        24
+      ],
+      "side": 0.62,
+      "belowChin": [
+        -0.05,
+        -0.06
+      ]
+    },
+    "lipClearance": [
+      0.5,
+      0.9
+    ],
+    "mouthCorner": {
+      "radius": 0.006,
+      "depth": 0.5
+    },
+    "styles": [
+      {
+        "id": "clean",
+        "threshold": 2.0,
+        "shadow": 0.08
+      },
+      {
+        "id": "stubble",
+        "threshold": 0.02,
+        "shadow": 0.55
+      },
+      {
+        "id": "goatee",
+        "threshold": 0.72,
+        "shadow": 0.85
+      },
+      {
+        "id": "short",
+        "threshold": 0.25,
+        "shadow": 0.8,
+        "part": 11,
+        "thickness": 0.0024
+      },
+      {
+        "id": "full",
+        "threshold": 0.15,
+        "shadow": 0.9,
+        "part": 12,
+        "thickness": 0.006
+      }
+    ],
+    "edge": 0.2,
+    "shellInset": 0.05,
+    "shellEdge": 0.15,
+    "shellDensity": 0.88,
+    "patchFrequency": 300,
+    "shellEdgeDensity": 0.55
+  },
+  "sleeve": {
+    "id": "long",
+    "part": 13,
+    "standoff": 0.0042,
+    "insideShortSleeve": 0.06,
+    "wristClearance": 0.012,
+    "cuffWidth": 0.028,
+    "cuffRibs": 90,
+    "cuffRibDepth": 0.00018
+  },
+  "scalpRestore": 0.02,
+  "runtime": {
+    "comment": "Read by the viewer (copied into player-motion.json by build_pack.py). Colours are sRGB #RRGGBB; lengths in metres in the glTF bind pose (+Y up, +Z forward, the wearer's left is +X). Skin tones run light to dark and stay within measured skin albedo: a lighter first step renders as white plastic in sunlight. skinScatter is the share of sun and sky light on skin that returns red-shifted: blood under the skin keeps it warm in the shade of a blue sky. hairSheen is the grazing highlight that shows a haircut's locks. hairSheen is the hair's grazing fibre highlight; hairCrownSheen is the share of it kept on the crown, which faces the sun and read as bare scalp at full strength. beardCover is how far a painted beard covers the skin: even a dense beard lets skin through between hairs.",
+    "skinTones": [
+      "#EAC0A6",
+      "#DDAF90",
+      "#CF9F7D",
+      "#C08C68",
+      "#AD7956",
+      "#976446",
+      "#80533A",
+      "#70482F",
+      "#5E3D2A",
+      "#4C3122"
+    ],
+    "hairColours": {
+      "black": "#221C18",
+      "darkBrown": "#34261C",
+      "brown": "#5A3E2A",
+      "lightBrown": "#8A6644",
+      "auburn": "#7A3A22",
+      "ginger": "#B05A2A",
+      "blond": "#C8A468",
+      "platinumBlond": "#E0D2AE",
+      "grey": "#B4AEA6"
+    },
+    "builds": {
+      "slim": -0.003,
+      "lean": -0.0015,
+      "athletic": 0.0,
+      "stocky": 0.004,
+      "heavy": 0.008
+    },
+    "stature": {
+      "comment": "The rig is authored at referenceCm without boots. A player's height scales the whole skinned body about the ground under it, so the soles stay on the ground and his stride grows with him; the clamp keeps implausible data from breaking ball contact by more than a few centimetres.",
+      "referenceCm": 180,
+      "minScale": 0.8,
+      "maxScale": 1.23
+    },
+    "girthBand": {
+      "comment": "Build inflates the body and its clothes along their normals by the same distance, so cloth stays outside skin. It fades out below the shins and above the neck: boots keep their ground contact and the head its hair.",
+      "from": [
+        0.14,
+        0.3
+      ],
+      "to": [
+        1.42,
+        1.52
+      ]
+    },
+    "flushTint": [
+      0.95,
+      0.55,
+      0.5
+    ],
+    "browStrength": 0.92,
+    "shirt": {
+      "torsoAxisZ": -0.027,
+      "sleeveFromX": 0.2,
+      "stripeWidth": 0.075,
+      "hoopHeight": 0.1,
+      "sashHalfWidth": 0.07,
+      "bandCentreY": 1.25,
+      "bandHalfHeight": 0.07,
+      "backNumber": {
+        "centreY": 1.2,
+        "height": 0.25,
+        "halfWidth": 0.16
+      },
+      "frontNumber": {
+        "centreX": 0.0,
+        "centreY": 1.22,
+        "height": 0.1,
+        "halfWidth": 0.08
+      },
+      "digitAdvance": 1.08
+    },
+    "clashDistance": 0.3,
+    "alternateKits": [
+      [
+        "#F2F2EE",
+        "#16181C"
+      ],
+      [
+        "#16181C",
+        "#F2F2EE"
+      ]
+    ],
+    "keeperKits": [
+      [
+        "#2BB34A",
+        "#111214"
+      ],
+      [
+        "#F2C21A",
+        "#111214"
+      ],
+      [
+        "#7A2AB8",
+        "#F2F2EE"
+      ],
+      [
+        "#E2622A",
+        "#111214"
+      ]
+    ],
+    "officials": {
+      "shirt": "#E5DC1A",
+      "dark": "#1C1C1E",
+      "skinTone": 4,
+      "hair": "short",
+      "hairColour": "darkBrown",
+      "boots": "#111214"
+    },
+    "skinScatter": 0.14,
+    "hairSheen": 0.12,
+    "hairCrownSheen": 0.3,
+    "beardCover": 0.82
+  },
+  "locks": {
+    "comment": "Hair texture shared by every cut. Width is a lock's width in metres; stretch elongates it along the growth (curly cuts keep it round); depth is its relief in the normal map and contrast its shade swing. hairlineThin is the density at the hairline and how many fringe widths inside it the hair reaches full density.",
+    "width": 0.0025,
+    "stretch": 8,
+    "depth": 0.0005,
+    "contrast": 0.32,
+    "hairlineThin": [
+      0.4,
+      2.5
+    ]
+  },
+  "coils": {
+    "comment": "Curly cuts' painted coils: ridged bumps of this frequency (cycles per metre), their relief in metres their shade swing and the coils' roughness: black curls show their shape only in their highlights, which a matte fibre roughness erased. The shell's clumps (each curly style's 'clumps': subdivisions, two frequencies in cycles per metre and their displacement in metres) break the silhouette at larger scales.",
+    "frequency": 260,
+    "depth": 0.0008,
+    "contrast": 0.6,
+    "roughness": 0.55
+  },
+  "eyes": {
+    "comment": "Painted eyes: sclera colour (sRGB, the visible white, slightly warm and not paper white), iris and pupil radii in radians of the globe, the upper lid's shadow over the globe above lidLine (the vertical share of the eye direction) fading in over lidSoftness, and the socket shadow at the corners (from, to of the lateral share, strength).",
+    "sclera": [
+      174,
+      164,
+      152
+    ],
+    "irisRadius": 0.54,
+    "pupilRadius": 0.19,
+    "lidLine": 0.12,
+    "lidSoftness": 0.3,
+    "lidShade": 0.62,
+    "cornerShade": [
+      0.45,
+      0.8,
+      0.3
+    ]
+  }
+}

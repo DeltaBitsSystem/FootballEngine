@@ -58,7 +58,10 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let integratedBrdf = textureSampleLevel(environmentBrdf, environmentSampler, lookup, 0.0).rg;
     let grazing = max(vec3<f32>(1.0 - filteredRoughness), f0);
     let environmentFresnel = f0 + (grazing - f0) * pow(1.0 - nv, 5.0);
-    let diffuseIbl = irradianceOverPi * base * (vec3<f32>(1.0) - environmentFresnel) * (1.0 - metallic);
+    // Shadowed turf and players under a stadium roof still receive open-sky diffuse skylight; lifting the diffuse IBL
+    // with a subtle cool sky tint when direct sun is occluded keeps shadows broadcast-readable without altering sunlit areas.
+    let shadowSkyFill = mix(vec3<f32>(1.45, 1.58, 1.78), vec3<f32>(1.0), visibility);
+    let diffuseIbl = irradianceOverPi * base * (vec3<f32>(1.0) - environmentFresnel) * (1.0 - metallic) * shadowSkyFill;
     let specularIbl = radiance * (f0 * integratedBrdf.x + integratedBrdf.y);
     // Cavity AO attenuates diffuse light; grazing reflections need view/roughness-aware specular occlusion.
     let specularOcclusion = clamp(pow(nv + ao, exp2(-16.0 * filteredRoughness - 1.0)) - 1.0 + ao, 0.0, 1.0);

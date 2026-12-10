@@ -1,0 +1,7 @@
+{
+  "shots": [
+    { "name": "kickoff-tv", "second": 1, "eye": [0.0, 16.0, -48.0], "target": [0.0, 0.9, 0.0], "fov": 18 },
+    { "name": "kickoff-close", "second": 1, "eye": [3.0, 1.6, -3.5], "target": [0.0, 1.1, 0.0], "fov": 40 },
+    { "name": "kickoff-wide", "second": 1, "eye": [0.0, 6.0, -22.0], "target": [0.0, 0.9, 0.0], "fov": 40 }
+  ]
+}

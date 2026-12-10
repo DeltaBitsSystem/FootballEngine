@@ -26,10 +26,10 @@ module MatchHudLayout =
 
     let carrierY width height = float32 height / scale width - 122.0f
 
-    // The bottom-right corner: centred, the map covered the goal and keeper whenever the camera looked down the
-    // pitch from behind a goal, the view every penalty and corner is shown from.
+    // Bottom centre, where the eye already rests between the two corners the scoreboard and carrier card use.
+    // Behind-goal views can put the keeper under it; the user chose the centre knowing that.
     let mapX width =
-        float32 width / scale width - mapWidth - top
+        (float32 width / scale width - mapWidth) / 2.0f
 
     let mapY width height =
         float32 height / scale width - mapHeight - 17.0f
@@ -87,11 +87,7 @@ module MatchHudInvalidation =
                            MatchHudLayout.scoreWidth
                            MatchHudLayout.scoreHeight
 
-               if
-                   int left.TimeSeconds <> int right.TimeSeconds
-                   || oldStats.Period <> stats.Period
-                   || oldStats.ShootoutScore <> stats.ShootoutScore
-               then
+               if oldStats.Clock <> stats.Clock || oldStats.Period <> stats.Period then
                    yield
                        rectangle
                            (MatchHudLayout.scoreX + 123.0f)
@@ -101,10 +97,6 @@ module MatchHudInvalidation =
 
                if previous.Performance <> current.Performance then
                    yield rectangle rightX MatchHudLayout.top MatchHudLayout.rightWidth 34.0f
-
-               // The shootout score is drawn in the clock widget, so it never dirties the stats panel.
-               if { oldStats with ShootoutScore = None } <> { stats with ShootoutScore = None } then
-                   yield rectangle rightX (MatchHudLayout.top + 37.0f) MatchHudLayout.rightWidth 194.0f
 
                if carrier left <> carrier right then
                    yield rectangle MatchHudLayout.scoreX (MatchHudLayout.carrierY width height) 350.0f 104.0f

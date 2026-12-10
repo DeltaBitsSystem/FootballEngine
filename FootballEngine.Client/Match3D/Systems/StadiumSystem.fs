@@ -7,13 +7,27 @@ open System.Numerics
 /// whenever the identity changes, and every frame each cluster picks its level of detail from the camera.
 [<Sealed>]
 type StadiumSystem
-    private (context: GpuContext, kit: StadiumKitData, kitMesh: GpuMesh, instances: GpuBuffer<Vector4>, seatPiece: int)
-    =
+    private
+    (
+        context: GpuContext,
+        kit: StadiumKitData,
+        kitMesh: GpuMesh,
+        crowdMesh: GpuMesh,
+        crowdData: CrowdMesh.CrowdMeshData,
+        instances: GpuBuffer<Vector4>,
+        seatPiece: int
+    ) =
     let mutable generated: GpuMesh option = None
     let mutable build: StadiumBuild option = None
     let mutable staticDraws: Draw<GpuMesh> list = []
     let mutable draws: Draw<GpuMesh> list = []
+    let kitScratch = ResizeArray<KitBatch>(512)
+    let crowdScratch = ResizeArray<CrowdBatch>(1024)
+    let opaqueScratch = ResizeArray<Draw<GpuMesh>>(1536)
+    let blendedScratch = ResizeArray<Draw<GpuMesh>>(128)
     let mutable disposed = false
+    // Goal nets are simulated and drawn dynamically by GoalNetSystem (wind + ball/player impact).
+    let goalNetPiece = StadiumKit.pieceIndex kit "goal_net" |> Option.defaultValue -1
 
     let release (mesh: GpuMesh) =
         (mesh.Vertices :> IDisposable).Dispose()
@@ -32,11 +46,26 @@ type StadiumSystem
         match StadiumKit.pieceIndex kit "seat" with
         | None -> Error(CreationFailed "the stadium kit has no seat piece")
         | Some seatPiece ->
-            ViewerSystems.uploadMesh context ("stadium kit", kit.Vertices, kit.Indices)
-            |> Result.bind (fun mesh ->
-                match mesh with
-                | Some mesh -> Ok(new StadiumSystem(context, kit, mesh, instances, seatPiece))
-                | None -> Error(CreationFailed "the stadium kit has no triangles"))
+            let crowdPath =
+                System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer", "crowd.bin")
+
+            match CrowdMesh.load crowdPath with
+            | Error message -> Error(CreationFailed message)
+            | Ok crowdData ->
+                ViewerSystems.uploadMesh context ("stadium kit", kit.Vertices, kit.Indices)
+                |> Result.bind (fun mesh ->
+                    match mesh with
+                    | Some mesh ->
+                        ViewerSystems.uploadMesh context ("stadium crowd", crowdData.Vertices, crowdData.Indices)
+                        |> Result.bind (fun crowd ->
+                            match crowd with
+                            | Some crowd ->
+                                Ok(new StadiumSystem(context, kit, mesh, crowd, crowdData, instances, seatPiece))
+                            | None ->
+                                (mesh.Vertices :> IDisposable).Dispose()
+                                (mesh.Indices :> IDisposable).Dispose()
+                                Error(CreationFailed "the stadium crowd has no triangles"))
+                    | None -> Error(CreationFailed "the stadium kit has no triangles"))
 
     member _.Build = build
 
@@ -80,24 +109,53 @@ type StadiumSystem
             match build with
             | None -> ()
             | Some current ->
-                let batches =
-                    StadiumGeometry.batches kit current scene.Camera.Position scene.Camera.ViewProjection
+                StadiumGeometry.collectBatches
+                    kit
+                    current
+                    seatPiece
+                    scene.Camera.Position
+                    scene.Camera.ViewProjection
+                    kitScratch
+                    crowdScratch
 
-                let opaque = ResizeArray<Draw<GpuMesh>>()
-                let blended = ResizeArray<Draw<GpuMesh>>()
+                opaqueScratch.Clear()
+                blendedScratch.Clear()
 
-                for batch in batches do
-                    let lod = kit.Pieces[batch.Piece].Lods[batch.Lod]
+                for i = 0 to kitScratch.Count - 1 do
+                    let batch = kitScratch[i]
 
-                    if lod.Opaque.Count > 0u then
-                        opaque.Add(kitDraw lod.Opaque batch NoShadow SceneLayer)
+                    if batch.Piece <> goalNetPiece then
+                        let lod = kit.Pieces[batch.Piece].Lods[batch.Lod]
 
-                    // Blended batches are not depth-sorted: kit glazing rarely overlaps other glazing on screen,
-                    // and the premultiplied blend keeps any residual ordering error to a faint tint difference.
-                    if lod.Blended.Count > 0u then
-                        blended.Add(kitDraw lod.Blended batch NoShadow BlendedLayer)
+                        if lod.Opaque.Count > 0u then
+                            opaqueScratch.Add(kitDraw lod.Opaque batch NoShadow SceneLayer)
 
-                draws <- staticDraws @ List.ofSeq opaque @ List.ofSeq blended
+                        // Blended batches are not depth-sorted: kit glazing rarely overlaps other glazing on screen,
+                        // and the premultiplied blend keeps any residual ordering error to a faint tint difference.
+                        if lod.Blended.Count > 0u then
+                            blendedScratch.Add(kitDraw lod.Blended batch NoShadow BlendedLayer)
+
+                // Pre-partitioned occupied crowd draws: zero empty seats and zero mismatched variants reach the GPU.
+                for i = 0 to crowdScratch.Count - 1 do
+                    let batch = crowdScratch[i]
+                    let variant = crowdData.Variants[batch.Variant]
+
+                    let first, count =
+                        if batch.Lod = 0 then variant.Lod0First, variant.Lod0Count
+                        elif batch.Lod = 1 then variant.Lod1First, variant.Lod1Count
+                        else variant.Lod2First, variant.Lod2Count
+
+                    if count > 0u then
+                        opaqueScratch.Add
+                            { Mesh = crowdMesh
+                              FirstIndex = first
+                              IndexCount = count
+                              FirstInstance = batch.FirstInstance
+                              InstanceCount = batch.InstanceCount
+                              Shadow = NoShadow
+                              Layer = SceneLayer }
+
+                draws <- staticDraws @ List.ofSeq opaqueScratch @ List.ofSeq blendedScratch
 
         member _.Draws = draws
 
@@ -106,4 +164,5 @@ type StadiumSystem
             if not disposed then
                 disposed <- true
                 generated |> Option.iter release
+                release crowdMesh
                 release kitMesh

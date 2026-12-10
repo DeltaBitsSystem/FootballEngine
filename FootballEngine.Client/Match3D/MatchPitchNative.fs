@@ -32,6 +32,8 @@ module MatchPitchNative =
                     max 1 (int (Math.Round(control.Bounds.Height * scale)))
                 )
 
+    let assetDirectory = Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer")
+
     let rendererFactory (control: Control) =
         match TopLevel.GetTopLevel(control) with
         | null -> None
@@ -44,8 +46,7 @@ module MatchPitchNative =
             | handle ->
                 let parent = unativeint (uint64 handle.Handle)
 
-                let assets = Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer")
-                Some(fun bounds -> new WebGpuStadiumRenderer(parent, bounds, assets))
+                Some(fun bounds -> new WebGpuStadiumRenderer(parent, bounds, assetDirectory))
 
     let overlayCutouts (control: Control) =
         match TopLevel.GetTopLevel(control) with

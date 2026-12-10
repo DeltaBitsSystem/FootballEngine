@@ -316,6 +316,51 @@ let tests =
                   Expect.equal pale (seatTints reputation level seed red white) "the same seats either way round"
                   let reddish = pale |> Array.filter (fun tint -> tint.X > tint.Y * 2.0f)
                   Expect.isGreaterThan reddish.Length (pale.Length / 2) "the mass is the dark colour"
+          testCase "a corner flag flies the club's strong colour: a white club's flag takes its dark second colour"
+          <| fun () ->
+              let kit = kit ()
+              let white, red, blue = 0xFFFFFFFFu, 0xFFE2353Bu, 0xFF1D3F9Au
+
+              let flagTints primary secondary =
+                  match StadiumGeometry.build kit (StadiumIdentity.create 9600 0 7 primary secondary) with
+                  | Error error -> failtest error
+                  | Ok build ->
+                      let struct (first, count) =
+                          build.PieceInstances[(StadiumKit.pieceIndex kit "corner_flag").Value]
+
+                      [ for index in first .. first + count - 1 ->
+                            let tint = build.Instances[index * 3 + 2]
+                            Vector3(tint.X, tint.Y, tint.Z) ]
+
+              let colour packed =
+                  StadiumIdentity.linearOfPacked packed Vector3.One
+
+              Expect.equal (flagTints white red) (List.replicate 4 (colour red)) "a white club flies red"
+              Expect.equal (flagTints blue white) (List.replicate 4 (colour blue)) "a blue club flies blue"
+
+          testCase "the corner flag's post and cloth carry wind roles, and the cloth takes the club tint" (fun _ ->
+              let kit = kit ()
+
+              let wind id =
+                  match kit.Materials[id] with
+                  | Flat(_, _, _, _, tinted, wind) -> tinted, wind
+                  | other -> failtest $"{id} is {other}, not a flat material"
+
+              Expect.equal (wind "flag_socket") (false, KitWind.Still) "the socket stays in the turf"
+              Expect.equal (wind "flag_post") (false, KitWind.Post) "the post bends"
+              Expect.equal (wind "flag_cap") (false, KitWind.Post) "the cap rides the post"
+              Expect.equal (wind "flag_sleeve") (true, KitWind.Post) "the sleeve rides the post in the club colour"
+              Expect.equal (wind "flag_cloth") (true, KitWind.Cloth) "the cloth waves in the club colour"
+
+              let corner = kit.Pieces[(StadiumKit.pieceIndex kit "corner_flag").Value]
+
+              let triangles level =
+                  let lod = corner.Lods[level]
+                  (lod.Opaque.Count + lod.Blended.Count) / 3u
+
+              Expect.isLessThan (triangles 0) 700u "LOD0 inside the feature sheet's budget"
+              Expect.isLessThan (triangles 1) 120u "LOD1 inside budget"
+              Expect.isLessThan (triangles 2) 30u "LOD2 inside budget")
           testCase "generation is reproducible and depends on the identity" (fun _ ->
               let a = built 2800 1 31
               let b = built 2800 1 31
@@ -387,4 +432,69 @@ let tests =
               Expect.equal (StadiumIdentity.linearOfPacked 0xFFFFFFFFu fallback) Vector3.One "white"
               Expect.equal (StadiumIdentity.linearOfPacked 0xFF000000u fallback) Vector3.Zero "black is a real colour"
               let mid = StadiumIdentity.linearOfPacked 0xFF808080u fallback
-              Expect.floatClose Accuracy.medium (float mid.X) 0.2158605 "sRGB 128 is 21.6 % linear") ]
+              Expect.floatClose Accuracy.medium (float mid.X) 0.2158605 "sRGB 128 is 21.6 % linear")
+          testCase "GoalNetCloth simulates wind and ball impact while keeping frame edges pinned" (fun _ ->
+              let clothOpt = GoalNetBuilder.tryBuildFromKit (kit ())
+              Expect.isSome clothOpt "goal_net piece builds into a cloth simulation"
+              let cloth = clothOpt.Value
+              Expect.isGreaterThan cloth.ParticleCount 200 "both goals have cloth particles"
+              Expect.isGreaterThan cloth.ConstraintCount 400 "mesh edges form distance constraints"
+
+              let pinnedCount = cloth.Pinned |> Array.filter id |> Array.length
+              let freeCount = cloth.ParticleCount - pinnedCount
+              Expect.isGreaterThan pinnedCount 40 "posts, crossbar, stanchions and ground rail are pinned"
+              Expect.isGreaterThan freeCount 100 "interior cloth panels move freely"
+
+              // 1. Wind gently billows free particles while pinned vertices stay fixed.
+              let noPlayers = [||]
+              let farBall = Vector3(0.0f, 0.11f, 0.0f)
+
+              for step in 1..20 do
+                  cloth.Step(0.016f, float32 step * 0.05f, farBall, 0.11f, noPlayers, 0)
+
+              let maxPinnedMove =
+                  Array.init cloth.ParticleCount (fun i ->
+                      if cloth.Pinned[i] then
+                          Vector3.Distance(cloth.ParticlePositions[i], cloth.RestPositions[i])
+                      else
+                          0.0f)
+                  |> Array.max
+
+              let maxWindMove =
+                  Array.init cloth.ParticleCount (fun i ->
+                      if not cloth.Pinned[i] then
+                          Vector3.Distance(cloth.ParticlePositions[i], cloth.RestPositions[i])
+                      else
+                          0.0f)
+                  |> Array.max
+
+              Expect.isLessThan maxPinnedMove 0.0001f "pinned edge vertices never detach from the goal frame"
+              Expect.isGreaterThan maxWindMove 0.002f "stadium wind visibly ripples free net panels"
+
+              // 2. A fast shot crashing into the right goal's back net bulges it outward and stays stable.
+              cloth.Reset()
+              let startBall = Vector3(52.5f, 1.4f, 0.0f)
+              cloth.Step(0.016f, 0.0f, startBall, 0.11f, noPlayers, 0)
+
+              for step in 1..10 do
+                  let bx = 52.5f + float32 step * 0.22f
+                  cloth.Step(0.016f, float32 step * 0.016f, Vector3(bx, 1.4f, 0.0f), 0.11f, noPlayers, 0)
+
+              let maxImpactBulge =
+                  Array.init cloth.ParticleCount (fun i ->
+                      if not cloth.Pinned[i] && cloth.RestPositions[i].X > 52.5f then
+                          cloth.ParticlePositions[i].X - cloth.RestPositions[i].X
+                      else
+                          0.0f)
+                  |> Array.max
+
+              Expect.isGreaterThan maxImpactBulge 0.05f "ball impact visibly bulges the back net outward"
+
+              Expect.isTrue
+                  (cloth.Vertices
+                   |> Array.forall (fun v ->
+                       Single.IsFinite v.Position.X
+                       && Single.IsFinite v.Position.Y
+                       && Single.IsFinite v.Position.Z
+                       && v.Position.Y >= 0.01f))
+                  "all simulated net vertices remain finite and above the turf") ]

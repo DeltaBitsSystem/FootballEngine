@@ -1,0 +1,196 @@
+namespace FootballEngine.Client.Match3D
+
+open FootballEngine
+open FootballEngine.Domain
+open FootballEngine.LiveMatch
+open FootballEngine.Client.Views.Components
+
+/// What every player of a fixture wears and looks like, decided once per fixture from the clubs' kits and the players'
+/// looks. Pure: the renderer packs it into the dress buffer whenever the players on the pitch change.
+type FixtureDress =
+    { Players: Map<PlayerId, DressedAthlete>
+      Officials: DressedAthlete }
+
+module MatchDress =
+    let private kitOf (identity: ClubMatchIdentity) =
+        identity.Kit
+        |> Option.defaultWith (fun () -> ClubIdentity.generatedKit identity.Name)
+
+    let private lightOrDark (against: string) =
+        if AthleteDress.distance against "#FFFFFF" > AthleteDress.distance against "#000000" then
+            "#F2F2EE"
+        else
+            "#16181C"
+
+    /// The number colour: the trim when it reads on the shirt, otherwise whichever of white and black reads better.
+    let outfit (catalogue: DressCatalogue) (kit: ClubKit) : AthleteOutfit =
+        let fill =
+            if AthleteDress.distance kit.Trim kit.Primary >= catalogue.ClashDistance then
+                kit.Trim
+            else
+                lightOrDark kit.Primary
+
+        let outline =
+            if AthleteDress.distance kit.Secondary fill >= catalogue.ClashDistance then
+                kit.Secondary
+            else
+                kit.Primary
+
+        let colour = AthleteDress.linear
+
+        { Shirt = colour kit.Primary
+          Secondary = colour kit.Secondary
+          Trim = colour kit.Trim
+          Shorts = colour kit.Secondary
+          Socks = colour kit.Primary
+          Pattern = kit.Pattern
+          Number = 0
+          NumberFill = colour fill
+          NumberOutline = colour outline }
+
+    let private plainKit (primary: string) (secondary: string) : ClubKit =
+        { Primary = primary
+          Secondary = secondary
+          Trim = ClubKit.defaultTrim primary secondary
+          Pattern = Plain }
+
+    /// The away side changes when its shirt is too close to the home shirt: first its own colours swapped, then the
+    /// first alternate kit that differs from the home shirt.
+    let resolveAway (catalogue: DressCatalogue) (home: ClubKit) (away: ClubKit) : ClubKit =
+        let clashes (kit: ClubKit) =
+            AthleteDress.distance kit.Primary home.Primary < catalogue.ClashDistance
+
+        if not (clashes away) then
+            away
+        else
+            let swapped =
+                { away with
+                    Primary = away.Secondary
+                    Secondary = away.Primary
+                    Trim = ClubKit.defaultTrim away.Secondary away.Primary }
+
+            if not (clashes swapped) then
+                swapped
+            else
+                catalogue.AlternateKits
+                |> Array.map (fun (primary, secondary) -> plainKit primary secondary)
+                |> Array.tryFind (clashes >> not)
+                |> Option.defaultValue swapped
+
+    /// Each keeper wears the first keeper kit apart from both outfield shirts and from the other keeper.
+    let private keepers (catalogue: DressCatalogue) (home: ClubKit) (away: ClubKit) =
+        let apart (taken: string list) (primary: string, _) =
+            taken
+            |> List.forall (fun colour -> AthleteDress.distance primary colour >= catalogue.ClashDistance)
+
+        let pick taken =
+            catalogue.KeeperKits
+            |> Array.tryFind (apart taken)
+            |> Option.defaultValue catalogue.KeeperKits[0]
+
+        let homePrimary, homeSecondary = pick [ home.Primary; away.Primary ]
+        let awayPrimary, awaySecondary = pick [ home.Primary; away.Primary; homePrimary ]
+        plainKit homePrimary homeSecondary, plainKit awayPrimary awaySecondary
+
+    /// Squad numbers are unique within a team: a player keeps the number he asks for while nobody earlier in the
+    /// lineup holds it; keepers then take 1 and everyone else the lowest free number.
+    let numbers (players: MatchPlayerIdentity array) : Map<PlayerId, int> =
+        let taken = System.Collections.Generic.HashSet<int>()
+        let assigned = System.Collections.Generic.Dictionary<PlayerId, int>()
+
+        for player in players do
+            match player.Look.ShirtNumber with
+            | Some number when number >= 1 && number <= 99 && taken.Add number -> assigned[player.Id] <- number
+            | _ -> ()
+
+        let nextFree start =
+            let mutable n = start
+
+            while taken.Contains n do
+                n <- n + 1
+
+            taken.Add n |> ignore
+            n
+
+        for player in players do
+            if not (assigned.ContainsKey player.Id) then
+                assigned[player.Id] <- nextFree (if player.IsGoalkeeper then 1 else 2)
+
+        assigned |> Seq.map (fun pair -> pair.Key, pair.Value) |> Map.ofSeq
+
+    let ofFixture (catalogue: DressCatalogue) (fixture: FixtureContext) : FixtureDress =
+        let home = kitOf fixture.Home
+        let away = resolveAway catalogue home (kitOf fixture.Away)
+        let homeKeeper, awayKeeper = keepers catalogue home away
+
+        let team (lineup: MatchTeamIdentity) (kit: AthleteOutfit) (keeperKit: AthleteOutfit) =
+            let numbers = numbers lineup.Players
+
+            lineup.Players
+            |> Array.map (fun player ->
+                let outfit = if player.IsGoalkeeper then keeperKit else kit
+
+                player.Id,
+                { Look = player.Look
+                  HeightCm = player.HeightCm
+                  Outfit =
+                    { outfit with
+                        Number = numbers[player.Id] } })
+
+        let officials = catalogue.Officials
+
+        let officialKit =
+            { Primary = officials.Shirt
+              Secondary = officials.Dark
+              Trim = officials.Dark
+              Pattern = Plain }
+
+        { Players =
+            Array.append
+                (team fixture.HomeLineup (outfit catalogue home) (outfit catalogue homeKeeper))
+                (team fixture.AwayLineup (outfit catalogue away) (outfit catalogue awayKeeper))
+            |> Map.ofArray
+          Officials =
+            { Look =
+                { HairStyle = officials.Hair
+                  HairColour = officials.HairColour
+                  BeardStyle = CleanShaven
+                  SkinTone = officials.SkinTone
+                  BootColour = officials.Boots
+                  BootAccent = officials.Boots
+                  Sleeves = ShortSleeves
+                  Build = Athletic
+                  ShirtNumber = None }
+              HeightCm = int catalogue.StatureReferenceCm
+              Outfit =
+                { outfit catalogue officialKit with
+                    Socks = AthleteDress.linear officials.Dark } } }
+
+    /// One entry per scene root: the players by their visual slot, the officials after them, nothing elsewhere.
+    let slots (dress: FixtureDress) (players: RenderPlayer array) : DressedAthlete voption[] =
+        let slots = Array.create SceneRoot.count ValueNone
+
+        for player in players do
+            let root = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
+
+            if root >= 0 && root < SceneRoot.playerCount then
+                match dress.Players |> Map.tryFind player.Id with
+                | Some athlete -> slots[root] <- ValueSome athlete
+                | None -> ()
+
+        for official in 0 .. SceneRoot.officialCount - 1 do
+            slots[SceneRoot.officialFirst + official] <- ValueSome dress.Officials
+
+        slots
+
+    /// The slot key the dress buffer was packed for: who stands in each root.
+    let occupancy (players: RenderPlayer array) : PlayerId[] =
+        let key = Array.create SceneRoot.playerCount (PlayerId -1)
+
+        for player in players do
+            let root = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
+
+            if root >= 0 && root < SceneRoot.playerCount then
+                key[root] <- player.Id
+
+        key

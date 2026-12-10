@@ -75,6 +75,8 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
               Morphology = PhysicalMorphology.standard
               Active = false }
 
+    let mutable scratchPlan = emptyPlan
+
     member _.Palettes = palettes
     member _.RigHash = rig.Hash
     member _.ResidualCount = residuals
@@ -83,21 +85,31 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
     member private _.Pose
         (source: IMotionPlanSource, time: MotionTime, actor, slot: int, root: Vector3, bodyFacing, gesture)
         =
-        let mutable plan = emptyPlan
-
-        if source.TryCopyPlan(actor, time, &plan) then
+        if source.TryCopyPlan(actor, time, &scratchPlan) then
             let facing = MotionInput.facing (float32 bodyFacing)
             let offset = slot * rig.JointNodes.Length
 
             let struct (posed, left, right) =
                 match matcher with
                 | Some matcher ->
-                    match matcher.Evaluate(source, plan, time, root, facing, scratch, palettes, offset, gesture) with
+                    match
+                        matcher.Evaluate(source, scratchPlan, time, root, facing, scratch, palettes, offset, gesture)
+                    with
                     | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
                     | ValueNone -> struct (false, ValueNone, ValueNone)
                 | None ->
                     let struct (left, right) =
-                        PoseEvaluation.evaluateInto (config, rig, plan, time, root, facing, scratch, palettes, offset)
+                        PoseEvaluation.evaluateInto (
+                            config,
+                            rig,
+                            scratchPlan,
+                            time,
+                            root,
+                            facing,
+                            scratch,
+                            palettes,
+                            offset
+                        )
 
                     struct (true, left, right)
 

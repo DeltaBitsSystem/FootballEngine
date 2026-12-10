@@ -31,18 +31,30 @@ type CharacterClip =
       ContactTime: float option
       Frames: CharacterLocalPose[][] }
 
+/// The triangles of one optional part (or of the base body, part 0) as one contiguous index range of the mesh.
+type CharacterPartRange =
+    { Part: int
+      FirstIndex: uint32
+      IndexCount: uint32 }
+
 type CharacterAssetData =
-    { Batches: DynamicMeshBatchData[]
-      Albedo: CharacterTextureData
-      NormalRoughness: CharacterTextureData
-      Parents: int[]
-      LeftLeg: struct (int * int * int * int)
-      RightLeg: struct (int * int * int * int)
-      JointNodes: int[]
-      InverseBind: Matrix4x4[]
-      Clips: Map<string, CharacterClip>
-      Rig: RigDefinition
-      JointCount: int }
+    {
+        Batches: DynamicMeshBatchData[]
+        /// The mesh's indices sorted by part, base body first: each athlete draws the base and only his own parts.
+        PartRanges: CharacterPartRange[]
+        Albedo: CharacterTextureData
+        NormalRoughness: CharacterTextureData
+        Parents: int[]
+        LeftLeg: struct (int * int * int * int)
+        RightLeg: struct (int * int * int * int)
+        JointNodes: int[]
+        InverseBind: Matrix4x4[]
+        Clips: Map<string, CharacterClip>
+        Rig: RigDefinition
+        JointCount: int
+        /// The appearance catalogue: the part each style draws and the palettes the shader dresses players with.
+        Dress: DressCatalogue
+    }
 
 module CharacterAsset =
     let private invalidData message = raise (InvalidDataException message)
@@ -53,6 +65,22 @@ module CharacterAsset =
         && Single.IsFinite v.Z
         && Single.IsFinite v.W
 
+    /// Maps in parallel but fails like a loop would: the first failing item in order is the one reported, with its
+    /// own exception, so a broken pack gives the same message however the threads were scheduled.
+    let private parallelInOrder (map: 'a -> 'b) (items: 'a array) : 'b array =
+        let results =
+            items
+            |> Array.Parallel.map (fun item ->
+                try
+                    Ok(map item)
+                with error ->
+                    Error error)
+
+        results
+        |> Array.map (function
+            | Ok value -> value
+            | Error error -> raise error)
+
     let private read (path: string) =
         use metadata =
             JsonDocument.Parse(File.ReadAllText(Path.ChangeExtension(path, null) + "-motion.json"))
@@ -60,7 +88,7 @@ module CharacterAsset =
         let manifest = metadata.RootElement
 
         if
-            manifest.GetProperty("schemaVersion").GetInt32() <> 3
+            manifest.GetProperty("schemaVersion").GetInt32() <> 4
             || manifest.GetProperty("rigSchemaVersion").GetInt32() <> 2
         then
             invalidData "Unsupported character or rig schema. Rebuild the first-party pack."
@@ -92,22 +120,38 @@ module CharacterAsset =
             |> Seq.map (fun value -> value.GetString())
             |> Seq.toArray
 
+        let tileNames =
+            atlas.GetProperty("tiles").EnumerateArray()
+            |> Seq.map (fun value -> value.GetString())
+            |> Seq.toArray
+
         if
             atlas.GetProperty("columns").GetInt32() <> 4
-            || atlas.GetProperty("homeRows").GetInt32() <> 2
+            || atlas.GetProperty("rows").GetInt32() <> 4
             || materialNames <> AthleteMaterial.atlasMaterials
+            || tileNames <> AthleteMaterial.tileMaterials
         then
             invalidData "Unsupported athlete material atlas layout. Rebuild the first-party pack."
 
-        let readMip (entry: JsonElement) expectedSize =
-            let name = entry.GetProperty("path").GetString()
+        let dress =
+            AthleteDress.parse (manifest.GetProperty("appearance")) (atlas.GetProperty("numerals")) 4 4
+
+        // Optional parts (hair styles, beard shells, long sleeves) are mesh nodes of their own; the shader shows a part
+        // only on the players whose look names it. Base meshes are part 0, always drawn.
+        let parts =
+            manifest.GetProperty("parts").EnumerateArray()
+            |> Seq.map (fun part -> part.GetProperty("node").GetString(), part.GetProperty("part").GetInt32())
+            |> Map.ofSeq
+
+        if parts |> Map.exists (fun _ part -> part < 1 || part > 255) then
+            invalidData "Character part ids must be 1 to 255."
+
+        let readMip (name: string, sha: string, expectedSize) =
             let texturePath = Path.Combine(Path.GetDirectoryName path, name)
             let bytes = File.ReadAllBytes texturePath
             let hash = SHA256.HashData(bytes) |> Convert.ToHexString
 
-            if
-                not (String.Equals(hash, entry.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
-            then
+            if not (String.Equals(hash, sha, StringComparison.OrdinalIgnoreCase)) then
                 invalidData $"Character texture '{name}' does not match the manifest."
 
             use stream = new SKMemoryStream(bytes)
@@ -134,7 +178,11 @@ module CharacterAsset =
               Height = bitmap.Height
               Pixels = pixels }
 
-        let readTexture name (kind: string) =
+        let mipSource (entry: JsonElement) size =
+            entry.GetProperty("path").GetString(), entry.GetProperty("sha256").GetString(), size
+
+        /// The full level and its eight offline mips, read from the manifest before any pixel is decoded.
+        let textureSources name (kind: string) =
             let entry =
                 manifest.GetProperty("textures").EnumerateArray()
                 |> Seq.tryFind (fun entry -> entry.GetProperty("path").GetString() = name)
@@ -147,25 +195,29 @@ module CharacterAsset =
             if mips.Length <> 8 then
                 invalidData $"Character texture '{name}' needs eight offline mips."
 
-            let levels =
-                Array.append
-                    [| readMip entry 4096 |]
-                    (mips
-                     |> Array.mapi (fun index mip ->
-                         let size = 4096 >>> (index + 1)
+            Array.append
+                [| mipSource entry 4096 |]
+                (mips
+                 |> Array.mapi (fun index mip ->
+                     let size = 4096 >>> (index + 1)
 
-                         if
-                             mip.GetProperty("width").GetInt32() <> size
-                             || mip.GetProperty("height").GetInt32() <> size
-                         then
-                             invalidData $"Character texture '{name}' has an incompatible mip manifest."
+                     if
+                         mip.GetProperty("width").GetInt32() <> size
+                         || mip.GetProperty("height").GetInt32() <> size
+                     then
+                         invalidData $"Character texture '{name}' has an incompatible mip manifest."
 
-                         readMip mip size))
+                     mipSource mip size))
 
-            { Levels = levels }
+        let albedoSources = textureSources "player-albedo.png" "albedo"
+        let normalSources = textureSources "player-normal-roughness.png" "normalRoughness"
 
-        let albedo = readTexture "player-albedo.png" "albedo"
-        let normalRoughness = readTexture "player-normal-roughness.png" "normalRoughness"
+        // PNG decoding was most of the viewer's start-up; the eighteen images are independent, so they decode at once.
+        let decoded = Array.append albedoSources normalSources |> parallelInOrder readMip
+
+        let albedo = { Levels = decoded[.. albedoSources.Length - 1] }
+
+        let normalRoughness = { Levels = decoded[albedoSources.Length ..] }
 
         let coordinates = manifest.GetProperty("coordinates")
 
@@ -322,6 +374,24 @@ module CharacterAsset =
             let value = geometry.GetProperty("sockets").GetProperty(side)
             Some(readVector (value.GetProperty("groundWorldBind")), readVector (value.GetProperty("ballWorldBind")))
 
+        // The knee is a hinge. Without its axis the solve read the bend plane from the captured leg, which has none
+        // when the leg is nearly straight; it then fell back to the smallest rotation, and a ball touch reaching
+        // across a straight stance leg swung the knee 20 to 45 cm sideways in one frame.
+        let legChain side =
+            let chain = limb ("thigh." + side) ("shin." + side) ("foot." + side) (sockets side)
+
+            let thighDirection =
+                bindWorld[chain.Lower].Translation - bindWorld[chain.Upper].Translation
+
+            let hinge = Vector3.Normalize(Vector3.Cross(Vector3.UnitZ, thighDirection))
+            let mutable thighInverse = Matrix4x4.Identity
+
+            if not (Matrix4x4.Invert(bindWorld[chain.Upper], &thighInverse)) then
+                invalidData "Singular anatomical leg frame."
+
+            { chain with
+                HingeAxis = Vector3.TransformNormal(hinge, thighInverse) }
+
         let correctives =
             geometry.GetProperty("supports").EnumerateArray()
             |> Seq.map (fun rule ->
@@ -363,8 +433,8 @@ module CharacterAsset =
               JointNodes = jointNodes
               InverseBind = inverseBind
               Correctives = correctives
-              LeftLeg = limb "thigh.L" "shin.L" "foot.L" (sockets "L")
-              RightLeg = limb "thigh.R" "shin.R" "foot.R" (sockets "R")
+              LeftLeg = legChain "L"
+              RightLeg = legChain "R"
               LeftArm = arm "L"
               RightArm = arm "R"
               Pelvis = semantic "pelvis"
@@ -376,9 +446,12 @@ module CharacterAsset =
         | Ok() -> ()
         | Error message -> invalidData message
 
+        // Sampling every clip at 60 Hz was over a second of the viewer's start-up; each clip reads only its own
+        // animation, so they sample in parallel and the result is the same as in order.
         let clips =
             manifest.GetProperty("clips").EnumerateArray()
-            |> Seq.map (fun item ->
+            |> Seq.toArray
+            |> parallelInOrder (fun item ->
                 let id = item.GetProperty("id").GetString()
                 let duration = item.GetProperty("durationSeconds").GetDouble()
 
@@ -417,14 +490,14 @@ module CharacterAsset =
                     else
                         Some(contact.GetProperty("normalizedTime").GetDouble() * duration)
                   Frames = frames })
-            |> Map.ofSeq
+            |> Map.ofArray
 
         for id in [ "idle"; "walk"; "run"; "sprint" ] do
             if not (clips.ContainsKey id) then
                 invalidData $"Required locomotion motion '{id}' is missing."
 
         let vertices = ResizeArray<GpuVertex>()
-        let indices = ResizeArray<uint32>()
+        let partIndices = Collections.Generic.SortedDictionary<int, ResizeArray<uint32>>()
 
         for node in nodes do
             if not (isNull node.Mesh) then
@@ -443,6 +516,7 @@ module CharacterAsset =
                     let material = primitive.Material
                     let color = material.FindChannel("BaseColor").Value.Color
                     let offset = uint32 vertices.Count
+                    let part = parts |> Map.tryFind node.Name |> Option.defaultValue 0
 
                     for i = 0 to positions.Count - 1 do
                         let j, w = joints[i], weights[i]
@@ -461,9 +535,9 @@ module CharacterAsset =
                             || uv.X < 0.0f
                             || uv.X > 1.0f
                             || uv.Y < 0.0f
-                            || uv.Y > 0.5f
+                            || uv.Y > 1.0f
                         then
-                            invalidData "Character contains UVs outside the home atlas half."
+                            invalidData "Character contains UVs outside the atlas."
 
                         let sum = w.X + w.Y + w.Z + w.W
 
@@ -493,7 +567,11 @@ module CharacterAsset =
                               Surface = uint32 StadiumSurface.Plain }
 
                     for struct (a, b, c) in primitive.GetTriangleIndices() do
-                        let surface = AthleteMaterial.ofTriangle uvs[a] uvs[b] uvs[c] |> uint32
+                        let surface =
+                            match AthleteMaterial.ofTriangle uvs[a] uvs[b] uvs[c] with
+                            | ValueSome material -> AthleteMaterial.surface material false
+                            | ValueNone ->
+                                invalidData $"Character mesh '{node.Name}' has a triangle on an empty atlas tile."
 
                         for index in [ a; b; c ] do
                             let vertexIndex = int offset + index
@@ -502,18 +580,96 @@ module CharacterAsset =
                                 { vertices[vertexIndex] with
                                     Surface = surface }
 
-                        indices.Add(offset + uint32 a)
-                        indices.Add(offset + uint32 b)
-                        indices.Add(offset + uint32 c)
+                        let target =
+                            match partIndices.TryGetValue part with
+                            | true, list -> list
+                            | false, _ ->
+                                let list = ResizeArray<uint32>()
+                                partIndices[part] <- list
+                                list
 
-        if vertices.Count = 0 || indices.Count = 0 then
-            invalidData "Character pack contains no renderable geometry."
+                        target.Add(offset + uint32 a)
+                        target.Add(offset + uint32 b)
+                        target.Add(offset + uint32 c)
+
+        if vertices.Count = 0 || not (partIndices.ContainsKey 0) then
+            invalidData "Character pack contains no renderable base body."
+
+        // A garment's inner face (inside a hem, collar or cuff) has its normal toward the bone that carries it; the
+        // outer face points away. The bone is the vertex's heaviest joint, from its bind head toward its children.
+        let jointOfNode =
+            jointNodes |> Array.mapi (fun joint node -> node, joint) |> Map.ofArray
+
+        let heads =
+            inverseBind
+            |> Array.map (fun matrix ->
+                match Matrix4x4.Invert matrix with
+                | true, bind -> bind.Translation
+                | false, _ -> invalidData "Character skin has a singular inverse bind matrix.")
+
+        let tails =
+            jointNodes
+            |> Array.mapi (fun joint node ->
+                let children =
+                    parents
+                    |> Array.indexed
+                    |> Array.choose (fun (child, parent) ->
+                        if parent = node then
+                            Map.tryFind child jointOfNode
+                        else
+                            None)
+
+                if children.Length = 0 then
+                    heads[joint]
+                else
+                    (children |> Array.sumBy (fun child -> heads[child])) / float32 children.Length)
+
+        for i = 0 to vertices.Count - 1 do
+            let vertex = vertices[i]
+            let material = enum<AthleteMaterial> (int (vertex.Surface &&& 255u))
+
+            if AthleteMaterial.isCloth material then
+                let w = vertex.Weights
+
+                let joint =
+                    [| vertex.Joints.X, w.X
+                       vertex.Joints.Y, w.Y
+                       vertex.Joints.Z, w.Z
+                       vertex.Joints.W, w.W |]
+                    |> Array.maxBy snd
+                    |> fst
+                    |> int
+
+                let head, tail = heads[joint], tails[joint]
+                let bone = tail - head
+
+                let along =
+                    Vector3.Dot(vertex.Position - head, bone) / max (bone.LengthSquared()) 1e-8f
+
+                let core = head + bone * Math.Clamp(along, 0.0f, 1.0f)
+
+                if Vector3.Dot(vertex.Normal, vertex.Position - core) < 0.0f then
+                    vertices[i] <-
+                        { vertex with
+                            Surface = AthleteMaterial.surface material true }
+
+        let indices = ResizeArray<uint32>()
+
+        let partRanges =
+            [| for pair in partIndices ->
+                   let first = uint32 indices.Count
+                   indices.AddRange pair.Value
+
+                   { Part = pair.Key
+                     FirstIndex = first
+                     IndexCount = uint32 pair.Value.Count } |]
 
         // Instance identity selects transforms, palettes and kit UVs on the GPU, not duplicated geometry.
         { Batches =
             [| { MaterialName = "FE first-party skinned players"
                  Vertices = vertices.ToArray()
                  Indices = indices.ToArray() } |]
+          PartRanges = partRanges
           Albedo = albedo
           NormalRoughness = normalRoughness
           Parents = parents
@@ -523,7 +679,8 @@ module CharacterAsset =
           InverseBind = inverseBind
           Clips = clips
           Rig = rig
-          JointCount = skin.JointsCount }
+          JointCount = skin.JointsCount
+          Dress = dress }
 
     let load path =
         try

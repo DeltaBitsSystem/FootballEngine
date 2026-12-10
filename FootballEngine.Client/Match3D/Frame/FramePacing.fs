@@ -14,7 +14,7 @@ type FramePacing(startup: Stopwatch) =
 
     member _.Performance = performance
 
-    member _.Presented(width: uint32, height: uint32) =
+    member _.Presented(width: uint32, height: uint32, cpuFrameMs: float, passes: PassTiming array) =
         let now = clock.Elapsed.TotalMilliseconds
 
         match lastPresentation with
@@ -43,10 +43,10 @@ type FramePacing(startup: Stopwatch) =
                   Height = int height
                   Quality = "original"
                   FrameIntervalMs = interval
-                  CpuFrameMs = interval
+                  CpuFrameMs = cpuFrameMs
                   GpuTimingAvailable = false
                   GpuTotalMs = None
-                  Passes = [||] }
+                  Passes = passes }
         | None -> ()
 
         lastPresentation <- Some now

@@ -1,0 +1,171 @@
+module FootballEngine.Client.Tests.AthleteDressTests
+
+open System
+open System.IO
+open System.Text.Json
+open Expecto
+open FootballEngine
+open FootballEngine.Domain
+open FootballEngine.LiveMatch
+open FootballEngine.Client.Match3D
+
+let private assets = Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer")
+
+let private catalogue =
+    lazy
+        (match CharacterAsset.load (Path.Combine(assets, "player.glb")) with
+         | Ok asset -> asset.Dress
+         | Error error -> failtestf "first-party character failed validation: %s" error)
+
+/// The pack's own part ids, read straight from the manifest: the oracle the dress buffer is checked against.
+let private manifestParts =
+    lazy
+        (use document =
+            JsonDocument.Parse(File.ReadAllText(Path.Combine(assets, "player-motion.json")))
+
+         document.RootElement.GetProperty("parts").EnumerateArray()
+         |> Seq.map (fun part -> part.GetProperty("node").GetString(), part.GetProperty("part").GetInt32())
+         |> Map.ofSeq)
+
+let private player id goalkeeper number : MatchPlayerIdentity =
+    { Id = PlayerId id
+      Name = $"Player {id}"
+      IsGoalkeeper = goalkeeper
+      HeightCm = 180
+      Look =
+        { PlayerLook.derive LookProfile.neutral (PlayerId id) 180 75 with
+            ShirtNumber = number } }
+
+let private kit primary secondary : ClubKit =
+    { Primary = primary
+      Secondary = secondary
+      Trim = ClubKit.defaultTrim primary secondary
+      Pattern = Plain }
+
+let tests =
+    testList
+        "AthleteDress"
+        [ testCase "squad numbers are unique: a free preferred number is kept, keepers take 1, the rest the lowest free"
+          <| fun _ ->
+              let numbers =
+                  MatchDress.numbers
+                      [| player 1 true None
+                         player 2 false (Some 10)
+                         player 3 false (Some 10)
+                         player 4 false None |]
+
+              Expect.equal
+                  numbers
+                  (Map.ofList [ PlayerId 1, 1; PlayerId 2, 10; PlayerId 3, 2; PlayerId 4, 3 ])
+                  "the second claim on 10 falls back to the lowest free outfield number"
+
+          testCase "an away shirt that clashes is swapped first, then replaced by an alternate, otherwise kept"
+          <| fun _ ->
+              let dress = catalogue.Value
+              let home = kit "#C8322A" "#F2F2EE"
+              let distinct = kit "#1B2A57" "#E8B92E"
+              Expect.equal (MatchDress.resolveAway dress home distinct) distinct "a distinct away kit is worn as it is"
+
+              let swappable = kit "#C8302A" "#1B2A57"
+              let swapped = MatchDress.resolveAway dress home swappable
+              Expect.equal (swapped.Primary, swapped.Secondary) ("#1B2A57", "#C8302A") "its own colours swapped"
+
+              let allRed = kit "#C8302A" "#C0342C"
+              let replaced = MatchDress.resolveAway dress home allRed
+
+              Expect.isGreaterThanOrEqual
+                  (AthleteDress.distance replaced.Primary home.Primary)
+                  dress.ClashDistance
+                  "an alternate kit apart from the home shirt"
+
+          testCase "every look the domain can name has a part, a colour or a build in the pack"
+          <| fun _ ->
+              let dress = catalogue.Value
+
+              for style in PlayerLook.hairStyles do
+                  Expect.isTrue (dress.HairParts.ContainsKey style) $"{style} has a part"
+
+              for colour in PlayerLook.hairColours do
+                  Expect.isTrue (dress.HairColours.ContainsKey colour) $"{colour} has a colour"
+
+              for beard in PlayerLook.beardStyles do
+                  Expect.isTrue (dress.Beards.ContainsKey beard) $"{beard} has a rule"
+
+              for build in PlayerLook.builds do
+                  Expect.isTrue (dress.Builds.ContainsKey build) $"{build} has a girth"
+
+              Expect.equal
+                  dress.SkinTones.Length
+                  (PlayerLook.DarkestSkin - PlayerLook.LightestSkin + 1)
+                  "one tone per step"
+
+          testCase "an athlete draws exactly the hair, beard and sleeve parts his look names, by the pack's own ids"
+          <| fun _ ->
+              let dress = catalogue.Value
+              let parts = manifestParts.Value
+
+              let look =
+                  { PlayerLook.derive LookProfile.neutral (PlayerId 9) 195 89 with
+                      HairStyle = Bun
+                      BeardStyle = FullBeard
+                      Sleeves = LongSleeves }
+
+              Expect.equal
+                  (AthleteDress.parts dress look |> Set.ofArray)
+                  (set [ parts["FE Hair bun"]; parts["FE Beard full"]; parts["FE Sleeve long"] ])
+                  "the bun, the full beard shell and the long sleeves"
+
+              Expect.equal
+                  (AthleteDress.parts
+                      dress
+                      { look with
+                          BeardStyle = CleanShaven
+                          Sleeves = ShortSleeves })
+                  [| parts["FE Hair bun"] |]
+                  "no shell and no sleeves: the haircut only"
+
+          testCase "stature scales the rig by height over its reference, inside the clamp"
+          <| fun _ ->
+              let dress = catalogue.Value
+              let low, high = dress.StatureScale
+              let reference = int dress.StatureReferenceCm
+              Expect.equal (AthleteDress.statureScale dress reference) 1.0f "the reference stature is the rig"
+
+              Expect.floatClose
+                  Accuracy.high
+                  (float (AthleteDress.statureScale dress 195))
+                  (195.0 / float reference)
+                  "a 1.95 m striker"
+
+              Expect.equal (AthleteDress.statureScale dress 400) high "implausible data stops at the clamp"
+              Expect.equal (AthleteDress.statureScale dress 10) low "and at the lower clamp"
+
+          testCase "the dress buffer is the header then one slot per scene root, empty roots left zero"
+          <| fun _ ->
+              let dress = catalogue.Value
+              let slots = Array.create SceneRoot.count ValueNone
+
+              let athlete =
+                  { Look = PlayerLook.derive LookProfile.neutral (PlayerId 3) 180 75
+                    HeightCm = 180
+                    Outfit = MatchDress.outfit dress (kit "#1B2A57" "#E8B92E") }
+
+              slots[5] <- ValueSome athlete
+              let packed = AthleteDress.pack dress slots
+
+              Expect.equal
+                  packed.Length
+                  (AthleteDress.HeaderVectors + SceneRoot.count * AthleteDress.SlotVectors)
+                  "header plus every root"
+
+              Expect.equal
+                  packed[AthleteDress.HeaderVectors + 5 * AthleteDress.SlotVectors .. AthleteDress.HeaderVectors
+                                                                                      + 6 * AthleteDress.SlotVectors
+                                                                                      - 1]
+                  (AthleteDress.slot dress athlete)
+                  "root 5 holds its athlete"
+
+              Expect.isTrue
+                  (packed[AthleteDress.HeaderVectors .. AthleteDress.HeaderVectors + 5 * AthleteDress.SlotVectors - 1]
+                   |> Array.forall ((=) Numerics.Vector4.Zero))
+                  "roots without an athlete stay zero" ]

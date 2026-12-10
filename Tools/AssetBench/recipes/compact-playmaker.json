@@ -1,0 +1,21 @@
+{
+  "Name": "Compact playmaker",
+  "Height": 170,
+  "Weight": 68,
+  "Look": {
+    "HairStyle": "short",
+    "HairColour": "brown",
+    "Beard": "full",
+    "SkinTone": 3,
+    "BootColour": "#111214",
+    "BootAccent": "#E2C43A",
+    "Sleeves": "short",
+    "Build": "athletic",
+    "ShirtNumber": 10
+  },
+  "Kit": {
+    "Primary": "#1B2A57",
+    "Secondary": "#E8B92E",
+    "Pattern": "Stripes"
+  }
+}

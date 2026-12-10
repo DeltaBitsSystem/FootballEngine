@@ -31,10 +31,23 @@ module ViewerAssets =
         Trace.WriteLine($"Viewer startup {name}: {Stopwatch.GetElapsedTime(started).TotalMilliseconds:F1} ms")
         value
 
-    let load (assetDirectory: string) (exposureStops: float32 option) : Result<ViewerAssets, string> =
+    type private StaticAssets =
+        { Character: CharacterAssetData
+          Motion: FootballEngine.Client.Animation.MotionDatabase
+          EnvironmentPackage: StadiumEnvironmentData
+          Surfaces: SurfaceTexturePack
+          Boards: BoardConfig
+          BoardTypefaces: BoardTypefaces }
+
+    let private cacheGate = obj ()
+
+    let mutable private staticCache: (string * Task<Result<StaticAssets, string>>) option =
+        None
+
+    let private startStaticLoad (assetDirectory: string) : Task<Result<StaticAssets, string>> =
         let assetFile name = Path.Combine(assetDirectory, name)
 
-        // Independent CPU packages decode concurrently; all native/GPU ownership stays on the render thread.
+        // Heavy CPU-only packages decode concurrently once per process and stay cached across matches.
         let character =
             Task.Run(fun () -> timed "character" (fun () -> CharacterAsset.load (assetFile "player.glb")))
 
@@ -43,61 +56,99 @@ module ViewerAssets =
                 timed "motion database" (fun () ->
                     FootballEngine.Client.Animation.MotionDatabase.load (assetFile "motion-db.bin")))
 
-        let kit =
-            Task.Run(fun () -> timed "stadium kit" (fun () -> StadiumKit.load (assetFile "StadiumKit")))
-
         let environment =
-            timed "environment" (fun () -> StadiumEnvironment.load (assetFile "stadium.environment.json"))
-            |> Result.mapError (fun message -> $"Cannot load authored stadium environment: {message}")
+            Task.Run(fun () ->
+                timed "environment" (fun () -> StadiumEnvironment.load (assetFile "stadium.environment.json"))
+                |> Result.mapError (fun message -> $"Cannot load authored stadium environment: {message}"))
 
         let surfaces =
-            timed "surfaces" (fun () -> SurfaceTexturePack.load (assetFile "Surfaces"))
-            |> Result.mapError (fun message -> $"Cannot load stadium surface materials: {message}")
+            Task.Run(fun () ->
+                timed "surfaces" (fun () -> SurfaceTexturePack.load (assetFile "Surfaces"))
+                |> Result.mapError (fun message -> $"Cannot load stadium surface materials: {message}"))
+
+        let boards =
+            Task.Run(fun () ->
+                BoardConfig.load (assetFile (Path.Combine("Boards", "boards.json")))
+                |> Result.bind (fun config ->
+                    // The boards set their own type so their artwork looks the same whatever fonts the system has.
+                    let font name =
+                        let path = Path.Combine(assetDirectory, "..", "Fonts", name)
+
+                        match SKTypeface.FromFile path with
+                        | null -> Error $"The board typeface was not found: {path}"
+                        | face -> Ok face
+
+                    match font "BarlowCondensed-ExtraBold.ttf", font "BarlowCondensed-SemiBold.ttf" with
+                    | Ok wordmark, Ok label -> Ok(config, { Wordmark = wordmark; Label = label })
+                    | Error message, _
+                    | _, Error message -> Error message)
+                |> Result.mapError (fun message -> $"Cannot load the stadium boards: {message}"))
+
+        Task.Run(fun () ->
+            let characterData =
+                character.GetAwaiter().GetResult()
+                |> Result.mapError (fun message -> $"Cannot load the first-party animated character: {message}")
+
+            let motionData =
+                motion.GetAwaiter().GetResult()
+                |> Result.mapError (fun error -> $"Cannot load the motion database: %A{error}")
+
+            match
+                environment.GetAwaiter().GetResult(),
+                surfaces.GetAwaiter().GetResult(),
+                characterData,
+                motionData,
+                boards.GetAwaiter().GetResult()
+            with
+            | Error message, _, _, _, _
+            | _, Error message, _, _, _
+            | _, _, Error message, _, _
+            | _, _, _, Error message, _
+            | _, _, _, _, Error message -> Error message
+            | Ok package, Ok surfacePack, Ok characterAsset, Ok motionDatabase, Ok(boardConfig, typefaces) ->
+                Ok
+                    { Character = characterAsset
+                      Motion = motionDatabase
+                      EnvironmentPackage = package
+                      Surfaces = surfacePack
+                      Boards = boardConfig
+                      BoardTypefaces = typefaces })
+
+    let private getOrStartStatic (assetDirectory: string) : Task<Result<StaticAssets, string>> =
+        let key = Path.GetFullPath assetDirectory
+
+        lock cacheGate (fun () ->
+            match staticCache with
+            | Some(cachedKey, task) when cachedKey = key -> task
+            | _ ->
+                let task = startStaticLoad key
+                staticCache <- Some(key, task)
+                task)
+
+    /// Warms CPU-only viewer assets (character rig, motion DB, environment, surfaces, boards) in the background.
+    let prefetch (assetDirectory: string) =
+        getOrStartStatic assetDirectory |> ignore
+
+    let load (assetDirectory: string) (exposureStops: float32 option) : Result<ViewerAssets, string> =
+        let assetFile name = Path.Combine(assetDirectory, name)
+        let staticTask = getOrStartStatic assetDirectory
+
+        // StadiumKit textures (~110 MB) are uploaded to the GPU and dropped from CPU memory, so only the kit loads per renderer.
+        let kit =
+            Task.Run(fun () -> timed "stadium kit" (fun () -> StadiumKit.load (assetFile "StadiumKit")))
 
         let kitData =
             kit.GetAwaiter().GetResult()
             |> Result.mapError (fun message -> $"Cannot load the stadium kit: {message}")
 
-        let characterData =
-            character.GetAwaiter().GetResult()
-            |> Result.mapError (fun message -> $"Cannot load the first-party animated character: {message}")
-
-        let motionData =
-            motion.GetAwaiter().GetResult()
-            |> Result.mapError (fun error -> $"Cannot load the motion database: %A{error}")
-
-        let boards =
-            BoardConfig.load (assetFile (Path.Combine("Boards", "boards.json")))
-            |> Result.bind (fun config ->
-                // The boards set their own type so their artwork looks the same whatever fonts the system has.
-                let font name =
-                    let path = Path.Combine(assetDirectory, "..", "Fonts", name)
-
-                    match SKTypeface.FromFile path with
-                    | null -> Error $"The board typeface was not found: {path}"
-                    | face -> Ok face
-
-                match font "BarlowCondensed-ExtraBold.ttf", font "BarlowCondensed-SemiBold.ttf" with
-                | Ok wordmark, Ok label -> Ok(config, { Wordmark = wordmark; Label = label })
-                | Error message, _
-                | _, Error message -> Error message)
-            |> Result.mapError (fun message -> $"Cannot load the stadium boards: {message}")
-
         let shadow = DirectionalShadow.stadium
 
-        match environment, surfaces, characterData, kitData, motionData, boards with
-        | Error message, _, _, _, _, _
-        | _, Error message, _, _, _, _
-        | _, _, Error message, _, _, _
-        | _, _, _, Error message, _, _
-        | _, _, _, _, Error message, _
-        | _, _, _, _, _, Error message -> Error message
-        | Ok package,
-          Ok surfacePack,
-          Ok characterAsset,
-          Ok(kitMesh, kitTextures),
-          Ok motionDatabase,
-          Ok(boardConfig, typefaces) ->
+        match staticTask.GetAwaiter().GetResult(), kitData with
+        | Error message, _
+        | _, Error message -> Error message
+        | Ok shared, Ok(kitMesh, kitTextures) ->
+            let package = shared.EnvironmentPackage
+
             let settings =
                 { package.Settings with
                     ExposureStops = defaultArg exposureStops package.Settings.ExposureStops }
@@ -109,10 +160,10 @@ module ViewerAssets =
                 |> Result.map (fun lightViewProjection ->
                     { Kit = kitMesh
                       KitTextures = kitTextures
-                      Character = characterAsset
-                      Motion = motionDatabase
+                      Character = shared.Character
+                      Motion = shared.Motion
                       Environment = package.Environment
-                      Surfaces = surfacePack
+                      Surfaces = shared.Surfaces
                       Lighting = lighting
                       Shadow = shadow
                       Sun =
@@ -120,5 +171,5 @@ module ViewerAssets =
                           Radiance = lighting.SunRadiance
                           EnvironmentIntensity = lighting.EnvironmentIntensity }
                       LightViewProjection = lightViewProjection
-                      Boards = boardConfig
-                      BoardTypefaces = typefaces })
+                      Boards = shared.Boards
+                      BoardTypefaces = shared.BoardTypefaces })

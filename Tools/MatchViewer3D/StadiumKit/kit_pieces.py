@@ -363,12 +363,35 @@ def goal(lod=0):
     b.sweep([(-xc, -GOAL_DEPTH / 2, GOAL_RAIL_Z), (-xc, GOAL_BASE_Y, GOAL_RAIL_Z), (xc, GOAL_BASE_Y, GOAL_RAIL_Z),
              (xc, -GOAL_DEPTH / 2, GOAL_RAIL_Z)], rail, WHITE, normal=(0, 0, 1))
     if lod == 0:
+        charcoal = "painted_steel:charcoal"
+        # Recessed net-clip channel running along the back face of both posts and the crossbar.
+        channel = rounded_rect_profile(0.018, 0.010, 0.002, 0)
+        ch_y = -GOAL_DEPTH / 2 - 0.003
+        b.sweep([(-xc, ch_y, 0.06), (-xc, ch_y, zc - 0.02), (xc, ch_y, zc - 0.02), (xc, ch_y, 0.06)],
+                channel, charcoal, normal=(0, 1, 0))
+        # Individual net-retaining C-clips along the posts and crossbar (visible at eye level and CloseUp).
+        for x in (-xc, xc):
+            for k in range(1, 8):
+                hz = 0.28 * k
+                if hz < GOAL_H - 0.10:
+                    b.box((x, ch_y - 0.008, hz), (0.014, 0.018, 0.022), charcoal)
+        for k in range(-9, 10):
+            hx = k * 0.36
+            if abs(hx) < GOAL_W / 2 - 0.15:
+                b.box((hx, ch_y - 0.008, zc - 0.015), (0.022, 0.018, 0.014), charcoal)
         for x in (-xc, xc):
             s = 1 if x > 0 else -1
-            # Foot plate where the stanchion lands on the ground frame.
-            b.box((x, GOAL_BASE_Y + 0.02, 0.033), (0.11, 0.12, 0.006), WHITE)
+            # Galvanized pitch-entry socket collar at the base of each post.
+            b.box((x, 0.0, 0.012), (GOAL_FACE + 0.014, GOAL_DEPTH + 0.014, 0.024), "galvanized")
+            # Galvanized foot plate where the stanchion bolts onto the ground frame.
+            b.box((x, GOAL_BASE_Y + 0.02, 0.033), (0.11, 0.12, 0.008), "galvanized")
+            # Charcoal rear counterweight / anchor shoe on the ground rail (matches real stadium goals).
+            b.box((x - s * 0.45, GOAL_BASE_Y, 0.042), (0.28, 0.095, 0.055), charcoal)
             # Hinge plate at the post foot, on the inside so it never thickens the post seen from the pitch.
-            b.box((x - s * 0.045, -GOAL_DEPTH / 2 - 0.05, 0.04), (0.012, 0.09, 0.05), WHITE)
+            b.box((x - s * 0.045, -GOAL_DEPTH / 2 - 0.05, 0.04), (0.012, 0.09, 0.05), "galvanized")
+            # Diagonal brace stiffening the rear roof-to-stanchion corner.
+            b.tube((x, GOAL_ROOF_Y + 0.24, GOAL_ROOF_Z), (x, GOAL_ROOF_Y - 0.12, GOAL_ROOF_Z - 0.26),
+                   0.014, WHITE, sides=6, caps=False)
     return b
 
 
@@ -457,10 +480,34 @@ def goal_net(lod=0):
     return b
 
 
+# Corner flag (Law 1: at least 1.5 m, no point): a flexible post in a turf socket, a rubber cap, and a 45 by 35 cm
+# cloth held on the post by a sleeve. The runtime bends the post and waves the cloth (kit.json "wind" roles).
+FLAG_HEIGHT = 1.55
+FLAG_POST_RADIUS = 0.015
+FLAG_CLOTH = (0.45, 0.35)
+# Cloth grid per LOD: fine enough near for two travelling waves across its length, a flat card far away.
+FLAG_GRID = ((18, 10), (5, 3), (2, 1))
+FLAG_POST_RINGS = (6, 2, 1)
+
+
 def corner_flag(lod=0):
     b = MeshBuilder("corner_flag")
-    b.tube((0, 0, 0), (0, 0, 1.55), 0.016, "painted_steel:white", sides=_sides(lod, 8, 5, 4))
-    b.grid((0, 0, 1.55), (0.0, 0.45, 0.0), (0, 0, -0.35), 6 if lod == 0 else 2, 4 if lod == 0 else 1, "flag_cloth")
+    sides = _sides(lod, 12, 6, 4)
+    length, drop = FLAG_CLOTH
+    # The socket sits flush in the turf and the post rises out of it.
+    b.tube((0, 0, -0.01), (0, 0, 0.03), 0.024, "flag_socket", sides=sides)
+    # Stacked rings, so the runtime bend curves the post instead of tilting a rigid rod.
+    rings = FLAG_POST_RINGS[lod]
+    for k in range(rings):
+        z0 = 0.03 + (FLAG_HEIGHT - 0.03) * k / rings
+        z1 = 0.03 + (FLAG_HEIGHT - 0.03) * (k + 1) / rings
+        b.tube((0, 0, z0), (0, 0, z1), FLAG_POST_RADIUS, "flag_post", sides=sides, caps=lod > 0 and k == rings - 1)
+    if lod < 2:
+        b.tube((0, 0, FLAG_HEIGHT), (0, 0, FLAG_HEIGHT + 0.03), 0.019, "flag_cap", sides=sides)
+        b.tube((0, 0, FLAG_HEIGHT - drop), (0, 0, FLAG_HEIGHT), FLAG_POST_RADIUS + 0.004, "flag_sleeve", sides=sides,
+               caps=False)
+    nu, nv = FLAG_GRID[lod]
+    b.grid((0, FLAG_POST_RADIUS + 0.004, FLAG_HEIGHT), (0.0, length, 0.0), (0, 0, -drop), nu, nv, "flag_cloth")
     return b
 
 

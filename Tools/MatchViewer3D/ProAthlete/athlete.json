@@ -263,139 +263,12 @@
     "hideEdgeMarginUnderarm": 0.022
   },
   "look": {
-    "skinTone": [
-      214,
-      160,
-      128
-    ],
-    "lipTone": [
-      160,
-      104,
-      96
-    ],
-    "hairTone": [
-      52,
-      38,
-      28
-    ],
     "irisTone": [
       92,
       62,
       38
     ],
-    "stubble": 0.25,
-    "bootTone": [
-      20,
-      20,
-      22
-    ],
-    "bootAccent": [
-      226,
-      196,
-      58
-    ],
-    "trimTone": [
-      238,
-      238,
-      232
-    ],
-    "home": {
-      "jersey": [
-        196,
-        28,
-        36
-      ],
-      "jerseyAccent": [
-        238,
-        238,
-        232
-      ],
-      "shorts": [
-        22,
-        30,
-        56
-      ],
-      "shortsAccent": [
-        238,
-        238,
-        232
-      ],
-      "socks": [
-        196,
-        28,
-        36
-      ],
-      "socksAccent": [
-        238,
-        238,
-        232
-      ]
-    },
-    "away": {
-      "jersey": [
-        28,
-        78,
-        176
-      ],
-      "jerseyAccent": [
-        238,
-        238,
-        232
-      ],
-      "shorts": [
-        22,
-        30,
-        56
-      ],
-      "shortsAccent": [
-        238,
-        238,
-        232
-      ],
-      "socks": [
-        28,
-        78,
-        176
-      ],
-      "socksAccent": [
-        238,
-        238,
-        232
-      ]
-    },
     "browHeight": 0.0095,
-    "fadeBelowHairline": 0.016,
-    "fadeBelowHairlineFront": 0.003,
-    "laceTone": [
-      226,
-      224,
-      216
-    ],
-    "plateTone": [
-      214,
-      188,
-      66
-    ],
-    "studTone": [
-      150,
-      150,
-      150
-    ],
-    "tongueTone": [
-      40,
-      41,
-      45
-    ],
-    "quarterTone": [
-      62,
-      64,
-      68
-    ],
-    "tabTone": [
-      150,
-      150,
-      146
-    ],
     "torsoAxisY": 0.027,
     "panelTop": 1.3,
     "panelMaxX": 0.17,
@@ -420,7 +293,43 @@
     "knitDepth": 0.00012,
     "meshDepth": 0.00012,
     "twillDepth": 7e-05,
-    "knitRoughness": 0.05
+    "knitRoughness": 0.05,
+    "lipMask": [
+      0.2,
+      1.0
+    ],
+    "cheekFlush": 0.35,
+    "lipFlush": 0.22,
+    "lipShade": 0.035,
+    "lipGloss": 0.0,
+    "scalpTint": [
+      0.012,
+      0.03
+    ],
+    "scalpTintStrength": 0.5,
+    "nailShade": 1.25,
+    "bootShade": {
+      "quarter": 1.3,
+      "toeCap": 0.85,
+      "band": 0.72,
+      "stitch": 1.35,
+      "eyeletRing": 1.6,
+      "facing": 1.35
+    },
+    "bootNeutral": {
+      "tongue": 0.021,
+      "lace": 0.76,
+      "lining": 0.006,
+      "stud": 0.3,
+      "tab": 0.3
+    },
+    "numerals": {
+      "font": "BarlowCondensed-ExtraBold.ttf",
+      "columns": 4,
+      "rows": 3,
+      "glyphHeight": 0.82,
+      "outlinePx": 10
+    }
   },
   "genitalRelaxIterations": 40,
   "cloth": {
@@ -498,10 +407,26 @@
         24,
         14
       ],
-      "index": [22, 28, 14],
-      "middle": [26, 32, 16],
-      "ring": [30, 36, 18],
-      "little": [34, 40, 20],
+      "index": [
+        22,
+        28,
+        14
+      ],
+      "middle": [
+        26,
+        32,
+        16
+      ],
+      "ring": [
+        30,
+        36,
+        18
+      ],
+      "little": [
+        34,
+        40,
+        20
+      ],
       "thumb": [
         0,
         10,

@@ -64,34 +64,51 @@ module SceneBuilder =
     let private playerRoot (player: RenderPlayer) =
         (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
 
-    let private seatPlayer
-        (seats: RenderPlayer option[], carrier: RenderPlayer option)
-        (player: RenderPlayer)
-        : Result<RenderPlayer option[] * RenderPlayer option, SceneError> =
-        let carrierAfter =
-            match player.HasBall, carrier with
-            | true, Some _ -> Error(InvalidFrame "a render frame cannot have multiple ball carriers")
-            | true, None -> Ok(Some player)
-            | false, _ -> Ok carrier
+    /// Per-renderer reusable buffers so SceneBuilder.buildInto allocates zero arrays per frame.
+    [<Sealed>]
+    type SceneScratch() =
+        member val Seats: RenderPlayer voption[] = Array.create SceneRoot.playerCount ValueNone
+        member val Transforms: Matrix4x4[] = Array.create SceneRoot.count hidden
 
-        carrierAfter
-        |> Result.bind (fun carrier ->
-            if player.VisualSlot < 0 || player.VisualSlot >= SceneRoot.teamSize then
-                Error(InvalidFrame $"player {int player.Id} has invalid visual slot {player.VisualSlot}")
-            elif seats[playerRoot player].IsSome then
-                Error(InvalidFrame $"multiple players occupy visual slot {player.VisualSlot} for the same team")
-            else
-                seats[playerRoot player] <- Some player
-                Ok(seats, carrier))
+    let private seatPlayersInto
+        (seats: RenderPlayer voption[])
+        (players: RenderPlayer[])
+        : Result<RenderPlayer voption, SceneError> =
+        Array.Fill(seats, ValueNone)
+        let mutable carrier = ValueNone
+        let mutable error = ValueNone
+        let mutable i = 0
 
-    /// Seats are indexed by root so each of the 22 visual slots maps to exactly one transform.
-    let private seatPlayers (players: RenderPlayer[]) =
-        players
-        |> Array.fold
-            (fun state player ->
-                state
-                |> Result.bind (fun (seats, carrier) -> seatPlayer (seats, carrier) player))
-            (Ok(Array.create SceneRoot.playerCount None, None))
+        while i < players.Length && error.IsNone do
+            let player = players[i]
+
+            if player.HasBall then
+                if carrier.IsSome then
+                    error <- ValueSome(InvalidFrame "a render frame cannot have multiple ball carriers")
+                else
+                    carrier <- ValueSome player
+
+            if error.IsNone then
+                if player.VisualSlot < 0 || player.VisualSlot >= SceneRoot.teamSize then
+                    error <-
+                        ValueSome(InvalidFrame $"player {int player.Id} has invalid visual slot {player.VisualSlot}")
+                else
+                    let root = playerRoot player
+
+                    if seats[root].IsSome then
+                        error <-
+                            ValueSome(
+                                InvalidFrame
+                                    $"multiple players occupy visual slot {player.VisualSlot} for the same team"
+                            )
+                    else
+                        seats[root] <- ValueSome player
+
+            i <- i + 1
+
+        match error with
+        | ValueSome err -> Error err
+        | ValueNone -> Ok carrier
 
     let private playerTransform (player: RenderPlayer) =
         let yaw = float32 player.BodyFacing + MathF.PI / 2.0f
@@ -103,19 +120,20 @@ module SceneBuilder =
 
     /// Returns the root transforms and the camera focus. The focus follows the injured player during an injury
     /// stoppage, the carrier when there is one and the ball otherwise; a lob changes ball height, not the sideline framing, so only X and Z are used.
-    let private placeActors
+    let private placeActorsInto
+        (transforms: Matrix4x4[])
         (input: SceneInput)
-        (seats: RenderPlayer option[])
-        (carrier: RenderPlayer option)
-        : Matrix4x4[] * Vector3 =
-        let transforms: Matrix4x4[] = Array.create SceneRoot.count hidden
+        (seats: RenderPlayer voption[])
+        (carrier: RenderPlayer voption)
+        : Vector3 =
+        Array.Fill(transforms, hidden)
         transforms[SceneRoot.stadium] <- Matrix4x4.Identity
 
         for root = 0 to SceneRoot.playerCount - 1 do
             transforms[root] <-
                 match seats[root] with
-                | Some player -> playerTransform player
-                | None -> hidden
+                | ValueSome player -> playerTransform player
+                | ValueNone -> hidden
 
         // A frame from a source without officials leaves their roots hidden rather than failing the scene.
         for index = 0 to min SceneRoot.officialCount input.Frame.Officials.Length - 1 do
@@ -144,28 +162,36 @@ module SceneBuilder =
         // During an injury stoppage the story is the player on the ground, not the ball someone is holding.
         let down =
             match input.Frame.Situation with
-            | MatchSituation.Injury(Some id) -> input.Frame.Players |> Array.tryFind (fun player -> player.Id = id)
-            | _ -> None
+            | MatchSituation.Injury(Some id) ->
+                let players = input.Frame.Players
+                let mutable found = ValueNone
+                let mutable i = 0
 
-        let focus =
-            match down, carrier with
-            | Some player, carrierOption ->
-                match carrierOption with
-                | Some holder ->
-                    let position = Vector3(float32 holder.Position.X, 0.0f, -float32 holder.Position.Y)
-                    transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
-                | None -> transforms[SceneRoot.carrierMarker] <- hidden
+                while i < players.Length && found.IsNone do
+                    if players[i].Id = id then
+                        found <- ValueSome players[i]
 
-                Vector3(float32 player.Position.X, 1.0f, -float32 player.Position.Y)
-            | None, Some player ->
-                let position = Vector3(float32 player.Position.X, 0.0f, -float32 player.Position.Y)
+                    i <- i + 1
+
+                found
+            | _ -> ValueNone
+
+        match down, carrier with
+        | ValueSome player, carrierOption ->
+            match carrierOption with
+            | ValueSome holder ->
+                let position = Vector3(float32 holder.Position.X, 0.0f, -float32 holder.Position.Y)
                 transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
-                Vector3(position.X, 1.0f, position.Z)
-            | None, None ->
-                transforms[SceneRoot.carrierMarker] <- hidden
-                Vector3(ballPosition.X, 1.0f, ballPosition.Z)
+            | ValueNone -> transforms[SceneRoot.carrierMarker] <- hidden
 
-        transforms, focus
+            Vector3(float32 player.Position.X, 1.0f, -float32 player.Position.Y)
+        | ValueNone, ValueSome player ->
+            let position = Vector3(float32 player.Position.X, 0.0f, -float32 player.Position.Y)
+            transforms[SceneRoot.carrierMarker] <- Matrix4x4.CreateTranslation(position)
+            Vector3(position.X, 1.0f, position.Z)
+        | ValueNone, ValueNone ->
+            transforms[SceneRoot.carrierMarker] <- hidden
+            Vector3(ballPosition.X, 1.0f, ballPosition.Z)
 
     let private cameraFor
         (inspection: ViewerCameraFrame option)
@@ -194,27 +220,30 @@ module SceneBuilder =
         else
             Error SingularCamera
 
-    /// Pure: the same input always yields the same frame, and nothing from a previous call leaks into the next.
-    let build (input: SceneInput) : Result<SceneFrame, SceneError> =
+    /// Builds into caller-owned scratch buffers with zero per-frame array allocations.
+    let buildInto (scratch: SceneScratch) (input: SceneInput) : Result<SceneFrame, SceneError> =
         if input.JointPalettes.Length <> SceneRoot.paletteSlots * input.JointCount then
             Error(InvalidPalettes "procedural palette cardinality does not match the canonical rig")
         else
-            seatPlayers input.Frame.Players
-            |> Result.bind (fun (seats, carrier) ->
-                let rootTransforms, focus = placeActors input seats carrier
+            match seatPlayersInto scratch.Seats input.Frame.Players with
+            | Error err -> Error err
+            | Ok carrier ->
+                let focus = placeActorsInto scratch.Transforms input scratch.Seats carrier
 
-                cameraFor input.Inspection input.CameraMode input.Aspect focus
-                |> Result.map (fun camera ->
-                    let scene: SceneFrame =
+                match cameraFor input.Inspection input.CameraMode input.Aspect focus with
+                | Error err -> Error err
+                | Ok camera ->
+                    Ok
                         { Camera = camera
                           Sun = input.Sun
                           LightViewProjection = input.LightViewProjection
                           // Wind phase is float32 on the GPU; wrapping keeps it precise after hours of play.
                           TimeSeconds = input.TimeSeconds % 3600.0
-                          RootTransforms = rootTransforms
+                          RootTransforms = scratch.Transforms
                           JointPalettes = input.JointPalettes
                           ShowGrassDetail = grassDetailVisible camera.Position.Y
                           BoardPerimeter = input.BoardPerimeter
                           BoardFascia = input.BoardFascia }
 
-                    scene))
+    /// Pure: the same input always yields the same frame, and nothing from a previous call leaks into the next.
+    let build (input: SceneInput) : Result<SceneFrame, SceneError> = buildInto (SceneScratch()) input

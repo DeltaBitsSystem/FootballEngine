@@ -67,6 +67,9 @@ module Shots =
             VideoFindGoals: bool
             /// Find every goal, then record each in a fresh run of the same seeded match.
             VideoGoals: bool
+            /// With a goal search, also write the match second and kind of every physical contact to contacts.txt, so
+            /// tackles and challenges can be recorded with --video-goal-at.
+            VideoContacts: bool
             /// Skip unpaced to just before each of these match seconds, then record the move at normal speed.
             VideoGoalsAt: int list
             VideoMaxGoals: int
@@ -85,6 +88,8 @@ module Shots =
             VideoSurfaceOnly: bool
             /// Frame by frame capture: exact match time per frame however slow the render, keeping the lossless frames.
             VideoStepped: bool
+            /// Record the live match from kickoff to full time in real time via ffmpeg x11grab in default KeyMoments mode.
+            VideoLiveFull: bool
             /// One clip per set-piece kind of the played match, instead of goal clips.
             VideoSetPieces: bool
             /// Kebab-case kind names restricting `VideoSetPieces`; empty records every kind.
@@ -266,6 +271,7 @@ module Shots =
                   VideoKnockout = args |> Array.contains "--video-knockout"
                   VideoFindGoals = findGoals
                   VideoGoals = allGoals
+                  VideoContacts = args |> Array.contains "--video-contacts"
                   VideoGoalsAt =
                     getValue "--video-goal-at"
                     |> Option.map (fun value ->
@@ -291,6 +297,7 @@ module Shots =
                   ViewerGoalSecond = nonNegativeValue "--viewer-goal-at" 0
                   VideoSurfaceOnly = args |> Array.contains "--video-surface"
                   VideoStepped = args |> Array.contains "--video-stepped"
+                  VideoLiveFull = args |> Array.contains "--video-live-full"
                   VideoSetPieces = setPieces
                   VideoSetPiecesKinds =
                     getValue "--video-set-pieces-kinds"
@@ -684,6 +691,9 @@ module Shots =
                   string fps
                   "-i"
                   Path.Combine(framesDir, "%06d.png")
+                  // A surface capture keeps the panel's odd pixel height, and 4:2:0 needs even sides.
+                  "-vf"
+                  "crop=trunc(iw/2)*2:trunc(ih/2)*2"
                   "-c:v"
                   "libx264"
                   "-crf"
@@ -1175,7 +1185,7 @@ module Shots =
                 async {
                     // Any initial hold turns off key-moment pacing, whose automatic pauses would also stop a skip
                     // or a recording; one tick short of the end holds nothing a capture reaches.
-                    if ctx.Opts.ViewerScenesDir.IsNone then
+                    if ctx.Opts.ViewerScenesDir.IsNone && not ctx.Opts.VideoLiveFull then
                         MatchRuntime.armInitialHold (MatchSession.maxTicks - 1<subtick>)
 
                     Dispatcher.UIThread.Invoke(fun () ->
@@ -1515,6 +1525,8 @@ module Shots =
                                       && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
                                     do! Async.Sleep 2
 
+                                ViewerDiagnostics.endWindow ()
+
                                 if deadline.Elapsed >= TimeSpan.FromSeconds 10.0 then
                                     eprintfn $"[video] warning: frame {frame} was not presented at tick {tick}"
 
@@ -1561,6 +1573,16 @@ module Shots =
                     // Armed before navigation so the match is created held at tick 0; otherwise the runtime
                     // simulates until the first HoldAt below and the kickoff and goal scenes land in different modes.
                     MatchRuntime.armInitialHold 0<subtick>
+
+                    let argument flag =
+                        match ctx.Opts.Args |> Array.tryFindIndex ((=) flag) with
+                        | Some index when index + 1 < ctx.Opts.Args.Length -> Some ctx.Opts.Args[index + 1]
+                        | _ -> None
+
+                    // A showcase file carries its own shots, aimed at the row of recipe athletes it stands up. Pinned
+                    // before the match opens so the row stands from the first presented frame.
+                    let showcase = argument "--viewer-showcase" |> Option.map Path.GetFullPath
+                    ViewerDiagnostics.pinShowcase showcase
                     do! openLiveMatch dispatch
 
                     let standardScenes =
@@ -1573,10 +1595,39 @@ module Shots =
                           5, "minute-30-above", 1800, ViewerCamera.Tactical ]
                         |> List.map (fun (number, name, second, camera) -> number, name, second, camera, None)
 
+
+                    // The renderer would only trace a bad recipe; the bench must say what is wrong before it captures.
+                    let recipeErrors =
+                        showcase
+                        |> Option.map (fun path ->
+                            use document = Text.Json.JsonDocument.Parse(File.ReadAllText path)
+
+                            document.RootElement.GetProperty("recipes").EnumerateArray()
+                            |> Seq.collect (fun entry ->
+                                let recipe = Path.Combine(Path.GetDirectoryName path, entry.GetString())
+                                use parsed = Text.Json.JsonDocument.Parse(File.ReadAllText recipe)
+
+                                match
+                                    FootballEngine.Data.ResolvedWorldData.parseAppearanceRecipe
+                                        (FootballEngine.Data.ContentId(Path.GetFileName recipe))
+                                        parsed.RootElement
+                                with
+                                | Ok _ -> []
+                                | Error diagnostics ->
+                                    diagnostics
+                                    |> List.map (fun d ->
+                                        $"{recipe}{defaultArg d.JsonPath String.Empty}: {d.Message} {d.SuggestedAction}"))
+                            |> List.ofSeq)
+                        |> Option.defaultValue []
+
+                    for error in recipeErrors do
+                        eprintfn $"[showcase] invalid recipe: {error}"
+
                     let scenes =
-                        match ctx.Opts.Args |> Array.tryFindIndex ((=) "--viewer-inspect") with
-                        | Some index when index + 1 < ctx.Opts.Args.Length -> inspectionShots ctx.Opts.Args[index + 1]
-                        | _ -> standardScenes
+                        match showcase, argument "--viewer-inspect" with
+                        | Some path, _
+                        | None, Some path -> inspectionShots path
+                        | None, None -> standardScenes
                         |> List.sortBy (fun (_, _, second, _, _) -> second)
 
                     match ctx.Opts.Args |> Array.tryFindIndex ((=) "--viewer-stadium") with
@@ -1615,7 +1666,7 @@ module Shots =
 
                     writer.WriteStartArray "scenes"
 
-                    for number, name, second, camera, inspection in scenes do
+                    for number, name, second, camera, inspection in (if recipeErrors.IsEmpty then scenes else []) do
                         // Grass wind is the renderer's only clock input, so pinning it to the scene second keeps captures reproducible.
                         ViewerDiagnostics.pinWindSeconds (Some(float second))
                         // Holding first makes the worker stop exactly on the scene second instead of overshooting it.
@@ -1635,6 +1686,7 @@ module Shots =
                             do! Async.Sleep 25
 
                         let average = ViewerDiagnostics.windowAverage ()
+                        ViewerDiagnostics.endWindow ()
                         let file = $"scene{number}-{name}.png"
                         let native = ViewerDiagnostics.nativeWindowId ()
 
@@ -1698,6 +1750,95 @@ module Shots =
             with
             | _, _, _, Some dispatch when ctx.Opts.ViewerScenesDir.IsSome ->
                 do! viewerScenes dispatch ctx.Opts.ViewerScenesDir.Value
+            | _, _, Some output, Some dispatch when ctx.Opts.VideoLiveFull ->
+                do! openLiveMatch dispatch
+                // Let the WebGPU stadium present its first frame before starting x11grab.
+                do! Async.Sleep 1500
+
+                let windowId =
+                    Dispatcher.UIThread.Invoke(fun () ->
+                        match window.TryGetPlatformHandle() with
+                        | null -> 0UL
+                        | handle -> uint64 handle.Handle)
+
+                let display =
+                    match Environment.GetEnvironmentVariable("DISPLAY") with
+                    | null
+                    | "" -> ":0"
+                    | value -> value
+
+                let fps = max 15 ctx.Opts.VideoFps
+                let dir = Path.GetDirectoryName output
+
+                if not (String.IsNullOrEmpty dir) then
+                    Directory.CreateDirectory dir |> ignore
+
+                let xidHex = $"0x{windowId:x}"
+
+                let psi =
+                    ProcessStartInfo(
+                        FileName = "ffmpeg",
+                        Arguments =
+                            $"-y -f x11grab -framerate {fps} -window_id {xidHex} -i {display} -vf \"crop=trunc(iw/2)*2:trunc(ih/2)*2\" -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p \"{output}\"",
+                        RedirectStandardInput = true,
+                        RedirectStandardError = true,
+                        UseShellExecute = false
+                    )
+
+                use recorder = Process.Start(psi)
+                let stderrTask = recorder.StandardError.ReadToEndAsync()
+                let wall = Stopwatch.StartNew()
+                printfn $"[video-live-full] recording window {xidHex}@{fps}fps on {display} -> {output}"
+
+                let mutable pausedSince: Stopwatch option = None
+                let mutable lastLogSec = -10.0
+                let maxDuration = TimeSpan.FromMinutes 8.0
+
+                while not (ended ()) && wall.Elapsed < maxDuration do
+                    let currentLive = live ()
+                    let status = currentLive |> Option.map _.Status
+
+                    if wall.Elapsed.TotalSeconds - lastLogSec >= 10.0 then
+                        lastLogSec <- wall.Elapsed.TotalSeconds
+
+                        let minStr =
+                            currentLive
+                            |> Option.map (fun l ->
+                                $"{l.Clock.DisplayMinute}' ({fst l.Score}-{snd l.Score}) {l.Status}")
+                            |> Option.defaultValue "no-live"
+
+                        printfn $"[video-live-full] t={wall.Elapsed.TotalSeconds:F0}s match={minStr}"
+
+                    match status with
+                    | Some(FootballEngine.LiveMatch.HalfTime)
+                    | Some(FootballEngine.LiveMatch.KeyMomentStop _) ->
+                        match pausedSince with
+                        | None -> pausedSince <- Some(Stopwatch.StartNew())
+                        | Some sw when sw.Elapsed >= TimeSpan.FromSeconds 1.8 ->
+                            sendLive dispatch FootballEngine.LiveMatch.ResumeMatch
+                            pausedSince <- None
+                        | _ -> ()
+                    | _ -> pausedSince <- None
+
+                    do! Async.Sleep 100
+
+                // Hold briefly on the final whistle so the full-time scoreboard is readable.
+                do! Async.Sleep 2000
+
+                try
+                    recorder.StandardInput.WriteLine("q")
+                    recorder.StandardInput.Flush()
+                with _ ->
+                    ()
+
+                if not (recorder.WaitForExit(15000)) then
+                    try
+                        recorder.Kill()
+                    with _ ->
+                        ()
+
+                let _ = stderrTask.GetAwaiter().GetResult()
+                printfn $"[video-live-full] finished in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
             | _, _, _, Some dispatch when ctx.Opts.VideoSetPieces ->
                 let! played = playMatch dispatch
 
@@ -1770,6 +1911,32 @@ module Shots =
                     eprintfn "[video] the match could not be played"
                 else
                     let! found = findGoals ()
+
+                    // The career summary drops contacts, so they come from a re-run of the recorded execution.
+                    if ctx.Opts.VideoContacts then
+                        let rerun =
+                            match getState () with
+                            | Some state ->
+                                match state.Mode with
+                                | InGame(gs, _) -> replayEvents state.WorldClock gs (matchIdOf ())
+                                | _ -> Error "the demo state is not in game"
+                            | None -> Error "no state"
+
+                        match rerun with
+                        | Ok events ->
+                            let lines =
+                                events
+                                |> List.choose (fun event ->
+                                    match event.Data with
+                                    | FootballEngine.Core.Match.EventData.PhysicalContact record ->
+                                        record.ActionKind
+                                        |> Option.map (fun kind ->
+                                            $"{secondOf event.Tick} {kind} actor={record.Actor} other={record.Other} ball={record.BallTouched} support={record.SupportAfter}")
+                                    | _ -> None)
+
+                            File.WriteAllLines(Path.Combine(ctx.Opts.Dir, "contacts.txt"), lines)
+                            printfn $"[video] {lines.Length} contacts written to contacts.txt"
+                        | Error error -> eprintfn $"[video] the recorded execution could not be re-run: {error}"
 
                     if ctx.Opts.VideoGoals && not found.IsEmpty then
                         do! recordClips dispatch (goalClips found)
@@ -1853,6 +2020,62 @@ module Shots =
                                 do! Async.Sleep(max 250 (ctx.Opts.SettleMs - 4500))
                             | _ -> ()
 
+                        // Plays the live match forward to a minute, so panels that fill up during play can be reviewed full.
+                        match page, ctx.Opts.Args |> Array.tryFindIndex ((=) "--match-minute") with
+                        | Route.Match _, Some index when index + 1 < ctx.Opts.Args.Length ->
+                            match getState () |> Option.bind (fun state -> state.Match.Live) with
+                            | Some live ->
+                                let target =
+                                    int ctx.Opts.Args[index + 1]
+                                    * 60
+                                    * SimulationClock.defaultClock.SubTicksPerSecond
+                                    * 1<subtick>
+
+                                let command: FootballEngine.LiveMatch.LiveMatchCommand =
+                                    { CommandId = FootballEngine.LiveMatch.MatchCommandId live.NextCommandId
+                                      SessionId = live.SessionId
+                                      ExpectedRevision = live.Revision
+                                      IssuedAt = live.Clock.Elapsed
+                                      Payload = FootballEngine.LiveMatch.SkipAhead target }
+
+                                Dispatcher.UIThread.Invoke(fun () ->
+                                    dispatch (LiveMsg(LiveMsg.CommandSubmitted command)))
+
+                                // A seek simulates every skipped tick; wait for the clock to arrive rather than guess a delay.
+                                let rec arrive attempts =
+                                    async {
+                                        let reached =
+                                            getState ()
+                                            |> Option.bind (fun state -> state.Match.Live)
+                                            |> Option.exists (fun state -> state.Clock.Elapsed >= target)
+
+                                        if not reached && attempts > 0 then
+                                            do! Async.Sleep 250
+                                            return! arrive (attempts - 1)
+                                    }
+
+                                do! arrive 240
+                                do! Async.Sleep 1500
+                            | None -> ()
+                        | _ -> ()
+
+                        // Opens one side panel of the live match so each workspace can be reviewed on its own.
+                        match page, ctx.Opts.Args |> Array.tryFindIndex ((=) "--match-workspace") with
+                        | Route.Match _, Some index when index + 1 < ctx.Opts.Args.Length ->
+                            let workspace =
+                                match ctx.Opts.Args[index + 1] with
+                                | "tactics" -> Some FootballEngine.LiveMatch.Tactics
+                                | "players" -> Some FootballEngine.LiveMatch.Players
+                                | "subs" -> Some FootballEngine.LiveMatch.Substitutions
+                                | "none" -> None
+                                | _ -> Some FootballEngine.LiveMatch.Overview
+
+                            Dispatcher.UIThread.Invoke(fun () ->
+                                dispatch (LiveMsg(LiveMsg.SelectManagerWorkspace workspace)))
+
+                            do! Async.Sleep 400
+                        | _ -> ()
+
                         let file = Path.Combine(ctx.Opts.Dir, $"%02d{idx}_{page}.png")
 
                         let native =
@@ -1921,14 +2144,20 @@ module Shots =
                                                                     Rating = 78
                                                                     Potential = 80
                                                                     PreferredFoot = Some "Right"
-                                                                    Nationality = None }
+                                                                    Nationality = None
+                                                                    Height = None
+                                                                    Weight = None
+                                                                    Look = None }
                                                                   { Name = "Demo Striker"
                                                                     Position = "ST"
                                                                     Age = 20
                                                                     Rating = 66
                                                                     Potential = 88
                                                                     PreferredFoot = Some "Left"
-                                                                    Nationality = Some "URU" } ] }
+                                                                    Nationality = Some "URU"
+                                                                    Height = None
+                                                                    Weight = None
+                                                                    Look = None } ] }
                                                     else
                                                         club) }
                                 )

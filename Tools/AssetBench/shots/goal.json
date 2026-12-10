@@ -1,0 +1,6 @@
+{
+  "shots": [
+    { "name": "goal-three-quarter", "second": 1, "eye": [47.5, 1.7, 4.2], "target": [53.0, 1.2, 0.0], "fov": 40 },
+    { "name": "goal-top-corner", "second": 1, "eye": [50.2, 1.8, 2.2], "target": [53.0, 2.35, 3.66], "fov": 35 }
+  ]
+}

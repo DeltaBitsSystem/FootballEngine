@@ -30,6 +30,7 @@ type SceneResources
         pipeline: nativeptr<RenderPipeline>,
         blendedPipeline: nativeptr<RenderPipeline>,
         kitInstances: GpuBuffer<Vector4>,
+        dress: GpuBuffer<Vector4>,
         boardStrips: GpuTexture,
         scoreboard: GpuTexture,
         shadows: DirectionalShadowPass,
@@ -252,6 +253,20 @@ type SceneResources
                     )
 
             owner.Own kitInstances |> ignore
+
+            // What each player wears and looks like; rewritten when the players on the pitch change, never per frame.
+            let! dress =
+                GpuBuffer<Vector4>
+                    .Create(
+                        context,
+                        "athlete dress",
+                        BufferUsage.Storage ||| BufferUsage.CopyDst,
+                        Array.zeroCreate<Vector4> (
+                            AthleteDress.HeaderVectors + SceneRoot.count * AthleteDress.SlotVectors
+                        )
+                    )
+
+            owner.Own dress |> ignore
             let atlas = character.Albedo.Levels[0]
 
             let! albedo =
@@ -312,9 +327,11 @@ type SceneResources
                           .Replace("OFFICIAL_FIRST_ROOT", $"{SceneRoot.officialFirst}u")
                           .Replace("OFFICIAL_ROOT_COUNT", $"{SceneRoot.officialCount}u")
                           .Replace("OFFICIAL_PALETTE_SLOT", $"{SceneRoot.officialPalette}u")
+                          .Replace("SCENE_ROOT_COUNT", $"{SceneRoot.count}u")
                       environmentLighting
                       shadowLighting
                       AthleteMaterial.shaderConstants
+                      AthleteDress.shaderConstants
                       athleteSurface
                       ballSurface
                       PitchMarkings.shaderConstants
@@ -347,7 +364,8 @@ type SceneResources
                       BindGroupLayouts.textureArray 15u ShaderStage.Fragment
                       BindGroupLayouts.storage 16u ShaderStage.Vertex true
                       BindGroupLayouts.textureArray 17u ShaderStage.Fragment
-                      BindGroupLayouts.texture2d 18u ShaderStage.Fragment ]
+                      BindGroupLayouts.texture2d 18u ShaderStage.Fragment
+                      BindGroupLayouts.storage 19u (ShaderStage.Vertex ||| ShaderStage.Fragment) true ]
 
             owner.Release(fun () -> api.BindGroupLayoutRelease(sceneLayout))
 
@@ -424,7 +442,14 @@ type SceneResources
                       BindGroups.view 15u kitTextures[2].View
                       BindGroups.buffer 16u kitInstances.Handle (uint64 (kitInstances.Length * sizeof<Vector4>))
                       BindGroups.view 17u boardStrips.View
-                      BindGroups.view 18u scoreboard.View ]
+                      BindGroups.view 18u scoreboard.View
+                      BindGroups.buffer
+                          19u
+                          dress.Handle
+                          (uint64 (
+                              (AthleteDress.HeaderVectors + SceneRoot.count * AthleteDress.SlotVectors)
+                              * sizeof<Vector4>
+                          )) ]
 
             owner.Release(fun () -> api.BindGroupRelease(cameraGroup))
 
@@ -503,6 +528,7 @@ type SceneResources
                     pipeline,
                     blendedPipeline,
                     kitInstances,
+                    dress,
                     boardStrips,
                     scoreboard,
                     shadows,
@@ -535,6 +561,8 @@ type SceneResources
 
     /// Called when the fixture or club colours change, not per frame.
     member _.UploadBoardStrips(pixels: BoardPixels) = uploadBoard boardStrips pixels
+    /// Called when the fixture or the players on the pitch change.
+    member _.UploadDress(vectors: Vector4[]) = dress.Write(vectors)
     /// Called when the score, the minute or the goal takeover changes.
     member _.UploadScoreboard(pixels: BoardPixels) = uploadBoard scoreboard pixels
 

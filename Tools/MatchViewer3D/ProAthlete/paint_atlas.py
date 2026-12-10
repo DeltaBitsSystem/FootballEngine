@@ -3,29 +3,43 @@
 python3 Tools/MatchViewer3D/ProAthlete/paint_atlas.py
 Reads Pro-Athlete/surface-sample.npz, writes player-albedo.png and player-normal-roughness.png (4096 RGBA).
 Normals are tangent-space in the runtime's glTF UV frame: +X along +U, +Y along +V (image rows downward).
+
+The albedo atlas holds no team or player colour. Each material stores a neutral shade and masks, and the renderer
+colours them per instance from the player's appearance and his club's kit (AthleteSurface.wgsl). Channels are
+linear values; the PNG stores them sRGB-encoded because the runtime samples the atlas as sRGB.
+
+  textiles (jersey, shorts, socks, sleeve)  R shade/2   G trim mask        B crest mask      A 1
+  trim                                      R shade/2   G 1                B boot sole       A 1
+  skin (body, face)                         R shade/2   G beard rank       B brow/scalp mask A flush (lips, cheeks)
+  hair, beard                               R shade/2   G hair density     B 0               A coverage
+  boots                                     R shade/2   G accent zone      B neutral part    A 1
+  eyes                                      colour                                           A lid openness
+  numerals                                  0           G outline          0                 A glyph
 """
 import importlib.util, json, sys, time
 from pathlib import Path
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
 C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
 LOOK = json.loads(C.PARAMS_PATH.read_text())['look']
+CAT = json.loads(Path(__file__).with_name('appearance.json').read_text())
+STYLES = json.loads((C.OUT / 'styles-report.json').read_text())
 SIZE = 4096
-H = SIZE // 2
+H = SIZE
 T = SIZE // 4
 S = np.load(C.OUT / 'surface-sample.npz')
 L = {k: np.array(v) for k, v in json.loads(str(S['landmarks'])).items()}
 started = time.time()
 
 # ---------------------------------------------------------------- rasterisation
+OBJS = json.loads(str(S['objects']))
 pos = np.zeros((H, SIZE, 3), np.float32)
 nrm = np.zeros((H, SIZE, 3), np.float32)
 obj = np.full((H, SIZE), -1, np.int8)
 attrs = {}
-OBJS = ['skin', 'eyes', 'hair', 'jersey', 'shorts', 'socks', 'boots']
 for oi, key in enumerate(OBJS):
     uv = S[f'{key}_uv'] * SIZE
     P, N = S[f'{key}_pos'], S[f'{key}_nrm']
@@ -61,6 +75,18 @@ for oi, key in enumerate(OBJS):
             attrs[name][yy, xx] = W @ v[t]
 print(f'rasterised in {time.time() - started:.1f}s', flush=True)
 mask = obj >= 0
+tile_x = np.arange(SIZE)[None, :] // T
+tile_y = np.arange(H)[:, None] // T
+tile_img = tile_y * 4 + tile_x
+
+
+def region(key):
+    return obj == OBJS.index(key)
+
+
+def kind(prefix):
+    return np.isin(obj, [i for i, k in enumerate(OBJS) if k.startswith(prefix)])
+
 
 # ---------------------------------------------------------------- noise
 def hash3(i, j, k, seed):
@@ -103,31 +129,24 @@ def gauss(p, centre, radius):
     return np.exp(-np.sum((p - centre) ** 2, axis=-1) / (2 * radius ** 2))
 
 
-albedo = np.zeros((H, SIZE, 3), np.float32)
+# Four linear channels per texel, laid out per material as the module docstring lists.
+channels = np.zeros((H, SIZE, 4), np.float32)
+channels[..., 0] = .5
+channels[..., 3] = 1
 height = np.zeros((H, SIZE), np.float32)
 rough = np.full((H, SIZE), .8, np.float32)
-# Albedo alpha is coverage; only hair reads it (the renderer turns it into MSAA samples), everything else is solid.
-cover = np.ones((H, SIZE), np.float32)
-
-
-def region(i):
-    return obj == i
 
 
 # ---------------------------------------------------------------- skin
-m = region(0); p = pos[m]; n = nrm[m]
-tone = srgb_to_linear(LOOK['skinTone'])
-skin = np.tile(tone, (len(p), 1))
-skin *= (1 + .045 * fbm(p, 9, 3, 1))[:, None]
-skin[:, 0] *= 1 + .02 * fbm(p, 22, 2, 2)
+m = region('skin'); p = pos[m]; n = nrm[m]
+shade = 1 + .045 * fbm(p, 9, 3, 1)
 # MakeHuman's eye joint sits behind the globe; the visible eyeball centre is measured on the eye mesh itself.
 EP = S['eyes_pos'].reshape(-1, 3)
 eyeL, eyeR = EP[EP[:, 0] > 0].mean(0), EP[EP[:, 0] < 0].mean(0)
 EYE_R = float(np.linalg.norm(EP[EP[:, 0] > 0] - eyeL, axis=1).mean())
-mouth_z = (L['joint-l-lowerlid'][2] + L['joint-jaw'][2]) / 2
 lips_w = attrs['fe_lips'][m]
-lip_pts = p[lips_w > .5]
-lip_c = lip_pts.mean(0) if len(lip_pts) else np.array([0, -.16, mouth_z])
+lip_c = np.array(STYLES['lipCentre'])
+MOUTH_HALF = STYLES['mouthHalfWidth']
 front = p[:, 1] < eyeL[1] + .02
 red = np.zeros(len(p), np.float32)
 for sx in (1, -1):
@@ -135,20 +154,37 @@ for sx in (1, -1):
     red += .55 * gauss(p, cheek, .014)
 red += .45 * gauss(p, np.array([0, lip_c[1] - .012, eyeL[2] - .028]), .009)
 red += .5 * attrs['fe_ears'][m]
-red = np.clip(red, 0, 1)
-skin = skin * (1 - .16 * red[:, None]) + srgb_to_linear((190, 105, 95)) * (.16 * red[:, None])
-# Clean-shaven athlete: a cool stubble shadow over jaw, chin and upper lip, broken up by follicle noise.
-dx = np.abs(p[:, 0])
-jaw = L['joint-jaw']
-beard = smooth(lip_c[2] + .016, lip_c[2] + .004, p[:, 2]) * smooth(jaw[2] - .045, jaw[2] - .01, p[:, 2])
-beard *= front * smooth(.075, .05, dx)
-upper_lip = gauss(p, np.array([0, lip_c[1], lip_c[2] + .011]), .008) * (dx < .022)
-beard = np.clip(beard + upper_lip * .8, 0, 1) * (1 - smooth(.3, .6, lips_w))
+# The lip mask is narrow and soft-edged: a wide hard mask read as large painted lips at close cameras.
+lw = smooth(LOOK['lipMask'][0], LOOK['lipMask'][1], lips_w)
+flush = np.maximum(LOOK['cheekFlush'] * np.clip(red, 0, 1), LOOK['lipFlush'] * lw)
+shade *= 1 - LOOK['lipShade'] * lw
+
+
+def beard_rank(p, lips):
+    """Shared with build_hair_styles.py: 1 on chin and moustache, lower on cheeks and sideburns, 0 outside the beard."""
+    b = CAT['beard']
+    out = b['outline']
+    az = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - STYLES['hairline']['centreY']))))
+    dz = p[:, 2] - lip_c[2]
+    top, bottom = np.interp(az, out['azimuthDeg'], out['top']), np.interp(az, out['azimuthDeg'], out['bottom'])
+    soft_top = np.interp(az, out['azimuthDeg'], out['softTop'])
+    inside = smooth(0, soft_top, top - dz) * smooth(0, b['softBottom'], dz - bottom) * smooth(*b['sideburnBack'][::-1], az)
+    core = b['core']
+    lower = 1 - core['side']
+    weight = (1 - lower * smooth(*core['azimuthDeg'], az)) * (1 - lower * smooth(*core['belowChin'], dz))
+    # Growth thins toward the lips and at the mouth's corners, where moustache and chin meet in a real beard.
+    corner = np.exp(-((np.abs(p[:, 0]) - MOUTH_HALF) ** 2 + dz ** 2) / b['mouthCorner']['radius'] ** 2)
+    clear = (1 - smooth(*b['lipClearance'], lips)) * (1 - b['mouthCorner']['depth'] * corner)
+    return inside * weight * clear
+
+
+# Follicle noise breaks the rank up, so a style's threshold cuts a ragged, hair-like edge instead of a clean line.
 follicle = smooth(.15, .6, vnoise(p, 2600, 5))
-skin = skin * (1 - (LOOK['stubble'] * beard * (.55 + .45 * follicle))[:, None]) + srgb_to_linear((70, 60, 55)) * (LOOK['stubble'] * .35 * beard)[:, None]
-lip_col = srgb_to_linear(LOOK['lipTone'])
-lw = (.8 * smooth(.4, .95, lips_w))[:, None]
-skin = skin * (1 - lw) + lip_col * (1 + .05 * fbm(p, 120, 2, 7))[:, None] * lw
+rank = beard_rank(p, lips_w) * (.7 + .3 * follicle)
+# Growth thins in patches a few millimetres across where the beard meets the cheek; the dense chin is untouched, so
+# every style's threshold cuts a broken edge that fades instead of a stencilled outline.
+patches = vnoise(p, CAT['beard']['patchFrequency'], 6)
+rank = rank * (.55 + .45 * smooth(-.5, .5, patches + 2.2 * (rank - .35)))
 # Eyebrows are analytic in head space: thick medial head, arched body, tapering lateral tail.
 brow = np.zeros(len(p), np.float32)
 for eye, sx in ((eyeL, 1), (eyeR, -1)):
@@ -160,40 +196,43 @@ for eye, sx in ((eyeL, 1), (eyeR, -1)):
     band = smooth(half, half * .45, np.abs(h - centre)) * smooth(-.024, -.019, d) * smooth(.032, .025, d)
     hairs = smooth(-.1, .5, vnoise(np.stack([d * 1.0, h * 4.0, p[:, 1]], 1), 1400, 11 + (sx > 0)))
     brow = np.maximum(brow, band * (.55 + .45 * hairs) * (n[:, 1] < -.25))
-hair_col = srgb_to_linear(LOOK['hairTone'])
-skin = skin * (1 - .92 * brow[:, None]) + hair_col * .8 * (.92 * brow[:, None])
 # Lash line: skin that wraps the eyeball, darkest along the upper lid.
 lash = np.zeros(len(p), np.float32)
 for eye in (eyeL, eyeR):
     r = np.linalg.norm(p - eye, axis=1)
     lash = np.maximum(lash, smooth(EYE_R + .0028, EYE_R + .0003, r) * (.35 + .65 * smooth(eye[2] - .002, eye[2] + .003, p[:, 2])))
-skin = skin * (1 - .75 * lash[:, None]) + srgb_to_linear((30, 22, 20)) * (.75 * lash[:, None])
-# Scalp under a short cut reads as a darker fade, following the same hairline curve as the hair shell.
-HL = json.loads((C.OUT / 'kit-report.json').read_text())['hairline']
+shade *= 1 - .75 * lash
+# The scalp deep inside the classic hairline takes the hair colour, so a gap in a style's coverage reads as hair
+# roots rather than bare skin. It stays clear of every style's own hairline, which the hair's fringe draws.
+HL = STYLES['hairline']
 az = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - HL['centreY']))))
 line = HL['top'] - np.interp(az, HL['azimuthDeg'], HL['drop'])
-below = np.interp(az, [0, 35, 60], [LOOK['fadeBelowHairlineFront'], LOOK['fadeBelowHairlineFront'], LOOK['fadeBelowHairline']])
-scalp = smooth(line - below, line + .002, p[:, 2]) * (1 - smooth(.2, .6, attrs['fe_ears'][m]))
+scalp = smooth(line + LOOK['scalpTint'][0], line + LOOK['scalpTint'][1], p[:, 2]) * (1 - smooth(.2, .6, attrs['fe_ears'][m]))
 scalp *= .55 + .45 * smooth(-.3, .5, vnoise(p, 2200, 14))
-skin = skin * (1 - .62 * scalp[:, None]) + hair_col * (.62 * scalp[:, None]) * (1 + .3 * vnoise(p, 2000, 13))[:, None]
 nails = smooth(.3, .8, attrs['fe_nails'][m])
-skin = skin * (1 - nails[:, None]) + srgb_to_linear((222, 190, 178)) * nails[:, None]
-albedo[m] = skin
+shade = shade * (1 - nails) + LOOK['nailShade'] * nails
+channels[m, 0] = shade / 2
+channels[m, 1] = rank
+channels[m, 2] = np.maximum(.92 * brow, LOOK['scalpTintStrength'] * scalp)
+channels[m, 3] = flush * (1 - nails)
 tzone = gauss(p, np.array([0, eyeL[1] - .02, eyeL[2] + .03]), .025) + gauss(p, np.array([0, lip_c[1] - .015, eyeL[2] - .025]), .01)
-rough[m] = np.clip(.55 - .1 * np.clip(tzone, 0, 1) - .14 * lw[:, 0] - .25 * nails + .05 * beard + .03 * fbm(p, 60, 2, 21), .3, .75)
-pores = vnoise(p, 1700, 31) * .00006 * (1 - lw[:, 0]) * (1 - nails) + vnoise(p, 420, 32) * .00005
+# Lips are only a little smoother than skin: a glossy lip read as a plastic insert at the face camera.
+rough[m] = np.clip(.55 - .1 * np.clip(tzone, 0, 1) - LOOK['lipGloss'] * lw - .25 * nails + .05 * rank + .03 * fbm(p, 60, 2, 21), .3, .75)
+# Pores at two scales and fine forehead lines; the face tile's density lets the finer scale survive to the close camera.
+pores = vnoise(p, 1700, 31) * .00006 * (1 - lw) * (1 - nails) + vnoise(p, 420, 32) * .00005
 forehead = smooth(eyeL[2] + .028, eyeL[2] + .04, p[:, 2]) * smooth(eyeL[2] + .075, eyeL[2] + .06, p[:, 2]) * front
 pores += forehead * np.sin(p[:, 2] * 1400 + 2 * vnoise(p, 80, 33)) * .00004
 height[m] = pores
 
 # ---------------------------------------------------------------- eyes
-m = region(1); p = pos[m]
+EYE = CAT['eyes']
+m = region('eyes'); p = pos[m]
 eye_c = np.where((p[:, 0] > 0)[:, None], eyeL, eyeR)
 d = p - eye_c; d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-8)
 ang = np.arccos(np.clip(-d[:, 1], -1, 1))
 theta = np.arctan2(d[:, 2], d[:, 0])
-iris_r, pupil_r = .48, .17
-sclera = srgb_to_linear((222, 214, 204)) * (1 - .06 * smooth(.9, 1.6, ang))[:, None] + srgb_to_linear((200, 120, 110)) * (.05 * smooth(.9, 1.5, ang))[:, None]
+iris_r, pupil_r = EYE['irisRadius'], EYE['pupilRadius']
+sclera = srgb_to_linear(EYE['sclera']) * (1 - .06 * smooth(.9, 1.6, ang))[:, None] + srgb_to_linear((200, 120, 110)) * (.05 * smooth(.9, 1.5, ang))[:, None]
 fibres = .7 + .3 * np.sin(theta * 60 + 3 * vnoise(p, 500, 41)) * (.5 + .5 * vnoise(p, 900, 42))
 iris_col = srgb_to_linear(LOOK['irisTone']) * fibres[:, None] * (1 + .5 * smooth(iris_r * .6, pupil_r, ang))[:, None]
 limbal = smooth(iris_r * .82, iris_r, ang)[:, None]
@@ -202,36 +241,93 @@ iris = smooth(iris_r + .03, iris_r - .01, ang)[:, None]
 pupil = smooth(pupil_r + .02, pupil_r - .01, ang)[:, None]
 eye = sclera * (1 - iris) + iris_col * iris
 eye = eye * (1 - pupil) + srgb_to_linear((8, 7, 7)) * pupil
-albedo[m] = eye
+# The upper lid and lashes shade the top of the globe and the corners sit in the socket's shadow; without it the
+# sclera read as a lit white disc, brightest against the darkest skin.
+up = d[:, 2] - EYE['lidLine']
+lid = smooth(0, EYE['lidSoftness'], up)
+canthus = smooth(*EYE['cornerShade'][:2], np.abs(d[:, 0]))
+occlusion = 1 - EYE['lidShade'] * lid - EYE['cornerShade'][2] * canthus
+channels[m, :3] = eye * np.clip(occlusion, 0, 1)[:, None]
+# The cornea's wet reflection lives where the lid leaves the globe open (AthleteSurface.wgsl).
+channels[m, 3] = 1 - lid
 rough[m] = .12
 
-# ---------------------------------------------------------------- hair
-m = region(2); p = pos[m]; n = nrm[m]
-fade = attrs['fe_hair_fade'][m]
-top = smooth(.35, .8, n[:, 2])
-# Strands follow front-to-back over the crown and downward over the sides.
-along_top = np.stack([p[:, 0] * 1, p[:, 1] * .08, p[:, 2] * 1], 1)
-along_side = np.stack([p[:, 0] * 1, p[:, 1] * 1, p[:, 2] * .1], 1)
-strands = top * vnoise(along_top, 2400, 51) + (1 - top) * vnoise(along_side, 2400, 52)
-clumps = fbm(p, 90, 3, 53)
-hc = hair_col * (1 + .55 * strands + .3 * clumps)[:, None]
-edge = smooth(.0, .65, fade)
-stub = tone * (1 - .62) + hair_col * .62
-shell = attrs['fe_hair_shell'][m] if 'fe_hair_shell' in attrs else np.zeros(len(p), np.float32)
-# Individual strands: an anisotropic field four times finer than the colour strands, stretched along the growth.
-fine = top * vnoise(along_top, 5200, 54) + (1 - top) * vnoise(along_side, 5200, 55)
-tips = smooth(.0, 1.0, shell)
-albedo[m] = (stub * (1 - edge[:, None]) + hc * edge[:, None]) * (1 + .35 * tips)[:, None]
-# Hair is a matte fibre mass at match distance; low roughness made the shell read as a helmet.
-rough[m] = .78 - .06 * edge
-height[m] = (strands * .00012 + clumps * .00015) * edge
-# The base layer is solid inside and breaks into strands across the hairline, revealing the painted scalp fade;
-# each outer shell keeps fewer, thinner strands, so the silhouette thins out the way short hair does.
-base_cover = smooth(.05, .45, fade + .35 * fine - .1)
-strand_cover = smooth(.0, .18, fine - (.5 * shell - .2) + .2 * clumps) * smooth(.2, .7, fade)
-cover[m] = np.where(shell > 0, strand_cover, base_cover)
 
-# ---------------------------------------------------------------- textiles (pattern, colour applied per kit)
+# ---------------------------------------------------------------- hair and beards
+def strand_field(p, n, extra):
+    """Strands run front to back over the crown, downward over the sides and along a tail or knot."""
+    top = smooth(.35, .8, n[:, 2]) * (1 - extra)
+    along_top = np.stack([p[:, 0], p[:, 1] * .08, p[:, 2]], 1)
+    along_side = np.stack([p[:, 0], p[:, 1], p[:, 2] * .1], 1)
+    coarse = top * vnoise(along_top, 2400, 51) + (1 - top) * vnoise(along_side, 2400, 52)
+    # Individual strands: an anisotropic field twice as fine, stretched along the growth.
+    fine = top * vnoise(along_top, 5200, 54) + (1 - top) * vnoise(along_side, 5200, 55)
+    return coarse, fine
+
+
+hair_styles = {h['id']: h for h in CAT['hair']}
+LOCKS = CAT['locks']
+beard_styles = {b['id']: b for b in CAT['beard']['styles']}
+fringe = CAT['fringeWidth']
+for part in STYLES['parts']:
+    key = C.sample_key(part['object'])
+    if part['kind'] not in ('hair', 'beard'):
+        continue
+    m = region(key); p = pos[m]; n = nrm[m]
+    extra = attrs['fe_hair_extra'][m] if part['kind'] == 'hair' else np.zeros(len(p), np.float32)
+    strands, fine = strand_field(p, n, extra)
+    clumps = fbm(p, 90, 3, 53)
+    locks = np.zeros(len(p), np.float32)
+    if part['kind'] == 'hair':
+        style = hair_styles[part['id']]
+        inside = attrs['fe_hair_inside'][m]
+        # The coverage fringe is the hairline: solid inside, breaking into strands across the fringe width, so the
+        # scalp shows through the way a real hairline thins out.
+        cover = np.maximum(smooth(-fringe, -.15 * fringe, inside + .5 * fringe * fine), smooth(.4, .6, extra))
+        density = np.full(len(p), style['density'], np.float32)
+        if 'sideFade' in style:
+            # A fade: the sides are clipped short, so the skin shows through until the hair grows out above.
+            density = style['fadeDensity'] + (style['density'] - style['fadeDensity']) * smooth(*style['sideFade'], inside)
+        # A real hairline thins over a centimetre or two: the scalp tints the first rows, so the edge is not a cap's.
+        thin_floor, thin_depth = LOCKS['hairlineThin']
+        density *= thin_floor + (1 - thin_floor) * smooth(-fringe, thin_depth * fringe, inside + .6 * fringe * fine)
+        # Locks: combed hair groups into strands a few millimetres wide, long along the growth; curls stay round.
+        stretch = 1.0 if style.get('curl') else LOCKS['stretch']
+        top = smooth(.35, .8, n[:, 2]) * (1 - extra)
+        along = np.where((top > .5)[:, None],
+                         np.stack([p[:, 0], p[:, 1] / stretch, p[:, 2]], 1),
+                         np.stack([p[:, 0], p[:, 1], p[:, 2] / stretch], 1))
+        locks = fbm(along, 1 / LOCKS['width'], 2, 57)
+        if style.get('curl'):
+            # Tight curls gather into coils a few millimetres across: round ridged bumps that catch light on their
+            # crowns and shade in between, so the volume reads as hair and not as a smooth cap.
+            coil = CAT['coils']
+            coils = 1 - np.abs(vnoise(p, coil['frequency'], 58))
+            locks = locks + coil['contrast'] * (coils - .5) / LOCKS['contrast']
+            height_extra = coils * coil['depth']
+    else:
+        style = beard_styles[part['id']]
+        rank_b = attrs['fe_beard_rank'][m] * (.75 + .25 * smooth(-.4, .6, fine))
+        # The shell starts inside the skin's own beard shadow, so stubble fades out past its edge instead of a rim.
+        start = style['threshold'] + CAT['beard']['shellInset']
+        cover = smooth(start, start + CAT['beard']['shellEdge'], rank_b)
+        # Toward its edge the shell's hair thins over the skin, which the shader mixes in where density falls.
+        dense, edge_density = CAT['beard']['shellDensity'], CAT['beard']['shellEdgeDensity']
+        density = edge_density + (dense - edge_density) * smooth(start, start + 2 * CAT['beard']['shellEdge'], rank_b)
+    shade = (1 + .45 * strands + .25 * clumps) * (1 + .25 * smooth(.2, 1, fine)) * (1 + LOCKS['contrast'] * locks)
+    channels[m, 0] = np.clip(shade, 0, 2) / 2
+    channels[m, 1] = density
+    channels[m, 2] = 0
+    channels[m, 3] = cover
+    # Hair is a matte fibre mass at match distance; low roughness made the shell read as a helmet.
+    rough[m] = .76 + .04 * clumps
+    if part['kind'] == 'hair' and style.get('curl'):
+        rough[m] = CAT['coils']['roughness'] + .04 * clumps
+    height[m] = (strands * .00012 + clumps * .00015 + locks * LOCKS['depth']) * density
+    if part['kind'] == 'hair' and style.get('curl'):
+        height[m] += height_extra * density
+
+# ---------------------------------------------------------------- textiles (shade and masks; colour applied per kit)
 OPENING_LOOPS = json.loads((C.OUT / 'kit-openings.json').read_text()) if (C.OUT / 'kit-openings.json').exists() else {}
 
 
@@ -263,7 +359,8 @@ def edge_distance(garment, p, coarse):
 
 pattern = np.ones((H, SIZE), np.float32)
 accent = np.zeros((H, SIZE), np.float32)
-m = region(3); p = pos[m]; n = nrm[m]
+crest = np.zeros((H, SIZE), np.float32)
+m = region('jersey'); p = pos[m]; n = nrm[m]
 # The knit is laid out in texel space: at 1.5 mm per texel a world-space knit finer than two texels averaged to
 # nothing, and texture filtering removes a two-texel grain too, so the shirt read as coated rubber. A dot pique
 # every four texels (about 6 mm) is the finest grain that survives; it fades out with the mips, as a real knit
@@ -305,15 +402,19 @@ stitch = stitch * (1 - cuff) + np.exp(-((ed - LOOK['cuffWidth']) / .0008) ** 2) 
 mesh = (np.cos(np.pi * tx / 3) * np.cos(np.pi * ty / 3) + 1) / 2
 pattern[m] = (1 - LOOK['sidePanelShade'] * side - .05 * seam + .015 * fbm(p, 40, 2, 61)
               + LOOK['knitTone'] * (.5 * pique * (1 - side) - mesh * side + .3 * yarn + .3 * drift))
-# Original crest: a small rounded shield on the wearer's left chest, embroidered in the trim colour.
+# Crest area: a small rounded shield on the wearer's left chest. The renderer draws the club's crest inside it.
 crest_c = np.array([.085, -.13, 1.36]); q = p - crest_c
 # Coverage, not a hard test, so the embroidery edge is antialiased instead of stair-stepped at atlas resolution.
 inside = lambda a, b: smooth(-.0006, .0006, b - a)
+# Only the front panel's outer face: the back panel's inner face also faces forward and stands at the same height,
+# and a crest painted there showed through on the back of slimmer builds.
 shield = (inside(np.abs(q[:, 0]), .028 * (1 - smooth(-.01, -.03, q[:, 2]) * .55)) * inside(np.abs(q[:, 2]), .033)
-          * (n[:, 1] < -.5))
+          * (n[:, 1] < -.5) * outer * (np.abs(q[:, 1]) < .06))
 hole = inside(np.abs(q[:, 0]), .021 * (1 - smooth(-.006, -.026, q[:, 2]) * .55)) * inside(np.abs(q[:, 2]), .026)
 emblem = np.maximum(shield * (1 - hole), inside(np.hypot(q[:, 0], q[:, 2] - .003), .009) * shield)
-accent[m] = np.maximum(emblem, cuff)
+accent[m] = cuff
+# The shield's inside is half-coded so the renderer fills it with the club's second colour.
+crest[m] = np.maximum(emblem, .5 * shield * hole)
 folds = (np.exp(-((p[:, 2] - 1.0) / .09) ** 2) * fbm(np.stack([p[:, 0] * 3, p[:, 1] * 3, p[:, 2] * .4], 1), 25, 2, 62)
          + np.exp(-((p[:, 2] - 1.3) / .06) ** 2) * side * fbm(p, 30, 2, 63))
 height[m] = (LOOK['knitDepth'] * (pique * (1 - side) + .4 * yarn + .5 * drift) - LOOK['meshDepth'] * mesh * side + folds * .0012 * (not (C.OUT / 'folds-normal.png').exists()) + emblem * .00025
@@ -321,7 +422,7 @@ height[m] = (LOOK['knitDepth'] * (pique * (1 - side) + .4 * yarn + .5 * drift) -
 # Match shirts are a smooth polyester knit with a soft sheen, not matte cotton; the rib cuff is duller.
 rough[m] = (cuff * .75 + (1 - cuff) * (LOOK['jerseyRoughness'] + .06 * side
                                          + LOOK['knitRoughness'] * (.5 * pique + yarn + drift) + .04 * fbm(p, 25, 2, 64)))
-m = region(4); p = pos[m]
+m = region('shorts'); p = pos[m]
 _sed, _ = edge_distance('FE Shorts', p, attrs['fe_edge_dist'][m] if 'fe_edge_dist' in attrs else np.ones(len(p), np.float32))
 # The leg hem is a turned-up, double-stitched band; its doubled fabric reads a touch darker than the leg.
 pattern[m] = 1 + .02 * fbm(p, 40, 2, 71) - .06 * (_sed < LOOK['shortsHemBand']) * (p[:, 2] < .85)
@@ -339,18 +440,51 @@ height[m] = (LOOK['twillDepth'] * (twill + .8 * drift) - hem_stitch * .00015
              + fbm(p, 20, 2, 72) * .0008 * (not (C.OUT / 'folds-normal.png').exists()))
 # Match shorts are a lighter, shinier woven polyester than the shirt.
 rough[m] = LOOK['shortsRoughness'] + .5 * LOOK['knitRoughness'] * (twill + drift) + .03 * fbm(p, 25, 2, 73)
-m = region(5); p = pos[m]
+m = region('socks'); p = pos[m]
 ang = np.arctan2(p[:, 1], p[:, 0] - np.sign(p[:, 0]) * .1)
 pattern[m] = 1 + .015 * fbm(p, 40, 2, 81)
 accent[m] = (p[:, 2] > p[:, 2].max() - .03).astype(np.float32) * (p[:, 2] < p[:, 2].max() - .018)
 height[m] = np.sin(ang * 90) * .00012
 rough[m] = .85
-tile_x = np.arange(SIZE)[None, :] // T
-tile_y = np.arange(H)[:, None] // T
-trim_tile = (tile_x == 2) & (tile_y == 1) & mask
-boot = region(6) & ~trim_tile
-# Boot parts come from boot_geo.py's per-vertex part index; every part gets its own material, and the upper's panels,
-# stitching and side band are an original design drawn here (no maker's marks).
+
+# Long sleeve: the shirt's knit carried down the arm, so the two read as one garment at every camera.
+m = region('sleeve_long'); p = pos[m]
+ty, tx = np.nonzero(m)
+pique = np.cos(np.pi * tx / 2) * np.cos(np.pi * ty / 2)
+drift = fbm(p, 110, 3, 65); drift = (drift - drift.mean()) / (drift.std() + 1e-6)
+yarn = (np.sin(tx * 12.9898 + ty * 78.233) * 43758.5453) % 1 - .5
+pattern[m] = 1 + .015 * fbm(p, 40, 2, 61) + LOOK['knitTone'] * (.5 * pique + .3 * yarn + .3 * drift)
+height[m] = LOOK['knitDepth'] * (pique + .4 * yarn + .5 * drift)
+rough[m] = LOOK['jerseyRoughness'] + LOOK['knitRoughness'] * (.5 * pique + yarn + drift)
+# A rib cuff in the club's trim at the wrist end of each arm, as on the short sleeve's hem. The arm's axis is the
+# sleeve's principal direction on each side; the wrist is its far end from the body.
+SLEEVE = CAT['sleeve']
+cuff = np.zeros(len(p), np.float32)
+rib = np.zeros(len(p), np.float32)
+for side in (1, -1):
+    on = np.sign(p[:, 0]) == side
+    q = p[on] - p[on].mean(0)
+    axis = np.linalg.svd(q, full_matrices=False)[2][0]
+    axis = axis * np.sign(axis[0] * side)
+    along = q @ axis
+    radial = q - along[:, None] * axis[None, :]
+    up = np.cross(axis, [0, 1, 0]); up /= np.linalg.norm(up)
+    ang = np.arctan2(radial @ np.cross(axis, up), radial @ up)
+    cuff[on] = smooth(SLEEVE['cuffWidth'] + .0007, SLEEVE['cuffWidth'] - .0007, along.max() - along)
+    rib[on] = np.sin(ang * SLEEVE['cuffRibs']) * SLEEVE['cuffRibDepth'] * cuff[on]
+height[m] += rib
+accent[m] = np.maximum(accent[m], cuff)
+
+for key in ('jersey', 'shorts', 'socks', 'sleeve_long'):
+    m = region(key)
+    channels[m, 0] = pattern[m] / 2
+    channels[m, 1] = accent[m]
+    channels[m, 2] = crest[m]
+
+trim_tile = (tile_img == C.ATLAS_TILES.index('trim')) & mask
+boot = region('boots') & ~trim_tile
+# Boot parts come from boot_geo.py's per-vertex part index. The upper's panels, stitching and heel counter are an
+# original design drawn here (no maker's marks); the player's boot colours are applied per instance.
 part = np.rint(attrs['fe_boot_part'][boot]) if 'fe_boot_part' in attrs else np.zeros(int(boot.sum()))
 UPPER, PLATE, STUD, TONGUE, LACE, LINING, TAB = range(7)
 pp = pos[boot]; nn = nrm[boot]
@@ -363,11 +497,12 @@ for sx in (1, -1):
 centre_x = {sx: np.median(pp[side == sx, 0]) for sx in (1, -1)}
 outward = (pp[:, 0] - np.vectorize(centre_x.get)(side)) * side
 z = pp[:, 2]
-B_ALB = np.zeros((len(pp), 3), np.float32); B_R = np.full(len(pp), .4, np.float32); B_H = np.zeros(len(pp), np.float32)
-tone, accent_c = srgb_to_linear(LOOK['bootTone']), srgb_to_linear(LOOK['bootAccent'])
+B_SHADE = np.ones(len(pp), np.float32); B_ACC = np.zeros(len(pp), np.float32); B_NEU = np.zeros(len(pp), np.float32)
+B_R = np.full(len(pp), .4, np.float32); B_H = np.zeros(len(pp), np.float32)
+BS = LOOK['bootShade']
 u = part == UPPER
-# Upper: a fine synthetic weave, a toe-cap seam, a firmer heel counter and a band sweeping from the heel collar to the
-# midfoot on the outside of each boot; seams carry a stitch row that catches light at close cameras.
+# Upper: a fine synthetic weave, a toe-cap seam, a firmer heel counter and a lower quarter overlay; seams carry a
+# stitch row that catches light at close cameras.
 weave = np.sin(pp[:, 0] * 2600 + pp[:, 1] * 2600) * np.sin(pp[:, 2] * 2600 - pp[:, 1] * 2600)
 toe_seam = .68 + .05 * np.cos(outward * 60)
 # The heel counter is a curved panel: wide along the sole, narrowing toward the collar.
@@ -388,20 +523,18 @@ seam_d = np.minimum(np.abs(along - toe_seam), np.abs(along - heel_seam)) * .28
 # Seams are measured in metres; the quarter's top edge is a height, not a fraction of the length.
 seam_d = np.minimum(seam_d, np.where(~counter & (along < toe_seam - .05), np.abs(z - quarter_top), 1.0))
 stitch = (seam_d > .0016) & (seam_d < .0026) & (np.sin((pp[:, 1] + pp[:, 2]) * 2300) > .3)
-upper_alb = np.tile(tone, (len(pp), 1)) * (1 + .08 * fbm(pp, 60, 2, 91))[:, None]
-upper_alb = np.where(quarter[:, None], srgb_to_linear(LOOK['quarterTone']) * (1 + .08 * fbm(pp, 60, 2, 92))[:, None], upper_alb)
-upper_alb = np.where(toe_cap[:, None], upper_alb * .85, upper_alb)
-# The counter is a shade deeper than the plate so the two yellows read as separate parts.
-upper_alb = np.where(band[:, None], accent_c * .72, upper_alb)
-# Tone-on-tone thread: white stitching read as a cheap toy at every distance.
-upper_alb = np.where(stitch[:, None], upper_alb * 2.2, upper_alb)
-B_ALB[u] = upper_alb[u]
-# Satin synthetic, not patent: the references' uppers hold a broad soft highlight.
-# Satin, with a broad highlight: below about 0.5 the toe caught a tight patent-leather glint.
-B_R[u] = np.select([band, quarter, toe_cap], [.62, .36, .52], .56)[u]
 # Second stitch row a few millimetres inside the first: double stitching is what makes a seam read as sewn.
 stitch2 = (seam_d > .0034) & (seam_d < .0042) & (np.sin((pp[:, 1] + pp[:, 2]) * 2300 + 1.5) > .3)
-B_ALB[u & stitch2] = upper_alb[u & stitch2] * 2.2
+upper = (1 + .08 * fbm(pp, 60, 2, 91))
+upper = np.where(quarter, BS['quarter'] * (1 + .08 * fbm(pp, 60, 2, 92)), upper)
+upper = np.where(toe_cap, upper * BS['toeCap'], upper)
+# The counter is a shade deeper than the plate so the two accent parts read as separate pieces.
+upper = np.where(band, BS['band'], upper)
+# Tone-on-tone thread: white stitching read as a cheap toy at every distance.
+upper = np.where(stitch | stitch2, upper * BS['stitch'], upper)
+B_SHADE[u] = upper[u]; B_ACC[u] = band[u]
+# Satin, with a broad highlight: below about 0.5 the toe caught a tight patent-leather glint.
+B_R[u] = np.select([band, quarter, toe_cap], [.62, .36, .52], .56)[u]
 # Soft flex creases across the vamp at the ball line, where every worn boot folds; a spotless vamp read as moulded.
 crease = np.zeros(len(pp), np.float32)
 for k, c0 in enumerate((.6, .635, .67)):
@@ -412,49 +545,56 @@ B_H[u] = (weave * .00002 - .00018 * (seam_d < .0012) - .00006 * (stitch | stitch
           + .00012 * quarter - .0004 * crease)[u]
 # Eyelets: punched holes ringed by a stitched reinforcement, at the points the laces leave the upper.
 eyelets = np.array(json.loads((C.OUT / 'kit-report.json').read_text())['boot']['eyelets'])
-if len(eyelets):
-    d_eye = np.full(len(pp), np.inf, np.float32)
-    for e in eyelets:
-        d_eye = np.minimum(d_eye, np.linalg.norm(pp - e, axis=1))
-    hole, ring = (d_eye < .0019) & u, (d_eye >= .0019) & (d_eye < .0034) & u
-    B_ALB[hole] = tone * .15; B_H[hole] -= .0004; B_R[hole] = .8
-    B_ALB[ring] = tone * 1.6; B_H[ring] += .00012; B_R[ring] = .25
-    # Eyelet facing: a raised, glossier strip along each lacing edge that carries the eyelets.
-    facing = u & (d_eye >= .0034) & (d_eye < .0085)
-    B_ALB[facing] = tone * 1.35; B_R[facing] = .32; B_H[facing] += .00009
+d_eye = np.full(len(pp), np.inf, np.float32)
+for e in eyelets:
+    d_eye = np.minimum(d_eye, np.linalg.norm(pp - e, axis=1))
+hole, ring = (d_eye < .0019) & u, (d_eye >= .0019) & (d_eye < .0034) & u
+B_SHADE[hole] = .15; B_H[hole] -= .0004; B_R[hole] = .8
+B_SHADE[ring] = BS['eyeletRing']; B_H[ring] += .00012; B_R[ring] = .25
+# Eyelet facing: a raised, glossier strip along each lacing edge that carries the eyelets.
+facing = u & (d_eye >= .0034) & (d_eye < .0085)
+B_SHADE[facing] = BS['facing']; B_R[facing] = .32; B_H[facing] += .00009
+# Neutral parts keep a fixed grey whatever the player's boot colours: knit tongue, laces, lining, pull tab, studs.
+# Their shade channel is the grey's linear luminance.
+NEU = LOOK['bootNeutral']
 t = part == TONGUE
-B_ALB[t] = srgb_to_linear(LOOK['tongueTone']) * (1 + .1 * fbm(pp[t], 80, 2, 93))[:, None]
+B_NEU[t] = 1; B_SHADE[t] = NEU['tongue'] * (1 + .1 * fbm(pp[t], 80, 2, 93))
 B_R[t] = .8
 # Knit: fine ribs across the tongue and a loop texture along them.
 B_H[t] = np.sin(pp[t, 1] * 1400) * .00006 + np.sin(pp[t, 0] * 4200) * np.sin(pp[t, 1] * 4200) * .00003
 la = part == LACE
-lace_c = srgb_to_linear(LOOK['laceTone']) * (1 + .12 * fbm(pp[la], 200, 2, 94))[:, None]
+lace = NEU['lace'] * (1 + .12 * fbm(pp[la], 200, 2, 94))
 # Laces pick up dirt and shade where they dive into the eyelets and press on each other; uniform white read as plastic.
 if len(eyelets):
-    lace_c *= (.55 + .45 * smooth(.0015, .006, d_eye[la]))[:, None]
-B_ALB[la] = lace_c
+    lace *= .55 + .45 * smooth(.0015, .006, d_eye[la])
+B_NEU[la] = 1; B_SHADE[la] = lace
 B_R[la] = .72
 # A flat woven tape: fine ribs across it and a herringbone along it.
 B_H[la] = np.sin((pp[la, 0] + pp[la, 1]) * 5000) * .00004 + np.sin((pp[la, 0] - pp[la, 2]) * 9000) * .00002
 li = part == LINING
-B_ALB[li] = tone * .6; B_R[li] = .9; B_H[li] = fbm(pp[li], 300, 2, 95) * .00004
+B_NEU[li] = 1; B_SHADE[li] = NEU['lining']; B_R[li] = .9; B_H[li] = fbm(pp[li], 300, 2, 95) * .00004
 pl = part == PLATE
-plate_c = srgb_to_linear(LOOK['plateTone'])
-B_ALB[pl] = plate_c * (1 + .04 * fbm(pp[pl], 50, 2, 96))[:, None]
+B_ACC[pl] = 1; B_SHADE[pl] = 1 + .04 * fbm(pp[pl], 50, 2, 96)
 B_R[pl] = .35
 # Ribs across the plate's underside where the forefoot flexes; the edge stays smooth.
 B_H[pl] = np.where(nn[pl, 2] < -.7, np.sin(along[pl] * 220) * .00008, 0)
 tb = part == TAB
 # Woven webbing: lighter than the lining so the loop reads against the dark counter and the sock.
-B_ALB[tb] = srgb_to_linear(LOOK['tabTone']) * (1 + .06 * fbm(pp[tb], 200, 2, 97))[:, None]
+B_NEU[tb] = 1; B_SHADE[tb] = NEU['tab'] * (1 + .06 * fbm(pp[tb], 200, 2, 97))
 B_R[tb] = .75; B_H[tb] = np.sin(pp[tb, 2] * 6000) * .00003
 st = part == STUD
-B_ALB[st] = srgb_to_linear(LOOK['studTone']); B_R[st] = .45
+B_NEU[st] = 1; B_SHADE[st] = NEU['stud']; B_R[st] = .45
 B_H[st] = 0
-albedo[boot] = B_ALB; rough[boot] = B_R; height[boot] = B_H
-# Trim tile is shared by collar, cuffs, sock tops and soles: white knit, its own roughness.
+channels[boot, 0] = np.clip(B_SHADE, 0, 2) / 2
+channels[boot, 1] = B_ACC
+channels[boot, 2] = B_NEU
+rough[boot] = B_R; height[boot] = B_H
+# The trim tile is shared by collar, cuffs, sock tops and boot soles: a knit in the kit's trim colour, or the boot's
+# accent on a sole.
 pt = pos[trim_tile]
-albedo[trim_tile] = srgb_to_linear(LOOK['trimTone']) * (1 + .03 * fbm(pt, 60, 2, 101))[:, None]
+channels[trim_tile, 0] = (1 + .03 * fbm(pt, 60, 2, 101)) / 2
+channels[trim_tile, 1] = 1
+channels[trim_tile, 2] = region('boots')[trim_tile]
 height[trim_tile] = np.sin(pt[:, 0] * 1800 + pt[:, 1] * 1800) * .00004
 rough[trim_tile] = .85
 
@@ -492,6 +632,9 @@ fold_report = {'texels': 0}
 if fold_path.exists():
     raw = Image.open(fold_path).convert('RGBA')
     F = np.asarray(raw, np.float32) / 255
+    # The bake covers the atlas top half, where the jersey and shorts tiles live; the rest carries no fold.
+    flat = np.zeros((H - F.shape[0], SIZE, 4), np.float32); flat[..., :3] = (.5, .5, 1)
+    F = np.concatenate([F, flat], 0)
     # The solver's per-vertex jitter bakes as speckle that reads as stains; only folds wider than the blur survive.
     # Normalised convolution: texels outside the baked islands carry no fold, and averaging them in left
     # rectangular light blocks along every UV seam.
@@ -522,7 +665,7 @@ if fold_path.exists():
     # The high-resolution drape still records the nipples as points; a shirt stretched over the pec carries no
     # fold there, so the bake fades out around each one.
     if 'fe_nipple' in attrs:
-        jm = region(3)
+        jm = region('jersey')
         hot = jm & (attrs['fe_nipple'] > .5)
         for sx in (1, -1):
             side_hot = hot & (pos[..., 0] * sx > 0)
@@ -533,40 +676,65 @@ if fold_path.exists():
                 fold_report.setdefault('nipples', []).append([round(float(v), 4) for v in c])
     fold[..., 0] *= strength; fold[..., 1] *= strength
     fold /= np.linalg.norm(fold, axis=-1, keepdims=True) + 1e-8
-    textile = (region(3) | region(4)) & (F[..., 3] > .5) & (fold[..., 2] > .3)
+    textile = (region('jersey') | region('shorts')) & (F[..., 3] > .5) & (fold[..., 2] > .3)
     blended = np.stack([fold[..., 0] + normal[..., 0], fold[..., 1] + normal[..., 1], fold[..., 2] * normal[..., 2]], -1)
     blended /= np.linalg.norm(blended, axis=-1, keepdims=True)
     normal = np.where(textile[..., None], blended, normal)
     fold_report['texels'] = int(textile.sum())
 
 
-def kit_layer(palette):
-    """Compose home or away colours: textile tiles take kit colour, trim stays trim, skin/hair/eyes/boots are shared."""
-    out = albedo.copy()
-    for i, key in ((3, 'jersey'), (4, 'shorts'), (5, 'socks')):
-        m = region(i) & ~trim_tile
-        base = srgb_to_linear(palette[key]) * pattern[m][:, None]
-        acc = srgb_to_linear(palette[key + 'Accent'])
-        out[m] = base * (1 - accent[m][:, None]) + acc * accent[m][:, None]
-    return out
 
 
-def encode(colour, nmap, r, valid):
-    colour, nmap, r, c = colour.copy(), nmap.copy(), r.copy(), cover.copy()
-    dilate([colour, nmap, r, c], valid, 16)
-    srgb = np.where(colour <= .0031308, colour * 12.92, 1.055 * np.clip(colour, 0, None) ** (1 / 2.4) - .055)
-    a = np.concatenate([np.clip(srgb, 0, 1), np.clip(c, 0, 1)[..., None]], -1)
+def encode(chan, nmap, r, valid):
+    chan, nmap, r = chan.copy(), nmap.copy(), r.copy()
+    dilate([chan, nmap, r], valid, 16)
+    rgb = np.clip(chan[..., :3], 0, 1)
+    srgb = np.where(rgb <= .0031308, rgb * 12.92, 1.055 * rgb ** (1 / 2.4) - .055)
+    a = np.concatenate([srgb, np.clip(chan[..., 3:], 0, 1)], -1)
     nm = nmap / np.linalg.norm(nmap, axis=-1, keepdims=True)
     d = np.concatenate([nm * .5 + .5, r[..., None]], -1)
     return (np.clip(a * 255 + .5, 0, 255).astype(np.uint8), np.clip(d * 255 + .5, 0, 255).astype(np.uint8))
 
 
-home_a, home_d = encode(kit_layer(LOOK['home']), normal, rough, mask)
-away_a, away_d = encode(kit_layer(LOOK['away']), normal, rough, mask)
-# Unused texels keep a flat neutral normal and their tile's average colour after dilation.
-A = np.concatenate([home_a, away_a], 0); D = np.concatenate([home_d, away_d], 0)
+A, D = encode(channels, normal, rough, mask)
+
+# ---------------------------------------------------------------- numerals
+# Shirt numbers are glyphs from Barlow Condensed ExtraBold (SIL Open Font License, shipped with the client), one digit
+# per cell. Each glyph is centred in its cell with the cell's margin around it, so mips never bleed one digit into the
+# next. The renderer projects them onto the back and chest; the outline channel lets it border them in the trim colour.
+NUM = LOOK['numerals']
+font_path = Path(__file__).resolve().parents[3] / 'FootballEngine.Client' / 'Assets' / 'Fonts' / NUM['font']
+tile = C.ATLAS_TILES.index('numerals')
+cols, rows = NUM['columns'], NUM['rows']
+cell_w, cell_h = T // cols, T // rows
+assert cols * rows >= 10, "the numeral grid needs a cell per digit"
+glyph = Image.new('L', (T, T), 0)
+draw = ImageDraw.Draw(glyph)
+font = ImageFont.truetype(str(font_path), 64)
+# Size from the digits' common cap height, so every number has the same height on the shirt.
+top, bottom = min(font.getbbox(d)[1] for d in '0123456789'), max(font.getbbox(d)[3] for d in '0123456789')
+font = ImageFont.truetype(str(font_path), int(64 * NUM['glyphHeight'] * cell_h / (bottom - top)))
+widest = 0
+for k, digit in enumerate('0123456789'):
+    cx, cy = (k % cols + .5) * cell_w, (k // cols + .5) * cell_h
+    x0, y0, x1, y1 = font.getbbox(digit)
+    widest = max(widest, x1 - x0)
+    draw.text((cx - (x0 + x1) / 2, cy - (y0 + y1) / 2), digit, font=font, fill=255)
+outline = glyph.filter(ImageFilter.MaxFilter(2 * NUM['outlinePx'] + 1))
+tx0, ty0 = (tile % 4) * T, (tile // 4) * T
+A[ty0:ty0 + T, tx0:tx0 + T] = 0
+A[ty0:ty0 + T, tx0:tx0 + T, 1] = np.asarray(outline)
+A[ty0:ty0 + T, tx0:tx0 + T, 3] = np.asarray(glyph)
+D[ty0:ty0 + T, tx0:tx0 + T] = (128, 128, 255, 200)
+if widest + 2 * NUM['outlinePx'] > cell_w:
+    raise SystemExit(f'numeral glyphs ({widest} px plus outline) overflow their {cell_w} px cells')
+
 Image.fromarray(A, 'RGBA').save(C.OUT / 'player-albedo.png')
 Image.fromarray(D, 'RGBA').save(C.OUT / 'player-normal-roughness.png')
 coverage = {k: float((obj == i).sum()) / (T * T) for i, k in enumerate(OBJS)}
-(C.OUT / 'atlas-report.json').write_text(json.dumps({'tileCoverage': coverage, 'folds': fold_report, 'seconds': time.time() - started}, indent=2))
+numerals = {'tile': tile, 'columns': cols, 'rows': rows, 'digits': '0123456789',
+            'glyphWidth': round(widest / cell_w, 4), 'glyphHeight': NUM['glyphHeight'],
+            'font': NUM['font'], 'licence': 'SIL Open Font License 1.1'}
+(C.OUT / 'atlas-report.json').write_text(json.dumps({'tileCoverage': coverage, 'folds': fold_report,
+                                                     'numerals': numerals, 'seconds': time.time() - started}, indent=2))
 print('ATLAS_PAINTED', json.dumps(coverage), f'{time.time() - started:.1f}s', flush=True)

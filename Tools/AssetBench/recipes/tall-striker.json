@@ -1,0 +1,21 @@
+{
+  "Name": "Tall striker",
+  "Height": 195,
+  "Weight": 89,
+  "Look": {
+    "HairStyle": "bun",
+    "HairColour": "blond",
+    "Beard": "clean",
+    "SkinTone": 1,
+    "BootColour": "#C7F23A",
+    "BootAccent": "#141414",
+    "Sleeves": "short",
+    "Build": "stocky",
+    "ShirtNumber": 9
+  },
+  "Kit": {
+    "Primary": "#C8322A",
+    "Secondary": "#F2F2EE",
+    "Pattern": "Plain"
+  }
+}

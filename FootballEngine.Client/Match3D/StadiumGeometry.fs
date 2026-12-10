@@ -46,16 +46,29 @@ module StadiumIdentity =
 
 /// A run of instances of one kit piece that share a level of detail; seats are grouped spatially so a whole
 /// block switches together and the per-frame work is per block, not per seat.
+/// Inside a seat cluster, instances are partitioned into four contiguous occupied crowd-variant runs followed by
+/// empty seats, so the GPU never shades empty seats or mismatched variants.
 type StadiumCluster =
     { Piece: int
       FirstInstance: int
       InstanceCount: int
+      CrowdV0: int
+      CrowdV1: int
+      CrowdV2: int
+      CrowdV3: int
       Centre: Vector3
       Radius: float32 }
 
 [<Struct>]
 type KitBatch =
     { Piece: int
+      Lod: int
+      FirstInstance: uint32
+      InstanceCount: uint32 }
+
+[<Struct>]
+type CrowdBatch =
+    { Variant: int
       Lod: int
       FirstInstance: uint32
       InstanceCount: uint32 }
@@ -232,8 +245,8 @@ module StadiumGeometry =
             let glass =
                 match out.Material "curtain_glass" with
                 // An overhang hides the sky from this wall, so it cannot carry the facade's mirror reflection.
-                | Flat(colour, roughness, metallic, opacity, tinted) ->
-                    Flat(colour, max roughness 0.32f, metallic, opacity, tinted)
+                | Flat(colour, roughness, metallic, opacity, tinted, wind) ->
+                    Flat(colour, max roughness 0.32f, metallic, opacity, tinted, wind)
                 | other -> other
 
             let front = back - bandRelief
@@ -500,7 +513,29 @@ module StadiumGeometry =
 
     /// Seat blocks of about 8 x 8 m and four rows: small enough that LOD follows the camera, large enough that
     /// the per-frame selection touches a thousand clusters rather than sixty thousand seats.
-    let private seatBlock = 8.0
+    // 12 m x 6-row spatial blocks stay under the 12 m locality radius while cutting cluster count and crowd draw calls.
+    let private seatBlock = 12.0
+
+    let private crowdHash (id: uint32) (salt: uint32) : float32 =
+        let mutable h = (id ^^^ (salt * 2654435761u)) * 2246822519u
+        h <- (h ^^^ (h >>> 15)) * 3266489917u
+        h <- h ^^^ (h >>> 16)
+        float32 (h &&& 0x00ffffffu) / 16777215.0f
+
+    /// 0..3 for the four occupied spectator variants (84 % attendance), 4 for an empty seat.
+    let private crowdBucket (ordinal: int) : int =
+        let id = uint32 ordinal
+        let occ = crowdHash id 1u
+
+        if occ > 0.84f then
+            4
+        else
+            let roll = crowdHash id 7u
+
+            if roll <= 0.28f then 0
+            elif roll <= 0.54f then 1
+            elif roll <= 0.78f then 2
+            else 3
 
     let private worldCentre (piece: KitPiece) (x: float32) (y: float32) (z: float32) (yaw: float32) (scale: Vector3) =
         let c = piece.BoundsCentre * scale
@@ -528,41 +563,73 @@ module StadiumGeometry =
                        for ti, tier in List.indexed stand.Tiers do
                            for x, y, z, yaw, row in StadiumLayout.seatPositions stand tier do
                                let key =
-                                   si, ti, int (Math.Floor(x / seatBlock)), int (Math.Floor(y / seatBlock)), row / 4
+                                   si, ti, int (Math.Floor(x / seatBlock)), int (Math.Floor(y / seatBlock)), row / 6
 
                                yield key, (x, y, z, yaw, seatColour layout identity ti tier row) |]
                 |> Array.mapi (fun ordinal (key, (x, y, z, yaw, colour)) ->
-                    key, (x, y, z, yaw, colour * seatTone ordinal))
+                    key, (ordinal, x, y, z, yaw, colour * seatTone ordinal))
 
             let seatKit = kit.Pieces[seatPiece]
 
-            // Stable grouping keeps the generator's seat order inside a block, so the build is reproducible.
+            // Stable grouping keeps the generator's seat order inside a block, partitioned by crowd variant so
+            // occupied spectators form four contiguous sub-ranges followed by empty seats.
             for _, group in seats |> Seq.groupBy fst do
-                let members = group |> Seq.map snd |> Seq.toArray
+                let rawMembers = group |> Seq.map snd |> Seq.toArray
 
-                let vectors =
-                    members
-                    |> Array.collect (fun (x, y, z, yaw, colour) ->
-                        [| Vector4(float32 x, float32 y, float32 z, float32 yaw)
-                           Vector4(1.0f, 1.0f, 1.0f, 0.0f)
-                           Vector4(colour, 1.0f) |])
+                let buckets =
+                    Array.init 5 (fun _ -> ResizeArray<int * float * float * float * float * Vector3>())
 
-                let centres =
-                    members
-                    |> Array.map (fun (x, y, z, yaw, _) ->
-                        worldCentre seatKit (float32 x) (float32 y) (float32 z) (float32 yaw) Vector3.One)
+                for item in rawMembers do
+                    let ordinal, _, _, _, _, _ = item
+                    buckets[crowdBucket ordinal].Add item
 
-                let centre = (Array.fold (+) Vector3.Zero centres) / float32 centres.Length
+                let members = Array.zeroCreate rawMembers.Length
+                let mutable writeAt = 0
 
-                let radius =
-                    (centres |> Array.map (fun c -> Vector3.Distance(c, centre)) |> Array.max)
-                    + seatKit.BoundsRadius
+                for b = 0 to 4 do
+                    let bucket = buckets[b]
+
+                    for i = 0 to bucket.Count - 1 do
+                        members[writeAt] <- bucket[i]
+                        writeAt <- writeAt + 1
+
+                let vectors = Array.zeroCreate<Vector4> (members.Length * instanceVectors)
+                let mutable centreSum = Vector3.Zero
+                let centres = Array.zeroCreate<Vector3> members.Length
+
+                for i = 0 to members.Length - 1 do
+                    let _, x, y, z, yaw, colour = members[i]
+                    let baseIdx = i * instanceVectors
+                    vectors[baseIdx] <- Vector4(float32 x, float32 y, float32 z, float32 yaw)
+                    vectors[baseIdx + 1] <- Vector4(1.0f, 1.0f, 1.0f, 0.0f)
+                    vectors[baseIdx + 2] <- Vector4(colour, 1.0f)
+
+                    let c =
+                        worldCentre seatKit (float32 x) (float32 y) (float32 z) (float32 yaw) Vector3.One
+
+                    centres[i] <- c
+                    centreSum <- centreSum + c
+
+                let centre = centreSum / float32 members.Length
+                let mutable maxDist = 0.0f
+
+                for i = 0 to centres.Length - 1 do
+                    let d = Vector3.Distance(centres[i], centre)
+
+                    if d > maxDist then
+                        maxDist <- d
+
+                let radius = maxDist + seatKit.BoundsRadius
 
                 perPiece[seatPiece]
                     .Add(
                         { Piece = seatPiece
                           FirstInstance = 0
                           InstanceCount = members.Length
+                          CrowdV0 = buckets[0].Count
+                          CrowdV1 = buckets[1].Count
+                          CrowdV2 = buckets[2].Count
+                          CrowdV3 = buckets[3].Count
                           Centre = centre
                           Radius = radius },
                         vectors
@@ -624,16 +691,28 @@ module StadiumGeometry =
                     let scaledRadius =
                         piece.BoundsRadius * MathF.Max(scale.X, MathF.Max(scale.Y, scale.Z))
 
+                    // A corner flag flies the club's strong colour, as its seats do: a white club's flag in white would
+                    // vanish against its white post and the stand behind it.
+                    let tint =
+                        if placed.Piece = "corner_flag" then
+                            fst (seatPalette identity)
+                        else
+                            identity.Primary
+
                     perPiece[index]
                         .Add(
                             { Piece = index
                               FirstInstance = 0
                               InstanceCount = 1
+                              CrowdV0 = 0
+                              CrowdV1 = 0
+                              CrowdV2 = 0
+                              CrowdV3 = 0
                               Centre = centre
                               Radius = scaledRadius },
                             [| Vector4(float32 placed.X, float32 placed.Y, float32 placed.Z, float32 placed.Yaw)
                                Vector4(scale, boardRun[at].X)
-                               Vector4(identity.Primary, boardRun[at].Y) |]
+                               Vector4(tint, boardRun[at].Y) |]
                         )
 
             let instances = ResizeArray<Vector4>()
@@ -675,6 +754,10 @@ module StadiumGeometry =
 
         lod
 
+    let private normalizePlane (plane: Vector4) =
+        let inv = 1.0f / Vector3(plane.X, plane.Y, plane.Z).Length()
+        Vector4(plane.X * inv, plane.Y * inv, plane.Z * inv, plane.W * inv)
+
     /// Frustum planes (normal, offset) of a row-vector view-projection with WebGPU's [0, 1] clip depth.
     let frustumPlanes (viewProjection: Matrix4x4) : Vector4[] =
         let m = viewProjection
@@ -683,55 +766,140 @@ module StadiumGeometry =
         let c3 = Vector4(m.M13, m.M23, m.M33, m.M43)
         let c4 = Vector4(m.M14, m.M24, m.M34, m.M44)
 
-        [| c4 + c1; c4 - c1; c4 + c2; c4 - c2; c3; c4 - c3 |]
-        |> Array.map (fun plane -> plane / Vector3(plane.X, plane.Y, plane.Z).Length())
+        [| normalizePlane (c4 + c1)
+           normalizePlane (c4 - c1)
+           normalizePlane (c4 + c2)
+           normalizePlane (c4 - c2)
+           normalizePlane c3
+           normalizePlane (c4 - c3) |]
 
-    let private visible (planes: Vector4[]) (centre: Vector3) (radius: float32) =
-        planes
-        |> Array.forall (fun plane ->
-            plane.X * centre.X + plane.Y * centre.Y + plane.Z * centre.Z + plane.W
-            >= -radius)
+    let inline private planeOk (p: Vector4) (c: Vector3) (negR: float32) =
+        p.X * c.X + p.Y * c.Y + p.Z * c.Z + p.W >= negR
+
+    /// Zero-allocation frustum cull and LOD batching into caller-owned scratch buffers.
+    /// Seat clusters also emit pre-partitioned crowd draws with zero discarded instances.
+    let collectBatches
+        (kit: StadiumKitData)
+        (build: StadiumBuild)
+        (seatPiece: int)
+        (eye: Vector3)
+        (viewProjection: Matrix4x4)
+        (kitOut: ResizeArray<KitBatch>)
+        (crowdOut: ResizeArray<CrowdBatch>)
+        =
+        kitOut.Clear()
+        crowdOut.Clear()
+
+        let m = viewProjection
+        let c1 = Vector4(m.M11, m.M21, m.M31, m.M41)
+        let c2 = Vector4(m.M12, m.M22, m.M32, m.M42)
+        let c3 = Vector4(m.M13, m.M23, m.M33, m.M43)
+        let c4 = Vector4(m.M14, m.M24, m.M34, m.M44)
+        let p0 = normalizePlane (c4 + c1)
+        let p1 = normalizePlane (c4 - c1)
+        let p2 = normalizePlane (c4 + c2)
+        let p3 = normalizePlane (c4 - c2)
+        let p4 = normalizePlane c3
+        let p5 = normalizePlane (c4 - c3)
+
+        let clusters = build.Clusters
+        let pieces = kit.Pieces
+
+        for i = 0 to clusters.Length - 1 do
+            let cluster = clusters[i]
+            let c = cluster.Centre
+            let negR = -cluster.Radius
+
+            if
+                planeOk p0 c negR
+                && planeOk p1 c negR
+                && planeOk p2 c negR
+                && planeOk p3 c negR
+                && planeOk p4 c negR
+                && planeOk p5 c negR
+            then
+                let distance = MathF.Max(0.0f, Vector3.Distance(eye, c) - cluster.Radius)
+                let lod = lodFor pieces[cluster.Piece] distance
+
+                if kitOut.Count > 0 then
+                    let last = kitOut[kitOut.Count - 1]
+
+                    if
+                        last.Piece = cluster.Piece
+                        && last.Lod = lod
+                        && int (last.FirstInstance + last.InstanceCount) = cluster.FirstInstance
+                    then
+                        kitOut[kitOut.Count - 1] <-
+                            { last with
+                                InstanceCount = last.InstanceCount + uint32 cluster.InstanceCount }
+                    else
+                        kitOut.Add
+                            { Piece = cluster.Piece
+                              Lod = lod
+                              FirstInstance = uint32 cluster.FirstInstance
+                              InstanceCount = uint32 cluster.InstanceCount }
+                else
+                    kitOut.Add
+                        { Piece = cluster.Piece
+                          Lod = lod
+                          FirstInstance = uint32 cluster.FirstInstance
+                          InstanceCount = uint32 cluster.InstanceCount }
+
+                if cluster.Piece = seatPiece then
+                    let f0 = uint32 cluster.FirstInstance
+                    let occupied = cluster.CrowdV0 + cluster.CrowdV1 + cluster.CrowdV2 + cluster.CrowdV3
+
+                    if occupied > 0 then
+                        if lod >= 2 then
+                            // At LOD2 distance, all four silhouettes read alike; one draw over all occupied seats cuts draw calls 4x.
+                            crowdOut.Add
+                                { Variant = 0
+                                  Lod = lod
+                                  FirstInstance = f0
+                                  InstanceCount = uint32 occupied }
+                        else
+                            if cluster.CrowdV0 > 0 then
+                                crowdOut.Add
+                                    { Variant = 0
+                                      Lod = lod
+                                      FirstInstance = f0
+                                      InstanceCount = uint32 cluster.CrowdV0 }
+
+                            let f1 = f0 + uint32 cluster.CrowdV0
+
+                            if cluster.CrowdV1 > 0 then
+                                crowdOut.Add
+                                    { Variant = 1
+                                      Lod = lod
+                                      FirstInstance = f1
+                                      InstanceCount = uint32 cluster.CrowdV1 }
+
+                            let f2 = f1 + uint32 cluster.CrowdV1
+
+                            if cluster.CrowdV2 > 0 then
+                                crowdOut.Add
+                                    { Variant = 2
+                                      Lod = lod
+                                      FirstInstance = f2
+                                      InstanceCount = uint32 cluster.CrowdV2 }
+
+                            let f3 = f2 + uint32 cluster.CrowdV2
+
+                            if cluster.CrowdV3 > 0 then
+                                crowdOut.Add
+                                    { Variant = 3
+                                      Lod = lod
+                                      FirstInstance = f3
+                                      InstanceCount = uint32 cluster.CrowdV3 }
 
     /// Clusters outside the view are skipped: the broadcast gantry sits above the main stand, whose nearest seats
     /// would otherwise be drawn at full detail behind the lens. Consecutive visible clusters of one piece at one
     /// level merge into a single instanced draw.
     let batches (kit: StadiumKitData) (build: StadiumBuild) (eye: Vector3) (viewProjection: Matrix4x4) : KitBatch[] =
-        let result = ResizeArray<KitBatch>()
-        let planes = frustumPlanes viewProjection
-
-        for cluster in
-            build.Clusters
-            |> Seq.filter (fun cluster -> visible planes cluster.Centre cluster.Radius) do
-            let distance =
-                MathF.Max(0.0f, Vector3.Distance(eye, cluster.Centre) - cluster.Radius)
-
-            let lod = lodFor kit.Pieces[cluster.Piece] distance
-
-            if result.Count > 0 then
-                let last = result[result.Count - 1]
-
-                if
-                    last.Piece = cluster.Piece
-                    && last.Lod = lod
-                    && int (last.FirstInstance + last.InstanceCount) = cluster.FirstInstance
-                then
-                    result[result.Count - 1] <-
-                        { last with
-                            InstanceCount = last.InstanceCount + uint32 cluster.InstanceCount }
-                else
-                    result.Add
-                        { Piece = cluster.Piece
-                          Lod = lod
-                          FirstInstance = uint32 cluster.FirstInstance
-                          InstanceCount = uint32 cluster.InstanceCount }
-            else
-                result.Add
-                    { Piece = cluster.Piece
-                      Lod = lod
-                      FirstInstance = uint32 cluster.FirstInstance
-                      InstanceCount = uint32 cluster.InstanceCount }
-
-        result.ToArray()
+        let kitOut = ResizeArray<KitBatch>()
+        let crowdOut = ResizeArray<CrowdBatch>()
+        collectBatches kit build -1 eye viewProjection kitOut crowdOut
+        kitOut.ToArray()
 
     /// The static shadow cache renders once, so every instance uses one coarse level: shadows of a 0.8 m seat need
     /// no back-rest detail, and a fixed level keeps the cached map independent of where the camera started.
@@ -746,3 +914,31 @@ module StadiumGeometry =
               FirstInstance = uint32 first
               InstanceCount = uint32 count })
         |> Array.filter (fun batch -> batch.InstanceCount > 0u)
+
+/// The ground a match is about to show, built off the render thread while the viewer loads its other assets.
+/// Generation took over a second after the GPU was ready, so the first frame waited for it.
+module StadiumPrefetch =
+    let private gate = obj ()
+
+    let mutable private pending: (StadiumIdentity * System.Threading.Tasks.Task<Result<StadiumBuild, string>>) option =
+        None
+
+    /// Starts building the ground; asking again for the same ground reuses the work. Only the latest ground is kept,
+    /// so a career of different stadiums never accumulates geometry.
+    let request (assetDirectory: string) (identity: StadiumIdentity) =
+        lock gate (fun () ->
+            match pending with
+            | Some(wanted, _) when wanted = identity -> ()
+            | _ ->
+                let build =
+                    System.Threading.Tasks.Task.Run(fun () ->
+                        StadiumKit.load (System.IO.Path.Combine(assetDirectory, "StadiumKit"))
+                        |> Result.bind (fun (kit, _) -> StadiumGeometry.build kit identity))
+
+                pending <- Some(identity, build))
+
+    let tryGet (identity: StadiumIdentity) =
+        lock gate (fun () ->
+            match pending with
+            | Some(wanted, build) when wanted = identity -> Some build
+            | _ -> None)

@@ -1,0 +1,22 @@
+{
+  "Name": "Long-sleeved winger",
+  "Height": 183,
+  "Weight": 76,
+  "Look": {
+    "HairStyle": "afro",
+    "HairColour": "black",
+    "Beard": "stubble",
+    "SkinTone": 9,
+    "BootColour": "#F2F2EE",
+    "BootAccent": "#E2353B",
+    "Sleeves": "long",
+    "Build": "lean",
+    "ShirtNumber": 7
+  },
+  "Kit": {
+    "Primary": "#0E7A3E",
+    "Secondary": "#F2F2EE",
+    "Trim": "#F2C21A",
+    "Pattern": "Hoops"
+  }
+}

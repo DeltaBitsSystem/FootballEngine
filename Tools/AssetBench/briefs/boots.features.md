@@ -11,7 +11,7 @@ Commons). Text only here; no reference pixels. Built by `Tools/MatchViewer3D/Pro
 | Node and primitive | `FE Boots` in `player.glb`, exactly one primitive `FE Boots Mesh`, skinned to the foot and toe bones |
 | Ground socket | lowest vertices per side: at least 3 at exactly the same height with spread along x and forward. Stud tips at z = 0 |
 | Ball socket | front-most vertices per side (Blender −y), at least 2 at exactly the same value. The toe closing line |
-| Material | atlas tile 5 (boots), one material; parts told apart by the `fe_boot_part` vertex attribute at paint time |
+| Material | atlas tile 5 (boots), one material; parts told apart by the `fe_boot_part` vertex attribute at paint time. The tile holds shade, an accent zone and a neutral flag; each player's `BootColour` and `BootAccent` colour the upper and its accents per instance, while laces, lining and studs keep their painted grey |
 | Rest pose | the bare foot floats `bootSoleM` 0.012 m above the ground; plate and studs fit inside that |
 | Budget | about 10k triangles for both boots (whole player about 46k); no per-player LOD in the renderer |
 

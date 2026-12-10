@@ -1,8 +1,12 @@
 """Step 4: author the 18 procedural clips on the ProAthlete rig and export the runtime character pack.
 
 blender -b --python-exit-code 1 --python Tools/MatchViewer3D/ProAthlete/build_pack.py
-Reads Pro-Athlete/uv.blend and the painted atlas; writes player.glb, player-motion.json (schema 3) and mips
+Reads Pro-Athlete/uv.blend and the painted atlas; writes player.glb, player-motion.json (schema 4) and mips
 into Pro-Athlete/. The live MatchViewer assets are only replaced by promote.py.
+
+Every optional part (hair styles, beard shells, long sleeves) is a mesh node of its own; the manifest's 'parts'
+names each node's part id, which the runtime shows or hides per player from his appearance. 'appearance' carries
+the catalogue the runtime resolves an appearance against, so the ids live in one file (appearance.json).
 """
 import hashlib, importlib.util, json, sys
 from pathlib import Path
@@ -25,7 +29,11 @@ def load(name, relative):
 bpy.ops.wm.open_mainfile(filepath=str(C.OUT / 'uv.blend'))
 scene = bpy.context.scene
 rig = bpy.data.objects['FINAL_Rig']
-MESHES = ['FE Skin', 'FE Eyes', 'FE Hair', 'FE Jersey', 'FE Shorts', 'FE Socks', 'FE Boots']
+STYLES = json.loads((C.OUT / 'styles-report.json').read_text())
+CATALOGUE = json.loads(Path(__file__).with_name('appearance.json').read_text())
+ATLAS = json.loads((C.OUT / 'atlas-report.json').read_text())
+PARTS = STYLES['parts']
+MESHES = ['FE Skin', 'FE Eyes', 'FE Jersey', 'FE Shorts', 'FE Socks', 'FE Boots'] + [p['object'] for p in PARTS]
 motion, motion_path = load('pa_motion', 'FootballEngine.Client/Assets/MatchViewer/player_authoring.py')
 
 # The generator's stance targets put the ankle at 0.095 m; this rig's rest ankle includes the boot sole.
@@ -106,10 +114,20 @@ bpy.ops.wm.save_as_mainfile(filepath=str(C.OUT / 'player-source.blend'))
 
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 manifest = {
-    'schemaVersion': 3, 'rigSchemaVersion': 2,
+    'schemaVersion': 4, 'rigSchemaVersion': 2,
     'author': 'FootballEngine ProAthlete: MPFB CC0 anatomical base, project-authored rig mapping, kit, hair and atlas pixels',
     'qualityStatus': 'ProAthlete semi-realistic base; native acceptance in progress',
-    'atlas': {'columns': 4, 'homeRows': 2, 'materials': C.ATLAS_MATERIALS},
+    'atlas': {'columns': 4, 'rows': 4, 'materials': C.ATLAS_MATERIALS,
+              'tiles': [C.tile_material(t) for t in C.ATLAS_TILES], 'numerals': ATLAS['numerals']},
+    'parts': [{'node': p['object'], 'kind': p['kind'], 'id': p['id'], 'part': p['part']} for p in PARTS],
+    'appearance': {
+        'hair': [{'id': h['id'], 'part': h['part']} for h in CATALOGUE['hair']],
+        'beard': [{'id': b['id'], 'part': b.get('part', 0), 'threshold': b['threshold'], 'shadow': b['shadow']}
+                  for b in CATALOGUE['beard']['styles']],
+        'beardEdge': CATALOGUE['beard']['edge'],
+        'sleeves': [{'id': 'short', 'part': 0}, {'id': CATALOGUE['sleeve']['id'], 'part': CATALOGUE['sleeve']['part']}],
+        'runtime': CATALOGUE['runtime'],
+    },
     'coordinates': {'forward': '+Z', 'units': 'metres', 'up': '+Y'},
     'joints': len(rig.data.bones),
     'clips': clips,
@@ -122,7 +140,7 @@ mips.build(C.OUT)
 geometry_mod, _ = load('pa_rig_geometry', 'Tools/MatchViewer3D/MotionRework/rig_geometry.py')
 geometry = geometry_mod.derive(glb)
 manifest = json.loads((C.OUT / 'player-motion.json').read_text())
-manifest.update(schemaVersion=3, rigSchemaVersion=2, rigGeometry=geometry)
+manifest.update(schemaVersion=4, rigSchemaVersion=2, rigGeometry=geometry)
 (C.OUT / 'player-motion.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
 print('PACK_BUILT', json.dumps({'clips': len(clips), 'glbBytes': glb.stat().st_size, 'sockets': geometry['sockets'],
                                 'motionSource': str(motion_path)}), flush=True)

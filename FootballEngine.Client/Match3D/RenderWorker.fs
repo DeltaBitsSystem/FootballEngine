@@ -31,8 +31,13 @@ type RenderWorker<'Input, 'Renderer when 'Renderer :> IDisposable>
 
                 while not (lock gate (fun () -> stopping)) do
                     match read () with
-                    | Some input when render renderer input -> ()
-                    | _ -> changed.WaitOne() |> ignore
+                    | Some latestInput -> render renderer latestInput |> ignore
+                    | None -> ()
+
+                    // Pace rendering to incoming Publish ticks (PresentationLoop VSync / layout updates)
+                    // instead of spinning at 100% CPU in Mailbox mode.
+                    if not (lock gate (fun () -> stopping)) then
+                        changed.WaitOne() |> ignore
         with error ->
             lock gate (fun () -> stopping <- true)
             onError error

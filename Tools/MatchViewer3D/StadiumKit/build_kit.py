@@ -42,8 +42,14 @@ PLAIN = {
     "curtain_glass": ((0.05, 0.075, 0.09), 0.06, 0.0, 0.0, 0.0),
     # A gap too narrow to model reads by its shade alone; a textured strip that thin sparkles.
     "shadow_gap": ((0.003, 0.003, 0.004), 0.95, 0.0, 0.0, 0.0),
-    "flag_cloth": ((0.95, 0.85, 0.1), 0.8, 0.0, 0.0, 0.0),
+    "flag_cloth": ((0.95, 0.85, 0.1), 0.7, 0.0, 0.0, 0.0),
+    "flag_sleeve": ((0.95, 0.85, 0.1), 0.7, 0.0, 0.0, 0.0),
+    "flag_post": ((0.82, 0.82, 0.80), 0.35, 0.0, 0.0, 0.0),
+    "flag_cap": ((0.035, 0.035, 0.04), 0.7, 0.0, 0.0, 0.0),
+    "flag_socket": ((0.035, 0.035, 0.04), 0.7, 0.0, 0.0, 0.0),
 }
+# Materials the runtime moves in the wind: the post and what rides on it bend from the socket; the cloth also waves.
+WIND = {"flag_post": "post", "flag_cap": "post", "flag_sleeve": "post", "flag_cloth": "cloth"}
 
 
 def args():
@@ -141,8 +147,10 @@ def material_entry(full_id, lib):
     if base in PLAIN:
         col, rough, metal, trans, emit = PLAIN[base]
         e.update(baseColor=list(col), roughness=rough, metallic=metal, transmission=trans, emissive=emit)
-        if base == "flag_cloth":
+        if base in ("flag_cloth", "flag_sleeve"):
             e["tintRole"] = "clubPrimary"
+        if base in WIND:
+            e["wind"] = WIND[base]
         return e
     if base == "led_screen":
         e.update(baseColor=[0.02, 0.02, 0.02], roughness=0.25, metallic=0.0, emissiveContent="runtime",

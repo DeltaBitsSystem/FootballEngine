@@ -39,9 +39,15 @@ module FrameEncoder =
         let scene = frame.Scene
         let all = frame.Draws
 
-        let drawAll (renderPass: nativeptr<RenderPassEncoder>) (selected: Draw<GpuMesh> list) =
-            for draw in selected do
-                ViewerSystems.encode api renderPass draw
+        let drawLayer (renderPass: nativeptr<RenderPassEncoder>) layer =
+            for draw in all do
+                if draw.Layer = layer then
+                    ViewerSystems.encode api renderPass draw
+
+        let drawShadow (renderPass: nativeptr<RenderPassEncoder>) role =
+            for draw in all do
+                if draw.Shadow = role then
+                    ViewerSystems.encode api renderPass draw
 
         let finish (renderPass: nativeptr<RenderPassEncoder>) =
             api.RenderPassEncoderEnd(renderPass)
@@ -51,16 +57,14 @@ module FrameEncoder =
         | ShadowPass ->
             // Static casters are rendered once; later frames copy the cached depth and add only moving geometry.
             if not frame.StaticShadowsReady then
-                let casters = DrawList.shadowCasters StaticCaster all
-
                 for target in [ PitchStatic; SurroundStatic ] do
                     let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, target)
-                    drawAll renderPass casters
+                    drawShadow renderPass StaticCaster
                     finish renderPass
 
             scene.Shadows.CopyStatic(encoder)
             let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, PitchDynamic)
-            drawAll renderPass (DrawList.shadowCasters DynamicCaster all)
+            drawShadow renderPass DynamicCaster
             finish renderPass
         | MainPass ->
             let mutable color = RenderPassColorAttachment()
@@ -97,7 +101,7 @@ module FrameEncoder =
                 NativePtr.nullPtr<uint32>
             )
 
-            drawAll renderPass (DrawList.inLayer SceneLayer all)
+            drawLayer renderPass SceneLayer
             // Procedural passes switch pipelines, so the scene pipeline is restored before the next mesh draws.
             scene.Sky.Encode(renderPass)
             api.RenderPassEncoderSetPipeline(renderPass, scene.Pipeline)
@@ -107,9 +111,9 @@ module FrameEncoder =
 
             // Glazing composites over turf and grass blades, which are opaque and must already be in the target.
             api.RenderPassEncoderSetPipeline(renderPass, scene.BlendedPipeline)
-            drawAll renderPass (DrawList.inLayer BlendedLayer all)
+            drawLayer renderPass BlendedLayer
             api.RenderPassEncoderSetPipeline(renderPass, scene.Pipeline)
-            drawAll renderPass (DrawList.inLayer OverlayLayer all)
+            drawLayer renderPass OverlayLayer
             finish renderPass
         | BloomPass -> frame.Output.EncodeBloom(encoder)
         | OutputPass ->

@@ -1,7 +1,211 @@
 {
+  "appearance": {
+    "beard": [
+      {
+        "id": "clean",
+        "part": 0,
+        "shadow": 0.08,
+        "threshold": 2.0
+      },
+      {
+        "id": "stubble",
+        "part": 0,
+        "shadow": 0.55,
+        "threshold": 0.02
+      },
+      {
+        "id": "goatee",
+        "part": 0,
+        "shadow": 0.85,
+        "threshold": 0.72
+      },
+      {
+        "id": "short",
+        "part": 11,
+        "shadow": 0.8,
+        "threshold": 0.25
+      },
+      {
+        "id": "full",
+        "part": 12,
+        "shadow": 0.9,
+        "threshold": 0.15
+      }
+    ],
+    "beardEdge": 0.2,
+    "hair": [
+      {
+        "id": "shaved",
+        "part": 1
+      },
+      {
+        "id": "buzz",
+        "part": 2
+      },
+      {
+        "id": "fade",
+        "part": 3
+      },
+      {
+        "id": "short",
+        "part": 4
+      },
+      {
+        "id": "quiff",
+        "part": 5
+      },
+      {
+        "id": "curly",
+        "part": 6
+      },
+      {
+        "id": "afro",
+        "part": 7
+      },
+      {
+        "id": "medium",
+        "part": 8
+      },
+      {
+        "id": "ponytail",
+        "part": 9
+      },
+      {
+        "id": "bun",
+        "part": 10
+      }
+    ],
+    "runtime": {
+      "alternateKits": [
+        [
+          "#F2F2EE",
+          "#16181C"
+        ],
+        [
+          "#16181C",
+          "#F2F2EE"
+        ]
+      ],
+      "beardCover": 0.82,
+      "browStrength": 0.92,
+      "builds": {
+        "athletic": 0.0,
+        "heavy": 0.008,
+        "lean": -0.0015,
+        "slim": -0.003,
+        "stocky": 0.004
+      },
+      "clashDistance": 0.3,
+      "comment": "Read by the viewer (copied into player-motion.json by build_pack.py). Colours are sRGB #RRGGBB; lengths in metres in the glTF bind pose (+Y up, +Z forward, the wearer's left is +X). Skin tones run light to dark and stay within measured skin albedo: a lighter first step renders as white plastic in sunlight. skinScatter is the share of sun and sky light on skin that returns red-shifted: blood under the skin keeps it warm in the shade of a blue sky. hairSheen is the grazing highlight that shows a haircut's locks. hairSheen is the hair's grazing fibre highlight; hairCrownSheen is the share of it kept on the crown, which faces the sun and read as bare scalp at full strength. beardCover is how far a painted beard covers the skin: even a dense beard lets skin through between hairs.",
+      "flushTint": [
+        0.95,
+        0.55,
+        0.5
+      ],
+      "girthBand": {
+        "comment": "Build inflates the body and its clothes along their normals by the same distance, so cloth stays outside skin. It fades out below the shins and above the neck: boots keep their ground contact and the head its hair.",
+        "from": [
+          0.14,
+          0.3
+        ],
+        "to": [
+          1.42,
+          1.52
+        ]
+      },
+      "hairColours": {
+        "auburn": "#7A3A22",
+        "black": "#221C18",
+        "blond": "#C8A468",
+        "brown": "#5A3E2A",
+        "darkBrown": "#34261C",
+        "ginger": "#B05A2A",
+        "grey": "#B4AEA6",
+        "lightBrown": "#8A6644",
+        "platinumBlond": "#E0D2AE"
+      },
+      "hairCrownSheen": 0.3,
+      "hairSheen": 0.12,
+      "keeperKits": [
+        [
+          "#2BB34A",
+          "#111214"
+        ],
+        [
+          "#F2C21A",
+          "#111214"
+        ],
+        [
+          "#7A2AB8",
+          "#F2F2EE"
+        ],
+        [
+          "#E2622A",
+          "#111214"
+        ]
+      ],
+      "officials": {
+        "boots": "#111214",
+        "dark": "#1C1C1E",
+        "hair": "short",
+        "hairColour": "darkBrown",
+        "shirt": "#E5DC1A",
+        "skinTone": 4
+      },
+      "shirt": {
+        "backNumber": {
+          "centreY": 1.2,
+          "halfWidth": 0.16,
+          "height": 0.25
+        },
+        "bandCentreY": 1.25,
+        "bandHalfHeight": 0.07,
+        "digitAdvance": 1.08,
+        "frontNumber": {
+          "centreX": 0.0,
+          "centreY": 1.22,
+          "halfWidth": 0.08,
+          "height": 0.1
+        },
+        "hoopHeight": 0.1,
+        "sashHalfWidth": 0.07,
+        "sleeveFromX": 0.2,
+        "stripeWidth": 0.075,
+        "torsoAxisZ": -0.027
+      },
+      "skinScatter": 0.14,
+      "skinTones": [
+        "#EAC0A6",
+        "#DDAF90",
+        "#CF9F7D",
+        "#C08C68",
+        "#AD7956",
+        "#976446",
+        "#80533A",
+        "#70482F",
+        "#5E3D2A",
+        "#4C3122"
+      ],
+      "stature": {
+        "comment": "The rig is authored at referenceCm without boots. A player's height scales the whole skinned body about the ground under it, so the soles stay on the ground and his stride grows with him; the clamp keeps implausible data from breaking ball contact by more than a few centimetres.",
+        "maxScale": 1.23,
+        "minScale": 0.8,
+        "referenceCm": 180
+      }
+    },
+    "sleeves": [
+      {
+        "id": "short",
+        "part": 0
+      },
+      {
+        "id": "long",
+        "part": 13
+      }
+    ]
+  },
   "atlas": {
     "columns": 4,
-    "homeRows": 2,
     "materials": [
       "jersey",
       "shorts",
@@ -11,6 +215,35 @@
       "boots",
       "trim",
       "eyes"
+    ],
+    "numerals": {
+      "columns": 4,
+      "digits": "0123456789",
+      "font": "BarlowCondensed-ExtraBold.ttf",
+      "glyphHeight": 0.82,
+      "glyphWidth": 0.7539,
+      "licence": "SIL Open Font License 1.1",
+      "rows": 3,
+      "tile": 15
+    },
+    "rows": 4,
+    "tiles": [
+      "jersey",
+      "shorts",
+      "socks",
+      "skin",
+      "hair",
+      "boots",
+      "trim",
+      "eyes",
+      "skin",
+      "hair",
+      "hair",
+      "hair",
+      "jersey",
+      "none",
+      "none",
+      "none"
     ]
   },
   "author": "FootballEngine ProAthlete: MPFB CC0 anatomical base, project-authored rig mapping, kit, hair and atlas pixels",
@@ -194,7 +427,7 @@
   },
   "file": {
     "path": "player.glb",
-    "sha256": "8b1367b14483546db548322cdfec078c8aa0297ada6dd082668f9ca7fcac8280"
+    "sha256": "f49fdc7c004a05c18a49f0c2469562648c8448b3d90a50fd074e4d04fa98e986"
   },
   "joints": 60,
   "mipFiltering": "linear-light albedo; normalized tangent normals; GGX alpha-squared roughness with accumulated normal variance",
@@ -203,49 +436,49 @@
       {
         "height": 2048,
         "path": "player-albedo-mip-01.png",
-        "sha256": "f90809021d4a61d2b7ef4e6bc0490180f15fef77df024236d7a65b8256a153e0",
+        "sha256": "e35062dd5367e54835cc03c78b5b7328490111c3b777b358b9d4eaf5d84b878e",
         "width": 2048
       },
       {
         "height": 1024,
         "path": "player-albedo-mip-02.png",
-        "sha256": "3b851074be1457c5f225e9f4972308a25bc48727c16fc35e8d804c3d38a6da7f",
+        "sha256": "34eb2b6c0bb3c9a6946574d3887973e744ce889888803b131748885c4abf6acd",
         "width": 1024
       },
       {
         "height": 512,
         "path": "player-albedo-mip-03.png",
-        "sha256": "35e0783716118dbb2eb88d470d9fc2fc0e7dadf9a32d29657b73ece42ca73fd9",
+        "sha256": "bb9774179ebd14dee3aea41951441bdb66ea1d2970267c49bf75af1110e77e8a",
         "width": 512
       },
       {
         "height": 256,
         "path": "player-albedo-mip-04.png",
-        "sha256": "855270a787a4b3b07f9bdfa0c5cf8119c97c373eead78823a3ee0bff9c22544d",
+        "sha256": "26ff7c75fd1cae83657e330d230bb40ddd9b4bf5279d889aed6d18db23986e06",
         "width": 256
       },
       {
         "height": 128,
         "path": "player-albedo-mip-05.png",
-        "sha256": "5581275a1556fa7c01070f8dd03af0f2ffebbfa6c64a9f0aae314f2a2ff7722e",
+        "sha256": "ebdffa658f9d08ff7f9966aa3ad4652e0e86f5fba0b7f9c510ec3e6d789da7f6",
         "width": 128
       },
       {
         "height": 64,
         "path": "player-albedo-mip-06.png",
-        "sha256": "b0ba7ce1ac0022b41293f485eea324ff8294ac48a92df4536040ade0d83c5373",
+        "sha256": "fb70671442ce00a2899b7cb4011a98bf3f9bba1f908233da3b56b8beaccfd0c9",
         "width": 64
       },
       {
         "height": 32,
         "path": "player-albedo-mip-07.png",
-        "sha256": "0323c44a4a5544f9efec0315e5906c6a6a231289508af71d28615a253ba34685",
+        "sha256": "bbc129b62bf44490bf7292277310249c3f9d2e09db54070d9684a7a9056e86fd",
         "width": 32
       },
       {
         "height": 16,
         "path": "player-albedo-mip-08.png",
-        "sha256": "5827598382b002920fe949d33a2ba7b894e1a5cfd534e8f3967486efccc8013b",
+        "sha256": "e0d310cbc55e0e86edf8012c52ac03ba4ef862524fe56398d6f944d074ac6a48",
         "width": 16
       }
     ],
@@ -253,56 +486,136 @@
       {
         "height": 2048,
         "path": "player-normal-roughness-mip-01.png",
-        "sha256": "1026de17c5c75b5b58152145d0f87b1a8ed84f78bb5e65f607b9405747979fb7",
+        "sha256": "b0d3f75af749a06f9262f4a92e6f36e9abbf24d6b2ec1717e27f7291b957aeff",
         "width": 2048
       },
       {
         "height": 1024,
         "path": "player-normal-roughness-mip-02.png",
-        "sha256": "47814d07187906fb8496dd3d2b9773806e924f5fc68a5cc4e0ec57f0a52f8ed2",
+        "sha256": "01cde8bb68afd01bc77f73ee83101591183204614ea3a771b5184af1b98cae42",
         "width": 1024
       },
       {
         "height": 512,
         "path": "player-normal-roughness-mip-03.png",
-        "sha256": "ac9c2191a2aa6b017f1528073a99537c77c5073e573141417654e57d8e2dd58b",
+        "sha256": "66d996bcc15f911326434ab1c35f88c0e5d93354f0156e678869bb8f4aedd063",
         "width": 512
       },
       {
         "height": 256,
         "path": "player-normal-roughness-mip-04.png",
-        "sha256": "becfa4d2bbd633d4c7165cbfb769b63d754591d1961928cc678f0cd8e58dd077",
+        "sha256": "d32af7d8c26a29f2b3d9545bdc264be061c813fb887d350e3a35e389bd731786",
         "width": 256
       },
       {
         "height": 128,
         "path": "player-normal-roughness-mip-05.png",
-        "sha256": "d7f17f156fe26256190c4383813254f7d82deef9a84f3259998c3b843a8b2eb4",
+        "sha256": "926eacf671631d4c717e54ee1950a7a83bd49ca31d2b39e9748b10dfc2e90e4f",
         "width": 128
       },
       {
         "height": 64,
         "path": "player-normal-roughness-mip-06.png",
-        "sha256": "4e1870a73dda576435cdd4801b83ae46571b6b3148cbcb8fc2d12a7818d90d86",
+        "sha256": "da362966688c16084c048088db72f1023d439d0e7e3a23e863c52e48aef155ff",
         "width": 64
       },
       {
         "height": 32,
         "path": "player-normal-roughness-mip-07.png",
-        "sha256": "f62cb5ab94fd19d88b54347111724389b75b8d900db84d0e9b9ef07a7ce88d1e",
+        "sha256": "ab0402e80bd85c64e2fbaf92b9c9f3c508c8e41837194f2e553a2b28589c9939",
         "width": 32
       },
       {
         "height": 16,
         "path": "player-normal-roughness-mip-08.png",
-        "sha256": "3e5fd9b2bee045295e1dc20211df8a2a26c02db9e4c3fa4c00b2edab242fcf6b",
+        "sha256": "3dd2553aed4415a020880834ba9923a0086699e73e1bb8ccea984072e0a627d7",
         "width": 16
       }
     ]
   },
+  "parts": [
+    {
+      "id": "shaved",
+      "kind": "hair",
+      "node": "FE Hair shaved",
+      "part": 1
+    },
+    {
+      "id": "buzz",
+      "kind": "hair",
+      "node": "FE Hair buzz",
+      "part": 2
+    },
+    {
+      "id": "fade",
+      "kind": "hair",
+      "node": "FE Hair fade",
+      "part": 3
+    },
+    {
+      "id": "short",
+      "kind": "hair",
+      "node": "FE Hair short",
+      "part": 4
+    },
+    {
+      "id": "quiff",
+      "kind": "hair",
+      "node": "FE Hair quiff",
+      "part": 5
+    },
+    {
+      "id": "curly",
+      "kind": "hair",
+      "node": "FE Hair curly",
+      "part": 6
+    },
+    {
+      "id": "afro",
+      "kind": "hair",
+      "node": "FE Hair afro",
+      "part": 7
+    },
+    {
+      "id": "medium",
+      "kind": "hair",
+      "node": "FE Hair medium",
+      "part": 8
+    },
+    {
+      "id": "ponytail",
+      "kind": "hair",
+      "node": "FE Hair ponytail",
+      "part": 9
+    },
+    {
+      "id": "bun",
+      "kind": "hair",
+      "node": "FE Hair bun",
+      "part": 10
+    },
+    {
+      "id": "short",
+      "kind": "beard",
+      "node": "FE Beard short",
+      "part": 11
+    },
+    {
+      "id": "full",
+      "kind": "beard",
+      "node": "FE Beard full",
+      "part": 12
+    },
+    {
+      "id": "long",
+      "kind": "sleeve",
+      "node": "FE Sleeve long",
+      "part": 13
+    }
+  ],
   "qualityStatus": "ProAthlete semi-realistic base; native acceptance in progress",
   "rigGeometry": {
-    "glbSha256": "8b1367b14483546db548322cdfec078c8aa0297ada6dd082668f9ca7fcac8280",
+    "glbSha256": "f49fdc7c004a05c18a49f0c2469562648c8448b3d90a50fd074e4d04fa98e986",
     "sockets": {
       "L": {
         "ballWorldBind": [
@@ -374,15 +687,15 @@
     "version": 1
   },
   "rigSchemaVersion": 2,
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "textures": [
     {
       "path": "player-albedo.png",
-      "sha256": "f728fe5d594d3e3653327da4a8cf83c7bd39bc8517097d59a217361791ee572d"
+      "sha256": "931e758bdf51d59e244bee8136a53b288e91a0abc21dbd4a0da71682b3d088a1"
     },
     {
       "path": "player-normal-roughness.png",
-      "sha256": "890827166b04daa54222c6c35dcf0fe8bffa2f8803be243f8db31bd4a2645a2d"
+      "sha256": "4cbe2d764aed2e80fa80163e4a5d7c1597e0c7750ae8b39c5c41f17ef127ba8d"
     }
   ]
 }

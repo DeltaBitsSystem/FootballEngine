@@ -2,7 +2,7 @@
 
 blender -b --python-exit-code 1 --python Tools/MatchViewer3D/ProAthlete/bake_folds.py
 Reads Pro-Athlete/uv.blend (runtime garments with atlas UVs, plus the 'HI <garment>' drapes kept by build_kit.py),
-writes folds-normal.png (4096 x 2048, the home half of the atlas, Blender OpenGL convention) for paint_atlas.py.
+writes folds-normal.png (4096 x 2048, the top half of the atlas that holds the jersey and shorts tiles, Blender OpenGL convention) for paint_atlas.py.
 The bake is the only place cloth folds finer than the runtime edges enter the game; nothing is painted by hand.
 """
 import importlib.util, json, sys
@@ -63,7 +63,7 @@ for name in ('FE Jersey', 'FE Shorts'):
     if low is None or hi is None:
         continue
     drop_inner_shell(low)
-    # Atlas UVs place home rows in Blender V 0.5..1; the bake image covers exactly that half.
+    # The garment tiles sit in the atlas top rows, Blender V 0.5..1; the bake image covers exactly that half.
     uv = low.data.uv_layers['Atlas']
     bake_uv = low.data.uv_layers.new(name='FoldBake')
     for src, dst in zip(uv.data, bake_uv.data):

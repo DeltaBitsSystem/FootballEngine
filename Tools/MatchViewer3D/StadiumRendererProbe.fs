@@ -60,6 +60,10 @@ type private ProbePitch() =
     let motionPace =
         match Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_GAIT") with
         | "run" -> 2.25
+        // A 4 m/s jog, where the authored jog cycles play.
+        | "jog" -> 4.0 / 2.4
+        // Core's top speed, 8.5 m/s, over the scene's 2.4 m/s cruise.
+        | "sprint" -> 8.5 / 2.4
         | _ -> 1.0
 
     let curvedMotion =
@@ -529,14 +533,6 @@ type private ProbePitch() =
                             FootballEngine.LiveMatch.MatchPeriod.SecondHalf
                         else
                             FootballEngine.LiveMatch.MatchPeriod.FirstHalf
-                      HomePossession = 62
-                      AwayPossession = 38
-                      HomeShots = 8
-                      AwayShots = 5
-                      HomeOnTarget = 4
-                      AwayOnTarget = 2
-                      HomePasses = 132
-                      AwayPasses = 96
                       HomeColor = 0xD71920u
                       AwayColor = 0x00529Fu
                       ShootoutScore = None }

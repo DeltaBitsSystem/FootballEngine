@@ -1,7 +1,12 @@
-"""Step 3a: lay every surface into the runtime 4x4 atlas tiles and export a rasterisable surface sample.
+"""Step 3a: lay every surface into the runtime 4x4 atlas and export a rasterisable surface sample.
 
 blender -b --python-exit-code 1 --python Tools/MatchViewer3D/ProAthlete/build_uv.py
-Reads Pro-Athlete/kit.blend, writes Pro-Athlete/uv.blend and surface-sample.npz (consumed by paint_atlas.py).
+Reads Pro-Athlete/styles.blend, writes Pro-Athlete/uv.blend and surface-sample.npz (consumed by paint_atlas.py).
+
+The atlas holds neutral shading and masks, not team colours, so all sixteen tiles are geometry or glyphs
+(ATLAS_TILES in common.py). The face has a tile of its own: close cameras read it, and sharing the body's tile left
+it about 450 px across. Each hair style owns a quarter tile, because the painter works from 3D positions and two
+styles in one place would paint over each other.
 """
 import importlib.util, json, math, sys
 from pathlib import Path
@@ -12,18 +17,15 @@ sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
 C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
 
-bpy.ops.wm.open_mainfile(filepath=str(C.OUT / 'kit.blend'))
-rig = bpy.data.objects['FINAL_Rig']
-OBJECTS = ['FE Skin', 'FE Eyes', 'FE Hair', 'FE Jersey', 'FE Shorts', 'FE Socks', 'FE Boots']
-objs = [bpy.data.objects[n] for n in OBJECTS]
-TILE = {name: i for i, name in enumerate(C.ATLAS_MATERIALS)}
-# Island density multipliers: faces are what close cameras read; hidden torso skin is already deleted.
-SKIN_DENSITY = {'head': 3.0, 'hand': 1.5}
-
-
-def tile_of(obj, poly):
-    return TILE[obj.data.materials[poly.material_index].name.replace('FE ', '')]
-
+bpy.ops.wm.open_mainfile(filepath=str(C.OUT / 'styles.blend'))
+STYLES = json.loads((C.OUT / 'styles-report.json').read_text())
+BASE = ['FE Skin', 'FE Eyes', 'FE Jersey', 'FE Shorts', 'FE Socks', 'FE Boots']
+PARTS = [p['object'] for p in STYLES['parts']]
+objs = [bpy.data.objects[n] for n in BASE + PARTS]
+TILE = {name: i for i, name in enumerate(C.ATLAS_TILES)}
+# Island density multiplier on the body tile: hands are the next thing close cameras read after the face.
+HAND_DENSITY = 1.5
+QUARTERS = [(0, 0), (.5, 0), (0, .5), (.5, .5)]
 
 for o in objs:
     me = o.data
@@ -36,8 +38,11 @@ for o in objs:
     for uv in [u for u in me.uv_layers if u.name != 'Atlas']:
         me.uv_layers.remove(uv)
 
-scene = bpy.context.scene
-scene.tool_settings.use_uv_select_sync = True
+bpy.context.scene.tool_settings.use_uv_select_sync = True
+
+
+def material_tile(obj, poly):
+    return obj.data.materials[poly.material_index].name.replace('FE ', '')
 
 
 def uv_islands(bm, uv, faces):
@@ -56,7 +61,6 @@ def uv_islands(bm, uv, faces):
                     g = e_link.face
                     if g in seen or g not in faces:
                         continue
-                    # Shared edge is continuous in UV when both endpoints coincide.
                     a, b = key(l), key(l.link_loop_next)
                     c, d = key(e_link), key(e_link.link_loop_next)
                     if {a, b} == {c, d}:
@@ -65,74 +69,115 @@ def uv_islands(bm, uv, faces):
     return islands
 
 
-report = {}
-for tile_name, tile in TILE.items():
-    members = [o for o in objs if any(tile_of(o, p) == tile for p in o.data.polygons)]
-    if not members:
-        continue
-    bpy.ops.object.mode_set(mode='OBJECT') if bpy.context.object and bpy.context.object.mode != 'OBJECT' else None
+def skin_split():
+    """Body and face faces of the skin; an island goes to the face tile when it is mostly head or neck."""
+    o = bpy.data.objects['FE Skin']
+    bm = bmesh.new(); bm.from_mesh(o.data)
+    uv = bm.loops.layers.uv['Atlas']; dl = bm.verts.layers.deform.active
+    gid = {g.name: g.index for g in o.vertex_groups}
+    head_ids = {gid['head']}
+    hand_ids = {gid[n] for n in gid if n.startswith(('hand.', 'thumb', 'index', 'middle', 'ring', 'little'))}
+    face, hand = set(), {}
+    for island in uv_islands(bm, uv, bm.faces):
+        verts = {v for f in island for v in f.verts}
+        head = np.mean([sum(w for g, w in v[dl].items() if g in head_ids) for v in verts])
+        hand_w = np.mean([sum(w for g, w in v[dl].items() if g in hand_ids) for v in verts])
+        for f in island:
+            if head > .5:
+                face.add(f.index)
+            else:
+                hand[f.index] = hand_w
+    bm.free()
+    return face, hand
+
+
+FACE, HAND = skin_split()
+
+
+def layout(members, tile, rect=(0, 0, 1, 1), mode='project', density=None):
+    """UV the selected faces of `members` ({object: face filter}) and pack them into `rect` of `tile`."""
+    if bpy.context.object and bpy.context.object.mode != 'OBJECT':
+        bpy.ops.object.mode_set(mode='OBJECT')
     bpy.ops.object.select_all(action='DESELECT')
     for o in members:
         o.select_set(True)
-    bpy.context.view_layer.objects.active = members[0]
+    bpy.context.view_layer.objects.active = next(iter(members))
     bpy.ops.object.mode_set(mode='EDIT')
-    for o in members:
+    for o, keep in members.items():
         bm = bmesh.from_edit_mesh(o.data)
         for f in bm.faces:
-            f.select = tile_of(o, o.data.polygons[f.index]) == tile
+            f.select = keep(o, f)
         bmesh.update_edit_mesh(o.data)
-    if tile_name == 'skin':
+    if mode == 'skin':
         bpy.ops.uv.average_islands_scale()
-        o = bpy.data.objects['FE Skin']
-        bm = bmesh.from_edit_mesh(o.data); uv = bm.loops.layers.uv.active; dl = bm.verts.layers.deform.active
-        gid = {g.name: g.index for g in o.vertex_groups}
-        head_ids = {gid[n] for n in ('head', 'neck')}
-        hand_ids = {gid[n] for n in gid if n.startswith(('hand.', 'thumb', 'index', 'middle', 'ring', 'little'))}
-        islands = uv_islands(bm, uv, [f for f in bm.faces if f.select])
-        for island in islands:
-            verts = {v for f in island for v in f.verts}
-            head = np.mean([sum(w for g, w in v[dl].items() if g in head_ids) for v in verts])
-            hand = np.mean([sum(w for g, w in v[dl].items() if g in hand_ids) for v in verts])
-            factor = 1 + (SKIN_DENSITY['head'] - 1) * head + (SKIN_DENSITY['hand'] - 1) * hand
-            loops = [l for f in island for l in f.loops]
-            centre = sum((l[uv].uv for l in loops), loops[0][uv].uv.copy() * 0) / len(loops)
-            for l in loops:
-                l[uv].uv = centre + (l[uv].uv - centre) * factor
-        bmesh.update_edit_mesh(o.data)
-        report['skinIslands'] = len(islands)
+        if density:
+            o = next(iter(members))
+            bm = bmesh.from_edit_mesh(o.data); uv = bm.loops.layers.uv.active
+            for island in uv_islands(bm, uv, [f for f in bm.faces if f.select]):
+                factor = 1 + (HAND_DENSITY - 1) * float(np.mean([density.get(f.index, 0) for f in island]))
+                loops = [l for f in island for l in f.loops]
+                centre = sum((l[uv].uv for l in loops), loops[0][uv].uv.copy() * 0) / len(loops)
+                for l in loops:
+                    l[uv].uv = centre + (l[uv].uv - centre) * factor
+            bmesh.update_edit_mesh(o.data)
     else:
         bpy.ops.uv.smart_project(angle_limit=math.radians(62), island_margin=.003, area_weight=0.0, scale_to_bounds=False)
         bpy.ops.uv.average_islands_scale()
     bpy.ops.uv.pack_islands(rotate=True, margin=.006)
     col, row = tile % 4, tile // 4
+    u0, v0, w, h = rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]
     for o in members:
         bm = bmesh.from_edit_mesh(o.data); uv = bm.loops.layers.uv.active
         for f in bm.faces:
             if f.select:
                 for l in f.loops:
-                    u, v = l[uv].uv
-                    # Blender V is up; glTF flips it, so home row r occupies Blender V in [1-(r+1)/4, 1-r/4].
-                    l[uv].uv = ((col + min(max(u, 0), 1)) / 4, 1 - (row + 1 - min(max(v, 0), 1)) / 4)
+                    u, v = (min(max(x, 0), 1) for x in l[uv].uv)
+                    # Blender V is up and glTF flips it: rect rows count downward from the tile's top edge.
+                    l[uv].uv = ((col + u0 + u * w) / 4, 1 - (row + v0 + (1 - v) * h) / 4)
         bmesh.update_edit_mesh(o.data)
     bpy.ops.object.mode_set(mode='OBJECT')
 
+
+by_name = {o.name: o for o in objs}
+garments = [by_name[n] for n in ('FE Jersey', 'FE Shorts', 'FE Socks')]
+for name in ('jersey', 'shorts', 'socks', 'trim'):
+    members = {o: (lambda o, f, name=name: material_tile(o, o.data.polygons[f.index]) == name) for o in garments
+               if any(material_tile(o, p) == name for p in o.data.polygons)}
+    if name == 'trim' and any(material_tile(by_name['FE Boots'], p) == 'trim' for p in by_name['FE Boots'].data.polygons):
+        members[by_name['FE Boots']] = lambda o, f: material_tile(o, o.data.polygons[f.index]) == 'trim'
+    layout(members, TILE[name])
+layout({by_name['FE Boots']: lambda o, f: material_tile(o, o.data.polygons[f.index]) == 'boots'}, TILE['boots'])
+layout({by_name['FE Eyes']: lambda o, f: True}, TILE['eyes'])
+layout({by_name['FE Skin']: lambda o, f: f.index not in FACE}, TILE['skin'], mode='skin', density=HAND)
+layout({by_name['FE Skin']: lambda o, f: f.index in FACE}, TILE['face'], mode='skin')
+hair = [p for p in STYLES['parts'] if p['kind'] == 'hair']
+hair_tiles = [i for i, n in enumerate(C.ATLAS_TILES) if n == 'hair']
+for k, part in enumerate(hair):
+    tile = hair_tiles[k // 4]
+    qu, qv = QUARTERS[k % 4]
+    layout({by_name[part['object']]: lambda o, f: True}, tile, (qu, qv, qu + .5, qv + .5))
+for k, part in enumerate(p for p in STYLES['parts'] if p['kind'] == 'beard'):
+    layout({by_name[part['object']]: lambda o, f: True}, TILE['beard'], (0, k * .5, 1, k * .5 + .5))
+for part in (p for p in STYLES['parts'] if p['kind'] == 'sleeve'):
+    layout({by_name[part['object']]: lambda o, f: True}, TILE['sleeve'])
+
 # Surface sample: triangles in glTF UV space with rest positions, normals and authored attributes.
 landmarks = json.loads((C.OUT / 'body-report.json').read_text())['landmarks']
-sample = {}
+sample, report = {}, {'faceTriangles': len(FACE)}
 for o in objs:
     me = o.data
     me.calc_loop_triangles()
     uv = me.uv_layers['Atlas'].data
     tris = me.loop_triangles
-    n = len(tris)
     loops = np.array([t.loops[:] for t in tris])
     verts = np.array([t.vertices[:] for t in tris])
     uvs = np.array([d.uv[:] for d in uv])[loops]
     uvs[..., 1] = 1 - uvs[..., 1]
     co = np.array([v.co[:] for v in me.vertices])
     nrm = np.array([v.normal[:] for v in me.vertices])
-    tile = np.array([tile_of(o, me.polygons[t.polygon_index]) for t in tris])
-    key = o.name.replace('FE ', '').lower()
+    centre = uvs.mean(1)
+    tile = (np.clip(centre[:, 0] * 4, 0, 3).astype(int) + 4 * np.clip(centre[:, 1] * 4, 0, 3).astype(int))
+    key = C.sample_key(o.name)
     sample[f'{key}_uv'] = uvs.astype(np.float32)
     sample[f'{key}_pos'] = co[verts].astype(np.float32)
     sample[f'{key}_nrm'] = nrm[verts].astype(np.float32)
@@ -141,8 +186,10 @@ for o in objs:
         if a.name.startswith('fe_') and a.domain == 'POINT' and a.data_type == 'FLOAT':
             vals = np.empty(len(me.vertices), np.float32); a.data.foreach_get('value', vals)
             sample[f'{key}_{a.name}'] = vals[verts]
-    report[o.name] = {'triangles': n}
-    assert uvs.min() >= 0 and uvs[..., 0].max() <= 1 and uvs[..., 1].max() <= .5, o.name
+    report[o.name] = {'triangles': len(tris), 'tiles': sorted(set(int(t) for t in tile))}
+    assert uvs.min() >= 0 and uvs.max() <= 1, o.name
+    assert not any(C.ATLAS_TILES[t] in ('numerals', 'unused') for t in tile), o.name
+sample['objects'] = np.array(json.dumps([C.sample_key(o.name) for o in objs]))
 sample['landmarks'] = np.array(json.dumps(landmarks))
 np.savez_compressed(C.OUT / 'surface-sample.npz', **sample)
 bpy.context.preferences.filepaths.save_version = 0

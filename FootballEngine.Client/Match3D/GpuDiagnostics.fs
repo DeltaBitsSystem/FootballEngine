@@ -168,6 +168,13 @@ module ViewerDiagnostics =
 
     let stadiumPin () = Volatile.Read(&pinnedStadium)
 
+    /// Asset review stands recipe athletes in a row (Showcase.fs reads the file); live play leaves it unset.
+    let mutable private pinnedShowcase: string option = None
+
+    let pinShowcase (path: string option) = Volatile.Write(&pinnedShowcase, path)
+
+    let showcasePin () = Volatile.Read(&pinnedShowcase)
+
     /// Asset review places the lens beside the subject; live play leaves it unset and uses the selected camera.
     let mutable private pinnedCamera: ViewerCameraFrame option = None
 
@@ -202,7 +209,17 @@ module ViewerDiagnostics =
 
     let presentationTickPin () = Volatile.Read(&pinnedPresentationTick)
 
-    let beginWindow () = accumulator.Reset()
+    // A measurement window counts presented frames, so the viewer must keep presenting a paused, unchanged frame
+    // while one is open instead of skipping it.
+    let mutable private measuring = false
+
+    let beginWindow () =
+        accumulator.Reset()
+        Volatile.Write(&measuring, true)
+
+    let endWindow () = Volatile.Write(&measuring, false)
+
+    let isMeasuring () = Volatile.Read(&measuring)
 
     let windowFrames () = accumulator.Count
 

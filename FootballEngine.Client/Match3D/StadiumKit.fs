@@ -36,9 +36,22 @@ type KitPiece =
         Screen: Vector3 option
     }
 
+/// How the kit vertex shader moves a material in the wind (StadiumScene.wgsl): a flag's post and what rides on it bend
+/// from the socket, and its cloth also waves. The value travels in the vertex's Joints.w.
+type KitWind =
+    | Still = 0
+    | Post = 1
+    | Cloth = 2
+
 type KitMaterial =
     | Textured of layer: int * tint: Vector3 * tintRole: bool * alphaMask: bool
-    | Flat of baseColor: Vector3 * roughness: float32 * metallic: float32 * opacity: float32 * tintRole: bool
+    | Flat of
+        baseColor: Vector3 *
+        roughness: float32 *
+        metallic: float32 *
+        opacity: float32 *
+        tintRole: bool *
+        wind: KitWind
     | Led of baseColor: Vector3 * roughness: float32
 
 type StadiumKitData =
@@ -262,12 +275,20 @@ module StadiumKit =
             else
                 // Transmission is approximated as coverage: a broadcast lens sees clear glazing as mostly see-through.
                 let opacity = 1.0f - element.GetProperty("transmission").GetSingle()
-                Flat(baseColor, roughness, element.GetProperty("metallic").GetSingle(), opacity, tintRole)
+
+                let wind =
+                    match optional element "wind" |> Option.map _.GetString() with
+                    | None -> KitWind.Still
+                    | Some "post" -> KitWind.Post
+                    | Some "cloth" -> KitWind.Cloth
+                    | Some other -> invalidData $"Unknown kit wind role '{other}'."
+
+                Flat(baseColor, roughness, element.GetProperty("metallic").GetSingle(), opacity, tintRole, wind)
 
     let private isBlended material =
         match material with
         | Textured(_, _, _, alphaMask) -> alphaMask
-        | Flat(_, _, _, opacity, _) -> opacity < 1.0f
+        | Flat(_, _, _, opacity, _, _) -> opacity < 1.0f
         | Led _ -> false
 
     let vertex
@@ -284,10 +305,10 @@ module StadiumKit =
                 uint32 StadiumSurface.KitTextured + uint32 layer,
                 Vector4(tint, 1.0f),
                 Vector4(0.0f, 0.0f, (if tintRole then 1.0f else 0.0f), (if alphaMask then 1.0f else 0.0f))
-            | Flat(baseColor, roughness, metallic, opacity, tintRole) ->
+            | Flat(baseColor, roughness, metallic, opacity, tintRole, wind) ->
                 uint32 StadiumSurface.KitFlat,
                 Vector4(baseColor, opacity),
-                Vector4(roughness, metallic, (if tintRole then 1.0f else 0.0f), 0.0f)
+                Vector4(roughness, metallic, (if tintRole then 1.0f else 0.0f), float32 wind)
             | Led(baseColor, roughness) ->
                 uint32 StadiumSurface.KitLed, Vector4(baseColor, 1.0f), Vector4(screen.X, screen.Y, roughness, screen.Z)
 

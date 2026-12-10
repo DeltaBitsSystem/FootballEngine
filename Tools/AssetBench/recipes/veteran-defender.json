@@ -1,0 +1,22 @@
+{
+  "Name": "Veteran centre back",
+  "Height": 188,
+  "Weight": 84,
+  "Look": {
+    "HairStyle": "fade",
+    "HairColour": "grey",
+    "Beard": "short",
+    "SkinTone": 2,
+    "BootColour": "#16181C",
+    "BootAccent": "#F2F2EE",
+    "Sleeves": "short",
+    "Build": "stocky",
+    "ShirtNumber": 4
+  },
+  "Kit": {
+    "Primary": "#6CABDD",
+    "Secondary": "#F2F2EE",
+    "Trim": "#1B2A57",
+    "Pattern": "Sash"
+  }
+}

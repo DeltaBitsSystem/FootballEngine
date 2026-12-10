@@ -29,7 +29,7 @@ def build(output):
     detail[..., :3] /= np.maximum(np.linalg.norm(detail[..., :3], axis=-1, keepdims=True), 1e-8)
     detail[..., 3] **= 4
     chains = {'albedo': [], 'normalRoughness': []}
-    # Stop at 16 pixels so neither the home/away halves nor adjacent material tiles collapse together.
+    # Stop at 16 pixels so adjacent atlas tiles never collapse together.
     for level in range(1, 9):
         colour = reduce_four(colour)
         detail = reduce_four(detail)
@@ -45,8 +45,6 @@ def build(output):
             path = output / f'{stem}-mip-{level:02}.png'
             Image.fromarray(np.clip(encoded * 255 + 0.5, 0, 255).astype(np.uint8)).save(path)
             chains[kind].append(dict(path=path.name, width=encoded.shape[1], height=encoded.shape[0], sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-    manifest['schemaVersion'] = 2
-    manifest['atlas'] = dict(columns=4, homeRows=2, materials=['jersey', 'shorts', 'socks', 'skin', 'hair', 'boots', 'trim', 'eyes'])
     manifest['mipFiltering'] = 'linear-light albedo; normalized tangent normals; GGX alpha-squared roughness with accumulated normal variance'
     manifest['mips'] = chains
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')

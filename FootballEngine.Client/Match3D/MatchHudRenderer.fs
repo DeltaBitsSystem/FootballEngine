@@ -18,10 +18,17 @@ module MatchHudRenderer =
         | PenaltyShootout -> "PEN"
         | FullTime -> "FIN"
 
+    /// A dark kit is lifted halfway to white, or a black bar or badge would vanish on the night panels.
     let private toColor fallback packed =
         let packed = if packed = 0u then fallback else packed
+        let channel shift = float32 ((packed >>> shift) &&& 255u)
+        let r, g, b = channel 16, channel 8, channel 0
+        let luminance = (0.2126f * r + 0.7152f * g + 0.0722f * b) / 255.0f
 
-        SKColor(byte ((packed >>> 16) &&& 255u), byte ((packed >>> 8) &&& 255u), byte (packed &&& 255u), 255uy)
+        let lift value =
+            if luminance < 0.25f then (value + 255.0f) / 2.0f else value
+
+        SKColor(byte (lift r), byte (lift g), byte (lift b), 255uy)
 
     let private initials (name: string) =
         if String.IsNullOrWhiteSpace name then
@@ -152,25 +159,44 @@ module MatchHudRenderer =
 
         drawCircle (scoreX + scoreWidth - 21.0f) (scoreY + 16.0f) 3.5f accentPaint
 
+        let drawBadge cx cy (fillPaint: SKPaint) (label: string) =
+            drawCircle cx cy 17.0f fillPaint
+            let c = fillPaint.Color
+
+            let luma =
+                0.2126f * float32 c.Red + 0.7152f * float32 c.Green + 0.0722f * float32 c.Blue
+
+            let isLight = luma > 155.0f
+
+            // Crisp ring separates light/dark club badges from the scoreboard surface.
+            use ring =
+                new SKPaint(
+                    Color =
+                        (if isLight then
+                             SKColor(210uy, 38uy, 48uy, 230uy)
+                         else
+                             border.WithAlpha 210uy),
+                    IsAntialias = true,
+                    Style = SKPaintStyle.Stroke,
+                    StrokeWidth = max 1.5f (px 1.8f)
+                )
+
+            canvas.DrawCircle(px cx, px cy, px 16.2f, ring)
+            let ink = if isLight then SKColor(20uy, 24uy, 32uy, 255uy) else white
+            text ink boldFont 10.0f (cx - 9.0f) (cy + 4.0f) label
+
         let badgeY = scoreY + 43.0f
-        drawCircle (scoreX + 39.0f) badgeY 17.0f homePaint
-        text white boldFont 10.0f (scoreX + 30.0f) (badgeY + 4.0f) (initials frame.HomeName)
+        drawBadge (scoreX + 39.0f) badgeY homePaint (initials frame.HomeName)
         text white boldFont 19.0f (scoreX + 66.0f) (badgeY + 7.0f) (abbreviation stats.HomeShortName)
         text white boldFont 32.0f (scoreX + 170.0f) (badgeY + 11.0f) (string frame.HomeScore)
         text muted font 25.0f (scoreX + 206.0f) (badgeY + 9.0f) "–"
         text white boldFont 32.0f (scoreX + 232.0f) (badgeY + 11.0f) (string frame.AwayScore)
 
         let awayBadgeX = scoreX + scoreWidth - 36.0f
-        drawCircle awayBadgeX badgeY 17.0f awayPaint
-        text white boldFont 10.0f (awayBadgeX - 9.0f) (badgeY + 4.0f) (initials frame.AwayName)
+        drawBadge awayBadgeX badgeY awayPaint (initials frame.AwayName)
         text white boldFont 19.0f (scoreX + 269.0f) (badgeY + 7.0f) (abbreviation stats.AwayShortName)
 
-        let elapsed = max 0 (int frame.TimeSeconds)
-
-        let clock =
-            match stats.ShootoutScore with
-            | Some(home, away) -> sprintf "%d - %d" home away
-            | None -> sprintf "%02d:%02d" (elapsed / 60) (elapsed % 60)
+        let clock = BroadcastClock.format stats.Clock
 
         let clockX = scoreX + 123.0f
         let clockY = scoreY + scoreHeight
@@ -190,65 +216,6 @@ module MatchHudRenderer =
             text muted font 10.0f (rightX + 16.0f) (top + 29.0f) (sprintf "FRAME TIME  %.2f ms" milliseconds)
         | None -> ()
 
-        let statsX = rightX
-        let statsY = top + 37.0f
-        let statsWidth = 286.0f
-        let statsHeight = 194.0f
-        panel statsX statsY statsWidth statsHeight panelPaint
-        text white boldFont 12.0f (statsX + 16.0f) (statsY + 23.0f) (localized TranslationKey.MatchStats)
-
-        line
-            (border.WithAlpha 190uy)
-            1.0f
-            (statsX + 16.0f)
-            (statsY + 31.0f)
-            (statsX + statsWidth - 16.0f)
-            (statsY + 31.0f)
-
-        let drawStatsRow row label homeValue awayValue =
-            let y = statsY + 49.0f + float32 row * 35.0f
-            text muted font 11.0f (statsX + 16.0f) y label
-            text white boldFont 12.0f (statsX + 16.0f) (y + 17.0f) (string homeValue)
-            text white boldFont 12.0f (statsX + statsWidth - 38.0f) (y + 17.0f) (string awayValue)
-
-            let barX = statsX + 54.0f
-            let barY = y + 10.0f
-            let barWidth = statsWidth - 108.0f
-            let barBounds = SKRect(px barX, px barY, px (barX + barWidth), px (barY + 4.0f))
-
-            use barBackground =
-                new SKPaint(Color = SKColor.Parse colors.Surface3, IsAntialias = true)
-
-            canvas.DrawRoundRect(barBounds, px 2.0f, px 2.0f, barBackground)
-
-            let leftShare =
-                if row = 0 then
-                    float32 (max 0 stats.HomePossession) / 100.0f
-                elif homeValue + awayValue = 0 then
-                    0.5f
-                else
-                    float32 homeValue / float32 (homeValue + awayValue)
-
-            use barFill = new SKPaint(Color = homeColor, IsAntialias = true)
-
-            let fillBounds =
-                SKRect(px barX, px barY, px (barX + barWidth * max 0.0f (min 1.0f leftShare)), px (barY + 4.0f))
-
-            canvas.DrawRoundRect(fillBounds, px 2.0f, px 2.0f, barFill)
-
-            use awayFill = new SKPaint(Color = awayColor, IsAntialias = true)
-            let rightStart = barX + barWidth * max 0.0f (min 1.0f leftShare) + 2.0f
-
-            let rightBounds =
-                SKRect(px rightStart, px barY, px (barX + barWidth), px (barY + 4.0f))
-
-            if rightBounds.Width > 0.0f then
-                canvas.DrawRoundRect(rightBounds, px 2.0f, px 2.0f, awayFill)
-
-        drawStatsRow 0 (localized TranslationKey.MatchPossession) stats.HomePossession stats.AwayPossession
-        drawStatsRow 1 (localized TranslationKey.MatchShots) stats.HomeShots stats.AwayShots
-        drawStatsRow 2 (localized TranslationKey.MatchOnTarget) stats.HomeOnTarget stats.AwayOnTarget
-        drawStatsRow 3 (localized TranslationKey.MatchPasses) stats.HomePasses stats.AwayPasses
 
         match frame.Players |> Array.tryFind _.HasBall with
         | Some carrier ->

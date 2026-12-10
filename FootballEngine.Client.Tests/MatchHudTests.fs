@@ -53,17 +53,9 @@ let private stats: MatchHudStats =
     { HomeShortName = "HOM"
       AwayShortName = "AWY"
       Period = FirstHalf
-      HomePossession = 50
-      AwayPossession = 50
-      HomeShots = 0
-      AwayShots = 0
-      HomeOnTarget = 0
-      AwayOnTarget = 0
-      HomePasses = 0
-      AwayPasses = 0
       HomeColor = 0xC93643u
       AwayColor = 0x1457A6u
-      ShootoutScore = None }
+      Clock = Regulation(0, 1) }
 
 let private snapshot =
     { Frame = frame
@@ -100,25 +92,61 @@ let tests =
           testCase "clock and performance invalidate only their small widgets" (fun _ ->
               for next in
                   [ { snapshot with
-                        Frame = { frame with TimeSeconds = 2.0 } }
+                        Stats = { stats with Clock = Regulation(0, 2) } }
                     { snapshot with
                         Performance = Some(144.0, 6.94) } ] do
                   let dirty = regions next
                   Expect.equal dirty.Length 1 "one widget"
                   Expect.isLessThan (dirty[0].Width * dirty[0].Height) 15000 "not a full-frame upload")
+          testCase
+              "raw simulation TimeSeconds never leaks into BroadcastClock or invalidates the scoreboard clock"
+              (fun _ ->
+                  // Even if simulation TimeSeconds jumps past 108 minutes (e.g. including 15 min half-time), the HUD clock
+                  // reads strictly from BroadcastClock, never RenderFrame.TimeSeconds.
+                  Expect.isEmpty
+                      (regions
+                          { snapshot with
+                              Frame = { frame with TimeSeconds = 6500.0 } })
+                      "raw simulation time does not repaint the scoreboard clock"
+
+                  let secondHalfAfterBreak: LiveClock =
+                      { Elapsed = 64 * 60 * 40 * 1<FootballEngine.Core.Match.subtick>
+                        PlayClockSeconds = 49 * 60 + 23
+                        DisplayMinute = 49
+                        StoppageMinute = None
+                        Period = SecondHalf
+                        Shootout = None }
+
+                  Expect.equal
+                      (BroadcastClock.fromLiveClock secondHalfAfterBreak |> BroadcastClock.format)
+                      "49:23"
+                      "second half clock never adds the 15-minute half-time break"
+
+                  let stoppageEnd: LiveClock =
+                      { Elapsed = 108 * 60 * 40 * 1<FootballEngine.Core.Match.subtick>
+                        PlayClockSeconds = 93 * 60 + 12
+                        DisplayMinute = 90
+                        StoppageMinute = Some 3
+                        Period = SecondHalf
+                        Shootout = None }
+
+                  Expect.equal
+                      (BroadcastClock.fromLiveClock stoppageEnd |> BroadcastClock.format)
+                      "90+3'"
+                      "second-half stoppage formats as 90+3', never 108:xx")
           testCase "a shootout kick repaints the clock widget, where the shootout score replaces the time" (fun _ ->
               let shootout =
                   { snapshot with
                       Stats =
                           { stats with
                               Period = PenaltyShootout
-                              ShootoutScore = Some(1, 0) } }
+                              Clock = ShootoutClock(1, 0) } }
 
               let next =
                   { shootout with
                       Stats =
                           { shootout.Stats with
-                              ShootoutScore = Some(1, 1) } }
+                              Clock = ShootoutClock(1, 1) } }
 
               let dirty = MatchHudInvalidation.regions 1160 698 (Some shootout) next
               Expect.equal dirty.Length 1 "one widget"
@@ -145,22 +173,14 @@ let tests =
                       .Length
                   2
                   "card and minimap")
-          testCase "stats and team colours invalidate all affected widgets" (fun _ ->
-              Expect.equal
-                  (regions
-                      { snapshot with
-                          Stats = { stats with HomeShots = 1 } })
-                      .Length
-                  1
-                  "stats only"
-
+          testCase "team colours invalidate the scoreboard and the minimap" (fun _ ->
               Expect.equal
                   (regions
                       { snapshot with
                           Stats = { stats with HomeColor = 0xFFFFFFu } })
                       .Length
-                  3
-                  "score, stats and minimap")
+                  2
+                  "score and minimap")
           testCase "theme and language changes repaint the entire retained image" (fun _ ->
               let oldTokens = Theme.currentTokens.Value
               let oldLocale = Localization.active ()
@@ -202,10 +222,7 @@ let tests =
                                     TimeSeconds = 2.0
                                     Players = [| { player with Condition = 44 } |] } }
                         { snapshot with
-                            Stats =
-                                { stats with
-                                    HomeColor = 0xF0F0F0u
-                                    HomeShots = 2 }
+                            Stats = { stats with HomeColor = 0xF0F0F0u }
                             Frame = { frame with Players = [||] } }
                         snapshot ]
 

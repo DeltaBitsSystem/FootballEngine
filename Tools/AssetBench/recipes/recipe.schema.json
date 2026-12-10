@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "footballengine/asset-bench/appearance-recipe",
+  "title": "Appearance recipe",
+  "description": "One athlete for the asset bench: stature, weight, look and kit, in the keys a mod's player and club use. ResolvedWorldData.parseAppearanceRecipe is the authority; this schema mirrors it for editors.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["Name", "Height", "Weight", "Kit"],
+  "properties": {
+    "Name": { "type": "string", "minLength": 1 },
+    "Height": { "type": "integer", "minimum": 145, "maximum": 220, "description": "Centimetres." },
+    "Weight": { "type": "integer", "minimum": 45, "maximum": 130, "description": "Kilograms; with Height it picks the build when Look.Build is absent." },
+    "Look": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Every field is optional; what is left out is derived from the recipe's place in the showcase and the body.",
+      "properties": {
+        "HairStyle": { "enum": ["shaved", "buzz", "fade", "short", "quiff", "curly", "afro", "medium", "ponytail", "bun"] },
+        "HairColour": { "enum": ["black", "darkBrown", "brown", "lightBrown", "auburn", "ginger", "blond", "platinumBlond", "grey"] },
+        "Beard": { "enum": ["clean", "stubble", "goatee", "short", "full"] },
+        "SkinTone": { "type": "integer", "minimum": 1, "maximum": 10, "description": "1 lightest to 10 darkest." },
+        "BootColour": { "$ref": "#/$defs/colour" },
+        "BootAccent": { "$ref": "#/$defs/colour" },
+        "Sleeves": { "enum": ["short", "long"] },
+        "Build": { "enum": ["slim", "lean", "athletic", "stocky", "heavy"] },
+        "ShirtNumber": { "type": "integer", "minimum": 1, "maximum": 99 }
+      }
+    },
+    "Kit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["Primary", "Secondary", "Pattern"],
+      "properties": {
+        "Primary": { "$ref": "#/$defs/colour" },
+        "Secondary": { "$ref": "#/$defs/colour" },
+        "Trim": { "$ref": "#/$defs/colour", "description": "Optional; absent, a dark shirt wears white and a light one its dark second colour or near black." },
+        "Pattern": { "enum": ["Plain", "Sash", "Stripes", "Hoops", "Band", "Halves"] }
+      }
+    }
+  },
+  "$defs": {
+    "colour": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+  }
+}

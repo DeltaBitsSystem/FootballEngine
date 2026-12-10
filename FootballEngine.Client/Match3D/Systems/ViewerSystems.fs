@@ -49,6 +49,61 @@ type MeshSystem(meshes: GpuMesh list, instances: uint32, shadow: ShadowCasting, 
                     (mesh.Vertices :> IDisposable).Dispose()
                     (mesh.Indices :> IDisposable).Dispose()
 
+/// A squad (or the officials) on one athlete mesh. Every root draws the base body in one instanced call; each optional
+/// part draws only for the roots whose look chose it, as runs of consecutive roots, so the nine haircuts a player does
+/// not wear are never fetched, skinned or rasterised in any pass.
+[<Sealed>]
+type AthleteSystem(mesh: GpuMesh, ranges: CharacterPartRange[], roots: int) =
+    let range (part: CharacterPartRange) firstRoot rootCount =
+        { Mesh = mesh
+          FirstIndex = part.FirstIndex
+          IndexCount = part.IndexCount
+          FirstInstance = uint32 firstRoot
+          InstanceCount = uint32 rootCount
+          Shadow = DynamicCaster
+          Layer = SceneLayer }
+
+    let baseDraws =
+        ranges
+        |> Array.filter (fun part -> part.Part = 0)
+        |> Array.map (fun part -> range part 0 roots)
+        |> List.ofArray
+
+    let mutable draws = baseDraws
+    let mutable disposed = false
+
+    /// The parts each root wears, by root order from this system's first root; roots past the array wear none.
+    member _.SetParts(chosen: int[][]) =
+        let wears root part =
+            root < chosen.Length && Array.contains part chosen[root]
+
+        let partDraws =
+            [ for part in ranges do
+                  if part.Part <> 0 then
+                      let mutable start = -1
+
+                      for root in 0..roots do
+                          let worn = root < roots && wears root part.Part
+
+                          if worn && start < 0 then
+                              start <- root
+                          elif not worn && start >= 0 then
+                              yield range part start (root - start)
+                              start <- -1 ]
+
+        draws <- baseDraws @ partDraws
+
+    interface IViewerSystem with
+        member _.Update _ = ()
+        member _.Draws = draws
+
+    interface IDisposable with
+        member _.Dispose() =
+            if not disposed then
+                disposed <- true
+                (mesh.Vertices :> IDisposable).Dispose()
+                (mesh.Indices :> IDisposable).Dispose()
+
 module ViewerSystems =
     let uploadMesh (context: GpuContext) (name: string, vertices: GpuVertex[], indices: uint32[]) =
         if indices.Length = 0 then
@@ -103,30 +158,27 @@ module ViewerSystems =
         let mesh = MatchBallMesh.create MatchBallMesh.radius
         meshSystem context [ mesh.MaterialName, mesh.Vertices, mesh.Indices ] 1u DynamicCaster SceneLayer
 
-    /// One instanced draw per material covers both squads; the shader picks each player's root and kit by instance.
-    let players context (character: CharacterAssetData) =
-        let batches =
-            character.Batches
-            |> Array.map (fun batch -> batch.MaterialName, batch.Vertices, batch.Indices)
-            |> List.ofArray
+    let private athletes context (character: CharacterAssetData) name (firstRoot: int) (roots: int) =
+        let batch = character.Batches[0]
 
-        meshSystem context batches (uint32 SceneRoot.playerCount) DynamicCaster SceneLayer
+        let vertices =
+            batch.Vertices
+            |> Array.map (fun vertex ->
+                { vertex with
+                    RootIndex = uint32 firstRoot })
 
-    /// The officials are the same athlete; their copy of the mesh starts at their roots, and the shader dresses them.
-    let officials context (character: CharacterAssetData) =
-        let batches =
-            character.Batches
-            |> Array.map (fun batch ->
-                let vertices =
-                    batch.Vertices
-                    |> Array.map (fun vertex ->
-                        { vertex with
-                            RootIndex = uint32 SceneRoot.officialFirst })
+        match uploadMesh context (name, vertices, batch.Indices) with
+        | Error error -> Error error
+        | Ok None -> Error(CreationFailed name)
+        | Ok(Some mesh) -> Ok(new AthleteSystem(mesh, character.PartRanges, roots))
 
-                batch.MaterialName + " officials", vertices, batch.Indices)
-            |> List.ofArray
+    /// Both squads share one mesh; the shader picks each player's root and dress slot by instance.
+    let players context character =
+        athletes context character "FE players" 0 SceneRoot.playerCount
 
-        meshSystem context batches (uint32 SceneRoot.officialCount) DynamicCaster SceneLayer
+    /// The officials are the same athlete; their copy of the mesh starts at their roots.
+    let officials context character =
+        athletes context character "FE officials" SceneRoot.officialFirst SceneRoot.officialCount
 
     let private carrierMarkerMesh () =
         let vertices = ResizeArray<GpuVertex>()

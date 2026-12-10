@@ -1,275 +1,431 @@
-"""Original hairstyle set for the live player pack.
+"""Step 2b: build the modular appearance parts (hair styles, beard shells, long sleeves) on the live body.
 
-    blender -b --factory-startup --python Tools/MatchViewer3D/ProAthlete/build_hair_styles.py -- [--preview DIR]
+    blender -b -t 1 --python-exit-code 1 --python Tools/MatchViewer3D/ProAthlete/build_hair_styles.py
 
-Each style is a shell grown from the scalp under the pack's own `FE Hair` area (so the sunken scalp is always
-covered), shaped by a thickness profile and seeded noise, plus extra geometry where a style needs it (bun).
-Weights and atlas UVs are transferred from `FE Hair`, so styles share the 60-joint skin and the hair tile.
-Output: FootballEngine.Client/Assets/MatchViewer/player-hair.glb + player-hair.json.
+Reads Pro-Athlete/kit.blend (rig, garments, the skin with its sunken scalp) and the unsunk head of body.blend.
+Writes Pro-Athlete/styles.blend, which replaces the single sculpted hair with every catalogue part, and
+styles-report.json, which the UV, paint and pack steps read. The catalogue lives in appearance.json; its ids and
+part numbers are the runtime contract (FootballEngine.Domain.HairStyle / BeardStyle / SleeveLength).
+
+Hair is a shell over a ray envelope of the head: from the head centre, every direction keeps the outermost skin
+surface, so a style never dips into the sunken scalp and a style that covers the ears passes over them. The region
+is the measured classic hairline lowered per style, so every style covers the scalp the old sculpted hair hid.
 """
-
-import hashlib
-import json
-import math
-import os
-import sys
-
-import bmesh
-import bpy
+import importlib.util, json, math, sys
+from pathlib import Path
+import bpy, bmesh
+import numpy as np
 from mathutils import Vector, noise
 from mathutils.bvhtree import BVHTree
-from mathutils.kdtree import KDTree
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
-ASSETS = os.path.join(ROOT, "FootballEngine.Client", "Assets", "MatchViewer")
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
+C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
+CAT = json.loads(Path(__file__).with_name('appearance.json').read_text())
+HL = json.loads((C.OUT / 'kit-report.json').read_text())['hairline']
+LM = {k: Vector(v) for k, v in json.loads((C.OUT / 'body-report.json').read_text())['landmarks'].items()}
+OPENINGS = json.loads((C.OUT / 'kit-openings.json').read_text())
 SEED = 7731
 
-
-def style_thickness(style, co, head, crown, side):
-    """Shell thickness in metres at a scalp point. `crown` 0 at the hairline .. 1 at the top, `side` |x| ratio."""
-    # Clumps at ~3 cm and locks at ~1.2 cm: finer noise than the vertex spacing only produces faceted spikes.
-    n = noise.noise(co * 30 + Vector((SEED, 0, 0)))
-    fine = noise.noise(co * 80 + Vector((0, SEED, 0)))
-    if style == "buzz":
-        return 0.0025
-    if style == "crop":
-        return 0.004 + 0.011 * crown + 0.002 * n
-    if style == "textured":
-        return 0.006 + 0.028 * crown * (1 + 0.5 * n) + 0.001 * fine
-    if style == "fade":
-        # Faded sides and a raised crest along the midline: |x| below 3 cm keeps the volume.
-        crest = max(0.0, 1.0 - abs(co.x - head.x) / 0.035)
-        return 0.0012 + 0.026 * crest * crown * (1 + 0.3 * n)
-    if style == "curly":
-        return 0.024 + 0.014 * crown + 0.010 * n + 0.005 * fine
-    if style == "bun":
-        return 0.006 + 0.005 * crown + 0.0015 * fine
-    raise ValueError(style)
+bpy.ops.wm.open_mainfile(filepath=str(C.OUT / 'kit.blend'))
+rig = bpy.data.objects['FINAL_Rig']
+skin = bpy.data.objects['FE Skin']
+with bpy.data.libraries.load(str(C.OUT / 'body.blend')) as (src, dst):
+    dst.objects = ['FE Skin']
+body = dst.objects[0]
+body.name = 'BODY Skin'
+# The weight transfer reads its source through the depsgraph, so the reference skin must be in the scene.
+bpy.context.scene.collection.objects.link(body)
+body.modifiers.clear()
+CENTRE = Vector(CAT['headCentre'])
 
 
-STYLES = ["buzz", "crop", "textured", "fade", "curly", "bun"]
+def smooth(a, b, x):
+    t = min(1.0, max(0.0, (x - a) / (b - a)))
+    return t * t * (3 - 2 * t)
 
 
-def import_pack():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=os.path.join(ASSETS, "player.glb"))
-    objs = {o.name: o for o in bpy.data.objects}
-    hair = next(o for o in objs.values() if o.type == "MESH" and o.name.startswith("FE Hair"))
-    skin = next(o for o in objs.values() if o.type == "MESH" and o.name.startswith("FE Skin"))
-    arm = next(o for o in objs.values() if o.type == "ARMATURE")
-    return hair, skin, arm
-
-
-def scalp_tree(skin):
-    # The scalp is the skin *surface*: snapping to skin vertices would quantise the hair into facets.
-    mw = skin.matrix_world
-    verts = [mw @ v.co for v in skin.data.vertices]
-    polys = [tuple(p.vertices) for p in skin.data.polygons]
-    return BVHTree.FromPolygons(verts, polys), None, None
-
-
-def build_style(style, hair, skin_kd, skin_pos, skin_nrm):
-    obj = hair.copy()
-    obj.data = hair.data.copy()
-    obj.name = f"FE Hair {style}"
-    obj.data.name = obj.name
-    bpy.context.scene.collection.objects.link(obj)
-    # Weights stay on the copy; drop the armature binding while editing positions, restore it afterwards.
-    mods = [(m.name, m.object) for m in obj.modifiers if m.type == "ARMATURE"]
-    obj.modifiers.clear()
-    me = obj.data
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    # glTF import splits vertices along UV seams; weld them so a seam is not mistaken for a hairline edge.
-    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
-    # The pack's hair is a closed thin shell. Styles regrow from the scalp, so keep only the outer surface:
-    # inner and rim faces would be pushed through each other and let the scalp show.
-    bm.normal_update()
-    skull = sum((v.co for v in bm.verts), Vector()) / len(bm.verts) - Vector((0, 0, 0.05))
-    inner = [f for f in bm.faces if f.normal.dot((f.calc_center_median() - skull).normalized()) <= 0.25]
-    bmesh.ops.delete(bm, geom=inner, context="FACES")
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
-    # Only the outer hairline may stay open: inner holes (low ear-adjacent weights in the pack's cut) are
-    # closed, otherwise their edges fade to zero thickness and the scalp shows through.
-    loops, seen = [], set()
-    for e in bm.edges:
-        if e.is_boundary and e not in seen:
-            stack, comp = [e], []
-            while stack:
-                cur = stack.pop()
-                if cur in seen:
-                    continue
-                seen.add(cur)
-                comp.append(cur)
-                for v in cur.verts:
-                    stack.extend(x for x in v.link_edges if x.is_boundary and x not in seen)
-            loops.append(comp)
-    loops.sort(key=len, reverse=True)
-    for comp in loops[1:]:
-        bmesh.ops.holes_fill(bm, edges=comp, sides=0)
-    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
-    if style in ("textured", "curly", "fade"):
-        # More vertices where the silhouette carries noise; weights/UVs interpolate through the subdivision.
-        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
-    # Relax the hairline: the pack's scalp cut follows faces and reads as a staircase against the skin.
-    boundary = [v for v in bm.verts if v.is_boundary]
-    for _ in range(8):
-        moved = {}
-        for v in boundary:
-            ring = [e.other_vert(v) for e in v.link_edges if e.is_boundary]
-            if len(ring) == 2:
-                moved[v] = v.co * 0.5 + (ring[0].co + ring[1].co) * 0.25
-        for v, co in moved.items():
-            v.co = co
+def world_points(obj):
     mw = obj.matrix_world
-    inv = mw.inverted()
-    world = [mw @ v.co for v in bm.verts]
-    zs = [p.z for p in world]
-    z_lo, z_hi = min(zs), max(zs)
-    head = sum(world, Vector()) / len(world)
-    # Thickness fades to nothing at the hairline so the edge reads as hair growing from skin, not a cap.
-    edge = [mw @ v.co for v in bm.verts if v.is_boundary]
-    edge_kd = KDTree(len(edge))
-    for i, p in enumerate(edge):
-        edge_kd.insert(p, i)
-    edge_kd.balance()
-    offsets = []
-    fade_layer = bm.verts.layers.float.new("_fade")
-    for v, p in zip(bm.verts, world):
-        scalp, face_normal, _i, _d = skin_kd.find_nearest(p)
-        # The pack's hair shell sits along the smooth scalp normal, so the shell point gives a smooth normal.
-        normal = (p - scalp).normalized() if (p - scalp).length > 1e-5 else face_normal
-        # Crown = distance inside the hairline, blended with height: volume sits on top and tapers to every
-        # edge, instead of overhanging the forehead like a bowl (the front hairline is high on the head).
-        inside = min(1.0, edge_kd.find(p)[2] / 0.075)
-        crown = inside * (0.4 + 0.6 * (p.z - z_lo) / max(1e-6, z_hi - z_lo))
-        side = abs(p.x - head.x) / 0.09
-        fade = min(1.0, edge_kd.find(p)[2] / 0.022) ** 0.7
-        v[fade_layer] = fade
-        t = style_thickness(style, p, head, crown, side) * fade
-        # The pack's scalp is uneven where it was sunk under the old cap; 5 mm clears it everywhere inside.
-        offsets.append((v, scalp, normal, max(0.0004, max(t, 0.005 * fade))))
-    # Smooth the thickness field over the mesh before placing vertices: neighbours agree, facets disappear.
-    thick = {v: t for v, _s, _n, t in offsets}
-    # Curls keep their bumps (one pass); the others are combed smooth.
-    for _ in range({"curly": 1, "textured": 2, "fade": 3}.get(style, 1)):
-        thick = {v: 0.5 * thick[v] + 0.5 * sum(thick[e.other_vert(v)] for e in v.link_edges) / max(1, len(v.link_edges))
-                 for v in thick}
-    for v, scalp, normal, _t in offsets:
-        # Hair grows outward from the true (sunken) scalp, never inward through it.
-        v.co = inv @ (scalp + normal * thick[v])
-    if style == "bun":
-        top_back = max(world, key=lambda q: q.z - 0.6 * q.y)
-        add_bun(bm, inv @ (top_back + Vector((0, 0.035, -0.005))), inv)
-    bm.normal_update()
+    return [mw @ v.co for v in obj.data.vertices]
+
+
+def head_bvh(obj, z_min):
+    pts = world_points(obj)
+    polys = [tuple(p.vertices) for p in obj.data.polygons if all(pts[i].z > z_min for i in p.vertices)]
+    return BVHTree.FromPolygons(pts, polys)
+
+
+# The unsunk head decides the envelope; the kit skin's scalp was pushed under the old hair and would dent it.
+HEAD = head_bvh(body, 1.50)
+
+
+def restore_scalp():
+    """Lift the scalp the old sculpted hair had sunk back onto the body's head.
+
+    Every style now owns its hairline: a raised front hairline or a shaved head would otherwise show the dent."""
+    from mathutils.kdtree import KDTree
+    ref = world_points(body)
+    tree = KDTree(len(ref))
+    for i, p in enumerate(ref):
+        if p.z > 1.55:
+            tree.insert(p, i)
+    tree.balance()
+    inv = skin.matrix_world.inverted()
+    scalp = skin.data.attributes['fe_scalp']
+    moved = 0
+    for v in skin.data.vertices:
+        p = skin.matrix_world @ v.co
+        if p.z < 1.6 or scalp.data[v.index].value <= 0.0:
+            continue
+        q, _i, d = tree.find(p)
+        if q is not None and 1e-5 < d < CAT['scalpRestore']:
+            v.co = inv @ q
+            moved += 1
+    skin.data.update()
+    return moved
+
+
+def classic_line(p):
+    az = math.degrees(abs(math.atan2(p.x, -(p.y - HL['centreY']))))
+    return az, HL['top'] - float(np.interp(az, HL['azimuthDeg'], HL['drop']))
+
+
+def inside_of(style, p):
+    """Signed height above the style's hairline at p; positive inside the hair."""
+    az, line = classic_line(p)
+    below = style['below']
+    return p.z - (line - float(np.interp(az, below['azimuthDeg'], below['metres'])))
+
+
+def envelope(directions, adjacency, passes):
+    r = np.empty(len(directions))
+    for i, d in enumerate(directions):
+        hit = HEAD.ray_cast(CENTRE + d * 0.4, -d, 0.4)
+        r[i] = (hit[0] - CENTRE).length if hit[0] is not None else np.nan
+    # Directions that leave through the neck hit nothing; they take their neighbours' radius.
+    for _ in range(64):
+        missing = np.isnan(r)
+        if not missing.any():
+            break
+        for i in np.nonzero(missing)[0]:
+            ring = [r[j] for j in adjacency[i] if not np.isnan(r[j])]
+            if ring:
+                r[i] = sum(ring) / len(ring)
+    # A closing pass fills the hollows behind the ears and over the sunken temples; it never cuts into the head.
+    base = r.copy()
+    for _ in range(passes):
+        r = np.maximum(base, np.array([np.mean(r[adjacency[i]]) for i in range(len(r))]))
+    return r
+
+
+def new_object(name, bm, material):
+    me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
-    for name, target in mods:
-        m = obj.modifiers.new(name, "ARMATURE")
-        m.object = target
-    # Bun vertices have no weights or UVs yet: borrow them from the nearest original hair vertex.
-    transfer = obj.modifiers.new("transfer", "DATA_TRANSFER")
-    transfer.object = hair
-    transfer.use_vert_data = True
-    transfer.data_types_verts = {"VGROUP_WEIGHTS"}
-    transfer.vert_mapping = "NEAREST"
-    transfer.use_loop_data = True
-    transfer.data_types_loops = {"UV"}
-    transfer.loop_mapping = "POLYINTERP_NEAREST"
-    bpy.context.view_layer.objects.active = obj
-    bpy.ops.object.datalayout_transfer(modifier=transfer.name)
-    bpy.ops.object.modifier_move_to_index(modifier=transfer.name, index=0)
-    bpy.ops.object.modifier_apply(modifier=transfer.name)
-    for p in obj.data.polygons:
-        p.use_smooth = True
-    # Imported glTF normals are custom split normals; after moving vertices they would shade the old shape.
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-    try:
-        bpy.ops.mesh.customdata_custom_splitnormals_clear()
-    except RuntimeError:
-        pass
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(obj)
+    me.materials.append(bpy.data.materials[material])
+    for poly in me.polygons:
+        poly.use_smooth = True
     return obj
 
 
-def add_bun(bm, centre, inv):
-    res = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.046)
-    for v in res["verts"]:
-        d = v.co.normalized()
-        # Wrapped strands: a twist of low-frequency bands reads as gathered hair, not a ball.
-        wrap = 0.004 * math.sin(math.atan2(d.y, d.x) * 6 + d.z * 8)
-        v.co = Vector(centre) + d * (0.046 + wrap) * Vector((1.0, 0.9, 0.85))
+def bind(obj, rigid_head=False):
+    """Weights from the body skin; parts that hang free of the scalp follow the head rigidly."""
+    obj.parent = rig
+    transfer = obj.modifiers.new('weights', 'DATA_TRANSFER')
+    transfer.object = body
+    transfer.use_vert_data = True
+    transfer.data_types_verts = {'VGROUP_WEIGHTS'}
+    transfer.vert_mapping = 'POLYINTERP_NEAREST'
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.datalayout_transfer(modifier=transfer.name)
+    bpy.ops.object.modifier_apply(modifier=transfer.name)
+    rigid = obj.data.attributes.get('fe_head_rigid')
+    if rigid is not None:
+        head = obj.vertex_groups['head']
+        for v in obj.data.vertices:
+            if rigid.data[v.index].value > .5:
+                for g in obj.vertex_groups:
+                    g.remove([v.index])
+                head.add([v.index], 1.0, 'REPLACE')
+    arm = obj.modifiers.new('Armature', 'ARMATURE')
+    arm.object = rig
 
 
-def main():
-    a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    hair, skin, arm = import_pack()
-    kd, pos, nrm = scalp_tree(skin)
-    styles = [build_style(s, hair, kd, pos, nrm) for s in STYLES]
-    if "--preview" in a:
-        preview(a[a.index("--preview") + 1], styles, hair, skin, arm)
-        return
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in styles:
-        o.select_set(True)
-    arm.select_set(True)
-    out = os.path.join(ASSETS, "player-hair.glb")
-    bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True, export_skins=True, export_attributes=True,
-                              export_animations=False, export_materials="PLACEHOLDER", export_yup=True)
-    meta = {"schema": 1, "styles": [{"id": s, "node": o.name,
-                                     "triangles": sum(len(p.vertices) - 2 for p in o.data.polygons)}
-                                    for s, o in zip(STYLES, styles)],
-            "replaces": "FE Hair", "uvTile": "hair (same atlas tile as FE Hair)", "seed": SEED,
-            "files": {"player-hair.glb": hashlib.sha256(open(out, "rb").read()).hexdigest()},
-            "source": "Tools/MatchViewer3D/ProAthlete/build_hair_styles.py",
-            "provenance": "Original styles grown from the pack's own scalp area; shapes, profiles and noise are "
-                          "authored in the script. Weights/UVs transferred from the pack's FE Hair."}
-    json.dump(meta, open(os.path.join(ASSETS, "player-hair.json"), "w"), indent=1)
-    print("exported", out, [m["triangles"] for m in meta["styles"]])
+def ico_sphere():
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=CAT['sphereSubdivisions'], radius=1.0)
+    bm.verts.ensure_lookup_table()
+    return bm
 
 
-def preview(out_dir, styles, hair, skin, arm):
-    os.makedirs(out_dir, exist_ok=True)
-    scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE"
-    scene.render.resolution_x, scene.render.resolution_y = 420, 420
-    scene.view_settings.view_transform = "AgX"
-    w = bpy.data.worlds.new("w")
-    scene.world = w
-    w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (0.45, 0.5, 0.55, 1)
-    sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-    sun.data.energy = 3.5
-    sun.rotation_euler = (math.radians(50), 0, math.radians(-35))
-    scene.collection.objects.link(sun)
-    hm = bpy.data.materials.new("hair_preview")
-    hm.use_nodes = True
-    hm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.05, 0.03, 0.02, 1)
-    hm.node_tree.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.55
-    sm = bpy.data.materials.new("skin_preview")
-    sm.use_nodes = True
-    sm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.55, 0.36, 0.26, 1)
-    skin.data.materials.clear()
-    skin.data.materials.append(sm)
-    head_z = max((skin.matrix_world @ v.co).z for v in skin.data.vertices) - 0.12
-    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
-    cam.data.lens = 85
-    scene.collection.objects.link(cam)
-    scene.camera = cam
-    for o in bpy.data.objects:
-        if o.type == "MESH" and o not in (skin,):
-            o.hide_render = True
-    for s, o in zip(STYLES, styles):
-        o.hide_render = False
-        o.data.materials.clear()
-        o.data.materials.append(hm)
-        for view, loc in (("front", (0.35, -1.1, head_z + 0.12)), ("back", (-0.45, 1.0, head_z + 0.2))):
-            cam.location = loc
-            cam.rotation_euler = (Vector((0, 0, head_z)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler()
-            scene.render.filepath = os.path.join(out_dir, f"{s}_{view}.png")
-            bpy.ops.render.render(write_still=True)
-        o.hide_render = True
+def sphere_frame():
+    bm = ico_sphere()
+    dirs = [v.co.normalized() for v in bm.verts]
+    adjacency = [np.array([e.other_vert(v).index for e in v.link_edges]) for v in bm.verts]
+    bm.free()
+    return dirs, adjacency
 
 
-main()
+DIRS, ADJ = sphere_frame()
+R_PLAIN = envelope(DIRS, ADJ, CAT['envelopeSmoothing'])
+R_EARS = envelope(DIRS, ADJ, CAT['envelopeSmoothing'] * 4)
+
+
+def thickness(style, p, d, inside):
+    span = max(1e-6, HL['top'] - (HL['top'] - max(HL['drop'])))
+    crown = min(1.0, max(0.0, inside / 0.07)) * (0.4 + 0.6 * min(1.0, max(0.0, (p.z - (HL['top'] - max(HL['drop']))) / span)))
+    side = min(1.0, abs(p.x - CENTRE.x) / 0.09)
+    front = min(1.0, max(0.0, -(p.y - CENTRE.y) / 0.09)) * min(1.0, crown * 2)
+    crest = 1.0
+    if 'sideFade' in style:
+        a, b = style['sideFade']
+        crest = 1 - smooth(a, b, abs(p.x - CENTRE.x))
+    n = noise.noise(p * style['noiseScale'] + Vector((SEED, 0, 0)))
+    t = style['base'] + style['crown'] * crown * crest + style['side'] * side * (1 - crest if 'sideFade' in style else 1)
+    t += style['front'] * front + style['noise'] * n * (0.3 + 0.7 * crown)
+    return max(t, style['base'] * 0.5)
+
+
+def add_clumps(bm, style, inside_l):
+    """Curly hair grows in clumps: a finer shell pushed in and out at two scales, so the silhouette breaks into
+    organic lumps instead of a smooth dome. The hairline keeps its shape; the clumps grow in behind the fringe."""
+    clumps = style['clumps']
+    for _ in range(clumps['subdivide']):
+        bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=1, use_grid_fill=True)
+    (low, mid), (a_low, a_mid) = clumps['frequency'], clumps['amplitude']
+    fringe = CAT['fringeWidth']
+    for v in bm.verts:
+        offset = v.co - CENTRE
+        # Frequencies are cycles per metre of head space, so the lumps keep their size whatever the shell's radius.
+        lumps = noise.noise(offset * low + Vector((SEED, 0, 0))) * a_low
+        # Inverted ridges: rounded clump crowns with creases between them.
+        crowns = ((1 - abs(noise.noise(offset * mid + Vector((0, SEED, 0))))) - 0.5) * 2 * a_mid
+        v.co = v.co + offset.normalized() * (lumps + crowns) * smooth(0, 2 * fringe, v[inside_l])
+    bm.normal_update()
+
+
+def add_tail(bm, style, rigid, extra):
+    tail = style['tail']
+    az = math.radians(tail['azimuthDeg'])
+    d = Vector((math.sin(az), -math.cos(az), 0)).normalized()
+    base = Vector((CENTRE.x, CENTRE.y, tail['z'])) + d * 0.085
+    rings, segments, previous = 12, 14, None
+    for k in range(rings + 1):
+        s = k / rings
+        # Gathered at the tie, then the hair falls back and down under its own weight.
+        centre = base + d * (0.035 * math.sin(s * math.pi / 2)) + Vector((0, 0, -tail['length'] * tail['drop'] * s * s))
+        radius = tail['radius'] + (tail['tipRadius'] - tail['radius']) * s ** 1.2
+        axis = (d * 0.6 + Vector((0, 0, -1)) * (0.4 + s)).normalized()
+        u = d.cross(Vector((0, 0, 1))).normalized()
+        w = axis.cross(u).normalized()
+        ring = []
+        for j in range(segments):
+            a = 2 * math.pi * j / segments
+            wob = 1 + 0.08 * math.sin(a * 5 + s * 7)
+            v = bm.verts.new(centre + (u * math.cos(a) + w * math.sin(a)) * radius * wob)
+            v[rigid] = 1.0
+            v[extra] = 1.0
+            ring.append(v)
+        if previous:
+            for j in range(segments):
+                bm.faces.new((previous[j], previous[(j + 1) % segments], ring[(j + 1) % segments], ring[j]))
+        previous = ring
+    tip = bm.verts.new(sum((v.co for v in previous), Vector()) / segments + Vector((0, 0, -0.01)))
+    tip[rigid] = 1.0
+    tip[extra] = 1.0
+    for j in range(segments):
+        bm.faces.new((previous[j], previous[(j + 1) % segments], tip))
+
+
+def add_knot(bm, style, rigid, extra, radius_at):
+    knot = style['knot']
+    az, el = math.radians(knot['azimuthDeg']), math.radians(knot['elevationDeg'])
+    d = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))).normalized()
+    centre = CENTRE + d * (radius_at(d) + knot['radius'] * 0.7)
+    res = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=knot['radius'])
+    sx, sy, sz = knot['squash']
+    for v in res['verts']:
+        q = v.co.normalized()
+        # Wrapped bands of hair around the knot, so it reads as gathered hair and not as a ball.
+        wrap = 0.12 * math.sin(math.atan2(q.y, q.x) * knot['bands'] + q.z * 8)
+        v.co = centre + Vector((q.x * sx, q.y * sy, q.z * sz)) * knot['radius'] * (1 + wrap * 0.35)
+        v[rigid] = 1.0
+        v[extra] = 1.0
+
+
+def build_hair(style):
+    bm = ico_sphere()
+    inside_l = bm.verts.layers.float.new('fe_hair_inside')
+    rigid = bm.verts.layers.float.new('fe_head_rigid')
+    extra = bm.verts.layers.float.new('fe_hair_extra')
+    radii = R_EARS if style.get('coversEars') else R_PLAIN
+    fringe = CAT['fringeWidth']
+    for v, d, r in zip(bm.verts, DIRS, radii):
+        surface = CENTRE + d * r
+        inside = inside_of(style, surface)
+        v[inside_l] = inside
+        lift = thickness(style, surface, d, inside) * smooth(-fringe * .25, fringe, inside)
+        v.co = CENTRE + d * (r + max(lift, CAT['outsideLift']))
+    # Faces wholly past the fringe never show hair; the fringe itself fades out in the painted coverage.
+    dead = [f for f in bm.faces if all(v[inside_l] < -fringe for v in f.verts)]
+    bmesh.ops.delete(bm, geom=dead, context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+
+    def radius_at(direction):
+        i = max(range(len(DIRS)), key=lambda k: DIRS[k].dot(direction))
+        return radii[i] + thickness(style, CENTRE + direction * radii[i], direction, 0.05)
+
+    if 'clumps' in style:
+        add_clumps(bm, style, inside_l)
+    if 'tail' in style:
+        add_tail(bm, style, rigid, extra)
+    if 'knot' in style:
+        add_knot(bm, style, rigid, extra, radius_at)
+    bm.normal_update()
+    obj = new_object(f"FE Hair {style['id']}", bm, 'FE hair')
+    bind(obj)
+    return obj
+
+
+def beard_rank(p, lips, lip_c):
+    """Shared with paint_atlas.py: 1 on chin and moustache, lower on cheeks and sideburns, 0 outside the beard."""
+    b = CAT['beard']
+    out = b['outline']
+    az = math.degrees(abs(math.atan2(p.x, -(p.y - HL['centreY']))))
+    dz = p.z - lip_c.z
+    top = float(np.interp(az, out['azimuthDeg'], out['top']))
+    bottom = float(np.interp(az, out['azimuthDeg'], out['bottom']))
+    soft_top = float(np.interp(az, out['azimuthDeg'], out['softTop']))
+    back_in, back_out = b['sideburnBack']
+    inside = smooth(0, soft_top, top - dz) * smooth(0, b['softBottom'], dz - bottom) * smooth(back_out, back_in, az)
+    core = b['core']
+    lower = 1 - core['side']
+    weight = (1 - lower * smooth(*core['azimuthDeg'], az)) * (1 - lower * smooth(*core['belowChin'], dz))
+    # Growth thins toward the lips and at the mouth's corners, where moustache and chin meet in a real beard.
+    corner = math.exp(-((abs(p.x) - MOUTH_HALF) ** 2 + dz ** 2) / b['mouthCorner']['radius'] ** 2)
+    clear = (1 - smooth(*b['lipClearance'], lips)) * (1 - b['mouthCorner']['depth'] * corner)
+    return inside * weight * clear
+
+
+def lip_points():
+    lips = skin.data.attributes['fe_lips']
+    return [skin.matrix_world @ v.co for v in skin.data.vertices if lips.data[v.index].value > .5]
+
+
+def lip_centre():
+    pts = lip_points()
+    return sum(pts, Vector()) / len(pts)
+
+
+def build_beard(style, lip_c):
+    me = skin.data
+    lips = me.attributes['fe_lips']
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    rank = bm.verts.layers.float.new('fe_beard_rank')
+    for v in bm.verts:
+        v[rank] = beard_rank(skin.matrix_world @ v.co, lips.data[v.index].value, lip_c)
+    keep = {f for f in bm.faces if any(v[rank] > .01 for v in f.verts)}
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f not in keep], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.normal_update()
+    for v in bm.verts:
+        v.co = v.co + v.normal * max(CAT['outsideLift'], style['thickness'] * smooth(.02, .35, v[rank]))
+    bm.normal_update()
+    obj = new_object(f"FE Beard {style['id']}", bm, 'FE hair')
+    bind(obj)
+    return obj
+
+
+def arm_polyline(side):
+    bones = rig.data.bones
+    return [rig.matrix_world @ bones[f'upper_arm.{side}'].head_local, rig.matrix_world @ bones[f'forearm.{side}'].head_local,
+            rig.matrix_world @ bones[f'hand.{side}'].head_local]
+
+
+def arc_length(points, p):
+    """Arc length of the closest point to p along a polyline."""
+    best, s, run = None, 0.0, 0.0
+    for a, b in zip(points, points[1:]):
+        ab = b - a
+        t = min(1.0, max(0.0, (p - a).dot(ab) / ab.length_squared))
+        d = (a + ab * t - p).length
+        if best is None or d < best:
+            best, s = d, run + ab.length * t
+        run += ab.length
+    return s
+
+
+def build_sleeves():
+    spec_ = CAT['sleeve']
+    me = body.data
+    groups = {g.index: g.name for g in body.vertex_groups}
+    hems = {}
+    for loop in OPENINGS.get('FE Jersey', []):
+        if loop['lateral'] > .1:
+            q = np.array(loop['points']).mean(0)
+            hems['L' if q[0] > 0 else 'R'] = Vector(q)
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    deform = bm.verts.layers.deform.active
+    keep = set()
+    for v in bm.verts:
+        w = {groups[g]: x for g, x in v[deform].items()}
+        side = 'L' if v.co.x > 0 else 'R'
+        arm = w.get(f'upper_arm.{side}', 0) + w.get(f'forearm.{side}', 0) + w.get(f'elbow_support.{side}', 0)
+        hand = sum(x for n, x in w.items() if n.startswith(('hand.', 'thumb', 'index', 'middle', 'ring', 'little')))
+        if arm < .5 or hand > .2 or side not in hems:
+            continue
+        line = arm_polyline(side)
+        s = arc_length(line, v.co)
+        hem = arc_length(line, hems[side])
+        wrist = (line[1] - line[0]).length + (line[2] - line[1]).length
+        if hem - spec_['insideShortSleeve'] < s < wrist - spec_['wristClearance']:
+            keep.add(v)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(v in keep for v in f.verts)], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    bm.normal_update()
+    for v in bm.verts:
+        v.co = v.co + v.normal * spec_['standoff']
+    bm.normal_update()
+    obj = new_object('FE Sleeve long', bm, 'FE jersey')
+    for g in list(obj.vertex_groups):
+        obj.vertex_groups.remove(g)
+    bind(obj)
+    return obj
+
+
+report = {'parts': [], 'hairline': HL, 'scalpRestored': restore_scalp()}
+old = bpy.data.objects.get('FE Hair')
+if old is not None:
+    bpy.data.objects.remove(old, do_unlink=True)
+for style in CAT['hair']:
+    o = build_hair(style)
+    report['parts'].append({'object': o.name, 'kind': 'hair', 'id': style['id'], 'part': style['part'],
+                            'triangles': sum(len(p.vertices) - 2 for p in o.data.polygons)})
+lip_c = lip_centre()
+MOUTH_HALF = max(abs(q.x) for q in lip_points())
+report['lipCentre'] = list(lip_c)
+report['mouthHalfWidth'] = MOUTH_HALF
+for style in CAT['beard']['styles']:
+    if 'part' in style:
+        o = build_beard(style, lip_c)
+        report['parts'].append({'object': o.name, 'kind': 'beard', 'id': style['id'], 'part': style['part'],
+                                'triangles': sum(len(p.vertices) - 2 for p in o.data.polygons)})
+o = build_sleeves()
+report['parts'].append({'object': o.name, 'kind': 'sleeve', 'id': CAT['sleeve']['id'], 'part': CAT['sleeve']['part'],
+                        'triangles': sum(len(p.vertices) - 2 for p in o.data.polygons)})
+bpy.data.objects.remove(body, do_unlink=True)
+for entry in report['parts']:
+    assert entry['triangles'] > 50, entry
+(C.OUT / 'styles-report.json').write_text(json.dumps(report, indent=2))
+bpy.context.preferences.filepaths.save_version = 0
+bpy.ops.wm.save_as_mainfile(filepath=str(C.OUT / 'styles.blend'))
+print('STYLES_BUILT', json.dumps([(p['id'], p['triangles']) for p in report['parts']]), flush=True)

@@ -69,6 +69,9 @@ type WebGpuStadiumRenderer
     let mutable systems: IViewerSystem list = []
     let mutable stadium: StadiumSystem option = None
     let mutable requestedStadium = StadiumIdentity.neutral
+    let mutable requestedDress: FixtureDress option = None
+    let mutable packedDress: (FixtureDress * FootballEngine.PlayerId[]) option = None
+    let mutable athleteSystems: (AthleteSystem * int) list = []
     let boardGoals = BoardGoalTracker()
     let mutable drawnFixture: BoardFixture option = None
     let mutable drawnMoment: ScoreboardMoment voption = ValueNone
@@ -148,6 +151,34 @@ type WebGpuStadiumRenderer
             resources.Value.UploadScoreboard(BoardArt.scoreboard config assets.BoardTypefaces fixture moment)
             drawnMoment <- ValueSome moment
 
+    // The dress buffer follows the fixture and who stands in each slot; substitutions repack it, frames do not.
+    let updateDress (frame: RenderFrame) =
+        match requestedDress with
+        | None -> ()
+        | Some dress ->
+            let occupancy = MatchDress.occupancy frame.Players
+
+            let current =
+                packedDress
+                |> Option.exists (fun (packed, slots) -> obj.ReferenceEquals(packed, dress) && slots = occupancy)
+
+            if not current then
+                let slots = MatchDress.slots dress frame.Players
+                resources.Value.UploadDress(AthleteDress.pack character.Dress slots)
+
+                let parts =
+                    slots
+                    |> Array.map (function
+                        | ValueSome athlete -> AthleteDress.parts character.Dress athlete.Look
+                        | ValueNone -> [||])
+
+                for system, firstRoot in athleteSystems do
+                    system.SetParts(parts[firstRoot..])
+
+                packedDress <- Some(dress, occupancy)
+
+    let sceneScratch = SceneBuilder.SceneScratch()
+
     // Composition is pure; this is the one place where a rejected frame becomes an exception for the render worker.
     let buildScene (frame: RenderFrame) (palettes: Matrix4x4[]) (viewing: float) : SceneFrame =
         let ctx = context ()
@@ -169,7 +200,7 @@ type WebGpuStadiumRenderer
               BoardPerimeter = perimeter
               BoardFascia = fascia }
 
-        match SceneBuilder.build input with
+        match SceneBuilder.buildInto sceneScratch input with
         | Ok built -> built
         | Error(InvalidPalettes message) -> invalidArg "palettes" message
         | Error(InvalidFrame message) -> invalidArg "frame" message
@@ -192,7 +223,12 @@ type WebGpuStadiumRenderer
             | Some system ->
                 let started = Diagnostics.Stopwatch.GetTimestamp()
 
-                match StadiumGeometry.build assets.Kit wanted with
+                let built =
+                    match StadiumPrefetch.tryGet wanted with
+                    | Some prefetched -> prefetched.GetAwaiter().GetResult()
+                    | None -> StadiumGeometry.build assets.Kit wanted
+
+                match built with
                 | Error message -> invalidOp message
                 | Ok build ->
                     unwrap (system.Rebuild build)
@@ -302,14 +338,24 @@ type WebGpuStadiumRenderer
         // neutral one here would cost a discarded generation at every match start.
         stadium <- Some stadiumSystem
 
-        // Order is submission order: stadium, ball, players, then overlays.
+        let goalNetSystem =
+            match unwrap (GoalNetSystem.Create(ctx, assets.Kit)) with
+            | Some system -> [ owner.Own system :> IViewerSystem ]
+            | None -> []
+
+        let players = owner.Own(unwrap (ViewerSystems.players ctx character))
+        let officials = owner.Own(unwrap (ViewerSystems.officials ctx character))
+        athleteSystems <- [ players, 0; officials, SceneRoot.officialFirst ]
+        // New systems wear no parts yet; the next frame repacks the dress and hands them their ranges.
+        packedDress <- None
+
+        // Order is submission order: stadium, dynamic goal nets, ball, players, then overlays.
         systems <-
-            (stadiumSystem :> IViewerSystem)
-            :: ([ ViewerSystems.ball ctx
-                  ViewerSystems.players ctx character
-                  ViewerSystems.officials ctx character
-                  ViewerSystems.carrierMarker ctx ]
-                |> List.map (fun system -> owner.Own(unwrap system)))
+            (stadiumSystem :> IViewerSystem) :: goalNetSystem
+            @ [ owner.Own(unwrap (ViewerSystems.ball ctx))
+                players :> IViewerSystem
+                officials :> IViewerSystem
+                owner.Own(unwrap (ViewerSystems.carrierMarker ctx)) ]
 
         updateWindow initialBounds
 
@@ -342,6 +388,7 @@ type WebGpuStadiumRenderer
         let mutable presented = false
 
         if not disposed && bounds.Width > 0 && bounds.Height > 0 then
+            let frameStarted = Diagnostics.Stopwatch.GetTimestamp()
             let ctx = context ()
             let api = ctx.Api
             updateWindow bounds
@@ -352,8 +399,15 @@ type WebGpuStadiumRenderer
                 ViewerDiagnostics.windPin ()
                 |> Option.defaultWith (fun () -> startupClock.Elapsed.TotalSeconds)
 
+            let sceneStarted = Diagnostics.Stopwatch.GetTimestamp()
             updateBoards frame stats.AwayColor viewing
+            updateDress frame
             uploadScene (buildScene frame palettes viewing)
+
+            let sceneUploadMs =
+                Diagnostics.Stopwatch.GetElapsedTime(sceneStarted).TotalMilliseconds
+
+            let hudStarted = Diagnostics.Stopwatch.GetTimestamp()
 
             hud.Value.Update(
                 frame,
@@ -363,6 +417,8 @@ type WebGpuStadiumRenderer
                  else
                      None)
             )
+
+            let hudUpdateMs = Diagnostics.Stopwatch.GetElapsedTime(hudStarted).TotalMilliseconds
 
             let mutable current = SurfaceTexture()
             api.SurfaceGetCurrentTexture(ctx.Surface, &current)
@@ -393,16 +449,47 @@ type WebGpuStadiumRenderer
                           StaticShadowsReady = staticShadowsReady
                           ShowGrassDetail = showGrassDetail }
 
-                    for step in plan do
-                        FrameEncoder.encode encoding step.Pass
+                    let passTimings = Array.zeroCreate<PassTiming> (plan.Length + 3)
 
+                    passTimings[0] <-
+                        { Name = "SceneUpload"
+                          GpuMs = None
+                          CpuMs = sceneUploadMs }
+
+                    passTimings[1] <-
+                        { Name = "HudUpdate"
+                          GpuMs = None
+                          CpuMs = hudUpdateMs }
+
+                    for i = 0 to plan.Length - 1 do
+                        let step = plan[i]
+                        let t0 = Diagnostics.Stopwatch.GetTimestamp()
+                        FrameEncoder.encode encoding step.Pass
+                        let passMs = Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds
+
+                        passTimings[i + 2] <-
+                            { Name = string step.Pass
+                              GpuMs = None
+                              CpuMs = passMs }
+
+                    let submitStarted = Diagnostics.Stopwatch.GetTimestamp()
                     commands <- api.CommandEncoderFinish(encoder, NativePtr.nullPtr<CommandBufferDescriptor>)
                     api.QueueSubmit(ctx.Queue, unativeint 1, &&commands)
                     staticShadowsReady <- true
                     ctx.Poll(false)
                     api.SurfacePresent(ctx.Surface)
+                    let submitMs = Diagnostics.Stopwatch.GetElapsedTime(submitStarted).TotalMilliseconds
+
+                    passTimings[plan.Length + 2] <-
+                        { Name = "SubmitPresent"
+                          GpuMs = None
+                          CpuMs = submitMs }
+
+                    let cpuFrameMs =
+                        Diagnostics.Stopwatch.GetElapsedTime(frameStarted).TotalMilliseconds
+
                     presented <- true
-                    pacing.Presented(ctx.Width, ctx.Height)
+                    pacing.Presented(ctx.Width, ctx.Height, cpuFrameMs, passTimings)
                 finally
                     if not (GpuPointer.isMissing commands) then
                         api.CommandBufferRelease(commands)
@@ -427,6 +514,9 @@ type WebGpuStadiumRenderer
 
     /// Takes effect on the next rendered frame; an unchanged identity costs nothing.
     member _.SetStadium(identity: StadiumIdentity) = requestedStadium <- identity
+    /// The fixture's kits and looks; the renderer packs them for whoever is on the pitch.
+    member _.SetDress(dress: FixtureDress) = requestedDress <- Some dress
+    member _.Dress = character.Dress
 
     interface IDisposable with
         member _.Dispose() = releaseResources ()
