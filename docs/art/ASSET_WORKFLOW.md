@@ -62,7 +62,7 @@ Export the asset (for the stadium kit: `blender -b --python Tools/MatchViewer3D/
 --skip-bake`), then capture the fixed scenes with the game's renderer:
 
 ```bash
-./FootballEngine.Client/bin/Release/net10.0/FootballEngine.Client --viewer-scenes /tmp/scenes-after --viewer-frames 30
+./FootballEngine.Client/bin/Release/net11.0/FootballEngine.Client --viewer-scenes /tmp/scenes-after --viewer-frames 30
 ```
 
 Compare with a capture taken before the change. The bench lighting is not the game's lighting: an asset that only
