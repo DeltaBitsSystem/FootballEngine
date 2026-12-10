@@ -196,17 +196,24 @@ module ContactDynamics =
     let private ballContactAllowed (world: World) (ball: BallState) =
         match world.State.Flow with
         | MatchFlow.Restart restart ->
-            let pendingRestartStrike =
-                ball.PendingStrike
-                |> Option.exists (fun pending -> pending.Impulse.RestartId = Some restart.Id)
+            if restart.Phase = RestartPhase.AwaitingContact && restart.CommandIssued then
+                let pendingRestartStrike =
+                    match ball.PendingStrike with
+                    | Some pending ->
+                        match pending.Impulse.RestartId with
+                        | Some rid -> rid = restart.Id
+                        | None -> false
+                    | None -> false
 
-            let committedRestartStrike =
-                ball.Impulse
-                |> Option.exists (fun impulse -> impulse.RestartId = Some restart.Id)
-
-            restart.Phase = RestartPhase.AwaitingContact
-            && restart.CommandIssued
-            && (pendingRestartStrike || committedRestartStrike)
+                pendingRestartStrike
+                || (match ball.Impulse with
+                    | Some impulse ->
+                        match impulse.RestartId with
+                        | Some rid -> rid = restart.Id
+                        | None -> false
+                    | None -> false)
+            else
+                false
         | _ -> true
 
     let private playerAt (ctx: MatchContext) (world: World) (scratch: ContactScratch) index =
@@ -311,11 +318,8 @@ module ContactDynamics =
         let error =
             match actions[slot] with
             | Some action ->
-                sqrt (
-                    float action.ErrorX ** 2.0
-                    + float action.ErrorY ** 2.0
-                    + float action.ErrorZ ** 2.0
-                )
+                let ex, ey, ez = float action.ErrorX, float action.ErrorY, float action.ErrorZ
+                sqrt (ex * ex + ey * ey + ez * ez)
             | None -> 0.0
 
         scratch.BodyReach[a] <- scratch.Radius[a] + legReach + foot + error
@@ -361,12 +365,9 @@ module ContactDynamics =
         let margin = 0.05
         let team = MatchWorld.team world scratch.Sides[a]
         let vx, vy, vz = scratch.VelocityX[a], scratch.VelocityY[a], scratch.VelocityZ[a]
-        let ax, ay = scratch.AccelerationX[a], scratch.AccelerationY[a]
-
-        let horizontal =
-            sqrt (vx * vx + vy * vy) * remaining
-            + 0.5 * sqrt (ax * ax + ay * ay) * remaining * remaining
-
+        let _ = vx, vy
+        // bodyTravel / markPairCandidates already wrote |v|*remaining + 0.5*|a|*remaining^2 into scratch.Travel[a].
+        let horizontal = scratch.Travel[a]
         let vertical = abs vz * remaining + 0.5 * gravity * remaining * remaining
 
         let dx, dy, dz =
@@ -401,36 +402,67 @@ module ContactDynamics =
         let vx, vy = scratch.VelocityX[a], scratch.VelocityY[a]
         let ax, ay = scratch.AccelerationX[a], scratch.AccelerationY[a]
 
-        scratch.Travel[a] <-
-            sqrt (vx * vx + vy * vy) * remaining
-            + 0.5 * sqrt (ax * ax + ay * ay) * remaining * remaining
+        let vLen =
+            if vx = 0.0 && vy = 0.0 then
+                0.0
+            else
+                sqrt (vx * vx + vy * vy)
+
+        let aLen =
+            if ax = 0.0 && ay = 0.0 then
+                0.0
+            else
+                sqrt (ax * ax + ay * ay)
+
+        scratch.Travel[a] <- vLen * remaining + 0.5 * aLen * remaining * remaining
 
     let private markPairMasks (scratch: ContactScratch) =
         // Rounding headroom only; the bound is already conservative.
         let margin = 0.05
+        let count = scratch.Count
+        let startX = scratch.StartX
+        let startY = scratch.StartY
+        let bodyReach = scratch.BodyReach
+        let travel = scratch.Travel
+        let pairCandidates = scratch.PairCandidates
+        // Reuse EndX as temporary per-body reach+travel cache (findEarliest overwrites EndX before reading it).
+        let reachCache = scratch.EndX
 
-        for a = 0 to scratch.Count - 1 do
+        for a = 0 to count - 1 do
+            reachCache[a] <- bodyReach[a] + travel[a]
+
+        for a = 0 to count - 1 do
+            let ax = startX[a]
+            let ay = startY[a]
+            let reachA = reachCache[a] + margin
             let mutable mask = 0UL
 
-            for b = a + 1 to scratch.Count - 1 do
-                let dx, dy =
-                    scratch.StartX[b] - scratch.StartX[a], scratch.StartY[b] - scratch.StartY[a]
-
-                let bound =
-                    scratch.BodyReach[a]
-                    + scratch.BodyReach[b]
-                    + scratch.Travel[a]
-                    + scratch.Travel[b]
-                    + margin
+            for b = a + 1 to count - 1 do
+                let dx = startX[b] - ax
+                let dy = startY[b] - ay
+                let bound = reachA + reachCache[b]
 
                 if dx * dx + dy * dy <= bound * bound then
                     mask <- mask ||| (1UL <<< b)
 
-            scratch.PairCandidates[a] <- mask
+            pairCandidates[a] <- mask
 
     let private markPairCandidates (scratch: ContactScratch) remaining =
-        for a = 0 to scratch.Count - 1 do
-            bodyTravel scratch remaining a
+        let count = scratch.Count
+        let velX = scratch.VelocityX
+        let velY = scratch.VelocityY
+        let accX = scratch.AccelerationX
+        let accY = scratch.AccelerationY
+        let travel = scratch.Travel
+        let halfRemSq = 0.5 * remaining * remaining
+
+        for a = 0 to count - 1 do
+            let vx = velX[a]
+            let vy = velY[a]
+            let ax = accX[a]
+            let ay = accY[a]
+
+            travel[a] <- sqrt (vx * vx + vy * vy) * remaining + sqrt (ax * ax + ay * ay) * halfRemSq
 
         markPairMasks scratch
 
@@ -556,472 +588,552 @@ module ContactDynamics =
         (world: World)
         (scratch: ContactScratch)
         (ball: BallState)
+        (ballMotion: BallDynamics.Motion)
+        (ballCanMove: bool)
+        (spinDecay: float)
         (duration: float)
-        : struct (ImpactCandidate voption * BallState) =
+        : struct (ImpactCandidate voption * BallDynamics.Motion * GoalFrameContact voption) =
         let cfg = ctx.Config.Contact
         let mutable best = ValueNone
-        let mutable ballEnd = ball
+        let mutable endMotion = ballMotion
+        let mutable frameContact = ValueNone
 
-        if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
-            ballEnd <- BallDynamics.integrate ctx.Config.Ball duration world.State.Tick ball
+        if ballCanMove then
+            frameContact <- BallDynamics.advanceWithDecay ctx.Config.Ball duration spinDecay world.State.Tick &endMotion
 
-        let ballTravel =
-            let p0, p1 = ball.Position, ballEnd.Position
-            let dx, dy, dz = float (p1.X - p0.X), float (p1.Y - p0.Y), float (p1.Z - p0.Z)
-            sqrt (dx * dx + dy * dy + dz * dz)
-
-        for a = 0 to scratch.Count - 1 do
-            let x1 =
-                predictedAxis scratch.StartX[a] scratch.VelocityX[a] scratch.AccelerationX[a] duration
-
-            let y1 =
-                predictedAxis scratch.StartY[a] scratch.VelocityY[a] scratch.AccelerationY[a] duration
-
-            let dx, dy = x1 - scratch.StartX[a], y1 - scratch.StartY[a]
-            scratch.EndX[a] <- x1
-            scratch.EndY[a] <- y1
-            scratch.Travel[a] <- sqrt (dx * dx + dy * dy)
-
-        let ballStart = ball.Position
-        let ballFinish = ballEnd.Position
-
-        let b0x, b0y, b0z =
-            float ballStart.X, float ballStart.Y, float (ballStart.Z + ball.Radius)
-
-        let b1x, b1y, b1z =
-            float ballFinish.X, float ballFinish.Y, float (ballFinish.Z + ball.Radius)
-
-        let ballAllowed = ballContactAllowed world ball
-        let ballRadius = float ball.Radius
+        // Single pass builds both candidateMask (outer loop) and activeMask (endpoint integration).
+        let mutable candidateMask = 0UL
+        let mutable activeMask = 0UL
 
         for a = 0 to scratch.Count - 1 do
-            let ax0, ay0, az0 = scratch.StartX[a], scratch.StartY[a], scratch.StartZ[a]
-            let ax1 = predictedAxis ax0 scratch.VelocityX[a] scratch.AccelerationX[a] duration
-            let ay1 = predictedAxis ay0 scratch.VelocityY[a] scratch.AccelerationY[a] duration
+            let pairMask = scratch.PairCandidates[a]
 
-            let mutable pending = scratch.PairCandidates[a]
+            if pairMask <> 0UL || scratch.BallCandidate[a] then
+                let bit = 1UL <<< a
+                candidateMask <- candidateMask ||| bit
+                activeMask <- activeMask ||| bit ||| pairMask
+
+        if candidateMask = 0UL then
+            struct (ValueNone, endMotion, frameContact)
+        else
+            let ballTravel =
+                let dx, dy, dz =
+                    endMotion.X - ballMotion.X, endMotion.Y - ballMotion.Y, endMotion.Z - ballMotion.Z
+
+                sqrt (dx * dx + dy * dy + dz * dz)
+
+            let mutable m = activeMask
+
+            while m <> 0UL do
+                let a = System.Numerics.BitOperations.TrailingZeroCount m
+                m <- m &&& (m - 1UL)
+
+                let x1 =
+                    predictedAxis scratch.StartX[a] scratch.VelocityX[a] scratch.AccelerationX[a] duration
+
+                let y1 =
+                    predictedAxis scratch.StartY[a] scratch.VelocityY[a] scratch.AccelerationY[a] duration
+
+                let dx, dy = x1 - scratch.StartX[a], y1 - scratch.StartY[a]
+                scratch.EndX[a] <- x1
+                scratch.EndY[a] <- y1
+                scratch.Travel[a] <- sqrt (dx * dx + dy * dy)
+
+            let ballRadius = float ball.Radius
+            let b0x, b0y, b0z = ballMotion.X, ballMotion.Y, ballMotion.Z + ballRadius
+            let b1x, b1y, b1z = endMotion.X, endMotion.Y, endMotion.Z + ballRadius
+            let ballAllowed = ballContactAllowed world ball
+            let mutable candIter = candidateMask
+
+            while candIter <> 0UL do
+                let a = System.Numerics.BitOperations.TrailingZeroCount candIter
+                candIter <- candIter &&& (candIter - 1UL)
+                let mutable pending = scratch.PairCandidates[a]
+                let isBallCand = scratch.BallCandidate[a]
+
+                if true then
+                    let ax0, ay0, az0 = scratch.StartX[a], scratch.StartY[a], scratch.StartZ[a]
+                    let ax1, ay1 = scratch.EndX[a], scratch.EndY[a]
+
+                    while pending <> 0UL do
+                        let b = System.Numerics.BitOperations.TrailingZeroCount pending
+                        pending <- pending &&& (pending - 1UL)
+                        let dx, dy = scratch.StartX[b] - ax0, scratch.StartY[b] - ay0
+
+                        let bound =
+                            scratch.BodyReach[a]
+                            + scratch.BodyReach[b]
+                            + scratch.Travel[a]
+                            + scratch.Travel[b]
+
+                        if dx * dx + dy * dy <= bound * bound then
+                            let pairIndex = a * scratch.Sides.Length + b
+
+                            // The relative path is the straight segment sweptTime tests, at most both travels long: torsos
+                            // further apart than their radii plus that cannot meet, so the test is skipped, not changed.
+                            let torsoBound =
+                                scratch.Radius[a]
+                                + scratch.Radius[b]
+                                + scratch.Travel[a]
+                                + scratch.Travel[b]
+                                + 1e-9
+
+                            if
+                                not scratch.ResolvedBodyPairs[pairIndex]
+                                && dx * dx + dy * dy <= torsoBound * torsoBound
+                            then
+                                let bx0, by0, bz0 = scratch.StartX[b], scratch.StartY[b], scratch.StartZ[b]
+                                let bx1, by1 = scratch.EndX[b], scratch.EndY[b]
+                                let relativeX0, relativeY0 = bx0 - ax0, by0 - ay0
+                                let relativeX1, relativeY1 = bx1 - ax1, by1 - ay1
+                                let radius = scratch.Radius[a] + scratch.Radius[b]
+
+                                match sweptTime relativeX0 relativeY0 0.0 relativeX1 relativeY1 0.0 radius with
+                                | ValueSome fraction ->
+                                    let za = predictedAxis az0 scratch.VelocityZ[a] 0.0 (duration * fraction)
+                                    let zb = predictedAxis bz0 scratch.VelocityZ[b] 0.0 (duration * fraction)
+                                    let aLow = za + scratch.Height[a] * cfg.CapsuleLowerHeightRatio
+                                    let aHigh = za + scratch.Height[a] * cfg.CapsuleUpperHeightRatio
+                                    let bLow = zb + scratch.Height[b] * cfg.CapsuleLowerHeightRatio
+                                    let bHigh = zb + scratch.Height[b] * cfg.CapsuleUpperHeightRatio
+
+                                    if aLow <= bHigh && bLow <= aHigh then
+                                        considerCandidate
+                                            cfg.SimultaneousTolerance
+                                            scratch
+                                            { Fraction = fraction
+                                              PlayerA = a
+                                              PlayerB = b
+                                              IsBall = false
+                                              Surface = ContactSurface.ContactTorso
+                                              FootFraction = 0.0
+                                              Placement = Placement.OnBody }
+                                            &best
+                                | ValueNone -> ()
+
+                            // A tackle that misses the ball meets the legs: tripping and kicking are the boot striking them (Law 12).
+                            // Only opponents are scanned; a boot among teammates is an accident the torso solver already separates.
+                            if
+                                scratch.Sides[a] <> scratch.Sides[b]
+                                && (scratch.MayBoot[a] || scratch.MayBoot[b])
+                            then
+                                let bx0, by0 = scratch.StartX[b], scratch.StartY[b]
+                                let bx1, by1 = scratch.EndX[b], scratch.EndY[b]
+
+                                considerBoot ctx world scratch cfg a b ax0 ay0 ax1 ay1 bx0 by0 bx1 by1 &best
+                                considerBoot ctx world scratch cfg b a bx0 by0 bx1 by1 ax0 ay0 ax1 ay1 &best
+
+                    if isBallCand then
+                        let side, slot = scratch.Sides[a], scratch.Slots[a]
+                        let team = MatchWorld.team world side
+                        let px0, py0, pz0 = ax0, ay0, az0
+                        let pz1 = predictedAxis pz0 scratch.VelocityZ[a] 0.0 duration
+
+                        // Most players are nowhere near the ball; the cheap bound runs before any per-player lookup.
+                        let ballNear =
+                            let dx, dy, dz = b0x - px0, b0y - py0, b0z - pz0
+
+                            let bound =
+                                scratch.Reach[a]
+                                + float ball.Radius
+                                + ballTravel
+                                + scratch.Travel[a]
+                                + abs (pz1 - pz0)
+
+                            dx * dx + dy * dy + dz * dz <= bound * bound
+                            // A dive's gloves wait at a fixed point in the world, not relative to the keeper's root.
+                            || team.Dive.IsSome
+                            || team.Block.IsSome
+
+                        if ballNear && ballAllowed && not scratch.ResolvedBallPlayers[a] then
+                            let frame = team.Frame
+                            let profile = profileAt ctx world scratch a
+                            let morphology = profile.Morphology
+                            let facing = float frame.BodyFacing[slot]
+
+                            let shoulderWidth =
+                                if morphology.ShoulderWidth > 0.0f then
+                                    float morphology.ShoulderWidth
+                                else
+                                    scratch.Radius[a] * 2.0
+
+                            let px1 = predictedAxis px0 scratch.VelocityX[a] scratch.AccelerationX[a] duration
+                            let py1 = predictedAxis py0 scratch.VelocityY[a] scratch.AccelerationY[a] duration
+
+                            let ownerIsActor =
+                                match ball.Control with
+                                | BallControl.Controlled(ownerSide, owner)
+                                | BallControl.Receiving(ownerSide, owner, _) -> ownerSide = side && owner = profile.Id
+                                | _ -> false
+
+                            let isPendingStrikeActor =
+                                match ball.PendingStrike with
+                                | Some pending -> pending.Side = side && pending.Slot = slot
+                                | None -> false
+
+                            let isCommittingStrikeActor =
+                                match ball.Impulse with
+                                | Some impulse ->
+                                    impulse.ActorId = profile.Id
+                                    && world.State.Tick - SimTick.value impulse.ContactTick <= cfg.StrikeSeparation
+                                | None -> false
+
+                            if not ownerIsActor && not isPendingStrikeActor && not isCommittingStrikeActor then
+                                considerBallSurface
+                                    cfg
+                                    scratch
+                                    ballRadius
+                                    b0x
+                                    b0y
+                                    b0z
+                                    b1x
+                                    b1y
+                                    b1z
+                                    a
+                                    Placement.OnBody
+                                    ContactSurface.ContactTorso
+                                    px0
+                                    py0
+                                    (pz0 + scratch.Height[a] * 0.52)
+                                    px1
+                                    py1
+                                    (pz1 + scratch.Height[a] * 0.52)
+                                    scratch.Radius[a]
+                                    0.0
+                                    &best
+
+                                considerBallSurface
+                                    cfg
+                                    scratch
+                                    ballRadius
+                                    b0x
+                                    b0y
+                                    b0z
+                                    b1x
+                                    b1y
+                                    b1z
+                                    a
+                                    Placement.OnBody
+                                    ContactSurface.ContactHead
+                                    px0
+                                    py0
+                                    (pz0 + scratch.Height[a] * 0.91)
+                                    px1
+                                    py1
+                                    (pz1 + scratch.Height[a] * 0.91)
+                                    (float ctx.Config.Contact.HeadRadius)
+                                    0.0
+                                    &best
+
+                                considerBallSurface
+                                    cfg
+                                    scratch
+                                    ballRadius
+                                    b0x
+                                    b0y
+                                    b0z
+                                    b1x
+                                    b1y
+                                    b1z
+                                    a
+                                    Placement.OnBody
+                                    ContactSurface.ContactLeg
+                                    px0
+                                    py0
+                                    (pz0 + scratch.Height[a] * 0.20)
+                                    px1
+                                    py1
+                                    (pz1 + scratch.Height[a] * 0.20)
+                                    (float ctx.Config.Contact.LegRadius)
+                                    0.0
+                                    &best
+
+                                let contactAction = actionAt frame slot
+
+                                for feature = 0 to 2 do
+                                    let footFraction = float feature * 0.4
+
+                                    let struct (footX0, footY0, footZ0) =
+                                        footPosition
+                                            ctx
+                                            frame.BodyFacing
+                                            contactAction
+                                            slot
+                                            morphology
+                                            px0
+                                            py0
+                                            footFraction
+
+                                    let struct (footX1, footY1, footZ1) =
+                                        footPosition
+                                            ctx
+                                            frame.BodyFacing
+                                            contactAction
+                                            slot
+                                            morphology
+                                            px1
+                                            py1
+                                            footFraction
+
+                                    considerBallSurface
+                                        cfg
+                                        scratch
+                                        ballRadius
+                                        b0x
+                                        b0y
+                                        b0z
+                                        b1x
+                                        b1y
+                                        b1z
+                                        a
+                                        Placement.OnBody
+                                        ContactSurface.ContactFoot
+                                        footX0
+                                        footY0
+                                        (pz0 + float ctx.Config.Contact.FootRadius * 0.65 + footZ0)
+                                        footX1
+                                        footY1
+                                        (pz1 + float ctx.Config.Contact.FootRadius * 0.65 + footZ1)
+                                        (footContactRadius ctx.Config.Contact)
+                                        footFraction
+                                        &best
+
+                                let lateralX, lateralY =
+                                    -sin facing * shoulderWidth * 0.55, cos facing * shoulderWidth * 0.55
+
+                                // A receiver set to cushion the ball keeps his arms out of its way; with the hands in the
+                                // sweep, a ball dropping onto his chest met an arm first in one long pass in ten.
+                                let armsClear =
+                                    contactAction
+                                    |> Option.exists (fun prepared -> prepared.Kind = ContactActionKind.ContactTrap)
+
+                                for hand = 0 to (if armsClear then -1 else 1) do
+                                    let sign = float (2 * hand - 1)
+
+                                    considerBallSurface
+                                        cfg
+                                        scratch
+                                        ballRadius
+                                        b0x
+                                        b0y
+                                        b0z
+                                        b1x
+                                        b1y
+                                        b1z
+                                        a
+                                        Placement.OnBody
+                                        ContactSurface.ContactHand
+                                        (px0 + lateralX * sign)
+                                        (py0 + lateralY * sign)
+                                        (pz0 + scratch.Height[a] * 0.68)
+                                        (px1 + lateralX * sign)
+                                        (py1 + lateralY * sign)
+                                        (pz1 + scratch.Height[a] * 0.68)
+                                        (float ctx.Config.Contact.HandRadius)
+                                        0.0
+                                        &best
+
+                                // The gloves wait where the dive put them; the swept test against the ball's path decides the save.
+                                match team.Dive with
+                                | ValueSome dive when
+                                    dive.KeeperSlot = slot
+                                    && abs (int (world.State.Tick - dive.ContactAt))
+                                       <= int ctx.Config.Keeper.HandWindow
+                                    ->
+                                    let hx, hy, hz = float dive.Hand.X, float dive.Hand.Y, float dive.Hand.Z
+
+                                    considerBallSurface
+                                        cfg
+                                        scratch
+                                        ballRadius
+                                        b0x
+                                        b0y
+                                        b0z
+                                        b1x
+                                        b1y
+                                        b1z
+                                        a
+                                        Placement.Gloves
+                                        ContactSurface.ContactHand
+                                        hx
+                                        hy
+                                        hz
+                                        hx
+                                        hy
+                                        hz
+                                        (float ctx.Config.Keeper.HandRadius)
+                                        0.0
+                                        &best
+                                | _ -> ()
+
+                                // A lunging boot waits where the block put it, like a keeper's gloves.
+                                match team.Block with
+                                | ValueSome block when
+                                    block.BlockerSlot = slot
+                                    && abs (int (world.State.Tick - block.ContactAt))
+                                       <= int ctx.Config.ContactAction.BlockWindow
+                                    ->
+                                    let fx, fy, fz = float block.Foot.X, float block.Foot.Y, float block.Foot.Z
+
+                                    considerBallSurface
+                                        cfg
+                                        scratch
+                                        ballRadius
+                                        b0x
+                                        b0y
+                                        b0z
+                                        b1x
+                                        b1y
+                                        b1z
+                                        a
+                                        Placement.Lunge
+                                        ContactSurface.ContactFoot
+                                        fx
+                                        fy
+                                        fz
+                                        fx
+                                        fy
+                                        fz
+                                        (footContactRadius ctx.Config.Contact)
+                                        0.0
+                                        &best
+                                | _ -> ()
+
+            struct (best, endMotion, frameContact)
+
+    let private advancePlayers (ctx: SystemContext) (world: World) (scratch: ContactScratch) (mask: uint64) duration =
+        if mask <> 0UL then
+            let movement = ctx.Ctx.Config.Movement
+            let gravity = float ctx.Ctx.Config.Ball.Gravity
+            let halfLen = float Pitch.HalfLength
+            let halfWid = float Pitch.HalfWidth
+            let maxRate = float movement.TurningRate
+            let turnAccel = float movement.TurningAcceleration
+            let twoTurnAccel = 2.0 * turnAccel
+            let maxRateDelta = turnAccel * duration
+            let durationSafe = max duration 1e-9
+
+            let sides = scratch.Sides
+            let slots = scratch.Slots
+            let startX = scratch.StartX
+            let startY = scratch.StartY
+            let startZ = scratch.StartZ
+            let velX = scratch.VelocityX
+            let velY = scratch.VelocityY
+            let velZ = scratch.VelocityZ
+            let accX = scratch.AccelerationX
+            let accY = scratch.AccelerationY
+
+            // The frame is a large struct: bodies are grouped by side, so it is copied once per side, not per body.
+            let mutable frameSide = ClubSide.Home
+            let mutable frame = world.Home.Frame
+            let mutable pending = mask
 
             while pending <> 0UL do
-                let b = System.Numerics.BitOperations.TrailingZeroCount pending
+                let index = System.Numerics.BitOperations.TrailingZeroCount pending
                 pending <- pending &&& (pending - 1UL)
-                let dx, dy = scratch.StartX[b] - ax0, scratch.StartY[b] - ay0
+                let side = sides[index]
+                let slot = slots[index]
 
-                let bound =
-                    scratch.BodyReach[a]
-                    + scratch.BodyReach[b]
-                    + scratch.Travel[a]
-                    + scratch.Travel[b]
+                if side <> frameSide then
+                    frameSide <- side
+                    frame <- (MatchWorld.team world side).Frame
 
-                if dx * dx + dy * dy <= bound * bound then
-                    let pairIndex = a * scratch.Sides.Length + b
+                let x0 = startX[index]
+                let y0 = startY[index]
+                let z0 = startZ[index]
+                let vx0 = velX[index]
+                let vy0 = velY[index]
+                let vz0 = velZ[index]
+                let ax = accX[index]
+                let ay = accY[index]
 
-                    // The relative path is the straight segment sweptTime tests, at most both travels long: torsos
-                    // further apart than their radii plus that cannot meet, so the test is skipped, not changed.
-                    let torsoBound =
-                        scratch.Radius[a]
-                        + scratch.Radius[b]
-                        + scratch.Travel[a]
-                        + scratch.Travel[b]
-                        + 1e-9
+                let x = predictedAxis x0 vx0 ax duration
+                let y = predictedAxis y0 vy0 ay duration
+                let vx = vx0 + ax * duration
+                let vy = vy0 + ay * duration
+                let airborne = z0 > 0.0 || vz0 > 0.0
+                let zAcceleration = if airborne then -gravity else 0.0
+                let z = predictedAxis z0 vz0 zAcceleration duration
+                let vz = vz0 + zAcceleration * duration
+                let grounded = z <= 0.0 && vz <= 0.0
 
-                    if
-                        not scratch.ResolvedBodyPairs[pairIndex]
-                        && dx * dx + dy * dy <= torsoBound * torsoBound
-                    then
-                        let bx0, by0, bz0 = scratch.StartX[b], scratch.StartY[b], scratch.StartZ[b]
-                        let bx1 = predictedAxis bx0 scratch.VelocityX[b] scratch.AccelerationX[b] duration
-                        let by1 = predictedAxis by0 scratch.VelocityY[b] scratch.AccelerationY[b] duration
-                        let relativeX0, relativeY0 = bx0 - ax0, by0 - ay0
-                        let relativeX1, relativeY1 = bx1 - ax1, by1 - ay1
-                        let radius = scratch.Radius[a] + scratch.Radius[b]
+                startX[index] <- MatchMath.clamp (-halfLen) halfLen x
+                startY[index] <- MatchMath.clamp (-halfWid) halfWid y
 
-                        match sweptTime relativeX0 relativeY0 0.0 relativeX1 relativeY1 0.0 radius with
-                        | ValueSome fraction ->
-                            let za = predictedAxis az0 scratch.VelocityZ[a] 0.0 (duration * fraction)
-                            let zb = predictedAxis bz0 scratch.VelocityZ[b] 0.0 (duration * fraction)
-                            let aLow = za + scratch.Height[a] * cfg.CapsuleLowerHeightRatio
-                            let aHigh = za + scratch.Height[a] * cfg.CapsuleUpperHeightRatio
-                            let bLow = zb + scratch.Height[b] * cfg.CapsuleLowerHeightRatio
-                            let bHigh = zb + scratch.Height[b] * cfg.CapsuleUpperHeightRatio
+                if grounded then
+                    startZ[index] <- 0.0
+                    velZ[index] <- 0.0
+                else
+                    startZ[index] <- max 0.0 z
+                    velZ[index] <- vz
 
-                            if aLow <= bHigh && bLow <= aHigh then
-                                considerCandidate
-                                    cfg.SimultaneousTolerance
-                                    scratch
-                                    { Fraction = fraction
-                                      PlayerA = a
-                                      PlayerB = b
-                                      IsBall = false
-                                      Surface = ContactSurface.ContactTorso
-                                      FootFraction = 0.0
-                                      Placement = Placement.OnBody }
-                                    &best
-                        | ValueNone -> ()
+                velX[index] <- vx
+                velY[index] <- vy
 
-                    // A tackle that misses the ball meets the legs: tripping and kicking are the boot striking them (Law 12).
-                    // Only opponents are scanned; a boot among teammates is an accident the torso solver already separates.
-                    if
-                        scratch.Sides[a] <> scratch.Sides[b]
-                        && (scratch.MayBoot[a] || scratch.MayBoot[b])
-                    then
-                        let bx0, by0 = scratch.StartX[b], scratch.StartY[b]
-                        let bx1 = predictedAxis bx0 scratch.VelocityX[b] scratch.AccelerationX[b] duration
-                        let by1 = predictedAxis by0 scratch.VelocityY[b] scratch.AccelerationY[b] duration
+                let target = float frame.TargetFacing[slot]
+                let current = float frame.BodyFacing[slot]
+                let rawDiff = target - current
 
-                        considerBoot ctx world scratch cfg a b ax0 ay0 ax1 ay1 bx0 by0 bx1 by1 &best
-                        considerBoot ctx world scratch cfg b a bx0 by0 bx1 by1 ax0 ay0 ax1 ay1 &best
+                let angleError =
+                    if rawDiff >= -System.Math.PI && rawDiff < System.Math.PI then
+                        rawDiff
+                    else
+                        wrapAngle rawDiff
 
-            if scratch.BallCandidate[a] then
-                let side, slot = scratch.Sides[a], scratch.Slots[a]
-                let team = MatchWorld.team world side
-                let px0, py0, pz0 = scratch.StartX[a], scratch.StartY[a], scratch.StartZ[a]
-                let pz1 = predictedAxis pz0 scratch.VelocityZ[a] 0.0 duration
+                let oldRate = float frame.BodyAngularVelocity[slot]
 
-                // Most players are nowhere near the ball; the cheap bound runs before any per-player lookup.
-                let ballNear =
-                    let dx, dy, dz = b0x - px0, b0y - py0, b0z - pz0
+                if angleError = 0.0 && oldRate = 0.0 then
+                    frame.BodyAngularAcceleration[slot] <- 0.0f
+                else
+                    let stoppingRate = sqrt (twoTurnAccel * abs angleError)
+                    let rateLimit = min maxRate stoppingRate
 
-                    let bound =
-                        scratch.Reach[a]
-                        + float ball.Radius
-                        + ballTravel
-                        + scratch.Travel[a]
-                        + abs (pz1 - pz0)
+                    let targetRate = MatchMath.clamp (-rateLimit) rateLimit (angleError / durationSafe)
 
-                    dx * dx + dy * dy + dz * dz <= bound * bound
-                    // A dive's gloves wait at a fixed point in the world, not relative to the keeper's root.
-                    || team.Dive.IsSome
-                    || team.Block.IsSome
+                    let rate =
+                        oldRate + MatchMath.clamp (-maxRateDelta) maxRateDelta (targetRate - oldRate)
 
-                if ballNear && ballAllowed && not scratch.ResolvedBallPlayers[a] then
-                    let frame = team.Frame
-                    let profile = profileAt ctx world scratch a
-                    let morphology = profile.Morphology
-                    let facing = float frame.BodyFacing[slot]
+                    frame.BodyAngularVelocity[slot] <- float32 rate
+                    frame.BodyAngularAcceleration[slot] <- float32 ((rate - oldRate) / durationSafe)
+                    let nextFacing = current + rate * duration
 
-                    let shoulderWidth =
-                        if morphology.ShoulderWidth > 0.0f then
-                            float morphology.ShoulderWidth
-                        else
-                            scratch.Radius[a] * 2.0
-
-                    let px1 = predictedAxis px0 scratch.VelocityX[a] scratch.AccelerationX[a] duration
-                    let py1 = predictedAxis py0 scratch.VelocityY[a] scratch.AccelerationY[a] duration
-
-                    let ownerIsActor =
-                        match ball.Control with
-                        | BallControl.Controlled(ownerSide, owner)
-                        | BallControl.Receiving(ownerSide, owner, _) -> ownerSide = side && owner = profile.Id
-                        | _ -> false
-
-                    let isPendingStrikeActor =
-                        match ball.PendingStrike with
-                        | Some pending -> pending.Side = side && pending.Slot = slot
-                        | None -> false
-
-                    let isCommittingStrikeActor =
-                        match ball.Impulse with
-                        | Some impulse ->
-                            impulse.ActorId = profile.Id
-                            && world.State.Tick - SimTick.value impulse.ContactTick <= cfg.StrikeSeparation
-                        | None -> false
-
-                    if not ownerIsActor && not isPendingStrikeActor && not isCommittingStrikeActor then
-                        considerBallSurface
-                            cfg
-                            scratch
-                            ballRadius
-                            b0x
-                            b0y
-                            b0z
-                            b1x
-                            b1y
-                            b1z
-                            a
-                            Placement.OnBody
-                            ContactSurface.ContactTorso
-                            px0
-                            py0
-                            (pz0 + scratch.Height[a] * 0.52)
-                            px1
-                            py1
-                            (pz1 + scratch.Height[a] * 0.52)
-                            scratch.Radius[a]
-                            0.0
-                            &best
-
-                        considerBallSurface
-                            cfg
-                            scratch
-                            ballRadius
-                            b0x
-                            b0y
-                            b0z
-                            b1x
-                            b1y
-                            b1z
-                            a
-                            Placement.OnBody
-                            ContactSurface.ContactHead
-                            px0
-                            py0
-                            (pz0 + scratch.Height[a] * 0.91)
-                            px1
-                            py1
-                            (pz1 + scratch.Height[a] * 0.91)
-                            (float ctx.Config.Contact.HeadRadius)
-                            0.0
-                            &best
-
-                        considerBallSurface
-                            cfg
-                            scratch
-                            ballRadius
-                            b0x
-                            b0y
-                            b0z
-                            b1x
-                            b1y
-                            b1z
-                            a
-                            Placement.OnBody
-                            ContactSurface.ContactLeg
-                            px0
-                            py0
-                            (pz0 + scratch.Height[a] * 0.20)
-                            px1
-                            py1
-                            (pz1 + scratch.Height[a] * 0.20)
-                            (float ctx.Config.Contact.LegRadius)
-                            0.0
-                            &best
-
-                        let contactAction = actionAt frame slot
-
-                        for feature = 0 to 2 do
-                            let footFraction = float feature * 0.4
-
-                            let struct (footX0, footY0, footZ0) =
-                                footPosition ctx frame.BodyFacing contactAction slot morphology px0 py0 footFraction
-
-                            let struct (footX1, footY1, footZ1) =
-                                footPosition ctx frame.BodyFacing contactAction slot morphology px1 py1 footFraction
-
-                            considerBallSurface
-                                cfg
-                                scratch
-                                ballRadius
-                                b0x
-                                b0y
-                                b0z
-                                b1x
-                                b1y
-                                b1z
-                                a
-                                Placement.OnBody
-                                ContactSurface.ContactFoot
-                                footX0
-                                footY0
-                                (pz0 + float ctx.Config.Contact.FootRadius * 0.65 + footZ0)
-                                footX1
-                                footY1
-                                (pz1 + float ctx.Config.Contact.FootRadius * 0.65 + footZ1)
-                                (footContactRadius ctx.Config.Contact)
-                                footFraction
-                                &best
-
-                        let lateralX, lateralY =
-                            -sin facing * shoulderWidth * 0.55, cos facing * shoulderWidth * 0.55
-
-                        // A receiver set to cushion the ball keeps his arms out of its way; with the hands in the
-                        // sweep, a ball dropping onto his chest met an arm first in one long pass in ten.
-                        let armsClear =
-                            contactAction
-                            |> Option.exists (fun prepared -> prepared.Kind = ContactActionKind.ContactTrap)
-
-                        for hand = 0 to (if armsClear then -1 else 1) do
-                            let sign = float (2 * hand - 1)
-
-                            considerBallSurface
-                                cfg
-                                scratch
-                                ballRadius
-                                b0x
-                                b0y
-                                b0z
-                                b1x
-                                b1y
-                                b1z
-                                a
-                                Placement.OnBody
-                                ContactSurface.ContactHand
-                                (px0 + lateralX * sign)
-                                (py0 + lateralY * sign)
-                                (pz0 + scratch.Height[a] * 0.68)
-                                (px1 + lateralX * sign)
-                                (py1 + lateralY * sign)
-                                (pz1 + scratch.Height[a] * 0.68)
-                                (float ctx.Config.Contact.HandRadius)
-                                0.0
-                                &best
-
-                        // The gloves wait where the dive put them; the swept test against the ball's path decides the save.
-                        match team.Dive with
-                        | ValueSome dive when
-                            dive.KeeperSlot = slot
-                            && abs (int (world.State.Tick - dive.ContactAt))
-                               <= int ctx.Config.Keeper.HandWindow
-                            ->
-                            let hx, hy, hz = float dive.Hand.X, float dive.Hand.Y, float dive.Hand.Z
-
-                            considerBallSurface
-                                cfg
-                                scratch
-                                ballRadius
-                                b0x
-                                b0y
-                                b0z
-                                b1x
-                                b1y
-                                b1z
-                                a
-                                Placement.Gloves
-                                ContactSurface.ContactHand
-                                hx
-                                hy
-                                hz
-                                hx
-                                hy
-                                hz
-                                (float ctx.Config.Keeper.HandRadius)
-                                0.0
-                                &best
-                        | _ -> ()
-
-                        // A lunging boot waits where the block put it, like a keeper's gloves.
-                        match team.Block with
-                        | ValueSome block when
-                            block.BlockerSlot = slot
-                            && abs (int (world.State.Tick - block.ContactAt))
-                               <= int ctx.Config.ContactAction.BlockWindow
-                            ->
-                            let fx, fy, fz = float block.Foot.X, float block.Foot.Y, float block.Foot.Z
-
-                            considerBallSurface
-                                cfg
-                                scratch
-                                ballRadius
-                                b0x
-                                b0y
-                                b0z
-                                b1x
-                                b1y
-                                b1z
-                                a
-                                Placement.Lunge
-                                ContactSurface.ContactFoot
-                                fx
-                                fy
-                                fz
-                                fx
-                                fy
-                                fz
-                                (footContactRadius ctx.Config.Contact)
-                                0.0
-                                &best
-                        | _ -> ()
-
-        struct (best, ballEnd)
-
-    let private advancePlayers (ctx: SystemContext) (world: World) (scratch: ContactScratch) duration =
-        let movement = ctx.Ctx.Config.Movement
-        let gravity = float ctx.Ctx.Config.Ball.Gravity
-
-        // The frame is a large struct: bodies are grouped by side, so it is copied once per side, not per body.
-        let mutable frameSide = ClubSide.Home
-        let mutable frame = world.Home.Frame
-
-        for index = 0 to scratch.Count - 1 do
-            let side, slot = scratch.Sides[index], scratch.Slots[index]
-
-            if side <> frameSide then
-                frameSide <- side
-                frame <- (MatchWorld.team world side).Frame
-
-            let x0, y0, z0 = scratch.StartX[index], scratch.StartY[index], scratch.StartZ[index]
-
-            let vx0, vy0, vz0 =
-                scratch.VelocityX[index], scratch.VelocityY[index], scratch.VelocityZ[index]
-
-            let x = predictedAxis x0 vx0 scratch.AccelerationX[index] duration
-            let y = predictedAxis y0 vy0 scratch.AccelerationY[index] duration
-            let vx = vx0 + scratch.AccelerationX[index] * duration
-            let vy = vy0 + scratch.AccelerationY[index] * duration
-            let airborne = z0 > 0.0 || vz0 > 0.0
-            let zAcceleration = if airborne then -gravity else 0.0
-            let z = predictedAxis z0 vz0 zAcceleration duration
-            let vz = vz0 + zAcceleration * duration
-            let grounded = z <= 0.0 && vz <= 0.0
-
-            scratch.StartX[index] <- MatchMath.clamp (-(float Pitch.HalfLength)) (float Pitch.HalfLength) x
-            scratch.StartY[index] <- MatchMath.clamp (-(float Pitch.HalfWidth)) (float Pitch.HalfWidth) y
-
-            if grounded then
-                scratch.StartZ[index] <- 0.0
-                scratch.VelocityZ[index] <- 0.0
-            else
-                scratch.StartZ[index] <- max 0.0 z
-                scratch.VelocityZ[index] <- vz
-
-            scratch.VelocityX[index] <- vx
-            scratch.VelocityY[index] <- vy
-
-            let target = float frame.TargetFacing[slot]
-            let current = float frame.BodyFacing[slot]
-            let angleError = wrapAngle (target - current)
-            let maxRate = float movement.TurningRate
-            let stoppingRate = sqrt (2.0 * float movement.TurningAcceleration * abs angleError)
-            let rateLimit = min maxRate stoppingRate
-
-            let targetRate =
-                MatchMath.clamp (-rateLimit) rateLimit (angleError / max duration 1e-9)
-
-            let oldRate = float frame.BodyAngularVelocity[slot]
-            let maxRateDelta = float movement.TurningAcceleration * duration
-
-            let rate =
-                oldRate + MatchMath.clamp (-maxRateDelta) maxRateDelta (targetRate - oldRate)
-
-            frame.BodyAngularVelocity[slot] <- float32 rate
-            frame.BodyAngularAcceleration[slot] <- float32 ((rate - oldRate) / max duration 1e-9)
-            frame.BodyFacing[slot] <- float32 (wrapAngle (current + rate * duration))
+                    frame.BodyFacing[slot] <-
+                        float32 (
+                            if nextFacing >= -System.Math.PI && nextFacing < System.Math.PI then
+                                nextFacing
+                            else
+                                wrapAngle nextFacing
+                        )
 
     /// The velocity a body can actually take toward its target, given the way it faces: full pace forward, but only
     /// a shuffle sideways and a backpedal backward. A player who wants to go faster that way has to turn first.
     let private gaitLimited (movement: MovementConfig) (frame: TeamFrame) slot =
         let vx = float frame.TargetVelX[slot]
         let vy = float frame.TargetVelY[slot]
-        let facing = float frame.BodyFacing[slot]
-        let fx = cos facing
-        let fy = sin facing
-        let forward = vx * fx + vy * fy
-        let lateral = -vx * fy + vy * fx
-        let side = float movement.SidestepSpeed
-        let back = float movement.BackpedalSpeed
 
-        // An ellipse in the body's frame: forward is left to the steering's own pace, the rest is bounded.
-        let excess =
-            if forward >= 0.0 then
-                abs lateral / side
-            else
-                sqrt ((forward / back) * (forward / back) + (lateral / side) * (lateral / side))
-
-        if excess > 1.0 then
-            let lateral = lateral / excess
-            let forward = if forward >= 0.0 then forward else forward / excess
-            struct (forward * fx - lateral * fy, forward * fy + lateral * fx)
+        if vx = 0.0 && vy = 0.0 then
+            struct (0.0, 0.0)
         else
-            struct (vx, vy)
+            let struct (fy, fx) = System.Math.SinCos(float frame.BodyFacing[slot])
+            let forward = vx * fx + vy * fy
+            let lateral = -vx * fy + vy * fx
+            let side = float movement.SidestepSpeed
+            let back = float movement.BackpedalSpeed
+
+            // An ellipse in the body's frame: forward is left to the steering's own pace, the rest is bounded.
+            let excess =
+                if forward >= 0.0 then
+                    abs lateral / side
+                else
+                    sqrt ((forward / back) * (forward / back) + (lateral / side) * (lateral / side))
+
+            if excess > 1.0 then
+                let lateral = lateral / excess
+                let forward = if forward >= 0.0 then forward else forward / excess
+                struct (forward * fx - lateral * fy, forward * fy + lateral * fx)
+            else
+                struct (vx, vy)
 
     let private supportOf (frame: TeamFrame) slot =
         if frame.PosZ[slot] > 0.0f || frame.VelZ[slot] > 0.0f then
@@ -1036,9 +1148,9 @@ module ContactDynamics =
             || restart.Phase = RestartPhase.Authorized
             || restart.Phase = RestartPhase.AwaitingContact
             ->
-            restart.Plan
-            |> Option.exists (fun plan ->
-                plan.Side = side && plan.Executor = (MatchWorld.team world side).RosterIds[slot])
+            match restart.Plan with
+            | Some plan -> plan.Side = side && plan.Executor = (MatchWorld.team world side).RosterIds[slot]
+            | None -> false
         | _ -> false
 
     let private effectiveInverseMass (ctx: MatchContext) (world: World) (scratch: ContactScratch) index =
@@ -1960,12 +2072,17 @@ module ContactDynamics =
                     | _ -> ()
 
                     // Recovery runs from the moment the move ends: a receiver who held his stance for a slow ball
-                    // is free again as soon as he stops waiting for it.
+                    // is free again as soon as he stops waiting for it. A slider keeps the end he was given, the
+                    // moment he is back on his feet.
                     frame.ContactActions[slot] <-
                         Some
                             { action with
                                 Phase = ContactActionPhase.ContactActionRecovering
-                                EndsAt = tick + cfg.RecoveryDuration }
+                                EndsAt =
+                                    if action.Kind = ContactActionKind.ContactSlidingTackle then
+                                        action.EndsAt
+                                    else
+                                        tick + cfg.RecoveryDuration }
                 | _ -> ()
 
         currentRng
@@ -1978,13 +2095,20 @@ module ContactDynamics =
         let dtBound = max (SimulationClock.dt ctx.Clock |> float) 1e-9
         let legReach = legReachOf contactCfg ctx.Ctx.Config.ContactAction
         let ball = world.State.Ball
-        let ballTravel = ballTravelBound ctx.Ctx ball (float (SimulationClock.dt ctx.Clock))
         let dt = float (SimulationClock.dt ctx.Clock)
+        let ballTravel = ballTravelBound ctx.Ctx ball dt
+        let ballRadius = float ball.Radius
+        let ballX = float ball.Position.X
+        let ballY = float ball.Position.Y
+        let ballZ = float (ball.Position.Z + ball.Radius)
+        let halfGravityDtSq = 0.5 * float ctx.Ctx.Config.Ball.Gravity * dt * dt
+        let ballBaseBound = ballRadius + ballTravel + halfGravityDtSq + 0.05
 
         for sideIndex = 0 to 1 do
             let side = bothSides[sideIndex]
             let team = MatchWorld.team world side
             let frame = team.Frame
+            let teamDive = team.Dive.IsSome
 
             for slot in MatchWorld.activeSlots frame do
                 if count < scratch.Sides.Length then
@@ -2040,7 +2164,7 @@ module ContactDynamics =
                     let falling = state.Status = BodyContactStatus.BodyFalling
 
                     // A falling body no longer runs: it slides and comes to rest as it reaches the ground.
-                    let dx, dy, maxAcceleration =
+                    let struct (dx, dy, maxAcceleration) =
                         if falling then
                             let grounded =
                                 float state.EnteredAt
@@ -2050,23 +2174,19 @@ module ContactDynamics =
                                 max dtBound ((grounded - float world.State.Tick) / float ctx.Clock.SubTicksPerSecond)
 
                             let vx, vy = float frame.VelX[slot], float frame.VelY[slot]
-                            -vx, -vy, sqrt (vx * vx + vy * vy) / remaining
+                            struct (-vx, -vy, sqrt (vx * vx + vy * vy) / remaining)
                         else
                             let struct (targetX, targetY) = gaitLimited movementCfg frame slot
 
-                            targetX - float frame.VelX[slot],
-                            targetY - float frame.VelY[slot],
-                            scratch.BaseAcceleration[count] * scale
+                            struct (targetX - float frame.VelX[slot],
+                                    targetY - float frame.VelY[slot],
+                                    scratch.BaseAcceleration[count] * scale)
 
                     let magnitude = sqrt (dx * dx + dy * dy)
                     let acceleration = min maxAcceleration (magnitude / dtBound)
                     let factor = if magnitude > 1e-9 then acceleration / magnitude else 0.0
                     scratch.AccelerationX[count] <- dx * factor
                     scratch.AccelerationY[count] <- dy * factor
-
-                    frame.ContactState[slot] <-
-                        { frame.ContactState[slot] with
-                            Support = supportOf frame slot }
 
                     let grounded = frame.PosZ[slot] = 0.0f && frame.VelZ[slot] = 0.0f
                     let requested = frame.JumpRequested[slot]
@@ -2112,18 +2232,39 @@ module ContactDynamics =
                         buffer.Events.Add event
 
                     // Reach, travel and the ball's reach need only this body, so they ride on the same pass.
-                    computeBodyReach
-                        ctx.Ctx
-                        world
-                        scratch
-                        frame.ContactActions
-                        frame.ContactGeneration
-                        legReach
-                        count
-                        slot
+                    if frame.ContactActions[slot].IsNone then
+                        let bodyReach = scratch.Radius[count] + legReach + scratch.FootLength[count]
+                        scratch.BodyReach[count] <- bodyReach
+                        scratch.MayBoot[count] <- false
+                        scratch.Reach[count] <- scratch.Height[count] + bodyReach
+                    else
+                        computeBodyReach
+                            ctx.Ctx
+                            world
+                            scratch
+                            frame.ContactActions
+                            frame.ContactGeneration
+                            legReach
+                            count
+                            slot
 
                     bodyTravel scratch dt count
-                    markBallCandidate ctx.Ctx world scratch ball ballTravel dt count
+
+                    if teamDive then
+                        scratch.BallCandidate[count] <- true
+                    else
+                        let dx = ballX - scratch.StartX[count]
+                        let dy = ballY - scratch.StartY[count]
+                        let dz = ballZ - scratch.StartZ[count]
+
+                        let bound =
+                            scratch.Reach[count]
+                            + ballBaseBound
+                            + scratch.Travel[count]
+                            + abs scratch.VelocityZ[count] * dt
+
+                        scratch.BallCandidate[count] <- dx * dx + dy * dy + dz * dz <= bound * bound
+
                     count <- count + 1
                 else
                     scratch.SaturationCount <- scratch.SaturationCount + 1UL
@@ -2141,39 +2282,50 @@ module ContactDynamics =
 
             for slot in MatchWorld.activeSlots frame do
                 let state = frame.ContactState[slot]
+                let support = supportOf frame slot
 
-                let stability =
-                    MatchMath.clamp01 (float state.Stability + cfg.StabilityRecoveryPerSecond * dt)
+                if
+                    state.Status = BodyContactStatus.BodyStable
+                    && state.Stability >= 1.0f
+                    && state.PerturbationX = 0.0f
+                    && state.PerturbationY = 0.0f
+                    && state.AngularPerturbation = 0.0f
+                    && state.Support = support
+                then
+                    ()
+                else
+                    let stability =
+                        MatchMath.clamp01 (float state.Stability + cfg.StabilityRecoveryPerSecond * dt)
 
-                let perturbationDecay = max 0.0 (1.0 - cfg.StabilityRecoveryPerSecond * dt)
+                    let perturbationDecay = max 0.0 (1.0 - cfg.StabilityRecoveryPerSecond * dt)
 
-                let recoveredStatus =
-                    match state.Status with
-                    | BodyContactStatus.BodyFalling when
-                        tick >= state.ExitsAt && stability >= cfg.RecoverStabilityThreshold
-                        ->
-                        BodyContactStatus.BodyRecovering
-                    | BodyContactStatus.BodyStaggering when stability >= cfg.RecoverStabilityThreshold ->
-                        BodyContactStatus.BodyRecovering
-                    | BodyContactStatus.BodyRecovering when
-                        tick > state.EnteredAt && stability >= cfg.RecoverStabilityThreshold
-                        ->
-                        BodyContactStatus.BodyStable
-                    | _ -> state.Status
+                    let recoveredStatus =
+                        match state.Status with
+                        | BodyContactStatus.BodyFalling when
+                            tick >= state.ExitsAt && stability >= cfg.RecoverStabilityThreshold
+                            ->
+                            BodyContactStatus.BodyRecovering
+                        | BodyContactStatus.BodyStaggering when stability >= cfg.RecoverStabilityThreshold ->
+                            BodyContactStatus.BodyRecovering
+                        | BodyContactStatus.BodyRecovering when
+                            tick > state.EnteredAt && stability >= cfg.RecoverStabilityThreshold
+                            ->
+                            BodyContactStatus.BodyStable
+                        | _ -> state.Status
 
-                frame.ContactState[slot] <-
-                    { state with
-                        Stability = float32 stability
-                        PerturbationX = state.PerturbationX * float32 perturbationDecay
-                        PerturbationY = state.PerturbationY * float32 perturbationDecay
-                        AngularPerturbation = state.AngularPerturbation * float32 perturbationDecay
-                        Status = recoveredStatus
-                        EnteredAt =
-                            if recoveredStatus <> state.Status then
-                                tick
-                            else
-                                state.EnteredAt
-                        Support = supportOf frame slot }
+                    frame.ContactState[slot] <-
+                        { state with
+                            Stability = float32 stability
+                            PerturbationX = state.PerturbationX * float32 perturbationDecay
+                            PerturbationY = state.PerturbationY * float32 perturbationDecay
+                            AngularPerturbation = state.AngularPerturbation * float32 perturbationDecay
+                            Status = recoveredStatus
+                            EnteredAt =
+                                if recoveredStatus <> state.Status then
+                                    tick
+                                else
+                                    state.EnteredAt
+                            Support = support }
 
     let private publishContact (ctx: MatchContext) (world: World) (buffer: EventBuffer) (record: ContactRecord) =
         let event =
@@ -2492,32 +2644,168 @@ module ContactDynamics =
         record.Other
         |> Option.iter (fun other -> announceBody ctx world buffer other ValueNone)
 
+    let private materializeBall
+        (cfg: BallConfig)
+        (ball: BallState)
+        (ballMotion: BallDynamics.Motion)
+        (ballOrientation: Quaternion)
+        (ballFrameContact: GoalFrameContact voption)
+        (ballStationarySince: int<subtick> option)
+        prevPos
+        =
+        { ball with
+            Radius = cfg.Radius
+            Position =
+                { X = ballMotion.X * 1.0<meter>
+                  Y = ballMotion.Y * 1.0<meter>
+                  Z = ballMotion.Z * 1.0<meter>
+                  Vx = ballMotion.Vx * 1.0<meterPerSecond>
+                  Vy = ballMotion.Vy * 1.0<meterPerSecond>
+                  Vz = ballMotion.Vz * 1.0<meterPerSecond> }
+            Spin =
+                { X = ballMotion.Wx * 1.0<radianPerSecond>
+                  Y = ballMotion.Wy * 1.0<radianPerSecond>
+                  Z = ballMotion.Wz * 1.0<radianPerSecond> }
+            Orientation = ballOrientation
+            StationarySince = ballStationarySince
+            FrameContact = ballFrameContact
+            PreviousPosition = prevPos }
+
     let private solve (ctx: SystemContext) (world: World) (buffer: EventBuffer) (rng: Rng) : Rng =
         let scratch = world.Contact
+        let ballCfg = ctx.Ctx.Config.Ball
         let dt = float (SimulationClock.dt ctx.Clock)
         let segments = max 1 ctx.Ctx.Config.Contact.CurvedPathSegments
         let segmentDuration = dt / float segments
+        let segmentSpinDecay = ballCfg.SpinDecay ** segmentDuration
+        let originalBallPosition = world.State.Ball.Position
         let mutable ball = world.State.Ball
+        let mutable ballMotion = BallDynamics.motionOf ball
+        let mutable ballOrientation = ball.Orientation
+        let mutable ballFrameContact = ball.FrameContact
+        let mutable ballStationarySince = ball.StationarySince
+
+        let mutable ballCanMove =
+            ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world)
+
+        let mutable ballDirty = false
         let mutable currentRng = rng
         let mutable contactOrder = 0
         let mutable tickElapsed = 0.0
         let mutable tickImpacts = 0
+        let mutable hadBodyImpact = false
+        let mutable hadBallImpact = false
 
-        for segment = 0 to segments - 1 do
+        let allMask =
+            if scratch.Count >= 64 then
+                System.UInt64.MaxValue
+            else
+                (1UL <<< scratch.Count) - 1UL
+
+        let mutable stepMask = 0UL
+
+        for a = 0 to scratch.Count - 1 do
+            let pm = scratch.PairCandidates[a]
+
+            if pm <> 0UL || scratch.BallCandidate[a] then
+                stepMask <- stepMask ||| (1UL <<< a) ||| pm
+
+        let anyTickCandidate = stepMask <> 0UL
+        let mutable deferredMask = allMask &&& (~~~stepMask)
+
+        if not anyTickCandidate then
+            if ballCanMove then
+                for _ = 0 to segments - 1 do
+                    let stepFrameContact =
+                        BallDynamics.advanceWithDecay
+                            ballCfg
+                            segmentDuration
+                            segmentSpinDecay
+                            world.State.Tick
+                            &ballMotion
+
+                    if ballMotion.Wx <> 0.0 || ballMotion.Wy <> 0.0 || ballMotion.Wz <> 0.0 then
+                        let spin: Spin =
+                            { X = ballMotion.Wx * 1.0<radianPerSecond>
+                              Y = ballMotion.Wy * 1.0<radianPerSecond>
+                              Z = ballMotion.Wz * 1.0<radianPerSecond> }
+
+                        ballOrientation <- BallDynamics.orientationStep ballOrientation spin segmentDuration
+
+                    if stepFrameContact.IsSome then
+                        ballFrameContact <- stepFrameContact
+
+                    let moving =
+                        ballMotion.Vx <> 0.0
+                        || ballMotion.Vy <> 0.0
+                        || ballMotion.Vz <> 0.0
+                        || ballMotion.Z > 0.0
+
+                    ballStationarySince <-
+                        if moving then
+                            None
+                        else
+                            match ballStationarySince with
+                            | Some _ -> ballStationarySince
+                            | None -> Some world.State.Tick
+
+                ballDirty <- true
+
+            advancePlayers ctx world scratch allMask dt
+            deferredMask <- 0UL
+            tickElapsed <- dt
+
+        let segmentCount = if anyTickCandidate then segments else 0
+
+        for segment = 0 to segmentCount - 1 do
             let mutable remaining = segmentDuration
             let mutable segmentElapsed = 0.0
             let mutable segmentImpacts = 0
             let mutable saturated = false
 
             while remaining > ctx.Ctx.Config.Contact.ToiTolerance && not saturated do
-                let struct (candidate, ballEnd) = findEarliest ctx.Ctx world scratch ball remaining
+                let spinDecay =
+                    if remaining = segmentDuration then
+                        segmentSpinDecay
+                    else
+                        -1.0
+
+                let struct (candidate, endMotion, stepFrameContact) =
+                    findEarliest ctx.Ctx world scratch ball ballMotion ballCanMove spinDecay remaining
 
                 match candidate with
                 | ValueNone ->
-                    advancePlayers ctx world scratch remaining
+                    advancePlayers ctx world scratch stepMask remaining
 
-                    if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
-                        ball <- ballEnd
+                    if ballCanMove then
+                        ballMotion <- endMotion
+
+                        if endMotion.Wx <> 0.0 || endMotion.Wy <> 0.0 || endMotion.Wz <> 0.0 then
+                            let spin: Spin =
+                                { X = endMotion.Wx * 1.0<radianPerSecond>
+                                  Y = endMotion.Wy * 1.0<radianPerSecond>
+                                  Z = endMotion.Wz * 1.0<radianPerSecond> }
+
+                            ballOrientation <- BallDynamics.orientationStep ballOrientation spin remaining
+
+                        if stepFrameContact.IsSome then
+                            ballFrameContact <- stepFrameContact
+
+                        let moving =
+                            endMotion.Vx <> 0.0
+                            || endMotion.Vy <> 0.0
+                            || endMotion.Vz <> 0.0
+                            || endMotion.Z > 0.0
+
+                        ballStationarySince <-
+                            if moving then
+                                None
+                            else
+                                match ballStationarySince with
+                                | Some _ -> ballStationarySince
+                                | None -> Some world.State.Tick
+
+                        ballDirty <- true
 
                     tickElapsed <- tickElapsed + remaining
                     segmentElapsed <- segmentElapsed + remaining
@@ -2527,26 +2815,50 @@ module ContactDynamics =
                     saturated <- true
 
                     if impact.IsBall then
-                        ball <-
-                            { ball with
-                                Position =
-                                    { ball.Position with
-                                        Vx = 0.0<meterPerSecond>
-                                        Vy = 0.0<meterPerSecond>
-                                        Vz = 0.0<meterPerSecond> } }
+                        ballMotion.Vx <- 0.0
+                        ballMotion.Vy <- 0.0
+                        ballMotion.Vz <- 0.0
+                        ballDirty <- true
                     else
                         scratch.VelocityX[impact.PlayerA] <- 0.0
                         scratch.VelocityY[impact.PlayerA] <- 0.0
                         scratch.VelocityX[impact.PlayerB] <- 0.0
                         scratch.VelocityY[impact.PlayerB] <- 0.0
                 | ValueSome impact ->
+                    // An impact can change velocities and pull previously inactive bodies into range; sync them first.
+                    if deferredMask <> 0UL then
+                        if tickElapsed > 0.0 then
+                            advancePlayers ctx world scratch deferredMask tickElapsed
+
+                        stepMask <- allMask
+                        deferredMask <- 0UL
+
+                    if ballDirty then
+                        ball <-
+                            materializeBall
+                                ballCfg
+                                ball
+                                ballMotion
+                                ballOrientation
+                                ballFrameContact
+                                ballStationarySince
+                                ball.PreviousPosition
+
+                        ballDirty <- false
+
                     let advanceBy = max 0.0 (remaining * impact.Fraction)
 
                     if advanceBy > 0.0 then
-                        advancePlayers ctx world scratch advanceBy
+                        advancePlayers ctx world scratch stepMask advanceBy
 
-                        if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
-                            ball <- BallDynamics.integrate ctx.Ctx.Config.Ball advanceBy world.State.Tick ball
+                        if ballCanMove then
+                            let integrated = BallDynamics.integrate ballCfg advanceBy world.State.Tick ball
+                            ball <- integrated
+                            ballMotion <- BallDynamics.motionOf integrated
+                            ballOrientation <- integrated.Orientation
+                            ballFrameContact <- integrated.FrameContact
+                            ballStationarySince <- integrated.StationarySince
+                            ballCanMove <- integrated.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world)
 
                         tickElapsed <- tickElapsed + advanceBy
                         segmentElapsed <- segmentElapsed + advanceBy
@@ -2569,7 +2881,14 @@ module ContactDynamics =
                             resolveBallContact ctx world scratch impact fraction ball (contactOrder + 1)
 
                         ball <- updatedBall
+                        ballMotion <- BallDynamics.motionOf updatedBall
+                        ballOrientation <- updatedBall.Orientation
+                        ballFrameContact <- updatedBall.FrameContact
+                        ballStationarySince <- updatedBall.StationarySince
+                        ballCanMove <- updatedBall.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world)
+                        ballDirty <- false
                         scratch.ResolvedBallPlayers[impact.PlayerA] <- true
+                        hadBallImpact <- true
                         contactOrder <- contactOrder + 1
                         publishContact ctx.Ctx world buffer record
 
@@ -2628,6 +2947,7 @@ module ContactDynamics =
                     else
                         let record = resolveBodyContact ctx world scratch impact fraction
                         scratch.ResolvedBodyPairs[impact.PlayerA * scratch.Sides.Length + impact.PlayerB] <- true
+                        hadBodyImpact <- true
 
                         if
                             record.NormalImpulse > 0.0
@@ -2640,8 +2960,9 @@ module ContactDynamics =
 
                     segmentImpacts <- segmentImpacts + 1
                     tickImpacts <- tickImpacts + 1
-                    markBallCandidates ctx.Ctx world scratch ball (max 0.0 (dt - tickElapsed))
+                    // markPairCandidates refreshes scratch.Travel[a] which markBallCandidates reads.
                     markPairCandidates scratch (max 0.0 (dt - tickElapsed))
+                    markBallCandidates ctx.Ctx world scratch ball (max 0.0 (dt - tickElapsed))
 
                     if advanceBy <= ctx.Ctx.Config.Contact.ToiTolerance then
                         remaining <- max 0.0 (remaining - ctx.Ctx.Config.Contact.ToiTolerance)
@@ -2650,12 +2971,51 @@ module ContactDynamics =
 
             if saturated && remaining > 0.0 then
                 // Saturation constrains the implicated bodies; unrelated bodies and the ball still consume the subtick.
-                advancePlayers ctx world scratch remaining
+                advancePlayers ctx world scratch stepMask remaining
 
-                if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
-                    ball <- BallDynamics.integrate ctx.Ctx.Config.Ball remaining world.State.Tick ball
+                if ballCanMove then
+                    if ballDirty then
+                        ball <-
+                            materializeBall
+                                ballCfg
+                                ball
+                                ballMotion
+                                ballOrientation
+                                ballFrameContact
+                                ballStationarySince
+                                ball.PreviousPosition
 
-        let originalBallPosition = world.State.Ball.Position
+                    let integrated = BallDynamics.integrate ballCfg remaining world.State.Tick ball
+                    ball <- integrated
+                    ballMotion <- BallDynamics.motionOf integrated
+                    ballOrientation <- integrated.Orientation
+                    ballFrameContact <- integrated.FrameContact
+                    ballStationarySince <- integrated.StationarySince
+                    ballCanMove <- integrated.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world)
+                    ballDirty <- false
+
+        if deferredMask <> 0UL then
+            advancePlayers ctx world scratch deferredMask dt
+
+        if ballDirty then
+            ball <-
+                materializeBall
+                    ballCfg
+                    ball
+                    ballMotion
+                    ballOrientation
+                    ballFrameContact
+                    ballStationarySince
+                    (if ballCanMove then
+                         ValueSome originalBallPosition
+                     else
+                         ball.PreviousPosition)
+
+            ballDirty <- false
+        elif ballCanMove then
+            ball <-
+                { ball with
+                    PreviousPosition = ValueSome originalBallPosition }
 
         let mutable frameSide = ClubSide.Home
         let mutable frame = world.Home.Frame
@@ -2675,29 +3035,31 @@ module ContactDynamics =
             frame.VelY[slot] <- float32 scratch.VelocityY[index]
             frame.VelZ[slot] <- float32 scratch.VelocityZ[index]
 
-            frame.BodyTravelDistance[slot] <-
-                frame.BodyTravelDistance[slot]
-                + float32 (
-                    let dx, dy = scratch.StartX[index] - oldX, scratch.StartY[index] - oldY
-                    sqrt (dx * dx + dy * dy)
-                )
+            let dxTravel, dyTravel = scratch.StartX[index] - oldX, scratch.StartY[index] - oldY
+
+            if dxTravel <> 0.0 || dyTravel <> 0.0 then
+                frame.BodyTravelDistance[slot] <-
+                    frame.BodyTravelDistance[slot]
+                    + float32 (sqrt (dxTravel * dxTravel + dyTravel * dyTravel))
 
             let wasAirborne = scratch.AirborneAtStart[index]
             let isGrounded = scratch.StartZ[index] = 0.0 && scratch.VelocityZ[index] = 0.0
-            let gait = ctx.Ctx.Config.Gait
-
-            let speed =
-                let vx, vy = scratch.VelocityX[index], scratch.VelocityY[index]
-                sqrt (vx * vx + vy * vy)
 
             // Airborne the legs do not cycle, and standing they do not either: landing or setting off resumes the
             // stride where it stopped instead of starting mid-swing.
             if isGrounded && not wasAirborne then
-                let morphology = (profileAt ctx.Ctx world scratch index).Morphology
-                let cycles = Gait.cyclesPerSecond gait morphology speed
-                let phase = float32 (Gait.wrap (float frame.GaitPhase[slot] + cycles * dt))
-                // Single precision can round a phase just below one up to one, outside the published range.
-                frame.GaitPhase[slot] <- if phase >= 1.0f then 0.0f else phase
+                let gait = ctx.Ctx.Config.Gait
+                let vx, vy = scratch.VelocityX[index], scratch.VelocityY[index]
+                let speedSq = vx * vx + vy * vy
+                let standingSpeed = float gait.StandingSpeed
+
+                if speedSq > standingSpeed * standingSpeed then
+                    let speed = sqrt speedSq
+                    let morphology = (profileAt ctx.Ctx world scratch index).Morphology
+                    let cycles = Gait.cyclesPerSecond gait morphology speed
+                    let phase = float32 (Gait.wrap (float frame.GaitPhase[slot] + cycles * dt))
+                    // Single precision can round a phase just below one up to one, outside the published range.
+                    frame.GaitPhase[slot] <- if phase >= 1.0f then 0.0f else phase
 
             if wasAirborne && isGrounded then
                 let profile = profileAt ctx.Ctx world scratch index
@@ -2728,27 +3090,30 @@ module ContactDynamics =
                       OutgoingVelocity = ValueNone }
                 |> ignore
 
-            frame.ContactState[slot] <-
-                { frame.ContactState[slot] with
-                    Support =
-                        if isGrounded then
-                            BodySupport.DoubleFootSupport
-                        else
-                            BodySupport.NoBodySupport }
+            let finalSupport =
+                if isGrounded then
+                    BodySupport.DoubleFootSupport
+                else
+                    BodySupport.NoBodySupport
 
-        if ball.GKHoldSince.IsNone && not (MatchWorld.holdsDrop world) then
-            ball <-
-                { ball with
-                    PreviousPosition = ValueSome originalBallPosition }
+            if frame.ContactState[slot].Support <> finalSupport then
+                frame.ContactState[slot] <-
+                    { frame.ContactState[slot] with
+                        Support = finalSupport }
 
         world.State <- { world.State with Ball = ball }
+
+        if hadBodyImpact then
+            Array.Clear scratch.ResolvedBodyPairs
+
+        if hadBallImpact then
+            Array.Clear scratch.ResolvedBallPlayers
+
         let _ = tickElapsed, tickImpacts
         currentRng
 
     let step: SystemStep =
         fun ctx rng world buffer ->
-            Array.Clear world.Contact.ResolvedBodyPairs
-            Array.Clear world.Contact.ResolvedBallPlayers
             let rng = advanceActionCommitments ctx world buffer rng
             updateBalance ctx world world.Contact
             initializeBodies ctx world buffer

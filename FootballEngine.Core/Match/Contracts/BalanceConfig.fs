@@ -377,6 +377,8 @@ type ContactActionConfig =
         /// Longest a receiver holds his receiving stance past CommittedDuration while the ball is still coming to him.
         TrapHoldLimit: int<subtick>
         RecoveryDuration: int<subtick>
+        /// A sliding tackler stays on the ground this long after his move: the body glides to rest, then gets up.
+        SlideGroundDuration: int<subtick>
         FootReach: float<meter>
         /// Horizontal reach of a sliding tackle's boot from the hips, the body travelling on the ground behind it.
         SlidingReach: float<meter>
@@ -1987,7 +1989,9 @@ module BalanceConfig =
           ShieldPreparation = 2<subtick>
           ShoulderPreparation = 3<subtick>
           StandingTacklePreparation = 4<subtick>
-          SlidingTacklePreparation = 6<subtick>
+          // From the last plant to the boot on the ball a slide takes about a quarter of a second: the hips have to
+          // fall some 60 cm. In 0.15 s the viewer dropped a walking player onto the pitch in four frames.
+          SlidingTacklePreparation = 10<subtick>
           TrapPreparation = 2<subtick>
           StrikePreparation = 6<subtick>
           HeaderPreparation = 4<subtick>
@@ -1997,6 +2001,9 @@ module BalanceConfig =
           // A second covers the slowest ball still worth waiting for.
           TrapHoldLimit = 40<subtick>
           RecoveryDuration = 12<subtick>
+          // About 0.3 s of glide to rest and the 0.9 s get-up of a fall: back on his feet in 0.4 s, a slide cost
+          // nothing and the viewer had to stand a seated body up in a quarter of a second.
+          SlideGroundDuration = 48<subtick>
           // A 0.85 m leg (~0.47 of stature) with the pelvis dropped to ~0.6 m in a lunge reaches ~0.6 m horizontally;
           // the striking surface sits ~0.1 m beyond the ankle. Further than this the body would have to step first.
           FootReach = 0.7<meter>

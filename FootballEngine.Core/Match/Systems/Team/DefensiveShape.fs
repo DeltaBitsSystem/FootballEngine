@@ -163,14 +163,20 @@ module DefensiveShape =
                 float cfg.MarkZoneRadius
 
         let ballGoal = goalDistanceOf (FPoint.ofXY ballX ballY)
-
         let behind = float cfg.MarkBehindBall
-        let goalDistance attacker = goalDistanceOf opponents[attacker]
+        let maxGoalDist = ballGoal + behind
+        let maxGoalDistSq = maxGoalDist * maxGoalDist
+        let ownGoalX = -float Pitch.HalfLength
 
-        let markable attacker =
+        let mutable attackerMask = 0UL
+
+        for i = 0 to attackers.Length - 1 do
+            attackerMask <- attackerMask ||| (1UL <<< attackers[i])
+
+        let inline markable attacker =
             attacker <> carrier
             && opponentFrame.SlotRoles[attacker] <> SlotRole.Goalkeeper
-            && System.Array.IndexOf(attackers, attacker) >= 0
+            && ((attackerMask >>> attacker) &&& 1UL) <> 0UL
 
         // A man held on to keeps his marker from the last update; only zonal marking re-deals every man each time.
         for defender in defenders do
@@ -195,43 +201,52 @@ module DefensiveShape =
         // The most dangerous man is marked first, by the free defender whose zone is nearest him: matching the
         // closest pairs first let a defender take a harmless man beside his zone and leave the striker in front of
         // goal to nobody.
+        let radiusSq = if manToMan then System.Double.MaxValue else radius * radius
+
         let mutable searching = true
 
         while searching do
             let mutable attacker = -1
-            let mutable attackerGoal = System.Double.MaxValue
+            let mutable attackerGoalSq = System.Double.MaxValue
 
-            for candidate in attackers do
-                if takenBy[candidate] = -1 && markable candidate then
-                    let d = goalDistance candidate
+            for ai = 0 to attackers.Length - 1 do
+                let candidate = attackers[ai]
+
+                if
+                    takenBy[candidate] = -1
+                    && candidate <> carrier
+                    && opponentFrame.SlotRoles[candidate] <> SlotRole.Goalkeeper
+                then
+                    let pt = opponents[candidate]
+                    let gx = pt.X - ownGoalX
+                    let d2 = gx * gx + pt.Y * pt.Y
 
                     if
-                        (manToMan || d <= ballGoal + behind)
-                        && (d < attackerGoal || (d = attackerGoal && candidate < attacker))
+                        (manToMan || d2 <= maxGoalDistSq)
+                        && (d2 < attackerGoalSq || (d2 = attackerGoalSq && candidate < attacker))
                     then
                         attacker <- candidate
-                        attackerGoal <- d
+                        attackerGoalSq <- d2
 
             if attacker < 0 then
                 searching <- false
             else
                 let opponent = opponents[attacker]
-                let mutable best = radius
+                let mutable bestSq = radiusSq
                 let mutable bestDefender = -1
 
-                for defender in defenders do
+                for di = 0 to defenders.Length - 1 do
+                    let defender = defenders[di]
+
                     if marked[defender] = -1 && marks frame defender then
                         // A man-marker is matched from where he stands; a zonal defender from his zone.
                         let origin = if manToMan then positions[defender] else anchors[defender]
                         let dx = origin.X - opponent.X
                         let dy = origin.Y - opponent.Y
-                        let distance = sqrt (dx * dx + dy * dy)
+                        let d2 = dx * dx + dy * dy
 
-                        if
-                            distance < best
-                            || (distance = best && bestDefender >= 0 && defender < bestDefender)
-                        then
-                            best <- distance
+                        if d2 < bestSq || (d2 = bestSq && bestDefender >= 0 && defender < bestDefender) then
+                            bestSq <- d2
                             bestDefender <- defender
 
                 if bestDefender >= 0 then

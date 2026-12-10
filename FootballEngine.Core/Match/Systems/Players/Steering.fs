@@ -42,7 +42,7 @@ module PlayerSteering =
                         found <- true
 
         if not found then
-            ux, uy
+            struct (ux, uy)
         else
             // Positive lateral means the body is on the left, so the run bends right, and vice versa.
             let turn =
@@ -50,45 +50,62 @@ module PlayerSteering =
                 else if lateral < 0.0 then 1.0
                 else -1.0
 
-            let bend turn =
-                let sx, sy = ux - uy * turn, uy + ux * turn
+            let inline bend turn =
+                let sx = ux - uy * turn
+                let sy = uy + ux * turn
                 let n = sqrt (sx * sx + sy * sy)
-                sx / n, sy / n
+                struct (sx / n, sy / n)
 
-            // A bend that steps off the pitch is held at the line by the boundary, so it is never taken: the other
-            // bend is tried, and then each bend slid along the line. A fallback must not head more into the body
-            // than the straight run does, or a player boxed in at a corner by the thrower pushes into him and
-            // friction pins him there until the restart gives up waiting.
-            let onPitch (dx, dy) =
-                abs (py + dy * radius) <= float Pitch.HalfWidth
-                && abs (px + dx * radius) <= float Pitch.HalfLength
+            let halfW = float Pitch.HalfWidth
+            let halfL = float Pitch.HalfLength
 
-            let slide (dx, dy) =
-                let dx =
-                    if abs (px + dx * radius) > float Pitch.HalfLength then
-                        0.0
-                    else
-                        dx
+            let inline onPitch dx dy =
+                abs (py + dy * radius) <= halfW && abs (px + dx * radius) <= halfL
 
-                let dy =
-                    if abs (py + dy * radius) > float Pitch.HalfWidth then
-                        0.0
-                    else
-                        dy
+            let inline slide dx dy =
+                let sdx = if abs (px + dx * radius) > halfL then 0.0 else dx
+                let sdy = if abs (py + dy * radius) > halfW then 0.0 else dy
+                let n = sqrt (sdx * sdx + sdy * sdy)
 
-                let n = sqrt (dx * dx + dy * dy)
-                if n < 1e-9 then 0.0, 0.0 else dx / n, dy / n
+                if n < 1e-9 then
+                    struct (0.0, 0.0)
+                else
+                    struct (sdx / n, sdy / n)
 
-            let toward (dx, dy) = dx * bodyX + dy * bodyY
-            let straight = toward (ux, uy)
-            let first, second = bend turn, bend -turn
+            let straight = ux * bodyX + uy * bodyY
+            let struct (f1x, f1y) = bend turn
 
-            if onPitch first then
-                first
+            if onPitch f1x f1y then
+                struct (f1x, f1y)
             else
-                [ second; slide first; slide second ]
-                |> List.tryFind (fun c -> c <> (0.0, 0.0) && onPitch c && toward c <= straight)
-                |> Option.defaultValue first
+                let struct (f2x, f2y) = bend -turn
+
+                if
+                    (f2x <> 0.0 || f2y <> 0.0)
+                    && onPitch f2x f2y
+                    && (f2x * bodyX + f2y * bodyY) <= straight
+                then
+                    struct (f2x, f2y)
+                else
+                    let struct (s1x, s1y) = slide f1x f1y
+
+                    if
+                        (s1x <> 0.0 || s1y <> 0.0)
+                        && onPitch s1x s1y
+                        && (s1x * bodyX + s1y * bodyY) <= straight
+                    then
+                        struct (s1x, s1y)
+                    else
+                        let struct (s2x, s2y) = slide f2x f2y
+
+                        if
+                            (s2x <> 0.0 || s2y <> 0.0)
+                            && onPitch s2x s2y
+                            && (s2x * bodyX + s2y * bodyY) <= straight
+                        then
+                            struct (s2x, s2y)
+                        else
+                            struct (f1x, f1y)
 
     /// A target inside a body's clearance, or beyond it on a path through it, moved to the clearance's edge: on the
     /// player's own side of the body, or round the side his path passes nearest.
@@ -164,7 +181,15 @@ module PlayerSteering =
     /// so nobody stands on a fallen body, nor walks across it to a target beyond. A defender going to the ball goes
     /// round the carrier's body the same way: run through it, he ends up on the carrier's back with the ball shielded
     /// from him, and can neither get goal-side nor reach the ball.
-    let private clearOfBodies (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) (tx: float) (ty: float) =
+    let private clearOfBodies
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (slot: int)
+        (tx: float)
+        (ty: float)
+        (hasFallingBody: bool)
+        =
         let radius = float ctx.Config.Movement.DownedBodyClearance
         let own = (MatchWorld.team world side).Frame
         let px = float own.PosX.[slot]
@@ -195,19 +220,20 @@ module PlayerSteering =
                 y <- ny
         | _ -> ()
 
-        for otherSide in MatchWorld.sides do
-            let other = (MatchWorld.team world otherSide).Frame
+        if hasFallingBody then
+            for otherSide in MatchWorld.sides do
+                let other = (MatchWorld.team world otherSide).Frame
 
-            for o in MatchWorld.activeSlots other do
-                if
-                    (otherSide <> side || o <> slot)
-                    && other.ContactState.[o].Status = BodyContactStatus.BodyFalling
-                then
-                    let struct (nx, ny) =
-                        roundBody (float other.PosX.[o]) (float other.PosY.[o]) radius px py x y
+                for o in MatchWorld.activeSlots other do
+                    if
+                        (otherSide <> side || o <> slot)
+                        && other.ContactState.[o].Status = BodyContactStatus.BodyFalling
+                    then
+                        let struct (nx, ny) =
+                            roundBody (float other.PosX.[o]) (float other.PosY.[o]) radius px py x y
 
-                    x <- nx
-                    y <- ny
+                        x <- nx
+                        y <- ny
 
         struct (x, y)
 
@@ -218,24 +244,25 @@ module PlayerSteering =
         (side: ClubSide)
         (slot: int)
         (tick: int<subtick>)
+        (hasFallingBody: bool)
         : unit =
         let team = MatchWorld.team world side
         let frame = team.Frame
         let cfg = ctx.Config.Movement
 
-        let tx, ty, activeIntent =
+        let struct (tx, ty, activeIntent) =
             match frame.SteerIntent.Kind.[slot] with
-            | IntentCode.None -> float frame.SteerShapeX.[slot], float frame.SteerShapeY.[slot], false
+            | IntentCode.None -> struct (float frame.SteerShapeX.[slot], float frame.SteerShapeY.[slot], false)
             | kind when IntentCode.isContinuous kind ->
-                float frame.SteerIntent.TargetX.[slot], float frame.SteerIntent.TargetY.[slot], true
+                struct (float frame.SteerIntent.TargetX.[slot], float frame.SteerIntent.TargetY.[slot], true)
             | _ ->
                 if tick <= frame.SteerIntent.CommittedUntil.[slot] then
-                    float frame.SteerIntent.TargetX.[slot], float frame.SteerIntent.TargetY.[slot], true
+                    struct (float frame.SteerIntent.TargetX.[slot], float frame.SteerIntent.TargetY.[slot], true)
                 else
                     frame.SteerExit.[slot] <- ExitTrigger.Expired
-                    float frame.SteerShapeX.[slot], float frame.SteerShapeY.[slot], false
+                    struct (float frame.SteerShapeX.[slot], float frame.SteerShapeY.[slot], false)
 
-        let struct (tx, ty) = clearOfBodies ctx world side slot tx ty
+        let struct (tx, ty) = clearOfBodies ctx world side slot tx ty hasFallingBody
         let px = float frame.PosX.[slot]
         let py = float frame.PosY.[slot]
 
@@ -250,6 +277,8 @@ module PlayerSteering =
 
         // Only around a mark the laws leave open: a kick-off holds each side in its half, a penalty and a goal kick
         // keep players out of the area, and a dropped ball has one player at it.
+        let swayDist = float cfg.SetPieceIdleSway
+
         let swaying =
             match world.State.Flow with
             | MatchFlow.Restart { Plan = Some plan; Phase = phase } ->
@@ -262,7 +291,7 @@ module PlayerSteering =
                     | _ -> false)
                 && not restartExecutor
                 && frame.SteerIntent.Kind.[slot] = IntentCode.SetPieceRun
-                && (tx - px) * (tx - px) + (ty - py) * (ty - py) < float cfg.SetPieceIdleSway ** 2.0 * 4.0
+                && (tx - px) * (tx - px) + (ty - py) * (ty - py) < swayDist * swayDist * 4.0
             | _ -> false
 
         // The sway is tangential to the ball, so it can only take a player further from the kick, never closer.
@@ -292,26 +321,27 @@ module PlayerSteering =
         // The man containing the carrier faces the ball while he gives ground: turned to run, he cannot see the touch
         // he is waiting for, nor check the carrier's cut. Out of position he turns and sprints to his spot first:
         // shuffling there at backpedal pace, he lost every race with a carrier and let him walk into the box.
+        let jockeyDist = float cfg.JockeyDistance
+        let facingDist = float cfg.FacingIntentDistance
+        let facingDistSq = facingDist * facingDist
+
         let watchesBall =
             (frame.SteerIntent.Kind.[slot] = IntentCode.Contain
              || frame.SteerIntent.Kind.[slot] = IntentCode.Engage)
-            && (tx - px) * (tx - px) + (ty - py) * (ty - py) <= float cfg.JockeyDistance ** 2.0
+            && (tx - px) * (tx - px) + (ty - py) * (ty - py) <= jockeyDist * jockeyDist
 
         frame.TargetFacing.[slot] <-
             let targetDx = tx - px
             let targetDy = ty - py
 
-            if
-                not watchesBall
-                && targetDx * targetDx + targetDy * targetDy > float cfg.FacingIntentDistance ** 2.0
-            then
+            if not watchesBall && targetDx * targetDx + targetDy * targetDy > facingDistSq then
                 float32 (atan2 targetDy targetDx)
             else
                 // Small shape corrections must not turn an otherwise settled player away from play.
                 let ballDx, ballDy =
                     float world.State.Ball.Position.X - px, float world.State.Ball.Position.Y - py
 
-                if ballDx * ballDx + ballDy * ballDy > float cfg.FacingIntentDistance ** 2.0 then
+                if ballDx * ballDx + ballDy * ballDy > facingDistSq then
                     float32 (atan2 ballDy ballDx)
                 else
                     frame.BodyFacing.[slot]
@@ -475,20 +505,25 @@ module PlayerSteering =
                         floor + (desiredSpeed - floor) * share
                     | ValueNone -> desiredSpeed
 
-            let ux, uy =
+            let struct (ux, uy) =
                 if dist <= 0.05 then
-                    0.0, 0.0
+                    struct (0.0, 0.0)
                 elif frame.SteerIntent.Kind.[slot] = IntentCode.SetPieceRun then
                     sidestep ctx world side slot (dx / dist) (dy / dist)
                 else
-                    dx / dist, dy / dist
+                    struct (dx / dist, dy / dist)
 
-            let vx = leadX + ux * speed
-            let vy = leadY + uy * speed
-            let total = sqrt (vx * vx + vy * vy)
-            let cap = if total > desiredSpeed then desiredSpeed / total else 1.0
-            frame.TargetVelX.[slot] <- float32 (vx * cap)
-            frame.TargetVelY.[slot] <- float32 (vy * cap)
+            if leadX = 0.0 && leadY = 0.0 then
+                let capped = min speed desiredSpeed
+                frame.TargetVelX.[slot] <- float32 (ux * capped)
+                frame.TargetVelY.[slot] <- float32 (uy * capped)
+            else
+                let vx = leadX + ux * speed
+                let vy = leadY + uy * speed
+                let total = sqrt (vx * vx + vy * vy)
+                let cap = if total > desiredSpeed then desiredSpeed / total else 1.0
+                frame.TargetVelX.[slot] <- float32 (vx * cap)
+                frame.TargetVelY.[slot] <- float32 (vy * cap)
         else
             frame.TargetVelX.[slot] <- 0.0f
             frame.TargetVelY.[slot] <- 0.0f
@@ -517,6 +552,10 @@ module PlayerSteering =
             world.State.Clock.Tick > 0<subtick>
             && world.State.Clock.Phase <> ClockPhase.HalfTime
 
+        let effortSpeed = float cfg.ConditionEffortSpeed
+        let effortSpeedSq = effortSpeed * effortSpeed
+        let effortExp = cfg.ConditionEffortExponent
+
         for side in MatchWorld.sides do
             let team = MatchWorld.team world side
             let frame = team.Frame
@@ -528,14 +567,16 @@ module PlayerSteering =
                     // Tiredness follows effort: condition decays by actual
                     // running speed, and stops (halftime) recover it.
                     let running =
-                        let speed =
-                            sqrt (
-                                float frame.VelX.[slot] * float frame.VelX.[slot]
-                                + float frame.VelY.[slot] * float frame.VelY.[slot]
-                            )
+                        let vx = float frame.VelX.[slot]
+                        let vy = float frame.VelY.[slot]
+                        let speedSq = vx * vx + vy * vy
 
-                        (speed / float cfg.ConditionEffortSpeed) ** cfg.ConditionEffortExponent
-                        |> MatchMath.clamp cfg.ConditionEffortFloor 1.0
+                        let effort =
+                            if effortExp = 2.0 then speedSq / effortSpeedSq
+                            elif effortExp = 1.0 then sqrt speedSq / effortSpeed
+                            else (sqrt speedSq / effortSpeed) ** effortExp
+
+                        MatchMath.clamp cfg.ConditionEffortFloor 1.0 effort
 
                     let stored = float32 (MatchMath.clamp01 (c - decay * running))
                     let next = float stored
@@ -553,12 +594,22 @@ module PlayerSteering =
     let step: SystemStep =
         fun ctx rng world buffer ->
             let tick = world.State.Tick
+            let mutable hasFallingBody = false
+
+            for side in MatchWorld.sides do
+                if not hasFallingBody then
+                    let frame = (MatchWorld.team world side).Frame
+                    let slots = MatchWorld.activeSlots frame
+
+                    for i = 0 to slots.Length - 1 do
+                        if frame.ContactState.[slots[i]].Status = BodyContactStatus.BodyFalling then
+                            hasFallingBody <- true
 
             for side in MatchWorld.sides do
                 let frame = (MatchWorld.team world side).Frame
 
                 for slot in MatchWorld.activeSlots frame do
-                    stepPlayer ctx.Ctx ctx.Clock world side slot tick
+                    stepPlayer ctx.Ctx ctx.Clock world side slot tick hasFallingBody
 
             decayCondition ctx.Ctx ctx.Clock world tick buffer
             rng

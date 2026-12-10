@@ -21,14 +21,14 @@ Keeping beliefs separate is what makes a change local. Before this split, the th
 
    ```bash
    dotnet build Training/Training.fsproj -c Release
-   timeout 7200 dotnet Training/bin/Release/net10.0/Training.dll fit-beliefs 32 8
+   timeout 7200 dotnet Training/bin/Release/net11.0/Training.dll fit-beliefs 32 8
    ```
 
    It plays 32 matches with the current beliefs, fits every belief to what happened by maximum likelihood, moves the beliefs halfway toward the fit, and repeats for 8 rounds. Beliefs change the players' choices and the choices change the outcomes, so the fit has to settle rather than be computed once. The last line is the fitted values as `--set` overrides.
 3. Try the overrides before writing them down. Every Training command accepts them:
 
    ```bash
-   dotnet Training/bin/Release/net10.0/Training.dll validate 24 --heldout --set ExpectedValue.ThreatPeak=0.21 ...
+   dotnet Training/bin/Release/net11.0/Training.dll validate 24 --heldout --set ExpectedValue.ThreatPeak=0.21 ...
    ```
 
 4. Copy the fitted values into `defaultExpectedValue` in `BalanceConfig.fs`.
@@ -36,14 +36,14 @@ Keeping beliefs separate is what makes a change local. Before this split, the th
 
    ```bash
    dotnet fsi scripts/test.fsx --project Core --filter "FootballEngine.Core.BeliefCalibration"
-   dotnet Training/bin/Release/net10.0/Training.dll validate 24 --heldout
+   dotnet Training/bin/Release/net11.0/Training.dll validate 24 --heldout
    ```
 
 The fit plays the corpus from seed 42. The BeliefCalibration suite plays 24 matches from seed 4660 and fails when a populated band sits more than four standard errors from its belief. Carries and balls taken are judged differently: a carry keeps the ball at almost every decision step, so their beliefs are checked on the losses, and a band with at least 30 losses fails when the realised loss rate is more than 1.5 times off the believed one either way. The suite also proves it can fail: the same samples with a belief doubled or halved must be flagged.
 
 ## Reading the audit
 
-`dotnet Training/bin/Release/net10.0/Training.dll beliefs 24` audits the current beliefs without fitting anything. Each table answers one question.
+`dotnet Training/bin/Release/net11.0/Training.dll beliefs 24` audits the current beliefs without fitting anything. Each table answers one question.
 
 | Table | What it shows | What a bad row means |
 |---|---|---|

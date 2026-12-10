@@ -103,7 +103,8 @@ module Scheduler =
             Step = PlayerDecision.deliberate }
           { Name = "PlayerDecision"
             Side = SystemSide.Cognition
-            Triggers = [ Trigger.WhenLive(Trigger.OnEventOrEveryN(decisionFlags, 4<tickDelta>)) ]
+            // 200 ms fallback cadence matches human reaction time; possession/pressure events still wake it immediately.
+            Triggers = [ Trigger.WhenLive(Trigger.OnEventOrEveryN(decisionFlags, 8<tickDelta>)) ]
             Step = PlayerDecision.step }
           { Name = "PlayerReflex"
             Side = SystemSide.Cognition

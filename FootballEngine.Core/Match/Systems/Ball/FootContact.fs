@@ -66,6 +66,16 @@ module BallFootContact =
               OutgoingVelocity = outgoing }
         |> ignore
 
+    // The animation chooses its strike before contact, so it needs the speed the ball is meant to leave with.
+    let private intended (impulse: BallImpulse) =
+        ValueSome(
+            System.Numerics.Vector3(
+                float32 impulse.LinearVelocity.X,
+                float32 impulse.LinearVelocity.Y,
+                float32 impulse.LinearVelocity.Z
+            )
+        )
+
     let private centre (ball: BallState) : Vec3 =
         { X = ball.Position.X
           Y = ball.Position.Y
@@ -293,7 +303,7 @@ module BallFootContact =
                         hands
                         (vector motion.Point)
                         ValueNone
-                        ValueNone
+                        (intended pending.Impulse)
 
                     MatchWorld.updateBall world (fun ball ->
                         { ball with
@@ -370,7 +380,7 @@ module BallFootContact =
                     pending.Hands
                     (vector motion.Point)
                     ValueNone
-                    ValueNone
+                    (intended pending.Impulse)
 
                 MatchWorld.updateBall world (fun ball ->
                     { ball with
@@ -437,7 +447,7 @@ module BallFootContact =
                     pending.Hands
                     (vector motion.Point)
                     ValueNone
-                    ValueNone
+                    (intended pending.Impulse)
 
                 MatchWorld.updateBall world (fun ball ->
                     { ball with
@@ -492,7 +502,7 @@ module BallFootContact =
                     pending.Hands
                     (vector motion.Point)
                     ValueNone
-                    ValueNone
+                    (intended pending.Impulse)
 
                 MatchWorld.updateBall world (fun ball ->
                     { ball with

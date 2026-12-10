@@ -98,15 +98,18 @@ module PlayerIntent =
                 else -preferred
 
             let struct (tx, ty) = insetTarget ctx (px * dir + forwardStep) (py + sign * lateral)
-            let mutable nearest = System.Double.MaxValue
+            let mutable nearestSq = System.Double.MaxValue
 
             for opponentSlot in MatchWorld.activeSlots opponents.Frame do
                 let dx = float tx - float (MatchWorld.posX opponents.Frame opponentSlot) * dir
                 let dy = float ty - float (MatchWorld.posY opponents.Frame opponentSlot)
-                nearest <- min nearest (sqrt (dx * dx + dy * dy))
+                let d2 = dx * dx + dy * dy
 
-            if nearest > bestSpace || (nearest = bestSpace && candidate = 0) then
-                bestSpace <- nearest
+                if d2 < nearestSq then
+                    nearestSq <- d2
+
+            if nearestSq > bestSpace || (nearestSq = bestSpace && candidate = 0) then
+                bestSpace <- nearestSq
                 bestX <- float tx
                 bestY <- float ty
 
@@ -510,12 +513,8 @@ module PlayerIntent =
                     | ValueSome(struct (carrierSide, _, _)) -> carrierSide <> side
                     | ValueNone -> false
 
-                // Only a pass in flight cancels runs, so the common tick allocates no mask.
-                let cancelledByReplacement =
-                    if incomingPass then
-                        Array.zeroCreate<bool> frame.SlotCount
-                    else
-                        System.Array.Empty<bool>()
+                // Bitmask avoids allocating a bool[] on every incoming-pass tick.
+                let mutable cancelledMask = 0UL
 
                 if team.LastCarrierSlot <> carrierSlot then
                     for activeSlot in MatchWorld.activeSlots frame do
@@ -536,7 +535,7 @@ module PlayerIntent =
                             if not keep then
                                 frame.Intent.Phase.[activeSlot] <- IntentPhase.Completed
                                 frame.Intent.ExitTrigger.[activeSlot] <- ExitTrigger.BallNearby
-                                cancelledByReplacement.[activeSlot] <- true
+                                cancelledMask <- cancelledMask ||| (1UL <<< activeSlot)
 
                 let support =
                     if team.Attack.Episode.IsSome then
@@ -585,8 +584,7 @@ module PlayerIntent =
 
                         if
                             not isIncomingReceiver
-                            && (not (slot < cancelledByReplacement.Length && cancelledByReplacement.[slot])
-                                || team.Defense.Tasks[slot].IsSome)
+                            && ((cancelledMask &&& (1UL <<< slot)) = 0UL || team.Defense.Tasks[slot].IsSome)
                         then
                             let supportFor =
                                 if support.FrontSlot = slot then

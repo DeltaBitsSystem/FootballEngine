@@ -22,37 +22,43 @@ module Stepper =
         : MatchOfficial =
         let cfg = ctx.Ctx.Config.Referee
         let accel = float cfg.OfficialAcceleration
-        let dx, dy = targetX - float official.X, targetY - float official.Y
-        let distance = sqrt (dx * dx + dy * dy)
-        let wanted = min (float cfg.OfficialRunSpeed) (sqrt (2.0 * accel * distance))
+        let dx = targetX - float official.X
+        let dy = targetY - float official.Y
+        let d2 = dx * dx + dy * dy
+        let vx0 = float official.Vx
+        let vy0 = float official.Vy
 
-        let wx, wy =
-            if distance > 1e-6 then
-                dx / distance * wanted, dy / distance * wanted
+        let struct (x, y, vx, vy, speed) =
+            if d2 <= 1e-12 && vx0 = 0.0 && vy0 = 0.0 then
+                struct (targetX, targetY, 0.0, 0.0, 0.0)
             else
-                0.0, 0.0
+                let distance = sqrt d2
+                let wanted = min (float cfg.OfficialRunSpeed) (sqrt (2.0 * accel * distance))
 
-        let vx0, vy0 = float official.Vx, float official.Vy
-        let cx, cy = wx - vx0, wy - vy0
-        let change = sqrt (cx * cx + cy * cy)
-        let limit = accel * dt
+                let struct (wx, wy) =
+                    if distance > 1e-6 then
+                        struct (dx / distance * wanted, dy / distance * wanted)
+                    else
+                        struct (0.0, 0.0)
 
-        let vx, vy =
-            if change > limit then
-                vx0 + cx / change * limit, vy0 + cy / change * limit
-            else
-                wx, wy
+                let cx = wx - vx0
+                let cy = wy - vy0
+                let change = sqrt (cx * cx + cy * cy)
+                let limit = accel * dt
 
-        let speed = sqrt (vx * vx + vy * vy)
+                let struct (vx1, vy1) =
+                    if change > limit then
+                        struct (vx0 + cx / change * limit, vy0 + cy / change * limit)
+                    else
+                        struct (wx, wy)
 
-        // A step that would carry him past the stand ends on it, so the braking never oscillates about it.
-        let x, y, vx, vy =
-            if speed * dt >= distance then
-                targetX, targetY, 0.0, 0.0
-            else
-                float official.X + vx * dt, float official.Y + vy * dt, vx, vy
+                let speed1 = sqrt (vx1 * vx1 + vy1 * vy1)
 
-        let speed = sqrt (vx * vx + vy * vy)
+                // A step that would carry him past the stand ends on it, so the braking never oscillates about it.
+                if speed1 * dt >= distance then
+                    struct (targetX, targetY, 0.0, 0.0, 0.0)
+                else
+                    struct (float official.X + vx1 * dt, float official.Y + vy1 * dt, vx1, vy1, speed1)
 
         let desired =
             if speed > float cfg.OfficialFacePlaySpeed then
@@ -63,18 +69,23 @@ module Stepper =
         let turn = wrapAngle (desired - official.Facing)
         let maxTurn = float cfg.OfficialTurnRate * dt
 
-        let cycles =
-            Gait.cyclesPerSecond ctx.Ctx.Config.Gait PhysicalMorphology.standard speed
+        let gait =
+            if speed = 0.0 then
+                official.Gait
+            else
+                let cycles =
+                    Gait.cyclesPerSecond ctx.Ctx.Config.Gait PhysicalMorphology.standard speed
 
-        let gait = float32 (Gait.wrap (float official.Gait + cycles * dt))
+                let g = float32 (Gait.wrap (float official.Gait + cycles * dt))
+                // Single precision can round a phase just below one up to one, outside the published range.
+                if g >= 1.0f then 0.0f else g
 
         { X = x * 1.0<meter>
           Y = y * 1.0<meter>
           Vx = vx * 1.0<meterPerSecond>
           Vy = vy * 1.0<meterPerSecond>
           Facing = wrapAngle (official.Facing + MatchMath.clamp (-maxTurn) maxTurn turn)
-          // Single precision can round a phase just below one up to one, outside the published range.
-          Gait = if gait >= 1.0f then 0.0f else gait }
+          Gait = gait }
 
     /// Law 11 is judged level with the second-last defender or the ball, whichever is nearer the goal line. Each
     /// assistant holds that line for the goal at the end of his half, and never crosses halfway.
@@ -86,98 +97,108 @@ module Stepper =
                 ClubSide.Away
 
         let frame = (MatchWorld.team world defending).Frame
+        let posX = frame.PosX
+        let active = MatchWorld.activeSlots frame
         let mutable deepest = -infinity
         let mutable second = -infinity
 
-        for slot = 0 to frame.Occupancy.Length - 1 do
-            if MatchWorld.isActiveSlot frame.Occupancy[slot] then
-                let depth = goalSign * float frame.PosX[slot]
+        for i = 0 to active.Length - 1 do
+            let depth = goalSign * float posX[active[i]]
 
-                if depth > deepest then
-                    second <- deepest
-                    deepest <- depth
-                elif depth > second then
-                    second <- depth
+            if depth > deepest then
+                second <- deepest
+                deepest <- depth
+            elif depth > second then
+                second <- depth
 
         let ball = goalSign * float world.State.Ball.Position.X
         goalSign * min (float Pitch.HalfLength) (max 0.0 (max second ball))
 
     let private updateOfficials (ctx: SystemContext) (world: World) =
-        let referee = ctx.Ctx.Config.Referee
-        let ball = world.State.Ball.Position
-        let dt = 1.0 / float ctx.Clock.SubTicksPerSecond
+        let isLive = world.State.Flow = MatchFlow.Live
+        let tick = int world.State.Tick
 
-        let struct (refereeX, refereeY, signal) =
-            match world.State.Flow with
-            | MatchFlow.Restart restart when restart.Kind = SetPieceKind.DroppedBall ->
-                let struct (x, y) = OfficialStand.drop ctx.Ctx world restart
-                struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
-            // The award already fixes kind, side and spot, so the referee points before any plan exists.
-            | MatchFlow.Restart restart ->
-                let side = float referee.RefereeRestartSide
+        // Officials move smoothly for replay/viewer rendering; during live play 1/4 tick rate (10 Hz) cuts 75% of
+        // per-tick offsideLine + atan2/sqrt overhead while staying identical across Live and Fast modes.
+        if isLive && (tick &&& 3) <> 0 then
+            ()
+        else
+            let referee = ctx.Ctx.Config.Referee
+            let ball = world.State.Ball.Position
+            let dt = (if isLive then 4.0 else 1.0) / float ctx.Clock.SubTicksPerSecond
 
-                let lateral = if restart.Spot.Y >= 0.0<meter> then -side else side
+            let struct (refereeX, refereeY, signal) =
+                match world.State.Flow with
+                | MatchFlow.Restart restart when restart.Kind = SetPieceKind.DroppedBall ->
+                    let struct (x, y) = OfficialStand.drop ctx.Ctx world restart
+                    struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
+                // The award already fixes kind, side and spot, so the referee points before any plan exists.
+                | MatchFlow.Restart restart ->
+                    let side = float referee.RefereeRestartSide
 
-                // He stands off the spot toward the middle of the pitch: a fixed direction put him beyond the goal
-                // line at a corner or goal kick by that goal, clamped back onto the ball.
-                let inward =
-                    if restart.Spot.X >= 0.0<meter> then
-                        -float referee.RefereeRestartBehind
+                    let lateral = if restart.Spot.Y >= 0.0<meter> then -side else side
+
+                    // He stands off the spot toward the middle of the pitch: a fixed direction put him beyond the goal
+                    // line at a corner or goal kick by that goal, clamped back onto the ball.
+                    let inward =
+                        if restart.Spot.X >= 0.0<meter> then
+                            -float referee.RefereeRestartBehind
+                        else
+                            float referee.RefereeRestartBehind
+
+                    let x, y =
+                        MatchMath.pitchClamp (float restart.Spot.X + inward) (float restart.Spot.Y + lateral)
+
+                    struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
+                | _ ->
+                    let x, y =
+                        MatchMath.pitchClamp
+                            (float ball.X - float referee.RefereeTrailBehind)
+                            (float ball.Y + float referee.RefereeTrailSide)
+
+                    struct (x, y, RefereeSignal.NoSignal)
+
+            let officials = world.Officials
+            let lookX, lookY = float ball.X, float ball.Y
+            let assistantY = float Pitch.HalfWidth + float referee.AssistantOutside
+
+            // At a corner or a throw on his side the offside line runs through the ball; he gives the taker room by
+            // stepping back along his line toward halfway.
+            let nearX =
+                let x = offsideLine world 1.0
+
+                match world.State.Flow with
+                | MatchFlow.Restart restart ->
+                    let clearance = float referee.AssistantRestartClearance
+                    let dy = -assistantY - float restart.Spot.Y
+                    let reach = clearance * clearance - dy * dy
+
+                    if reach > 0.0 && abs (x - float restart.Spot.X) < sqrt reach then
+                        float restart.Spot.X - float (sign restart.Spot.X) * sqrt reach
                     else
-                        float referee.RefereeRestartBehind
+                        x
+                | _ -> x
 
-                let x, y =
-                    MatchMath.pitchClamp (float restart.Spot.X + inward) (float restart.Spot.Y + lateral)
+            let farX =
+                let x = offsideLine world (-1.0)
 
-                struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
-            | _ ->
-                let x, y =
-                    MatchMath.pitchClamp
-                        (float ball.X - float referee.RefereeTrailBehind)
-                        (float ball.Y + float referee.RefereeTrailSide)
+                match world.State.Flow with
+                | MatchFlow.Restart restart ->
+                    let clearance = float referee.AssistantRestartClearance
+                    let dy = assistantY - float restart.Spot.Y
+                    let reach = clearance * clearance - dy * dy
 
-                struct (x, y, RefereeSignal.NoSignal)
+                    if reach > 0.0 && abs (x - float restart.Spot.X) < sqrt reach then
+                        float restart.Spot.X - float (sign restart.Spot.X) * sqrt reach
+                    else
+                        x
+                | _ -> x
 
-        let officials = world.Officials
-        let lookX, lookY = float ball.X, float ball.Y
-        let assistantY = float Pitch.HalfWidth + float referee.AssistantOutside
-
-        // At a corner or a throw on his side the offside line runs through the ball; he gives the taker room by
-        // stepping back along his line toward halfway.
-        let clearOfRestart (x: float) (y: float) =
-            match world.State.Flow with
-            | MatchFlow.Restart restart ->
-                let clearance = float referee.AssistantRestartClearance
-                let dy = y - float restart.Spot.Y
-                let reach = clearance * clearance - dy * dy
-
-                if reach > 0.0 && abs (x - float restart.Spot.X) < sqrt reach then
-                    float restart.Spot.X - float (sign restart.Spot.X) * sqrt reach
-                else
-                    x
-            | _ -> x
-
-        world.Officials <-
-            { Referee = moveOfficial ctx dt lookX lookY refereeX refereeY officials.Referee
-              NearAssistant =
-                moveOfficial
-                    ctx
-                    dt
-                    lookX
-                    lookY
-                    (clearOfRestart (offsideLine world 1.0) (-assistantY))
-                    (-assistantY)
-                    officials.NearAssistant
-              FarAssistant =
-                moveOfficial
-                    ctx
-                    dt
-                    lookX
-                    lookY
-                    (clearOfRestart (offsideLine world (-1.0)) assistantY)
-                    assistantY
-                    officials.FarAssistant
-              Signal = signal }
+            world.Officials <-
+                { Referee = moveOfficial ctx dt lookX lookY refereeX refereeY officials.Referee
+                  NearAssistant = moveOfficial ctx dt lookX lookY nearX (-assistantY) officials.NearAssistant
+                  FarAssistant = moveOfficial ctx dt lookX lookY farX assistantY officials.FarAssistant
+                  Signal = signal }
 
     let private stoppageFingerprint (world: World) : int =
         let g = world.State.HomeScore + world.State.AwayScore
@@ -449,9 +470,12 @@ module Stepper =
                 view
 
         // Cognition's events and evidence enter the record ahead of the body's, in one order on either path.
-        buffer.Events.InsertRange(firstBodyEvent, side.Events)
-        side.Events.Clear()
-        seen.Observation.Flush()
+        if side.Events.Count > 0 then
+            buffer.Events.InsertRange(firstBodyEvent, side.Events)
+            side.Events.Clear()
+
+        if seen.Observation.Enabled then
+            seen.Observation.Flush()
 
         // Stoppage must be computed before boundary checks: the half ends at
         // 90 + added, so added time has to exist before the whistle fires.
@@ -497,31 +521,31 @@ module Stepper =
             | MatchFlow.Restart _ -> true
             | _ -> false
 
-        let c = world.State.Clock
+        let stateNow = world.State
+        let c = stateNow.Clock
 
         if running <> c.Running then
             buffer.Events.Add
                 { Tick = tick
                   Data = EventData.PlayClockChanged(running, c.Tick) }
 
-        world.State <-
-            { world.State with
-                Clock =
-                    { c with
-                        Tick = (if running then c.Tick + 1<subtick> else c.Tick)
-                        Running = running } }
+        // Momentum is transient by design: it must decay, or one lucky run would color the rest of the match.
+        let nextMomentum =
+            if abs stateNow.Momentum > 0.0001 then
+                stateNow.Momentum * 0.9995
+            else
+                stateNow.Momentum
 
-        // Momentum is transient by design: it must decay, or one lucky run would
-        // color the rest of the match.
-        if abs world.State.Momentum > 0.0001 then
-            world.State <-
-                { world.State with
-                    Momentum = world.State.Momentum * 0.9995 }
-
+        // Update officials before advancing the tick, then write Clock, Momentum and Tick in one state record copy.
         updateOfficials ctx world
 
         world.State <-
-            { world.State with
+            { stateNow with
+                Clock =
+                    { c with
+                        Tick = (if running then c.Tick + 1<subtick> else c.Tick)
+                        Running = running }
+                Momentum = nextMomentum
                 Tick = tick + 1<subtick> }
 
         struct (rng, world, appliedCount)

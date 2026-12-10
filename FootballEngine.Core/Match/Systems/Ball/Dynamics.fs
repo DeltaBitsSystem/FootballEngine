@@ -61,21 +61,30 @@ module BallAero =
         else
             min cfg.MaxLift (cfg.LiftSlope * float cfg.Radius * spin / speed)
 
-    /// Drag plus Magnus lift, without gravity.
-    let acceleration (cfg: BallConfig) vx vy vz wx wy wz : struct (float * float * float) =
+    /// Drag plus Magnus lift, without gravity, using a precomputed `k = reference cfg`.
+    let inline private accelerationWithRef
+        (cfg: BallConfig)
+        (k: float)
+        vx
+        vy
+        vz
+        wx
+        wy
+        wz
+        : struct (float * float * float) =
         let speed = sqrt (vx * vx + vy * vy + vz * vz)
 
         if speed < 1e-9 then
             struct (0.0, 0.0, 0.0)
         else
-            let k = reference cfg
             let drag = k * dragCoefficient cfg speed * speed
-            let spin = sqrt (wx * wx + wy * wy + wz * wz)
             let mutable ax = -drag * vx
             let mutable ay = -drag * vy
             let mutable az = -drag * vz
+            let spin2 = wx * wx + wy * wy + wz * wz
 
-            if spin > 1e-9 then
+            if spin2 > 1e-18 then
+                let spin = sqrt spin2
                 // |ω×v|/|ω| = v·sinθ, so k·C_L·v/|ω| · (ω×v) has magnitude k·C_L·v² along the lift direction.
                 let scale = k * liftCoefficient cfg speed spin * speed / spin
                 ax <- ax + scale * (wy * vz - wz * vy)
@@ -84,15 +93,20 @@ module BallAero =
 
             struct (ax, ay, az)
 
+    /// Drag plus Magnus lift, without gravity.
+    let acceleration (cfg: BallConfig) vx vy vz wx wy wz : struct (float * float * float) =
+        accelerationWithRef cfg (reference cfg) vx vy vz wx wy wz
+
     /// Acceleration held constant over one flight step: the midpoint (RK2) estimate keeps drag accurate at tick
     /// rate while the ground impact time stays a closed-form quadratic.
     let flightAcceleration (cfg: BallConfig) dt vx vy vz wx wy wz : struct (float * float * float) =
         let gravity = float cfg.Gravity
-        let struct (ax0, ay0, az0) = acceleration cfg vx vy vz wx wy wz
+        let k = reference cfg
+        let struct (ax0, ay0, az0) = accelerationWithRef cfg k vx vy vz wx wy wz
         let half = 0.5 * dt
 
         let struct (ax, ay, az) =
-            acceleration cfg (vx + ax0 * half) (vy + ay0 * half) (vz + (az0 - gravity) * half) wx wy wz
+            accelerationWithRef cfg k (vx + ax0 * half) (vy + ay0 * half) (vz + (az0 - gravity) * half) wx wy wz
 
         struct (ax, ay, az - gravity)
 
@@ -156,9 +170,13 @@ module BallDynamics =
             m.Wx <- m.Wx * retained
             m.Wy <- m.Wy * retained
 
+        let stopCutoff = float cfg.StopSpeedCutoff
+        let stopSq = stopCutoff * stopCutoff
+        let radius = float cfg.Radius
+
         if
-            sqrt (m.Vx * m.Vx + m.Vy * m.Vy) < float cfg.StopSpeedCutoff
-            && float cfg.Radius * sqrt (m.Wx * m.Wx + m.Wy * m.Wy) < float cfg.StopSpeedCutoff
+            m.Vx * m.Vx + m.Vy * m.Vy < stopSq
+            && radius * radius * (m.Wx * m.Wx + m.Wy * m.Wy) < stopSq
         then
             m.Vx <- 0.0
             m.Vy <- 0.0
@@ -221,137 +239,143 @@ module BallDynamics =
         z0
         (motion: Motion)
         : struct (Motion * GoalFrameContact voption) =
-        let radius = float cfg.Radius
-        let postRadius = float Pitch.PostRadius
-        let halfWidth = float Pitch.GoalHalfWidth
-        let height = float Pitch.GoalHeight
         let depth = float Pitch.GoalDepth
-        let mutable m = motion
-        let mutable contact = ValueNone
-        let c0 = z0 + radius
-        let dx, dy, dz = m.X - x0, m.Y - y0, (m.Z + radius) - c0
+        // Neither goal can be within `depth + 2.0` when both endpoints sit well inside the pitch.
+        let goalZone = float Pitch.HalfLength - depth - 2.0
 
-        for goalIndex = 0 to 1 do
-            let goalX =
-                if goalIndex = 0 then
-                    float Pitch.homeGoalX
-                else
-                    float Pitch.awayGoalX
+        if abs x0 < goalZone && abs motion.X < goalZone then
+            struct (motion, ValueNone)
+        else
+            let radius = float cfg.Radius
+            let postRadius = float Pitch.PostRadius
+            let halfWidth = float Pitch.GoalHalfWidth
+            let height = float Pitch.GoalHeight
+            let mutable m = motion
+            let mutable contact = ValueNone
+            let c0 = z0 + radius
+            let dx, dy, dz = m.X - x0, m.Y - y0, (m.Z + radius) - c0
 
-            let defender = if goalIndex = 0 then ClubSide.Home else ClubSide.Away
-            let near = abs (x0 - goalX) < depth + 2.0 || abs (m.X - goalX) < depth + 2.0
+            for goalIndex = 0 to 1 do
+                let goalX =
+                    if goalIndex = 0 then
+                        float Pitch.homeGoalX
+                    else
+                        float Pitch.awayGoalX
 
-            if contact.IsNone && near then
-                let reach = radius + postRadius
-                let mutable best = 2.0
-                let mutable nx, ny, nz = 0.0, 0.0, 0.0
-                let mutable part = Post
+                let defender = if goalIndex = 0 then ClubSide.Home else ClubSide.Away
+                let near = abs (x0 - goalX) < depth + 2.0 || abs (m.X - goalX) < depth + 2.0
 
-                for postIndex = 0 to 1 do
-                    let postY = (if postIndex = 0 then -1.0 else 1.0) * (halfWidth + postRadius)
+                if contact.IsNone && near then
+                    let reach = radius + postRadius
+                    let mutable best = 2.0
+                    let mutable nx, ny, nz = 0.0, 0.0, 0.0
+                    let mutable part = Post
 
-                    match sweptCircle (x0 - goalX) (y0 - postY) dx dy reach with
+                    for postIndex = 0 to 1 do
+                        let postY = (if postIndex = 0 then -1.0 else 1.0) * (halfWidth + postRadius)
+
+                        match sweptCircle (x0 - goalX) (y0 - postY) dx dy reach with
+                        | ValueSome t when t < best ->
+                            let cz = c0 + dz * t
+
+                            if cz >= 0.0 && cz <= height + 2.0 * postRadius then
+                                let px, py = x0 + dx * t - goalX, y0 + dy * t - postY
+                                let length = max 1e-9 (sqrt (px * px + py * py))
+                                best <- t
+                                nx <- px / length
+                                ny <- py / length
+                                nz <- 0.0
+                                part <- Post
+                        | _ -> ()
+
+                    let barZ = height + postRadius
+
+                    match sweptCircle (x0 - goalX) (c0 - barZ) dx dz reach with
                     | ValueSome t when t < best ->
-                        let cz = c0 + dz * t
+                        let cy = y0 + dy * t
 
-                        if cz >= 0.0 && cz <= height + 2.0 * postRadius then
-                            let px, py = x0 + dx * t - goalX, y0 + dy * t - postY
-                            let length = max 1e-9 (sqrt (px * px + py * py))
+                        if abs cy <= halfWidth + 2.0 * postRadius then
+                            let px, pz = x0 + dx * t - goalX, c0 + dz * t - barZ
+                            let length = max 1e-9 (sqrt (px * px + pz * pz))
                             best <- t
                             nx <- px / length
-                            ny <- py / length
-                            nz <- 0.0
-                            part <- Post
+                            ny <- 0.0
+                            nz <- pz / length
+                            part <- Crossbar
                     | _ -> ()
 
-                let barZ = height + postRadius
+                    if best <= 1.0 then
+                        let hitX, hitY, hitZ = x0 + dx * best, y0 + dy * best, c0 + dz * best
+                        m <- bounce m nx ny nz cfg.WoodworkRestitution cfg.WoodworkFriction
+                        let remaining = (1.0 - best) * dt
+                        m.X <- hitX + m.Vx * remaining
+                        m.Y <- hitY + m.Vy * remaining
+                        m.Z <- max 0.0 (hitZ - radius + m.Vz * remaining)
 
-                match sweptCircle (x0 - goalX) (c0 - barZ) dx dz reach with
-                | ValueSome t when t < best ->
-                    let cy = y0 + dy * t
+                        contact <-
+                            ValueSome
+                                { Tick = tick
+                                  Part = part
+                                  Goal = defender
+                                  Position =
+                                    { X = hitX * 1.0<meter>
+                                      Y = hitY * 1.0<meter>
+                                      Z = (hitZ - radius) * 1.0<meter> } }
+                    else
+                        // The net is a soft box behind the line: back, sides and roof stop the ball from either side.
+                        let direction = if goalX > 0.0 then 1.0 else -1.0
+                        let c1 = m.Z + radius
+                        let depth0, depth1 = (x0 - goalX) * direction, (m.X - goalX) * direction
 
-                    if abs cy <= halfWidth + 2.0 * postRadius then
-                        let px, pz = x0 + dx * t - goalX, c0 + dz * t - barZ
-                        let length = max 1e-9 (sqrt (px * px + pz * pz))
-                        best <- t
-                        nx <- px / length
-                        ny <- 0.0
-                        nz <- pz / length
-                        part <- Crossbar
-                | _ -> ()
+                        let crossed s0 s1 =
+                            (s0 >= radius && s1 < radius) || (s0 <= -radius && s1 > -radius)
 
-                if best <= 1.0 then
-                    let hitX, hitY, hitZ = x0 + dx * best, y0 + dy * best, c0 + dz * best
-                    m <- bounce m nx ny nz cfg.WoodworkRestitution cfg.WoodworkFriction
-                    let remaining = (1.0 - best) * dt
-                    m.X <- hitX + m.Vx * remaining
-                    m.Y <- hitY + m.Vy * remaining
-                    m.Z <- max 0.0 (hitZ - radius + m.Vz * remaining)
+                        let mutable index = 0
 
-                    contact <-
-                        ValueSome
-                            { Tick = tick
-                              Part = part
-                              Goal = defender
-                              Position =
-                                { X = hitX * 1.0<meter>
-                                  Y = hitY * 1.0<meter>
-                                  Z = (hitZ - radius) * 1.0<meter> } }
-                else
-                    // The net is a soft box behind the line: back, sides and roof stop the ball from either side.
-                    let direction = if goalX > 0.0 then 1.0 else -1.0
-                    let c1 = m.Z + radius
-                    let depth0, depth1 = (x0 - goalX) * direction, (m.X - goalX) * direction
+                        while contact.IsNone && index < 4 do
+                            // The four faces are computed in place: an array of them was built on every step near a goal.
+                            let struct (s0, s1, fx, fy, fz) =
+                                match index with
+                                | 0 -> struct (depth - depth0, depth - depth1, -direction, 0.0, 0.0)
+                                | 1 -> struct (halfWidth - y0, halfWidth - m.Y, 0.0, -1.0, 0.0)
+                                | 2 -> struct (halfWidth + y0, halfWidth + m.Y, 0.0, 1.0, 0.0)
+                                | _ -> struct (height - c0, height - c1, 0.0, 0.0, -1.0)
 
-                    let crossed s0 s1 =
-                        (s0 >= radius && s1 < radius) || (s0 <= -radius && s1 > -radius)
+                            if crossed s0 s1 then
+                                // Contact happens when the surface, not the centre, reaches the net: one radius short of it.
+                                let touch = if s0 > 0.0 then radius else -radius
+                                let t = Math.Clamp((s0 - touch) / (s0 - s1), 0.0, 1.0)
+                                let hx, hy, hz = x0 + dx * t, y0 + dy * t, c0 + dz * t
+                                let hd = (hx - goalX) * direction
+                                let slack = radius + 0.01
 
-                    let mutable index = 0
+                                if
+                                    hd > -slack
+                                    && hd < depth + slack
+                                    && abs hy < halfWidth + slack
+                                    && hz < height + slack
+                                then
+                                    // Inward normal from inside the goal, outward from outside it.
+                                    let sign = if s0 > 0.0 then 1.0 else -1.0
+                                    m <- bounce m (fx * sign) (fy * sign) (fz * sign) cfg.NetRestitution cfg.NetFriction
+                                    let rest = radius * sign
+                                    m.X <- if fx <> 0.0 then goalX + direction * (depth - rest) else hx
+                                    m.Y <- if fy <> 0.0 then -fy * (halfWidth - rest) else hy
+                                    m.Z <- max 0.0 ((if fz <> 0.0 then height - rest else hz) - radius)
 
-                    while contact.IsNone && index < 4 do
-                        // The four faces are computed in place: an array of them was built on every step near a goal.
-                        let struct (s0, s1, fx, fy, fz) =
-                            match index with
-                            | 0 -> struct (depth - depth0, depth - depth1, -direction, 0.0, 0.0)
-                            | 1 -> struct (halfWidth - y0, halfWidth - m.Y, 0.0, -1.0, 0.0)
-                            | 2 -> struct (halfWidth + y0, halfWidth + m.Y, 0.0, 1.0, 0.0)
-                            | _ -> struct (height - c0, height - c1, 0.0, 0.0, -1.0)
+                                    contact <-
+                                        ValueSome
+                                            { Tick = tick
+                                              Part = Net
+                                              Goal = defender
+                                              Position =
+                                                { X = m.X * 1.0<meter>
+                                                  Y = m.Y * 1.0<meter>
+                                                  Z = m.Z * 1.0<meter> } }
 
-                        if crossed s0 s1 then
-                            // Contact happens when the surface, not the centre, reaches the net: one radius short of it.
-                            let touch = if s0 > 0.0 then radius else -radius
-                            let t = Math.Clamp((s0 - touch) / (s0 - s1), 0.0, 1.0)
-                            let hx, hy, hz = x0 + dx * t, y0 + dy * t, c0 + dz * t
-                            let hd = (hx - goalX) * direction
-                            let slack = radius + 0.01
+                            index <- index + 1
 
-                            if
-                                hd > -slack
-                                && hd < depth + slack
-                                && abs hy < halfWidth + slack
-                                && hz < height + slack
-                            then
-                                // Inward normal from inside the goal, outward from outside it.
-                                let sign = if s0 > 0.0 then 1.0 else -1.0
-                                m <- bounce m (fx * sign) (fy * sign) (fz * sign) cfg.NetRestitution cfg.NetFriction
-                                let rest = radius * sign
-                                m.X <- if fx <> 0.0 then goalX + direction * (depth - rest) else hx
-                                m.Y <- if fy <> 0.0 then -fy * (halfWidth - rest) else hy
-                                m.Z <- max 0.0 ((if fz <> 0.0 then height - rest else hz) - radius)
-
-                                contact <-
-                                    ValueSome
-                                        { Tick = tick
-                                          Part = Net
-                                          Goal = defender
-                                          Position =
-                                            { X = m.X * 1.0<meter>
-                                              Y = m.Y * 1.0<meter>
-                                              Z = m.Z * 1.0<meter> } }
-
-                        index <- index + 1
-
-        struct (m, contact)
+            struct (m, contact)
 
     let motionOf (ball: BallState) : Motion =
         let p = ball.Position
@@ -366,9 +390,9 @@ module BallDynamics =
           Wy = float ball.Spin.Y
           Wz = float ball.Spin.Z }
 
-    /// One dynamics step in place: the arithmetic `integrate` performs, without building a ball. Returns the
-    /// goal-frame contact of the step, if any.
-    let advance (cfg: BallConfig) dt tick (motion: byref<Motion>) : GoalFrameContact voption =
+    /// One dynamics step in place with a precomputed `spinDecay = cfg.SpinDecay ** dt`, avoiding repeated Math.Pow
+    /// across fixed-dt flight prediction loops and skipping spin decay altogether when spin is zero.
+    let advanceWithDecay (cfg: BallConfig) dt spinDecay tick (motion: byref<Motion>) : GoalFrameContact voption =
         let mutable m = motion
         let x0, y0, z0 = m.X, m.Y, m.Z
 
@@ -422,16 +446,23 @@ module BallDynamics =
         let struct (framed, frameContact) = goalFrame cfg dt tick x0 y0 z0 m
 
         m <- framed
-        let decay = cfg.SpinDecay ** dt
-        // Air torque decays all spin in flight. On the turf, grip keeps horizontal spin locked to rolling (friction
-        // already couples it), while pivoting on the grass still bleeds spin about the vertical axis.
-        let horizontalDecay = if m.Z > 0.0 then decay else 1.0
 
-        m.Wx <- m.Wx * horizontalDecay
-        m.Wy <- m.Wy * horizontalDecay
-        m.Wz <- m.Wz * decay
+        if m.Wx <> 0.0 || m.Wy <> 0.0 || m.Wz <> 0.0 then
+            // Air torque decays all spin in flight. On the turf, grip keeps horizontal spin locked to rolling (friction
+            // already couples it), while pivoting on the grass still bleeds spin about the vertical axis.
+            let decay = if spinDecay >= 0.0 then spinDecay else cfg.SpinDecay ** dt
+            let horizontalDecay = if m.Z > 0.0 then decay else 1.0
+            m.Wx <- m.Wx * horizontalDecay
+            m.Wy <- m.Wy * horizontalDecay
+            m.Wz <- m.Wz * decay
+
         motion <- m
         frameContact
+
+    /// One dynamics step in place: the arithmetic `integrate` performs, without building a ball. Returns the
+    /// goal-frame contact of the step, if any.
+    let advance (cfg: BallConfig) dt tick (motion: byref<Motion>) : GoalFrameContact voption =
+        advanceWithDecay cfg dt -1.0 tick &motion
 
 
     let integrate (cfg: BallConfig) dt tick (ball: BallState) =

@@ -177,10 +177,9 @@ module Actions =
                                             0.0
 
                                     let ox, oy = px + sx * along - cx, py + sy * along - cy
+                                    let clearance = float config.TackleBodyClearance
 
-                                    along > 0.0
-                                    && along < 1.0
-                                    && sqrt (ox * ox + oy * oy) < float config.TackleBodyClearance
+                                    along > 0.0 && along < 1.0 && ox * ox + oy * oy < clearance * clearance
                                 | _ -> false
 
                             // A defender goes in when the ball is off the carrier's foot: between two touches, out
@@ -466,9 +465,10 @@ module Actions =
                             && opponentBall side
                             && (let struct (bx, by, bz) = path[meet]
                                 let gx = bx - float (MatchMath.ownGoalX side)
+                                let clearRange = float ctx.Ctx.Config.Actions.FirstTimeClearanceRange
 
                                 bz - pz <= float ctx.Ctx.Config.Ball.VolleyContactHeight
-                                && gx * gx + by * by <= float ctx.Ctx.Config.Actions.FirstTimeClearanceRange ** 2.0
+                                && gx * gx + by * by <= clearRange * clearRange
                                 && MatchWorld.opponentsNear
                                     ctx.Ctx
                                     world

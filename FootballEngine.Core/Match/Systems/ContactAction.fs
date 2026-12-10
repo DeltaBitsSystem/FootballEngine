@@ -33,8 +33,56 @@ module ContactActionPlanner =
         | _, Some ContactFoot.Right -> MotionEffector.RightFoot
         | _ -> MotionEffector.Body
 
+    // A strike or header contested in a duel keeps the family of the same touch in open play, so the viewer draws
+    // them alike. A trap is only the stance: its point is the ball one subtick on, often a metre or more away.
+    let private motionFamily kind =
+        match kind with
+        | ContactActionKind.ContactContain -> MotionFamily.Contain
+        | ContactActionKind.ContactShield -> MotionFamily.Shield
+        | ContactActionKind.ContactShoulderChallenge -> MotionFamily.Challenge
+        | ContactActionKind.ContactStandingTackle -> MotionFamily.Tackle
+        | ContactActionKind.ContactSlidingTackle -> MotionFamily.SlidingTackle
+        | ContactActionKind.ContactTrap -> MotionFamily.Trap
+        | ContactActionKind.ContactStrike -> MotionFamily.FootStrike
+        | ContactActionKind.ContactHeader -> MotionFamily.Header
+
     let private motionPoint (action: ContactAction) =
         Vector3(float32 action.PredictedX, float32 action.PredictedY, float32 action.PredictedZ)
+
+    /// Where a body contact meets the other player: the challenged player, or for a shield the nearest opponent he
+    /// holds off. The viewer turns the body toward it. Foot and head contacts meet the ball. This only reads the
+    /// world, so the evidence never changes what Core decides.
+    let private meetingPoint (ctx: SystemContext) (world: World) side slot (action: ContactAction) =
+        match motionEffector action.Foot action.Kind with
+        | MotionEffector.Body ->
+            let own = (MatchWorld.team world side).Frame
+            let rivalSide = MatchWorld.oppOf side
+            let rivals = (MatchWorld.team world rivalSide).Frame
+
+            let chosen =
+                match action.Target with
+                | Some target -> MatchWorld.slotOf ctx.Ctx rivalSide target
+                | None ->
+                    let mutable best = ValueNone
+                    let mutable bestDistance = System.Single.MaxValue
+
+                    for other = 0 to rivals.PosX.Length - 1 do
+                        if MatchWorld.isActiveSlot rivals.Occupancy[other] then
+                            let dx = rivals.PosX[other] - own.PosX[slot]
+                            let dy = rivals.PosY[other] - own.PosY[slot]
+                            let distance = dx * dx + dy * dy
+
+                            if distance < bestDistance then
+                                best <- ValueSome other
+                                bestDistance <- distance
+
+                    best
+
+            match chosen with
+            | ValueSome other when MatchWorld.isActiveSlot rivals.Occupancy[other] ->
+                Vector3(rivals.PosX[other], rivals.PosY[other], 0.0f)
+            | _ -> motionPoint action
+        | _ -> motionPoint action
 
     let publish (world: World) (action: ContactAction) phase confirmedPoint =
         let ball = world.State.Ball
@@ -45,7 +93,7 @@ module ContactActionPlanner =
               TaskId = taskId
               Actor = action.Actor
               Generation = action.Generation
-              Family = MotionFamily.PhysicalContact
+              Family = motionFamily action.Kind
               Effector = motionEffector action.Foot action.Kind
               Phase = phase
               OccurredAt = world.State.Tick
@@ -87,7 +135,14 @@ module ContactActionPlanner =
             let profile = MatchWorld.profileOf ctx.Ctx side slot
             let config = ctx.Ctx.Config.ContactAction
             let commitAt = tick + preparationDuration config kind
-            let endsAt = commitAt + committedDuration config kind + config.RecoveryDuration
+
+            let recovery =
+                if kind = ContactActionKind.ContactSlidingTackle then
+                    config.SlideGroundDuration
+                else
+                    config.RecoveryDuration
+
+            let endsAt = commitAt + committedDuration config kind + recovery
             let seconds = float (commitAt - tick) / float ctx.Clock.SubTicksPerSecond
             let ball = world.State.Ball
             let predictedX = float ball.Position.X + float ball.Position.Vx * seconds
@@ -130,7 +185,7 @@ module ContactActionPlanner =
                   TaskId = ActionId.value id
                   Actor = profile.Id
                   Generation = action.Generation
-                  Family = MotionFamily.PhysicalContact
+                  Family = motionFamily action.Kind
                   Effector = motionEffector action.Foot action.Kind
                   Phase = MotionEvidencePhase.Prepared
                   OccurredAt = tick
@@ -138,7 +193,7 @@ module ContactActionPlanner =
                   StartedAt = tick
                   CommitAt = commitAt
                   EndsAt = endsAt
-                  PredictedPoint = motionPoint action
+                  PredictedPoint = meetingPoint ctx world side slot action
                   ConfirmedPoint = ValueNone
                   BallCenter =
                     Vector3(float32 ball.Position.X, float32 ball.Position.Y, float32 (ball.Position.Z + ball.Radius))

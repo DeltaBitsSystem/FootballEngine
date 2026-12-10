@@ -4,6 +4,7 @@ open FootballEngine
 
 open FootballEngine.Domain
 open FootballEngine.Core.Match
+open FootballEngine.Settings
 
 [<Struct>]
 type LiveMatchSessionId = LiveMatchSessionId of uint64
@@ -65,12 +66,44 @@ type MatchPeriod =
 type LiveClock =
     {
         Elapsed: int<subtick>
+        /// Regulation play-clock seconds from `MatchClock.Tick` (pauses at half-time; never includes half-time ticks).
+        PlayClockSeconds: int
         DisplayMinute: int
         StoppageMinute: int option
         Period: MatchPeriod
         /// Kicks scored by each side once a shootout has begun; it stands in for the minute while kicks are taken.
         Shootout: (int * int) option
     }
+
+/// Broadcast scoreboard clock derived strictly from regulation `MatchClock` (never raw simulation ticks/half-time).
+/// Making it a distinct type prevents `RenderFrame.TimeSeconds` from ever being displayed on the scoreboard at compile time.
+[<Struct>]
+type BroadcastClock =
+    | Regulation of minutes: int * seconds: int
+    | Stoppage of boundaryMinute: int * addedMinutes: int
+    | ShootoutClock of homeGoals: int * awayGoals: int
+
+module BroadcastClock =
+    let fromLiveClock (clock: LiveClock) : BroadcastClock =
+        match clock.Shootout with
+        | Some(home, away) -> ShootoutClock(home, away)
+        | None ->
+            match clock.StoppageMinute with
+            | Some added when added > 0 -> Stoppage(clock.DisplayMinute, added)
+            | _ ->
+                let cappedSeconds =
+                    match clock.Period with
+                    | HalfTimeInterval -> 45 * 60
+                    | FullTime -> max (90 * 60) (min (120 * 60) (clock.DisplayMinute * 60))
+                    | _ -> max 0 (min (clock.DisplayMinute * 60 + 59) clock.PlayClockSeconds)
+
+                Regulation(cappedSeconds / 60, cappedSeconds % 60)
+
+    let format (clock: BroadcastClock) : string =
+        match clock with
+        | Regulation(minutes, seconds) -> sprintf "%02d:%02d" minutes seconds
+        | Stoppage(boundary, added) -> sprintf "%d+%d'" boundary added
+        | ShootoutClock(home, away) -> sprintf "%d - %d" home away
 
 type ClubMatchIdentity =
     {
@@ -84,12 +117,19 @@ type ClubMatchIdentity =
         Reputation: int
         /// Zero-based national division; None for clubs outside any league.
         LeagueLevel: int option
+        /// The authored kit; None leaves the viewer to generate one from the club's name.
+        Kit: FootballEngine.Domain.ClubKit option
     }
 
 type MatchPlayerIdentity =
-    { Id: FootballEngine.PlayerId
-      Name: string
-      IsGoalkeeper: bool }
+    {
+        Id: FootballEngine.PlayerId
+        Name: string
+        IsGoalkeeper: bool
+        /// Stature in centimetres and what the viewer draws; presentation only, the match never reads them.
+        HeightCm: int
+        Look: FootballEngine.Domain.PlayerLook
+    }
 
 type MatchTeamIdentity =
     { Players: MatchPlayerIdentity array
@@ -113,74 +153,23 @@ type FixtureContext =
       AggregateScore: (int * int) option
       SubstitutionRules: CompetitionSubstitutionRules }
 
-type TacticalPhase =
-    | InPossession
-    | Transition
-    | OutOfPossession
-
-type Mentality =
-    | Defensive
-    | Cautious
-    | Balanced
-    | Positive
-    | Attacking
-
-type TacticalInstruction =
-    | PlayOutFromBack
-    | CounterPress
-    | CounterAttack
-    | HoldShape
-    | OverlapLeft
-    | OverlapRight
-    | LowBlock
-    | HighLine
-
-type PlayerRole =
-    | GoalkeeperRole
-    | FullBackRole
-    | CentreBackRole
-    | DefensiveMidfielderRole
-    | CentralMidfielderRole
-    | AttackingMidfielderRole
-    | WingerRole
-    | StrikerRole
-
-type PlayerDuty =
-    | DefendDuty
-    | SupportDuty
-    | AttackDuty
-
-type PlayerInstruction =
-    | StayWider
-    | RoamFromPosition
-    | GetFurtherForward
-    | HoldPosition
-    | PressMore
-
-type TouchlineInstruction =
-    | DemandMore
-    | CalmDown
-    | FocusPlayLeft
-    | FocusPlayRight
-    | Encourage
-
 type SubstitutionChange =
     { Outgoing: FootballEngine.PlayerId
-      Incoming: FootballEngine.PlayerId
-      Role: PlayerRole
-      Duty: PlayerDuty }
+      Incoming: FootballEngine.PlayerId }
 
+/// Every managerial command maps to something the engine reads; a button with no engine effect has no payload.
 type LiveMatchCommandPayload =
-    | ChangeMentality of Mentality
     | ChangeFormation of Formation
-    | SetTeamInstruction of phase: TacticalPhase * instruction: TacticalInstruction
-    | RemoveTeamInstruction of phase: TacticalPhase * instruction: TacticalInstruction
-    | SetPlayerRole of playerId: PlayerId * role: PlayerRole * duty: PlayerDuty
-    | SetPlayerInstruction of playerId: PlayerId * instruction: PlayerInstruction
-    | PrepareSubstitutions of changes: SubstitutionChange list
-    | ConfirmSubstitutions of changes: SubstitutionChange list
-    | IssueTouchlineInstruction of TouchlineInstruction
+    /// Moves one graded dial (0..4) of the manager's plan, leaving the others where they are.
+    | SetTacticalDial of instruction: Instruction * level: int
+    | SetMarking of Marking
+    | SetMovement of Movement
+    /// Sets every dial a match-situation playbook names in one change.
+    | ApplyPlaybook of TacticalPlaybook
+    | ConfirmSubstitution of SubstitutionChange
     | SetLiveSpeed of LiveSpeed
+    /// Presentation-only: switches highlight pacing (KeyMoments / GoalsOnly / All) live without affecting simulation.
+    | SetHighlightFilter of HighlightFilter
     /// Presentation-only: the worker re-simulates unpublished up to the tick and the viewer restarts there.
     /// The match is deterministic, so skipping the wall-clock wait cannot change a sporting outcome.
     | SkipAhead of untilTick: int<subtick>
@@ -222,10 +211,9 @@ type PendingCommand =
 
 type MatchDayWorkspace =
     | Overview
-    | Tactics of TacticalPhase
+    | Tactics
     | Players
     | Substitutions
-    | Touchline
 
 type IntelligenceWorkspace =
     | Commentary
@@ -233,18 +221,17 @@ type IntelligenceWorkspace =
     | Events
     | Assistant
 
-type MatchDayRail =
-    | ManagerRail
-    | IntelligenceRail
-
 type MatchDayUiState =
-    { ManagerWorkspace: MatchDayWorkspace
-      IntelligenceWorkspace: IntelligenceWorkspace
-      SelectedPlayerId: PlayerId option
-      SelectedEventId: MatchEventId option
-      EvidenceQuery: ObservationQuery
-      DraftSubstitutions: SubstitutionChange list
-      PinnedRail: MatchDayRail option }
+    {
+        /// The side panel's workspace; None gives the whole width to the pitch.
+        ManagerWorkspace: MatchDayWorkspace option
+        IntelligenceWorkspace: IntelligenceWorkspace
+        SelectedPlayerId: PlayerId option
+        SelectedEventId: MatchEventId option
+        EvidenceQuery: ObservationQuery
+        /// The player picked to come off while the manager chooses who replaces him.
+        SubstitutionOutgoing: PlayerId option
+    }
 
 type CommentaryCategory =
     | PlayByPlay
@@ -270,6 +257,105 @@ type CommentaryEntry =
 
 type LiveMetrics = { Home: TeamStats; Away: TeamStats }
 
+type LivePlayerStatus =
+    | OnPitch
+    | OnBench
+    | SubstitutedOff
+    /// Off injured; his place stays open until a substitute replaces him.
+    | Injured
+    /// Off injured and already replaced.
+    | InjuredOff
+    | SentOff
+
+/// One player as the manager sees him during the match, read from the engine's own state.
+type LivePlayer =
+    {
+        Id: PlayerId
+        Status: LivePlayerStatus
+        /// 0..1, the engine's own stamina for the player.
+        Condition: float32
+        Yellows: int
+        /// Whether he has already come on; a substitute who came off cannot return.
+        UsedIncoming: bool
+        PassesMade: int
+        PassesCompleted: int
+        Shots: int
+        DuelsWon: int
+        DuelsLost: int
+    }
+
+type LiveSquad =
+    { Players: LivePlayer array
+      SubstitutionsUsed: int
+      Tactics: TacticsConfig }
+
+type LiveSquads = { Home: LiveSquad; Away: LiveSquad }
+
+module LiveSquad =
+    let empty (tactics: TacticsConfig) =
+        { Players = [||]
+          SubstitutionsUsed = 0
+          Tactics = tactics }
+
+    /// Bench slots follow the starters, so a starter who came off is never offered again.
+    let ofTeam (starterCount: int) (team: TeamWorld) : LiveSquad =
+        { Players =
+            Array.init team.RosterIds.Length (fun slot ->
+                let memory = team.Memory.[slot]
+                let id = team.RosterIds.[slot]
+
+                { Id = id
+                  Status =
+                    match team.Frame.Occupancy.[slot] with
+                    | OccupancyKind.Active _ -> OnPitch
+                    | OccupancyKind.Sidelined out ->
+                        match out.Reason with
+                        | PlayerOutReason.Substituted when
+                            slot >= starterCount && not (Set.contains id team.Substitution.UsedIncoming)
+                            ->
+                            OnBench
+                        | PlayerOutReason.Substituted -> SubstitutedOff
+                        | PlayerOutReason.Injury -> Injured
+                        | PlayerOutReason.InjuredReplaced -> InjuredOff
+                        | PlayerOutReason.RedCard -> SentOff
+                  Condition = team.Frame.Condition.[slot]
+                  Yellows = memory.Yellows
+                  UsedIncoming = Set.contains id team.Substitution.UsedIncoming
+                  PassesMade = memory.PassesMade
+                  PassesCompleted = memory.PassesCompleted
+                  Shots = memory.ShotsTaken
+                  DuelsWon = memory.SuccessfulDuels
+                  DuelsLost = memory.FailedDuels })
+          SubstitutionsUsed = team.SubsUsed
+          Tactics = team.Tactics }
+
+    /// Whether the change is one the engine would accept now; the session validates it again when it arrives.
+    let canSubstitute (maxSubstitutions: int) (squad: LiveSquad) (change: SubstitutionChange) =
+        let find id =
+            squad.Players |> Array.tryFind (fun player -> player.Id = id)
+
+        squad.SubstitutionsUsed < maxSubstitutions
+        && match find change.Outgoing, find change.Incoming with
+           | Some outgoing, Some incoming ->
+               (outgoing.Status = OnPitch || outgoing.Status = Injured)
+               && incoming.Status = OnBench
+               && not incoming.UsedIncoming
+           | _ -> false
+
+/// One attempt on goal. Kept for the whole match, unlike the bounded event window, so the chance timeline never
+/// loses an early shot.
+type LiveChance =
+    { Tick: int<subtick>
+      Side: ClubSide
+      Shooter: PlayerId
+      Xg: float
+      Result: ShotResult }
+
+type LiveGoal =
+    { Tick: int<subtick>
+      Side: ClubSide
+      Scorer: PlayerId option }
+
 type LiveMatchState =
     { SessionId: LiveMatchSessionId
       Source: LiveMatchSource
@@ -280,30 +366,40 @@ type LiveMatchState =
       Clock: LiveClock
       Score: int * int
       Metrics: LiveMetrics
+      Squads: LiveSquads
       Events: MatchEvent list
       Evidence: ObservationSnapshot option
       Commentary: CommentaryEntry list
+      Chances: LiveChance list
+      Goals: LiveGoal list
       PendingCommands: Map<MatchCommandId, PendingCommand>
       NextCommandId: uint64
       Ui: MatchDayUiState
       Error: string option }
 
+type LiveSemanticUpdate =
+    { Revision: uint64
+      Clock: LiveClock
+      Score: int * int
+      Metrics: LiveMetrics
+      Squads: LiveSquads
+      Events: MatchEvent list }
+
 type LiveMatchMsg =
     | SessionConnected of LiveMatchSessionId * FixtureContext * revision: uint64 * LiveMatchSource
-    | SemanticReceived of revision: uint64 * LiveClock * (int * int) * TeamStats * TeamStats * MatchEvent list
+    | SemanticReceived of LiveSemanticUpdate
     /// Like `SemanticReceived`, but the events and commentary are rebuilt from these, because a seek jumps the story.
-    | SemanticReset of revision: uint64 * LiveClock * (int * int) * TeamStats * TeamStats * MatchEvent list
+    | SemanticReset of LiveSemanticUpdate
     | CommandSubmitted of LiveMatchCommand
     | CommandAccepted of MatchCommandId * ApplicationPoint
     | CommandApplied of MatchCommandId * revision: uint64 * appliedAt: int<subtick>
     | CommandRejected of MatchCommandId * CommandRejection
     | RuntimeStatusChanged of LiveMatchStatus
-    | SelectManagerWorkspace of MatchDayWorkspace
+    | SelectManagerWorkspace of MatchDayWorkspace option
     | SelectIntelligenceWorkspace of IntelligenceWorkspace
     | SelectPlayer of PlayerId option
     | SetEvidenceQuery of ObservationQuery
-    | SetDraftSubstitutions of SubstitutionChange list
-    | SubmitDraftSubstitutions
+    | SelectSubstitutionOutgoing of PlayerId option
     | DismissError
 
 type LiveMatchEffect =
@@ -327,7 +423,7 @@ module LiveMatchState =
           XgSum = 0.0 }
 
     let private initialUi =
-        { ManagerWorkspace = Overview
+        { ManagerWorkspace = Some Overview
           IntelligenceWorkspace = Commentary
           SelectedPlayerId = None
           SelectedEventId = None
@@ -337,8 +433,7 @@ module LiveMatchState =
               Event = None
               FromTick = 0<subtick>
               UntilTick = System.Int32.MaxValue * 1<subtick> }
-          DraftSubstitutions = []
-          PinnedRail = None }
+          SubstitutionOutgoing = None }
 
     let create sessionId fixture revision source =
         { SessionId = sessionId
@@ -350,6 +445,7 @@ module LiveMatchState =
           Speed = Normal
           Clock =
             { Elapsed = 0<subtick>
+              PlayClockSeconds = 0
               DisplayMinute = 0
               StoppageMinute = None
               Period = FirstHalf
@@ -358,8 +454,13 @@ module LiveMatchState =
           Metrics =
             { Home = zeroStats ()
               Away = zeroStats () }
+          Squads =
+            { Home = LiveSquad.empty fixture.HomeLineup.InitialTactics
+              Away = LiveSquad.empty fixture.AwayLineup.InitialTactics }
           Events = []
           Commentary = []
+          Chances = []
+          Goals = []
           PendingCommands = Map.empty
           NextCommandId = 1UL
           Ui = initialUi
@@ -371,13 +472,12 @@ module LiveMatchCommand =
     let applicationPoint payload =
         match payload with
         | SetLiveSpeed _
+        | SetHighlightFilter _
         | SkipAhead _
         | HoldAt _
         | PauseMatch
-        | ResumeMatch
-        | IssueTouchlineInstruction _ -> Immediate
-        | PrepareSubstitutions _
-        | ConfirmSubstitutions _ -> NextStoppage
+        | ResumeMatch -> Immediate
+        | ConfirmSubstitution _ -> NextStoppage
         | _ -> NextCognitionBoundary
 
 module LiveMatchUpdate =
@@ -407,138 +507,181 @@ module LiveMatchUpdate =
     let private eventId event =
         MatchEventId(EventId.value (MatchEvent.id event))
 
-    let private commentaryFor (_fixture: FixtureContext) (event: MatchEvent) =
+    /// The text is the English fallback; the client renders `LocalizationKey` with `Arguments` in the user's language.
+    let private commentaryFor (fixture: FixtureContext) (event: MatchEvent) =
         let playerName (playerId: PlayerId) =
-            _fixture.PlayerNames
-            |> Map.tryFind playerId
-            |> Option.defaultValue "Unknown player"
+            fixture.PlayerNames |> Map.tryFind playerId |> Option.defaultValue ""
 
         let id = eventId event
+        let one name player = Map.ofList [ name, playerName player ]
 
-        let text, category, importance, actors, key, args =
+        let entry =
             match event.Data with
             | EventData.Goal(_, Some scorer, Some assist, _) ->
-                sprintf "%s scores, assisted by %s." (playerName scorer) (playerName assist),
-                PlayByPlay,
-                Critical,
-                [ scorer; assist ],
-                "match.commentary.goal.assisted",
-                Map.empty
+                Some(
+                    sprintf "%s scores, assisted by %s." (playerName scorer) (playerName assist),
+                    PlayByPlay,
+                    Critical,
+                    [ scorer; assist ],
+                    "match.commentary.goal.assisted",
+                    Map.ofList [ "player", playerName scorer; "assist", playerName assist ]
+                )
             | EventData.Goal(_, Some scorer, None, _) ->
-                sprintf "%s finishes the move." (playerName scorer),
-                PlayByPlay,
-                Critical,
-                [ scorer ],
-                "match.commentary.goal",
-                Map.empty
-            | EventData.Shot(shooter, ShotResult.OnTarget saved, xG, _, _, _) ->
-                sprintf "%s tests the goalkeeper. xG %.2f." (playerName shooter) xG,
-                PlayByPlay,
-                Notable,
-                [ shooter ],
-                "match.commentary.shot.saved",
-                Map.empty
+                Some(
+                    sprintf "%s scores." (playerName scorer),
+                    PlayByPlay,
+                    Critical,
+                    [ scorer ],
+                    "match.commentary.goal",
+                    one "player" scorer
+                )
+            // An unsaved shot on target is the goal, which the Goal event tells.
+            | EventData.Shot(_, ShotResult.OnTarget false, _, _, _, _) -> None
+            | EventData.Shot(shooter, ShotResult.Blocked, xG, _, _, _) ->
+                Some(
+                    sprintf "%s has the shot blocked." (playerName shooter),
+                    PlayByPlay,
+                    Notable,
+                    [ shooter ],
+                    "match.commentary.shot.blocked",
+                    Map.ofList [ "player", playerName shooter; "xg", sprintf "%.2f" xG ]
+                )
+            | EventData.Shot(shooter, ShotResult.OnTarget true, xG, _, _, _) ->
+                Some(
+                    sprintf "%s tests the goalkeeper." (playerName shooter),
+                    PlayByPlay,
+                    Notable,
+                    [ shooter ],
+                    "match.commentary.shot.saved",
+                    Map.ofList [ "player", playerName shooter; "xg", sprintf "%.2f" xG ]
+                )
             | EventData.Shot(shooter, _, xG, _, _, _) ->
-                sprintf "%s gets a sight of goal. xG %.2f." (playerName shooter) xG,
-                PlayByPlay,
-                Notable,
-                [ shooter ],
-                "match.commentary.shot",
-                Map.empty
+                Some(
+                    sprintf "%s shoots wide." (playerName shooter),
+                    PlayByPlay,
+                    Notable,
+                    [ shooter ],
+                    "match.commentary.shot",
+                    Map.ofList [ "player", playerName shooter; "xg", sprintf "%.2f" xG ]
+                )
             | EventData.Card(player, CardColor.Yellow) ->
-                sprintf "%s is booked." (playerName player),
-                Officiating,
-                Notable,
-                [ player ],
-                "match.commentary.yellow",
-                Map.empty
+                Some(
+                    sprintf "%s is booked." (playerName player),
+                    Officiating,
+                    Notable,
+                    [ player ],
+                    "match.commentary.yellow",
+                    one "player" player
+                )
             | EventData.RedCardIssued player ->
-                sprintf "%s is sent off." (playerName player),
-                Officiating,
-                Critical,
-                [ player ],
-                "match.commentary.red",
-                Map.empty
-            | EventData.Injury(player, severity) ->
-                sprintf "%s needs attention after an injury (severity %d)." (playerName player) severity,
-                Officiating,
-                Critical,
-                [ player ],
-                "match.commentary.injury",
-                Map.empty
+                Some(
+                    sprintf "%s is sent off." (playerName player),
+                    Officiating,
+                    Critical,
+                    [ player ],
+                    "match.commentary.red",
+                    one "player" player
+                )
+            | EventData.Injury(player, _) ->
+                Some(
+                    sprintf "%s is injured." (playerName player),
+                    Officiating,
+                    Critical,
+                    [ player ],
+                    "match.commentary.injury",
+                    one "player" player
+                )
             | EventData.SubstitutionApplied(outgoing, incoming) ->
-                sprintf "%s replaces %s." (playerName incoming) (playerName outgoing),
-                MatchContext,
-                Notable,
-                [ outgoing; incoming ],
-                "match.commentary.substitution",
-                Map.empty
+                Some(
+                    sprintf "%s replaces %s." (playerName incoming) (playerName outgoing),
+                    MatchContext,
+                    Notable,
+                    [ outgoing; incoming ],
+                    "match.commentary.substitution",
+                    Map.ofList [ "incoming", playerName incoming; "outgoing", playerName outgoing ]
+                )
             | EventData.VARDecision VARResult.GoalOverturned ->
-                "The goal is overturned after a VAR review.",
-                Officiating,
-                Critical,
-                [],
-                "match.commentary.var.overturned",
-                Map.empty
+                Some(
+                    "The goal is overturned after a VAR review.",
+                    Officiating,
+                    Critical,
+                    [],
+                    "match.commentary.var.overturned",
+                    Map.empty
+                )
             | EventData.VARDecision VARResult.GoalStands ->
-                "The goal stands after a VAR review.",
-                Officiating,
-                Critical,
-                [],
-                "match.commentary.var.stands",
-                Map.empty
+                Some(
+                    "The goal stands after a VAR review.",
+                    Officiating,
+                    Critical,
+                    [],
+                    "match.commentary.var.stands",
+                    Map.empty
+                )
             | EventData.HalfTime ->
-                "The referee brings the half to a close.",
-                MatchContext,
-                Notable,
-                [],
-                "match.commentary.halftime",
-                Map.empty
+                Some("Half-time.", MatchContext, Notable, [], "match.commentary.halftime", Map.empty)
             | EventData.FullTime ->
-                "The final whistle goes.", MatchContext, Critical, [], "match.commentary.fulltime", Map.empty
-            | EventData.Pass(passer, _, _, quality, completed, _, _, _, _) when completed ->
-                sprintf "%s finds the next pass with %.0f%% quality." (playerName passer) (quality * 100.0),
-                PlayByPlay,
-                Routine,
-                [ passer ],
-                "match.commentary.pass.complete",
-                Map.empty
-            | EventData.Pass(passer, _, _, _, _, _, _, _, _) ->
-                sprintf "%s cannot find the target." (playerName passer),
-                PlayByPlay,
-                Routine,
-                [ passer ],
-                "match.commentary.pass.failed",
-                Map.empty
+                Some("Full-time.", MatchContext, Critical, [], "match.commentary.fulltime", Map.empty)
             | EventData.Foul(fouler, _, _, _, _) ->
-                sprintf "%s concedes a foul." (playerName fouler),
-                Officiating,
-                Notable,
-                [ fouler ],
-                "match.commentary.foul",
-                Map.empty
+                Some(
+                    sprintf "%s concedes a foul." (playerName fouler),
+                    Officiating,
+                    Routine,
+                    [ fouler ],
+                    "match.commentary.foul",
+                    one "player" fouler
+                )
             | EventData.Offside player ->
-                sprintf "%s is caught offside." (playerName player),
-                Officiating,
-                Notable,
-                [ player ],
-                "match.commentary.offside",
-                Map.empty
-            | _ -> "", MatchContext, Routine, [], "", Map.empty
+                Some(
+                    sprintf "%s is caught offside." (playerName player),
+                    Officiating,
+                    Routine,
+                    [ player ],
+                    "match.commentary.offside",
+                    one "player" player
+                )
+            | _ -> None
 
-        if System.String.IsNullOrEmpty key then
-            None
+        entry
+        |> Option.map (fun (text, category, importance, actors, key, args) ->
+            { Id = id
+              Tick = event.Tick
+              Category = category
+              Importance = importance
+              Text = text
+              LocalizationKey = key
+              Arguments = args
+              ActorIds = actors
+              EvidenceEventIds = [ id ] })
+
+    let private sideOf (fixture: FixtureContext) (player: PlayerId) =
+        if fixture.HomeLineup.Players |> Array.exists (fun p -> p.Id = player) then
+            Some ClubSide.Home
+        elif fixture.AwayLineup.Players |> Array.exists (fun p -> p.Id = player) then
+            Some ClubSide.Away
         else
+            None
+
+    let private chanceOf (fixture: FixtureContext) (event: MatchEvent) =
+        match event.Data with
+        | EventData.Shot(shooter, result, xG, _, _, _) ->
+            sideOf fixture shooter
+            |> Option.map (fun side ->
+                { Tick = event.Tick
+                  Side = side
+                  Shooter = shooter
+                  Xg = xG
+                  Result = result })
+        | _ -> None
+
+    let private goalOf (event: MatchEvent) =
+        match event.Data with
+        | EventData.Goal(side, scorer, _, _) ->
             Some
-                { Id = id
-                  Tick = event.Tick
-                  Category = category
-                  Importance = importance
-                  Text = text
-                  LocalizationKey = key
-                  Arguments = args
-                  ActorIds = actors
-                  EvidenceEventIds = [ id ] }
+                { Tick = event.Tick
+                  Side = side
+                  Scorer = scorer }
+        | _ -> None
 
     let private applyEvents (fixture: FixtureContext) (events: MatchEvent list) (state: LiveMatchState) =
         let events: MatchEvent list = events |> List.sortBy _.Tick
@@ -546,11 +689,13 @@ module LiveMatchUpdate =
 
         { state with
             Events = bounded 128 (state.Events @ events)
-            Commentary = bounded 96 (state.Commentary @ commentary) }
+            Commentary = bounded 96 (state.Commentary @ commentary)
+            Chances = state.Chances @ List.choose (chanceOf fixture) events
+            Goals = state.Goals @ List.choose goalOf events }
 
-    let private semanticState (current: LiveMatchState) revision clock (homeScore, awayScore) homeStats awayStats =
+    let private semanticState (current: LiveMatchState) (update: LiveSemanticUpdate) =
         { current with
-            Revision = revision
+            Revision = update.Revision
             Status =
                 match current.Status with
                 | Paused -> Paused
@@ -560,9 +705,10 @@ module LiveMatchUpdate =
                 | HalfTime -> HalfTime
                 | Finished -> Finished
                 | _ -> Live current.Speed
-            Clock = clock
-            Score = homeScore, awayScore
-            Metrics = { Home = homeStats; Away = awayStats }
+            Clock = update.Clock
+            Score = update.Score
+            Metrics = update.Metrics
+            Squads = update.Squads
             Error = None }
 
     let update msg state : LiveMatchState option * LiveMatchEffect =
@@ -572,24 +718,21 @@ module LiveMatchUpdate =
         | SessionConnected(sessionId, fixture, revision, source), _ ->
             Some(LiveMatchState.create sessionId fixture revision source), NoEffect
         | _, None -> None, NoEffect
-        | SemanticReceived(revision, clock, score, homeStats, awayStats, events), Some current when
-            revision >= current.Revision
-            ->
-            Some(semanticState (applyEvents current.Fixture events current) revision clock score homeStats awayStats),
-            NoEffect
+        | SemanticReceived update, Some current when update.Revision >= current.Revision ->
+            Some(semanticState (applyEvents current.Fixture update.Events current) update), NoEffect
         | SemanticReceived _, Some current -> Some current, NoEffect
-        | SemanticReset(revision, clock, score, homeStats, awayStats, events), Some current when
-            revision >= current.Revision
-            ->
+        | SemanticReset update, Some current when update.Revision >= current.Revision ->
             let rebuilt =
                 applyEvents
                     current.Fixture
-                    events
+                    update.Events
                     { current with
                         Events = []
-                        Commentary = [] }
+                        Commentary = []
+                        Chances = []
+                        Goals = [] }
 
-            Some(semanticState rebuilt revision clock score homeStats awayStats), NoEffect
+            Some(semanticState rebuilt update), NoEffect
         | SemanticReset _, Some current -> Some current, NoEffect
         | CommandSubmitted command, Some current ->
             let pending =
@@ -659,15 +802,11 @@ module LiveMatchUpdate =
                             { current.Ui with
                                 EvidenceQuery = query } },
                 NoEffect
-        | SetDraftSubstitutions changes, Some current ->
+        | SelectSubstitutionOutgoing playerId, Some current ->
             Some
                 { current with
                     Ui =
                         { current.Ui with
-                            DraftSubstitutions = changes } },
+                            SubstitutionOutgoing = playerId } },
             NoEffect
-        | SubmitDraftSubstitutions, Some current ->
-            match current.Ui.DraftSubstitutions with
-            | [] -> Some current, NoEffect
-            | changes -> Some current, NoEffect
         | DismissError, Some current -> Some { current with Error = None }, NoEffect

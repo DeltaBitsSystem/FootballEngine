@@ -14,8 +14,19 @@ type MotionFamily =
     | ThrowIn = 6
     | Header = 7
     | Reaction = 8
-    | PhysicalContact = 9
     | Fall = 10
+    /// A shoulder into the challenged player.
+    | Challenge = 11
+    /// The carrier holding off the nearest opponent with his body.
+    | Shield = 12
+    /// A defender jockeying the carrier, side-on and low.
+    | Contain = 13
+    /// A standing tackle: one leg lunges for the ball.
+    | Tackle = 14
+    /// A sliding tackle: the body goes down and the leading leg slides into the ball.
+    | SlidingTackle = 15
+    /// A receiver setting himself for a ball still on its way; the touch itself comes as a Reception.
+    | Trap = 16
 
 type MotionEffector =
     | LeftFoot = 0

@@ -59,12 +59,16 @@ module DecisionValue =
 
     /// A body at (ox, oy) moved `closing` metres straight toward the ball at (bx, by), stopping on it.
     let closedOn (bx: float) (by: float) (ox: float) (oy: float) (closing: float) : struct (float * float) =
-        let dx, dy = bx - ox, by - oy
-        let d = sqrt (dx * dx + dy * dy)
+        if closing <= 0.0 then
+            struct (ox, oy)
+        else
+            let dx, dy = bx - ox, by - oy
+            let d = sqrt (dx * dx + dy * dy)
 
-        if d <= closing then struct (bx, by)
-        elif closing <= 0.0 then struct (ox, oy)
-        else struct (ox + dx / d * closing, oy + dy / d * closing)
+            if d <= closing then
+                struct (bx, by)
+            else
+                struct (ox + dx / d * closing, oy + dy / d * closing)
 
     /// Whether a body at (ox, oy) stands inside the triangle from the ball at (x, y) to the posts, widened by
     /// ShotBlockBodyWidth. One rule for the carrier's shot, the planner's projected shots and the tests.

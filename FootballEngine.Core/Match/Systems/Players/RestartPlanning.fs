@@ -21,11 +21,11 @@ module RestartPlanning =
 
     /// A marker stays goal-side of the runner he marks, so once the kick is authorized his point is the runner's current
     /// position moved toward the goal his side defends. Read every tick: the runner moves to his zone after the command.
-    let private markPoint (ctx: MatchContext) (world: World) (target: RestartTarget) (runner: PlayerId) : Vec2 option =
+    let private markPoint (ctx: MatchContext) (world: World) (target: RestartTarget) (runner: PlayerId) : Vec2 voption =
         let runnerSide = MatchWorld.oppOf target.Side
 
         match MatchWorld.slotIndex ctx runnerSide runner with
-        | -1 -> None
+        | -1 -> ValueNone
         | slot ->
             let frame = (MatchWorld.team world runnerSide).Frame
             let x = float (MatchWorld.posX frame slot)
@@ -36,9 +36,9 @@ module RestartPlanning =
             let depth = float ctx.Config.SetPiece.Layout.MarkerGoalSideDepth
 
             if len < 1e-6 then
-                Some(SetPieceLayout.clampPoint x y)
+                ValueSome(SetPieceLayout.clampPoint x y)
             else
-                Some(SetPieceLayout.clampPoint (x + dx / len * depth) (y + dy / len * depth))
+                ValueSome(SetPieceLayout.clampPoint (x + dx / len * depth) (y + dy / len * depth))
 
     /// Every player goes to his mark, and a runner attacks his run point while the kick is in flight. The taker goes
     /// to the ball once he is authorized, and stays there until the strike: sent back to his mark he would be out of
@@ -55,16 +55,18 @@ module RestartPlanning =
                 let followed =
                     match target.Role with
                     | RestartRole.Marker runner when authorized && target.Side <> plan.Side ->
-                        markPoint ctx world target runner
-                        |> Option.map (SetPieceLayout.opponentMark ctx.Config.SetPiece plan.Kind plan.Spot)
+                        match markPoint ctx world target runner with
+                        | ValueSome p ->
+                            ValueSome(SetPieceLayout.opponentMark ctx.Config.SetPiece plan.Kind plan.Spot p)
+                        | ValueNone -> ValueNone
                     | RestartRole.Marker runner when authorized -> markPoint ctx world target runner
-                    | _ -> None
+                    | _ -> ValueNone
 
                 let point =
                     match followed, target.Run with
-                    | Some p, _ -> p
-                    | None, ValueSome run -> run
-                    | None, ValueNone -> target.Position
+                    | ValueSome p, _ -> p
+                    | ValueNone, ValueSome run -> run
+                    | ValueNone, ValueNone -> target.Position
 
                 sendTo ctx world target.Side target.Player (float point.X) (float point.Y)
 

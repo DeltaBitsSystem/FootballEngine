@@ -352,9 +352,11 @@ module MatchSession =
         lineupFor ctx side
         |> fun l -> l.Profiles |> Array.tryFindIndex (fun p -> p.Id = player)
 
-    let private isActive (team: TeamWorld) slot =
+    /// The same outgoing rule EventApply applies: an injured player off the pitch still waits for his replacement.
+    let private canGoOff (team: TeamWorld) slot =
         match team.Frame.Occupancy.[slot] with
-        | OccupancyKind.Active _ -> true
+        | OccupancyKind.Active _
+        | OccupancyKind.Sidelined { Reason = PlayerOutReason.Injury } -> true
         | OccupancyKind.Sidelined _ -> false
 
     let private isAvailableSubstitute (lineup: Lineup) (team: TeamWorld) slot player =
@@ -408,7 +410,7 @@ module MatchSession =
                         let team = MatchWorld.team session.World side
 
                         if
-                            not (isActive team outSlot)
+                            not (canGoOff team outSlot)
                             || not (isAvailableSubstitute (lineupFor session.Input.Context side) team inSlot incoming)
                         then
                             Error(

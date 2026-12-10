@@ -51,21 +51,31 @@ module ShotBlock =
         let mutable elapsed = 0.0
         let mutable found = ValueNone
 
+        let gkSlot =
+            match team.GoalkeeperSlot with
+            | Some s -> s
+            | None -> -1
+
+        let blockHeight = float cfg.BlockHeight
+        let reachSq = reach * reach
+
         while found.IsNone && elapsed < lookahead do
             BallDynamics.advance ballCfg dt tick &state |> ignore
             elapsed <- elapsed + dt
 
-            if state.Z + radius <= float cfg.BlockHeight then
+            if state.Z + radius <= blockHeight then
                 for slot in 0 .. frame.SlotCount - 1 do
                     if
                         found.IsNone
                         && MatchWorld.isActive frame slot
-                        && team.GoalkeeperSlot <> Some slot
+                        && slot <> gkSlot
                         && sinceStrike + elapsed >= reactionOf slot
                     then
-                        let distance = distanceTo slot state.X state.Y
+                        let dx = state.X - float (MatchWorld.posX frame slot)
+                        let dy = state.Y - float (MatchWorld.posY frame slot)
+                        let d2 = dx * dx + dy * dy
 
-                        if distance <= reach then
+                        if d2 <= reachSq then
                             found <-
                                 ValueSome
                                     { Slot = slot
@@ -73,7 +83,7 @@ module ShotBlock =
                                       X = state.X
                                       Y = state.Y
                                       Z = state.Z + radius
-                                      Distance = distance }
+                                      Distance = sqrt d2 }
 
         // The ball entered his reach at the edge; he meets it where it passes nearest him, while it is still low.
         match found with

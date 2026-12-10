@@ -882,6 +882,9 @@ module ConfigValidation =
               yield "ContactAction preparation durations must be in [1, 80] subticks"
           if c.RecoveryDuration < 1<subtick> || c.RecoveryDuration > 400<subtick> then
               yield "ContactAction.RecoveryDuration must be in [1, 400] subticks"
+
+          if c.SlideGroundDuration < 1<subtick> || c.SlideGroundDuration > 400<subtick> then
+              yield "ContactAction.SlideGroundDuration must be in [1, 400] subticks"
           if c.CommittedDuration < 1<subtick> || c.CommittedDuration > 80<subtick> then
               yield "ContactAction.CommittedDuration must be in [1, 80] subticks"
           if c.TrapHoldLimit < c.CommittedDuration || c.TrapHoldLimit > 200<subtick> then

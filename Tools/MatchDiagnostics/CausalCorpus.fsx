@@ -1,5 +1,5 @@
 // A bounded offline consumer of the real session; no GUI, alternative simulator or inferred causal links.
-#r "../../FootballEngine.Core/bin/Release/net10.0/FootballEngine.Core.dll"
+#r "../../FootballEngine.Core/bin/Release/net11.0/FootballEngine.Core.dll"
 #load "../../FootballEngine.Core.Tests/Infrastructure/TestBuilders.fs"
 
 open FootballEngine

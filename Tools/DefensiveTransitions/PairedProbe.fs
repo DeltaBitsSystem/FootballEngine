@@ -97,13 +97,13 @@ let corpus () =
                                progression <-
                                    max progression (-float world.State.Ball.Position.X * MatchMath.goalDirection side)
 
-                               let distance =
-                                   MatchMath.distanceToGoal
+                               let angle =
+                                   MatchMath.goalAngle
                                        (MatchWorld.oppOf side)
                                        world.State.Ball.Position.X
                                        world.State.Ball.Position.Y
 
-                               threat <- max threat (MatchMath.xGFrom distance 65.0 1.0)
+                               threat <- max threat (MatchMath.xGFrom ctx.Config.ExpectedValue angle 65.0 1.0)
 
                        yield
                            {| Side = string side

@@ -525,25 +525,29 @@ module Planner =
         let valueOf (st: int) =
             let b = st * players
             let bx, by = arena.BallX[st], arena.BallY[st]
-            let mutable nearest = System.Double.PositiveInfinity
+            let mutable nearestSq = System.Double.PositiveInfinity
 
             for i in 0 .. m - 1 do
                 let dx = bx - arena.OppX[b + i]
                 let dy = by - arena.OppY[b + i]
-                let d = sqrt (dx * dx + dy * dy)
+                let d2 = dx * dx + dy * dy
 
-                if d < nearest then
-                    nearest <- d
+                if d2 < nearestSq then
+                    nearestSq <- d2
+
+            let nearest = sqrt nearestSq
 
             let mutable supported = false
             let carrier = arena.Carrier[st]
+            let supportDist = float e.SupportDistance
+            let supportDistSq = supportDist * supportDist
 
             for i in 0 .. n - 1 do
                 if ourSlots[i] <> carrier && not supported then
                     let dx = bx - arena.OurX[b + i]
                     let dy = by - arena.OurY[b + i]
 
-                    if sqrt (dx * dx + dy * dy) < float e.SupportDistance then
+                    if dx * dx + dy * dy < supportDistSq then
                         supported <- true
 
             DecisionValue.held e side (bx * 1.0<meter>) (by * 1.0<meter>) nearest supported
@@ -655,10 +659,8 @@ module Planner =
 
                 if verdict = 1 then intercepted - received else 0
 
-        /// `pass`: -1 when the pass is not playable, else the new state's index.
-        let pass (st: int) (slot: int) =
-            let i = ourIndexOf slot
-
+        /// `pass` when the receiver's index `i` in `ourSlots` is already known.
+        let passAt (st: int) (i: int) (slot: int) =
             if i < 0 then
                 -1
             else
@@ -713,6 +715,8 @@ module Planner =
                             next
                         else
                             -1
+
+        let pass (st: int) (slot: int) = passAt st (ourIndexOf slot) slot
 
         let carry (st: int) =
             let duration = min (float cfg.DribbleDuration) arena.Horizon[st]
@@ -887,7 +891,7 @@ module Planner =
 
                             if not (SlotMask.contains slot visited) && not (SlotMask.contains slot ourGk) then
                                 if spend () then
-                                    let next = pass st slot
+                                    let next = passAt st i slot
 
                                     if next >= 0 then
                                         arena.Score[next] <-
@@ -1081,7 +1085,9 @@ module Planner =
 
         let motion (f: TeamFrame) =
             [| for s in MatchWorld.activeSlots f do
-                   let speed = sqrt (float f.VelX[s] ** 2.0 + float f.VelY[s] ** 2.0)
+                   let vx = float f.VelX[s]
+                   let vy = float f.VelY[s]
+                   let speed = sqrt (vx * vx + vy * vy)
 
                    let cap =
                        float ctx.Config.Movement.SprintSpeed
@@ -1163,7 +1169,9 @@ module Planner =
                 ids[i] <- s
                 px[i] <- float (MatchWorld.posX f s)
                 py[i] <- float (MatchWorld.posY f s)
-                let speed = sqrt (float f.VelX[s] ** 2.0 + float f.VelY[s] ** 2.0)
+                let fvx = float f.VelX[s]
+                let fvy = float f.VelY[s]
+                let speed = sqrt (fvx * fvx + fvy * fvy)
 
                 let cap =
                     float ctx.Config.Movement.SprintSpeed

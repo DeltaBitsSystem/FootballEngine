@@ -41,37 +41,43 @@ module RestartController =
     /// World because the controller is the only system that reads or writes it; a new restart starts an empty watch.
     let private refreshWatch (ctx: SystemContext) (world: World) (plan: RestartPlan) : RestartSettleWatch =
         let now = world.State.Tick
-
-        let positionOf (target: RestartTarget) : Vec2 =
-            match MatchWorld.slotIndex ctx.Ctx target.Side target.Player with
-            | -1 -> Vec2.create 0.0<meter> 0.0<meter>
-            | slot ->
-                let frame = (MatchWorld.team world target.Side).Frame
-                Vec2.create (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
-
-        let current = plan.Targets |> Array.map positionOf
         let cfg = ctx.Ctx.Config.SetPiece
         let window = subticksOf ctx cfg.StallWindowSeconds
-        let stallDistance = float cfg.StallDistance
 
-        let fresh () =
-            { Restart = plan.Id
-              Since = now
-              Sampled = current
-              Stalled = Array.create plan.Targets.Length false }
+        match world.RestartSettle with
+        | ValueSome watch when
+            watch.Restart = plan.Id
+            && watch.Sampled.Length = plan.Targets.Length
+            && now - watch.Since < window
+            ->
+            watch
+        | existing ->
+            let targets = plan.Targets
+            let current = Array.zeroCreate<Vec2> targets.Length
 
-        let watch =
-            match world.RestartSettle with
-            | ValueSome watch when watch.Restart = plan.Id && watch.Sampled.Length = current.Length ->
-                if now - watch.Since < window then
-                    watch
-                else
+            for i = 0 to targets.Length - 1 do
+                let target = targets[i]
+
+                current[i] <-
+                    match MatchWorld.slotIndex ctx.Ctx target.Side target.Player with
+                    | -1 -> Vec2.create 0.0<meter> 0.0<meter>
+                    | slot ->
+                        let frame = (MatchWorld.team world target.Side).Frame
+                        Vec2.create (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
+
+            let stallDistance = float cfg.StallDistance
+
+            let watch =
+                match existing with
+                | ValueSome watch when watch.Restart = plan.Id && watch.Sampled.Length = current.Length ->
                     // At a throw-in the stall is judged by progress toward the mark rather than by movement: a
                     // team-mate jostled around a body keeps moving without coming closer and held the throw.
-                    let stalled =
-                        Array.init current.Length (fun i ->
+                    let stalled = Array.zeroCreate<bool> current.Length
+
+                    for i = 0 to current.Length - 1 do
+                        stalled[i] <-
                             if plan.Kind = SetPieceKind.ThrowIn then
-                                let mark = plan.Targets[i].Position
+                                let mark = targets[i].Position
                                 let now' = MatchMath.dist current[i].X current[i].Y mark.X mark.Y
                                 let before = MatchMath.dist watch.Sampled[i].X watch.Sampled[i].Y mark.X mark.Y
                                 float (before - now') < stallDistance
@@ -79,16 +85,20 @@ module RestartController =
                                 let moved =
                                     MatchMath.dist current[i].X current[i].Y watch.Sampled[i].X watch.Sampled[i].Y
 
-                                moved < stallDistance)
+                                moved < stallDistance
 
                     { watch with
                         Since = now
                         Sampled = current
                         Stalled = stalled }
-            | _ -> fresh ()
+                | _ ->
+                    { Restart = plan.Id
+                      Since = now
+                      Sampled = current
+                      Stalled = Array.create targets.Length false }
 
-        world.RestartSettle <- ValueSome watch
-        watch
+            world.RestartSettle <- ValueSome watch
+            watch
 
     /// Every player on the pitch stands within the settle tolerance of his mark, or has stalled short of it: a body in
     /// the way holds him, and he will not come closer while the restart waits for him.
@@ -107,37 +117,43 @@ module RestartController =
                 && MatchMath.dist target.Position.X target.Position.Y plan.Spot.X plan.Spot.Y
                    <= float ctx.Ctx.Config.SetPiece.ThrowInSettleRadius)
 
-        plan.Targets
-        |> Array.indexed
-        |> Array.forall (fun (i, target) ->
-            match MatchWorld.slotIndex ctx.Ctx target.Side target.Player with
-            | _ when not (waitsFor target) -> true
-            | -1 -> true
-            | slot ->
-                let frame = (MatchWorld.team world target.Side).Frame
+        let targets = plan.Targets
+        let mutable ok = true
+        let mutable i = 0
 
-                if not (MatchWorld.isActive frame slot) then
-                    true
-                elif watch.Stalled.[i] then
-                    true
-                else
-                    // A throw-in runner is sent to where his check run ends before the throw, so that is where he
-                    // is set; measured against his mark he was never set and held the throw until he stalled.
-                    let point =
-                        match target.Run with
-                        | ValueSome run when plan.Kind = SetPieceKind.ThrowIn -> run
-                        | _ -> target.Position
+        while ok && i < targets.Length do
+            let target = targets[i]
 
-                    let dx = float (MatchWorld.posX frame slot) - float point.X
-                    let dy = float (MatchWorld.posY frame slot) - float point.Y
+            if waitsFor target then
+                match MatchWorld.slotIndex ctx.Ctx target.Side target.Player with
+                | -1 -> ()
+                | slot ->
+                    let frame = (MatchWorld.team world target.Side).Frame
 
-                    // A throw-in runner still arriving at full speed runs past a ball thrown to his point.
-                    let still =
-                        plan.Kind <> SetPieceKind.ThrowIn
-                        || (let vx, vy = float frame.VelX[slot], float frame.VelY[slot]
-                            sqrt (vx * vx + vy * vy) <= float ctx.Ctx.Config.SetPiece.ThrowInSettleSpeed)
+                    if MatchWorld.isActive frame slot && not watch.Stalled.[i] then
+                        // A throw-in runner is sent to where his check run ends before the throw, so that is where he
+                        // is set; measured against his mark he was never set and held the throw until he stalled.
+                        let point =
+                            match target.Run with
+                            | ValueSome run when plan.Kind = SetPieceKind.ThrowIn -> run
+                            | _ -> target.Position
 
-                    sqrt (dx * dx + dy * dy) <= tolerance && still)
+                        let dx = float (MatchWorld.posX frame slot) - float point.X
+                        let dy = float (MatchWorld.posY frame slot) - float point.Y
+
+                        // A throw-in runner still arriving at full speed runs past a ball thrown to his point.
+                        let still =
+                            plan.Kind <> SetPieceKind.ThrowIn
+                            || (let vx = float frame.VelX[slot]
+                                let vy = float frame.VelY[slot]
+                                sqrt (vx * vx + vy * vy) <= float ctx.Ctx.Config.SetPiece.ThrowInSettleSpeed)
+
+                        if not (sqrt (dx * dx + dy * dy) <= tolerance && still) then
+                            ok <- false
+
+            i <- i + 1
+
+        ok
 
     /// A thrower does not throw to a man who is being closed down: the throw waits until the planned receiver or a
     /// short option has ThrowInFreeDistance to his nearest opponent.
@@ -261,28 +277,35 @@ module RestartController =
         (plan: RestartPlan)
         (buffer: EventBuffer)
         =
-        let validation = RestartRules.validate ctx.Ctx world plan
         let watch = refreshWatch ctx world plan
 
+        // Fast active-slot check avoids allocating RestartRules.validate violation lists on every positioning tick.
         let executorGone =
-            validation.Violations
-            |> List.exists (fun violation -> violation.Rule = RestartRules.Rule.ExecutorActive)
+            match MatchWorld.slotIndex ctx.Ctx plan.Side plan.Executor with
+            | -1 -> true
+            | slot -> not (MatchWorld.isActive (MatchWorld.team world plan.Side).Frame slot)
 
         // A substitute who came on after planning has no mark and would stand where the replaced man left the
         // pitch, wherever the law needs him; only a new plan places him.
-        let unplanned =
-            [ ClubSide.Home; ClubSide.Away ]
-            |> List.tryPick (fun side ->
+        let mutable unplanned = ValueNone
+        let targets = plan.Targets
+
+        for side in MatchWorld.sides do
+            if unplanned.IsNone then
                 let team = MatchWorld.team world side
+                let active = MatchWorld.activeSlots team.Frame
 
-                MatchWorld.activeSlots team.Frame
-                |> Array.tryPick (fun slot ->
-                    let pid = team.RosterIds.[slot]
+                for s = 0 to active.Length - 1 do
+                    if unplanned.IsNone then
+                        let pid = team.RosterIds.[active[s]]
+                        let mutable found = false
 
-                    if plan.Targets |> Array.exists (fun t -> t.Player = pid) then
-                        None
-                    else
-                        Some pid))
+                        for ti = 0 to targets.Length - 1 do
+                            if targets[ti].Player = pid then
+                                found <- true
+
+                        if not found then
+                            unplanned <- ValueSome pid
 
         // An executor sent off or injured after planning never becomes ready; only a new plan picks a taker on the pitch.
         if executorGone then
@@ -312,11 +335,11 @@ module RestartController =
         // The referee holds a dropped ball out in his hands, so it is not released before he stands at it holding
         // it at the release height.
         elif
-            validation.Valid
-            && setUp ctx world restart plan watch
+            setUp ctx world restart plan watch
             && (plan.Kind <> SetPieceKind.DroppedBall
                 || OfficialStand.atDrop ctx.Ctx world restart
                    && world.State.Ball.Position.Z >= ctx.Ctx.Config.SetPiece.DroppedBallReleaseHeight)
+            && (RestartRules.validate ctx.Ctx world plan).Valid
         then
             setRestart
                 world

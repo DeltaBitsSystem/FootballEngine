@@ -1,6 +1,6 @@
 // Uses the existing archive codec headlessly; loading Client does not start Avalonia or a renderer.
-#r "../../FootballEngine.Core/bin/Debug/net10.0/FootballEngine.Core.dll"
-#r "../../FootballEngine.Client/bin/Debug/net10.0/FootballEngine.Client.dll"
+#r "../../FootballEngine.Core/bin/Debug/net11.0/FootballEngine.Core.dll"
+#r "../../FootballEngine.Client/bin/Debug/net11.0/FootballEngine.Client.dll"
 #load "../../FootballEngine.Core.Tests/Infrastructure/TestBuilders.fs"
 
 open System.IO

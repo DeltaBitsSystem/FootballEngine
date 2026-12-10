@@ -487,7 +487,10 @@ module Gait =
             * min gait.StepFrequencyMax (gait.StepFrequencyBase + gait.StepFrequencyPerSpeed * speed)
             * sqrt (float gait.ReferenceLegLength / leg)
 
-    let wrap (phase: float) = phase - floor phase
+    let inline wrap (phase: float) =
+        if phase >= 0.0 && phase < 1.0 then phase
+        elif phase >= 1.0 && phase < 2.0 then phase - 1.0
+        else phase - floor phase
 
     /// The foot that swings under the body when the phase passes `phase`: the left foot supports the first half.
     let swingFoot phase =

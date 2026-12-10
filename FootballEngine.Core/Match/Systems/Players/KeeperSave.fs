@@ -210,6 +210,39 @@ module KeeperSave =
                       Hand = hand
                       Stretch = stretch }
 
+            let commitAt = max tick contactAt
+
+            let endsAt =
+                commitAt + cfg.HandWindow + ctx.Ctx.Config.ContactAction.SlideGroundDuration
+
+            let ballPos = world.State.Ball.Position
+
+            // Publish the dive's glove target and timing for the viewer; motion evidence never feeds back into Core.
+            world.Motion.Append
+                { Sequence = 0UL
+                  TaskId = 0x8000000000000000UL ||| world.Motion.NextSequence
+                  Actor = profile.Id
+                  Generation = team.Frame.ContactGeneration[slot]
+                  Family = MotionFamily.Goalkeeper
+                  Effector = MotionEffector.BothHands
+                  Phase = MotionEvidencePhase.Prepared
+                  OccurredAt = tick
+                  AvailableAt = tick + 1<subtick>
+                  StartedAt = tick
+                  CommitAt = commitAt
+                  EndsAt = endsAt
+                  PredictedPoint = System.Numerics.Vector3(float32 hand.X, float32 hand.Y, float32 hand.Z)
+                  ConfirmedPoint = ValueNone
+                  BallCenter =
+                    System.Numerics.Vector3(
+                        float32 ballPos.X,
+                        float32 ballPos.Y,
+                        float32 (ballPos.Z + world.State.Ball.Radius)
+                    )
+                  IncomingVelocity = ValueNone
+                  OutgoingVelocity = ValueNone }
+            |> ignore
+
             buffer.Events.Add
                 { Tick = tick
                   Data = EventData.KeeperDive(profile.Id, hand.X, hand.Y, hand.Z, contactAt) }
@@ -228,7 +261,7 @@ module KeeperSave =
         let contest =
             match ball.Control with
             | BallControl.Controlled(carrierSide, carrier) when carrierSide <> side ->
-                ValueSome(ValueSome(carrierSide, carrier))
+                ValueSome(ValueSome(struct (carrierSide, carrier)))
             | BallControl.Free when
                 let v = ball.Position
 
@@ -258,7 +291,7 @@ module KeeperSave =
 
                 let skill =
                     match carrierOpt with
-                    | ValueSome(carrierSide, carrier) ->
+                    | ValueSome(struct (carrierSide, carrier)) ->
                         let carrierDribbling =
                             match MatchWorld.slotOf ctx.Ctx carrierSide carrier with
                             | ValueSome carrierSlot ->
@@ -280,7 +313,7 @@ module KeeperSave =
                     let pid = team.RosterIds[slot]
 
                     match carrierOpt with
-                    | ValueSome(_, carrier) ->
+                    | ValueSome(struct (_, carrier)) ->
                         buffer.Events.Add
                             { Tick = tick
                               Data = EventData.Tackle(pid, carrier) }

@@ -39,19 +39,33 @@ module TeamPosition =
     /// only these roles are mirrored across the pitch axis, so only they can
     /// swap targets without breaking the shape.
     let private lateralPairs (ctx: MatchContext) (side: ClubSide) : (int * int)[] =
-        let lineup = MatchWorld.lineup ctx side
+        let profiles = (MatchWorld.lineup ctx side).Profiles
+        let mutable fb0, fb1, fbCount = -1, -1, 0
+        let mutable w0, w1, wCount = -1, -1, 0
 
-        let byRole (role: SlotRole) =
-            lineup.Profiles
-            |> Array.indexed
-            |> Array.filter (fun (_, p) -> p.Role = role)
-            |> Array.map fst
+        for i = 0 to profiles.Length - 1 do
+            match profiles[i].Role with
+            | SlotRole.FullBack ->
+                if fbCount = 0 then
+                    fb0 <- i
+                elif fbCount = 1 then
+                    fb1 <- i
 
-        [| for role in [ SlotRole.FullBack; SlotRole.Winger ] do
-               let slots = byRole role
+                fbCount <- fbCount + 1
+            | SlotRole.Winger ->
+                if wCount = 0 then
+                    w0 <- i
+                elif wCount = 1 then
+                    w1 <- i
 
-               if slots.Length = 2 then
-                   yield slots.[0], slots.[1] |]
+                wCount <- wCount + 1
+            | _ -> ()
+
+        match fbCount = 2, wCount = 2 with
+        | true, true -> [| fb0, fb1; w0, w1 |]
+        | true, false -> [| fb0, fb1 |]
+        | false, true -> [| w0, w1 |]
+        | false, false -> Array.empty
 
     /// The loose-ball response is a small team plan, not eleven independent
     /// presses. It is recomputed with the intercept table because possession,
@@ -274,12 +288,7 @@ module TeamPosition =
                 let sign = if float ballFy >= 0.0 then 1.0 else -1.0
                 let near = length - float actions.CrossZoneNear
                 let goalPost = float Pitch.GoalHalfWidth
-
-                let points =
-                    [| near, sign * goalPost
-                       near, -sign * goalPost
-                       length - float actions.CrossZoneFar, 0.0 |]
-                    |> Array.truncate posCfg.BoxRunners
+                let pointCount = min 3 posCfg.BoxRunners
 
                 let legal =
                     max (float offLine * dir) (float ballFx)
@@ -290,24 +299,32 @@ module TeamPosition =
                     | ValueSome(struct (owner, slot, _)) when owner = side -> slot
                     | _ -> -1
 
-                let runners =
-                    active
-                    |> Array.filter (fun i ->
-                        i <> gkSlot
-                        && i <> carrier
-                        && (frame.SlotRoles[i] = SlotRole.Striker
-                            || frame.SlotRoles[i] = SlotRole.Winger
-                            || frame.SlotRoles[i] = SlotRole.AttackingMid))
+                // Bitmask avoids allocating a HashSet<int>, runner array and choose closures on every crossing tick.
+                let mutable takenMask = 0UL
+                let result = Array.zeroCreate pointCount
+                let mutable count = 0
 
-                let taken = System.Collections.Generic.HashSet<int>()
+                for pIdx = 0 to pointCount - 1 do
+                    let px, py =
+                        match pIdx with
+                        | 0 -> near, sign * goalPost
+                        | 1 -> near, -sign * goalPost
+                        | _ -> length - float actions.CrossZoneFar, 0.0
 
-                points
-                |> Array.choose (fun (px, py) ->
                     let mutable best = -1
                     let mutable bestDistance = System.Double.MaxValue
 
-                    for i in runners do
-                        if not (taken.Contains i) then
+                    for ai = 0 to active.Length - 1 do
+                        let i = active[ai]
+
+                        if
+                            i <> gkSlot
+                            && i <> carrier
+                            && (takenMask &&& (1UL <<< i)) = 0UL
+                            && (frame.SlotRoles[i] = SlotRole.Striker
+                                || frame.SlotRoles[i] = SlotRole.Winger
+                                || frame.SlotRoles[i] = SlotRole.AttackingMid)
+                        then
                             let dx = float ownPositions[i].X - px
                             let dy = float ownPositions[i].Y - py
                             let d = dx * dx + dy * dy
@@ -317,14 +334,28 @@ module TeamPosition =
                                 bestDistance <- d
 
                     if best >= 0 then
-                        taken.Add best |> ignore
-                        Some(best, FPoint.ofXY (min px legal) py)
-                    else
-                        None)
+                        takenMask <- takenMask ||| (1UL <<< best)
+                        result[count] <- (best, FPoint.ofXY (min px legal) py)
+                        count <- count + 1
+
+                if count = pointCount then
+                    result
+                else
+                    Array.sub result 0 count
 
         let boxRun i =
-            boxRuns
-            |> Array.tryPick (fun (slot, point) -> if slot = i then Some point else None)
+            let mutable found = None
+            let mutable idx = 0
+
+            while found.IsNone && idx < boxRuns.Length do
+                let slot, point = boxRuns[idx]
+
+                if slot = i then
+                    found <- Some point
+
+                idx <- idx + 1
+
+            found
 
         if team.EvaluatorScratch.Length < posCfg.EvalCandidateCount + 1 then
             team.EvaluatorScratch <- Array.zeroCreate (max 1 (posCfg.EvalCandidateCount + 1))

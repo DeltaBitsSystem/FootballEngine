@@ -60,15 +60,15 @@ module FieldEvaluator =
         (x: float)
         (y: float)
         : float =
-        let qx = float (float32 x)
-        let qy = float (float32 y)
         let mutable best = System.Double.MaxValue
 
-        for slot in slots do
+        for i = 0 to slots.Length - 1 do
+            let slot = slots.[i]
+
             if slot <> excludedSlot then
                 let pt = pts.[slot]
-                let dx = qx - float (float32 pt.X)
-                let dy = qy - float (float32 pt.Y)
+                let dx = x - pt.X
+                let dy = y - pt.Y
                 let d2 = dx * dx + dy * dy
 
                 if d2 < best then
@@ -76,32 +76,32 @@ module FieldEvaluator =
 
         if best = System.Double.MaxValue then best else sqrt best
 
-    let inline private scoreAtSlots
+    let inline private scoreAtSlotsFast
         (p: EvaluatorParams)
+        (invSpreadDenom: float)
+        (invAvoidDenom: float)
+        (invProgressDenom: float)
+        (invOpenDenom: float)
         (teammates: PositionPoint[])
         (teammateSlots: int[])
         (excludedTeammate: int)
         (opponents: PositionPoint[])
         (opponentSlots: int[])
-        (pt: PositionPoint)
+        (ptX: float)
+        (ptY: float)
         : float =
-        let dOur = nearestDistAtSlots teammates teammateSlots excludedTeammate pt.X pt.Y
-
-        let spread =
-            MatchMath.clamp01 ((dOur - p.MinTeammateDist) / (max 1.0 p.SearchRadius))
-
-        let dOpp = nearestDistAtSlots opponents opponentSlots -1 pt.X pt.Y
+        let dOur = nearestDistAtSlots teammates teammateSlots excludedTeammate ptX ptY
+        let spread = MatchMath.clamp01 ((dOur - p.MinTeammateDist) * invSpreadDenom)
+        let dOpp = nearestDistAtSlots opponents opponentSlots -1 ptX ptY
 
         let avoid =
             if opponentSlots.Length = 0 then
                 1.0
             else
-                MatchMath.clamp01 (dOpp / (2.0 * p.SearchRadius))
+                MatchMath.clamp01 (dOpp * invAvoidDenom)
 
-        let progress = MatchMath.clamp01 (0.5 + pt.X / (2.0 * float Pitch.HalfLength))
-
-        let openness =
-            MatchMath.clamp -1.0 1.0 ((dOpp - dOur) / (2.0 * max 1.0 p.SearchRadius))
+        let progress = MatchMath.clamp01 (0.5 + ptX * invProgressDenom)
+        let openness = MatchMath.clamp -1.0 1.0 ((dOpp - dOur) * invOpenDenom)
 
         p.TeammateWeight * spread
         + p.OpponentWeight * avoid
@@ -191,34 +191,81 @@ module FieldEvaluator =
         (baseY: float)
         : PositionPoint =
         let count = max 1 p.CandidateCount
-        let extra = if p.OffsideX.IsSome then 1 else 0
-        scratch.[0] <- FPoint.ofXY baseX baseY
         let directions = unitCircleFor count
+        let _ = scratch
+        let maxR = max 1.0 p.SearchRadius
+        let invSpreadDenom = 1.0 / maxR
+        let invAvoidDenom = 1.0 / (2.0 * p.SearchRadius)
+        let invProgressDenom = 1.0 / (2.0 * float Pitch.HalfLength)
+        let invOpenDenom = 1.0 / (2.0 * maxR)
+        let mutable bestX = baseX
+        let mutable bestY = baseY
+
+        let mutable bestScore =
+            scoreAtSlotsFast
+                p
+                invSpreadDenom
+                invAvoidDenom
+                invProgressDenom
+                invOpenDenom
+                teammates
+                teammateSlots
+                excludedTeammate
+                opponents
+                opponentSlots
+                baseX
+                baseY
 
         for k in 1 .. count - 1 do
             let struct (c, s) = directions.[k]
-            scratch.[k] <- FPoint.ofXY (baseX + p.SearchRadius * c) (baseY + p.SearchRadius * s)
-
-        match p.OffsideX with
-        | Some lineX -> scratch.[count] <- FPoint.ofXY (lineX - 1.0) baseY
-        | None -> ()
-
-        let mutable best = scratch.[0]
-
-        let mutable bestScore =
-            scoreAtSlots p teammates teammateSlots excludedTeammate opponents opponentSlots best
-
-        for k in 1 .. count + extra - 1 do
-            let candidate = scratch.[k]
+            let cx = baseX + p.SearchRadius * c
+            let cy = baseY + p.SearchRadius * s
 
             let candidateScore =
-                scoreAtSlots p teammates teammateSlots excludedTeammate opponents opponentSlots candidate
+                scoreAtSlotsFast
+                    p
+                    invSpreadDenom
+                    invAvoidDenom
+                    invProgressDenom
+                    invOpenDenom
+                    teammates
+                    teammateSlots
+                    excludedTeammate
+                    opponents
+                    opponentSlots
+                    cx
+                    cy
 
             if candidateScore > bestScore then
-                best <- candidate
+                bestX <- cx
+                bestY <- cy
                 bestScore <- candidateScore
 
-        best
+        match p.OffsideX with
+        | Some lineX ->
+            let cx = lineX - 1.0
+
+            let candidateScore =
+                scoreAtSlotsFast
+                    p
+                    invSpreadDenom
+                    invAvoidDenom
+                    invProgressDenom
+                    invOpenDenom
+                    teammates
+                    teammateSlots
+                    excludedTeammate
+                    opponents
+                    opponentSlots
+                    cx
+                    baseY
+
+            if candidateScore > bestScore then
+                bestX <- cx
+                bestY <- baseY
+        | None -> ()
+
+        FPoint.ofXY bestX bestY
 
     /// Under free movement everyone in possession leaves his place to support the ball except the keeper and the
     /// centre-backs, who stay as the rest defence that stops the counter when the ball is lost.
