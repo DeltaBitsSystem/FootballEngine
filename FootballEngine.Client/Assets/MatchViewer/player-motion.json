@@ -185,13 +185,7 @@
         "#70482F",
         "#5E3D2A",
         "#4C3122"
-      ],
-      "stature": {
-        "comment": "The rig is authored at referenceCm without boots. A player's height scales the whole skinned body about the ground under it, so the soles stay on the ground and his stride grows with him; the clamp keeps implausible data from breaking ball contact by more than a few centimetres.",
-        "maxScale": 1.23,
-        "minScale": 0.8,
-        "referenceCm": 180
-      }
+      ]
     },
     "sleeves": [
       {

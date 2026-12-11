@@ -132,7 +132,6 @@ module MatchDress =
 
                 player.Id,
                 { Look = player.Look
-                  HeightCm = player.HeightCm
                   Outfit =
                     { outfit with
                         Number = numbers[player.Id] } })
@@ -161,7 +160,6 @@ module MatchDress =
                   Sleeves = ShortSleeves
                   Build = Athletic
                   ShirtNumber = None }
-              HeightCm = int catalogue.StatureReferenceCm
               Outfit =
                 { outfit catalogue officialKit with
                     Socks = AthleteDress.linear officials.Dark } } }

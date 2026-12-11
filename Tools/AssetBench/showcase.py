@@ -48,6 +48,11 @@ FACES_NEAREST = 2.0
 # A single athlete's face lens: head and shoulders.
 FACE_DISTANCE = 1.3
 FACE_FOV = 26.0
+# A turf-level lens on the boots: eye a hand above the grass, aimed at the ankles, so a floating sole, a sunk toe
+# or a contact shadow that misses the stud plate reads at native resolution.
+BOOTS_EYE = 0.12
+BOOTS_AIM = 0.08
+BOOTS_FOV = 20.0
 # The face's centre as a share of stature: adult eyes sit at about 93 percent of standing height.
 FACE_HEIGHT_SHARE = 0.92
 
@@ -80,6 +85,7 @@ def shots(heights):
         lens("row-front", x, 1.2, 1.0, fitting(BODY_FOV, BODY_NEAREST, count), BODY_FOV),
         lens("row-faces", x, 1.78, 1.72, fitting(FACES_FOV, FACES_NEAREST, count), FACES_FOV),
         lens("row-back", x, 1.45, 1.15, fitting(BODY_FOV, BODY_NEAREST, count), BODY_FOV, behind=True),
+        lens("row-boots", x, BOOTS_EYE, BOOTS_AIM, fitting(BOOTS_FOV, BODY_NEAREST, count), BOOTS_FOV),
     ]
     # One athlete per lens at the nearest distance, where skin, hair and beard read at native resolution.
     faces = []

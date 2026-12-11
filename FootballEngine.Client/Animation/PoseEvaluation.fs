@@ -313,12 +313,13 @@ module PoseEvaluation =
 
         Vector3.Lerp(leg.Socket, leg.BallSocket, mix) * stature
 
-    let requiredPelvisDrop (world: Matrix4x4[]) (leg: RigLimb) target =
+    /// How far the pelvis must drop for the leg to reach `target` with `slack` of its length to spare.
+    let requiredPelvisDrop (world: Matrix4x4[]) (leg: RigLimb) target slack =
         let hip = world[leg.Upper].Translation
         let knee = world[leg.Lower].Translation
         let ankle = world[leg.End].Translation
         let targetAnkle = target - Vector3.TransformNormal(leg.Socket, world[leg.End])
-        let length = Vector3.Distance(hip, knee) + Vector3.Distance(knee, ankle)
+        let length = Vector3.Distance(hip, knee) + Vector3.Distance(knee, ankle) - slack
 
         let horizontal =
             Vector2(targetAnkle.X - hip.X, targetAnkle.Z - hip.Z).LengthSquared()
@@ -415,8 +416,8 @@ module PoseEvaluation =
                 (min
                     (config.PelvisMaxDrop * stature)
                     (max
-                        (requiredPelvisDrop scratch.World leftLeg left)
-                        (requiredPelvisDrop scratch.World rightLeg right)))
+                        (requiredPelvisDrop scratch.World leftLeg left 0.0f)
+                        (requiredPelvisDrop scratch.World rightLeg right 0.0f)))
                 (max
                     (BodyFall.crouchDrop config (MotionTime.value time) plan.Body * stature)
                     (BodyFall.slideDrop config (MotionTime.value time) plan.Body rig scratch.World left right stature))

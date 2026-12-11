@@ -47,6 +47,13 @@ module MotionIdentity =
         writer.Write config.PivotSensitivity
         writer.Write config.PivotTriggerMinimumRatio
         writer.Write config.PelvisMaxDrop
+        writer.Write config.AnkleDorsiflexion
+        writer.Write config.AnklePlantarflexion
+        writer.Write config.AnkleToeOut
+        writer.Write config.AnkleToeIn
+        writer.Write config.AnkleInversion
+        writer.Write config.AnkleEversion
+        writer.Write config.AnkleSoftBand
         writer.Write config.Clearance
         writer.Write config.LeanSeconds
         writer.Write config.MaxLean

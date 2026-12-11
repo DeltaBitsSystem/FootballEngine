@@ -341,7 +341,15 @@ type MatchPitchControl() as this =
                                 | evaluator when
                                     state.Stream.WithMotionReadLock(
                                         evaluator.RigHash,
-                                        (fun source -> evaluator.Evaluate(source, frame, time)),
+                                        (fun source ->
+                                            let source =
+                                                showcase renderer.Dress
+                                                |> Option.fold
+                                                    (fun source row ->
+                                                        Showcase.motion row state.Binding.Fixture source)
+                                                    source
+
+                                            evaluator.Evaluate(source, frame, time)),
                                         false
                                     )
                                     ->

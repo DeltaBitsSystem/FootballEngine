@@ -241,8 +241,6 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
                  + joints[base + u32(input.joints.w)] * input.weights.w;
         localPosition = skin * localPosition;
         localNormal = skin * localNormal;
-        // Stature scales the posed body about the ground under the root, so soles stay on the ground.
-        localPosition = vec4<f32>(localPosition.xyz * statureScale(slot), 1.0);
     }
     if root == 24u && input.position.y > 2.0 {
         // The overhead annotation must not become a giant triangle when the replay lens moves close.
@@ -470,11 +468,6 @@ fn girthOffset(bindY: f32, slot: u32) -> f32 {
     return dressValue(slot, 5u).w * smoothstep(band.x, band.y, bindY) * (1.0 - smoothstep(band.z, band.w, bindY));
 }
 
-// Empty slots hold zero; they keep the rig's own size.
-fn statureScale(slot: u32) -> f32 {
-    let scale = dressValue(slot, 11u).x;
-    return select(1.0, scale, scale > 0.0);
-}
 
 fn coverEdge(distance: f32, footprint: f32) -> f32 {
     return clamp(0.5 - distance / max(footprint, 0.00001), 0.0, 1.0);

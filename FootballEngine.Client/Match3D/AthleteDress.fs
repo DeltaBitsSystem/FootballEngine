@@ -45,9 +45,6 @@ type DressCatalogue =
         HairColours: Map<HairColour, Vector3>
         Builds: Map<BodyBuild, float32>
         GirthBand: Vector4
-        /// Height the rig was authored at, and the scale range a player's height may stretch it to.
-        StatureReferenceCm: float32
-        StatureScale: float32 * float32
         FlushTint: Vector3
         /// The share of sunlight on skin returned red-shifted through a wrapped terminator, 0 to 1.
         SkinScatter: float32
@@ -82,7 +79,6 @@ type AthleteOutfit =
 
 type DressedAthlete =
     { Look: PlayerLook
-      HeightCm: int
       Outfit: AthleteOutfit }
 
 module AthleteDress =
@@ -96,7 +92,7 @@ module AthleteDress =
     let HeaderVectors = 19
 
     [<Literal>]
-    let SlotVectors = 12
+    let SlotVectors = 11
 
     let private invalid message = raise (InvalidDataException message)
 
@@ -202,15 +198,6 @@ module AthleteDress =
         let from, until =
             vector2 (band.GetProperty("from")), vector2 (band.GetProperty("to"))
 
-        let stature = runtime.GetProperty("stature")
-
-        if
-            number stature "referenceCm" <= 0.0f
-            || number stature "minScale" <= 0.0f
-            || number stature "minScale" > number stature "maxScale"
-        then
-            invalid "The stature needs a positive reference and 0 < minScale <= maxScale."
-
         let skinScatter = number runtime "skinScatter"
         let hairSheen = number runtime "hairSheen"
         let hairCrownSheen = number runtime "hairCrownSheen"
@@ -249,8 +236,6 @@ module AthleteDress =
             named (runtime.GetProperty("builds")) _.GetSingle()
             |> complete "build" PlayerLook.builds PlayerLook.buildId
           GirthBand = Vector4(from.X, from.Y, until.X, until.Y)
-          StatureReferenceCm = number stature "referenceCm"
-          StatureScale = number stature "minScale", number stature "maxScale"
           FlushTint = vector3 (runtime.GetProperty("flushTint"))
           SkinScatter = skinScatter
           HairSheen = hairSheen
@@ -314,10 +299,6 @@ module AthleteDress =
     let private colourOr (fallback: Vector3) (text: string) =
         tryLinear text |> Option.defaultValue fallback
 
-    let statureScale (catalogue: DressCatalogue) (heightCm: int) =
-        let low, high = catalogue.StatureScale
-        Math.Clamp(float32 heightCm / catalogue.StatureReferenceCm, low, high)
-
     /// The optional parts this athlete draws, by the pack's ids: his haircut, the beard shell when his style has one
     /// and long sleeves. The renderer draws only these index ranges for him, so unchosen parts cost nothing.
     let parts (catalogue: DressCatalogue) (look: PlayerLook) : int[] =
@@ -350,8 +331,7 @@ module AthleteDress =
            Vector4(colourOr Vector3.Zero look.BootColour, beard.Shadow)
            Vector4(colourOr Vector3.One look.BootAccent, 0.0f)
            Vector4(outfit.NumberFill, 0.0f)
-           Vector4(outfit.NumberOutline, 0.0f)
-           Vector4(statureScale catalogue athlete.HeightCm, 0.0f, 0.0f, 0.0f) |]
+           Vector4(outfit.NumberOutline, 0.0f) |]
 
     /// The buffer layout and surface word as the scene shader compiles them in.
     let shaderConstants =

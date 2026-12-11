@@ -124,22 +124,6 @@ let tests =
                   [| parts["FE Hair bun"] |]
                   "no shell and no sleeves: the haircut only"
 
-          testCase "stature scales the rig by height over its reference, inside the clamp"
-          <| fun _ ->
-              let dress = catalogue.Value
-              let low, high = dress.StatureScale
-              let reference = int dress.StatureReferenceCm
-              Expect.equal (AthleteDress.statureScale dress reference) 1.0f "the reference stature is the rig"
-
-              Expect.floatClose
-                  Accuracy.high
-                  (float (AthleteDress.statureScale dress 195))
-                  (195.0 / float reference)
-                  "a 1.95 m striker"
-
-              Expect.equal (AthleteDress.statureScale dress 400) high "implausible data stops at the clamp"
-              Expect.equal (AthleteDress.statureScale dress 10) low "and at the lower clamp"
-
           testCase "the dress buffer is the header then one slot per scene root, empty roots left zero"
           <| fun _ ->
               let dress = catalogue.Value
@@ -147,7 +131,6 @@ let tests =
 
               let athlete =
                   { Look = PlayerLook.derive LookProfile.neutral (PlayerId 3) 180 75
-                    HeightCm = 180
                     Outfit = MatchDress.outfit dress (kit "#1B2A57" "#E8B92E") }
 
               slots[5] <- ValueSome athlete

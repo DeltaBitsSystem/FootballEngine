@@ -79,6 +79,27 @@ type MatchingConfig =
         /// Time-warp an action may take to land its contact frame on Core's commit.
         StrikeMinRate: float32
         StrikeMaxRate: float32
+        /// Pitch (radians) below which a planted foot lies flat, and above which it keeps its captured heel strike or
+        /// toe-off; between the two the kept share eases in.
+        StanceFlatPitch: float32
+        StanceRollPitch: float32
+        /// Seconds of capture the pelvis lift that stands planted soles on the grass is averaged over.
+        GroundLiftSeconds: float32
+        /// Most the pelvis drops (m at standard stature) so a planted foot reaches the grass within its soft reach.
+        StanceMaxDrop: float32
+        /// Seconds over which that drop follows a stance in and out.
+        StanceDropRampSeconds: float32
+        /// Most a planted foot rolls onto its ball or heel (radians) when the leg cannot reach the grass with it flat.
+        HeelRiseMax: float32
+        /// Toe-out range (radians) of a planted foot while the player stands, and the turn rate (rad/s) by which a
+        /// pivot frees it.
+        StandingToeOutMin: float32
+        StandingToeOutMax: float32
+        StandingTurnRate: float32
+        /// Heights (m at standard stature) of a foot's lowest point below which it lies flat across its width, and
+        /// above which it keeps its captured roll; between the two the levelling eases out.
+        FlatFootHeight: float32
+        FreeFootHeight: float32
     }
 
 /// One strike found in the capture: its contact frame is the swing foot's peak speed with the other foot planted,
@@ -96,14 +117,19 @@ type MotionStrike =
 
 [<Struct>]
 type MatchedPose =
-    { Clip: int
-      Frame: float32
-      PlaybackRate: float32
-      LeftLock: float32
-      RightLock: float32
-      Switched: bool
-      LeftResidual: MotionResidual voption
-      RightResidual: MotionResidual voption }
+    {
+        Clip: int
+        Frame: float32
+        PlaybackRate: float32
+        LeftLock: float32
+        RightLock: float32
+        /// How much of the body's weight each foot carried in the solve, 0 in the air to 1 planted.
+        LeftGround: float32
+        RightGround: float32
+        Switched: bool
+        LeftResidual: MotionResidual voption
+        RightResidual: MotionResidual voption
+    }
 
 module MatchingConfig =
     // 128-tick motion checkpoints must start a fresh search chain, or a recovered window disagrees with live play.
@@ -174,7 +200,32 @@ module MatchingConfig =
           StrikeApproachWeight = 2.0f
           // A kick read at ±40 % still reads as the same kick; beyond it the backswing visibly lunges or drags.
           StrikeMinRate = 0.6f
-          StrikeMaxRate = 1.4f }
+          StrikeMaxRate = 1.4f
+          // Capture noise tilts a planted CMU foot by up to 10 degrees; a heel strike or toe-off is well past 20.
+          StanceFlatPitch = 0.17f
+          StanceRollPitch = 0.35f
+          // About one stride: CMU leaves one foot's floor a centimetre or two off the other's, and a shorter window
+          // would bob the body at every step to follow it; the leg solve plants each foot exactly.
+          GroundLiftSeconds = 0.5f
+          // Half a centimetre takes up what the soft reach gives away without moving the body visibly. Larger caps
+          // followed each stance into a tall walk's long reach and shook the pelvis: 1.5 cm by 5 to 7 g, 5 cm by
+          // 20 to 36 g. Past it the foot rolls onto its ball or heel instead (HeelRiseMax).
+          StanceMaxDrop = 0.005f
+          // About a quarter of a walking step: following a lock's three-frame ramp, the drop jumped as a walk
+          // changed feet.
+          StanceDropRampSeconds = 0.15f
+          // A walker's heel is up about 30 degrees by toe-off and his toes about as far at heel strike; a stance
+          // foot past the leg's reach rolls as far before the soft reach lets it fall short.
+          HeelRiseMax = 0.5f
+          // Standing at ease the feet turn out 5 to 10 degrees each; the capture's idle stood them at 13 and 17.
+          StandingToeOutMin = 0.087f
+          StandingToeOutMax = 0.17f
+          // A turn on the spot faster than this is a pivot, whose feet point where the turn takes them.
+          StandingTurnRate = 0.5f
+          // A foot within 3 cm of the grass is about to carry weight or has just left it: a sole rolled onto its edge
+          // there reads as a twisted ankle. By 10 cm it swings freely, and the capture's roll is the swing's own.
+          FlatFootHeight = 0.03f
+          FreeFootHeight = 0.10f }
 
     let validate (config: MatchingConfig) =
         let positive values =
@@ -244,8 +295,22 @@ module MatchingConfig =
                        config.StrikeSeparationSeconds
                        config.StrikeLeadSeconds
                        config.StrikeFollowSeconds
-                       config.ReceptionMaxSpeedMismatch |]
+                       config.ReceptionMaxSpeedMismatch
+                       config.StanceRollPitch
+                       config.GroundLiftSeconds
+                       config.StanceMaxDrop
+                       config.StanceDropRampSeconds
+                       config.HeelRiseMax
+                       config.StandingToeOutMax
+                       config.StandingTurnRate
+                       config.FreeFootHeight |]
             )
+            || not (Single.IsFinite config.StanceFlatPitch && config.StanceFlatPitch >= 0.0f)
+            || config.StanceRollPitch <= config.StanceFlatPitch
+            || not (Single.IsFinite config.StandingToeOutMin && config.StandingToeOutMin >= 0.0f)
+            || config.StandingToeOutMax < config.StandingToeOutMin
+            || not (Single.IsFinite config.FlatFootHeight && config.FlatFootHeight >= 0.0f)
+            || config.FreeFootHeight <= config.FlatFootHeight
         then
             Error
                 "matching weights must be finite and non-negative, with at least one family and positive strike limits"
@@ -291,6 +356,9 @@ type private Chain(start: int, joints: int) =
     member val PelvisX = Vector3.Zero with get, set
     member val PelvisV = Vector3.Zero with get, set
     member val Locks = Array.zeroCreate<FootLock> 2
+    /// Each foot's support and drop support as the last switch left them (left, right, then the drop's), which the
+    /// new frame's own weights take over from, as the pose takes over from its offsets.
+    member val EntrySupport = Array.zeroCreate<float32> 4
     /// The strike being played (index into the features' strikes), or -1 while the search drives the chain.
     member val Action = -1 with get, set
     /// Core's commit for that strike in subticks, where its contact frame has to land.
@@ -624,6 +692,98 @@ module MotionFeatures =
                     Pelvis = Array.append db.Pelvis pelvis
                     Contacts = Array.append db.Contacts contacts
                     Rotations = Array.append db.Rotations rotations })
+
+    /// The database with each clip's pelvis raised or lowered so its planted soles stand on the grass. A frame's
+    /// need puts the lowest point of its planted feet (midfoot, ball, or the sole under the ankle) at zero; frames
+    /// with no foot planted take it from their neighbours, and the lift is averaged over `seconds` so the body never
+    /// follows one foot's capture error step by step. The leg solve then plants each foot exactly.
+    let grounded (db: MotionDatabase) (rig: RigDefinition) (seconds: float32) =
+        validNodes db rig
+        |> Result.map (fun nodes ->
+            let local = Array.zeroCreate<RigLocalPose> rig.Bind.Length
+            let world = Array.create rig.Bind.Length Matrix4x4.Identity
+            let pelvis = Array.copy db.Pelvis
+            let radius = max 0 (int (seconds * float32 db.RateHz * 0.5f))
+            forward rig rig.Bind world
+            let parent = rig.Parents[rig.Pelvis]
+            let mutable toParent = Matrix4x4.Identity
+
+            if parent >= 0 then
+                Matrix4x4.Invert(world[parent], &toParent) |> ignore
+
+            let up = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, toParent))
+
+            let lowest (leg: RigLimb) =
+                let ankle = world[leg.End]
+
+                let height (offset: Vector3) =
+                    (ankle.Translation + Vector3.TransformNormal(offset, ankle)).Y
+
+                let under =
+                    leg.Socket - leg.SocketForward * Vector3.Dot(leg.Socket, leg.SocketForward)
+
+                min (height leg.Socket) (min (height leg.BallSocket) (height under))
+
+            for clip in db.Clips do
+                let need = Array.create clip.Count Single.NaN
+
+                for index = 0 to clip.Count - 1 do
+                    let frame = clip.Start + index
+                    let planted = int db.Contacts[frame] &&& 0b11
+
+                    if planted <> 0 then
+                        framePose db rig nodes 1.0f frame local
+                        forward rig local world
+
+                        let left =
+                            if planted &&& 1 <> 0 then
+                                lowest rig.LeftLeg
+                            else
+                                Single.MaxValue
+
+                        let right =
+                            if planted &&& 2 <> 0 then
+                                lowest rig.RightLeg
+                            else
+                                Single.MaxValue
+
+                        need[index] <- -(min left right)
+
+                let known =
+                    [| 0 .. clip.Count - 1 |]
+                    |> Array.filter (fun index -> not (Single.IsNaN need[index]))
+
+                if known.Length > 0 then
+                    // Flight and jumps between stances take the lift of the stances either side.
+                    let mutable previous = -1
+
+                    for next in known do
+                        for index = previous + 1 to next - 1 do
+                            need[index] <-
+                                if previous < 0 then
+                                    need[next]
+                                else
+                                    need[previous]
+                                    + (need[next] - need[previous]) * float32 (index - previous)
+                                      / float32 (next - previous)
+
+                        previous <- next
+
+                    for index = previous + 1 to clip.Count - 1 do
+                        need[index] <- need[previous]
+
+                    for index = 0 to clip.Count - 1 do
+                        let first = max 0 (index - radius)
+                        let last = min (clip.Count - 1) (index + radius)
+                        let mutable sum = 0.0f
+
+                        for other = first to last do
+                            sum <- sum + need[other]
+
+                        let frame = clip.Start + index
+                        pelvis[frame] <- db.Pelvis[frame] + up * (sum / float32 (last - first + 1))
+
+            { db with Pelvis = pelvis })
 
     let build (db: MotionDatabase) (rig: RigDefinition) (config: MatchingConfig) =
         validNodes db rig
@@ -960,6 +1120,25 @@ type MotionMatcher
     let lockWorld = Array.create rig.Bind.Length Matrix4x4.Identity
     let caches = Dictionary<PlayerId, struct (int * Dictionary<int, Chain>)>()
     let stale = List<int>()
+
+    let leftToe = Array.IndexOf(rig.Names, "toe.L")
+    let rightToe = Array.IndexOf(rig.Names, "toe.R")
+
+    let struct (leftAnkle, rightAnkle, leftToeRest, rightToeRest) =
+        let bindWorld = Array.create rig.Bind.Length Matrix4x4.Identity
+        MotionFeatures.forward rig rig.Bind bindWorld
+
+        let rest leg toe =
+            if toe >= 0 then
+                ConstraintSolve.toeRest bindWorld leg toe
+            else
+                Quaternion.Identity
+
+        struct (ConstraintSolve.ankleFrame bindWorld rig.LeftLeg,
+                ConstraintSolve.ankleFrame bindWorld rig.RightLeg,
+                rest rig.LeftLeg leftToe,
+                rest rig.RightLeg rightToe)
+
     let mutable lastStay = 0.0f
     let mutable lastBest = 0.0f
     let mutable lastForced = false
@@ -1177,6 +1356,67 @@ type MotionMatcher
 
     let leg foot =
         if foot = 0 then rig.LeftLeg else rig.RightLeg
+
+    /// How fully the capture plants a foot at `frame`: 1 inside a labelled stance, easing in over a lock's engage
+    /// frames and out over its release frames, so a foot settles onto the grass as smoothly as a lock takes it. A
+    /// stance that runs off either end of its clip holds to that end: an idle loop never lifts its feet.
+    let supportOver (engage: float32) (release: float32) (frame: float32) foot =
+        let at = int frame
+
+        if not (contact at foot) then
+            0.0f
+        else
+            let first = clipFirst at
+            let last = clipLast at
+            let reachIn = int (ceil engage) + 1
+            let reachOut = int (ceil release) + 1
+            let mutable start = at
+
+            while start > first && at - start < reachIn && contact (start - 1) foot do
+                start <- start - 1
+
+            let mutable finish = at
+
+            while finish < last && finish - at < reachOut && contact (finish + 1) foot do
+                finish <- finish + 1
+
+            let into =
+                if start = first then
+                    1.0f
+                else
+                    (frame - float32 start) / engage
+
+            let until =
+                if finish = last then
+                    1.0f
+                else
+                    (float32 (finish + 1) - frame) / release
+
+            let weight = Math.Clamp(min into until, 0.0f, 1.0f)
+            weight * weight * (3.0f - 2.0f * weight)
+
+    let support = supportOver config.LockEngageFrames config.LockReleaseFrames
+
+    /// The same stance, eased over the pelvis drop's slower ramp.
+    let dropSupport =
+        let frames = max 1.0f (config.StanceDropRampSeconds * float32 db.RateHz)
+        supportOver frames frames
+
+    /// A chain's support weights at `frame`, carried from what they were at its last switch: a switch may land on a
+    /// frame the clip already plants, and taking the new weight at once dropped the sole centimetres in one tick.
+    /// Each weight takes over across its own ramp, the lock's engage frames or the drop's slower one.
+    let supports (chain: Chain) (frame: float32) (time: float32) foot =
+        let since = max 0.0f ((time - float32 chain.SwitchTick) * framesPerTick)
+
+        let blend carried now ramp =
+            let r = Math.Clamp(since / ramp, 0.0f, 1.0f)
+            carried + (now - carried) * (r * r * (3.0f - 2.0f * r))
+
+        struct (blend chain.EntrySupport[foot] (support frame foot) config.LockEngageFrames,
+                blend
+                    chain.EntrySupport[2 + foot]
+                    (dropSupport frame foot)
+                    (max 1.0f (config.StanceDropRampSeconds * float32 db.RateHz)))
 
     /// World sole of the chain's output at a stance start, placed on the grass under the root of that instant.
     let localSole (chain: Chain) (frame: float32) (time: float32) foot stature =
@@ -1559,6 +1799,11 @@ type MotionMatcher
                 v + angularVelocity source chain.Rate joint
                 - angularVelocity (float32 target) 1.0f joint
 
+        for foot in 0..1 do
+            let struct (planted, dropPlanted) = supports chain source tick foot
+            chain.EntrySupport[foot] <- planted
+            chain.EntrySupport[2 + foot] <- dropPlanted
+
         let struct (px, pv) = decay chain.PelvisX chain.PelvisV seconds
         let sourceVelocity = pelvisVelocity source chain.Rate
         let targetVelocity = pelvisVelocity (float32 target) 1.0f
@@ -1586,6 +1831,11 @@ type MotionMatcher
             else
                 chain.Frame <- float32 best
                 chain.SwitchTick <- chain.Tick
+
+                for foot in 0..1 do
+                    chain.EntrySupport[foot] <- support (float32 best) foot
+                    chain.EntrySupport[2 + foot] <- dropSupport (float32 best) foot
+
                 chain.Rate <- slew chain.Rate (playbackRate source actor chain.Tick best)
                 chain.Switched <- true
                 planLocks source actor chain [| idle; idle |] ValueNone stature
@@ -1816,7 +2066,12 @@ type MotionMatcher
 
     let footTarget (chain: Chain) (frame: float32) (time: float32) foot (world: Matrix4x4[]) stature root yaw =
         let current = MotionFeatures.sole world (leg foot) stature
-        pull chain.Locks[foot] frame time current (fun anchor -> MotionInput.localPoint root yaw anchor) stature
+
+        let struct (target, weight) =
+            pull chain.Locks[foot] frame time current (fun anchor -> MotionInput.localPoint root yaw anchor) stature
+
+        let struct (planted, dropPlanted) = supports chain frame time foot
+        struct (target, weight, planted, dropPlanted)
 
     let overlayWeight (time: MotionTime) (overlay: FootOverlay) =
         let now = MotionTime.value time
@@ -1843,6 +2098,7 @@ type MotionMatcher
         MatchingConfig.validate config
         |> Result.bind (fun config ->
             MotionFeatures.withMirroredActions db rig config.MirrorFamilies
+            |> Result.bind (fun db -> MotionFeatures.grounded db rig config.GroundLiftSeconds)
             |> Result.bind (fun db ->
                 MotionFeatures.build db rig config
                 |> Result.map (fun features -> MotionMatcher(db, rig, animation, config, features))))
@@ -1924,18 +2180,18 @@ type MotionMatcher
                     poseInto next nextFrame now stature nextLocal
                     MotionFeatures.forward rig mainLocal lockWorld
 
-                    let struct (mainLeft, mainLeftWeight) =
+                    let struct (mainLeft, mainLeftWeight, mainLeftSupport, mainLeftDrop) =
                         footTarget main mainFrame now 0 lockWorld stature rootPosition facing
 
-                    let struct (mainRight, mainRightWeight) =
+                    let struct (mainRight, mainRightWeight, mainRightSupport, mainRightDrop) =
                         footTarget main mainFrame now 1 lockWorld stature rootPosition facing
 
                     MotionFeatures.forward rig nextLocal lockWorld
 
-                    let struct (nextLeft, nextLeftWeight) =
+                    let struct (nextLeft, nextLeftWeight, nextLeftSupport, nextLeftDrop) =
                         footTarget next nextFrame now 0 lockWorld stature rootPosition facing
 
-                    let struct (nextRight, nextRightWeight) =
+                    let struct (nextRight, nextRightWeight, nextRightSupport, nextRightDrop) =
                         footTarget next nextFrame now 1 lockWorld stature rootPosition facing
 
                     for node = 0 to rig.Bind.Length - 1 do
@@ -1950,8 +2206,12 @@ type MotionMatcher
                     ValueSome(
                         struct (Vector3.Lerp(mainLeft, nextLeft, blend),
                                 mainLeftWeight + (nextLeftWeight - mainLeftWeight) * blend,
+                                mainLeftSupport + (nextLeftSupport - mainLeftSupport) * blend,
+                                mainLeftDrop + (nextLeftDrop - mainLeftDrop) * blend,
                                 Vector3.Lerp(mainRight, nextRight, blend),
-                                mainRightWeight + (nextRightWeight - mainRightWeight) * blend)
+                                mainRightWeight + (nextRightWeight - mainRightWeight) * blend,
+                                mainRightSupport + (nextRightSupport - mainRightSupport) * blend,
+                                mainRightDrop + (nextRightDrop - mainRightDrop) * blend)
                     )
                 | ValueNone -> ValueNone
 
@@ -1961,17 +2221,18 @@ type MotionMatcher
             let world = scratch.World
             MotionFeatures.forward rig mainLocal world
 
-            let struct (leftCapture, leftCaptureLock, rightCapture, rightCaptureLock) =
+            let struct (leftCapture, leftCaptureLock, leftSupport, leftDropSupport, rightCapture, rightCaptureLock,
+                        rightSupport, rightDropSupport) =
                 match blendedTargets with
                 | ValueSome targets -> targets
                 | ValueNone ->
-                    let struct (left, leftWeight) =
+                    let struct (left, leftWeight, leftSupport, leftDrop) =
                         footTarget main mainFrame now 0 world stature rootPosition facing
 
-                    let struct (right, rightWeight) =
+                    let struct (right, rightWeight, rightSupport, rightDrop) =
                         footTarget main mainFrame now 1 world stature rootPosition facing
 
-                    struct (left, leftWeight, right, rightWeight)
+                    struct (left, leftWeight, leftSupport, leftDrop, right, rightWeight, rightSupport, rightDrop)
 
             let withTask foot (target: Vector3) weight =
                 let overlay = if foot = 0 then plan.LeftOverlay else plan.RightOverlay
@@ -2080,17 +2341,188 @@ type MotionMatcher
                 { leg with
                     Pole = BodyFall.slidePole animation now plan.Body rig world 1 leg.Pole }
 
-            // The capture already carries the right pelvis height for its gait; only a ball task reaching below the
-            // captured hip lowers it, and only as far as that task owns the foot. Gait targets never do: the drop
-            // grows like a square root near full extension and would bob the whole body as a foot releases.
+            // How much of its weight each foot carries: a lock holds it, and a foot the capture plants carries
+            // weight even where no lock was taken (standing still, a loop). A ball task or the air takes it away.
+            // Grounding is off while the body falls, lies and gets up, as foot IK is (BodyFall.footGoal): the fall
+            // places the legs, and the get-up blends grounding back as he stands.
+            let upright = 1.0f - BodyFall.fallWeight animation now plan.Body
+
+            let leftStand = upright * leftSupport * (1.0f - leftTask) * (1.0f - air)
+            let rightStand = upright * rightSupport * (1.0f - rightTask) * (1.0f - air)
+            let leftGround = max (upright * leftLock) leftStand
+            let rightGround = max (upright * rightLock) rightStand
+
+            let soft held =
+                (config.SoftReach + (config.LockedSoftReach - config.SoftReach) * held)
+                * stature
+
+            // Height of the socket that stands the foot's lowest point (midfoot, ball, or the sole under the
+            // ankle) on the grass in its current orientation: a toe-off stands on the ball, a flat foot on all three.
+            let standing (leg: RigLimb) =
+                let ankle = world[leg.End]
+
+                let height (offset: Vector3) =
+                    Vector3.TransformNormal(offset, ankle).Y
+
+                let socket = height leg.Socket
+
+                let under =
+                    height (leg.Socket - leg.SocketForward * Vector3.Dot(leg.Socket, leg.SocketForward))
+
+                socket - min socket (min (height (leg.BallSocket * stature)) under)
+
+            // Each foot first takes the orientation it carries weight in, so every reach below is measured with the
+            // socket offset it ends with. Its roll goes as it nears the grass (levelled by where it lands: a lock or
+            // a stance carries a foot down from a capture that holds it in the air) and its pitch flattens as it is
+            // planted. The goal stands the lowest point of the sole on the grass by how planted the foot is, and no
+            // sole is sent below it, planted or not.
+            // How much the player stands rather than walks or pivots, from Core's root.
+            let stillness =
+                let speed = plan.Root.Velocity.Length()
+                let still = 1.0f - Math.Clamp(speed / config.CyclingSpeed, 0.0f, 1.0f)
+
+                let steady =
+                    1.0f
+                    - Math.Clamp(abs plan.Root.AngularVelocity / config.StandingTurnRate, 0.0f, 1.0f)
+
+                still * still * (3.0f - 2.0f * still) * steady * steady * (3.0f - 2.0f * steady)
+
+            // Pitch and toes level over the stance's slow ramp (flatten): a heel strike rolls flat over a tenth of a
+            // second, and following the lock's three frames turned a toe-off into a jump of the ankle.
+            let place (leg: RigLimb) (target: Vector3) ground flatten =
+                let bound = target.Y + (standing leg - target.Y) * ground - standing leg
+
+                let near =
+                    1.0f
+                    - Math.Clamp(
+                        (bound - config.FlatFootHeight * stature)
+                        / ((config.FreeFootHeight - config.FlatFootHeight) * stature),
+                        0.0f,
+                        1.0f
+                    )
+
+                let struct (normal, forward) =
+                    ConstraintSolve.levelFoot
+                        (Vector3.Normalize(Vector3.TransformNormal(leg.SocketNormal, world[leg.End])))
+                        (Vector3.Normalize(Vector3.TransformNormal(leg.SocketForward, world[leg.End])))
+                        (upright * max ground (near * near * (3.0f - 2.0f * near)))
+                        flatten
+                        config.StanceFlatPitch
+                        config.StanceRollPitch
+
+                // Standing, a planted foot turns out by the natural few degrees, whatever the capture's idle did;
+                // walking or pivoting frees it. The actor-local frame faces +Z with the left side at +X.
+                let outward =
+                    if
+                        Vector3.Dot(world[leg.Upper].Translation - world[rig.Pelvis].Translation, Vector3.UnitX)
+                        >= 0.0f
+                    then
+                        1.0f
+                    else
+                        -1.0f
+
+                let toeOut = outward * MathF.Atan2(forward.X, forward.Z)
+                let held = Math.Clamp(toeOut, config.StandingToeOutMin, config.StandingToeOutMax)
+                let turn = (held - toeOut) * outward * ground * stillness
+
+                let struct (normal, forward) =
+                    if abs turn < 1e-5f then
+                        struct (normal, forward)
+                    else
+                        let yaw = Quaternion.CreateFromAxisAngle(Vector3.UnitY, turn)
+                        struct (Vector3.Transform(normal, yaw), Vector3.Transform(forward, yaw))
+
+                ConstraintSolve.orient rig world leg normal forward
+                struct (normal, forward)
+
+            // The ground weight settles a sole onto the grass. A capture stance (stand) settles it from any height;
+            // a lock's share only near the grass, since past the free height the lock lowers the foot itself, and
+            // pulling it again held a releasing foot down and let it jump free.
+            let goal (leg: RigLimb) (target: Vector3) ground stand =
+                let floor = standing leg
+
+                let near =
+                    1.0f
+                    - Math.Clamp(
+                        (target.Y - floor - config.FlatFootHeight * stature)
+                        / ((config.FreeFootHeight - config.FlatFootHeight) * stature),
+                        0.0f,
+                        1.0f
+                    )
+
+                let settle = max stand (ground * near * near * (3.0f - 2.0f * near))
+
+                let grounded =
+                    Vector3(target.X, max floor (target.Y + (floor - target.Y) * settle), target.Z)
+
+                Vector3.Lerp(target, grounded, upright)
+
+            // Where the capture itself has each sole, before a lock pulls it: the drop reads this, which moves as
+            // smoothly as the capture, and not the lock's goal, which jumps centimetres as a lock engages.
+            let captured (leg: RigLimb) =
+                world[leg.End].Translation + Vector3.TransformNormal(leg.Socket, world[leg.End])
+
+            let leftCaptured = captured leftLeg
+            let rightCaptured = captured rightLeg
+            let leftFlatten = upright * leftDropSupport * (1.0f - leftTask) * (1.0f - air)
+
+            let rightFlatten = upright * rightDropSupport * (1.0f - rightTask) * (1.0f - air)
+
+            let struct (leftNormal, leftForward) =
+                place leftLeg leftTarget leftGround leftFlatten
+
+            let struct (rightNormal, rightForward) =
+                place rightLeg rightTarget rightGround rightFlatten
+
+            // The grounded capture already carries the right pelvis height for its gait. A ball task reaching below
+            // the captured hip lowers it, as far as that task owns the foot; so does a planted foot the leg cannot
+            // put on the grass within its soft reach, by a little and over a slow ramp of the stance, so the body
+            // never bobs to chase a long stride (the foot rolls for the rest, in the solve below).
             // A body contact or a standing tackle lowers the hips on purpose, beyond what a reach needs.
+            // How far a planted foot's goal lies past the leg's planted reach, eased in by a softplus so the drop
+            // grows smoothly from zero, and turned into pelvis travel by how vertical the leg is. The exact
+            // two-bone answer grows like a square root at full extension and shook the pelvis by 20 to 30 g as a
+            // walk's stance foot neared it; this one is smooth in the goal and in the planted weight.
+            let stanceReach (leg: RigLimb) (target: Vector3) ground =
+                if ground <= 0.0f then
+                    0.0f
+                else
+                    let hip = world[leg.Upper].Translation
+                    let toAnkle = target - Vector3.TransformNormal(leg.Socket, world[leg.End]) - hip
+                    let distance = toAnkle.Length()
+
+                    let limit =
+                        Vector3.Distance(hip, world[leg.Lower].Translation)
+                        + Vector3.Distance(world[leg.Lower].Translation, world[leg.End].Translation)
+                        - soft ground
+
+                    let ease = 0.5f * soft ground
+                    let over = ease * MathF.Log(1.0f + MathF.Exp(min 30.0f ((distance - limit) / ease)))
+                    let vertical = max 0.5f (-toAnkle.Y / max distance 1e-5f)
+                    ground * over / vertical
+
+            let stanceDrop =
+                min
+                    (config.StanceMaxDrop * stature)
+                    (max
+                        (stanceReach
+                            leftLeg
+                            (Vector3(leftCaptured.X, standing leftLeg, leftCaptured.Z))
+                            (leftDropSupport * (1.0f - leftTask) * (1.0f - air)))
+                        (stanceReach
+                            rightLeg
+                            (Vector3(rightCaptured.X, standing rightLeg, rightCaptured.Z))
+                            (rightDropSupport * (1.0f - rightTask) * (1.0f - air))))
+
             let drop =
                 max
                     (min
                         (animation.PelvisMaxDrop * stature)
                         (max
-                            (leftTask * PoseEvaluation.requiredPelvisDrop world leftLeg leftTarget)
-                            (rightTask * PoseEvaluation.requiredPelvisDrop world rightLeg rightTarget)))
+                            stanceDrop
+                            (max
+                                (leftTask * PoseEvaluation.requiredPelvisDrop world leftLeg leftTarget 0.0f)
+                                (rightTask * PoseEvaluation.requiredPelvisDrop world rightLeg rightTarget 0.0f))))
                     (max
                         (BodyFall.crouchDrop animation now plan.Body * stature)
                         (BodyFall.slideDrop animation now plan.Body rig world leftTarget rightTarget stature))
@@ -2114,9 +2546,7 @@ type MotionMatcher
                     Vector3.Distance(hip, world[leg.Lower].Translation)
                     + Vector3.Distance(world[leg.Lower].Translation, world[leg.End].Translation)
 
-                let soft =
-                    (config.SoftReach + (config.LockedSoftReach - config.SoftReach) * held)
-                    * stature
+                let soft = soft held
 
                 if distance > limit - soft && distance > 1e-5f then
                     let eased = limit - soft * MathF.Exp(-(distance - (limit - soft)) / soft)
@@ -2124,13 +2554,139 @@ type MotionMatcher
                 else
                     target
 
-            // The limb solve swings the foot with the shin, which would carry the sole off its target; the captured
-            // foot orientation is restored about the ankle, so the socket offset the solve assumed holds again.
-            let solve (leg: RigLimb) effector target =
-                let normal = Vector3.TransformNormal(leg.SocketNormal, world[leg.End])
-                let forward = Vector3.TransformNormal(leg.SocketForward, world[leg.End])
-                ConstraintSolve.limb (rig, world, actor, effector, leg, target) |> ignore
-                ConstraintSolve.orient rig world leg (Vector3.Normalize normal) (Vector3.Normalize forward)
+            // The limb solve swings the foot with the shin, so the placed orientation is restored after it. The
+            // ankle's range has the last word: when it turns the foot, the leg is solved again for the turned foot.
+            // A planted foot, locked or standing in the capture, takes the planted easing of the reach. Returns the
+            // goal the sole was solved for.
+            let solve
+                (leg: RigLimb)
+                (ankle: AnkleFrame)
+                toe
+                toeRest
+                effector
+                (target: Vector3)
+                ground
+                stand
+                flatten
+                (normal: Vector3)
+                (forward: Vector3)
+                =
+                // A planted foot the leg cannot reach flat rolls instead of dropping the whole body: behind the hip
+                // it rises on its ball, as a walker's does through push-off, and ahead of it it rests on its heel
+                // with the toes up, as at heel strike. The pivot keeps its place on the grass and the foot turns by
+                // what the reach lacks past the planted soft reach, eased in by a softplus and following the stance's
+                // slow ramp (flatten), since a toe-off left at the lock's pace snapped the toes; under the hip, where
+                // neither helps, it stays flat. Each pass estimates the turn from how far a radian carries the
+                // ankle toward the hip, so three passes settle it.
+                let roll (target: Vector3) (normal: Vector3) (forward: Vector3) (room: float32) =
+                    let flat = goal leg target ground stand
+                    let hip = world[leg.Upper].Translation
+                    let ankleGoal = flat - Vector3.TransformNormal(leg.Socket, world[leg.End])
+
+                    let limit =
+                        Vector3.Distance(hip, world[leg.Lower].Translation)
+                        + Vector3.Distance(world[leg.Lower].Translation, world[leg.End].Translation)
+                        - soft ground
+
+                    let ease = 0.5f * soft ground
+
+                    let over =
+                        ease
+                        * MathF.Log(1.0f + MathF.Exp(min 30.0f ((Vector3.Distance(ankleGoal, hip) - limit) / ease)))
+
+                    let heading = Vector3(forward.X, 0.0f, forward.Z)
+
+                    let ahead =
+                        if heading.LengthSquared() > 1e-6f then
+                            Math.Clamp(
+                                Vector3.Dot(ankleGoal - hip, Vector3.Normalize heading) / (0.1f * stature),
+                                -1.0f,
+                                1.0f
+                            )
+                        else
+                            0.0f
+
+                    let pivotOf () =
+                        Vector3.Lerp(
+                            Vector3.TransformNormal(leg.BallSocket * stature, world[leg.End]),
+                            Vector3.TransformNormal(
+                                leg.Socket - leg.SocketForward * Vector3.Dot(leg.Socket, leg.SocketForward),
+                                world[leg.End]
+                            ),
+                            0.5f * (ahead + 1.0f)
+                        )
+
+                    let pivot = pivotOf ()
+                    // Positive turns about the foot's lateral axis lift the toes; the ankle swings about the pivot.
+                    let lateral = Vector3.Normalize(Vector3.Cross(forward, normal))
+                    let swing = Vector3.Cross(lateral, -pivot) * float32 (MathF.Sign ahead)
+
+                    let gain =
+                        max (Vector3.Dot(swing, Vector3.Normalize(hip - ankleGoal))) (pivot.Length() / 3.0f)
+
+                    let turn = flatten * min room (over / max gain 1e-3f) * ahead
+
+                    if abs turn < 1e-4f then
+                        struct (target, normal, forward, 0.0f)
+                    else
+                        let pitch = Quaternion.CreateFromAxisAngle(lateral, turn)
+                        let normal = Vector3.Transform(normal, pitch)
+                        let forward = Vector3.Transform(forward, pitch)
+                        let pivotOnGrass = ankleGoal + pivot
+                        ConstraintSolve.orient rig world leg normal forward
+
+                        struct (pivotOnGrass - pivotOf () + Vector3.TransformNormal(leg.Socket, world[leg.End]),
+                                normal,
+                                forward,
+                                turn)
+
+                let mutable target = target
+                let mutable normal = normal
+                let mutable forward = forward
+                let mutable rolled = 0.0f
+
+                if flatten > 0.0f then
+                    for _ in 1..3 do
+                        if abs rolled < config.HeelRiseMax then
+                            let struct (t, n, f, turn) =
+                                roll target normal forward (config.HeelRiseMax - abs rolled)
+
+                            target <- t
+                            normal <- n
+                            forward <- f
+                            rolled <- rolled + turn
+
+                let first = goal leg target ground stand
+
+                ConstraintSolve.limb (rig, world, actor, effector, leg, soften leg first ground)
+                |> ignore
+
+                ConstraintSolve.orient rig world leg normal forward
+
+                // Each round holds the foot the limit left in the world while the leg is solved for it, which lands
+                // the sole exactly; the shin's small turn in that solve is all the ankle can pass its limit by, and
+                // the second round takes most of that back. Both rounds always run: re-solving only when the limit
+                // acted made the leg jump as a foot entered or left its soft band.
+                let mutable settled = first
+
+                for _ in 1..2 do
+                    ConstraintSolve.limitAnkle rig world leg ankle animation |> ignore
+
+                    let up =
+                        Vector3.Normalize(Vector3.TransformNormal(leg.SocketNormal, world[leg.End]))
+
+                    let ahead =
+                        Vector3.Normalize(Vector3.TransformNormal(leg.SocketForward, world[leg.End]))
+
+                    settled <- goal leg target ground stand
+
+                    ConstraintSolve.limb (rig, world, actor, effector, leg, soften leg settled ground)
+                    |> ignore
+
+                    ConstraintSolve.orient rig world leg up ahead
+
+                ConstraintSolve.flattenToes rig world leg toe toeRest flatten
+                settled
 
             // The limb solve only sees the softened target, which is always reachable; the residual is judged against
             // the real one, beyond the few millimetres the easing gives up by design.
@@ -2145,10 +2701,36 @@ type MotionMatcher
                 else
                     ValueNone
 
-            solve leftLeg MotionEffector.LeftFoot (soften leftLeg leftTarget leftLock)
-            solve rightLeg MotionEffector.RightFoot (soften rightLeg rightTarget rightLock)
-            let leftResidual = residual leftLeg MotionEffector.LeftFoot leftTarget
-            let rightResidual = residual rightLeg MotionEffector.RightFoot rightTarget
+            let leftGoal =
+                solve
+                    leftLeg
+                    leftAnkle
+                    leftToe
+                    leftToeRest
+                    MotionEffector.LeftFoot
+                    leftTarget
+                    leftGround
+                    leftStand
+                    leftFlatten
+                    leftNormal
+                    leftForward
+
+            let rightGoal =
+                solve
+                    rightLeg
+                    rightAnkle
+                    rightToe
+                    rightToeRest
+                    MotionEffector.RightFoot
+                    rightTarget
+                    rightGround
+                    rightStand
+                    rightFlatten
+                    rightNormal
+                    rightForward
+
+            let leftResidual = residual leftLeg MotionEffector.LeftFoot leftGoal
+            let rightResidual = residual rightLeg MotionEffector.RightFoot rightGoal
 
             // A throw-in overrides the captured arms rather than replacing the clip: the chest and hands start from
             // the pose the capture stands in, so the throw leaves and rejoins the clip without a jump.
@@ -2238,6 +2820,8 @@ type MotionMatcher
                   PlaybackRate = main.Rate
                   LeftLock = leftLock
                   RightLock = rightLock
+                  LeftGround = leftGround
+                  RightGround = rightGround
                   Switched = main.Switched
                   LeftResidual = leftResidual
                   RightResidual = rightResidual }

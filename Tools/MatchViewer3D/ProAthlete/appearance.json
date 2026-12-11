@@ -444,12 +444,6 @@
       "stocky": 0.004,
       "heavy": 0.008
     },
-    "stature": {
-      "comment": "The rig is authored at referenceCm without boots. A player's height scales the whole skinned body about the ground under it, so the soles stay on the ground and his stride grows with him; the clamp keeps implausible data from breaking ball contact by more than a few centimetres.",
-      "referenceCm": 180,
-      "minScale": 0.8,
-      "maxScale": 1.23
-    },
     "girthBand": {
       "comment": "Build inflates the body and its clothes along their normals by the same distance, so cloth stays outside skin. It fades out below the shins and above the neck: boots keep their ground contact and the head its hair.",
       "from": [

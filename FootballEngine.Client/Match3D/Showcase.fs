@@ -7,6 +7,8 @@ open FootballEngine
 open FootballEngine.Data
 open FootballEngine.Domain
 open FootballEngine.LiveMatch
+open FootballEngine.Core.Match
+open FootballEngine.Client.Animation
 open FootballEngine.Client.Views.Components
 
 /// Asset review: athletes dressed from appearance recipes stand side by side on the pitch of a live match, so they
@@ -15,6 +17,8 @@ open FootballEngine.Client.Views.Components
 type Showcase =
     {
         Athletes: DressedAthlete[]
+        /// Each recipe's own body: the pose is sized from it, so a recipe is drawn at its height, not its stand-in's.
+        Bodies: PhysicalMorphology[]
         Names: string[]
         /// Pitch metres from the centre spot: x along the pitch, y across it towards the main stand.
         Centre: Vector2
@@ -34,7 +38,7 @@ module Showcase =
         (catalogue: DressCatalogue)
         (index: int)
         (path: string)
-        : Result<string * DressedAthlete, string> =
+        : Result<string * DressedAthlete * PhysicalMorphology, string> =
         read path
         |> Result.bind (fun document ->
             use document = document
@@ -55,10 +59,13 @@ module Showcase =
                 Ok(
                     recipe.Name,
                     { Look = look
-                      HeightCm = recipe.HeightCm
                       Outfit =
                         { MatchDress.outfit catalogue recipe.Kit with
-                            Number = defaultArg look.ShirtNumber 0 } }
+                            Number = defaultArg look.ShirtNumber 0 } },
+                    PhysicalMorphology.ofStature
+                        (float32 recipe.HeightCm / 100.0f)
+                        (float32 recipe.WeightKg)
+                        ContactFoot.Right
                 ))
 
     /// The showcase file: recipe paths (relative to the file), the row's placement and its shots (Shots.fs reads those).
@@ -94,8 +101,9 @@ module Showcase =
                         | Error _ -> None)
 
                 Ok
-                    { Athletes = athletes |> Array.map snd
-                      Names = athletes |> Array.map fst
+                    { Athletes = athletes |> Array.map (fun (_, athlete, _) -> athlete)
+                      Bodies = athletes |> Array.map (fun (_, _, body) -> body)
+                      Names = athletes |> Array.map (fun (name, _, _) -> name)
                       Centre = { X = centre[0]; Y = centre[1] }
                       Spacing = row.GetProperty("spacing").GetDouble()
                       Facing = row.GetProperty("facing").GetDouble() }
@@ -146,3 +154,23 @@ module Showcase =
                         IsSidelined = false })
 
         { frame with Players = players }
+
+    /// The stand-ins' plans with each recipe's body in place of the starter's, read wherever the viewer reads a plan.
+    let motion (showcase: Showcase) (fixture: FixtureContext) (source: IMotionPlanSource) : IMotionPlanSource =
+        let ids = standIns showcase fixture
+
+        { new IMotionPlanSource with
+            member _.TryCopyPlan(actor, time, plan) =
+                if source.TryCopyPlan(actor, time, &plan) then
+                    match Array.IndexOf(ids, actor) with
+                    | -1 -> ()
+                    | index ->
+                        plan <-
+                            { plan with
+                                Root =
+                                    { plan.Root with
+                                        Morphology = showcase.Bodies[index] } }
+
+                    true
+                else
+                    false }

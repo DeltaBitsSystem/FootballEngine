@@ -41,6 +41,16 @@ type AnimationConfig =
         PivotSensitivity: float32
         PivotTriggerMinimumRatio: float32
         PelvisMaxDrop: float32
+        /// How far a foot may turn against its shin from the bind (radians): flexion about the ankle's hinge, turn
+        /// about the shin's long axis and roll about the foot's own length, each its own way.
+        AnkleDorsiflexion: float32
+        AnklePlantarflexion: float32
+        AnkleToeOut: float32
+        AnkleToeIn: float32
+        AnkleInversion: float32
+        AnkleEversion: float32
+        /// Share of each ankle range, at its end, over which the limit eases in instead of stopping the foot dead.
+        AnkleSoftBand: float32
         Clearance: float32
         LeanSeconds: float32
         MaxLean: float32
@@ -166,6 +176,25 @@ module AnimationConfig =
           PivotSensitivity = 0.045f
           PivotTriggerMinimumRatio = 0.4f
           PelvisMaxDrop = 0.08f
+          // A loaded ankle passes 35 degrees of dorsiflexion in a lunge and a jog's mid-stance reaches 25: with the
+          // soft band starting at 70 % of the limit, a 30 degree limit lifted planted heels 2 cm mid-stance. Past 40 the
+          // foot folds onto the shin, as the authored swing did at 73.
+          AnkleDorsiflexion = 0.70f
+          // Toe-off and a pointed instep reach about 50 degrees of plantar flexion.
+          AnklePlantarflexion = 0.87f
+          // The tibia's own outward torsion, 15 to 25 degrees, and the foot's joints point the toes out of the knee's
+          // plane by up to about 35 degrees, and barely in: a foot turned in against its knee reads as pigeon-toed, so
+          // a turn comes from the hip and knee instead. A 20 degree limit pulled the captured jog's feet, which stand
+          // 18 out of the knee, a few degrees in.
+          AnkleToeOut = 0.61f
+          AnkleToeIn = 0.035f
+          // The subtalar joint and the forefoot invert about 25 degrees and evert about 20, enough for a sole flat
+          // under a stance as wide as the capture's idle; a hard cut leans the shin further and the sole rolls onto
+          // its edge for the rest, as a real one does.
+          AnkleInversion = 0.44f
+          AnkleEversion = 0.35f
+          // The last 30 % of each range eases in, so a foot meeting its limit decelerates instead of stopping.
+          AnkleSoftBand = 0.3f
           Clearance = 0.12f
           LeanSeconds = 0.18f
           MaxLean = 0.22f
@@ -358,6 +387,13 @@ module AnimationConfig =
                 && Single.IsFinite config.PivotSensitivity
                 && Single.IsFinite config.PivotTriggerMinimumRatio
                 && Single.IsFinite config.PelvisMaxDrop
+                && Single.IsFinite config.AnkleDorsiflexion
+                && Single.IsFinite config.AnklePlantarflexion
+                && Single.IsFinite config.AnkleToeOut
+                && Single.IsFinite config.AnkleToeIn
+                && Single.IsFinite config.AnkleInversion
+                && Single.IsFinite config.AnkleEversion
+                && Single.IsFinite config.AnkleSoftBand
                 && Single.IsFinite config.Clearance
                 && Single.IsFinite config.LeanSeconds
                 && Single.IsFinite config.MaxLean
@@ -454,6 +490,15 @@ module AnimationConfig =
             || config.PivotTriggerMinimumRatio > 1.0f
             || config.PelvisMaxDrop < 0.0f
             || config.PelvisMaxDrop > 0.2f
+            || [| config.AnkleDorsiflexion
+                  config.AnklePlantarflexion
+                  config.AnkleToeOut
+                  config.AnkleToeIn
+                  config.AnkleInversion
+                  config.AnkleEversion |]
+               |> Array.exists (fun limit -> limit <= 0.0f || limit >= MathF.PI * 0.5f)
+            || config.AnkleSoftBand < 0.0f
+            || config.AnkleSoftBand >= 1.0f
             || config.LeanSeconds <= 0.0f
             || config.Clearance < 0.0f
             || config.Clearance > 1.0f
