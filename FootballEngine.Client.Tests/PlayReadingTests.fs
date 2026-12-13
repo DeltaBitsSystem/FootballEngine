@@ -104,6 +104,50 @@ let tests =
               | a, b -> failtestf "expected a pattern at both times, got %A and %A" a b
           }
 
+          test "a pass shows from the strike, before the engine reports its arrival" {
+              let strike =
+                  at
+                      16.0
+                      (EventData.FootContact(
+                          PlayerId 9,
+                          ContactFoot.Right,
+                          FootTouchKind.Kick StrikeKind.Pass,
+                          25.0<meter>,
+                          3.0<meter>,
+                          0.1<meter>
+                      ))
+
+              let events = build @ [ strike ]
+
+              match (viewAt 16.5 events).Flight with
+              | Some flight ->
+                  Expect.equal flight.Passer (PlayerId 9) "the passer is the striker"
+                  Expect.equal (flight.FromX, flight.FromY) (25.0, 3.0) "from where the ball was struck"
+                  Expect.isTrue flight.Home "the home side's pass"
+              | None -> failtest "a struck pass is on screen before it arrives"
+
+              Expect.isNone (viewAt 15.9 events).Flight "nothing before the strike"
+
+              let arrived = events @ [ pass 17.0 9 11 25.0 40.0 ]
+              Expect.isNone (viewAt 17.5 arrived).Flight "the arrival replaces the flight"
+              Expect.equal (viewAt 17.5 arrived).Passes.Length 4 "and becomes the fourth pass"
+
+              let intercepted = events @ [ possession 17.0 ClubSide.Away 104 ]
+              Expect.isNone (viewAt 17.5 intercepted).Flight "an interception ends the flight"
+              Expect.isNone (viewAt 21.0 events).Flight "a strike never reported leaves the screen"
+          }
+
+          test "each pass names its passer and receiver so the overlay can follow them" {
+              let view = viewAt 16.0 build
+
+              Expect.equal
+                  (view.Passes |> List.map (fun p -> p.Passer, p.Receiver))
+                  [ PlayerId 4, Some(PlayerId 8)
+                    PlayerId 8, Some(PlayerId 10)
+                    PlayerId 10, Some(PlayerId 9) ]
+                  "who played it to whom, in order"
+          }
+
           test "a pressing decision names its presser and leaves the screen once it is over" {
               let events =
                   [ at 20.0 (EventData.DefensiveTransition(ClubSide.Away, EventId 9UL, TransitionChange.Lost))

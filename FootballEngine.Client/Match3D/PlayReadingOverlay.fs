@@ -159,68 +159,94 @@ module PlayReadingOverlay =
                 canvas.DrawPoints(SKPointMode.Polygon, points, paint)
         | None -> ()
 
+        let arrow (a: SKPoint) (b: SKPoint) (color: SKColor) (alpha: byte) (order: int option) =
+            use shadow =
+                new SKPaint(
+                    Color = SKColor(0uy, 0uy, 0uy, byte (int alpha / 2)),
+                    IsAntialias = true,
+                    StrokeWidth = px 6.0f,
+                    StrokeCap = SKStrokeCap.Round
+                )
+
+            canvas.DrawLine(a, b, shadow)
+
+            use stroke =
+                new SKPaint(
+                    Color = color.WithAlpha alpha,
+                    IsAntialias = true,
+                    StrokeWidth = px 3.5f,
+                    StrokeCap = SKStrokeCap.Round
+                )
+
+            canvas.DrawLine(a, b, stroke)
+
+            let direction = b - a
+            let length = MathF.Sqrt(direction.X * direction.X + direction.Y * direction.Y)
+
+            if length > px 14.0f then
+                let ux, uy = direction.X / length, direction.Y / length
+                let size = px 13.0f
+                use head = new SKPath()
+                head.MoveTo b
+                head.LineTo(b.X - ux * size - uy * size * 0.55f, b.Y - uy * size + ux * size * 0.55f)
+                head.LineTo(b.X - ux * size + uy * size * 0.55f, b.Y - uy * size - ux * size * 0.55f)
+                head.Close()
+                use fill = new SKPaint(Color = color.WithAlpha alpha, IsAntialias = true)
+                canvas.DrawPath(head, fill)
+
+            match order with
+            | Some order ->
+                use dot = new SKPaint(Color = SKColor(10uy, 14uy, 20uy, alpha), IsAntialias = true)
+                canvas.DrawCircle(a, px 10.0f, dot)
+
+                use ring =
+                    new SKPaint(
+                        Color = color.WithAlpha alpha,
+                        IsAntialias = true,
+                        Style = SKPaintStyle.Stroke,
+                        StrokeWidth = px 2.0f
+                    )
+
+                canvas.DrawCircle(a, px 10.0f, ring)
+                use number = new SKFont(typeface, px 13.0f, 1.0f, 0.0f)
+                use ink = new SKPaint(Color = white.WithAlpha alpha, IsAntialias = true)
+                canvas.DrawText(string order, a.X, a.Y + px 4.5f, SKTextAlign.Center, number, ink)
+            | None -> ()
+
         // The move in progress: each completed pass as a numbered arrow on the grass.
         match reading.MoveHome with
         | Some home ->
             let color = sideColor home
 
+            // Each pass links the two players where they stand now, so the web of the move follows them as smoothly
+            // as the defending line; a player who left the pitch keeps the spot of the pass.
+            let spot (id: PlayerId) (x: float) (y: float) =
+                match playerAt id with
+                | Some p -> ground (float32 p.Position.X) (float32 p.Position.Y)
+                | None -> ground (float32 x) (float32 y)
+
             for pass in reading.Passes do
+                let receiver =
+                    match pass.Receiver with
+                    | Some id -> spot id pass.ToX pass.ToY
+                    | None -> ground (float32 pass.ToX) (float32 pass.ToY)
+
+                match spot pass.Passer pass.FromX pass.FromY, receiver with
+                | Some a, Some b -> arrow a b color (fade pass.Age PlayReading.passLifeSeconds) (Some pass.Order)
+                | _ -> ()
+
+            // The pass in the air, from the passer to the ball, from the moment it leaves the foot.
+            match reading.Flight with
+            | Some flight when flight.Home = home ->
                 match
-                    ground (float32 pass.FromX) (float32 pass.FromY), ground (float32 pass.ToX) (float32 pass.ToY)
+                    spot flight.Passer flight.FromX flight.FromY,
+                    ground (float32 frame.Ball.Position.X) (float32 frame.Ball.Position.Y)
                 with
                 | Some a, Some b ->
-                    let alpha = fade pass.Age PlayReading.passLifeSeconds
-
-                    use shadow =
-                        new SKPaint(
-                            Color = SKColor(0uy, 0uy, 0uy, byte (int alpha / 2)),
-                            IsAntialias = true,
-                            StrokeWidth = px 6.0f,
-                            StrokeCap = SKStrokeCap.Round
-                        )
-
-                    canvas.DrawLine(a, b, shadow)
-
-                    use stroke =
-                        new SKPaint(
-                            Color = color.WithAlpha alpha,
-                            IsAntialias = true,
-                            StrokeWidth = px 3.5f,
-                            StrokeCap = SKStrokeCap.Round
-                        )
-
-                    canvas.DrawLine(a, b, stroke)
-
-                    let direction = b - a
-                    let length = MathF.Sqrt(direction.X * direction.X + direction.Y * direction.Y)
-
-                    if length > px 14.0f then
-                        let ux, uy = direction.X / length, direction.Y / length
-                        let size = px 13.0f
-                        use head = new SKPath()
-                        head.MoveTo b
-                        head.LineTo(b.X - ux * size - uy * size * 0.55f, b.Y - uy * size + ux * size * 0.55f)
-                        head.LineTo(b.X - ux * size + uy * size * 0.55f, b.Y - uy * size - ux * size * 0.55f)
-                        head.Close()
-                        use fill = new SKPaint(Color = color.WithAlpha alpha, IsAntialias = true)
-                        canvas.DrawPath(head, fill)
-
-                    use dot = new SKPaint(Color = SKColor(10uy, 14uy, 20uy, alpha), IsAntialias = true)
-                    canvas.DrawCircle(a, px 10.0f, dot)
-
-                    use ring =
-                        new SKPaint(
-                            Color = color.WithAlpha alpha,
-                            IsAntialias = true,
-                            Style = SKPaintStyle.Stroke,
-                            StrokeWidth = px 2.0f
-                        )
-
-                    canvas.DrawCircle(a, px 10.0f, ring)
-                    use number = new SKFont(typeface, px 13.0f, 1.0f, 0.0f)
-                    use ink = new SKPaint(Color = white.WithAlpha alpha, IsAntialias = true)
-                    canvas.DrawText(string pass.Order, a.X, a.Y + px 4.5f, SKTextAlign.Center, number, ink)
+                    let order = (reading.Passes |> List.map _.Order |> List.fold max 0) + 1
+                    arrow a b color 235uy (Some order)
                 | _ -> ()
+            | _ -> ()
         | None -> ()
 
         // The defending decision: who presses, who covers, and why.

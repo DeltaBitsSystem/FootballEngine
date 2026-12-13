@@ -3,10 +3,13 @@ namespace FootballEngine.Client.Match3D
 open FootballEngine
 open FootballEngine.Core.Match
 
-/// One completed pass of the move in progress, in the order it was played.
+/// One completed pass of the move in progress, in the order it was played. The overlay links the two players where
+/// they are now; the spots it was played between are the fallback for a player no longer on the pitch.
 type ReadingPass =
     {
         Order: int
+        Passer: PlayerId
+        Receiver: PlayerId option
         FromX: float
         FromY: float
         ToX: float
@@ -14,6 +17,15 @@ type ReadingPass =
         /// Seconds since the pass arrived; older passes fade.
         Age: float
     }
+
+/// A pass struck and not yet arrived. The engine reports a pass when it arrives, so this is read from the strike to
+/// show the ball's path the moment it leaves the foot.
+type ReadingFlight =
+    { Passer: PlayerId
+      Home: bool
+      FromX: float
+      FromY: float
+      Age: float }
 
 /// What the attacking side is trying together, as the team system announced it.
 type ReadingPattern =
@@ -51,6 +63,7 @@ type ReadingRegain =
 type PlayReadingView =
     { MoveHome: bool option
       Passes: ReadingPass list
+      Flight: ReadingFlight option
       Pattern: ReadingPattern option
       Transition: ReadingTransition option
       Regain: ReadingRegain option }
@@ -69,9 +82,13 @@ module PlayReading =
     /// A pass this old leaves the screen even if the move goes on, so the arrows follow the ball.
     let passLifeSeconds = 14.0
 
+    /// A strike with no arrival after this long was not a pass that will be reported (out of play, a shot reread).
+    let flightSeconds = 4.0
+
     let empty =
         { MoveHome = None
           Passes = []
+          Flight = None
           Pattern = None
           Transition = None
           Regain = None }
@@ -93,6 +110,7 @@ module PlayReading =
 
         let mutable moveHome: bool option = None
         let mutable passes: ReadingPass list = []
+        let mutable flight: ReadingFlight option = None
         let mutable pattern: ReadingPattern option = None
         let mutable episodes: Map<ClubSide * uint64, AttackPattern> = Map.empty
         let mutable transition: ReadingTransition option = None
@@ -105,22 +123,40 @@ module PlayReading =
 
         for e in ordered do
             match e.Data with
-            | EventData.Possession(side, _) -> startMove (side = ClubSide.Home)
-            | EventData.Pass(passer, _, _, _, true, fx, fy, tx, ty) ->
+            | EventData.Possession(side, _) ->
+                startMove (side = ClubSide.Home)
+                // The other side has the ball: whatever was in the air was intercepted.
+                flight <- flight |> Option.filter (fun f -> f.Home = (side = ClubSide.Home))
+            | EventData.Pass(passer, receiver, _, _, completed, fx, fy, tx, ty) ->
+                flight <- None
+
                 match isHome passer with
-                | Some home ->
+                | Some home when completed ->
                     startMove home
 
                     passes <-
                         { Order = 0
+                          Passer = passer
+                          Receiver = receiver
                           FromX = float fx
                           FromY = float fy
                           ToX = float tx
                           ToY = float ty
                           Age = age e.Tick }
                         :: passes
-                | None -> ()
-            | EventData.FootContact(player, _, FootTouchKind.Kick _, _, _, _) ->
+                | _ -> ()
+            | EventData.FootContact(player, _, FootTouchKind.Kick strike, x, y, _) ->
+                flight <-
+                    match strike, isHome player with
+                    | (StrikeKind.Pass | StrikeKind.Cross), Some home ->
+                        Some
+                            { Passer = player
+                              Home = home
+                              FromX = float x
+                              FromY = float y
+                              Age = age e.Tick }
+                    | _ -> None
+
                 // A header or clearance of the other side breaks the move, as the goal catalogue reads it too.
                 match isHome player, moveHome with
                 | Some home, Some current when home <> current ->
@@ -237,6 +273,7 @@ module PlayReading =
 
         { MoveHome = moveHome
           Passes = passes
+          Flight = flight |> Option.filter (fun f -> f.Age <= flightSeconds)
           Pattern = pattern |> Option.filter (fun p -> lingering p.Ended.IsSome p.Age)
           Transition =
             transition
