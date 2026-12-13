@@ -30,13 +30,13 @@ The clips below were picked by the game itself. `scripts/media.fsx` plays the sa
 
 https://github.com/user-attachments/assets/91aad281-e2f0-4a63-a5c3-d4c4b51480e7
 
-https://github.com/user-attachments/assets/5ba582d5-0aa3-4c73-98a1-81753d2af9e1
+https://github.com/user-attachments/assets/711ba2c9-fc0f-4022-a19d-5dc180ea2c1e
 
 **From a throw-in, two patterns in a row.** The home side restarts 61 metres from goal with a patient build-up. When that one breaks down, a second pattern starts, and the move ends with a finish from five metres after four passes between five players.
 
 https://github.com/user-attachments/assets/37d5ad55-c695-4154-b557-610c6e338131
 
-https://github.com/user-attachments/assets/a6e04172-d59a-4d0d-8e28-99763a216178
+https://github.com/user-attachments/assets/689c6fe8-f8c1-47e8-8429-2ffbe653b26e
 
 [docs/media/CATALOG.md](docs/media/CATALOG.md) lists all six recorded goals with their seeds and the command that records each one again. The same search shows a gap: across the 146 goals of those 48 matches, the median move lasts 32 seconds and the best ones use three or four passes in close to a minute. Players carry the ball far longer than real players do between passes.
 
