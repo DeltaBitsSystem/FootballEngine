@@ -8,6 +8,10 @@
 //                                                         and with the play reading drawn over the pitch
 //   dotnet fsi scripts/media.fsx doc [count]               rewrite docs/media/CATALOG.md from the last search, recording nothing
 //   dotnet fsi scripts/media.fsx shots                     every page of the demo career in English, as README stills
+//   dotnet fsi scripts/media.fsx ground                    the README's stadium stills, from the fixed cameras in
+//                                                         docs/media/match/cameras.json, rendered at 5K and downscaled
+//   dotnet fsi scripts/media.fsx upload <name>...          attach artifacts/media/publish/<name>.mp4 to the media issue
+//                                                         with gh and print each file's user-attachments link
 //
 // Common options: --size WxH (render size, default 2560x1440, scaled to 1080p for publishing), --jobs n (recordings
 // run side by side, default 2), --desktop (record on the current display instead of an isolated virtual one),
@@ -32,6 +36,10 @@ let previewDir = Path.Combine(root, "docs", "media", "clips")
 let uiDir = Path.Combine(root, "docs", "media", "ui")
 let catalogDoc = Path.Combine(root, "docs", "media", "CATALOG.md")
 let client = "FootballEngine.Client/FootballEngine.Client.fsproj"
+let matchDir = Path.Combine(root, "docs", "media", "match")
+// A closed issue that only hosts the README's videos: GitHub plays an MP4 inline in Markdown only from an attachment.
+let mediaIssue = "7"
+let repo = "DeltaBitsSystem/FootballEngine"
 
 let args = fsi.CommandLineArgs |> Array.skip 1 |> List.ofArray
 
@@ -578,6 +586,112 @@ match positional with
     | _, errors -> eprintfn "  %s failed: %s" webp errors
 
   printfn "> stills in %s; compare them with %s and copy the ones that changed" dir uiDir
+| "ground" :: _ ->
+  build ()
+  let dir = Path.Combine(work, "ground")
+
+  if Directory.Exists dir then
+    Directory.Delete(dir, true)
+
+  Directory.CreateDirectory dir |> ignore
+
+  use cameras =
+    Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(matchDir, "cameras.json")))
+
+  // One run per match seed; the client takes a shot list in the same format, without the seed.
+  let bySeed =
+    cameras.RootElement.GetProperty("shots").EnumerateArray()
+    |> Seq.groupBy (fun shot -> shot.GetProperty("seed").GetInt32())
+    |> List.ofSeq
+
+  for seed, shots in bySeed do
+    let list = Path.Combine(dir, $"seed{seed}.json")
+    let out = Path.Combine(dir, $"seed{seed}")
+    Directory.CreateDirectory out |> ignore
+    let raws = shots |> Seq.map _.GetRawText() |> String.concat ",\n"
+    File.WriteAllText(list, "{ \"shots\": [" + raws + "] }")
+    // Rendered at twice the published size and downscaled: at native size the crowd and the net alias.
+    capture
+      $"ground{seed}"
+      "5600x3200"
+      1
+      [ "--viewer-scenes"
+        out
+        "--shots-size"
+        "5120x2880"
+        "--match-seed"
+        string seed
+        "--viewer-quality"
+        "ultra"
+        "--viewer-inspect"
+        list ]
+
+    for png in Directory.GetFiles(out, "scene*.png") do
+      // scene<n>-<name>.png; the right 360 px are the strip the viewer keeps for its side panel.
+      let name = Path.GetFileNameWithoutExtension(png).Split('-', 2)[1]
+      let webp = Path.Combine(matchDir, name + ".webp")
+
+      match
+        runQuiet
+          "ffmpeg"
+          [ "-y"
+            "-hide_banner"
+            "-i"
+            png
+            "-vf"
+            "crop=4760:2677:0:(ih-2677)/2,scale=2560:1440:flags=lanczos"
+            "-c:v"
+            "libwebp"
+            "-quality"
+            "92"
+            webp ]
+      with
+      | 0, _ -> printfn "  %s" webp
+      | _, errors -> eprintfn "  %s failed: %s" webp errors
+| "upload" :: names when not names.IsEmpty ->
+  let files = names |> List.map (fun n -> Path.Combine(publishDir, n + ".mp4"))
+
+  for file in files do
+    if not (File.Exists file) then
+      fail $"{file} does not exist; record it first"
+
+  let attach = files |> List.collect (fun f -> [ "--attach"; f ])
+
+  if
+    run
+      "gh"
+      ([ "issue"
+         "comment"
+         mediaIssue
+         "-R"
+         repo
+         "--body"
+         "README clips: " + String.Join(", ", names) ]
+       @ attach)
+    <> 0
+  then
+    fail "gh could not attach the videos"
+
+  // The comment lists the attachments in the order they were given.
+  let info =
+    ProcessStartInfo("gh", WorkingDirectory = root, UseShellExecute = false, RedirectStandardOutput = true)
+
+  [ "api"; $"repos/{repo}/issues/{mediaIssue}/comments"; "-q"; ".[-1].body" ]
+  |> List.iter info.ArgumentList.Add
+
+  use child = Process.Start info
+  let body = child.StandardOutput.ReadToEnd()
+  child.WaitForExit()
+
+  let links =
+    body.Split('\n')
+    |> Array.map _.Trim()
+    |> Array.filter (fun l -> l.StartsWith "https://github.com/user-attachments/")
+
+  for name, link in Seq.zip names links do
+    printfn "  %s  %s" name link
 | _ ->
-  printfn "usage: dotnet fsi scripts/media.fsx catalog|clip|goals|doc|shots (see the header of scripts/media.fsx)"
+  printfn
+    "usage: dotnet fsi scripts/media.fsx catalog|clip|goals|doc|shots|ground|upload (see the header of scripts/media.fsx)"
+
   exit 2

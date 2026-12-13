@@ -1,0 +1,4 @@
+{ "shots": [
+  { "name": "stadium", "seed": 7, "second": 95, "eye": [-46.0, 22.0, 30.0], "target": [22.0, 6.0, -30.0], "fov": 58 },
+  { "name": "detail", "seed": 26, "second": 6097, "eye": [55.0, 1.6, 4.5], "target": [44.0, 1.0, -2.0], "fov": 50 }
+] }
