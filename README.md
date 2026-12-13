@@ -42,11 +42,11 @@ https://github.com/user-attachments/assets/a6e04172-d59a-4d0d-8e28-99763a216178
 
 ### The ground
 
-![The stadium from inside the bowl](docs/media/match/stadium.webp)
+![The stands and the advertising boards behind the touchline](docs/media/match/stadium.webp)
 
-Each club's ground is generated from its size, reputation and colours. This one seats 93,456 under a roof.
+Each club's ground is generated from its size, reputation and colours: the stands, the crowd in the club's colours and the boards around the pitch.
 
-![Players in the box, seen through the goal net](docs/media/match/detail.webp)
+![Players in the box at the moment of a finish](docs/media/match/detail.webp)
 
 There are five cameras: broadcast, tactical, behind the goal, touchline and close up. After the match, a timeline marks goals, saves, set pieces, cards and substitutions so you can jump to any of them.
 
