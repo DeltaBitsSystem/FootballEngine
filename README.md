@@ -2,7 +2,7 @@
 
 FootballEngine is a free, open source football management game. You run a club: pick the tactics, plan the training, buy and sell players and keep the board satisfied. Each match is simulated player by player, and you can watch it in 3D, adjust from the touchline and replay it afterwards to see where it was won or lost.
 
-https://github.com/user-attachments/assets/ba45b7fa-f3ca-4d18-8782-dec6e37045c2
+https://github.com/user-attachments/assets/d3b9d8ca-e678-4be0-86e9-7633ef8d0555
 
 > **In development.** You can start a career and play a full season, though parts of the game are still missing or unfinished. The first public demo is planned for January 2027. See [Where it stands](#where-it-stands).
 
@@ -18,15 +18,7 @@ Live matches default to key moments, fast forwarding through quiet stretches and
 
 A match is deterministic. The same inputs, seed and decisions on the same processor architecture produce the same match, which is how replays work: the game stores the inputs rather than a video and plays the match again up to the moment you ask for. It also means a strange match can be reported with its seed and reproduced.
 
-The clips below are replays of seeded matches, rendered by the game in 4K and published in 1080p at 60 frames per second. The viewer only draws what the engine decided.
-
-### An equaliser from the touchline
-
-https://github.com/user-attachments/assets/ff243922-966c-4010-8c8a-e448f2554cfe
-
-### A penalty, saved
-
-https://github.com/user-attachments/assets/970319c8-81e4-4e0a-82c7-43baac3cf4bc
+The clips below are replays of seeded matches, rendered by the game at 1440p and published in 1080p at 60 frames per second. The viewer only draws what the engine decided.
 
 ### How a goal is built
 
@@ -36,21 +28,17 @@ The clips below were picked by the game itself. `scripts/media.fsx` plays the sa
 
 **A switch of play and a shot from 32 metres.** The away side picks up a loose ball in midfield and starts to draw the press to one side and switch. The home side, by its manager's plan, drops back instead of pressing. Five away players combine in three passes, and the shot comes from 32 metres.
 
-![Goal 5](docs/media/clips/goal-05.webp)
+https://github.com/user-attachments/assets/91aad281-e2f0-4a63-a5c3-d4c4b51480e7
 
-![Goal 5 with the play reading](docs/media/clips/goal-05-reading.webp)
+https://github.com/user-attachments/assets/5ba582d5-0aa3-4c73-98a1-81753d2af9e1
 
 **From a throw-in, two patterns in a row.** The home side restarts 61 metres from goal with a patient build-up. When that one breaks down, a second pattern starts, and the move ends with a finish from five metres after four passes between five players.
 
-![Goal 2](docs/media/clips/goal-02.webp)
+https://github.com/user-attachments/assets/37d5ad55-c695-4154-b557-610c6e338131
 
-![Goal 2 with the play reading](docs/media/clips/goal-02-reading.webp)
+https://github.com/user-attachments/assets/a6e04172-d59a-4d0d-8e28-99763a216178
 
-**From the home side's own goal line.** A loose ball near its own goal becomes four passes between five players and a shot from 27 metres.
-
-![Goal 1 with the play reading](docs/media/clips/goal-01-reading.webp)
-
-The previews are eight seconds at a reduced size and frame rate. [docs/media/CATALOG.md](docs/media/CATALOG.md) lists all six recorded goals with their seeds and the command that records each one again. The same search shows a gap: across the 146 goals of those 48 matches, the median move lasts 32 seconds and the best ones use three or four passes in close to a minute. Players carry the ball far longer than real players do between passes, and the previews start late in the move for that reason.
+[docs/media/CATALOG.md](docs/media/CATALOG.md) lists all six recorded goals with their seeds and the command that records each one again. The same search shows a gap: across the 146 goals of those 48 matches, the median move lasts 32 seconds and the best ones use three or four passes in close to a minute. Players carry the ball far longer than real players do between passes.
 
 ### The ground
 
