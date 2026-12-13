@@ -17,12 +17,18 @@ type NegotiationStage =
 /// `Deadline` is the day a live negotiation lapses; once it closes (rejected, collapsed) it holds the day it closed,
 /// which is what the stale-negotiation pruning measures from.
 type Negotiation =
-    { Id: NegotiationId
-      BuyerClubId: ClubId
-      SellerClubId: ClubId
-      PlayerId: PlayerId
-      Stage: NegotiationStage
-      Deadline: DateTime }
+    {
+        Id: NegotiationId
+        BuyerClubId: ClubId
+        SellerClubId: ClubId
+        PlayerId: PlayerId
+        Stage: NegotiationStage
+        Deadline: DateTime
+        /// The most an AI buyer pays, set when it opens the talks; None for the user, who raises by hand.
+        MaxFee: Money option
+        /// The day the seller answers the bids it holds on this player; set by the first bid's window.
+        BidsClose: DateTime option
+    }
 
 module Negotiation =
 

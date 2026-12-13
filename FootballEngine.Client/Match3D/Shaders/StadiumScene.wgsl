@@ -293,8 +293,8 @@ fn materialNoise(p: vec2<f32>) -> f32 {
                mix(materialHash(cell + vec2<i32>(0, 1)), materialHash(cell + vec2<i32>(1, 1)), blend.x), blend.y);
 }
 
-// Daylight LED radiance relative to the sun's 3.2: bright enough to read as lit panels, not as lamps.
-const LED_RADIANCE: f32 = 1.6;
+// Daylight LED radiance relative to the sun's 3.2: crisp lit panels without clipping white board backgrounds.
+const LED_RADIANCE: f32 = 1.28;
 // Screen channels, authored per screen in kit.json (BoardChannel).
 const BOARD_FASCIA: f32 = 1.0;
 const BOARD_SCOREBOARD: f32 = 2.0;
@@ -431,12 +431,27 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         ao = orm.r;
         roughness = clamp(orm.g, 0.05, 1.0);
         metallic = orm.b;
+        if input.params.w <= 0.5 {
+            // World-space macro and meso weathering breaks up repeated concrete, steel and seat tiles across a stand.
+            let macroWear = materialNoise(input.world.xz * 0.13 + vec2<f32>(input.world.y * 0.17, -input.world.y * 0.11));
+            let mesoWear = materialNoise(input.world.xz * 0.62 + vec2<f32>(-input.world.y * 0.45, input.world.y * 0.38));
+            let weather = macroWear * 0.65 + mesoWear * 0.35;
+            base *= 0.91 + 0.15 * weather;
+            roughness = clamp(roughness + (0.5 - weather) * 0.14, 0.08, 0.98);
+            // Subtle splash and dust darkening right where walls and barriers meet the pitch apron.
+            let baseGrime = mix(0.86, 1.0, smoothstep(0.0, 1.1, input.world.y));
+            ao *= baseGrime;
+        }
     } else if input.surface == CROWD_SURFACE {
         roughness = input.params.x;
         ao = input.params.y;
         base = input.color.rgb;
     } else if input.surface == 32u {
-        roughness = input.params.x;
+        let macroWear = materialNoise(input.world.xz * 0.15 + vec2<f32>(input.world.y * 0.19, 4.3));
+        let mesoWear = materialNoise(input.world.xz * 0.72 - vec2<f32>(input.world.y * 0.51, 9.1));
+        let weather = macroWear * 0.65 + mesoWear * 0.35;
+        base *= 0.90 + 0.16 * weather;
+        roughness = clamp(input.params.x + (0.5 - weather) * 0.16, 0.12, 0.98);
         metallic = input.params.y;
     } else {
         roughness = input.params.z;
@@ -695,7 +710,13 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
     if input.surface != 0u {
         return vec4<f32>(shadePitch(input.world, input.surface, dpdxWorld, dpdyWorld), input.color.a);
     }
-    return vec4<f32>(shadeMaterial(input.color.rgb, normal, input.world, 0.85, 0.0, 1.0, sunlightVisibility(input.world, normal), OPEN_AIR), input.color.a);
+    let standMacro = materialNoise(input.world.xz * 0.14 + vec2<f32>(input.world.y * 0.18, 2.7));
+    let standMeso = materialNoise(input.world.xz * 0.75 + vec2<f32>(-input.world.y * 0.52, 6.1));
+    let standWeather = standMacro * 0.62 + standMeso * 0.38;
+    let standBase = input.color.rgb * (0.90 + 0.16 * standWeather);
+    let standRoughness = clamp(0.84 + (0.5 - standWeather) * 0.14, 0.68, 0.98);
+    let standAo = mix(0.86, 1.0, smoothstep(0.0, 1.2, input.world.y)) * (0.94 + 0.06 * standMeso);
+    return vec4<f32>(shadeMaterial(standBase, normal, input.world, standRoughness, 0.0, standAo, sunlightVisibility(input.world, normal), IN_BOWL), input.color.a);
 }
 
 struct SceneFragment {

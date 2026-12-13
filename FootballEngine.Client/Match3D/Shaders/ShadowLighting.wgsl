@@ -22,7 +22,7 @@ const POISSON = array<vec2<f32>, 16>(
     vec2<f32>(0.19984126, 0.78641367), vec2<f32>(0.14383161, -0.14100790));
 
 // Penumbra radius in shadow texels: softens the stadium roof edge into a realistic daylight penumbra while keeping foot contact crisp.
-const PCF_RADIUS_TEXELS = 2.8;
+const PCF_RADIUS_TEXELS = 3.4;
 
 fn shadowPcf(map: texture_depth_2d, ndc: vec2<f32>, depth: f32, rotation: mat2x2<f32>) -> f32 {
     let uv = ndc * vec2<f32>(0.5, -0.5) + vec2<f32>(0.5);

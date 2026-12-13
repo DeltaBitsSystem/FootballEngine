@@ -130,4 +130,6 @@ module DefensiveCheckpoint =
 
         { Episode = episode
           ControlChangedAt = changed
+          PressTrigger = NoTrigger
+          PressTriggerUntil = 0<subtick>
           Tasks = tasks }

@@ -34,7 +34,8 @@ module TransferMarket =
         | Some _ -> fail (InvalidOperation "Renewal terms are invalid")
         | None -> fail (InvalidOperation "Contract not found")
 
-    let promoteYouth
+    let private promote
+        (checkWages: bool)
         (now: DateTime)
         (clubId: ClubId)
         (playerId: PlayerId)
@@ -51,7 +52,10 @@ module TransferMarket =
             && years > 0
             && minutes >= 0
             ->
-            if club.Finance.WageBudget - club.Finance.WageCommitment < Finance.annualWage salary then
+            if
+                checkWages
+                && club.Finance.WageBudget - club.Finance.WageCommitment < Finance.annualWage salary
+            then
                 fail WageCapacityExceeded
             else
                 let contractId = ContractId game.Market.NextContractId
@@ -81,13 +85,24 @@ module TransferMarket =
                 Ok
                     { Roster.sign
                           clubId
+                          // A first professional contract: the academy keeps him, it does not price him yet.
                           { Salary = salary
-                            ExpiryYear = now.Year + years }
+                            ExpiryYear = now.Year + years
+                            Clauses = ContractClauses.none }
                           playerId
                           game with
                         Market = market }
         | Some _, Some _ -> fail (InvalidOperation "Only a youth prospect of the club can be promoted")
         | _ -> fail (InvalidOperation "Player or club not found")
+
+    /// A first professional contract for a prospect of the club, if its wage budget has room for it.
+    let promoteYouth now clubId playerId salary years role minutes game =
+        promote true now clubId playerId salary years role minutes game
+
+    /// A first professional contract for a prospect of a club below the squad floor. The floor comes before the wage
+    /// budget: a club that cannot field a team has no season to budget for, so its own academy is always registered.
+    let promoteYouthToFloor now clubId playerId salary years role minutes game =
+        promote false now clubId playerId salary years role minutes game
 
     let activateReleaseClause (now: DateTime) (contractId: ContractId) (state: MarketState) =
         match state.Contracts.TryFind contractId with

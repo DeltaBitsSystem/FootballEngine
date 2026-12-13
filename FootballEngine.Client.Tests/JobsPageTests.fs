@@ -47,7 +47,7 @@ let private career () =
 let private unemployedOnSquadPage () =
     let gs = career ()
     let gs = Career.dismiss gs.CurrentDate "test" gs.UserStaffId gs
-    let gs = JobMarket.refresh WorldPulseConfig.defaultWorldPulse true gs.CurrentDate gs
+    let gs = JobMarket.refresh WorldPulseConfig.defaults true gs.CurrentDate gs
 
     { AppTypes.initialState () with
         Mode = InGame(gs, managerEmployment gs)

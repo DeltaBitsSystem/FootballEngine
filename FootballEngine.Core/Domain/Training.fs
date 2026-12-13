@@ -61,31 +61,6 @@ module Training =
               PreparationDelta = -4
               LoadDelta = -24 }
 
-    let groupLabel (g: AttributeGroup) : string =
-        match g with
-        | Finishing -> "Finishing"
-        | Creation -> "Creation"
-        | Technique -> "Technique"
-        | Defending -> "Defending"
-        | Physical -> "Physical"
-        | Mental -> "Mental"
-        | Goalkeeping -> "Goalkeeping"
-
-    let emphasisLabel (e: TeamEmphasis) : string =
-        match e with
-        | EmHighPress -> "High Press"
-        | EmPossession -> "Possession"
-        | EmAttack -> "Attack"
-        | EmDefense -> "Defense"
-        | EmSetPieces -> "Set Pieces"
-        | EmRecovery -> "Recovery"
-
-    let planLabel (plan: IndividualPlan) : string =
-        match plan with
-        | Develop g -> $"Develop · {groupLabel g}"
-        | Perform -> "Perform"
-        | Rest -> "Rest"
-
     let allGroups: AttributeGroup list =
         [ Finishing; Creation; Technique; Defending; Physical; Mental; Goalkeeping ]
 

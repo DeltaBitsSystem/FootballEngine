@@ -59,7 +59,7 @@ module WorldInvariantsTests =
         | Ok value -> value
         | Error error -> failtestf "generation failed: %A" error
 
-    let private config = WorldEngineConfig.defaultWorldEngine
+    let private config = WorldEngineConfig.defaults
 
     let private fresh () = generate 0xC02UL
 
@@ -147,6 +147,41 @@ module WorldInvariantsTests =
                   let clubId, club = clubList gs |> List.head
                   let broken = withClub clubId { club with Squad = [] } gs
                   assertReported "SQUAD-SIZE" broken gs
+
+              testCase "SQUAD-SIZE counts contracted players, not academy prospects on the club's list"
+              <| fun _ ->
+                  let gs = fresh ()
+                  let clubId, club = clubList gs |> List.head
+                  let config = WorldEngineConfig.defaults
+                  let template = gs.Players[List.head club.Squad]
+                  let firstId = (gs.Players.Keys |> Seq.map int |> Seq.max) + 1
+
+                  let extra (count: int) (affiliation: PlayerAffiliation) =
+                      [ for i in 0 .. count - 1 ->
+                            { template with
+                                Id = PlayerId(firstId + i)
+                                Affiliation = affiliation } ]
+
+                  let withExtra (players: Player list) =
+                      { gs with
+                          Players = players |> List.fold (fun m p -> Map.add p.Id p m) gs.Players
+                          Clubs =
+                              gs.Clubs
+                              |> Map.add
+                                  clubId
+                                  { club with
+                                      Squad = club.Squad @ (players |> List.map _.Id) } }
+
+                  let overflow = config.MaxSquad + 1
+                  let academy = withExtra (extra overflow (YouthProspect clubId))
+                  let seniors = withExtra (extra overflow template.Affiliation)
+
+                  let sizeOf state =
+                      WorldInvariants.check config state
+                      |> List.filter (fun v -> v.Code = "SQUAD-SIZE" && v.Entity = $"club:{int clubId}")
+
+                  Expect.isEmpty (sizeOf academy) "a full academy is not an oversized squad"
+                  Expect.isNonEmpty (sizeOf seniors) "too many contracted players is"
 
               testCase "NO-GOALKEEPER is reported when a squad has no player at GK"
               <| fun _ ->

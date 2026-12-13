@@ -45,10 +45,20 @@ module TeamEmergent =
         let tacklesWindow =
             EventWindow.countInWindow team.EventWindow tick cfg.EmergentEventWindow EventKind.Tackle
 
+        let triggerBoost =
+            if team.Defense.PressTrigger <> NoTrigger && tick < team.Defense.PressTriggerUntil then
+                ctx.Config.Intelligence.PressTriggerBoost
+            else
+                0.0
+
         let pressing =
             let pressBase = float (team.Tactics.PressIntensity)
 
-            MatchMath.clamp01 (pressBase + float (foulsWindow + tacklesWindow) * cfg.EmergentPressPerDuel)
+            MatchMath.clamp01 (
+                pressBase
+                + triggerBoost
+                + float (foulsWindow + tacklesWindow) * cfg.EmergentPressPerDuel
+            )
 
         let crossesWindow =
             EventWindow.countInWindow team.EventWindow tick cfg.EmergentEventWindow EventKind.CrossAttempt
@@ -131,6 +141,38 @@ module TeamEmergent =
             )
 
         team.Emergent.FatigueFactor <- float32 fatigue
+
+        // Causal tactical diagnosis from real recent match events and channel pressure.
+        let diagWindow = ctx.Config.Intelligence.CausalDiagnosisWindow
+        let opp = MatchWorld.team world (MatchWorld.oppOf side)
+
+        let ownIntercepted =
+            EventWindow.countInWindow opp.EventWindow tick diagWindow EventKind.Interception
+
+        let oppShots =
+            EventWindow.countInWindow opp.EventWindow tick diagWindow EventKind.ShotLaunched
+
+        let ownShots =
+            EventWindow.countInWindow team.EventWindow tick diagWindow EventKind.ShotLaunched
+
+        let oppCrosses =
+            EventWindow.countInWindow opp.EventWindow tick diagWindow EventKind.CrossAttempt
+
+        let diagnosis =
+            if oppShots >= 3 && float team.Tactics.DefensiveLine >= 0.58 then
+                ExposedBehindLine
+            elif ownIntercepted >= 4 && float opp.Emergent.PressingIntensity >= 0.58 then
+                ChokedInBuildup
+            elif oppCrosses >= 3 && float opp.Emergent.ChannelLeft >= 0.50 then
+                OverrunOnLeftFlank
+            elif oppCrosses >= 3 && float opp.Emergent.ChannelRight >= 0.50 then
+                OverrunOnRightFlank
+            elif tick > diagWindow && ownShots = 0 && team.Stats.Passes >= 25 then
+                StarvedInBox
+            else
+                NoDiagnosis
+
+        team.Emergent.Diagnosis <- diagnosis
 
     let step: SystemStep =
         fun ctx rng world _ ->

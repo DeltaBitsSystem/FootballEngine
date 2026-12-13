@@ -5,13 +5,14 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Pulse
 open FootballEngine.Core.Tests.World
 
 module JobMarketTests =
 
-    let private config = WorldPulseConfig.defaultWorldPulse
+    let private config = WorldPulseConfig.defaults
     let private firstDay = WorldGenerationTests.startDate.Date
     let private dayAfter n = firstDay.AddDays(float n)
 
@@ -82,7 +83,7 @@ module JobMarketTests =
         gs.Clubs
         |> Map.fold (fun acc id _ -> acc |> setClub id (fun c -> { c with Reputation = 5000 })) gs
 
-    let private run date gs = WorldPulse.runWith [] config date gs
+    let private run date gs = PulseRun.runWith [] config date gs
 
     /// The user's club has a board already past the ultimatum and enough matches in charge; one more defeat on
     /// day `config.MinMatchesBeforeSack + 3` should end the job.

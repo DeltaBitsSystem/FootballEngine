@@ -165,6 +165,314 @@ module TeamPosition =
             team.OwnPositions.[i] <- FPoint.ofXY (x * dir) y
             team.MirroredPositions.[i] <- FPoint.ofXY (x * -dir) y
 
+    /// Positional rotations in attacking frame (attack = +X): when a FullBack overlaps far ahead of a DefensiveMid or
+    /// CenterMid within RotationSwapRadius, or a Striker drops below an AttackingMid/CenterMid, temporarily swap their
+    /// vertical target depths blended by Teamwork and Positioning so vacated zones stay covered.
+    let applyPositionalRotations
+        (ctx: MatchContext)
+        (side: ClubSide)
+        (frame: TeamFrame)
+        (active: int[])
+        (ownPositions: PositionPoint[])
+        (targets: PositionPoint[])
+        : unit =
+        let radius = float ctx.Config.Intelligence.RotationSwapRadius
+        let radiusSq = radius * radius
+        let mutable rotatedMask = 0UL
+
+        for ai = 0 to active.Length - 1 do
+            let a = active.[ai]
+
+            if a < 64 && (rotatedMask &&& (1UL <<< a)) = 0UL then
+                let roleA = frame.SlotRoles.[a]
+
+                if roleA = SlotRole.FullBack && ownPositions.[a].X > 0.0 then
+                    let mutable bestMid = -1
+                    let mutable bestDistSq = radiusSq
+
+                    for bi = 0 to active.Length - 1 do
+                        let b = active.[bi]
+
+                        if
+                            b <> a
+                            && b < 64
+                            && (rotatedMask &&& (1UL <<< b)) = 0UL
+                            && (frame.SlotRoles.[b] = SlotRole.DefensiveMid
+                                || frame.SlotRoles.[b] = SlotRole.CenterMid)
+                            && ownPositions.[a].X > ownPositions.[b].X + 5.0
+                        then
+                            let dx = ownPositions.[a].X - ownPositions.[b].X
+                            let dy = ownPositions.[a].Y - ownPositions.[b].Y
+                            let dSq = dx * dx + dy * dy
+
+                            if dSq < bestDistSq then
+                                bestDistSq <- dSq
+                                bestMid <- b
+
+                    if bestMid >= 0 then
+                        let pA = MatchWorld.profileOf ctx side a
+                        let pB = MatchWorld.profileOf ctx side bestMid
+
+                        let readiness =
+                            MatchMath.clamp01 (
+                                (float pA.Teamwork
+                                 + float pB.Teamwork
+                                 + float pA.Positioning
+                                 + float pB.Positioning)
+                                / 340.0
+                            )
+
+                        if readiness >= 0.45 && targets.[a].X < targets.[bestMid].X then
+                            let fbX = targets.[a].X
+                            let midX = targets.[bestMid].X
+                            let newFbX = fbX + (midX - fbX) * readiness
+                            let newMidX = midX + (fbX - midX) * readiness
+                            // Covering midfielder also slides partially toward the vacated flank.
+                            let newMidY =
+                                targets.[bestMid].Y + (targets.[a].Y - targets.[bestMid].Y) * 0.45 * readiness
+
+                            targets.[a] <- FPoint.ofXY newFbX targets.[a].Y
+                            targets.[bestMid] <- FPoint.ofXY newMidX newMidY
+                            rotatedMask <- rotatedMask ||| (1UL <<< a) ||| (1UL <<< bestMid)
+                elif roleA = SlotRole.Striker then
+                    let mutable bestAm = -1
+                    let mutable bestDistSq = radiusSq
+
+                    for bi = 0 to active.Length - 1 do
+                        let b = active.[bi]
+
+                        if
+                            b <> a
+                            && b < 64
+                            && (rotatedMask &&& (1UL <<< b)) = 0UL
+                            && (frame.SlotRoles.[b] = SlotRole.AttackingMid
+                                || frame.SlotRoles.[b] = SlotRole.CenterMid)
+                            && ownPositions.[b].X > ownPositions.[a].X + 4.0
+                        then
+                            let dx = ownPositions.[a].X - ownPositions.[b].X
+                            let dy = ownPositions.[a].Y - ownPositions.[b].Y
+                            let dSq = dx * dx + dy * dy
+
+                            if dSq < bestDistSq then
+                                bestDistSq <- dSq
+                                bestAm <- b
+
+                    if bestAm >= 0 then
+                        let pA = MatchWorld.profileOf ctx side a
+                        let pB = MatchWorld.profileOf ctx side bestAm
+
+                        let readiness =
+                            MatchMath.clamp01 (
+                                (float pA.Teamwork
+                                 + float pB.Teamwork
+                                 + float pA.Positioning
+                                 + float pB.Positioning)
+                                / 340.0
+                            )
+
+                        if readiness >= 0.45 && targets.[a].X > targets.[bestAm].X then
+                            let stX = targets.[a].X
+                            let amX = targets.[bestAm].X
+                            targets.[a] <- FPoint.ofXY (stX + (amX - stX) * readiness) targets.[a].Y
+                            targets.[bestAm] <- FPoint.ofXY (amX + (stX - amX) * readiness) targets.[bestAm].Y
+                            rotatedMask <- rotatedMask ||| (1UL <<< a) ||| (1UL <<< bestAm)
+
+    /// Rest defense in attacking frame (attack = +X): keeps the deepest N defenders goal-side of opponent stay-up
+    /// forwards while attacking so counter-attacks are met with structural cover rather than an empty half.
+    let applyRestDefense
+        (ctx: MatchContext)
+        (side: ClubSide)
+        (team: TeamWorld)
+        (frame: TeamFrame)
+        (active: int[])
+        (oppFrame: TeamFrame)
+        (oppActive: int[])
+        (oppPositions: PositionPoint[])
+        (targets: PositionPoint[])
+        : unit =
+        let iCfg = ctx.Config.Intelligence
+
+        let mentalityExtra =
+            if team.Tactics.Mentality <= 0.25f then 1
+            elif team.Tactics.Mentality >= 0.85f then -1
+            else 0
+
+        let required = max 1 (min 4 (iCfg.RestDefenseMinDefenders + mentalityExtra))
+        let mutable assignedDefMask = 0UL
+        let mutable coveredOppMask = 0UL
+        let mutable covered = 0
+
+        while covered < required do
+            // Find the deepest opponent stay-up outfielder (closest to our goal = smallest X in attacking frame).
+            let mutable deepestOpp = -1
+            let mutable deepestX = 15.0
+
+            for oi = 0 to oppActive.Length - 1 do
+                let o = oppActive.[oi]
+
+                if
+                    o < 64
+                    && (coveredOppMask &&& (1UL <<< o)) = 0UL
+                    && oppFrame.SlotRoles.[o] <> SlotRole.Goalkeeper
+                    && oppPositions.[o].X < deepestX
+                then
+                    deepestX <- oppPositions.[o].X
+                    deepestOpp <- o
+
+            if deepestOpp < 0 then
+                covered <- required
+            else
+                coveredOppMask <- coveredOppMask ||| (1UL <<< deepestOpp)
+                let oppX = oppPositions.[deepestOpp].X
+                let oppY = oppPositions.[deepestOpp].Y
+                let mutable bestDef = -1
+                let mutable bestScore = System.Double.MaxValue
+
+                for ai = 0 to active.Length - 1 do
+                    let d = active.[ai]
+
+                    if
+                        d < 64
+                        && (assignedDefMask &&& (1UL <<< d)) = 0UL
+                        && (frame.SlotRoles.[d] = SlotRole.Defender
+                            || frame.SlotRoles.[d] = SlotRole.DefensiveMid
+                            || frame.SlotRoles.[d] = SlotRole.FullBack)
+                    then
+                        let rolePenalty =
+                            match frame.SlotRoles.[d] with
+                            | SlotRole.Defender -> 0.0
+                            | SlotRole.DefensiveMid -> 4.0
+                            | _ -> 9.0
+
+                        let dy = abs (targets.[d].Y - oppY)
+                        let score = rolePenalty + dy + max 0.0 (targets.[d].X - oppX) * 0.5
+
+                        if score < bestScore then
+                            bestScore <- score
+                            bestDef <- d
+
+                if bestDef >= 0 then
+                    assignedDefMask <- assignedDefMask ||| (1UL <<< bestDef)
+                    let p = MatchWorld.profileOf ctx side bestDef
+                    let discipline = MatchMath.clamp01 (float p.Positioning / 85.0)
+                    let goalSideX = max (-float Pitch.HalfLength + 8.0) (oppX - 2.5)
+
+                    if targets.[bestDef].X > goalSideX then
+                        let clampedX = targets.[bestDef].X + (goalSideX - targets.[bestDef].X) * discipline
+
+                        let shiftedY =
+                            targets.[bestDef].Y + (oppY - targets.[bestDef].Y) * 0.35 * discipline
+
+                        targets.[bestDef] <- FPoint.ofXY clampedX shiftedY
+
+                covered <- covered + 1
+
+    /// Modern sweeper-keeper target in the team's attacking frame (attack = +X):
+    /// 1) Sweeps loose or through balls behind a high line when winning the SpatialControl arrival race by
+    ///    SweeperSweepMargin (degraded by keeper Anticipation and DecisionMaking).
+    /// 2) Steps outside the 6-yard box as a +1 passing outlet when buildup is under pressing load.
+    /// 3) Otherwise holds the shot-stopping angle bisector between goal centre and the ball.
+    let sweeperTarget
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (gkSlot: int)
+        (defending: bool)
+        (ownCarrierSlot: int)
+        (ballFx: float)
+        (ballFy: float)
+        : PositionPoint =
+        let team = MatchWorld.team world side
+        let frame = team.Frame
+        let oppFrame = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+        let posCfg = ctx.Config.Positioning
+        let iCfg = ctx.Config.Intelligence
+        let dir = MatchMath.goalDirection side
+        let goalFx = -float Pitch.HalfLength
+        let towardX = ballFx - goalFx
+        let towardY = ballFy
+        let ballDistance = max 1.0 (sqrt (towardX * towardX + towardY * towardY))
+
+        let isLoose =
+            match world.State.Ball.Control with
+            | BallControl.Free -> true
+            | _ -> false
+
+        let behindLine = ballFx < float team.Emergent.DefenseLine * dir
+
+        if
+            defending
+            && abs ballFy <= float Pitch.PenaltyAreaHalfWidth * 0.75
+            && ballDistance > 5.0
+            && ballDistance < float iCfg.SweeperMaxRange
+            && (isLoose || behindLine)
+        then
+            let mCfg = ctx.Config.Movement
+            let reach = float ctx.Config.Ball.FootReach
+            let ballWx = ballFx * dir
+            let tGk = SpatialControl.arrivalSeconds mCfg reach frame gkSlot ballWx ballFy
+
+            let tOpp =
+                SpatialControl.fastestOutfieldArrival mCfg reach oppFrame -1 ballWx ballFy
+
+            let gkProfile = MatchWorld.profileOf ctx side gkSlot
+
+            let readFactor =
+                MatchMath.clamp
+                    0.35
+                    1.0
+                    ((float gkProfile.Anticipation * 0.6 + float gkProfile.DecisionMaking * 0.4)
+                     / 100.0)
+
+            let effectiveMargin = float iCfg.SweeperSweepMargin / readFactor
+
+            if tOpp - tGk >= effectiveMargin then
+                FPoint.ofXY ballFx ballFy
+            else
+                let depth =
+                    if defending && ballDistance < float posCfg.GkRushDistance then
+                        max 0.0 (ballDistance - 0.5)
+                    else
+                        min (float posCfg.GkMaxAdvance) (posCfg.GkDepthRatio * ballDistance)
+
+                let lateralLimit =
+                    if defending && ballDistance < float posCfg.GkRushDistance then
+                        float Pitch.PenaltyAreaHalfWidth
+                    else
+                        float Pitch.GoalHalfWidth
+
+                let targetY =
+                    MatchMath.clamp (-lateralLimit) lateralLimit (depth * towardY / ballDistance)
+
+                FPoint.ofXY (goalFx + depth * towardX / ballDistance) targetY
+        elif
+            not defending
+            && ballFx < -5.0
+            && (team.Emergent.Diagnosis = CausalDiagnosis.ChokedInBuildup
+                || (ownCarrierSlot >= 0 && frame.PressCount.[ownCarrierSlot] > 0))
+        then
+            // +1 buildup outlet: step slightly off the line opposite the ball's lateral side to open a clean back-pass.
+            let outletDepth = min (float posCfg.GkMaxAdvance) 11.5
+            let outletY = MatchMath.clamp -6.0 6.0 (-ballFy * 0.25)
+            FPoint.ofXY (goalFx + outletDepth) outletY
+        else
+            let depth =
+                if defending && ballDistance < float posCfg.GkRushDistance then
+                    max 0.0 (ballDistance - 0.5)
+                else
+                    min (float posCfg.GkMaxAdvance) (posCfg.GkDepthRatio * ballDistance)
+
+            let lateralLimit =
+                if defending && ballDistance < float posCfg.GkRushDistance then
+                    float Pitch.PenaltyAreaHalfWidth
+                else
+                    float Pitch.GoalHalfWidth
+
+            let targetY =
+                MatchMath.clamp (-lateralLimit) lateralLimit (depth * towardY / ballDistance)
+
+            FPoint.ofXY (goalFx + depth * towardX / ballDistance) targetY
+
     let private positionTeam (ctx: MatchContext) (world: World) (side: ClubSide) (refineGroup: int voption) : unit =
         let team = MatchWorld.team world side
         let frame = team.Frame
@@ -256,18 +564,25 @@ module TeamPosition =
 
         LateralPairs.solveInPlace pairParams ownPositions team.FormationTargets pairs
 
+        // Positional rotations & rest defense operate on attacking-frame targets before local Voronoi/pitch-control
+        // refinement, so overlapping fullbacks get midfield cover and stay-up opponent forwards stay shadowed.
+        let defending =
+            team.Blackboard.OurPhase = PhaseKind.Defending
+            || team.Blackboard.OurPhase = PhaseKind.TransitionDefend
+
+        let active = MatchWorld.activeSlots frame
+        let opponentActive = MatchWorld.activeSlots opponent.Frame
+
+        if not defending then
+            applyPositionalRotations ctx side frame active ownPositions team.FormationTargets
+            applyRestDefense ctx side team frame active opponent.Frame opponentActive oppPositions team.FormationTargets
+
         // The formation cannot know the local spacing, so each slot's target is
         // refined against live positions before being written to world frame.
-        let active = MatchWorld.activeSlots frame
-
         let gkSlot =
             match team.GoalkeeperSlot with
             | Some value -> value
             | None -> lineup.Profiles |> Array.findIndex (fun p -> p.Role = SlotRole.Goalkeeper)
-
-        let defending =
-            team.Blackboard.OurPhase = PhaseKind.Defending
-            || team.Blackboard.OurPhase = PhaseKind.TransitionDefend
 
         // With the ball wide in the final third the men who score from crosses attack the box: the near post, the far
         // post, then the far edge of the cross zone, each taken by the nearest runner still free. They stop at the
@@ -360,8 +675,6 @@ module TeamPosition =
         if team.EvaluatorScratch.Length < posCfg.EvalCandidateCount + 1 then
             team.EvaluatorScratch <- Array.zeroCreate (max 1 (posCfg.EvalCandidateCount + 1))
 
-        let opponentActive = MatchWorld.activeSlots opponent.Frame
-
         // The block stands where the manager's line puts it; the directive's shift moves the line with it.
         if defending then
             DefensiveShape.blockInto
@@ -371,6 +684,13 @@ module TeamPosition =
                 (float team.Directive.Params.LineHeight + crispNudge)
                 (float ballFx)
                 (float ballFy)
+                team.FormationTargets
+
+            DefensiveShape.applyBackLineChainShift
+                ctx.Config.Intelligence
+                frame
+                active
+                (MatchMath.goalDirection side)
                 team.FormationTargets
 
         // A side without the ball marks men as its manager chose; the open-space search below is the attacker's, and
@@ -406,6 +726,11 @@ module TeamPosition =
         else
             System.Array.Fill(team.Shape.Marks, -1)
 
+        let ownCarrierSlot =
+            match MatchWorld.ballCarrier ctx world with
+            | ValueSome(struct (owner, cSlot, _)) when owner = side -> cSlot
+            | _ -> -1
+
         for activeIndex in 0 .. active.Length - 1 do
             let i = active.[activeIndex]
             // Off a full update only the group whose turn it is re-reads the spacing; the others keep the target
@@ -426,29 +751,7 @@ module TeamPosition =
 
                 let refinedTarget =
                     if i = gkSlot then
-                        // The keeper stands on the line from his goal centre to the predicted ball, so he covers the
-                        // shooting angle and is already on the path of a ball played toward his goal.
-                        let goalFx = -float Pitch.HalfLength
-                        let towardX = float ballFx - goalFx
-                        let towardY = float ballFy
-                        let ballDistance = max 1.0 (sqrt (towardX * towardX + towardY * towardY))
-
-                        let depth =
-                            if defending && ballDistance < float posCfg.GkRushDistance then
-                                max 0.0 (ballDistance - 0.5)
-                            else
-                                min (float posCfg.GkMaxAdvance) (posCfg.GkDepthRatio * ballDistance)
-
-                        let lateralLimit =
-                            if defending && ballDistance < float posCfg.GkRushDistance then
-                                float Pitch.PenaltyAreaHalfWidth
-                            else
-                                float Pitch.GoalHalfWidth
-
-                        let targetY =
-                            MatchMath.clamp (-lateralLimit) lateralLimit (depth * towardY / ballDistance)
-
-                        FPoint.ofXY (goalFx + depth * towardX / ballDistance) targetY
+                        sweeperTarget ctx world side gkSlot defending ownCarrierSlot (float ballFx) (float ballFy)
                     elif (boxRun i).IsSome then
                         (boxRun i).Value
                     elif defending then
@@ -510,12 +813,45 @@ module TeamPosition =
                         refinedTarget.X
 
                 let wx = fx' * dir
+                let mutable wy = refinedTarget.Y
+
+                // Off-ball marginal value & decoy runs: attackers shift out of opponent cover shadows into
+                // high-control pockets or pull markers away from the carrier's lane, degraded by Positioning/Vision.
+                let wx =
+                    if
+                        not defending
+                        && i <> gkSlot
+                        && i <> ownCarrierSlot
+                        && ownCarrierSlot >= 0
+                        && (boxRun i).IsNone
+                        && (frame.SlotRoles.[i] = SlotRole.Striker
+                            || frame.SlotRoles.[i] = SlotRole.Winger
+                            || frame.SlotRoles.[i] = SlotRole.AttackingMid
+                            || frame.SlotRoles.[i] = SlotRole.CenterMid)
+                    then
+                        let struct (rx, ry) =
+                            SpatialControl.refineAttackTarget
+                                ctx
+                                world
+                                side
+                                i
+                                (float frame.PosX.[ownCarrierSlot])
+                                (float frame.PosY.[ownCarrierSlot])
+                                wx
+                                wy
+                                (float offLine)
+
+                        wy <- ry
+                        rx
+                    else
+                        wx
+
                 let inset = float posCfg.TargetInset
                 let safeHalfLength = float Pitch.HalfLength - inset
                 let safeHalfWidth = float Pitch.HalfWidth - inset
                 team.Shape.TargetsX.[i] <- float32 (MatchMath.clamp (-safeHalfLength) safeHalfLength wx)
 
-                team.Shape.TargetsY.[i] <- float32 (MatchMath.clamp (-safeHalfWidth) safeHalfWidth refinedTarget.Y)
+                team.Shape.TargetsY.[i] <- float32 (MatchMath.clamp (-safeHalfWidth) safeHalfWidth wy)
 
     /// The pass-lane owners are picked in distance order, and a plain sort would allocate its key array, closure
     /// and result on every reassessment. Thread-static because the away half of a tick runs on the lane thread.

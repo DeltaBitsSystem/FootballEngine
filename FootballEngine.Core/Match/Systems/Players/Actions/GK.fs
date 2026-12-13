@@ -23,13 +23,23 @@ module GK =
             let gk = MatchWorld.posX frame 0
             let gkY = MatchWorld.posY frame 0
             let cfg = ctx.Ctx.Config
+            let dir = MatchMath.goalDirection side
+
+            let ownGoals, oppGoals =
+                match side with
+                | ClubSide.Home -> world.State.HomeScore, world.State.AwayScore
+                | ClubSide.Away -> world.State.AwayScore, world.State.HomeScore
+
+            // Late lead calls for safe short tempo management; otherwise open counter outlets upfield earn priority.
+            let minute = SimulationClock.toMatchMinute world.State.Clock.Tick
+            let protectLead = minute >= 75<matchMin> && ownGoals > oppGoals
 
             let pressure =
                 MatchWorld.opponentsNear ctx.Ctx world side gk gkY (float cfg.Actions.GkDistributionPressureRadius)
 
             let targetSlot =
                 let mutable best = -1
-                let mutable bestD = 10000.0
+                let mutable bestScore = System.Double.MaxValue
 
                 let ball = world.State.Ball.Position
 
@@ -50,11 +60,28 @@ module GK =
                         let ty = MatchWorld.posY frame s2
                         let nearOpp = MatchWorld.opponentsNear ctx.Ctx world side tx ty 4.0
                         let d = MatchMath.dist gk gkY tx ty
+                        let laneCtrl = SpatialControl.laneControl ctx.Ctx world side 0 s2 tx ty
 
-                        let score = d + float nearOpp * 6.0
+                        // Fast counter launch bonus: open forward/winger beyond midfield with clear pitch control.
+                        let counterDiscount =
+                            if
+                                not protectLead
+                                && nearOpp = 0
+                                && laneCtrl >= 0.62
+                                && float tx * dir > 5.0
+                                && (frame.SlotRoles.[s2] = SlotRole.Striker
+                                    || frame.SlotRoles.[s2] = SlotRole.Winger
+                                    || frame.SlotRoles.[s2] = SlotRole.AttackingMid)
+                            then
+                                28.0
+                            else
+                                0.0
 
-                        if score < bestD then
-                            bestD <- score
+                        // Lower score is better: reward pitch control along the lane, penalize marked outlets.
+                        let score = d + float nearOpp * 7.5 + (1.0 - laneCtrl) * 18.0 - counterDiscount
+
+                        if score < bestScore then
+                            bestScore <- score
                             best <- s2
 
                 best

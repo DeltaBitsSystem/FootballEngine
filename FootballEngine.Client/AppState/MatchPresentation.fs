@@ -8,6 +8,11 @@ open FootballEngine.Core.Match
 open FootballEngine.LiveMatch
 open FootballEngine.Client.Animation
 
+module PresentationHistory =
+    /// How far back the viewer reads events after a seek: the play reading shows the move, the team pattern and the
+    /// pressing decision in progress, and none of those lasts longer than this.
+    let eventSeconds = 30.0
+
 type PresentationDiscontinuity =
     | MatchFlowChanged of previous: byte * current: byte
     | ParticipationChanged

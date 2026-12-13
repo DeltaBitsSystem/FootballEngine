@@ -62,6 +62,41 @@ module ClubKit =
 /// ambition moves the season objective the board sets from the club's expected finish.
 type BoardProfile = { Patience: int; Ambition: int }
 
+/// How a club builds its squad and spends its money. The model decides how the board splits the season's money, which
+/// offers the club takes for its players and what it looks for in a coach.
+type ClubModel =
+    /// Brings players through and sells them at a profit, keeping a share of their next sale.
+    | YouthDeveloper
+    /// Spends to win now and keeps its starters whatever the fee.
+    | WinNow
+    /// Buys below value and sells at the peak; lives on the margin between the two.
+    | SmartValue
+    /// Lives on players from its own country and asks a premium for them.
+    | LocalCore
+    /// No strong lean; plays the market at its default prices.
+    | Balanced
+
+/// The levels (0 to InfrastructureConfig.MaxLevel) of a club's facilities.
+[<Struct>]
+type Infrastructure =
+    { Academy: int
+      Training: int
+      Scouting: int }
+
+/// What a club is, beyond its results: it outlives every coach and board, and only a takeover or a long change of
+/// fortunes moves it.
+[<Struct>]
+type ClubIdentity =
+    {
+        Model: ClubModel
+        /// The football the club is known for, from its mod entry; coaches it produces and hires lean to it. None for a
+        /// club with no playing identity of its own.
+        Philosophy: Philosophy option
+        /// 0..100: how long the club waits for a return, whether from a young player or from a coach's project. It is
+        /// the club's horizon, apart from the board's patience with results (BoardProfile.Patience).
+        Patience: int
+    }
+
 /// A professional club plays in a league. A national team has no contracts: its squad is the call-up list of the
 /// window in progress, and it plays only inside the international windows.
 type ClubKind =
@@ -105,9 +140,10 @@ type Club =
         /// The lineup the club's head coach has picked, or None until one is built. It names this club's players, so
         /// it is cleared whenever the head coach changes and the next one builds his own.
         TeamSheet: Lineup option
-        /// The football the club is known for, from its mod entry; coaches it produces lean to it. None for a club
-        /// with no identity of its own.
-        Identity: Philosophy option
+        /// How the club builds, spends and sells, and the football it is known for.
+        Identity: ClubIdentity
+        /// The levels of the club's academy, training centre and scouting network.
+        Infrastructure: Infrastructure
     }
 
 module Club =

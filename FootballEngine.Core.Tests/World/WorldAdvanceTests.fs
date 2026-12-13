@@ -13,7 +13,7 @@ module WorldAdvanceTests =
 
     let private balance = BalanceConfig.defaultConfig
 
-    let private config = WorldEngineConfig.defaultWorldEngine
+    let private config = WorldEngineConfig.defaults
 
     let private isLeague (comp: Competition) =
         match comp.Type with
@@ -137,7 +137,9 @@ module WorldAdvanceTests =
               testCase "the regenerated next season's league fixtures lie inside their season and never clash"
               <| fun _ ->
                   let start = generated.Force()
-                  let next = SeasonGen.regenerateFixtures { start with Season = start.Season + 1 }
+
+                  let next =
+                      SeasonGen.regenerateFixtures WorldEngineConfig.defaults { start with Season = start.Season + 1 }
 
                   Expect.isEmpty (outsideSeason next) "no fixture may fall outside the new season"
                   Expect.isEmpty (leagueClashes next) "no club may play two league fixtures on one day"

@@ -106,7 +106,7 @@ module ClubGen =
     /// Patience is centred on the scale whatever the club; ambition rises with reputation, so the big clubs have the
     /// demanding boards.
     let private boardFor (clubId: ClubId) (reputation: int) : BoardProfile =
-        let board = WorldEngineConfig.defaultWorldEngine.Board
+        let board = WorldEngineConfig.defaults.Board
         let repShare = float reputation / 9999.0
 
         { Patience = clubNormal clubId 1UL board.PatienceMean board.PatienceSd
@@ -179,8 +179,8 @@ module ClubGen =
               CoordinationMemory = CoordinationMemory.defaultMemory
               ScoutingMemory = Map.empty
               Kit = entry.Kit
-              BoardConfidence = WorldPulseConfig.defaultWorldPulse.InitialBoardConfidence
-              FansMood = WorldPulseConfig.defaultWorldPulse.InitialFansMood
+              BoardConfidence = WorldPulseConfig.defaults.InitialBoardConfidence
+              FansMood = WorldPulseConfig.defaults.InitialFansMood
               RecentResults = []
               // WorldGen stamps the career start date; ClubGen has no calendar.
               ManagerSince = None
@@ -192,7 +192,8 @@ module ClubGen =
               AcademyQuality = 1.0
               AcademyRevealed = false
               TeamSheet = Some(autoLineup philosophy None players (bestFormation players))
-              Identity = entry.Identity }
+              Identity = FootballEngine.World.ClubPolicy.neutral WorldEngineConfig.defaults.Identity entry.Identity
+              Infrastructure = FootballEngine.World.ClubInfrastructure.none }
 
 
         let playerMap = players |> List.map (fun p -> p.Id, p) |> Map.ofList

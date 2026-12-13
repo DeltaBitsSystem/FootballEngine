@@ -1158,7 +1158,13 @@ module MatchViewer =
 
         cachedHighlightChoices, cachedHighlightLabels, cachedCameraChoices, cachedCameraLabels
 
-    let private controlDock (live: LiveMatchState) camera (highlight: HighlightFilter) (dispatch: Msg -> unit) : IView =
+    let private controlDock
+        (live: LiveMatchState)
+        camera
+        (readPlay: bool)
+        (highlight: HighlightFilter)
+        (dispatch: Msg -> unit)
+        : IView =
         let tokens = Theme.currentTokens.Value
         let colors = tokens.Colors
         // A recording can be paused and sped up like a live match; only the manager's own changes stay live-only.
@@ -1308,6 +1314,13 @@ module MatchViewer =
                                               StackPanel.children
                                                   [ highlightSelector
                                                     cameraSelector
+                                                    dockButton
+                                                        (tr TranslationKey.ReadPlay)
+                                                        None
+                                                        readPlay
+                                                        true
+                                                        (fun () ->
+                                                            dispatch (LiveMsg(LiveMsg.SetReadPlay(not readPlay))))
                                                     dockButton
                                                         (tr TranslationKey.MatchEvidence)
                                                         None
@@ -1542,15 +1555,22 @@ module MatchViewer =
                                   [ Border.create
                                         [ Border.background Theme.BgMain
                                           Border.child (
-                                              MatchPitch.view runtimeId live state.Match.Camera rightOverlayWidth
+                                              MatchPitch.view
+                                                  runtimeId
+                                                  live
+                                                  state.Match.Camera
+                                                  state.Match.ReadPlay
+                                                  rightOverlayWidth
                                           ) ]
-                                    commandToast live
-                                    keyMomentBanner live dispatch
+                                    if not state.Match.CleanView then
+                                        commandToast live
+                                        keyMomentBanner live dispatch
                                     match side with
                                     | Some panel -> panel
                                     | None -> () ] ]
                         StackPanel.create
                             [ Grid.row 1
+                              StackPanel.isVisible (not state.Match.CleanView)
                               StackPanel.children
                                   [ if recording then
                                         ReplayTimeline.view live moments total dispatch
@@ -1560,6 +1580,7 @@ module MatchViewer =
                                     controlDock
                                         live
                                         state.Match.Camera
+                                        state.Match.ReadPlay
                                         state.Settings.Global.MatchView.HighlightFilter
                                         dispatch ] ] ] ]
             :> IView

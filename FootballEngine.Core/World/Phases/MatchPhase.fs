@@ -332,6 +332,7 @@ module MatchOutcome =
 
                     let newExp =
                         PlayerExperience.recordMatch
+                            playerStats.MinutesPlayed
                             playerStats.GoalsScored
                             playerStats.AssistsGiven
                             wasHighPressure

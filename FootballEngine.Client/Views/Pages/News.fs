@@ -66,8 +66,14 @@ module News =
         | NewsKind.ManagerAppointed _
         | NewsKind.FansMood _
         | NewsKind.Administration _
+        | NewsKind.FinanceAlert _
+        | NewsKind.WageCapImposed _
+        | NewsKind.RegistrationEmbargoed _
+        | NewsKind.ControlsLifted _
         | NewsKind.Takeover _ -> TranslationKey.CategoryBoard, Theme.Warning
         | NewsKind.TransferDone _
+        | NewsKind.ReleaseClausePaid _
+        | NewsKind.PreContractMove _
         | NewsKind.Homecoming _
         | NewsKind.Rumour _
         | NewsKind.Outbid _

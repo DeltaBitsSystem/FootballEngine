@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12+ the development formats.
     [<Literal>]
-    let CurrentSchema = 22
+    let CurrentSchema = 23
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -148,9 +148,6 @@ module SaveMigrations =
 
             let! affiliationNode = field player "Affiliation"
 
-            let! affiliation =
-                attempt (fun () -> JsonCodec.deserialize<PlayerAffiliation> (affiliationNode.ToJsonString()))
-
             let openSpell (club: ClubId) (youth: bool) : PlayerSpell =
                 { Club = club
                   From = date
@@ -160,12 +157,20 @@ module SaveMigrations =
                   Youth = youth
                   SkillAtJoin = skill }
 
-            let spells =
-                match affiliation with
-                | Contracted(club, _) -> [ openSpell club false ]
-                | YouthProspect club -> [ openSpell club true ]
-                | FreeAgent
-                | Retired -> []
+            // Only the case and the club are read: the contract inside a Contracted case is in this save's schema, which
+            // the typed contract of the current schema no longer matches.
+            let! spells =
+                attempt (fun () ->
+                    match affiliationNode with
+                    | :? JsonObject as owner ->
+                        let club () =
+                            JsonCodec.deserialize<ClubId> ((owner["Fields"].AsArray()[0]).ToJsonString())
+
+                        match owner["Case"].GetValue<string>() with
+                        | "Contracted" -> [ openSpell (club ()) false ]
+                        | "YouthProspect" -> [ openSpell (club ()) true ]
+                        | _ -> []
+                    | _ -> [])
 
             return! addField player "History" (toNode spells)
         }
@@ -563,7 +568,118 @@ module SaveMigrations =
             return save
         }
 
-    /// Released saves are schema 11. Schemas 12 to 21 exist only in development builds; all of them load.
+    // Schema 22 -> 23: the world engine rework. A club's identity, until now only its philosophy, becomes a record that
+    // keeps that philosophy and reads the club as Balanced, since the facts a model is derived from are read at world
+    // creation. A professional club gains facilities at the level its reputation gives a new club; a national team none. Its accounts drop the unused facility list and gain the infrastructure budget, a clear financial control
+    // stage and no shirt deal (the next roll signs one). Contracts gain empty clauses, negotiations no ceiling and no
+    // bidding window, the market an empty pre-contract book, and each completed transfer the path it took: a free
+    // signing when it had no seller, a negotiated fee otherwise. A player's experience gains the minutes he has played,
+    // none for the matches before. Objects are found by shape wherever they are stored.
+    let private migrate22To23 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        let has (names: string list) (owner: JsonObject) = names |> List.forall owner.ContainsKey
+        let infrastructure = FootballEngine.Domain.InfrastructureConfig.defaults
+        let noClub = toNode (Option<ClubId>.None)
+
+        let editClub (club: JsonObject) =
+            result {
+                let! philosophy = field club "Identity"
+                let held = if isNull philosophy then null else philosophy.DeepClone()
+                do! removeField club "Identity"
+
+                let identity =
+                    toNode (FootballEngine.World.ClubPolicy.neutral FootballEngine.Domain.IdentityConfig.defaults None)
+
+                identity.AsObject()["Philosophy"] <- held
+                do! addField club "Identity" identity
+
+                let! kind = field club "Kind"
+                let! reputation = field club "Reputation"
+                let! level = attempt (fun () -> reputation.GetValue<int>() / infrastructure.ReputationPerLevel)
+
+                let level =
+                    if caseName kind = Some "Professional" then
+                        Math.Clamp(level, 0, infrastructure.MaxLevel)
+                    else
+                        0
+
+                return!
+                    addField
+                        club
+                        "Infrastructure"
+                        (toNode (
+                            { Academy = level
+                              Training = level
+                              Scouting = level }
+                            : Infrastructure
+                        ))
+            }
+
+        let editFinance (finance: JsonObject) =
+            result {
+                do! removeField finance "Facilities"
+                do! addField finance "InfrastructureBudget" (toNode Money.zero)
+                do! addField finance "Control" (toNode FinancialControl.Clear)
+                return! addField finance "Sponsor" (toNode (Option<SponsorDeal>.None))
+            }
+
+        let editTree (node: JsonNode) =
+            objectsBottomUp node
+            |> List.map (fun owner ->
+                if
+                    has [ "Squad"; "Finance"; "TeamSheet"; "Identity" ] owner
+                    && not (owner.ContainsKey "Infrastructure")
+                then
+                    editClub owner
+                elif has [ "Cash"; "Ledger"; "Facilities" ] owner then
+                    editFinance owner
+                // A staff contract has the same two fields and also names its club; a player's does not.
+                elif
+                    has [ "Salary"; "ExpiryYear" ] owner
+                    && not (owner.ContainsKey "ClubId")
+                    && not (owner.ContainsKey "Clauses")
+                then
+                    addField owner "Clauses" (toNode ContractClauses.none)
+                elif has [ "BuyerClubId"; "SellerClubId"; "Stage"; "Deadline" ] owner then
+                    result {
+                        do! addField owner "MaxFee" (toNode (Option<Money>.None))
+                        return! addField owner "BidsClose" (toNode (Option<DateTime>.None))
+                    }
+                // Minutes were never recorded before, so a career's past matches carry none.
+                elif
+                    has [ "TotalMatchesPlayed"; "RivalRecord" ] owner
+                    && not (owner.ContainsKey "MinutesPlayed")
+                then
+                    addField owner "MinutesPlayed" (toNode 0)
+                elif has [ "Loans"; "Assignments"; "Knowledge"; "Completed" ] owner then
+                    addField owner "PreContracts" (toNode (Map.empty<PlayerId, PreContract>))
+                elif
+                    has [ "Player"; "From"; "To"; "Fee"; "Date" ] owner
+                    && not (owner.ContainsKey "Route")
+                then
+                    let from = owner["From"]
+
+                    let path =
+                        if isNull from || JsonNode.DeepEquals(from, noClub) then
+                            TransferPath.FreeAgent
+                        else
+                            TransferPath.Negotiated
+
+                    addField owner "Route" (toNode path)
+                else
+                    Ok())
+            |> collect
+            |> Result.map ignore
+
+        result {
+            do! editTree save.Snapshot
+
+            for KeyValue(_, chunk) in save.Chunks do
+                do! editTree chunk
+
+            return save
+        }
+
+    /// Released saves are schema 11. Schemas 12 to 22 exist only in development builds; all of them load.
     let steps: SaveMigration list =
         [ 11, migrate11To12
           12, migrate12To13
@@ -575,7 +691,8 @@ module SaveMigrations =
           18, migrate18To19
           19, migrate19To20
           20, migrate20To21
-          21, migrate21To22 ]
+          21, migrate21To22
+          22, migrate22To23 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

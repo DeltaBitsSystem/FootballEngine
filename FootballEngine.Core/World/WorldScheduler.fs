@@ -82,69 +82,69 @@ module WorldScheduler =
 
     // A window's close retires or removes the free agents who sat out the whole window, so the pool is judged at each
     // window, not only at the July roll; a player freed during the window is left for the next one.
-    let private settleWindowClose (market: MarketConfig) (today: AgendaEvent list) (state: GameState) : GameState =
+    let private settleWindowClose (ctx: WorldContext) (state: GameState) : GameState =
         if
-            today
+            ctx.DayEvents
             |> List.exists (function
                 | WindowCloses _ -> true
                 | _ -> false)
         then
-            Population.settleWindowFreeAgents WorldEngineConfig.defaultWorldEngine.Population market state
+            Population.settleWindowFreeAgents ctx.Engine.Population ctx.Engine.Market state
         else
             state
 
     // The transfer market runs inside ResolveDecisions, in the order a day's deals need: completed operations, the
     // daily advance of open talks, the AI approach pass (which opens new talks after the advance has moved the old
     // ones), squad upkeep, then money. Youth is not here: the academy's intake and life cycle run at the season roll.
-    // Club finance settles the season's incoming bids once, on the preseason day the agenda announces.
-    let private runAgents
-        (balance: FootballEngine.Core.Match.BalanceConfig)
-        (today: AgendaEvent list)
-        (state: GameState)
-        (clock: WorldClock)
-        =
-        let market = WorldEngineConfig.defaultWorldEngine.Market
+    // Club finance settles the season's incoming bids once, on the preseason day the agenda announces. Each step reads
+    // the context refreshed onto the state it receives, so its index never describes a squad an earlier step changed.
+    let private runAgents (ctx: WorldContext) (state: GameState) (clock: WorldClock) =
+        let step (work: WorldContext -> GameState -> GameState) (state: GameState) =
+            work (WorldContext.refresh ctx state) state
 
         // National squads have no finances and no transfer market of their own: they are not agents of either.
         let professionalClubs =
-            state.Clubs |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
+            state.Clubs
+            |> Map.toList
+            |> List.choose (fun (id, club) -> if club.Kind = ClubKind.Professional then Some id else None)
 
         let financeAgents =
-            if WorldAgenda.contains PreseasonStarts today then
-                professionalClubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
+            // Boards revise their budgets once a season, when the winter window opens on how the season is going.
+            if WorldAgenda.contains (WindowOpens WindowKind.Winter) ctx.DayEvents then
+                professionalClubs |> List.map (ClubAgent.makeFinance ctx)
             else
                 []
 
-        let managerAgents =
-            professionalClubs
-            |> Map.keys
-            |> List.ofSeq
-            |> List.map (ManagerAgent.make balance market WorldEngineConfig.defaultWorldEngine.People)
+        let managerAgents = professionalClubs |> List.map (ManagerAgent.make ctx)
 
-        let finance = AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance
-
-        let transfer = TransferPhase.makeWithBalance balance state
+        let finance =
+            AgentTypes.mkPhase financeAgents (FinanceSupervisor.resolve ctx) Finance
 
         let approaches =
-            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer
-
+            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve ctx) PhaseTag.Transfer
 
         state
-        |> transfer.Run clock
-        |> TransferSupervisor.advance market WorldEngineConfig.defaultWorldEngine.People balance
+        |> step TransferPhase.run
+        |> step TransferSupervisor.advance
         |> approaches.Run clock
         // Scouting reads the day's market after the approaches, so a report never lands on a player already moved this day.
-        |> ScoutingSupervisor.resolve WorldEngineConfig.defaultWorldEngine.Scouting
-        |> SquadUpkeep.run market
-        |> settleWindowClose market today
+        |> step ScoutingSupervisor.resolve
+        |> step SquadUpkeep.run
+        // Contracts are answered after the day's signings, so a raise or a renewal reads the squad as it now stands.
+        |> step ContractDesk.run
+        // The team is picked once the day's signings, promotions and renewals have settled who is under contract.
+        |> step TeamSelection.run
+        |> step settleWindowClose
         |> finance.Run clock
 
     let executeDayWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig, policy: PausePolicy, clock: WorldClock, state: GameState)
         : Result<DayExecution, DayFailure> =
         let date: DateTime = state.CurrentDate.AddDays(1.0)
-        let today = WorldAgenda.eventsOn WorldEngineConfig.defaultWorldEngine state date
+        let today = WorldAgenda.eventsOn balance.World.Engine state date
         let candidate = { state with CurrentDate = date }
+        // One context for the day; each phase moves it onto the state it starts from.
+        let day = WorldContext.create balance today candidate
         let initial = { clock with PhaseHistory = [] }
         let run phase s c f = runPhase phase date c s f
 
@@ -160,7 +160,7 @@ module WorldScheduler =
             |> Result.bind (fun (s, c, traces) ->
                 run PrepareDay s c (fun c s ->
                     // Call-ups come before the day's matches, so a squad called up today can play on it.
-                    let s = NationalTeams.onAgenda WorldEngineConfig.defaultWorldEngine today s
+                    let s = NationalTeams.onAgenda day.Rules.World today s
 
                     if WorldAgenda.contains WeekStarts today then
                         TrainingPhase.makeWithBalance balance |> fun p -> p.Run c s, c
@@ -196,23 +196,14 @@ module WorldScheduler =
                     |> Result.map (fun (s2, c2, t) -> s2, c2, traces @ [ t ], fixtures))
             |> Result.bind (fun (s, c, traces, fixtures) ->
                 run ConfirmResults s c (fun c s ->
-                    FootballEngine.World.Phases.CompetitionProgress.advance
-                        WorldEngineConfig.defaultWorldEngine
-                        date
-                        s,
-                    c)
+                    FootballEngine.World.Phases.CompetitionProgress.advance day.Engine date s, c)
                 |> Result.bind (fun (s2, c2, t) ->
-                    run SettleObligations s2 c2 (fun c s -> FinancePhase.make.Run c s, c)
+                    run SettleObligations s2 c2 (fun c s -> FinancePhase.run (WorldContext.refresh day s) s, c)
                     |> Result.bind (fun (s3, c3, t2) ->
-                        // Pulse runs after the agents so it sees the day's transfers; no config carrier exists
-                        // for it yet, so the scheduler is the single place that supplies the defaults.
+                        // Pulse runs after the agents so it sees the day's transfers.
                         run ResolveDecisions s3 c3 (fun c s ->
-                            runAgents balance today s c
-                            |> FootballEngine.World.Pulse.WorldPulse.runOnAgenda
-                                today
-                                WorldPulseConfig.defaultWorldPulse
-                                date,
-                            c)
+                            let decided = runAgents (WorldContext.refresh day s) s c
+                            FootballEngine.World.Pulse.WorldPulse.run (WorldContext.refresh day decided) decided, c)
                         |> Result.bind (fun (s4, c4, t3) ->
                             run CloseDay s4 c4 (fun c s ->
                                 let nextClock = WorldClockOps.endDay c

@@ -10,7 +10,7 @@ open FootballEngine.World.Pulse
 
 module WorldAgendaTests =
 
-    let private engine = WorldEngineConfig.defaultWorldEngine
+    let private engine = WorldEngineConfig.defaults
     let private market = engine.Market
 
     let private world = lazy (WorldGenerationTests.generate 0xA6E0UL [])
@@ -41,7 +41,8 @@ module WorldAgendaTests =
           From = None
           To = buyer
           Fee = fee
-          Date = date }
+          Date = date
+          Route = TransferPath.FreeAgent }
 
     let private result
         (id: int)

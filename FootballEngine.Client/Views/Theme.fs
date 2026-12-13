@@ -6,9 +6,10 @@ open Avalonia.Controls
 open Avalonia.Media
 open FootballEngine.Settings
 
-/// "Stadium at night": a navy night sky, cards lit from above, one electric accent for actions,
-/// and broadcast-style condensed numerals. Every view reads colours from the values below, and
-/// `usePalette` swaps them at runtime, so an accent or contrast change reaches the whole app.
+/// "Stadium at night": a night sky, cards lit from above, one gold accent for actions, the grass
+/// of a floodlit pitch, and broadcast-style condensed numerals. Every view reads colours from the
+/// values below, and `usePalette` swaps them at runtime, so an accent or contrast change reaches
+/// the whole app.
 module Theme =
 
     type ThemePalette =
@@ -35,6 +36,8 @@ module Theme =
           Warning: string
           Danger: string
           Hot: string
+          Pitch: string
+          PitchStripe: string
           FocusRing: string
           DisabledSurface: string
           DisabledText: string }
@@ -88,10 +91,15 @@ module Theme =
           AccentPressed = "#C79A32"
           OnAccent = "#0D0F12"
           AccentAlt = "#5B9EE8"
-          Success = "#32C98A"
+          // Floodlit grass rather than mint: the status green belongs to the same pitch as Pitch,
+          // light enough for 7:1 on cards.
+          Success = "#5DBB78"
           Warning = "#E8A838"
           Danger = "#E85662"
           Hot = "#E87A3E"
+          // Mowing stripes of a pitch under floodlights, darkened to sit beside the night greys.
+          Pitch = "#1B4A2A"
+          PitchStripe = "#245C36"
           FocusRing = "#F2EFE9"
           DisabledSurface = "#1F242D"
           DisabledText = "#58554F" }
@@ -181,6 +189,8 @@ module Theme =
     let mutable Danger = night.Danger
     let mutable Negative = night.Danger
     let mutable Hot = night.Hot
+    let mutable Pitch = night.Pitch
+    let mutable PitchStripe = night.PitchStripe
     let mutable DragBorder = night.AccentAlt
     let mutable DragOverlay = withAlpha "22" night.AccentAlt
     let mutable FocusRing = night.FocusRing
@@ -464,6 +474,8 @@ module Theme =
         Danger <- palette.Danger
         Negative <- palette.Danger
         Hot <- palette.Hot
+        Pitch <- palette.Pitch
+        PitchStripe <- palette.PitchStripe
         DragBorder <- palette.AccentAlt
         DragOverlay <- withAlpha "22" palette.AccentAlt
         FocusRing <- palette.FocusRing
@@ -532,7 +544,7 @@ module Theme =
         elif morale > 45 then Warning
         else Danger
 
-    /// Position chips: amber keepers, blue defenders, mint midfield, orange attack.
+    /// Position chips: amber keepers, blue defenders, grass-green midfield, orange attack.
     let positionColor (pos: Domain.Position) =
         match pos with
         | Domain.GK -> Warning

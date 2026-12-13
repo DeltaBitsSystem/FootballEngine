@@ -11,7 +11,7 @@ open FootballEngine.World.Pulse
 /// and fills the ground for them.
 module RivalryTests =
 
-    let private rivalry = WorldEngineConfig.defaultWorldEngine.Rivalry
+    let private rivalry = WorldEngineConfig.defaults.Rivalry
     let private day = WorldGenerationTests.startDate.Date
 
     let private world () =
@@ -92,7 +92,7 @@ module RivalryTests =
                   Expect.equal heats [ 10.0; 20.0; 30.0 ] "each final adds the final's heat"
                   Expect.equal (rivalryBornCount news) 1 "the announcement is made on the crossing only"
 
-                  let published = NewsDesk.publish WorldPulseConfig.defaultWorldPulse day news state
+                  let published = NewsDesk.publish WorldPulseConfig.defaults day news state
 
                   Expect.equal
                       (published.News
@@ -205,7 +205,7 @@ module RivalryTests =
                           Competitions = gs.Competitions |> Map.add league.Id { comp with Fixtures = fixtures } }
 
                   let previews (gs: GameState) =
-                      MatchStories.clasicoPreviews WorldPulseConfig.defaultWorldPulse gs day
+                      MatchStories.clasicoPreviews RivalryConfig.defaults WorldPulseConfig.defaults gs day
                       |> List.choose (fun (kind, _, _, _, _) ->
                           match kind with
                           | NewsKind.Clasico(h, a) -> Some(h, a)
@@ -235,12 +235,13 @@ module RivalryTests =
             "Gate"
             [ testCase "a rivalry fills more of the ground than the same fixture between strangers"
               <| fun _ ->
-                  let config = WorldEngineConfig.defaultWorldEngine.Economy
+                  let config = WorldEngineConfig.defaults.Economy
 
                   let stranger =
-                      FootballEngine.World.Economy.attendance config 6000 6000 50 false false
+                      FootballEngine.World.Economy.attendance config RivalryConfig.defaults 6000 6000 50 false false
 
-                  let derby = FootballEngine.World.Economy.attendance config 6000 6000 50 false true
+                  let derby =
+                      FootballEngine.World.Economy.attendance config RivalryConfig.defaults 6000 6000 50 false true
 
                   Expect.isGreaterThan derby stranger "the derby sells more seats" ]
 

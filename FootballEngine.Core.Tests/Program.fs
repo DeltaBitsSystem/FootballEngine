@@ -136,6 +136,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Players.ShotBlockTests.shotBlockTests
           FootballEngine.Core.Tests.Systems.Team.MarkingTests.tests
           FootballEngine.Core.Tests.Systems.Team.MovementTests.tests
+          FootballEngine.Core.Tests.Systems.Team.CollectiveAndIndividualIntelligenceTests.tests
           FootballEngine.Core.Tests.Systems.Players.AerialPlayTests.aerialPlayTests
           schedulerTests
           FootballEngine.Core.Tests.Stepper.CognitionThreadTests.ownershipTests
@@ -161,6 +162,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Players.TackleFoulTests.tests
           FootballEngine.Core.Tests.Systems.Players.InjuryTests.tests
           FootballEngine.Core.Tests.Systems.MatchCausesTests.tests
+          FootballEngine.Core.Tests.Systems.GoalCatalogTests.tests
           FootballEngine.Core.Tests.Systems.MatchReportTests.tests
           FootballEngine.Core.Tests.Systems.Players.OfficialsTests.tests
           FootballEngine.Core.Tests.Systems.Players.RestartWaitTests.tests
@@ -204,6 +206,8 @@ let main argv =
           worldKernelTests
           FootballEngine.Core.Tests.World.TransfersTests.tests
           FootballEngine.Core.Tests.World.AiMarketTests.tests
+          FootballEngine.Core.Tests.World.ClubIdentityTests.tests
+          FootballEngine.Core.Tests.World.LiveMarketTests.tests
           competitionTests
           FootballEngine.Core.Tests.World.CompetitionProgressTests.tests
           c07Tests
@@ -222,6 +226,8 @@ let main argv =
           FootballEngine.Core.Tests.World.Pulse.MarketStoriesTests.tests
           FootballEngine.Core.Tests.World.PeopleTests.tests
           FootballEngine.Core.Tests.World.SituationTests.tests
+          FootballEngine.Core.Tests.World.ClubFacilitiesTests.tests
+          FootballEngine.Core.Tests.World.YouthPriorityTests.tests
           FootballEngine.Core.Tests.World.WorldScoutingTests.tests
           FootballEngine.Core.Tests.World.RivalryTests.tests ]
 

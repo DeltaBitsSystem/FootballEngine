@@ -43,8 +43,8 @@ primary can be loaded from its previous full backup; replacing a slot also
 replaces its backup, so an old career cannot reappear as a new career. No
 Schema migrations are applied in memory. `SaveMigrations.steps` holds one step per
 schema, each leaving the JSON in the next schema; the steps run in order from the
-stored schema up to `CurrentSchema` (13) before typed decoding. Released schema
-11 and development schema 12 load. Schemas below 11 are incompatible because no
+stored schema up to `CurrentSchema` (23) before typed decoding. Released schema
+11 and development schemas 12 to 22 load. Schemas below 11 are incompatible because no
 migration exists for them. A schema newer than `CurrentSchema` is incompatible
 and is never migrated downwards. Stored bytes are hash-checked before any step
 runs, so corruption detection is unchanged; migrated bytes get new chunk hashes,
@@ -104,13 +104,15 @@ background task starts, rather than depending on later ambient directory state.
 | 11 | Released | Baseline. |
 | 12 | Development, c7e4926 | `11 -> 12`: `Club.Finance.Archive` (c5a8d77) defaults to `[]`; `GameState.FormerPlayers` (c7e4926) defaults to `{}`. |
 | 13 | Current | `12 -> 13`: the payload clock loses `Current` and `PendingEvents` (ab45b72). `Club.Kind` defaults to `Professional` (a3f8338). `Club.Board` defaults to `{ Patience = 50; Ambition = 50 }`, `ObjectiveExpectedRank` and `PendingPointsDeduction` to `0`, `LastAdministration` to `null` (62fa860). `Club.AcademyQuality` defaults to `1.0` and `Club.AcademyRevealed` to `false` (23f9b33). `Player.History` gets one open spell per contracted or youth-prospect player at his club, dated from the save's current date, with `SkillAtJoin` set to his current skill; free agents and retired players get `[]` (f1d2eac). `GameState.Rivalries` (f1d2eac), `GameState.InternationalRecords` (a3f8338), `GameState.ManagerMilestones` (23f9b33) default to `{}`; `GameState.Situations` defaults to `[]` and `GameState.NextSituationId` to `1` (23f9b33). `PlayerKnowledge.Evidence` defaults to `[]` (60b2c8f). |
+| 14 to 22 | Development | One step each in `SaveMigrations.fs`; each step's comment says what it changes. This table does not repeat them yet. |
+| 23 | Current | `22 -> 23`: `Club.Philosophy` moves into a new `Club.Identity` (model `Balanced`, the board's neutral patience). `Club.Infrastructure` gets academy, training and scouting at `Reputation / ReputationPerLevel`, capped at `MaxLevel`. `Club.Finance` loses `Facilities` and gains `InfrastructureBudget = 0`, `Control = Clear` and `Sponsor = null`, so the next season roll signs a shirt deal. Every player contract gains empty `Clauses`; every negotiation gains `MaxFee` and `BidsClose` as `null`; the market gains an empty `PreContracts`; each completed transfer gains `Route`, `FreeAgent` when it had no seller and `Negotiated` otherwise. |
 
 A migrated career has no national squads: `NationalTeamGen.ensureTeams` creates
 them at the next season roll, as it does for any country that becomes eligible.
 Balance changes (for example `WorldConfig` and `TrainingConfig` fields) are not
 schema changes; they surface as `ConfigChanged`.
 
-Schema 13 in this table is `CurrentSchema`; the fixture tests in
+Schema 23 in this table is `CurrentSchema`; the fixture tests in
 `FootballEngine.Client.Tests/SaveMigrationTests.fs` build schema 11 and 12 saves
 by removing exactly these fields.
 

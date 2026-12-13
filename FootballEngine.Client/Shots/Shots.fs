@@ -3,6 +3,7 @@ namespace FootballEngine
 open System
 open System.IO
 open System.Diagnostics
+open System.Runtime.InteropServices
 open Avalonia
 open Avalonia.Controls
 open Avalonia.Media.Imaging
@@ -84,6 +85,12 @@ module Shots =
             ViewerGoalSecond: int
             /// Camera for recorded clips; the viewer default when absent.
             VideoCamera: ViewerCamera option
+            /// Record clips with the play reading drawn over the pitch.
+            VideoReading: bool
+            /// Keep only the lossless master, for a caller that encodes its own outputs from it.
+            VideoMasterOnly: bool
+            /// Match ticks a stepped capture releases at once; the presentation stream keeps 64 poses.
+            VideoReleaseChunk: int
             /// Record only the native 3D surface instead of the whole window.
             VideoSurfaceOnly: bool
             /// Frame by frame capture: exact match time per frame however slow the render, keeping the lossless frames.
@@ -296,6 +303,9 @@ module Shots =
                   ViewerSceneFrames = positiveValue "--viewer-frames" 120
                   ViewerGoalSecond = nonNegativeValue "--viewer-goal-at" 0
                   VideoSurfaceOnly = args |> Array.contains "--video-surface"
+                  VideoReading = args |> Array.contains "--video-reading"
+                  VideoMasterOnly = args |> Array.contains "--video-master-only"
+                  VideoReleaseChunk = min 60 (positiveValue "--video-chunk" 30)
                   VideoStepped = args |> Array.contains "--video-stepped"
                   VideoLiveFull = args |> Array.contains "--video-live-full"
                   VideoSetPieces = setPieces
@@ -380,7 +390,7 @@ module Shots =
         let gs =
             if opts.Unemployed then
                 Career.dismiss gs.CurrentDate "Board confidence collapsed" gs.UserStaffId gs
-                |> FootballEngine.World.Pulse.JobMarket.refresh WorldPulseConfig.defaultWorldPulse true gs.CurrentDate
+                |> FootballEngine.World.Pulse.JobMarket.refresh WorldPulseConfig.defaults true gs.CurrentDate
             else
                 gs
 
@@ -642,6 +652,126 @@ module Shots =
         Process.Start info
 
     /// X11 import of one window id; the native WebGPU child is invisible to Avalonia's own offscreen renderer.
+    /// Grabs a native window's pixels in process and streams them to one ffmpeg encoder. Writing a PNG per frame
+    /// through ImageMagick cost most of a stepped capture; raw frames on a pipe cost a copy.
+    module private WindowGrab =
+        [<DllImport("libX11.so.6", EntryPoint = "XOpenDisplay")>]
+        extern nativeint openDisplay(nativeint name)
+
+        [<DllImport("libX11.so.6", EntryPoint = "XCloseDisplay")>]
+        extern int closeDisplay(nativeint display)
+
+        [<DllImport("libX11.so.6", EntryPoint = "XGetGeometry")>]
+        extern int getGeometry(
+            nativeint display,
+            unativeint drawable,
+            unativeint& root,
+            int& x,
+            int& y,
+            uint32& width,
+            uint32& height,
+            uint32& border,
+            uint32& depth
+        )
+
+        [<DllImport("libX11.so.6", EntryPoint = "XGetImage")>]
+        extern nativeint getImage(
+            nativeint display,
+            unativeint drawable,
+            int x,
+            int y,
+            uint32 width,
+            uint32 height,
+            unativeint planeMask,
+            int format
+        )
+
+        [<DllImport("libX11.so.6", EntryPoint = "XDestroyImage")>]
+        extern int destroyImage(nativeint image)
+
+        // XImage field offsets on 64-bit Linux: data pointer, bytes_per_line, bits_per_pixel.
+        let private dataOffset = 16
+        let private strideOffset = 44
+        let private bitsOffset = 48
+        let private zPixmap = 2
+
+        type Recorder(window: uint64, fps: int, output: string, encoderArgs: string) =
+            let display = openDisplay 0n
+
+            let width, height =
+                let mutable root = 0un
+                let mutable x = 0
+                let mutable y = 0
+                let mutable w = 0u
+                let mutable h = 0u
+                let mutable border = 0u
+                let mutable depth = 0u
+
+                if display = 0n then
+                    invalidOp "No X display for window capture."
+
+                if getGeometry (display, unativeint window, &root, &x, &y, &w, &h, &border, &depth) = 0 then
+                    invalidOp "The capture window has no geometry."
+
+                // H.264 in 4:2:0 needs even dimensions.
+                int w &&& ~~~1, int h &&& ~~~1
+
+            let encoder =
+                let info =
+                    ProcessStartInfo("ffmpeg", UseShellExecute = false, RedirectStandardInput = true)
+
+                info.RedirectStandardError <- true
+
+                info.Arguments <-
+                    $"-y -hide_banner -loglevel error -f rawvideo -pix_fmt bgr0 -s {width}x{height} -framerate {fps} -i - {encoderArgs} \"{output}\""
+
+                Process.Start info
+
+            let errors = encoder.StandardError.ReadToEndAsync()
+            let input = encoder.StandardInput.BaseStream
+            let row = Array.zeroCreate<byte> (width * 4)
+
+            member _.Width = width
+            member _.Height = height
+
+            member _.Grab() =
+                let image =
+                    getImage (display, unativeint window, 0, 0, uint32 width, uint32 height, ~~~0un, zPixmap)
+
+                if image = 0n then
+                    invalidOp "XGetImage returned no image."
+
+                try
+                    let data = Marshal.ReadIntPtr(image, dataOffset)
+                    let stride = Marshal.ReadInt32(image, strideOffset)
+                    let bits = Marshal.ReadInt32(image, bitsOffset)
+
+                    if bits <> 32 then
+                        invalidOp $"Window capture expects 32-bit pixels, got {bits}."
+
+                    for y in 0 .. height - 1 do
+                        Marshal.Copy(data + nativeint (y * stride), row, 0, row.Length)
+                        input.Write(row, 0, row.Length)
+                finally
+                    destroyImage image |> ignore
+
+            member _.Finish() =
+                input.Flush()
+                input.Close()
+                encoder.WaitForExit()
+                closeDisplay display |> ignore
+
+                if encoder.ExitCode <> 0 then
+                    invalidOp $"Encoding the capture failed: {errors.GetAwaiter().GetResult()}"
+
+            interface IDisposable with
+                member this.Dispose() =
+                    if not encoder.HasExited then
+                        try
+                            this.Finish()
+                        with _ ->
+                            ()
+
     let private importWindow (id: uint64) (path: string) =
         let info =
             ProcessStartInfo("import", UseShellExecute = false, RedirectStandardError = true)
@@ -675,6 +805,34 @@ module Shots =
             use bmp = new RenderTargetBitmap(PixelSize(w, h), Vector(96.0, 96.0))
             bmp.Render(window)
             bmp.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default)
+
+    /// The viewing copy of a lossless master: the same frames in 4:2:0 at a quality that hides the conversion.
+    let private encodeMaster (output: string) (master: string) =
+        let info =
+            ProcessStartInfo("ffmpeg", UseShellExecute = false, RedirectStandardError = true)
+
+        for argument in
+            [ "-y"
+              "-hide_banner"
+              "-loglevel"
+              "error"
+              "-i"
+              master
+              "-c:v"
+              "libx264"
+              "-crf"
+              "14"
+              "-pix_fmt"
+              "yuv420p"
+              output ] do
+            info.ArgumentList.Add argument
+
+        use encoder = Process.Start info
+        let errors = encoder.StandardError.ReadToEnd()
+        encoder.WaitForExit()
+
+        if encoder.ExitCode <> 0 then
+            eprintfn $"[video] encoding {output} failed: {errors}"
 
     let private encodeVideo (output: string) (fps: int) framesDir =
         do
@@ -1116,6 +1274,104 @@ module Shots =
                                         $"[scenes] --match-index {index} --match-seed {executionSeed} shootout={shootout} dropped-ball={dropped} free-kick-direct={directShot} indirect-free-kick={indirect} penalty={penalty}"
         | _ -> eprintfn "[scenes] demo state is not in game"
 
+    /// Headless goal search for recording: the demo fixture played under execution seeds 1..`seeds` (their
+    /// `--match-seed`), every goal read as a move by `GoalCatalog` and written to `path` as tab separated rows, the
+    /// most interesting first. Each row carries the arguments that record it.
+    let goalCatalog (seeds: int) (path: string) (state: State) =
+        match state.Mode with
+        | InGame(gs, _) ->
+            match GameState.getUserNextFixture gs with
+            | None -> eprintfn "[catalog] the demo career has no pending user fixture"
+            | Some(fixtureId, _) ->
+                // The same balance and preparation the live match uses, so a row's seed replays the same goal.
+                let balance = WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings)
+                let wall = Stopwatch.StartNew()
+                let secondsPerTick = 1.0 / float SimulationClock.defaultClock.SubTicksPerSecond
+
+                let nameOf (player: PlayerId option) =
+                    player
+                    |> Option.bind (fun id -> Map.tryFind id gs.Players)
+                    |> Option.map _.Name
+                    |> Option.defaultValue "-"
+
+                let originText =
+                    function
+                    | Intercepted -> "interception"
+                    | Tackled -> "tackle"
+                    | Counterpressed -> "counterpress"
+                    | FromRestart kind -> $"restart:{kind}"
+                    | LooseBall -> "loose-ball"
+
+                let rows =
+                    [| 1UL .. uint64 seeds |]
+                    |> Array.Parallel.collect (fun executionSeed ->
+                        match
+                            WorldRunner.prepareUserMatchJobWithBalance
+                                balance
+                                state.WorldClock
+                                { gs with
+                                    ExecutionSeed = executionSeed }
+                                fixtureId
+                        with
+                        | Error error ->
+                            eprintfn $"[catalog] seed {executionSeed}: {error}"
+                            [||]
+                        | Ok job ->
+                            match
+                                Simulator.runMatch Scheduler.systems job.Input.Context job.Input.Seed MatchRunMode.Fast
+                            with
+                            | Error error ->
+                                eprintfn $"[catalog] seed {executionSeed}: %A{error}"
+                                [||]
+                            | Ok outcome ->
+                                outcome.Events
+                                |> GoalCatalog.ofEvents (GoalCatalog.sideIn job.Input.Context)
+                                |> List.map (fun move -> executionSeed, move)
+                                |> Array.ofList)
+                    |> Array.sortByDescending (fun (_, move) -> move.Interest)
+
+                let line (executionSeed: uint64, move: GoalMove) =
+                    let goalSecond = int (float move.Tick * secondsPerTick)
+                    let startSecond = int (float move.MoveStart * secondsPerTick)
+
+                    let patterns =
+                        match move.Patterns with
+                        | [] -> "-"
+                        | patterns -> patterns |> List.map string |> String.concat ","
+
+                    String.concat
+                        "\t"
+                        [ $"{move.Interest:F1}"
+                          string executionSeed
+                          string goalSecond
+                          string (goalSecond - startSecond)
+                          string move.Side
+                          nameOf move.Scorer
+                          nameOf move.Assist
+                          originText move.Origin
+                          string move.Passes
+                          string move.Players
+                          $"{move.StartDistance:F0}"
+                          $"{move.ShotDistance:F0}"
+                          string move.Dribbles
+                          (if move.Crossed then "cross" else "-")
+                          patterns
+                          $"{move.XG:F2}" ]
+
+                let header =
+                    "interest\tseed\tsecond\tmove-seconds\tside\tscorer\tassist\torigin\tpasses\tplayers\tstart-m\tshot-m\tdribbles\tcross\tpatterns\txg"
+
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath path))
+                |> ignore
+
+                File.WriteAllLines(path, Array.append [| header |] (rows |> Array.map line))
+
+                printfn $"[catalog] {rows.Length} goals from {seeds} seeds in {wall.Elapsed.TotalSeconds:F1}s -> {path}"
+
+                for row in rows |> Array.truncate 10 do
+                    printfn $"[catalog] {line row}"
+        | _ -> eprintfn "[catalog] demo state is not in game"
+
     let runLoop
         (window: Window)
         (getDispatch: unit -> (Msg -> unit) option)
@@ -1342,6 +1598,13 @@ module Shots =
             // Between two steps nothing else paces the capture, and a loaded GPU can then be one more frame behind.
             let framesUntilShown = 5
 
+            // Frames still to present after the asked-for frame was submitted: the swapchain shows it one or two
+            // frames later. Counting frames alone repeated frames at the ultra tier, where the GPU falls further behind.
+            let framesAfterSubmit = 3
+
+            // Under the 64 poses the presentation stream keeps, so every frame of a chunk still finds its pose.
+            let videoReleaseChunk = ctx.Opts.VideoReleaseChunk * 1<subtick>
+
             // Commands carry the revision they expect, so the next one waits until this one was applied.
             let sendAcked dispatch payload =
                 async {
@@ -1390,6 +1653,15 @@ module Shots =
                     camera
                     |> Option.iter (fun camera ->
                         Dispatcher.UIThread.Invoke(fun () -> dispatch (LiveMsg(LiveMsg.SelectViewerCamera camera))))
+
+                    if ctx.Opts.VideoReading then
+                        Dispatcher.UIThread.Invoke(fun () -> dispatch (LiveMsg(LiveMsg.SetReadPlay true)))
+
+                    // Surface footage is the pitch alone; an open side panel would leave its cut-out as a black band.
+                    if ctx.Opts.VideoSurfaceOnly then
+                        Dispatcher.UIThread.Invoke(fun () ->
+                            dispatch (LiveMsg(LiveMsg.SelectManagerWorkspace None))
+                            dispatch (LiveMsg(LiveMsg.SetCleanView true)))
                 }
 
             // Goal clips keep the `01`, `02` names and the lead and tail windows around each goal.
@@ -1419,9 +1691,7 @@ module Shots =
                         // Kept after encoding: published media is scaled and encoded from lossless frames, never from the mp4.
                         let framesDir = $"{stem}-{clip.Name}-frames"
 
-                        if ctx.Opts.VideoStepped then
-                            Directory.CreateDirectory(framesDir) |> ignore
-
+                        if ctx.Opts.VideoStepped && Directory.Exists framesDir then
                             for stale in Directory.EnumerateFiles(framesDir, "*.png") do
                                 File.Delete stale
 
@@ -1489,19 +1759,30 @@ module Shots =
                             let wall = Stopwatch.StartNew()
                             let mutable frame = 0
                             let mutable tick = max (toTick start) (liveTick ())
+                            let mutable releasedTo = tick
 
-                            // Each frame releases the match by exactly one frame of match time and grabs it once
-                            // the viewer has caught up, so the clip runs at match speed however slow a capture is.
+                            // Each frame shows exactly one frame of match time once the viewer has caught up, so the
+                            // clip runs at match speed however slow a capture is.
                             let firstTick = float tick
 
                             let step =
                                 float SimulationClock.defaultClock.SubTicksPerSecond / float ctx.Opts.VideoFps
 
+                            let grabSurface =
+                                ctx.Opts.VideoSurfaceOnly && ViewerDiagnostics.nativeWindowId () <> 0UL
+
+                            if not grabSurface then
+                                Directory.CreateDirectory(framesDir) |> ignore
+
+                            // The surface is grabbed in process into a lossless master; the PNG route stays for
+                            // captures of the whole window. The recorder opens on the first frame, once the layout
+                            // that hides the dock has given the surface its final size.
+                            let mutable recorder: WindowGrab.Recorder option = None
+
                             while frame < ctx.Opts.VideoFrames
                                   && firstTick + float frame * step < float stopAt - 1e-6
                                   && not (ended ()) do
                                 let target = firstTick + float (frame + 1) * step
-                                let held = tick
                                 tick <- int (ceil (target - 1e-6)) * 1<subtick>
                                 ViewerDiagnostics.pinPresentationTick (Some target)
 
@@ -1509,40 +1790,79 @@ module Shots =
                                     Some(target / float SimulationClock.defaultClock.SubTicksPerSecond)
                                 )
 
-                                if tick <> held then
-                                    do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt tick)
+                                // The match is released a chunk at a time: a hold per frame cost a runtime round trip
+                                // each, and the pinned tick still picks the pose, from the poses the stream keeps.
+                                if tick > releasedTo then
+                                    releasedTo <- min stopAt (tick + videoReleaseChunk)
+                                    do! sendAcked dispatch (FootballEngine.LiveMatch.HoldAt releasedTo)
 
                                 let deadline = Stopwatch.StartNew()
 
                                 while liveTick () < tick
                                       && not (ended ())
                                       && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
-                                    do! Async.Sleep 2
+                                    do! Async.Sleep 1
 
                                 ViewerDiagnostics.beginWindow ()
 
-                                while ViewerDiagnostics.windowFrames () < framesUntilShown
-                                      && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
-                                    do! Async.Sleep 2
+                                if grabSurface then
+                                    while ViewerDiagnostics.submittedPresentationTick () < target - 0.5
+                                          && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
+                                        do! Async.Sleep 1
+
+                                    ViewerDiagnostics.beginWindow ()
+
+                                    // XWayland completes the 3D child's present when the top-level window commits; a
+                                    // paused page commits nothing, so each frame repaints it to let the picture through.
+                                    while ViewerDiagnostics.windowFrames () < framesAfterSubmit
+                                          && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
+                                        do!
+                                            Dispatcher.UIThread
+                                                .InvokeAsync(
+                                                    (fun () ->
+                                                        window.InvalidateVisual()
+                                                        window.UpdateLayout()),
+                                                    DispatcherPriority.Render
+                                                )
+                                                .GetTask()
+                                            |> Async.AwaitTask
+
+                                        do! Async.Sleep 1
+                                else
+                                    while ViewerDiagnostics.windowFrames () < framesUntilShown
+                                          && deadline.Elapsed < TimeSpan.FromSeconds 10.0 do
+                                        do! Async.Sleep 1
 
                                 ViewerDiagnostics.endWindow ()
 
                                 if deadline.Elapsed >= TimeSpan.FromSeconds 10.0 then
                                     eprintfn $"[video] warning: frame {frame} was not presented at tick {tick}"
 
-                                do!
-                                    Dispatcher.UIThread
-                                        .InvokeAsync((fun () -> window.UpdateLayout()), DispatcherPriority.Render)
-                                        .GetTask()
-                                    |> Async.AwaitTask
+                                if grabSurface then
+                                    let active =
+                                        match recorder with
+                                        | Some active -> active
+                                        | None ->
+                                            let created =
+                                                new WindowGrab.Recorder(
+                                                    ViewerDiagnostics.nativeWindowId (),
+                                                    ctx.Opts.VideoFps,
+                                                    $"{stem}-{clip.Name}-master.mkv",
+                                                    "-c:v libx264rgb -preset ultrafast -qp 0"
+                                                )
 
-                                let framePath = Path.Combine(framesDir, $"%06d{frame}.png")
-                                let surface = ViewerDiagnostics.nativeWindowId ()
+                                            recorder <- Some created
+                                            created
 
-                                // The 3D surface alone gives clean footage without the page chrome around it.
-                                if ctx.Opts.VideoSurfaceOnly && surface <> 0UL then
-                                    importWindow surface framePath
+                                    active.Grab()
                                 else
+                                    do!
+                                        Dispatcher.UIThread
+                                            .InvokeAsync((fun () -> window.UpdateLayout()), DispatcherPriority.Render)
+                                            .GetTask()
+                                        |> Async.AwaitTask
+
+                                    let framePath = Path.Combine(framesDir, $"%06d{frame}.png")
                                     Dispatcher.UIThread.Invoke(fun () -> captureTo window framePath true)
 
                                 frame <- frame + 1
@@ -1560,7 +1880,14 @@ module Shots =
                                 $"[video] clip {clip.Name}: {frame} frames at {fps} fps, captured in {wall.Elapsed.TotalSeconds:F1}s -> {output}"
 
                             ViewerDiagnostics.pinWindSeconds None
-                            encodeVideo output fps framesDir
+
+                            match recorder with
+                            | Some active ->
+                                active.Finish()
+
+                                if not ctx.Opts.VideoMasterOnly then
+                                    encodeMaster output $"{stem}-{clip.Name}-master.mkv"
+                            | None -> encodeVideo output fps framesDir
                 }
 
             // Fixed validation scenes: the same seed, match second and camera every run, so a change in the image is

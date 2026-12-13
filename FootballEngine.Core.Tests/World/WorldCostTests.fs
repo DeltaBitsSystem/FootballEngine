@@ -73,7 +73,13 @@ module WorldCostTests =
           CurrentSkill = 70
           PotentialSkill = 75
           Reputation = 1000
-          Affiliation = Contracted(clubId, { Salary = salary; ExpiryYear = 2030 })
+          Affiliation =
+            Contracted(
+                clubId,
+                { Salary = salary
+                  ExpiryYear = 2030
+                  Clauses = ContractClauses.none }
+            )
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           SeasonStartSkill = 0 }
@@ -104,7 +110,9 @@ module WorldCostTests =
               AcademyQuality = 1.0
               AcademyRevealed = false
               TeamSheet = None
-              Identity = None }
+              Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+              // A reputation of 100 starts a club with no facilities, so the week's only bill is its wages.
+              Infrastructure = FootballEngine.World.ClubInfrastructure.none }
 
         { CurrentDate = start
           Rivalries = Map.empty
@@ -141,23 +149,23 @@ module WorldCostTests =
 
     /// Runs the finance phase once per day for `days` days, starting on the current date of `gs`.
     let private runDays (days: int) (gs: GameState) : GameState =
-        let clock = WorldClockOps.init ()
-
         // These cases count the wage bill and the records it leaves; the facilities upkeep is another weekly bill with
         // its own tests in EconomyTests, so it is switched off here to keep the arithmetic about wages alone.
-        let engine = WorldEngineConfig.defaultWorldEngine
+        let engine = WorldEngineConfig.defaults
 
-        let phase =
-            FinancePhase.makeWith
-                { engine with
-                    Economy =
-                        { engine.Economy with
-                            FacilitiesRevenueShare = 0.0 } }
+        let engine =
+            { engine with
+                Economy =
+                    { engine.Economy with
+                        FacilitiesRevenueShare = 0.0 } }
+
+        let rules = WorldTestContext.balanceWithEngine engine
 
         [ 1..days ]
         |> List.fold
             (fun (state: GameState) _ ->
-                let settled = phase.Run clock state
+                let today = WorldAgenda.eventsOn engine state state.CurrentDate
+                let settled = FinancePhase.run (WorldContext.create rules today state) state
 
                 { settled with
                     CurrentDate = settled.CurrentDate.AddDays 1.0 })
@@ -167,7 +175,7 @@ module WorldCostTests =
 
     // The club is in no league, so it takes the deepest broadcast rate; reputation 100 sets its sponsorship.
     let private weeklyIncome =
-        let economy = EconomyConfig.defaultEconomy
+        let economy = EconomyConfig.defaults
         List.last economy.BroadcastPerWeek + economy.SponsorPerReputationPerWeek * 100m
 
     let tests =
@@ -226,7 +234,7 @@ module WorldCostTests =
                   // record is therefore at most retention + 31 days old. A window of L days holds at most
                   // (L - 1) / 7 + 1 Mondays, and each Monday leaves one obligation plus four ledger entries: the wage's
                   // accrual and payment, and the week's broadcast and sponsorship credits.
-                  let retention = WorldEngineConfig.defaultWorldEngine.LedgerRetentionDays
+                  let retention = WorldEngineConfig.defaults.LedgerRetentionDays
                   let windowDays = retention + 31
                   let mondays = (windowDays - 1) / 7 + 1
                   let bound = 5 * mondays

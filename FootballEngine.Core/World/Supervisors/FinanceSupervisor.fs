@@ -6,89 +6,38 @@ open FootballEngine.Domain
 open FootballEngine.World
 open FootballEngine.World.Agents
 
+/// Settles the boards' budget revisions. Each board revises only its own club, so the one conflict is two revisions
+/// for one club, and the first in agent order stands.
 module FinanceSupervisor =
 
-    let private applyIntent (state: GameState) (intent: Intent<ClubFinanceIntent>) =
+    let private revisionName (revision: BudgetRevision) =
+        match revision with
+        | PushForObjective -> "push"
+        | InvestInInfrastructure -> "infrastructure"
+
+    let private apply (state: GameState) (intent: Intent<ClubFinanceIntent>) : GameState =
         match intent.Payload with
-        | BypassAcceptOffer negId ->
-            match state.PendingNegotiations |> Map.tryFind negId with
-            | Some neg ->
-                match state.Players |> Map.tryFind neg.PlayerId with
-                | Some player ->
-                    let newSalary = Player.playerSalary player.CurrentSkill
-
-                    let fee =
-                        match neg.Stage with
-                        | OfferMade f
-                        | CounterReceived(f, _)
-                        | AwaitingPlayerResponse(f, _) -> f
-                        | _ -> Player.playerValue player.CurrentSkill
-
-                    match state.Clubs |> Map.tryFind neg.BuyerClubId, state.Clubs |> Map.tryFind neg.SellerClubId with
-                    | Some buyer, Some seller ->
-                        match Transfer.complete buyer seller player fee newSalary 3 state with
-                        | Ok gs ->
-                            { gs with
-                                PendingNegotiations = gs.PendingNegotiations |> Map.remove negId }
-                        | Error _ -> state
-                    | _ -> state
-                | None -> state
+        | ReviseBudget(clubId, budget, revision) ->
+            match state.Clubs |> Map.tryFind clubId with
             | None -> state
-        | ForwardOfferToManager _ -> state
-        | AssignSeasonBudget(clubId, tb, wb) ->
-            state.Clubs
-            |> Map.tryFind clubId
-            |> Option.map (fun club ->
-                { state with
-                    Clubs =
-                        state.Clubs
-                        |> Map.add
-                            clubId
-                            { club with
-                                Finance =
-                                    club.Finance
-                                    |> Finance.approveBudget
-                                        state.CurrentDate
-                                        $"budget:{int clubId}:{state.Season}"
-                                        "Board allocation"
-                                        tb
-                                        wb
-                                    |> Result.defaultValue club.Finance } })
-            |> Option.defaultValue state
+            | Some club ->
+                // The operation id names the club, season and kind, so the ledger of events traces every revision.
+                match
+                    Finance.approveBudget
+                        state.CurrentDate
+                        $"budget-revision:{int clubId}:{state.Season}:{revisionName revision}"
+                        $"Board revision: {revisionName revision}"
+                        budget
+                        club.Finance
+                with
+                | Ok finance ->
+                    { state with
+                        Clubs = state.Clubs |> Map.add clubId { club with Finance = finance } }
+                | Error _ -> state
 
-    let private detectBudgetConflicts (state: GameState) (intents: Intent<ClubFinanceIntent> list) =
+    let resolve (_ctx: WorldContext) (state: GameState) (intents: Intent<ClubFinanceIntent> list) : GameState =
         intents
-        |> List.groupBy (fun i ->
-            match i.AgentId with
-            | ClubAgentId id -> id
-            | _ -> ClubId(-1))
-        |> List.choose (fun (clubId, group) ->
-            state.Clubs
-            |> Map.tryFind clubId
-            |> Option.bind (fun club ->
-                let totalSpend =
-                    group
-                    |> List.sumBy (fun i ->
-                        match i.Payload with
-                        | AssignSeasonBudget(_, tb, _) -> tb
-                        | _ -> Money.zero)
-
-                if totalSpend > Finance.availableForTransfers club.Finance then
-                    Some(BudgetExceeded(clubId, totalSpend, group))
-                else
-                    None))
-
-    let resolve (state: GameState) (intents: Intent<ClubFinanceIntent> list) : GameState =
-        let conflicts = detectBudgetConflicts state intents
-
-        let conflicted =
-            conflicts
-            |> List.collect (fun c ->
-                match c with
-                | BudgetExceeded(_, _, group) -> group |> List.sortByDescending (fun i -> i.Priority) |> List.tail
-                | _ -> [])
-            |> Set.ofList
-
-        intents
-        |> List.filter (fun i -> not (Set.contains i conflicted))
-        |> List.fold applyIntent state
+        |> List.distinctBy (fun intent ->
+            match intent.Payload with
+            | ReviseBudget(clubId, _, _) -> clubId)
+        |> List.fold apply state

@@ -38,7 +38,9 @@ module ConfigTests =
                 }
                 |> Seq.toList
             )
-        | v -> box (Convert.ToDouble v)
+        | :? IConvertible as v when not (v :? DateTime) -> box (Convert.ToDouble v)
+        // Lists, tuples and maps of the world's rules compare as whole values; F# gives them structural equality.
+        | v -> v
 
     let private collectLeaves (cfg: obj) : Map<string, obj> =
         let m = System.Collections.Generic.Dictionary<string, obj>()

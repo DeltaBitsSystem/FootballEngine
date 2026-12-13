@@ -79,6 +79,36 @@ type TranslationKey =
     | MatchCameraBehindGoal
     | MatchCameraTouchline
     | MatchCameraCloseUp
+    | ReadPlay
+    | ReadPlayHint
+    | ReadPatternThirdMan
+    | ReadPatternAttractSwitch
+    | ReadPatternExploitDepth
+    | ReadPatternSecureProgression
+    | ReadStagePreparing
+    | ReadStageConnected
+    | ReadStageExploiting
+    | ReadAttackCompleted
+    | ReadAttackBroken
+    | ReadCounterpress
+    | ReadRetreat
+    | ReadAssessing
+    | ReadReasonLocalAdvantage
+    | ReadReasonArrivalTooLate
+    | ReadReasonOutnumbered
+    | ReadReasonMissingCover
+    | ReadReasonDepthThreat
+    | ReadReasonTacticalRestraint
+    | ReadReasonPressureBroken
+    | ReadReasonPressWindowElapsed
+    | ReadRecovered
+    | ReadPressureBeaten
+    | ReadInterception
+    | ReadTackleWon
+    | ReadPasses
+    | ReadPresser
+    | ReadCover
+    | ReadDefensiveLine
     | MatchModeKeyMoments
     | MatchModeGoalsOnly
     | MatchModeFullMatch
@@ -171,6 +201,66 @@ type TranslationKey =
     | InboxTitle
     | TrainingEmphasis
     | TrainingThisWeek
+    | TrainingGroupFinishing
+    | TrainingGroupCreation
+    | TrainingGroupTechnique
+    | TrainingGroupDefending
+    | TrainingGroupPhysical
+    | TrainingGroupMental
+    | TrainingGroupGoalkeeping
+    | TrainingEmphasisHighPress
+    | TrainingEmphasisPossession
+    | TrainingEmphasisAttack
+    | TrainingEmphasisDefense
+    | TrainingEmphasisSetPieces
+    | TrainingEmphasisRecovery
+    | TrainingEmphasisHighPressHint
+    | TrainingEmphasisPossessionHint
+    | TrainingEmphasisAttackHint
+    | TrainingEmphasisDefenseHint
+    | TrainingEmphasisSetPiecesHint
+    | TrainingEmphasisRecoveryHint
+    | TrainingPlanDevelop
+    | TrainingPlanPerform
+    | TrainingPlanRest
+    | TrainingPlanRehab
+    | TrainingPlanDevelopHint
+    | TrainingPlanPerformHint
+    | TrainingPlanRestHint
+    | TrainingTargetSharpness
+    | TrainingTargetRecovery
+    | TrainingUnitGoalkeepers
+    | TrainingUnitDefenders
+    | TrainingUnitMidfielders
+    | TrainingUnitAttackers
+    | TrainingNoFixture
+    | TrainingNextFixture
+    | TrainingCongested
+    | TrainingSquadState
+    | TrainingStaffLine
+    | TrainingXiFreshness
+    | TrainingAge
+    | TrainingInjuryRisk
+    | TrainingCondition
+    | TrainingMax
+    | TrainingRehabBanner
+    | TrainingRehabResume
+    | TrainingTargetArea
+    | TrainingPlayerLine
+    | TrainingBatteryCondition
+    | TrainingBatterySharpness
+    | TrainingBatteryPotential
+    | TrainingWeeklyPlan
+    | TrainingPreviewGrowth
+    | TrainingPreviewTarget
+    | TrainingPreviewCondition
+    | TrainingPreviewInjury
+    | TrainingBulkU21
+    | TrainingBulkTired
+    | TrainingBulkStarters
+    | TrainingBulkAll
+    | TrainingSelectPlayer
+    | TrainingSelectPlayerHint
     | ColValue
     | ColWage
     | ColStatus
@@ -729,6 +819,38 @@ module Localization =
           TranslationKey.MatchCameraBehindGoal, "Detrás del arco", "Behind goal"
           TranslationKey.MatchCameraTouchline, "Banda", "Touchline"
           TranslationKey.MatchCameraCloseUp, "Primer plano", "Close-up"
+          TranslationKey.ReadPlay, "Leer la jugada", "Read the play"
+          TranslationKey.ReadPlayHint,
+          "Muestra pases, patrones colectivos y presión según los decide el motor",
+          "Shows passes, team patterns and pressing as the engine decides them"
+          TranslationKey.ReadPatternThirdMan, "Tercer hombre", "Third man"
+          TranslationKey.ReadPatternAttractSwitch, "Atraer y cambiar", "Draw and switch"
+          TranslationKey.ReadPatternExploitDepth, "Atacar la espalda", "Run in behind"
+          TranslationKey.ReadPatternSecureProgression, "Progresión segura", "Patient build-up"
+          TranslationKey.ReadStagePreparing, "preparando", "setting up"
+          TranslationKey.ReadStageConnected, "conectado", "connected"
+          TranslationKey.ReadStageExploiting, "en ejecución", "on"
+          TranslationKey.ReadAttackCompleted, "completado", "completed"
+          TranslationKey.ReadAttackBroken, "cortado", "broken"
+          TranslationKey.ReadCounterpress, "Contrapresión", "Counterpress"
+          TranslationKey.ReadRetreat, "Repliegue", "Drop back"
+          TranslationKey.ReadAssessing, "Pérdida", "Ball lost"
+          TranslationKey.ReadReasonLocalAdvantage, "superioridad cerca del balón", "numbers near the ball"
+          TranslationKey.ReadReasonArrivalTooLate, "no llegan a tiempo", "too far to arrive"
+          TranslationKey.ReadReasonOutnumbered, "en inferioridad", "outnumbered"
+          TranslationKey.ReadReasonMissingCover, "falta cobertura", "no cover behind"
+          TranslationKey.ReadReasonDepthThreat, "amenaza a la espalda", "threat in behind"
+          TranslationKey.ReadReasonTacticalRestraint, "plan del entrenador", "manager's plan"
+          TranslationKey.ReadReasonPressureBroken, "presión superada", "press beaten"
+          TranslationKey.ReadReasonPressWindowElapsed, "se acabó la ventana", "window closed"
+          TranslationKey.ReadRecovered, "Recuperada", "Won back"
+          TranslationKey.ReadPressureBeaten, "Presión superada", "Press beaten"
+          TranslationKey.ReadInterception, "Intercepción", "Interception"
+          TranslationKey.ReadTackleWon, "Entrada ganada", "Tackle won"
+          TranslationKey.ReadPasses, "{count} pases", "{count} passes"
+          TranslationKey.ReadPresser, "presiona", "presses"
+          TranslationKey.ReadCover, "cubre", "covers"
+          TranslationKey.ReadDefensiveLine, "Línea defensiva", "Back line"
           TranslationKey.MatchModeKeyMoments, "Momentos clave", "Key moments"
           TranslationKey.MatchModeGoalsOnly, "Solo goles", "Goals only"
           TranslationKey.MatchModeFullMatch, "Partido completo", "Full match"
@@ -847,6 +969,78 @@ module Localization =
           TranslationKey.InboxTitle, "Bandeja", "Inbox"
           TranslationKey.TrainingEmphasis, "Énfasis del equipo", "Team emphasis"
           TranslationKey.TrainingThisWeek, "Esta semana", "This week"
+          TranslationKey.TrainingGroupFinishing, "Definición", "Finishing"
+          TranslationKey.TrainingGroupCreation, "Creación", "Creation"
+          TranslationKey.TrainingGroupTechnique, "Técnica", "Technique"
+          TranslationKey.TrainingGroupDefending, "Defensa", "Defending"
+          TranslationKey.TrainingGroupPhysical, "Físico", "Physical"
+          TranslationKey.TrainingGroupMental, "Mental", "Mental"
+          TranslationKey.TrainingGroupGoalkeeping, "Arco", "Goalkeeping"
+          TranslationKey.TrainingEmphasisHighPress, "Presión alta", "High press"
+          TranslationKey.TrainingEmphasisPossession, "Posesión", "Possession"
+          TranslationKey.TrainingEmphasisAttack, "Ataque", "Attack"
+          TranslationKey.TrainingEmphasisDefense, "Defensa", "Defense"
+          TranslationKey.TrainingEmphasisSetPieces, "Pelota parada", "Set pieces"
+          TranslationKey.TrainingEmphasisRecovery, "Recuperación", "Recovery"
+          TranslationKey.TrainingEmphasisHighPressHint, "Presión y estado físico", "Pressing + fitness tilt"
+          TranslationKey.TrainingEmphasisPossessionHint, "Inclina hacia la creación", "Creation tilt"
+          TranslationKey.TrainingEmphasisAttackHint, "Inclina hacia la definición", "Finishing tilt"
+          TranslationKey.TrainingEmphasisDefenseHint, "Inclina hacia la defensa", "Defending tilt"
+          TranslationKey.TrainingEmphasisSetPiecesHint, "Inclina hacia la técnica", "Technique tilt"
+          TranslationKey.TrainingEmphasisRecoveryHint, "Todo el plantel recupera", "Whole squad recovers"
+          TranslationKey.TrainingPlanDevelop, "Desarrollar · {group}", "Develop · {group}"
+          TranslationKey.TrainingPlanPerform, "Rendir", "Perform"
+          TranslationKey.TrainingPlanRest, "Descansar", "Rest"
+          TranslationKey.TrainingPlanRehab, "Rehabilitación", "Rehab"
+          TranslationKey.TrainingPlanDevelopHint, "Mejorar un área", "Grow a target area"
+          TranslationKey.TrainingPlanPerformHint, "Ritmo para jugar", "Stay sharp for matches"
+          TranslationKey.TrainingPlanRestHint, "Recuperar condición", "Recover condition"
+          TranslationKey.TrainingTargetSharpness, "Mantenimiento", "Maintenance"
+          TranslationKey.TrainingTargetRecovery, "Recuperación", "Recovery"
+          TranslationKey.TrainingUnitGoalkeepers, "Arqueros", "Goalkeepers"
+          TranslationKey.TrainingUnitDefenders, "Defensores", "Defenders"
+          TranslationKey.TrainingUnitMidfielders, "Mediocampistas", "Midfielders"
+          TranslationKey.TrainingUnitAttackers, "Delanteros", "Attackers"
+          TranslationKey.TrainingNoFixture, "Sin partido programado", "No fixture scheduled"
+          TranslationKey.TrainingNextFixture, "Próximo: {home} vs {away} · {date}", "Next: {home} vs {away} · {date}"
+          TranslationKey.TrainingCongested,
+          "Semana cargada: {count} partidos en 7 días. Considerá Recuperación o descansar titulares",
+          "Congested week: {count} matches in 7 days. Consider Recovery or resting starters"
+          TranslationKey.TrainingSquadState,
+          "COND {condition} · FÍS {fitness} · {tired} cansados · {out} afuera",
+          "COND {condition} · FIT {fitness} · {tired} tired · {out} out"
+          TranslationKey.TrainingStaffLine,
+          "Cuerpo técnico: {coaches} entrenadores · Juveniles {youth} · Físico {fitness} · Kinesiología {physio}",
+          "Staff: {coaches} coaches · Youth {youth} · Fitness {fitness} · Physio {physio}"
+          TranslationKey.TrainingXiFreshness, "Frescura del XI {value}", "XI freshness {value}"
+          TranslationKey.TrainingAge, "Edad {age}", "Age {age}"
+          TranslationKey.TrainingInjuryRisk, "LES {value}", "INJ {value}"
+          TranslationKey.TrainingCondition, "COND {value}", "COND {value}"
+          TranslationKey.TrainingMax, "MÁX", "MAX"
+          TranslationKey.TrainingRehabBanner,
+          "REHABILITACIÓN · {severity} · ~{days} días",
+          "REHAB · {severity} · ~{days} days"
+          TranslationKey.TrainingRehabResume, "El plan sigue cuando vuelva", "Plan resumes on return"
+          TranslationKey.TrainingTargetArea, "ÁREA A MEJORAR", "TARGET AREA"
+          TranslationKey.TrainingPlayerLine,
+          "{position} · Edad {age} · CA {ca} → PA {pa}",
+          "{position} · Age {age} · CA {ca} → PA {pa}"
+          TranslationKey.TrainingBatteryCondition, "CONDICIÓN", "CONDITION"
+          TranslationKey.TrainingBatterySharpness, "RITMO", "SHARPNESS"
+          TranslationKey.TrainingBatteryPotential, "POTENCIAL", "POTENTIAL"
+          TranslationKey.TrainingWeeklyPlan, "PLAN SEMANAL", "WEEKLY PLAN"
+          TranslationKey.TrainingPreviewGrowth, "MEJORA", "GROWTH"
+          TranslationKey.TrainingPreviewTarget, "OBJETIVO", "TARGET"
+          TranslationKey.TrainingPreviewCondition, "COND", "COND"
+          TranslationKey.TrainingPreviewInjury, "LESIÓN", "INJURY"
+          TranslationKey.TrainingBulkU21, "Sub-21 → Desarrollar", "U21 → Develop"
+          TranslationKey.TrainingBulkTired, "Cansados → Descansar", "Tired → Rest"
+          TranslationKey.TrainingBulkStarters, "XI → Descansar", "XI → Rest"
+          TranslationKey.TrainingBulkAll, "Todos → Rendir", "All → Perform"
+          TranslationKey.TrainingSelectPlayer, "Elegí un jugador", "Select a player"
+          TranslationKey.TrainingSelectPlayerHint,
+          "Elegí un jugador para definir su plan semanal",
+          "Pick a player to set their weekly plan"
           TranslationKey.ColValue, "Valor", "Value"
           TranslationKey.ColWage, "Salario", "Wage"
           TranslationKey.ColStatus, "Estado", "Status"

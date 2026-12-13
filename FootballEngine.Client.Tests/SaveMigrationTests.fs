@@ -160,6 +160,92 @@ let rec private objectsIn (node: JsonNode) : JsonObject list =
                   yield! objectsIn item ]
     | _ -> []
 
+/// What schema 22 stored: a club's identity was only its philosophy, with no facilities; its accounts held an empty
+/// facility list and no infrastructure budget, control stage or shirt deal; contracts had no clauses, negotiations no
+/// ceiling or bidding window, the market no pre-contracts and a completed transfer no route. Objects are found by
+/// shape, as the 22 -> 23 step finds them.
+let private asSchema22 (root: JsonNode) =
+    let has (names: string list) (owner: JsonObject) = names |> List.forall owner.ContainsKey
+
+    for owner in objectsIn root do
+        if has [ "Squad"; "Finance"; "TeamSheet"; "Infrastructure" ] owner then
+            let identity = owner["Identity"].AsObject()
+            let philosophy = identity["Philosophy"]
+            owner["Identity"] <- (if isNull philosophy then null else philosophy.DeepClone())
+            removeField owner "Infrastructure"
+        elif has [ "Cash"; "Ledger"; "Control" ] owner then
+            for name in [ "InfrastructureBudget"; "Control"; "Sponsor" ] do
+                removeField owner name
+
+            owner["Facilities"] <- JsonNode.Parse "[]"
+        elif has [ "Salary"; "ExpiryYear"; "Clauses" ] owner then
+            removeField owner "Clauses"
+        elif has [ "BuyerClubId"; "SellerClubId"; "MaxFee" ] owner then
+            removeField owner "MaxFee"
+            removeField owner "BidsClose"
+        elif has [ "Completed"; "PreContracts" ] owner then
+            removeField owner "PreContracts"
+        elif has [ "Player"; "From"; "To"; "Route" ] owner then
+            removeField owner "Route"
+        elif has [ "TotalMatchesPlayed"; "MinutesPlayed" ] owner then
+            removeField owner "MinutesPlayed"
+
+/// The values the 22 -> 23 step writes for the fields schema 22 did not store: every fixture is downgraded from a
+/// career in this form, so the round trip through an older schema can come back equal.
+let private representableIn22 (state: GameState) : GameState =
+    let infrastructure = InfrastructureConfig.defaults
+
+    { state with
+        Clubs =
+            state.Clubs
+            |> Map.map (fun _ club ->
+                { club with
+                    Identity = ClubPolicy.neutral IdentityConfig.defaults club.Identity.Philosophy
+                    Infrastructure =
+                        match club.Kind with
+                        | ClubKind.Professional ->
+                            let level =
+                                Math.Clamp(
+                                    club.Reputation / infrastructure.ReputationPerLevel,
+                                    0,
+                                    infrastructure.MaxLevel
+                                )
+
+                            { Academy = level
+                              Training = level
+                              Scouting = level }
+                        | ClubKind.NationalTeam _ -> ClubInfrastructure.none
+                    Finance =
+                        { club.Finance with
+                            InfrastructureBudget = Money.zero
+                            Control = FinancialControl.Clear
+                            Sponsor = None } })
+        Players =
+            state.Players
+            |> Map.map (fun _ player ->
+                match player.Affiliation with
+                | Contracted(clubId, contract) ->
+                    { player with
+                        Affiliation =
+                            Contracted(
+                                clubId,
+                                { contract with
+                                    Clauses = ContractClauses.none }
+                            ) }
+                | _ -> player)
+        PendingNegotiations =
+            state.PendingNegotiations
+            |> Map.map (fun _ negotiation ->
+                { negotiation with
+                    MaxFee = None
+                    BidsClose = None })
+        PlayerExperiences =
+            state.PlayerExperiences
+            |> Map.map (fun _ experience -> { experience with MinutesPlayed = 0 })
+        Market =
+            { state.Market with
+                PreContracts = Map.empty } }
+
 let private caseOf (node: JsonNode) =
     (node.AsObject()["Case"]).GetValue<string>()
 
@@ -235,7 +321,11 @@ let private representableIn19 (state: GameState) : GameState =
                 { country with
                     Culture = PlayingCulture.neutral
                     Clubs = country.Clubs |> List.map (fun entry -> { entry with Identity = None }) })
-        Clubs = state.Clubs |> Map.map (fun _ club -> { club with Identity = None }) }
+        Clubs =
+            state.Clubs
+            |> Map.map (fun _ club ->
+                { club with
+                    Identity = { club.Identity with Philosophy = None } }) }
 
 /// The fixture of a released (11) or development (12, 13) save: every field added after that schema is removed. The
 /// schema-11 fixture also loses the archive and retired players that schema 12 added.
@@ -249,6 +339,9 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
         slot
         schema
         (fun snapshot ->
+            if schema <= 22 then
+                asSchema22 snapshot
+
             if schema <= 19 then
                 tacticsAsSchema19 snapshot
 
@@ -304,6 +397,10 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
                 for knowledge in mapValues (state["Market"].AsObject()["Knowledge"]) do
                     removeField (knowledge.AsObject()) "Evidence")
         (fun key node ->
+            // Runs first: the steps below remove the schema 22 identity, not the record that replaced it.
+            if schema <= 22 then
+                asSchema22 node
+
             // Schema 21 added RecentEvents to PlayerMood for traceable morale history.
             if schema <= 20 && key.StartsWith("player:", StringComparison.Ordinal) then
                 let playerObj = node.AsObject()
@@ -393,7 +490,7 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
 
 /// A career with non-default values in the fields that migrations must reset, so a missed reset is visible.
 let private richCareer () : GameState =
-    let gs = generatedWorld ()
+    let gs = representableIn22 (generatedWorld ())
     let clubIds = gs.Clubs.Keys |> List.ofSeq
     let first, second = clubIds[0], clubIds[1]
     let known = gs.Players |> Map.toList |> List.head |> snd
@@ -621,7 +718,8 @@ let private transferRecordSchemaTests =
               From = Some(ClubId 1)
               To = ClubId 2
               Fee = 100m<eur>
-              Date = original.CurrentDate }
+              Date = original.CurrentDate
+              Route = TransferPath.Negotiated }
 
         let withQueue =
             { original with
@@ -979,6 +1077,8 @@ let private lookSchemaTests =
         let mutable looks, trims = 0, 0
 
         let strip (node: JsonNode) =
+            asSchema22 node
+
             for owner in objectsIn node do
                 if owner.ContainsKey "Look" && owner.ContainsKey "Physical" then
                     removeField owner "Look"

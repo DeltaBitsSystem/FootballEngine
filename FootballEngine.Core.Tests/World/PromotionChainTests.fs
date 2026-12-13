@@ -97,7 +97,8 @@ module PromotionChainTests =
                               |> List.fold (fun acc (_, c) -> Map.add c.Id (finishInOrder c) acc) start.Competitions
                           Season = start.Season + 1 }
 
-                  let after = SeasonGen.regenerateFixtures finished |> leagues
+                  let after =
+                      SeasonGen.regenerateFixtures WorldEngineConfig.defaults finished |> leagues
 
                   let ids level =
                       before |> List.find (fst >> (=) level) |> snd |> _.ClubIds

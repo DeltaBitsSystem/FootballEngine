@@ -17,30 +17,67 @@ open FootballEngine.World.Phases
 
 module TrainingPresenter =
 
+    let private tr key = Localization.resolve key []
+
     type EmphasisOption =
         { Emphasis: TeamEmphasis
           Icon: Material.Icons.MaterialIconKind
-          Description: string }
+          Description: TranslationKey }
 
     let emphasisOptions: EmphasisOption list =
         [ { Emphasis = EmHighPress
             Icon = Material.Icons.MaterialIconKind.LightningBolt
-            Description = "Pressing + fitness tilt" }
+            Description = TranslationKey.TrainingEmphasisHighPressHint }
           { Emphasis = EmPossession
             Icon = Material.Icons.MaterialIconKind.Refresh
-            Description = "Creation tilt" }
+            Description = TranslationKey.TrainingEmphasisPossessionHint }
           { Emphasis = EmAttack
             Icon = Material.Icons.MaterialIconKind.TrendingUp
-            Description = "Finishing tilt" }
+            Description = TranslationKey.TrainingEmphasisAttackHint }
           { Emphasis = EmDefense
             Icon = Material.Icons.MaterialIconKind.ShieldOutline
-            Description = "Defending tilt" }
+            Description = TranslationKey.TrainingEmphasisDefenseHint }
           { Emphasis = EmSetPieces
             Icon = Material.Icons.MaterialIconKind.FlagOutline
-            Description = "Technique tilt" }
+            Description = TranslationKey.TrainingEmphasisSetPiecesHint }
           { Emphasis = EmRecovery
             Icon = Material.Icons.MaterialIconKind.BatteryCharging
-            Description = "Whole squad recovers" } ]
+            Description = TranslationKey.TrainingEmphasisRecoveryHint } ]
+
+    let groupName (g: AttributeGroup) : string =
+        tr (
+            match g with
+            | AttributeGroup.Finishing -> TranslationKey.TrainingGroupFinishing
+            | AttributeGroup.Creation -> TranslationKey.TrainingGroupCreation
+            | AttributeGroup.Technique -> TranslationKey.TrainingGroupTechnique
+            | AttributeGroup.Defending -> TranslationKey.TrainingGroupDefending
+            | AttributeGroup.Physical -> TranslationKey.TrainingGroupPhysical
+            | AttributeGroup.Mental -> TranslationKey.TrainingGroupMental
+            | AttributeGroup.Goalkeeping -> TranslationKey.TrainingGroupGoalkeeping
+        )
+
+    let emphasisName (e: TeamEmphasis) : string =
+        tr (
+            match e with
+            | EmHighPress -> TranslationKey.TrainingEmphasisHighPress
+            | EmPossession -> TranslationKey.TrainingEmphasisPossession
+            | EmAttack -> TranslationKey.TrainingEmphasisAttack
+            | EmDefense -> TranslationKey.TrainingEmphasisDefense
+            | EmSetPieces -> TranslationKey.TrainingEmphasisSetPieces
+            | EmRecovery -> TranslationKey.TrainingEmphasisRecovery
+        )
+
+    let planName (plan: IndividualPlan) : string =
+        match plan with
+        | Develop g -> Localization.resolve TranslationKey.TrainingPlanDevelop [ "group", groupName g ]
+        | Perform -> tr TranslationKey.TrainingPlanPerform
+        | Rest -> tr TranslationKey.TrainingPlanRest
+
+    let targetName (target: TrainingPhaseEngine.TrainingTarget) : string =
+        match target with
+        | TrainingPhaseEngine.TargetGroup g -> groupName g
+        | TrainingPhaseEngine.TargetSharpness -> tr TranslationKey.TrainingTargetSharpness
+        | TrainingPhaseEngine.TargetRecovery -> tr TranslationKey.TrainingTargetRecovery
 
     let groupIcon (g: AttributeGroup) : Material.Icons.MaterialIconKind =
         match g with
@@ -66,42 +103,42 @@ module TrainingPresenter =
 
     let planDescription (plan: IndividualPlan) : string =
         match plan with
-        | Develop _ -> "Grow a target area"
-        | Perform -> "Stay sharp for matches"
-        | Rest -> "Recover condition"
+        | Develop _ -> tr TranslationKey.TrainingPlanDevelopHint
+        | Perform -> tr TranslationKey.TrainingPlanPerformHint
+        | Rest -> tr TranslationKey.TrainingPlanRestHint
 
     let batteryColor (v: int) : string =
         if v >= 70 then Theme.Success
         elif v >= 45 then Theme.Warning
         else Theme.Danger
 
-    let private unitOf (pos: Position) : int * string =
+    let private unitOf (pos: Position) : int * TranslationKey =
         match pos with
-        | GK -> 0, "GOALKEEPERS"
+        | GK -> 0, TranslationKey.TrainingUnitGoalkeepers
         | DR
         | DC
         | DL
         | WBR
-        | WBL -> 1, "DEFENDERS"
+        | WBL -> 1, TranslationKey.TrainingUnitDefenders
         | DM
         | MC
         | MR
         | ML
         | AMR
         | AMC
-        | AML -> 2, "MIDFIELDERS"
-        | ST -> 3, "ATTACKERS"
+        | AML -> 2, TranslationKey.TrainingUnitMidfielders
+        | ST -> 3, TranslationKey.TrainingUnitAttackers
 
     let groupedByUnit (squad: Player list) : (string * Player list) list =
         squad
         |> List.groupBy (fun p -> unitOf p.Position)
         |> List.sortBy fst
-        |> List.map (fun ((_, label), ps) -> label, ps |> List.sortByDescending _.CurrentSkill)
+        |> List.map (fun ((_, label), ps) -> (tr label).ToUpperInvariant(), ps |> List.sortByDescending _.CurrentSkill)
 
     let planChipText (p: Player) : string * string =
         match TrainingPlans.effectivePlan p with
-        | None -> "Rehab", Theme.Warning
-        | Some plan -> Training.planLabel plan, planColor plan
+        | None -> tr TranslationKey.TrainingPlanRehab, Theme.Warning
+        | Some plan -> planName plan, planColor plan
 
     type RowCtx =
         { Cfg: Core.Match.TrainingConfig
@@ -131,6 +168,8 @@ module TrainingPresenter =
 
 
 module Training =
+
+    let private tr key = Localization.resolve key []
 
     let private sectionLabel (text: string) =
         TextBlock.create
@@ -185,12 +224,12 @@ module Training =
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children
                                         [ TextBlock.create
-                                              [ TextBlock.text (Training.emphasisLabel opt.Emphasis)
+                                              [ TextBlock.text (TrainingPresenter.emphasisName opt.Emphasis)
                                                 TextBlock.fontSize 11.0
                                                 TextBlock.fontWeight FontWeight.Bold
                                                 TextBlock.foreground (if isSelected then color else Theme.TextMain) ]
                                           TextBlock.create
-                                              [ TextBlock.text opt.Description
+                                              [ TextBlock.text (tr opt.Description)
                                                 TextBlock.fontSize 9.0
                                                 TextBlock.foreground Theme.TextDim ] ] ] ] ]
               ) ]
@@ -200,8 +239,11 @@ module Training =
     let private emphasisStrip (gs: GameState) (squad: Player list) (dispatch: Msg -> unit) : IView =
         let nextText =
             match HomePresenter.getNextMatch gs with
-            | None -> "No fixture scheduled"
-            | Some m -> $"Next: {m.LocalName} vs {m.VisitName} · " + m.Date.ToString("dd MMM")
+            | None -> tr TranslationKey.TrainingNoFixture
+            | Some m ->
+                Localization.resolve
+                    TranslationKey.TrainingNextFixture
+                    [ "home", m.LocalName; "away", m.VisitName; "date", m.Date.ToString("dd MMM") ]
 
         let avgCond =
             if squad.IsEmpty then
@@ -245,8 +287,9 @@ module Training =
                       Border.padding (12.0, 8.0)
                       Border.child (
                           TextBlock.create
-                              [ TextBlock.text
-                                    $"Congested week: {congestion} matches in 7 days — consider Recovery or resting starters"
+                              [ TextBlock.text (
+                                    Localization.resolve TranslationKey.TrainingCongested [ "count", string congestion ]
+                                )
                                 TextBlock.fontSize 11.0
                                 TextBlock.fontWeight FontWeight.SemiBold
                                 TextBlock.foreground Theme.Warning ]
@@ -284,21 +327,37 @@ module Training =
                                                 TextBlock.foreground Theme.TextDim
                                                 TextBlock.verticalAlignment VerticalAlignment.Center ]
                                           TextBlock.create
-                                              [ TextBlock.text
-                                                    $"COND {avgCond} · FIT {avgFit} · {tired} tired · {injured} out"
+                                              [ TextBlock.text (
+                                                    Localization.resolve
+                                                        TranslationKey.TrainingSquadState
+                                                        [ "condition", string avgCond
+                                                          "fitness", string avgFit
+                                                          "tired", string tired
+                                                          "out", string injured ]
+                                                )
                                                 TextBlock.fontSize 11.0
                                                 TextBlock.fontWeight FontWeight.SemiBold
                                                 TextBlock.foreground Theme.TextMuted
                                                 TextBlock.verticalAlignment VerticalAlignment.Center ]
                                           TextBlock.create
-                                              [ TextBlock.text
-                                                    $"Staff: {coachCount} coaches · Youth {ratings.Youngsters} · Fitness {ratings.Fitness} · Physio {ratings.Physio}"
+                                              [ TextBlock.text (
+                                                    Localization.resolve
+                                                        TranslationKey.TrainingStaffLine
+                                                        [ "coaches", string coachCount
+                                                          "youth", string ratings.Youngsters
+                                                          "fitness", string ratings.Fitness
+                                                          "physio", string ratings.Physio ]
+                                                )
                                                 TextBlock.fontSize 11.0
                                                 TextBlock.foreground Theme.TextDim
                                                 TextBlock.verticalAlignment VerticalAlignment.Center ]
                                           if xiFresh.IsSome then
                                               TextBlock.create
-                                                  [ TextBlock.text $"XI freshness {xiFresh.Value}"
+                                                  [ TextBlock.text (
+                                                        Localization.resolve
+                                                            TranslationKey.TrainingXiFreshness
+                                                            [ "value", string xiFresh.Value ]
+                                                    )
                                                     TextBlock.fontSize 11.0
                                                     TextBlock.fontWeight FontWeight.SemiBold
                                                     TextBlock.foreground (TrainingPresenter.batteryColor xiFresh.Value)
@@ -385,7 +444,11 @@ module Training =
                                                                           TextBlock.foreground Theme.AccentAlt ]
                                                                 ) ]
                                                       TextBlock.create
-                                                          [ TextBlock.text $"Age {Player.age ctx.Date p}"
+                                                          [ TextBlock.text (
+                                                                Localization.resolve
+                                                                    TranslationKey.TrainingAge
+                                                                    [ "age", string (Player.age ctx.Date p) ]
+                                                            )
                                                             TextBlock.fontSize 10.0
                                                             TextBlock.foreground Theme.TextMuted ]
                                                       Border.create
@@ -401,7 +464,11 @@ module Training =
                                                             ) ]
                                                       if risk > 2.0 then
                                                           TextBlock.create
-                                                              [ TextBlock.text (sprintf "INJ %.1f%%" risk)
+                                                              [ TextBlock.text (
+                                                                    Localization.resolve
+                                                                        TranslationKey.TrainingInjuryRisk
+                                                                        [ "value", sprintf "%.1f%%" risk ]
+                                                                )
                                                                 TextBlock.fontSize 9.0
                                                                 TextBlock.fontWeight FontWeight.Bold
                                                                 TextBlock.foreground Theme.Danger ] ] ] ] ]
@@ -412,7 +479,11 @@ module Training =
                                     StackPanel.margin (12.0, 0.0, 0.0, 0.0)
                                     StackPanel.children
                                         [ TextBlock.create
-                                              [ TextBlock.text $"COND {p.Fitness.Condition}"
+                                              [ TextBlock.text (
+                                                    Localization.resolve
+                                                        TranslationKey.TrainingCondition
+                                                        [ "value", string p.Fitness.Condition ]
+                                                )
                                                 TextBlock.fontSize 9.0
                                                 TextBlock.fontWeight FontWeight.Bold
                                                 TextBlock.foreground condColor
@@ -428,7 +499,7 @@ module Training =
                                     TextBlock.margin (12.0, 0.0, 0.0, 0.0) ]
                               TextBlock.create
                                   [ Grid.column 4
-                                    TextBlock.text (if gap = 0 then "MAX" else $"+{gap}")
+                                    TextBlock.text (if gap = 0 then tr TranslationKey.TrainingMax else $"+{gap}")
                                     TextBlock.fontSize 11.0
                                     TextBlock.fontWeight FontWeight.Bold
                                     TextBlock.foreground (if gap = 0 then Theme.TextDim else Theme.Accent)
@@ -491,7 +562,7 @@ module Training =
                                     StackPanel.verticalAlignment VerticalAlignment.Center
                                     StackPanel.children
                                         [ TextBlock.create
-                                              [ TextBlock.text (Training.planLabel plan)
+                                              [ TextBlock.text (TrainingPresenter.planName plan)
                                                 TextBlock.fontSize 12.0
                                                 TextBlock.fontWeight FontWeight.Bold
                                                 TextBlock.foreground (if isSelected then color else Theme.TextMain) ]
@@ -530,7 +601,7 @@ module Training =
                                   (TrainingPresenter.groupIcon g)
                                   (if isSelected then color else Theme.TextMuted)
                               TextBlock.create
-                                  [ TextBlock.text (Training.groupLabel g)
+                                  [ TextBlock.text (TrainingPresenter.groupName g)
                                     TextBlock.fontSize 11.0
                                     TextBlock.fontWeight FontWeight.SemiBold
                                     TextBlock.foreground (if isSelected then color else Theme.TextMain) ] ] ]
@@ -626,12 +697,16 @@ module Training =
                                           [ StackPanel.spacing 1.0
                                             StackPanel.children
                                                 [ TextBlock.create
-                                                      [ TextBlock.text $"REHAB · {sev} · ~{days} days"
+                                                      [ TextBlock.text (
+                                                            Localization.resolve
+                                                                TranslationKey.TrainingRehabBanner
+                                                                [ "severity", string sev; "days", string days ]
+                                                        )
                                                         TextBlock.fontSize 11.0
                                                         TextBlock.fontWeight FontWeight.Bold
                                                         TextBlock.foreground Theme.Warning ]
                                                   TextBlock.create
-                                                      [ TextBlock.text "Plan resumes on return"
+                                                      [ TextBlock.text (tr TranslationKey.TrainingRehabResume)
                                                         TextBlock.fontSize 10.0
                                                         TextBlock.foreground Theme.TextMuted ] ] ] ] ]
                       ) ]
@@ -645,7 +720,7 @@ module Training =
                     [ StackPanel.spacing 0.0
                       StackPanel.margin (0.0, 12.0, 0.0, 0.0)
                       StackPanel.children
-                          [ sectionLabel "TARGET AREA"
+                          [ sectionLabel (tr TranslationKey.TrainingTargetArea)
                             WrapPanel.create
                                 [ WrapPanel.children
                                       [ for g in TrainingPlans.groupsFor player.Position do
@@ -667,21 +742,27 @@ module Training =
                                     TextBlock.fontWeight FontWeight.Black
                                     TextBlock.foreground Theme.TextMain ]
                               TextBlock.create
-                                  [ TextBlock.text
-                                        $"%A{player.Position} · Age {Player.age gs.CurrentDate player} · CA {player.CurrentSkill} → PA {player.PotentialSkill}"
+                                  [ TextBlock.text (
+                                        Localization.resolve
+                                            TranslationKey.TrainingPlayerLine
+                                            [ "position", $"%A{player.Position}"
+                                              "age", string (Player.age gs.CurrentDate player)
+                                              "ca", string player.CurrentSkill
+                                              "pa", string player.PotentialSkill ]
+                                    )
                                     TextBlock.fontSize 11.0
                                     TextBlock.foreground Theme.TextMuted
                                     TextBlock.margin (0.0, 2.0, 0.0, 14.0) ]
                               rehabBanner
-                              batteryRow "CONDITION" player.Fitness.Condition
-                              batteryRow "SHARPNESS" player.Fitness.MatchFitness
+                              batteryRow (tr TranslationKey.TrainingBatteryCondition) player.Fitness.Condition
+                              batteryRow (tr TranslationKey.TrainingBatterySharpness) player.Fitness.MatchFitness
                               batteryRow
-                                  "POTENTIAL"
+                                  (tr TranslationKey.TrainingBatteryPotential)
                                   (if player.PotentialSkill = 0 then
                                        0
                                    else
                                        player.CurrentSkill * 100 / player.PotentialSkill)
-                              sectionLabel "WEEKLY PLAN"
+                              sectionLabel (tr TranslationKey.TrainingWeeklyPlan)
                               Grid.create
                                   [ Grid.columnDefinitions "*, *"
                                     Grid.rowDefinitions "Auto, Auto"
@@ -747,29 +828,35 @@ module Training =
                                                           TextBlock.fontWeight FontWeight.Black
                                                           TextBlock.foreground Theme.TextDim ]
                                                     Grid.create
-                                                        [ Grid.columnDefinitions "*, *, *, *"
+                                                        // The target is a word (Maintenance, Mantenimiento) where the
+                                                        // others are short numbers, so it takes the space they leave.
+                                                        [ Grid.columnDefinitions "Auto, *, Auto, Auto"
                                                           Grid.children
                                                               [ Border.create
                                                                     [ Grid.column 0
+                                                                      Border.margin (6.0, 0.0)
                                                                       Border.child (
                                                                           previewStat
-                                                                              "GROWTH"
+                                                                              (tr TranslationKey.TrainingPreviewGrowth)
                                                                               (sprintf "%.0f%%" prev.GrowthPct)
                                                                               Theme.Accent
                                                                       ) ]
                                                                 Border.create
                                                                     [ Grid.column 1
+                                                                      Border.margin (6.0, 0.0)
                                                                       Border.child (
                                                                           previewStat
-                                                                              "TARGET"
-                                                                              prev.Target
+                                                                              (tr TranslationKey.TrainingPreviewTarget)
+                                                                              (TrainingPresenter.targetName prev.Target)
                                                                               Theme.TextMain
                                                                       ) ]
                                                                 Border.create
                                                                     [ Grid.column 2
+                                                                      Border.margin (6.0, 0.0)
                                                                       Border.child (
                                                                           previewStat
-                                                                              "COND"
+                                                                              (tr
+                                                                                  TranslationKey.TrainingPreviewCondition)
                                                                               (if prev.ConditionDelta >= 0 then
                                                                                    $"+{prev.ConditionDelta}"
                                                                                else
@@ -785,9 +872,10 @@ module Training =
                                                                       ) ]
                                                                 Border.create
                                                                     [ Grid.column 3
+                                                                      Border.margin (6.0, 0.0)
                                                                       Border.child (
                                                                           previewStat
-                                                                              "INJURY"
+                                                                              (tr TranslationKey.TrainingPreviewInjury)
                                                                               (sprintf "%.1f%%" prev.InjuryPct)
                                                                               (if prev.InjuryPct > 2.0 then
                                                                                    Theme.Danger
@@ -818,10 +906,10 @@ module Training =
             [ StackPanel.orientation Orientation.Horizontal
               StackPanel.margin (14.0, 12.0, 14.0, 4.0)
               StackPanel.children
-                  [ bulkButton "U21 → Develop" U21Develop
-                    bulkButton "Tired → Rest" RestTired
-                    bulkButton "XI → Rest" RestStarters
-                    bulkButton "All → Perform" AllPerform ] ]
+                  [ bulkButton (tr TranslationKey.TrainingBulkU21) U21Develop
+                    bulkButton (tr TranslationKey.TrainingBulkTired) RestTired
+                    bulkButton (tr TranslationKey.TrainingBulkStarters) RestStarters
+                    bulkButton (tr TranslationKey.TrainingBulkAll) AllPerform ] ]
         :> IView
 
     let trainingView (state: State) (dispatch: Msg -> unit) : IView =
@@ -907,8 +995,8 @@ module Training =
                                               | None ->
                                                   UI.emptyState
                                                       IconName.squad
-                                                      "Select a player"
-                                                      "Pick a player to set their weekly plan"
+                                                      (tr TranslationKey.TrainingSelectPlayer)
+                                                      (tr TranslationKey.TrainingSelectPlayerHint)
                                           ) ] ] ] ] ]
             |> View.withKey $"training-{effectiveSelectedId}-{gs.TeamEmphasis}"
             :> IView

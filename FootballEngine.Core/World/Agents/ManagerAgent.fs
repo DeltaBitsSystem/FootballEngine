@@ -85,13 +85,15 @@ module ManagerAgent =
         : Listing =
         // The whole day's agents wait on this build, so its pure per-club and per-position parts run in parallel; each
         // result is stored under its own key, so the listing does not depend on which thread finished first.
-        let ranks =
+        let squads =
             let clubIds = state.Clubs |> Map.keys |> Array.ofSeq
 
             clubIds
-            |> Array.Parallel.map (fun clubId -> TransferNegotiation.skillRanks (contractedSquadOf clubId state))
+            |> Array.Parallel.map (fun clubId -> contractedSquadOf clubId state)
             |> Array.zip clubIds
             |> Map.ofArray
+
+        let ranks = squads |> Map.map (fun _ squad -> TransferNegotiation.skillRanks squad)
 
         let shelves =
             state.Players
@@ -103,8 +105,8 @@ module ManagerAgent =
                     | Some seller ->
                         let rank = ranks[sellerId] |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
 
-                        let ask =
-                            TransferNegotiation.askingPrice market (Finance.inCrisis seller.Finance) rank p
+                        // Buyers read the seller's price the way the seller sets it, model and all.
+                        let ask = ClubPolicy.askingPrice market balance.World.Engine.Identity seller rank p
 
                         let ceiling =
                             Player.playerValue p.CurrentSkill * (1m + balance.Transfer.OverpayTolerance)
@@ -119,20 +121,14 @@ module ManagerAgent =
                 let offers =
                     offers |> List.sortByDescending (fun (p, _) -> p.CurrentSkill) |> Array.ofList
 
+                // The floor assumes a starting place at the buyer, the best a move can offer him; the player's own
+                // answer, with the buyer's real squad, comes when the talks reach him.
                 let floors =
                     offers
                     |> Array.map (fun (p, seller) ->
-                        if
-                            TransferNegotiation.acceptsSalary
-                                market
-                                people
-                                false
-                                p
-                                (TransferNegotiation.offerSalary market p)
-                        then
-                            TransferNegotiation.reputationFloor market (Some seller) p
-                        else
-                            Int32.MaxValue)
+                        match TransferNegotiation.reputationFloor market people seller squads[seller.Id] p with
+                        | Some floor -> floor
+                        | None -> Int32.MinValue)
 
                 position,
                 { Offers = offers
@@ -197,6 +193,7 @@ module ManagerAgent =
         (buyer: Club)
         (state: GameState)
         : Position -> Player seq =
+        let infrastructure = balance.World.Engine.Infrastructure
         let listing = listingFor market people balance state
 
         fun position ->
@@ -224,13 +221,19 @@ module ManagerAgent =
 
                             let accepted =
                                 seller.Id <> buyer.Id
+                                && ClubInfrastructure.watches infrastructure state.Countries buyer seller.Nationality
                                 && (if viaHome then
+                                        let move: TransferNegotiation.PlayerMove =
+                                            { Buyer = buyer
+                                              BuyerSquad = contractedSquadOf buyer.Id state
+                                              Current = Some seller
+                                              CurrentSquad = contractedSquadOf seller.Id state }
+
                                         match
                                             TransferNegotiation.playerResponse
                                                 market
                                                 people
-                                                buyer
-                                                (Some seller)
+                                                move
                                                 p
                                                 (TransferNegotiation.offerSalaryFor market people buyer.Id p)
                                         with
@@ -239,8 +242,13 @@ module ManagerAgent =
                                     else
                                         true)
 
+                            // The buyer judges the player as its scouts read him, so a club with a weak network
+                            // overrates some players, underrates others, and pays for what it believes.
                             if accepted then
-                                yield p
+                                yield
+                                    { p with
+                                        CurrentSkill =
+                                            ClubInfrastructure.perceivedSkill infrastructure buyer state.Season p }
 
                             yield! walk (next + 1) (if viaHome then rest else homes)
                     }
@@ -354,6 +362,7 @@ module ManagerAgent =
                 && MarketConfig.windowOpen market state.CurrentDate
                 && GameState.managedClub state <> Some clubId
                 && not (Finance.inCrisis club.Finance)
+                && not (FinanceControl.embargoed club.Finance)
                 && (not atCeiling || not (List.isEmpty (SquadAnalysis.makeweights market 1 squad)))
                 && openAsBuyer < market.MaxOpenNegotiationsPerClub
 
@@ -423,12 +432,7 @@ module ManagerAgent =
                   Payload = InitiateTransfer(clubId, target.PlayerId, target.MaxFee) })
         | _ -> []
 
-    let make
-        (balance: BalanceConfig)
-        (market: MarketConfig)
-        (people: PeopleConfig)
-        (clubId: ClubId)
-        : Agent<ManagerIntent> =
+    let make (ctx: WorldContext) (clubId: ClubId) : Agent<ManagerIntent> =
         { Id = ManagerAgentId clubId
-          Project = project market people balance clubId
+          Project = project ctx.Engine.Market ctx.Engine.People ctx.Rules clubId
           Decide = decide }

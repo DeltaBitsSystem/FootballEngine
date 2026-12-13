@@ -187,12 +187,18 @@ module AppTypes =
           CategoryFilter: InboxCategoryFilter }
 
     type MatchState =
-        { RuntimeId: MatchRuntimeId option
-          Camera: FootballEngine.Client.Match3D.ViewerCamera
-          RequestedMatchId: MatchId option
-          PendingResult: MatchJobResult option
-          Error: string option
-          Live: FootballEngine.LiveMatch.LiveMatchState option }
+        {
+            RuntimeId: MatchRuntimeId option
+            Camera: FootballEngine.Client.Match3D.ViewerCamera
+            /// Draws the engine's passes, team patterns and pressing decisions over the pitch.
+            ReadPlay: bool
+            /// The pitch alone, without the dock, banners and toasts: footage for recordings.
+            CleanView: bool
+            RequestedMatchId: MatchId option
+            PendingResult: MatchJobResult option
+            Error: string option
+            Live: FootballEngine.LiveMatch.LiveMatchState option
+        }
 
     type SettingsCategory = FootballEngine.Routing.SettingsCategory
 
@@ -363,6 +369,8 @@ module AppTypes =
           Match =
             { RuntimeId = None
               Camera = FootballEngine.Client.Match3D.ViewerCamera.Broadcast
+              ReadPlay = false
+              CleanView = false
               RequestedMatchId = None
               PendingResult = None
               Error = None

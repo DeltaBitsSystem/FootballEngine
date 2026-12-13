@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.Domain.LineupOps
 open FootballEngine.World
 open FootballEngine.World.Phases
@@ -13,7 +14,7 @@ open FootballEngine.Core.Tests.World
 
 module PlayerStoriesTests =
 
-    let private config = WorldPulseConfig.defaultWorldPulse
+    let private config = WorldPulseConfig.defaults
 
     // Every budget is wide so a test asserts the detector, not the daily news cap.
     let private wide =
@@ -58,7 +59,8 @@ module PlayerStoriesTests =
                                 Contracted(
                                     club,
                                     { Salary = 1000m<eur>
-                                      ExpiryYear = (start gs).Year + 5 }
+                                      ExpiryYear = (start gs).Year + 5
+                                      Clauses = ContractClauses.none }
                                 )
                             Status = Available
                             Mood =
@@ -129,7 +131,7 @@ module PlayerStoriesTests =
         let first = start gs
 
         [ 1..n ]
-        |> List.fold (fun state i -> WorldPulse.runOn true config (first.AddDays(7.0 * float i)) state) gs
+        |> List.fold (fun state i -> PulseRun.runOn true config (first.AddDays(7.0 * float i)) state) gs
 
     let private newsOf pick (gs: GameState) =
         gs.News |> List.choose (fun n -> pick n.Kind)
@@ -297,7 +299,7 @@ module PlayerStoriesTests =
                           Reputation = 1000 }
 
                   // The player's own answer decides: a salary that meets his demand is not enough to leave a club far above.
-                  let market = WorldEngineConfig.defaultWorldEngine.Market
+                  let market = WorldEngineConfig.defaults.Market
 
                   let demand =
                       match Player.contractOf listed with
@@ -315,8 +317,7 @@ module PlayerStoriesTests =
                       (TransferNegotiation.playerResponse
                           market
                           PeopleConfig.defaults
-                          buyer
-                          (Some seller)
+                          (WorldFixtures.move buyer seller)
                           settled
                           demand)
                       PlayerResponse.ContractRejectedByPlayer
@@ -327,8 +328,7 @@ module PlayerStoriesTests =
                           TransferNegotiation.playerResponse
                               market
                               PeopleConfig.defaults
-                              buyer
-                              (Some seller)
+                              (WorldFixtures.move buyer seller)
                               { listed with
                                   Mood = { listed.Mood with Unrest = None } }
                               demand
@@ -362,7 +362,8 @@ module PlayerStoriesTests =
                             Contracted(
                                 s.Club,
                                 { Salary = 1000m<eur>
-                                  ExpiryYear = year }
+                                  ExpiryYear = year
+                                  Clauses = ContractClauses.none }
                             ) })
                 s.State
 
@@ -395,7 +396,8 @@ module PlayerStoriesTests =
                                       Contracted(
                                           s.Club,
                                           { Salary = 1000m<eur>
-                                            ExpiryYear = year }
+                                            ExpiryYear = year
+                                            Clauses = ContractClauses.none }
                                       ) })
                           s.State
 
@@ -423,7 +425,8 @@ module PlayerStoriesTests =
                                       Contracted(
                                           s.Club,
                                           { Salary = 2000m<eur>
-                                            ExpiryYear = (start s.State).Year + 4 }
+                                            ExpiryYear = (start s.State).Year + 4
+                                            Clauses = ContractClauses.none }
                                       ) })
                           stalled
 
@@ -467,7 +470,7 @@ module PlayerStoriesTests =
                         { gs.PulseQueues with
                             Appearances = appearances |> List.map (fun a -> { a with Player = pid }) } }
 
-            let after = WorldPulse.runOn false wide d gs
+            let after = PulseRun.runOn false wide d gs
 
             after,
             newsOf
@@ -511,7 +514,7 @@ module PlayerStoriesTests =
                   Expect.equal news [ MilestoneKind.Appearances, 200 ] "announced"
                   Expect.isEmpty after.PulseQueues.Appearances "drained"
 
-                  let again = WorldPulse.runOn false wide ((start after).AddDays 20.0) after
+                  let again = PulseRun.runOn false wide ((start after).AddDays 20.0) after
                   Expect.equal again.News.Length after.News.Length "nothing new on a later day"
 
               testCase "a played match records exactly the appearances the experience counters count"
@@ -685,7 +688,9 @@ module PlayerStoriesTests =
                         SellerClubId = club
                         PlayerId = target.Id
                         Stage = Approaching
-                        Deadline = d.AddDays 20.0 }
+                        Deadline = d.AddDays 20.0
+                        MaxFee = None
+                        BidsClose = None }
 
                   let gs =
                       { setPlayer

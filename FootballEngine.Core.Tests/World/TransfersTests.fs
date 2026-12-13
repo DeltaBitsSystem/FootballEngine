@@ -8,8 +8,8 @@ open FootballEngine.Domain
 
 module TransfersTests =
 
-    let private market = WorldEngineConfig.defaultWorldEngine.Market
-    let private people = WorldEngineConfig.defaultWorldEngine.People
+    let private market = WorldEngineConfig.defaults.Market
+    let private people = WorldEngineConfig.defaults.People
 
     let private world = lazy (WorldGenerationTests.generate 0xC02UL [])
 
@@ -224,7 +224,7 @@ module TransfersTests =
                   let fee = 1_000m<eur>
 
                   let done' =
-                      match Transfer.complete buyer seller player fee 500m<eur> 3 gs with
+                      match Transfer.complete buyer seller player fee 500m<eur> 3 ContractClauses.none gs with
                       | Ok state -> state
                       | Error reason -> failtestf "the transfer should complete: %s" reason
 
@@ -234,7 +234,8 @@ module TransfersTests =
                           From = Some seller.Id
                           To = buyer.Id
                           Fee = fee
-                          Date = gs.CurrentDate } ]
+                          Date = gs.CurrentDate
+                          Route = TransferPath.Negotiated } ]
                       "one record, newest first"
 
               testCase "a failed completion records nothing"
@@ -247,7 +248,7 @@ module TransfersTests =
                       { gs.Clubs[gs.UserClubId] with
                           Id = ClubId 987_654 }
 
-                  match Transfer.complete missing seller player 1_000m<eur> 500m<eur> 3 gs with
+                  match Transfer.complete missing seller player 1_000m<eur> 500m<eur> 3 ContractClauses.none gs with
                   | Ok _ -> failtest "a club outside the game cannot buy"
                   | Error _ -> Expect.isEmpty gs.Market.Completed "nothing was recorded"
 
@@ -256,7 +257,9 @@ module TransfersTests =
                   let gs = openState ()
                   let player = (targets gs).Head
                   let released = Transfer.release player.Id gs
-                  let signed = Transfer.signFreeAgent gs.UserClubId 500m<eur> 2 player.Id released
+
+                  let signed =
+                      Transfer.signFreeAgent gs.UserClubId 500m<eur> 2 ContractClauses.none player.Id released
 
                   Expect.equal
                       signed.Market.Completed
@@ -264,7 +267,8 @@ module TransfersTests =
                           From = None
                           To = gs.UserClubId
                           Fee = Money.zero
-                          Date = gs.CurrentDate } ]
+                          Date = gs.CurrentDate
+                          Route = TransferPath.FreeAgent } ]
                       "the signing is in the market's record"
 
               testCase "the season roll keeps this season and the one before only"
@@ -274,7 +278,8 @@ module TransfersTests =
                         From = None
                         To = ClubId 1
                         Fee = Money.zero
-                        Date = DateTime(year, 8, 1) }
+                        Date = DateTime(year, 8, 1)
+                        Route = TransferPath.FreeAgent }
 
                   let market =
                       { MarketState.empty with

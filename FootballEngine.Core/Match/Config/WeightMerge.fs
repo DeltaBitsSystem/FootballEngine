@@ -19,6 +19,10 @@ module WeightMerge =
         fields
         |> Array.tryFind (fun f -> String.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
 
+    // Property names match in any case, as the record fields do above.
+    let private wholeValueOptions =
+        JsonSerializerOptions(PropertyNameCaseInsensitive = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase)
+
     let rec private mergeInto (current: obj) (target: Type) (obj: JsonElement) (path: string) : Result<obj, string> =
         let fields = getFields target
 
@@ -101,7 +105,14 @@ module WeightMerge =
                 else
                     Error(sprintf "WeightMerge: field '%s%s' must be a number" path newName)
             else
-                Error(sprintf "WeightMerge: field '%s%s' has unsupported type %s" path newName t.Name)
+                // Lists, tuples, maps and options (the calendar and price tables of the world's rules) replace the
+                // default as a whole value; a partial list has no meaning.
+                try
+                    match JsonSerializer.Deserialize(elem, t, wholeValueOptions) with
+                    | null -> Error(sprintf "WeightMerge: field '%s%s' must not be null" path newName)
+                    | value -> Ok((prop, value) :: list)
+                with error ->
+                    Error(sprintf "WeightMerge: field '%s%s' is not a valid %s: %s" path newName t.Name error.Message)
 
         let rec applyProperties (acc: Result<(PropertyInfo * obj) list, string>) (e: JsonElement.ObjectEnumerator) =
             let mutable e = e
@@ -118,7 +129,10 @@ module WeightMerge =
                 | Some f, Ok list ->
                     let elem = prop.Value
 
-                    if elem.ValueKind = JsonValueKind.Object then
+                    if
+                        elem.ValueKind = JsonValueKind.Object
+                        && FSharpType.IsRecord(f.PropertyType, true)
+                    then
                         match mergeInto (f.GetValue current) f.PropertyType elem (path + f.Name + ".") with
                         | Ok merged -> applyProperties (Ok((f, merged) :: list)) e
                         | Error err -> Error err

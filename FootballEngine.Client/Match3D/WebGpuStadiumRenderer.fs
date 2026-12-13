@@ -383,8 +383,14 @@ type WebGpuStadiumRenderer
             (context ()).Poll(true)
 
     member _.Render
-        (bounds: PixelRect, frame: RenderFrame, palettes: Matrix4x4[], cutouts: PixelRect array, stats: MatchHudStats)
-        =
+        (
+            bounds: PixelRect,
+            frame: RenderFrame,
+            palettes: Matrix4x4[],
+            cutouts: PixelRect array,
+            stats: MatchHudStats,
+            reading: PlayReadingView option
+        ) =
         let mutable presented = false
 
         if not disposed && bounds.Width > 0 && bounds.Height > 0 then
@@ -402,12 +408,26 @@ type WebGpuStadiumRenderer
             let sceneStarted = Diagnostics.Stopwatch.GetTimestamp()
             updateBoards frame stats.AwayColor viewing
             updateDress frame
-            uploadScene (buildScene frame palettes viewing)
+            let scene = buildScene frame palettes viewing
+            uploadScene scene
 
             let sceneUploadMs =
                 Diagnostics.Stopwatch.GetElapsedTime(sceneStarted).TotalMilliseconds
 
             let hudStarted = Diagnostics.Stopwatch.GetTimestamp()
+
+            let overlay =
+                reading
+                |> Option.map (fun view ->
+                    fun canvas ->
+                        PlayReadingOverlay.draw
+                            canvas
+                            (int ctx.Width)
+                            (int ctx.Height)
+                            frame
+                            stats
+                            view
+                            scene.Camera.ViewProjection)
 
             hud.Value.Update(
                 frame,
@@ -415,7 +435,8 @@ type WebGpuStadiumRenderer
                 (if ViewerDiagnostics.profilingHud () then
                      pacing.Performance
                  else
-                     None)
+                     None),
+                overlay
             )
 
             let hudUpdateMs = Diagnostics.Stopwatch.GetElapsedTime(hudStarted).TotalMilliseconds

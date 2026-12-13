@@ -627,6 +627,9 @@ module Program =
             "  keepers [n=40] [--seed-base B]        shots on target by what decided them (keeper diagnosis), by distance and height"
 
         printfn
+            "  world-validate [seasons=5] [seed=0x5EED] [--countries ARG,BRA]  run headless seasons and judge the world's ecology"
+
+        printfn
             "  world-bench <seasons> <ARG,BRA,...> [seed=0x5EED] [--days N] [--cups]  time the world loop per season (or N days), print a digest (and cup progress)"
 
         printfn
@@ -836,6 +839,29 @@ module Program =
             | "styles" :: rest ->
                 StyleMatrix.run (List.contains "--own-formation" rest) cfg (countArg rest 10) (seedBaseArg rest)
                 0
+            | "world-validate" :: rest ->
+                let countries =
+                    match rest |> List.tryFindIndex ((=) "--countries") with
+                    | Some index when index + 1 < rest.Length -> rest[index + 1].Split ',' |> List.ofArray
+                    | _ -> []
+
+                let positional =
+                    rest
+                    |> List.indexed
+                    |> List.filter (fun (index, arg) ->
+                        arg <> "--countries" && not (index > 0 && rest[index - 1] = "--countries"))
+                    |> List.map snd
+
+                let seasons =
+                    positional |> List.tryItem 0 |> Option.map int |> Option.defaultValue 5
+
+                let seed =
+                    positional
+                    |> List.tryItem 1
+                    |> Option.map uint64
+                    |> Option.defaultValue 0x5EEDUL
+
+                WorldValidate.run seasons seed countries
             | "world-bench" :: seasons :: countries :: rest ->
                 let days =
                     rest

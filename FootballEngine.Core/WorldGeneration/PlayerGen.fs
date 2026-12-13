@@ -90,6 +90,15 @@ module PlayerGen =
         let yearsLeft = clamp 1 maxYears (1 + int (share * float maxYears))
         year + yearsLeft - 1
 
+    /// A generated contract carries the release clause its club would write when signing him today.
+    let private generatedClauses (currentSkill: int) : ContractClauses =
+        { ReleaseClause =
+            Some(
+                Player.playerValue currentSkill
+                * decimal MarketConfig.defaults.ReleaseClauseValueMultiple
+            )
+          SellOn = [] }
+
     let private preferredFootFor (position: Position) =
         match position with
         | AML
@@ -222,8 +231,22 @@ module PlayerGen =
         (leagueLevel: int)
         (year: int)
         : Player =
-        let currentSkill = currentSkillForLevel leagueLevel
+        let population = WorldEngineConfig.defaults.Population
         let age = ageForPosition position
+        // The division sets the level a player reaches at his peak; a younger one is still on his way to it.
+        let peakSkill = currentSkillForLevel leagueLevel
+
+        let maturity =
+            let span =
+                float (population.GeneratedPeakAge - population.GeneratedMaturityStartAge)
+
+            let progress =
+                float (age - population.GeneratedMaturityStartAge) / span |> max 0.0 |> min 1.0
+
+            population.GeneratedMaturityStartShare
+            + (1.0 - population.GeneratedMaturityStartShare) * progress
+
+        let currentSkill = int (round (float peakSkill * maturity))
         let height, weight = heightWeightFor position
 
         { Id = id
@@ -247,13 +270,14 @@ module PlayerGen =
           Mood = PlayerMood.create (normalInt 65.0 10.0 40 90)
           Status = Available
           CurrentSkill = currentSkill
-          PotentialSkill = potentialSkillFor currentSkill age
+          PotentialSkill = max peakSkill (potentialSkillFor currentSkill age)
           Reputation = currentSkill * 5
           Affiliation =
             Contracted(
                 clubId,
                 { Salary = Player.playerSalary currentSkill
-                  ExpiryYear = contractExpiryFor year age }
+                  ExpiryYear = contractExpiryFor year age
+                  Clauses = generatedClauses currentSkill }
             )
           TrainingPlan = TrainingPlans.defaultPlanFor position age
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
@@ -309,7 +333,8 @@ module PlayerGen =
             Contracted(
                 clubId,
                 { Salary = Player.playerSalary currentSkill
-                  ExpiryYear = contractExpiryFor year entry.Age }
+                  ExpiryYear = contractExpiryFor year entry.Age
+                  Clauses = generatedClauses currentSkill }
             )
           TrainingPlan = TrainingPlans.defaultPlanFor entry.Position entry.Age
           ExperienceModifiers = ExperienceModifiers.defaultModifiers

@@ -115,17 +115,12 @@ module Stepper =
         goalSign * min (float Pitch.HalfLength) (max 0.0 (max second ball))
 
     let private updateOfficials (ctx: SystemContext) (world: World) =
-        let isLive = world.State.Flow = MatchFlow.Live
-        let tick = int world.State.Tick
-
-        // Officials move smoothly for replay/viewer rendering; during live play 1/4 tick rate (10 Hz) cuts 75% of
-        // per-tick offsideLine + atan2/sqrt overhead while staying identical across Live and Fast modes.
-        if isLive && (tick &&& 3) <> 0 then
-            ()
-        else
+        // Every tick: a step every fourth tick moved four ticks of distance at once, so a running assistant jumped in
+        // the replay, and the referee reached a dropped-ball stand up to three ticks late.
+        do
             let referee = ctx.Ctx.Config.Referee
             let ball = world.State.Ball.Position
-            let dt = (if isLive then 4.0 else 1.0) / float ctx.Clock.SubTicksPerSecond
+            let dt = 1.0 / float ctx.Clock.SubTicksPerSecond
 
             let struct (refereeX, refereeY, signal) =
                 match world.State.Flow with

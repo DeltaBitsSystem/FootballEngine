@@ -94,8 +94,57 @@ module TransitionGeometry =
 
         Vec2.create (x * 1.0<meter>) (y * 1.0<meter>)
 
+    /// Curves the first defender's approach angle between the goal-side line and the carrier's best interior passing
+    /// lane (cover shadow), cutting off the central pivot while forcing the carrier toward the touchline.
+    let coverShadowPoint (ctx: MatchContext) (world: World) side (distance: float) =
+        let cfg = ctx.Config.DefensiveTransition
+        let blend = ctx.Config.Intelligence.CoverShadowBlend
+        let ball = world.State.Ball.Position
+        let bx = float (ball.X + ball.Vx * cfg.CarrierPrediction)
+        let by = float (ball.Y + ball.Vy * cfg.CarrierPrediction)
+        let gx = float (MatchMath.ownGoalX side) - bx
+        let gy = -by
+        let gLen = sqrt (gx * gx + gy * gy)
+
+        if gLen <= distance || blend <= 0.0 then
+            goalSidePoint ctx world side distance
+        else
+            let gDirX, gDirY = gx / gLen, gy / gLen
+            let oppFrame = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+            let mutable bestDist = 22.0
+            let mutable pivotX, pivotY = 0.0, 0.0
+            let mutable foundPivot = false
+
+            for opp in MatchWorld.activeSlots oppFrame do
+                if oppFrame.SlotRoles.[opp] <> SlotRole.Goalkeeper then
+                    let ox, oy = float oppFrame.PosX.[opp], float oppFrame.PosY.[opp]
+                    let dx, dy = ox - bx, oy - by
+                    let d = sqrt (dx * dx + dy * dy)
+                    // Interior support option: closer to the central corridor than the carrier.
+                    if d >= 5.5 && d < bestDist && abs oy < abs by + 5.0 then
+                        bestDist <- d
+                        pivotX <- ox
+                        pivotY <- oy
+                        foundPivot <- true
+
+            if not foundPivot then
+                goalSidePoint ctx world side distance
+            else
+                let px, py = (pivotX - bx) / bestDist, (pivotY - by) / bestDist
+                let mx = gDirX * (1.0 - blend) + px * blend
+                let my = gDirY * (1.0 - blend) + py * blend
+                let mLen = sqrt (mx * mx + my * my)
+
+                if mLen > 1e-5 then
+                    let x, y =
+                        MatchMath.pitchClamp (bx + mx / mLen * distance) (by + my / mLen * distance)
+
+                    Vec2.create (x * 1.0<meter>) (y * 1.0<meter>)
+                else
+                    goalSidePoint ctx world side distance
+
     let pressPoint (ctx: MatchContext) (world: World) side =
-        goalSidePoint ctx world side (float ctx.Config.DefensiveTransition.ApproachOffset)
+        coverShadowPoint ctx world side (float ctx.Config.DefensiveTransition.ApproachOffset)
 
     let containPoint (ctx: MatchContext) (world: World) side =
         goalSidePoint ctx world side (float ctx.Config.DefensiveTransition.ContainDistance)
@@ -495,8 +544,62 @@ module TeamTransition =
                         (evidence |> ValueOption.map ResolutionCause |> ValueOption.defaultValue cause)
         | _ -> ()
 
+    /// Detects real collective pressing triggers (back-pass to keeper/CB, touchline back-to-goal reception, or a
+    /// loose ball in the opponent's half) so the team surges in coordinated traps instead of pressing flatly.
+    let detectPressTrigger (ctx: MatchContext) (world: World) (side: ClubSide) : PressTriggerKind =
+        let oppSide = MatchWorld.oppOf side
+        let oppDir = MatchMath.goalDirection oppSide
+        let ball = world.State.Ball.Position
+        let bx, by = float ball.X, float ball.Y
+
+        match world.State.Ball.Control with
+        | BallControl.Controlled(owner, playerId)
+        | BallControl.Receiving(owner, playerId, _) when owner = oppSide ->
+            let oppTeam = MatchWorld.team world oppSide
+            let cSlot = MatchWorld.slotIndex ctx oppSide playerId
+
+            if cSlot >= 0 then
+                let facing = float oppTeam.Frame.BodyFacing.[cSlot]
+                let facingOwnGoal = cos facing * oppDir < -0.25
+
+                let isDeepOrKeeper =
+                    oppTeam.Frame.SlotRoles.[cSlot] = SlotRole.Goalkeeper || bx * oppDir < -22.0
+
+                if isDeepOrKeeper && facingOwnGoal then BackPassTrap
+                elif abs by > 24.0 && facingOwnGoal then TouchlineBackToGoal
+                else NoTrigger
+            else
+                NoTrigger
+        | BallControl.Free when bx * MatchMath.goalDirection side > 5.0 ->
+            let ownFrame = (MatchWorld.team world side).Frame
+
+            let tArr =
+                SpatialControl.fastestOutfieldArrival
+                    ctx.Config.Movement
+                    (float ctx.Config.Ball.FootReach)
+                    ownFrame
+                    -1
+                    bx
+                    by
+
+            if tArr < 1.8 then LooseControlTouch else NoTrigger
+        | _ -> NoTrigger
+
+    let private updatePressTrigger (ctx: MatchContext) (world: World) (side: ClubSide) : unit =
+        let team = MatchWorld.team world side
+        let tick = world.State.Tick
+        let detected = detectPressTrigger ctx world side
+
+        if detected <> NoTrigger then
+            team.Defense.PressTrigger <- detected
+            team.Defense.PressTriggerUntil <- tick + ctx.Config.Intelligence.PressTriggerDuration
+        elif tick >= team.Defense.PressTriggerUntil then
+            team.Defense.PressTrigger <- NoTrigger
+
     let step: SystemStep =
         fun ctx rng world buffer ->
             update ctx.Ctx world buffer ClubSide.Home
             update ctx.Ctx world buffer ClubSide.Away
+            updatePressTrigger ctx.Ctx world ClubSide.Home
+            updatePressTrigger ctx.Ctx world ClubSide.Away
             rng

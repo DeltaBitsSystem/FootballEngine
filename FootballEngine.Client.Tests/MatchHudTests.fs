@@ -187,7 +187,7 @@ let tests =
               use hud = new RetainedMatchHud(1160, 698)
 
               try
-                  hud.Update(frame, stats, snapshot.Performance) |> ignore
+                  hud.Update(frame, stats, snapshot.Performance, None) |> ignore
 
                   Theme.currentTokens.Value <-
                       { oldTokens with
@@ -196,23 +196,46 @@ let tests =
                                   Accent = "#FF0077" } }
 
                   Expect.equal
-                      (hud.Update(frame, stats, snapshot.Performance))
+                      (hud.Update(frame, stats, snapshot.Performance, None))
                       [| SKRectI(0, 0, 1160, 698) |]
                       "theme revision"
 
                   Localization.setActive (if oldLocale = Locale.Es then Locale.En else Locale.Es)
 
                   Expect.equal
-                      (hud.Update(frame, stats, snapshot.Performance))
+                      (hud.Update(frame, stats, snapshot.Performance, None))
                       [| SKRectI(0, 0, 1160, 698) |]
                       "locale revision"
               finally
                   Theme.currentTokens.Value <- oldTokens
                   Localization.setActive oldLocale)
+          testCase "the play reading repaints the whole image while on and on the frame it goes off" (fun _ ->
+              use hud = new RetainedMatchHud(600, 400)
+              let whole = [| SKRectI(0, 0, 600, 400) |]
+              let mutable drawn = 0
+              let overlay = Some(fun (_: SKCanvas) -> drawn <- drawn + 1)
+              hud.Update(frame, stats, snapshot.Performance, None) |> ignore
+
+              Expect.isEmpty
+                  (hud.Update(frame, stats, snapshot.Performance, None))
+                  "an unchanged frame repaints nothing"
+
+              Expect.equal
+                  (hud.Update(frame, stats, snapshot.Performance, overlay))
+                  whole
+                  "the reading moves with the camera"
+
+              Expect.equal (hud.Update(frame, stats, snapshot.Performance, overlay)) whole "every frame while it is on"
+              Expect.equal drawn 2 "the reading is drawn on each of those frames"
+              Expect.equal (hud.Update(frame, stats, snapshot.Performance, None)) whole "turning it off clears it"
+
+              Expect.isEmpty
+                  (hud.Update(frame, stats, snapshot.Performance, None))
+                  "then the widgets go back to dirty regions")
           testCase "incremental pixels equal a full repaint including overlap and carrier removal" (fun _ ->
               for width, height in [ 1160, 698; 600, 400 ] do
                   use retained = new RetainedMatchHud(width, height)
-                  retained.Update(frame, stats, snapshot.Performance) |> ignore
+                  retained.Update(frame, stats, snapshot.Performance, None) |> ignore
 
                   let updates =
                       [ { snapshot with
@@ -227,9 +250,9 @@ let tests =
                         snapshot ]
 
                   for next in updates do
-                      retained.Update(next.Frame, next.Stats, next.Performance) |> ignore
+                      retained.Update(next.Frame, next.Stats, next.Performance, None) |> ignore
                       use fresh = new RetainedMatchHud(width, height)
-                      fresh.Update(next.Frame, next.Stats, next.Performance) |> ignore
+                      fresh.Update(next.Frame, next.Stats, next.Performance, None) |> ignore
                       let actual, expected = pixels retained height, pixels fresh height
                       // Skia's clipped round-rect raster path can round an antialiased edge by one byte.
                       match

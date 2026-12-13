@@ -165,7 +165,8 @@ module FinanceTests =
                         AcademyQuality = 1.0
                         AcademyRevealed = false
                         TeamSheet = None
-                        Identity = None }
+                        Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+                        Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults }
 
                   let state =
                       { CurrentDate = DateTime(2026, 9, 1)

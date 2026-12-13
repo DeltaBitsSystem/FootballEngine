@@ -100,6 +100,22 @@ type MatchingConfig =
         /// above which it keeps its captured roll; between the two the levelling eases out.
         FlatFootHeight: float32
         FreeFootHeight: float32
+        /// Minimum lateral gap (m at standard stature) kept between the two soles when they pass within the fore-aft
+        /// and vertical collision windows, preventing boots and shins from crossing through each other on tight turns.
+        MinFootSeparation: float32
+        FootSeparationWindowZ: float32
+        FootSeparationWindowY: float32
+        /// Athletic ready stance when standing still on the pitch: balanced foot width, subtle forward chest pitch
+        /// (radians) and slight forward hand lift (m at standard stature) so idle players look alert, not stiff.
+        AlertStanceWidth: float32
+        AlertChestPitch: float32
+        AlertArmLift: float32
+        /// Living idle ("free-roam" wait at kickoff and off-ball): per-player desynchronised lateral pelvis weight
+        /// shift (m), fore-aft foot stagger (m), torso stance yaw (rad) and pitch-scanning head yaw (rad).
+        IdleWeightSway: float32
+        IdleStanceStagger: float32
+        IdleTorsoYaw: float32
+        IdleHeadScanYaw: float32
     }
 
 /// One strike found in the capture: its contact frame is the swing foot's peak speed with the other foot planted,
@@ -225,7 +241,21 @@ module MatchingConfig =
           // A foot within 3 cm of the grass is about to carry weight or has just left it: a sole rolled onto its edge
           // there reads as a twisted ankle. By 10 cm it swings freely, and the capture's roll is the swing's own.
           FlatFootHeight = 0.03f
-          FreeFootHeight = 0.10f }
+          FreeFootHeight = 0.10f
+          // One boot width plus clearance with a wide fore-aft ramp: prevents boot crossover smoothly without joint pops.
+          MinFootSeparation = 0.12f
+          FootSeparationWindowZ = 0.44f
+          FootSeparationWindowY = 0.24f
+          // Balanced shoulder-width base and subtle relaxed-ready elbow bend (~7 deg) when standing still in live play.
+          AlertStanceWidth = 0.24f
+          AlertChestPitch = 0.0f
+          AlertArmLift = 0.05f
+          // Desynchronised living idle so 22 players at kickoff never freeze as cloned statues: gentle weight shift
+          // (~2.8 cm), staggered natural foot base (~7.5 cm), slight personal torso turn (~8 deg) and head scan (~17 deg).
+          IdleWeightSway = 0.028f
+          IdleStanceStagger = 0.075f
+          IdleTorsoYaw = 0.14f
+          IdleHeadScanYaw = 0.30f }
 
     let validate (config: MatchingConfig) =
         let positive values =
@@ -256,7 +286,41 @@ module MatchingConfig =
                        config.KneeFacingWeight
                        config.PhaseLockSeconds
                        config.RateSlewPerSecond
-                       config.RunningSpeed |]
+                       config.RunningSpeed
+                       config.MinFootSeparation
+                       config.FootSeparationWindowZ
+                       config.FootSeparationWindowY
+                       config.AlertStanceWidth |]
+            )
+            || not (
+                Single.IsFinite config.AlertChestPitch
+                && config.AlertChestPitch >= 0.0f
+                && config.AlertChestPitch <= 0.3f
+            )
+            || not (
+                Single.IsFinite config.AlertArmLift
+                && config.AlertArmLift >= 0.0f
+                && config.AlertArmLift <= 0.25f
+            )
+            || not (
+                Single.IsFinite config.IdleWeightSway
+                && config.IdleWeightSway >= 0.0f
+                && config.IdleWeightSway <= 0.08f
+            )
+            || not (
+                Single.IsFinite config.IdleStanceStagger
+                && config.IdleStanceStagger >= 0.0f
+                && config.IdleStanceStagger <= 0.20f
+            )
+            || not (
+                Single.IsFinite config.IdleTorsoYaw
+                && config.IdleTorsoYaw >= 0.0f
+                && config.IdleTorsoYaw <= 0.4f
+            )
+            || not (
+                Single.IsFinite config.IdleHeadScanYaw
+                && config.IdleHeadScanYaw >= 0.0f
+                && config.IdleHeadScanYaw <= 0.7f
             )
             || config.LockedSoftReach > config.SoftReach
             || config.MinPlaybackRate > 1.0f
@@ -2218,6 +2282,146 @@ type MotionMatcher
             BodyPose.applyGaze animation rig plan 0.0f 0.0f mainLocal
             BodyFall.applyAirborne rig rootPosition.Y mainLocal
             BodyFall.applyLocal animation rig plan.Body now stature mainLocal
+
+            // Living idle ("free-roam" readiness): each player carries his own deterministic phase and tempo from
+            // plan.Seed (never touching the sporting RNG), so 22 players at kickoff or off-ball breathe, shift weight
+            // between feet, hold a slightly staggered athletic stance and scan the pitch instead of freezing as clones.
+            let seedUnit (salt: uint64) =
+                let mutable h = plan.Seed ^^^ (salt * 0x9E3779B97F4A7C15UL)
+                h <- (h ^^^ (h >>> 30)) * 0xBF58476D1CE4E5B9UL
+                h <- (h ^^^ (h >>> 27)) * 0x94D049BB133111EBUL
+                h <- h ^^^ (h >>> 31)
+                float32 (h &&& 0xFFFFFFUL) / 16777215.0f
+
+            let idleAlert =
+                let speed = plan.Root.Velocity.Length()
+                let still = 1.0f - Math.Clamp(speed / config.CyclingSpeed, 0.0f, 1.0f)
+
+                let steady =
+                    1.0f
+                    - Math.Clamp(abs plan.Root.AngularVelocity / config.StandingTurnRate, 0.0f, 1.0f)
+
+                let uprightNow = 1.0f - BodyFall.fallWeight animation now plan.Body
+                let airNow = BodyFall.airborneWeight rootPosition.Y
+
+                still
+                * still
+                * (3.0f - 2.0f * still)
+                * steady
+                * steady
+                * (3.0f - 2.0f * steady)
+                * uprightNow
+                * (1.0f - airNow)
+
+            let throwFade = 1.0f - PoseEvaluation.throwMix animation now plan.Hands
+
+            let twoPi = 6.2831853f
+            let seconds = now * animation.TickSeconds
+            let personalPhaseA = seedUnit 1UL * twoPi
+            let personalPhaseB = seedUnit 2UL * twoPi
+            let personalPhaseC = seedUnit 3UL * twoPi
+            let personalStanceBias = seedUnit 4UL * 2.0f - 1.0f
+            let personalWidthBonus = seedUnit 5UL * 0.06f
+
+            if idleAlert > 0.0f then
+                let weightFreq = 0.16f + seedUnit 6UL * 0.09f
+                let scanFreq = 0.13f + seedUnit 7UL * 0.09f
+                let breathFreq = 0.22f + seedUnit 8UL * 0.08f
+                let swayWave = MathF.Sin(seconds * twoPi * weightFreq + personalPhaseA)
+                let breathWave = MathF.Sin(seconds * twoPi * breathFreq + personalPhaseC)
+
+                // Lateral pelvis weight shift: leg IK keeps both soles planted, so the hips and knees naturally load
+                // one leg and relax the other over a 4-6 s cycle.
+                if config.IdleWeightSway > 0.0f then
+                    let pelvis = mainLocal[rig.Pelvis]
+
+                    let shiftX =
+                        (personalStanceBias * 0.35f + swayWave * 0.65f)
+                        * config.IdleWeightSway
+                        * stature
+                        * idleAlert
+
+                    mainLocal[rig.Pelvis] <-
+                        { pelvis with
+                            Translation = pelvis.Translation + Vector3(shiftX, 0.0f, 0.0f) }
+
+                // Personal open-body torso turn (pure yaw, so standing height stays unchanged).
+                if config.IdleTorsoYaw > 0.0f then
+                    let torso = mainLocal[rig.Torso]
+
+                    let torsoYaw =
+                        (personalStanceBias * 0.65f + swayWave * 0.35f)
+                        * config.IdleTorsoYaw
+                        * idleAlert
+
+                    mainLocal[rig.Torso] <-
+                        { torso with
+                            Rotation =
+                                Quaternion.Normalize(
+                                    torso.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, torsoYaw)
+                                ) }
+
+                // Natural pitch scanning: neck and head smoothly look across teammates, marks and the ball.
+                if config.IdleHeadScanYaw > 0.0f then
+                    let scanWave =
+                        MathF.Sin(seconds * twoPi * scanFreq + personalPhaseB) * 0.72f
+                        + MathF.Sin(seconds * twoPi * scanFreq * 1.63f + personalPhaseC) * 0.28f
+
+                    let scanYaw = scanWave * config.IdleHeadScanYaw * idleAlert
+                    let neckYaw = scanYaw * animation.NeckShare
+                    let headYaw = scanYaw - neckYaw
+                    let neck = mainLocal[rig.Neck]
+
+                    mainLocal[rig.Neck] <-
+                        { neck with
+                            Rotation =
+                                Quaternion.Normalize(
+                                    neck.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, neckYaw)
+                                ) }
+
+                    let head = mainLocal[rig.Head]
+
+                    mainLocal[rig.Head] <-
+                        { head with
+                            Rotation =
+                                Quaternion.Normalize(
+                                    head.Rotation * Quaternion.CreateFromAxisAngle(Vector3.UnitY, headYaw)
+                                ) }
+
+                // Subtle asymmetric elbow readiness + breathing micro-motion (smooth local flexion, zero IK pop).
+                if config.AlertArmLift > 0.0f && throwFade > 0.0f then
+                    let armAlert = idleAlert * throwFade
+
+                    let leftFlex =
+                        config.AlertArmLift
+                        * (2.1f + 0.55f * personalStanceBias + 0.25f * breathWave)
+                        * armAlert
+
+                    let rightFlex =
+                        config.AlertArmLift
+                        * (2.1f - 0.55f * personalStanceBias - 0.25f * breathWave)
+                        * armAlert
+
+                    let leftLower = mainLocal[rig.LeftArm.Lower]
+
+                    mainLocal[rig.LeftArm.Lower] <-
+                        { leftLower with
+                            Rotation =
+                                Quaternion.Normalize(
+                                    leftLower.Rotation
+                                    * Quaternion.CreateFromAxisAngle(rig.LeftArm.HingeAxis, leftFlex)
+                                ) }
+
+                    let rightLower = mainLocal[rig.RightArm.Lower]
+
+                    mainLocal[rig.RightArm.Lower] <-
+                        { rightLower with
+                            Rotation =
+                                Quaternion.Normalize(
+                                    rightLower.Rotation
+                                    * Quaternion.CreateFromAxisAngle(rig.RightArm.HingeAxis, rightFlex)
+                                ) }
+
             let world = scratch.World
             MotionFeatures.forward rig mainLocal world
 
@@ -2352,6 +2556,63 @@ type MotionMatcher
             let leftGround = max (upright * leftLock) leftStand
             let rightGround = max (upright * rightLock) rightStand
 
+            // How much the player stands rather than walks or pivots, from Core's root.
+            let stillness =
+                let speed = plan.Root.Velocity.Length()
+                let still = 1.0f - Math.Clamp(speed / config.CyclingSpeed, 0.0f, 1.0f)
+
+                let steady =
+                    1.0f
+                    - Math.Clamp(abs plan.Root.AngularVelocity / config.StandingTurnRate, 0.0f, 1.0f)
+
+                still * still * (3.0f - 2.0f * still) * steady * steady * (3.0f - 2.0f * steady)
+
+            // Prevent boots and shins from crossing through each other during tight turns/jockeys, and widen the
+            // stance to a balanced athletic base when standing still.
+            let struct (leftTarget, rightTarget) =
+                let active = upright * (1.0f - air)
+
+                if active <= 0.0f then
+                    struct (leftTarget, rightTarget)
+                else
+                    let smooth (edge0: float32) (edge1: float32) (x: float32) =
+                        let u = Math.Clamp((x - edge0) / max 1e-5f (edge1 - edge0), 0.0f, 1.0f)
+                        u * u * (3.0f - 2.0f * u)
+
+                    let winZ = config.FootSeparationWindowZ * stature
+                    let winY = config.FootSeparationWindowY * stature
+                    let zProx = 1.0f - smooth (0.25f * winZ) winZ (abs (leftTarget.Z - rightTarget.Z))
+                    let yProx = 1.0f - smooth (0.25f * winY) winY (abs (leftTarget.Y - rightTarget.Y))
+
+                    let collisionGap = config.MinFootSeparation * stature * zProx * yProx
+                    let idleShare = stillness * leftStand * rightStand
+                    let idleGap = (config.AlertStanceWidth + personalWidthBonus) * stature * idleShare
+                    let minGap = max collisionGap idleGap
+                    let separation = leftTarget.X - rightTarget.X
+
+                    // Natural staggered stance when standing still: one foot sits slightly ahead of the other so
+                    // players at kickoff never look like identical tin soldiers with both toes on the same line.
+                    let stagger =
+                        personalStanceBias * config.IdleStanceStagger * stature * idleShare * active
+
+                    let leftZ = leftTarget.Z + stagger * 0.5f
+                    let rightZ = rightTarget.Z - stagger * 0.5f
+
+                    if separation < minGap then
+                        let push = (minGap - separation) * active
+                        // Push the less-planted foot further so an anchored stance foot stays steady on the grass.
+                        let leftGive = 1.0f - leftGround * 0.85f
+                        let rightGive = 1.0f - rightGround * 0.85f
+                        let totalGive = max 1e-4f (leftGive + rightGive)
+                        let leftShift = push * (leftGive / totalGive)
+                        let rightShift = push * (rightGive / totalGive)
+
+                        struct (Vector3(leftTarget.X + leftShift, leftTarget.Y, leftZ),
+                                Vector3(rightTarget.X - rightShift, rightTarget.Y, rightZ))
+                    else
+                        struct (Vector3(leftTarget.X, leftTarget.Y, leftZ),
+                                Vector3(rightTarget.X, rightTarget.Y, rightZ))
+
             let soft held =
                 (config.SoftReach + (config.LockedSoftReach - config.SoftReach) * held)
                 * stature
@@ -2376,16 +2637,6 @@ type MotionMatcher
             // a stance carries a foot down from a capture that holds it in the air) and its pitch flattens as it is
             // planted. The goal stands the lowest point of the sole on the grass by how planted the foot is, and no
             // sole is sent below it, planted or not.
-            // How much the player stands rather than walks or pivots, from Core's root.
-            let stillness =
-                let speed = plan.Root.Velocity.Length()
-                let still = 1.0f - Math.Clamp(speed / config.CyclingSpeed, 0.0f, 1.0f)
-
-                let steady =
-                    1.0f
-                    - Math.Clamp(abs plan.Root.AngularVelocity / config.StandingTurnRate, 0.0f, 1.0f)
-
-                still * still * (3.0f - 2.0f * still) * steady * steady * (3.0f - 2.0f * steady)
 
             // Pitch and toes level over the stance's slow ramp (flatten): a heel strike rolls flat over a tenth of a
             // second, and following the lock's three frames turned a toe-off into a jump of the ankle.

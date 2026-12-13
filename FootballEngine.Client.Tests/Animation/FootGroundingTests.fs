@@ -584,4 +584,102 @@ module FootGroundingTests =
                   Expect.isGreaterThan held (limit - 5.0f) "held near the limit, not reset to the bind"
                   let out = kneeToeOut world leg -1.0f
                   Expect.isGreaterThan out -3.0f $"and no longer turned in against the knee ({out:F0} deg)"
-                  Expect.isLessThan (Vector3.Distance(world[leg.End].Translation, ankle)) 1e-5f "the ankle stays put" ]
+                  Expect.isLessThan (Vector3.Distance(world[leg.End].Translation, ankle)) 1e-5f "the ankle stays put"
+
+              testCase "feet never cross through each other on tight cuts or idle, and idle keeps an athletic base"
+              <| fun _ ->
+                  let character, _ = loaded.Force()
+                  let rig = character.Rig
+
+                  let soleOf (world: Matrix4x4[]) (leg: RigLimb) (stature: float32) =
+                      world[leg.End].Translation
+                      + Vector3.TransformNormal(leg.Socket * stature, world[leg.End])
+
+                  let crossings =
+                      [ for heightCm in [ 170; 195 ] do
+                            let stature = float32 heightCm / 180.0f
+
+                            for name, speed, turn in
+                                [ "idle", (fun _ -> 0.0f), 0.0f
+                                  "hard cut", (fun _ -> 5.0f), 2.5f
+                                  "pull-up", (fun s -> max 0.0f (6.5f - s * 4.0f)), 1.5f ] do
+                                for sample, footIndex, _, _ in feet heightCm speed turn do
+                                    if footIndex = 0 then
+                                        let left = soleOf sample.World rig.LeftLeg stature
+                                        let right = soleOf sample.World rig.RightLeg stature
+                                        let dz = abs (left.Z - right.Z)
+                                        let dy = abs (left.Y - right.Y)
+                                        let sep = left.X - right.X
+
+                                        if dz < 0.16f * stature && dy < 0.10f * stature && sep < 0.10f * stature then
+                                            yield
+                                                $"{heightCm} {name} t {sample.Time:F1}: crossed soles sep {sep * 100.0f:F1} cm" ]
+
+                  Expect.isEmpty crossings (String.concat "\n" (List.truncate 10 crossings))
+
+                  // Standing still holds a shoulder-width athletic base rather than feet glued together.
+                  let idleSamples = feet 180 (fun _ -> 0.0f) 0.0f
+
+                  let minIdleWidth =
+                      idleSamples
+                      |> List.choose (fun (s, footIndex, _, _) ->
+                          if footIndex = 0 then
+                              Some((soleOf s.World rig.LeftLeg 1.0f).X - (soleOf s.World rig.RightLeg 1.0f).X)
+                          else
+                              None)
+                      |> List.min
+
+                  Expect.isGreaterThan minIdleWidth 0.20f $"idle stance too narrow ({minIdleWidth * 100.0f:F1} cm)"
+
+              testCase "standing players at kickoff hold distinct organic poses instead of cloned statues"
+              <| fun _ ->
+                  let character, _ = loaded.Force()
+                  let rig = character.Rig
+                  let m = matcher ()
+                  let morph = morphology 180
+                  let path = Path(morph, 40, (fun _ -> 0.0f), (fun _ -> 0.0f))
+
+                  let poseFor (actor: PlayerId) =
+                      let plan = SupportPlanner.initialize animation 0 (path.Root(actor, 0))
+                      let scratch = PoseScratch rig
+                      let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+
+                      let matched =
+                          m.Evaluate(
+                              { new IMotionPlanSource with
+                                  member _.TryCopyPlan(a, time, outPlan) =
+                                      if a = actor then
+                                          outPlan <-
+                                              SupportPlanner.initialize animation time.Tick (path.Root(a, time.Tick))
+
+                                          true
+                                      else
+                                          false },
+                              plan,
+                              MotionTime.ofTicks 20,
+                              Vector3.Zero,
+                              0.0f,
+                              scratch,
+                              palette,
+                              0
+                          )
+
+                      Expect.isTrue matched.IsSome "matcher evaluates idle pose"
+                      Array.copy scratch.World
+
+                  let w1 = poseFor (PlayerId 1)
+                  let w2 = poseFor (PlayerId 2)
+
+                  let headFwd (w: Matrix4x4[]) =
+                      Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, w[rig.Head]))
+
+                  let headAngle =
+                      MathF.Acos(Math.Clamp(Vector3.Dot(headFwd w1, headFwd w2), -1.0f, 1.0f))
+
+                  let footDiff =
+                      Vector3.Distance(w1[rig.LeftLeg.End].Translation, w2[rig.LeftLeg.End].Translation)
+
+                  Expect.isGreaterThan
+                      (headAngle + footDiff)
+                      0.03f
+                      $"two players at kickoff should not share an identical cloned idle (headAngle={headAngle:F3}, footDiff={footDiff:F3})" ]

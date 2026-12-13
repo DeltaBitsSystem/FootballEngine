@@ -37,8 +37,28 @@ type AttackEpisode =
       Tactics: TacticsConfig
       mutable BlockedSince: int<subtick> option }
 
+[<Struct>]
+type CombinationKind =
+    | WallPass
+    | ThirdManLayoff
+    | PinOverlap
+
+/// Short-lived 2- or 3-player micro-combination (1-2 wall pass, third-man layoff, or pin-and-overlap) armed by
+/// TeamAttack from SpatialControl and executed cooperatively by Intent (runner movement) and Decision (pass bonus).
+type CombinationPlay =
+    { Kind: CombinationKind
+      InitiatorSlot: int
+      LinkSlot: int
+      RunnerSlot: int
+      RunnerPlayer: PlayerId
+      Target: Vec2
+      StartedAt: int<subtick>
+      ExpiresAt: int<subtick>
+      mutable PassSent: bool }
+
 type CollectiveAttackState =
     { mutable Episode: AttackEpisode option
+      mutable Combination: CombinationPlay option
       mutable Estimates: Map<int, AttackEstimate>
       mutable Evidence: Map<int, AttackEstimate>
       mutable NextId: uint64
@@ -47,6 +67,7 @@ type CollectiveAttackState =
 module CollectiveAttackState =
     let create prior =
         { Episode = None
+          Combination = None
           Estimates = prior
           Evidence = Map.empty
           NextId = 1UL
@@ -54,7 +75,8 @@ module CollectiveAttackState =
 
     let snapshot (state: CollectiveAttackState) =
         { state with
-            Episode = state.Episode |> Option.map (fun episode -> { episode with Id = episode.Id }) }
+            Episode = state.Episode |> Option.map (fun episode -> { episode with Id = episode.Id })
+            Combination = state.Combination |> Option.map (fun c -> { c with PassSent = c.PassSent }) }
 
     let patternIndex =
         function

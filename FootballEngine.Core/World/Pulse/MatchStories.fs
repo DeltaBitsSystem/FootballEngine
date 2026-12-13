@@ -489,11 +489,10 @@ module MatchStories =
 
     /// A league with a rivalry in it is judged by its rivalries alone. The reputation rule (the two biggest clubs, or an
     /// even history) only stands in while a league has no rivalry at all, as in its first season.
-    let clasicoPreviews (config: WorldPulseConfig) : PulseDetector =
+    let clasicoPreviews (rivalry: RivalryConfig) (config: WorldPulseConfig) : PulseDetector =
         fun gs date ->
             let target = date.Date.AddDays(float config.ClasicoLookaheadDays)
             let top = MatchFacts.topThree gs
-            let rivalry = WorldEngineConfig.defaultWorldEngine.Rivalry
 
             gs.Competitions
             |> Map.toList
@@ -537,10 +536,9 @@ module MatchStories =
 
     /// A player scores against a club he once called home: a youth spell or a long stay there. It is a story when the
     /// club is the user's or the match is a knockout; it is a headline when the user's club is knocked out by him.
-    let returnsToHaunt (config: WorldPulseConfig) : PulseDetector =
+    let returnsToHaunt (people: PeopleConfig) (config: WorldPulseConfig) : PulseDetector =
         fun gs date ->
             let top = MatchFacts.topThree gs
-            let people = WorldEngineConfig.defaultWorldEngine.People
 
             MatchFacts.newlyPlayed date gs
             |> List.collect (fun m ->
@@ -581,11 +579,11 @@ module MatchStories =
                         )
                     | _ -> None))
 
-    let detectors (config: WorldPulseConfig) : PulseDetector list =
+    let detectors (engine: WorldEngineConfig) (config: WorldPulseConfig) : PulseDetector list =
         [ scorelines config
           streaks config
           newLeader config
           hatTricks config
           scoringRuns config
-          clasicoPreviews config
-          returnsToHaunt config ]
+          clasicoPreviews engine.Rivalry config
+          returnsToHaunt engine.People config ]

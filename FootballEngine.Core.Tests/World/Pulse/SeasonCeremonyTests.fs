@@ -13,7 +13,7 @@ open FootballEngine.Core.Tests.World
 
 module SeasonCeremonyTests =
 
-    let private config = WorldPulseConfig.defaultWorldPulse
+    let private config = WorldPulseConfig.defaults
 
     // The generated league has 6 matches per club, so the production threshold of 15 would leave every award empty.
     let private lenient = { config with AwardMinAppearances = 3 }
@@ -119,7 +119,7 @@ module SeasonCeremonyTests =
             [ testCase "each played league yields exactly one champion item: its table leader"
               <| fun _ ->
                   let gs = finished.Value
-                  let next = SeasonCeremony.apply lenient gs (rolled gs)
+                  let next = SeasonCeremony.apply ReputationConfig.defaults lenient gs (rolled gs)
 
                   for KeyValue(cid, comp) in gs.Competitions do
                       if MatchFacts.isLeague comp then
@@ -158,7 +158,7 @@ module SeasonCeremonyTests =
                       | _ -> gs
 
                   let after = rolled withRules
-                  let next = SeasonCeremony.apply lenient withRules after
+                  let next = SeasonCeremony.apply ReputationConfig.defaults lenient withRules after
                   let record = after.SeasonHistory.Head
                   Expect.isNonEmpty record.Promoted "scenario promotes someone"
                   Expect.isNonEmpty record.Relegated "scenario relegates someone"
@@ -387,8 +387,8 @@ module SeasonCeremonyTests =
 
                   Expect.equal (SeasonCeremony.awards lenient gs) first "awards are deterministic"
 
-                  let a = SeasonCeremony.apply lenient gs (rolled gs)
-                  let b = SeasonCeremony.apply lenient gs (rolled gs)
+                  let a = SeasonCeremony.apply ReputationConfig.defaults lenient gs (rolled gs)
+                  let b = SeasonCeremony.apply ReputationConfig.defaults lenient gs (rolled gs)
                   Expect.equal a.News b.News "the published ceremony is deterministic" ]
 
     let private budgetTests =
@@ -408,7 +408,7 @@ module SeasonCeremonyTests =
                       |> Seq.length
 
                   let expectedAwards = (SeasonCeremony.awards tinyDaily gs).Length
-                  let next = SeasonCeremony.apply tinyDaily gs (rolled gs)
+                  let next = SeasonCeremony.apply ReputationConfig.defaults tinyDaily gs (rolled gs)
 
                   let champions =
                       next.News
@@ -488,7 +488,10 @@ module SeasonCeremonyTests =
                   let userScorer = (gs |> withFixtures [ user, other, [ goal ClubSide.Home mine ] ])
 
                   Expect.equal
-                      (inboxAwards (SeasonCeremony.apply lenient userScorer (rolled userScorer))).Length
+                      (inboxAwards (
+                          SeasonCeremony.apply ReputationConfig.defaults lenient userScorer (rolled userScorer)
+                      ))
+                          .Length
                       1
                       "an award to the user's player is mailed"
 
@@ -496,7 +499,9 @@ module SeasonCeremonyTests =
                       (gs |> withFixtures [ user, other, [ goal ClubSide.Away theirs ] ])
 
                   Expect.isEmpty
-                      (inboxAwards (SeasonCeremony.apply lenient rivalScorer (rolled rivalScorer)))
+                      (inboxAwards (
+                          SeasonCeremony.apply ReputationConfig.defaults lenient rivalScorer (rolled rivalScorer)
+                      ))
                       "a rival's award is not" ]
 
     let tests = testList "SeasonCeremony" [ championTests; awardTests; budgetTests ]

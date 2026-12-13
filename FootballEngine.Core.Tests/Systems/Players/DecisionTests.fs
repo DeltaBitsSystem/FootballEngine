@@ -23,7 +23,10 @@ module DecisionTests =
           DuelSuccessMod = duelSuccess
           ShotSuccessMod = shot
           StreakMod = 0.0
-          LastMemoryDecayTick = 0<subtick> }
+          LastMemoryDecayTick = 0<subtick>
+          LastDuelOpponent = -1
+          ConsecutiveDuelLosses = 0
+          ConsecutiveDuelWins = 0 }
 
     let decisionTests =
         testList

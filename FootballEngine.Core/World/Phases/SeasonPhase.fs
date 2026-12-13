@@ -29,8 +29,8 @@ module SeasonPhase =
     let private processContracts (closingSeason: int) (gs: GameState) : GameState =
         Roster.expireContracts closingSeason (PlayerSpells.moveTo gs.CurrentDate None false) gs
 
-    let private distributeRevenue (gs: GameState) : GameState =
-        Economy.creditCompetitionPrizes WorldEngineConfig.defaultWorldEngine.Economy gs
+    let private distributeRevenue (economy: EconomyConfig) (gs: GameState) : GameState =
+        Economy.creditCompetitionPrizes economy gs
 
     let private resetConditions (gs: GameState) : GameState =
         // Healing is judged at the next season's kickoff, not the closing date: an injury that ends during the break
@@ -143,21 +143,21 @@ module SeasonPhase =
     /// Renewals and processContracts take the closing season and date, since the calendar has moved on.
     let runEndOfSeason (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) : GameState =
         let totalWeeks = seasonWeeks state
-        let config = WorldEngineConfig.defaultWorldEngine
+        let config = balance.World.Engine
         let closingSeason = state.Season
         let closingDate = state.CurrentDate
 
         state
         // The manager is judged on the standings the roll is about to replace, so he goes first.
-        |> ManagerGrowth.closeSeason config.Reputation WorldEngineConfig.defaultWorldEngine.Situations
+        |> ManagerGrowth.closeSeason config.Reputation config.Situations
         // The season's last day is not always a month end, so the closing accounts settle insolvency before the roll.
-        |> Administration.closeAccounts config (WorldPulseConfig.defaultWorldPulse)
+        |> Administration.closeAccounts config balance.World.Pulse
         |> archiveSeason
         |> fun s ->
             match s.SeasonHistory with
             | record :: _ -> WorldNews.publishSeasonMessages s record
             | [] -> s
-        |> distributeRevenue
+        |> distributeRevenue config.Economy
         |> TrainingPhaseEngine.applyBulk balance.Training state.CurrentDate (totalWeeks - state.TrainingWeeksApplied)
         |> fun s ->
             match s.SeasonHistory with
@@ -174,12 +174,16 @@ module SeasonPhase =
         |> GameState.decayRivalries config.Rivalry
         // A national squad founded by the roll (its country reached the squad size) is in the calendar from this roll on.
         |> FootballEngine.Generation.NationalTeamGen.ensureTeams config
-        |> FootballEngine.Generation.SeasonGen.regenerateFixtures
+        |> FootballEngine.Generation.SeasonGen.regenerateFixtures config
         // Objectives are read after the regenerated calendar, so each club is judged in the league it will play in.
         |> Reputation.setObjectives config.Board
         |> Administration.settlePendingDeductions
-        |> Economy.resetBudgets config.Economy
-        |> Population.renewExpiring config.Population closingSeason closingDate
+        // Deals that ran out are signed again at the club's new standing before the budgets count on them.
+        |> fun s -> Economy.signSponsors config.Economy config.Sponsor false s.Season s
+        |> Economy.resetBudgets config.Economy config.Identity
+        // Free moves agreed in the spring take effect before any contract expires, so those players are not renewed.
+        |> ContractDesk.applyPreContracts config.Market
+        |> Population.renewExpiring config.Market config.Identity config.Population closingSeason closingDate
         |> processContracts closingSeason
         |> refreshAiLineups
         |> developCoaches balance
@@ -207,17 +211,16 @@ module SeasonPhase =
     /// WorldRunner is the one caller, between the retirements and the ceremony, so the order is the same for every way of
     /// advancing a season. `staleFreeAgents` is the set of players already free before the roll.
     let runAfterRetirements
+        (config: WorldEngineConfig)
         (staleFreeAgents: Set<PlayerId>)
         (beforeRetirements: GameState)
         (state: GameState)
         : GameState =
-        let config = WorldEngineConfig.defaultWorldEngine
-
         state
         |> Economy.refreshWageCommitments
-        |> YouthSupervisor.lifecycle config.Population config.Market (GameState.managedClub state)
+        |> YouthSupervisor.lifecycle config.Population config.Identity config.Market (GameState.managedClub state)
         |> Population.settleStaleFreeAgents config.Population staleFreeAgents
-        |> YouthSupervisor.intake config.Population
+        |> YouthSupervisor.intake config.Population config.Infrastructure
         |> Population.archiveRetired config.Population beforeRetirements
         |> Population.retireStaff config.Population
         |> Population.refillCoachPool config.Population

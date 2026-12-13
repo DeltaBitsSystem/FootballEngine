@@ -12,8 +12,9 @@ open FootballEngine.World.Pulse
 
 module SituationTests =
 
-    let private pulse = WorldPulseConfig.defaultWorldPulse
-    let private config = WorldEngineConfig.defaultWorldEngine.Situations
+    let private pulse = WorldPulseConfig.defaults
+    let private engine = WorldEngineConfig.defaults
+    let private config = engine.Situations
     let private day0 = WorldGenerationTests.startDate.Date
     let private weekStart = [ WeekStarts ]
 
@@ -51,7 +52,7 @@ module SituationTests =
     let private kindsOf (gs: GameState) = gs.Situations |> List.map _.Kind
 
     let private raise (gs: GameState) : GameState =
-        Situations.apply config pulse weekStart [] day0 gs |> fst
+        Situations.apply engine pulse weekStart [] day0 gs |> fst
 
     /// The user's best player, made a regular who has grown past the wage he signed for, or not, as the test needs.
     let private grownPlayer (riseBy: int) (salaryShare: float) (gs: GameState) : PlayerId * GameState =
@@ -253,7 +254,7 @@ module SituationTests =
                       gs |> withClub gs.UserClubId (fun c -> { c with BoardConfidence = 75 })
 
                   let winter = [ WindowOpens WindowKind.Winter ]
-                  let offered = Situations.apply config pulse winter [] day0 confident |> fst
+                  let offered = Situations.apply engine pulse winter [] day0 confident |> fst
 
                   Expect.isTrue
                       (kindsOf offered
@@ -263,7 +264,7 @@ module SituationTests =
                       "confidence 75 at the window"
 
                   let shaky = gs |> withClub gs.UserClubId (fun c -> { c with BoardConfidence = 60 })
-                  let refused = Situations.apply config pulse winter [] day0 shaky |> fst
+                  let refused = Situations.apply engine pulse winter [] day0 shaky |> fst
 
                   Expect.isFalse
                       (kindsOf refused
@@ -272,7 +273,7 @@ module SituationTests =
                            | _ -> false))
                       "confidence 60 gets nothing"
 
-                  let noWindow = Situations.apply config pulse weekStart [] day0 confident |> fst
+                  let noWindow = Situations.apply engine pulse weekStart [] day0 confident |> fst
 
                   Expect.isFalse
                       (kindsOf noWindow
@@ -332,15 +333,15 @@ module SituationTests =
                                       Mood = { p.Mood with Morale = 20 } }))
                           gs
 
-                  let first = Situations.apply config pulse weekStart [] day0 tired |> fst
+                  let first = Situations.apply engine pulse weekStart [] day0 tired |> fst
                   Expect.equal first.Situations.Length 1 "one situation on the day"
 
                   let sameWeek =
-                      Situations.apply config pulse weekStart [] (day0.AddDays 1.0) first |> fst
+                      Situations.apply engine pulse weekStart [] (day0.AddDays 1.0) first |> fst
 
                   Expect.equal sameWeek.Situations.Length 1 "the week's cap holds"
 
-                  let again = Situations.apply config pulse weekStart [] day0 tired |> fst
+                  let again = Situations.apply engine pulse weekStart [] day0 tired |> fst
                   Expect.equal (kindsOf again) (kindsOf first) "deterministic for a seed"
 
               testCase "answering applies the consequence once, and a second answer is ignored"
@@ -350,11 +351,11 @@ module SituationTests =
                   let raised = raise grown
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
 
-                  let once = Situations.answer config sit.Id SituationChoice.RaiseSalary raised
+                  let once = Situations.answer engine sit.Id SituationChoice.RaiseSalary raised
                   let salaryAfter = (Player.contractOf once.Players[pid]).Value.Salary
                   Expect.equal salaryAfter (Player.playerSalary 190) "the wage is raised to the market"
 
-                  let twice = Situations.answer config sit.Id SituationChoice.RefuseDemand once
+                  let twice = Situations.answer engine sit.Id SituationChoice.RefuseDemand once
                   let answered = twice.Situations |> List.find (fun s -> s.Id = sit.Id)
                   Expect.equal answered.Resolved (Some SituationChoice.RaiseSalary) "the first answer stands"
                   Expect.equal twice.Players[pid].Mood.Morale once.Players[pid].Mood.Morale "no second consequence"
@@ -368,7 +369,7 @@ module SituationTests =
                   let pid, grown = grownPlayer 10 0.5 gs
                   let raised = raise grown
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
-                  let refused = Situations.answer config sit.Id SituationChoice.KeepObjective raised
+                  let refused = Situations.answer engine sit.Id SituationChoice.KeepObjective raised
                   Expect.equal refused raised "a board answer to a wage demand is ignored"
 
               testCase "an accepted tip makes that opponent's preview certain for that match only"
@@ -393,14 +394,14 @@ module SituationTests =
                           | SituationKind.JournalistTip _ -> true
                           | _ -> false)
 
-                  let accepted = Situations.answer config tip.Id SituationChoice.AcceptTip raised
+                  let accepted = Situations.answer engine tip.Id SituationChoice.AcceptTip raised
                   Expect.isTrue (Situations.tipCovers accepted rival fixtureDate) "the tipped match is certain"
 
                   Expect.isFalse
                       (Situations.tipCovers accepted rival (fixtureDate.AddDays 7.0))
                       "the next meeting is not"
 
-                  let declined = Situations.answer config tip.Id SituationChoice.DeclineTip raised
+                  let declined = Situations.answer engine tip.Id SituationChoice.DeclineTip raised
                   Expect.isFalse (Situations.tipCovers declined rival fixtureDate) "a declined tip covers nothing"
 
               testCase "an unanswered situation takes its default on the day it expires"
@@ -411,7 +412,7 @@ module SituationTests =
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
 
                   let lapsed =
-                      Situations.apply config pulse [] [] (sit.Expires.AddDays 1.0) raised |> fst
+                      Situations.apply engine pulse [] [] (sit.Expires.AddDays 1.0) raised |> fst
 
                   let closed = lapsed.Situations |> List.find (fun s -> s.Id = sit.Id)
                   Expect.equal closed.Resolved (Some sit.Default) "the default applies"
@@ -429,11 +430,11 @@ module SituationTests =
                   let sit = raised.Situations |> List.find (fun s -> isWage pid s.Kind)
 
                   let promised =
-                      Situations.answer config sit.Id SituationChoice.PromiseNextSummer raised
+                      Situations.answer engine sit.Id SituationChoice.PromiseNextSummer raised
 
                   let due = DateTime(gs.Season + 1, 7, 1)
 
-                  let broken = Situations.apply config pulse [] [] due promised |> fst
+                  let broken = Situations.apply engine pulse [] [] due promised |> fst
 
                   Expect.equal
                       broken.Players[pid].Mood.Unrest
@@ -449,13 +450,13 @@ module SituationTests =
                                   | Contracted(club, c) -> Contracted(club, { c with ExpiryYear = c.ExpiryYear + 2 })
                                   | other -> other })
 
-                  let kept = Situations.apply config pulse [] [] due renewed |> fst
+                  let kept = Situations.apply engine pulse [] [] due renewed |> fst
                   Expect.equal kept.Players[pid].Mood.Unrest None "renewed, the promise holds"
 
               testCase "hidden academies are chosen by the seed, one per country, and stay inside the configured range"
               <| fun _ ->
                   let gs = baseWorld ()
-                  let population = WorldEngineConfig.defaultWorldEngine.Population
+                  let population = WorldEngineConfig.defaults.Population
 
                   let countries =
                       gs.Clubs.Values
@@ -490,7 +491,7 @@ module SituationTests =
               <| fun _ ->
                   let gs = baseWorld ()
                   let clubId = gs.UserClubId
-                  let population = WorldEngineConfig.defaultWorldEngine.Population
+                  let population = WorldEngineConfig.defaults.Population
 
                   let newest (g: GameState) =
                       g.Players.Values
@@ -505,8 +506,11 @@ module SituationTests =
                           { c with
                               AcademyQuality = population.AcademyQualityMax })
 
-                  let withoutSecret = newest (YouthGen.generateOne population clubId plain)
-                  let withSecret = newest (YouthGen.generateOne population clubId academy)
+                  let withoutSecret =
+                      newest (YouthGen.generateOne population InfrastructureConfig.defaults clubId plain)
+
+                  let withSecret =
+                      newest (YouthGen.generateOne population InfrastructureConfig.defaults clubId academy)
 
                   Expect.isGreaterThan
                       withSecret.PotentialSkill
@@ -520,7 +524,7 @@ module SituationTests =
               <| fun _ ->
                   let gs = baseWorld ()
                   let clubId = gs.UserClubId
-                  let population = WorldEngineConfig.defaultWorldEngine.Population
+                  let population = WorldEngineConfig.defaults.Population
 
                   let hiddenState =
                       gs
@@ -528,7 +532,8 @@ module SituationTests =
                           { c with
                               AcademyQuality = population.AcademyQualityMax })
 
-                  let generated = YouthGen.generateOne population clubId hiddenState
+                  let generated =
+                      YouthGen.generateOne population InfrastructureConfig.defaults clubId hiddenState
 
                   let prospect =
                       generated.Players.Values
@@ -562,7 +567,9 @@ module SituationTests =
                   Expect.isNonEmpty enriched.Evidence "the report says so"
 
                   let ordinary = gs |> withClub clubId (fun c -> { c with AcademyQuality = 1.0 })
-                  let plainProspect = YouthGen.generateOne population clubId ordinary
+
+                  let plainProspect =
+                      YouthGen.generateOne population InfrastructureConfig.defaults clubId ordinary
 
                   let plainId =
                       plainProspect.Players.Values
@@ -579,7 +586,7 @@ module SituationTests =
               <| fun _ ->
                   let gs = isolate (baseWorld ())
                   let clubId = gs.UserClubId
-                  let population = WorldEngineConfig.defaultWorldEngine.Population
+                  let population = WorldEngineConfig.defaults.Population
 
                   let revealed =
                       gs
@@ -588,7 +595,8 @@ module SituationTests =
                               AcademyQuality = population.AcademyQualityMax
                               AcademyRevealed = true })
 
-                  let grown = YouthGen.generateOne population clubId revealed
+                  let grown =
+                      YouthGen.generateOne population InfrastructureConfig.defaults clubId revealed
 
                   let prospect =
                       grown.Players.Values
@@ -608,7 +616,7 @@ module SituationTests =
                   let before =
                       debuted.Staff[debuted.UserStaffId].Attributes.Coaching.WorkingWithYoungsters
 
-                  let next, news = Situations.apply config pulse [] [] day0 debuted
+                  let next, news = Situations.apply engine pulse [] [] day0 debuted
 
                   let gem =
                       news
@@ -687,10 +695,10 @@ module SituationTests =
                   let before = gs.Staff[gs.UserStaffId].Reputation
 
                   let risen =
-                      ManagerGrowth.closeSeason WorldEngineConfig.defaultWorldEngine.Reputation config above
+                      ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config above
 
                   let fallen =
-                      ManagerGrowth.closeSeason WorldEngineConfig.defaultWorldEngine.Reputation config below
+                      ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config below
 
                   Expect.isGreaterThan risen.Staff[risen.UserStaffId].Reputation before "above expectation raises"
                   Expect.isLessThan fallen.Staff[fallen.UserStaffId].Reputation before "below expectation lowers"
@@ -704,7 +712,7 @@ module SituationTests =
                       { gs with
                           ManagerMilestones =
                               Map.ofList [ ManagerAbility.ReadingTheGame, 2; ManagerAbility.YouthDevelopment, 1 ] }
-                      |> ManagerGrowth.closeSeason WorldEngineConfig.defaultWorldEngine.Reputation config
+                      |> ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config
 
                   let after = trained.Staff[trained.UserStaffId]
 
@@ -761,7 +769,7 @@ module SituationTests =
                   let trained =
                       { set15 with
                           ManagerMilestones = Map.ofList [ ManagerAbility.YouthDevelopment, 2 ] }
-                      |> ManagerGrowth.closeSeason WorldEngineConfig.defaultWorldEngine.Reputation config
+                      |> ManagerGrowth.closeSeason WorldEngineConfig.defaults.Reputation config
 
                   let after = TrainingPhaseEngine.coachingOf trained clubId
                   Expect.equal before.Youngsters 15 "the rating before growth"

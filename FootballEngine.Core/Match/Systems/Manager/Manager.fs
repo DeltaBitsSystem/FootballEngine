@@ -501,7 +501,34 @@ module ManagerSystem =
                         requestChange world buffer ctx side change
                         requested <- true
                     | ValueNone -> ()
-            | ValueNone -> ()
+            | ValueNone ->
+                // Causal tactical adjustment: a coach with sufficient reading responds to concrete emergent causes
+                // (exposed behind high line, choked in buildup, overrun on a flank, or starved of box chances).
+                if float profile.Reading >= 0.45 && team.Emergent.Diagnosis <> NoDiagnosis then
+                    let clamp01 v = float32 (max 0.0 (min 1.0 (float v)))
+
+                    match team.Emergent.Diagnosis with
+                    | ExposedBehindLine ->
+                        team.Tactics <-
+                            { team.Tactics with
+                                DefensiveLine = clamp01 (team.Tactics.DefensiveLine - 0.12f) }
+                    | ChokedInBuildup ->
+                        team.Tactics <-
+                            { team.Tactics with
+                                Directness = clamp01 (team.Tactics.Directness + 0.14f)
+                                Tempo = clamp01 (team.Tactics.Tempo + 0.08f) }
+                    | OverrunOnLeftFlank
+                    | OverrunOnRightFlank ->
+                        team.Tactics <-
+                            { team.Tactics with
+                                Width = clamp01 (team.Tactics.Width - 0.08f)
+                                PressIntensity = clamp01 (team.Tactics.PressIntensity + 0.08f) }
+                    | StarvedInBox ->
+                        team.Tactics <-
+                            { team.Tactics with
+                                Mentality = clamp01 (team.Tactics.Mentality + 0.10f)
+                                Width = clamp01 (team.Tactics.Width + 0.08f) }
+                    | NoDiagnosis -> ()
 
             // A hothead who is losing at the break cannot wait: he asks for a second change as well.
             if

@@ -322,13 +322,30 @@ module PlayerSteering =
         // he is waiting for, nor check the carrier's cut. Out of position he turns and sprints to his spot first:
         // shuffling there at backpedal pace, he lost every race with a carrier and let him walk into the box.
         let jockeyDist = float cfg.JockeyDistance
+        let offBallWatchDist = float cfg.OffBallWatchDistance
         let facingDist = float cfg.FacingIntentDistance
         let facingDistSq = facingDist * facingDist
+        let targetDistSq = (tx - px) * (tx - px) + (ty - py) * (ty - py)
+
+        let speedSq =
+            float frame.VelX.[slot] * float frame.VelX.[slot]
+            + float frame.VelY.[slot] * float frame.VelY.[slot]
+
+        let slowAdjustSpeed = float cfg.WalkSpeed * 1.5
+
+        let isOffBallShape =
+            frame.SteerIntent.Kind.[slot] = IntentCode.Cover
+            || frame.SteerIntent.Kind.[slot] = IntentCode.Mark
+            || frame.SteerIntent.Kind.[slot] = IntentCode.Regroup
+            || frame.SteerIntent.Kind.[slot] = IntentCode.None
 
         let watchesBall =
-            (frame.SteerIntent.Kind.[slot] = IntentCode.Contain
-             || frame.SteerIntent.Kind.[slot] = IntentCode.Engage)
-            && (tx - px) * (tx - px) + (ty - py) * (ty - py) <= jockeyDist * jockeyDist
+            ((frame.SteerIntent.Kind.[slot] = IntentCode.Contain
+              || frame.SteerIntent.Kind.[slot] = IntentCode.Engage)
+             && targetDistSq <= jockeyDist * jockeyDist)
+            || (isOffBallShape
+                && targetDistSq <= offBallWatchDist * offBallWatchDist
+                && speedSq <= slowAdjustSpeed * slowAdjustSpeed)
 
         frame.TargetFacing.[slot] <-
             let targetDx = tx - px

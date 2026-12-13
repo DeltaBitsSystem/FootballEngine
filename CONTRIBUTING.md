@@ -168,6 +168,17 @@ A pure refactor must not change the hash. A behaviour change will, and should be
 
 If a change makes a guide wrong, fix the guide in the same PR. [docs/WRITING.md](docs/WRITING.md) explains how we write: plain sentences, claims backed by something you can check, and an honest account of what is missing.
 
+The README's stills and clips come from one script, whose header lists every option:
+
+```bash
+dotnet fsi scripts/media.fsx catalog 48       # rank every goal of the demo fixture over 48 execution seeds
+dotnet fsi scripts/media.fsx goals 6          # record the best six twice: as played, and with the play reading
+dotnet fsi scripts/media.fsx clip 26 6098 --camera Tactical --reading   # one goal by seed and match second
+dotnet fsi scripts/media.fsx shots            # every page of the demo career in English
+```
+
+The goal search ranks moves with `GoalCatalog` (in `Match/Analysis`) from the match's events: where the ball was won, how many passes and players took part, which team pattern connected and from how far the shot came. Recordings run inside a headless KWin with XWayland (`kwin_wayland --virtual`), so nothing on the desktop can cover the window, and they are captured frame by frame at match speed into a lossless master. Publishing writes a 1080p60 MP4 under GitHub's upload limit to `artifacts/media/publish`, an animated WebP preview to `docs/media/clips` and the list of clips with their seeds to [docs/media/CATALOG.md](docs/media/CATALOG.md). The MP4s play inline in the README only after they are uploaded through GitHub's web editor, which gives each one a `user-attachments` link.
+
 ## Pull requests
 
 * One focused change per PR, with [Conventional Commits](https://www.conventionalcommits.org/) messages.

@@ -9,7 +9,8 @@ type AgentId =
     | ManagerAgentId of ClubId
 
 type AgentView =
-    | ClubView of club: Club * budget: Money * squad: Player list * incomingNegotiations: (Negotiation * Player) list
+    /// A club as its board sees it: the club and its place in its league table, if it plays in one.
+    | ClubView of club: Club * leagueRank: int option
     | ManagerView of clubId: ClubId * targets: TransferTarget list
 
 type Intent<'T> =

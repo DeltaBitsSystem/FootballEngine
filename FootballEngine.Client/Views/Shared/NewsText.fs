@@ -206,6 +206,46 @@ module NewsText =
                "A giant falls: {club}",
                "{club} no longer carry the reputation they had before this season.") ],
             [ "club", club c; "delta", n (-delta) ]
+        | NewsKind.FinanceAlert c ->
+            [ ("La directiva de {club} vigila las cuentas",
+               "La deuda de {club} ya supera la mitad de lo que la directiva permite y cada gasto pasa por revisión.",
+               "The {club} board watches the accounts",
+               "{club}'s debt is past half of what the board allows, and every expense is now reviewed.")
+              ("Primer aviso financiero en {club}",
+               "El club sigue operando con normalidad, pero la directiva pide contención antes de que lleguen las restricciones.",
+               "First financial warning at {club}",
+               "The club still runs as normal, but the board asks for restraint before restrictions arrive.") ],
+            [ "club", club c ]
+        | NewsKind.WageCapImposed c ->
+            [ ("{club}, con la masa salarial congelada",
+               "La deuda obliga a {club} a no subir sueldos: ni renovaciones al alza ni fichajes que aumenten la nómina.",
+               "Wage bill frozen at {club}",
+               "The debt bars {club} from raising wages: no richer renewals and no signings that add to the bill.")
+              ("Tope salarial en {club}",
+               "Hasta que la deuda baje, el club solo puede pagar lo que ya paga.",
+               "Wage cap at {club}",
+               "Until the debt comes down, the club may pay only what it already pays.") ],
+            [ "club", club c ]
+        | NewsKind.RegistrationEmbargoed c ->
+            [ ("{club} no puede inscribir jugadores",
+               "La deuda de {club} superó el límite y el club queda bajo embargo de fichajes, salvo para completar la plantilla mínima.",
+               "{club} barred from registering players",
+               "{club}'s debt passed its limit and the club is under a registration embargo, save to reach the minimum squad.")
+              ("Embargo de fichajes para {club}",
+               "Sin altas hasta sanear las cuentas: el club solo puede vender.",
+               "Registration embargo for {club}",
+               "No arrivals until the accounts recover: the club can only sell.") ],
+            [ "club", club c ]
+        | NewsKind.ControlsLifted c ->
+            [ ("{club} sale del control financiero",
+               "La deuda bajó lo suficiente y la directiva levanta todas las restricciones.",
+               "{club} out of financial control",
+               "The debt came down far enough and the board lifts every restriction.")
+              ("Cuentas saneadas en {club}",
+               "El club vuelve a operar sin límites en salarios ni en fichajes.",
+               "Accounts back in order at {club}",
+               "The club runs again with no limit on wages or signings.") ],
+            [ "club", club c ]
         | NewsKind.Administration(c) ->
             [ ("{club} entra en administración concursal",
                "La deuda de {club} con sus acreedores la pone bajo control judicial: pierde puntos y recorta salarios.",
@@ -357,6 +397,29 @@ module NewsText =
                "{to} land {player}",
                "The deal with {from} was agreed at {fee} and the player is officially {to}'s.") ],
             [ "player", player p; "from", fromName; "to", club toClub; "fee", feeText ]
+        | NewsKind.ReleaseClausePaid(p, from, toClub, fee) ->
+            [ ("{to} paga la cláusula de {player} ({fee})",
+               "{from} no pudo negarse: {to} depositó la cláusula de rescisión y el jugador aceptó.",
+               "{to} pay {player}'s release clause ({fee})",
+               "{from} could not say no: {to} paid the release clause and the player accepted.")
+              ("Cláusula pagada: {player} deja {from}",
+               "{to} ejecutó la cláusula de {fee} y se lleva al jugador sin negociar con su club.",
+               "Clause paid: {player} leaves {from}",
+               "{to} met the {fee} clause and take the player without a word to his club.") ],
+            [ "player", player p
+              "from", club from
+              "to", club toClub
+              "fee", Formatters.money fee ]
+        | NewsKind.PreContractMove(p, from, toClub) ->
+            [ ("{player} llega gratis a {to}",
+               "Su contrato con {from} terminó y cumple el acuerdo que firmó en primavera con {to}.",
+               "{player} joins {to} on a free",
+               "His contract with {from} ran out and he keeps the agreement he signed with {to} in the spring.")
+              ("{to} cobra su precontrato: {player} ya es suyo",
+               "{from} lo pierde sin recibir nada; {to} lo había atado meses antes.",
+               "{to} collect on a pre-contract: {player} is theirs",
+               "{from} lose him for nothing; {to} had tied him up months ago.") ],
+            [ "player", player p; "from", club from; "to", club toClub ]
         | NewsKind.Outbid(loser, winner, p) ->
             [ ("{winner} se queda con {player}",
                "{loser} se quedó sin el jugador: otra oferta fue superior.",

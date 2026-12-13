@@ -6,7 +6,7 @@ https://github.com/user-attachments/assets/ba45b7fa-f3ca-4d18-8782-dec6e37045c2
 
 > **In development.** You can start a career and play a full season, though parts of the game are still missing or unfinished. The first public demo is planned for January 2027. See [Where it stands](#where-it-stands).
 
-[The match](#the-match) · [A week at the club](#a-week-at-the-club) · [Where it stands](#where-it-stands) · [Running it](#running-it) · [Measuring it](#measuring-it) · [Contributing](#contributing) · [License](#license)
+[The match](#the-match) · [How a goal is built](#how-a-goal-is-built) · [A week at the club](#a-week-at-the-club) · [Where it stands](#where-it-stands) · [Running it](#running-it) · [Measuring it](#measuring-it) · [Contributing](#contributing) · [License](#license)
 
 ## The match
 
@@ -27,6 +27,30 @@ https://github.com/user-attachments/assets/ff243922-966c-4010-8c8a-e448f2554cfe
 ### A penalty, saved
 
 https://github.com/user-attachments/assets/970319c8-81e4-4e0a-82c7-43baac3cf4bc
+
+### How a goal is built
+
+Each player reads the pitch and picks a pass, a run, a press or a cover position. The team adds a frame on top: when the ball is won it decides whether to counterpress or drop back, and in possession it starts a pattern, such as a third man run or drawing the press to one side and switching play, that players can join or ignore. Both layers emit events, and the viewer can draw them over the pitch while you watch: press **Read the play** in the match dock.
+
+The clips below were picked by the game itself. `scripts/media.fsx` plays the same fixture with 48 seeds, reads every goal's events and ranks the moves by where the ball was won, how many players combined, which pattern connected and how far the shot came from. Each goal is recorded twice, once as it plays and once with the play reading on: numbered passes, the pattern and its stage, the defending line, and who presses and who covers.
+
+**A switch of play and a shot from 32 metres.** The away side picks up a loose ball in midfield and starts to draw the press to one side and switch. The home side, by its manager's plan, drops back instead of pressing. Five away players combine in three passes, and the shot comes from 32 metres.
+
+![Goal 5](docs/media/clips/goal-05.webp)
+
+![Goal 5 with the play reading](docs/media/clips/goal-05-reading.webp)
+
+**From a throw-in, two patterns in a row.** The home side restarts 61 metres from goal with a patient build-up. When that one breaks down, a second pattern starts, and the move ends with a finish from five metres after four passes between five players.
+
+![Goal 2](docs/media/clips/goal-02.webp)
+
+![Goal 2 with the play reading](docs/media/clips/goal-02-reading.webp)
+
+**From the home side's own goal line.** A loose ball near its own goal becomes four passes between five players and a shot from 27 metres.
+
+![Goal 1 with the play reading](docs/media/clips/goal-01-reading.webp)
+
+The previews are eight seconds at a reduced size and frame rate. [docs/media/CATALOG.md](docs/media/CATALOG.md) lists all six recorded goals with their seeds and the command that records each one again. The same search shows a gap: across the 146 goals of those 48 matches, the median move lasts 32 seconds and the best ones use three or four passes in close to a minute. Players carry the ball far longer than real players do between passes, and the previews start late in the move for that reason.
 
 ### The ground
 
@@ -135,7 +159,7 @@ You can start a career, play a season, watch your matches in 3D and replay them.
 | Rival managers | Personalities, memory of your recent matches, pre-match plans and live shifts and substitutions | Broader in-match tactical repertoire |
 | World | Calendar, cups, training, youth, economy, board, news and jobs | Active transfer market between other clubs, loans, contract clauses |
 | People | Morale, stories and memory of results | Press conferences, conversations, promises |
-| Viewer | Five cameras, generated stadiums with instanced crowds, LED boards and animated players | Match audio, slow motion, weather, night games, club badges, Windows and macOS support |
+| Viewer | Five cameras, a play reading overlay, generated stadiums with instanced crowds, LED boards and animated players | Match audio, slow motion, weather, night games, club badges, Windows and macOS support |
 | Mods | Create, edit, check and publish worlds locally | Online sharing, deeper competition editing |
 
 The players, animations and stadium are built in Blender and still look unfinished up close. The built in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil use real club names in their top two divisions for testing; every other club is invented and named after a real place. The released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.

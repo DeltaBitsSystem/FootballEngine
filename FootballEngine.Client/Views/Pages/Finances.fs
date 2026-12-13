@@ -39,7 +39,8 @@ module Finances =
               Border.borderThickness (0.0, 1.0, 0.0, 0.0)
               Border.child (
                   Grid.create
-                      [ Grid.columnDefinitions "110, 120, *, 140"
+                      // The kind column fits the longest badge, COMMITMENT or COMPROMISO, so no badge is clipped.
+                      [ Grid.columnDefinitions "110, 160, *, 140"
                         Grid.children
                             [ TextBlock.create
                                   [ Grid.column 0

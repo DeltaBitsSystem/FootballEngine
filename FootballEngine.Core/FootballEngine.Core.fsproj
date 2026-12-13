@@ -106,6 +106,7 @@
      <Compile Include="Match\Stepper\Scheduler.fs"/>
        <Compile Include="Match\Shared.fs"/>
        <Compile Include="Match\Systems\ContactAction.fs"/>
+    <Compile Include="Match\Systems\Team\SpatialControl.fs"/>
     <Compile Include="Match\Systems\Team\DefensiveTransition.fs"/>
     <Compile Include="Match\Systems\Team\CollectiveAttack.fs"/>
      <Compile Include="Match\Restart\SetPieceTakers.fs"/>
@@ -181,7 +182,11 @@
     <Compile Include="Match\Systems\Manager\Manager.fs"/>
     <Compile Include="Match\Stepper\SystemsTable.fs"/>
     <Compile Include="Match\Analysis\BeliefAudit.fs"/>
+    <Compile Include="Match\Analysis\GoalCatalog.fs"/>
     <Compile Include="World\Pulse\PulseRandom.fs"/>
+    <Compile Include="World\Core\ClubPolicy.fs"/>
+    <Compile Include="World\Core\ClubInfrastructure.fs"/>
+    <Compile Include="World\Core\FinanceControl.fs"/>
     <Compile Include="World\Phases\Economy.fs"/>
     <Compile Include="World\Phases\Administration.fs"/>
     <Compile Include="WorldGeneration\PlayerGen.fs"/>
@@ -197,6 +202,7 @@
     <Compile Include="World\Core\AgentTypes.fs"/>
     <Compile Include="World\Core\WorldClock.fs"/>
     <Compile Include="World\Core\ConflictTypes.fs"/>
+    <Compile Include="World\Core\WorldContext.fs"/>
     <Compile Include="World\Agents\ManagerAgent.fs"/>
     <Compile Include="World\Agents\GamePlanner.fs"/>
     <Compile Include="World\Agents\ClubAgent.fs"/>
@@ -211,12 +217,14 @@
     <Compile Include="World\Phases\TrainingPhase.fs"/>
     <Compile Include="World\Phases\FinancePhase.fs"/>
     <Compile Include="World\Phases\Population.fs"/>
+    <Compile Include="World\Phases\ContractDesk.fs"/>
     <Compile Include="World\Phases\Reputation.fs"/>
     <Compile Include="World\Phases\ManagerGrowth.fs"/>
     <Compile Include="World\Phases\SeasonPhase.fs"/>
     <Compile Include="World\Phases\CompetitionProgress.fs"/>
     <Compile Include="World\Pulse\NewsDesk.fs"/>
     <Compile Include="World\Phases\SquadUpkeep.fs"/>
+    <Compile Include="World\Phases\TeamSelection.fs"/>
     <Compile Include="World\Pulse\MatchStories.fs"/>
     <Compile Include="World\Pulse\Rivalries.fs"/>
     <Compile Include="World\Pulse\CoachCareers.fs"/>

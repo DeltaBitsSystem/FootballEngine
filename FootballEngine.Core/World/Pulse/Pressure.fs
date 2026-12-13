@@ -46,14 +46,13 @@ module Pressure =
             FansMoodBand.Euphoric
 
     let private applyFixture
+        (rivalry: RivalryConfig)
         (config: WorldPulseConfig)
         (before: GameState)
         (m: MatchFacts.PlayedMatch)
         (clubs: Map<ClubId, Club>)
         =
         // A result against a rival is felt more: the fans of both sides remember the derby, not just the points.
-        let rivalry = WorldEngineConfig.defaultWorldEngine.Rivalry
-
         let moodScale =
             if GameState.isRivalry rivalry m.Fixture.HomeClubId m.Fixture.AwayClubId before then
                 rivalry.RivalryMoodMultiplier
@@ -97,15 +96,22 @@ module Pressure =
 
     // ---- replacement coach -------------------------------------------------------------------------------
 
-    let private bestUnemployed (excluded: Set<StaffId>) (gs: GameState) : Staff option =
+    /// The free coach who fits `vacancy` best, judged as a head coach whatever his current role.
+    let private bestUnemployed
+        (engine: WorldEngineConfig)
+        (vacancy: Club)
+        (excluded: Set<StaffId>)
+        (gs: GameState)
+        : Staff option =
         gs.Staff.Values
         |> Seq.filter (fun s ->
             s.Status = StaffStatus.Unemployed
             && s.Id <> gs.UserStaffId
             && not (excluded.Contains s.Id)
             && (s.Role = HeadCoach || Staff.canBecomeHeadCoach s))
-        // Judged as a head coach whatever the current role, and reputation/id make the order total.
-        |> Seq.sortBy (fun s -> -(Staff.effectiveAbility { s with Role = HeadCoach }), -s.Reputation, s.Id)
+        // Reputation and id make the order total.
+        |> Seq.sortBy (fun s ->
+            -(FootballEngine.World.ClubPolicy.coachFit engine.Identity engine.People vacancy s), -s.Reputation, s.Id)
         |> Seq.tryHead
 
     /// Contracts `coach` at `clubId` and rebuilds the lineup for the squad he now manages. Pure: the caller has checked
@@ -182,6 +188,7 @@ module Pressure =
     /// (CoachCareers); that club then has a vacancy of its own, filled by the same search one link down, until
     /// CoachChainDepth moves have been made. Without a taker, the best unemployed coach is hired, or one is generated.
     let rec private appoint
+        (engine: WorldEngineConfig)
         (config: WorldPulseConfig)
         (date: DateTime)
         (depth: int)
@@ -190,8 +197,6 @@ module Pressure =
         (previousSalary: Money option)
         (gs: GameState)
         : (GameState * Appointment list * Departure list) option =
-        let engine = WorldEngineConfig.defaultWorldEngine
-
         match Map.tryFind clubId gs.Clubs with
         | None -> None
         | Some vacancy ->
@@ -207,6 +212,7 @@ module Pressure =
                     let released = releaseCoach origin.Id coach gs
 
                     appoint
+                        engine
                         config
                         date
                         (depth + 1)
@@ -233,7 +239,7 @@ module Pressure =
             match viaPoach with
             | Some result -> Some result
             | None ->
-                bestUnemployed excluded gs
+                bestUnemployed engine vacancy excluded gs
                 |> Option.orElse (
                     FootballEngine.World.Phases.Population.generateHeadCoach
                         "replacement-coach"
@@ -269,10 +275,24 @@ module Pressure =
             [ candidate gs (NewsKind.Administration clubId) NewsImportance.Major clubId
               candidate gs (NewsKind.Takeover clubId) NewsImportance.Major clubId ])
 
+    /// A stage of financial control is news on the day the monthly review moves a club into it, or lifts the last one.
+    let private controlNews (date: DateTime) (gs: GameState) : NewsCandidate list =
+        gs.Clubs
+        |> Map.toList
+        |> List.choose (fun (clubId, club) ->
+            match FootballEngine.World.FinanceControl.changedOn date club with
+            | Some FinancialControl.Alert -> Some(NewsKind.FinanceAlert clubId, NewsImportance.Notable, clubId)
+            | Some FinancialControl.WageCap -> Some(NewsKind.WageCapImposed clubId, NewsImportance.Major, clubId)
+            | Some FinancialControl.Embargo ->
+                Some(NewsKind.RegistrationEmbargoed clubId, NewsImportance.Major, clubId)
+            | Some FinancialControl.Clear -> Some(NewsKind.ControlsLifted clubId, NewsImportance.Notable, clubId)
+            | None -> None)
+        |> List.map (fun (kind, importance, clubId) -> candidate gs kind importance clubId)
+
     /// A club is in crisis only on the Monday its debt first passes the board's limit, so the news is not repeated weekly.
     /// Administration news is not weekly: it is raised on the day a club enters administration.
     let financialCrisis (economy: EconomyConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
-        let administered = administrationNews date gs
+        let administered = administrationNews date gs @ controlNews date gs
 
         if date.DayOfWeek <> DayOfWeek.Monday then
             gs, administered
@@ -306,6 +326,7 @@ module Pressure =
     /// Replaces the head coach of `clubId`. The old coach is removed first so he cannot be re-hired by the club. Returns
     /// the coaches that took a club in this change, the sacked club's first.
     let replaceCoach
+        (engine: WorldEngineConfig)
         (config: WorldPulseConfig)
         (date: DateTime)
         (clubId: ClubId)
@@ -362,7 +383,15 @@ module Pressure =
                     [ { Seat = clubId; Hired = existing } ],
                     [])
             | None ->
-                appoint config date 0 clubId (Set.add coach.Id excluded) (coach.Contract |> Option.map _.Salary) fired
+                appoint
+                    engine
+                    config
+                    date
+                    0
+                    clubId
+                    (Set.add coach.Id excluded)
+                    (coach.Contract |> Option.map _.Salary)
+                    fired
 
         match matches, successor with
         | Some played, Some(next, appointments, departures) ->
@@ -405,8 +434,7 @@ module Pressure =
     let private patienceSwing (patience: int) : float = float (patience - 50) / 50.0
 
     /// The confidence below which an AI club's coach is sacked, moved by the board's patience.
-    let sackLine (pulse: WorldPulseConfig) (club: Club) : int =
-        let board = WorldEngineConfig.defaultWorldEngine.Board
+    let sackLine (board: BoardConfig) (pulse: WorldPulseConfig) (club: Club) : int =
 
         max
             0
@@ -419,8 +447,7 @@ module Pressure =
             ))
 
     /// The confidence at which the user's board issues its ultimatum, moved by the same patience as the sacking line.
-    let ultimatumLine (pulse: WorldPulseConfig) (club: Club) : int =
-        let board = WorldEngineConfig.defaultWorldEngine.Board
+    let ultimatumLine (board: BoardConfig) (pulse: WorldPulseConfig) (club: Club) : int =
 
         max
             0
@@ -433,8 +460,7 @@ module Pressure =
             ))
 
     /// The games a board waits before it may sack, moved by patience: a patient board waits longer.
-    let matchesBeforeSack (pulse: WorldPulseConfig) (club: Club) : int =
-        let board = WorldEngineConfig.defaultWorldEngine.Board
+    let matchesBeforeSack (board: BoardConfig) (pulse: WorldPulseConfig) (club: Club) : int =
 
         max
             1
@@ -456,12 +482,18 @@ module Pressure =
             gs
 
     /// The club keeps playing under a successor; `UserClubId` stays on it as the user's last club until a new job.
-    let private dismissUser (config: WorldPulseConfig) (date: DateTime) (taken: Set<StaffId>) (gs: GameState) =
+    let private dismissUser
+        (engine: WorldEngineConfig)
+        (config: WorldPulseConfig)
+        (date: DateTime)
+        (taken: Set<StaffId>)
+        (gs: GameState)
+        =
         let clubId = gs.UserClubId
 
         match GameState.userManager gs with
         | Some manager ->
-            match replaceCoach config date clubId manager taken gs with
+            match replaceCoach engine config date clubId manager taken gs with
             | Some(next, news, _) ->
                 let current = next.Staff |> Map.tryFind manager.Id |> Option.defaultValue manager
 
@@ -483,6 +515,7 @@ module Pressure =
         | None -> gs, []
 
     let apply
+        (engine: WorldEngineConfig)
         (config: WorldPulseConfig)
         (date: DateTime)
         (fresh: MatchFacts.PlayedMatch list)
@@ -491,7 +524,8 @@ module Pressure =
         let before = gs.Clubs
 
         let updated =
-            fresh |> List.fold (fun clubs m -> applyFixture config gs m clubs) before
+            fresh
+            |> List.fold (fun clubs m -> applyFixture engine.Rivalry config gs m clubs) before
 
         let gs = { gs with Clubs = updated }
 
@@ -512,15 +546,15 @@ module Pressure =
             |> Map.toList
             |> List.filter (fun (id, club) ->
                 id <> gs.UserClubId
-                && club.BoardConfidence < sackLine config club
-                && matchesInCharge date club gs >= matchesBeforeSack config club)
+                && club.BoardConfidence < sackLine engine.Board config club
+                && matchesInCharge date club gs >= matchesBeforeSack engine.Board config club)
             |> List.fold
                 (fun ((clubs, taken), state, news) (id, _) ->
                     // Coaches hired or fired earlier in this loop are excluded so one man is not hired twice.
                     match GameState.headCoach id state with
                     // A coach already moved today (a poach in this same loop) is not sacked a second time.
                     | Some coach when not (Set.contains coach.Id taken) ->
-                        match replaceCoach config date id coach taken state with
+                        match replaceCoach engine config date id coach taken state with
                         | Some(next, items, hired) ->
                             let taken =
                                 hired
@@ -544,12 +578,14 @@ module Pressure =
 
                 if
                     playedToday
-                    && previous.BoardConfidence < ultimatumLine config previous
-                    && now.BoardConfidence < sackLine config now
-                    && matchesInCharge date now gs >= matchesBeforeSack config now
+                    && previous.BoardConfidence < ultimatumLine engine.Board config previous
+                    && now.BoardConfidence < sackLine engine.Board config now
+                    && matchesInCharge date now gs >= matchesBeforeSack engine.Board config now
                 then
-                    dismissUser config date taken gs
-                elif crossedDown (ultimatumLine config now) previous.BoardConfidence now.BoardConfidence then
+                    dismissUser engine config date taken gs
+                elif
+                    crossedDown (ultimatumLine engine.Board config now) previous.BoardConfidence now.BoardConfidence
+                then
                     boardMessage
                         date
                         "Board ultimatum"

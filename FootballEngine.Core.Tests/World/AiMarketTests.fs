@@ -16,10 +16,16 @@ open FootballEngine.Core.Tests.World.WorldGenerationTests
 /// completed or failed deal leaves behind.
 module AiMarketTests =
 
-    let private market = WorldEngineConfig.defaultWorldEngine.Market
+    let private market = WorldEngineConfig.defaults.Market
 
     let private balance =
         FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
+
+    let private advance (state: GameState) =
+        TransferSupervisor.advance (WorldTestContext.ofBalance balance state) state
+
+    let private upkeep (state: GameState) =
+        SquadUpkeep.run (WorldTestContext.ofBalance balance state) state
 
     // A Monday inside the summer window, and a Monday in March when no window is open.
     let private openMonday = DateTime(2026, 7, 6)
@@ -108,7 +114,12 @@ module AiMarketTests =
             (if clubId = (ClubId 0) then
                  FreeAgent
              else
-                 Contracted(clubId, { Salary = salary; ExpiryYear = 2028 }))
+                 Contracted(
+                     clubId,
+                     { Salary = salary
+                       ExpiryYear = 2028
+                       Clauses = ContractClauses.none }
+                 ))
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers
           SeasonStartSkill = skill }
@@ -141,7 +152,8 @@ module AiMarketTests =
           AcademyQuality = 1.0
           AcademyRevealed = false
           TeamSheet = None
-          Identity = None }
+          Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+          Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults }
 
     let private mkState
         (date: DateTime)
@@ -198,7 +210,9 @@ module AiMarketTests =
           SellerClubId = seller
           PlayerId = pid
           Stage = stage
-          Deadline = deadline }
+          Deadline = deadline
+          MaxFee = None
+          BidsClose = None }
 
     // Seller (club 1): three stars rank 0..2, the target striker ranks 3 (a regular: asks 1.1 of market value), a second
     // striker, and enough depth to stay above the squad floor. Two goalkeepers, so one sale never breaks the minimum.
@@ -268,7 +282,7 @@ module AiMarketTests =
                     { current with
                         CurrentDate = current.CurrentDate.AddDays 1.0 }
 
-                TransferSupervisor.advance market PeopleConfig.defaults balance next)
+                advance next)
             state
 
     let private moneyOf (clubId: ClubId) (state: GameState) = state.Clubs[clubId].Finance.Cash
@@ -283,8 +297,8 @@ module AiMarketTests =
 
                       let phase =
                           AgentTypes.mkPhase
-                              [ ManagerAgent.make balance market PeopleConfig.defaults (ClubId 2) ]
-                              (TransferSupervisor.resolve market)
+                              [ ManagerAgent.make (WorldTestContext.ofBalance balance state) (ClubId 2) ]
+                              (TransferSupervisor.resolve (WorldTestContext.ofBalance balance state))
                               PhaseTag.Transfer
 
                       phase.Run (WorldClockOps.init ()) state
@@ -306,15 +320,17 @@ module AiMarketTests =
 
               testCase "a regular is bought within four daily advances, and the player and the money move together"
               <| fun _ ->
-                  // The striker asks 1.1 of market value, so the bid is countered: bid, counter, accept the counter,
-                  // and then the player answers and the deal completes. Four advances in all.
+                  // The striker asks 1.1 of market value, so the bid is countered: bid, a day held open for rival bids,
+                  // counter when the window closes, accept the counter, and then the player answers and the deal
+                  // completes. Five advances in all; the buyer's ceiling is the 1.25 of a positional gap.
                   let talk =
-                      negotiation 1 (ClubId 2) (ClubId 1) targetId Approaching (openMonday.AddDays 21.0)
+                      { negotiation 1 (ClubId 2) (ClubId 1) targetId Approaching (openMonday.AddDays 21.0) with
+                          MaxFee = Some(Money.ofDecimal (decimal (Money.toFloat (Player.playerValue 100) * 1.25))) }
 
                   let start = baseState openMonday [ talk ]
 
-                  let done' = runDays 4 start
-                  Expect.isEmpty done'.PendingNegotiations "the talk closed within four days"
+                  let done' = runDays (3 + market.BidWindowDays) start
+                  Expect.isEmpty done'.PendingNegotiations "the talk closed within five days"
                   Expect.equal (Player.clubOf done'.Players[targetId]) (Some(ClubId 2)) "the player is now the buyer's"
 
                   let fee = Player.playerValue 100
@@ -347,33 +363,31 @@ module AiMarketTests =
                           From = Some(ClubId 1)
                           To = (ClubId 2)
                           Fee = feeAsk
-                          Date = done'.CurrentDate } ]
+                          Date = done'.CurrentDate
+                          Route = TransferPath.Negotiated } ]
                       "the completed AI deal is recorded for the pulse"
 
               testCase "a counter is accepted when it is within the buyer's ceiling and refused when it is not"
               <| fun _ ->
-                  let counterAt (counter: Money) =
-                      let talk =
-                          negotiation
-                              1
-                              (ClubId 2)
-                              (ClubId 1)
-                              targetId
-                              (CounterReceived(Player.playerValue 100, counter))
-                              (openMonday.AddDays 21.0)
-
-                      let next =
-                          TransferSupervisor.advance
-                              market
-                              PeopleConfig.defaults
-                              balance
-                              (baseState openMonday [ talk ])
-
-                      next.PendingNegotiations[NegotiationId 1].Stage
-
-                  // The striker is a positional gap, so the buyer's ceiling is 1.25 of market value.
+                  // The striker is a positional gap, so the buyer's ceiling is 1.25 of market value. The buyer set it
+                  // when it opened the talks, and it travels with them.
                   let ceiling =
                       Money.ofDecimal (decimal (Money.toFloat (Player.playerValue 100) * 1.25))
+
+                  let counterAt (counter: Money) =
+                      let talk =
+                          { negotiation
+                                1
+                                (ClubId 2)
+                                (ClubId 1)
+                                targetId
+                                (CounterReceived(Player.playerValue 100, counter))
+                                (openMonday.AddDays 21.0) with
+                              MaxFee = Some ceiling }
+
+                      let next = advance (baseState openMonday [ talk ])
+
+                      next.PendingNegotiations[NegotiationId 1].Stage
 
                   match counterAt (Money.ofDecimal (decimal (Money.toFloat (Player.playerValue 100) * 1.1))) with
                   | AwaitingPlayerResponse(_, _) -> ()
@@ -409,7 +423,15 @@ module AiMarketTests =
                       { baseState openMonday [ low; high ] with
                           Clubs = (baseState openMonday []).Clubs.Add((ClubId 3), rival) }
 
-                  let next = TransferSupervisor.advance market PeopleConfig.defaults balance state
+                  // Both bids are held while the window is open; the seller weighs only the leader when it closes.
+                  let held = advance state
+
+                  Expect.isTrue
+                      (Negotiation.isOfferMade held.PendingNegotiations[NegotiationId 1]
+                       && Negotiation.isOfferMade held.PendingNegotiations[NegotiationId 2])
+                      "inside the window both bids wait"
+
+                  let next = runDays market.BidWindowDays state
 
                   match next.PendingNegotiations[NegotiationId 1].Stage with
                   | RejectedByClub(_, "outbid") -> ()
@@ -441,7 +463,7 @@ module AiMarketTests =
 
                   let atFloor =
                       mkState openMonday [ seller; buyer ] (trimmed @ buyerPlayers) [ coachFor (ClubId 2) ] [ bid ]
-                      |> TransferSupervisor.advance market PeopleConfig.defaults balance
+                      |> advance
 
                   match atFloor.PendingNegotiations[NegotiationId 1].Stage with
                   | NegotiationStage.RejectedByClub(_, _) -> ()
@@ -464,7 +486,7 @@ module AiMarketTests =
                           (sellerPlayers @ buyerPlayers)
                           [ coachFor (ClubId 2) ]
                           [ keeperBid ]
-                      |> TransferSupervisor.advance market PeopleConfig.defaults balance
+                      |> advance
 
                   match atKeepers.PendingNegotiations[NegotiationId 2].Stage with
                   | NegotiationStage.RejectedByClub(_, _) -> ()
@@ -492,12 +514,13 @@ module AiMarketTests =
                   | OfferMade _ -> ()
                   | other -> failtestf "the control starts at the offer, got %A" other
 
-                  let answered = runDays 1 state
+                  // The seller answers when the bidding window closes, BidWindowDays after the bid.
+                  let answered = runDays market.BidWindowDays state
 
                   Expect.notEqual
                       answered.PendingNegotiations[NegotiationId 1].Stage
                       (OfferMade(Player.playerValue 100))
-                      "answered within a day"
+                      "answered when the window closes"
 
                   // Control: nothing but the advance moves an offer, so without it the bid would sit forever.
                   Expect.equal
@@ -589,7 +612,7 @@ module AiMarketTests =
                           [ coachFor (ClubId 2) ]
                           []
 
-                  match Transfer.complete buyerWithBlock seller player fee salary 3 gs with
+                  match Transfer.complete buyerWithBlock seller player fee salary 3 ContractClauses.none gs with
                   | Error _ -> ()
                   | Ok _ -> failtest "a blocked commitment must fail the transfer"
 
@@ -606,7 +629,7 @@ module AiMarketTests =
                       { gs with
                           PendingNegotiations = Map.ofList [ talk.Id, talk ] }
 
-                  let after = TransferSupervisor.advance market PeopleConfig.defaults balance gs
+                  let after = advance gs
 
                   match after.PendingNegotiations[NegotiationId 1].Stage with
                   | Collapsed "funds" -> ()
@@ -640,7 +663,7 @@ module AiMarketTests =
                           [ coachFor (ClubId 2) ]
                           []
 
-                  let signed = SquadUpkeep.run market gs
+                  let signed = upkeep gs
 
                   Expect.equal
                       (Player.clubOf signed.Players[(PlayerId 70)])
@@ -666,9 +689,7 @@ module AiMarketTests =
                   let windowDay = DateTime(2026, 7, 1)
 
                   let opened =
-                      SquadUpkeep.run
-                          market
-                          (mkState windowDay [ seller; buyer ] (big @ squadOfBuyer) [ coachFor (ClubId 2) ] [])
+                      upkeep (mkState windowDay [ seller; buyer ] (big @ squadOfBuyer) [ coachFor (ClubId 2) ] [])
 
                   let listed =
                       opened.Players.Values
@@ -679,7 +700,7 @@ module AiMarketTests =
 
                   let closeDay = DateTime(2026, 8, 31)
                   let closing = { opened with CurrentDate = closeDay }
-                  let released = SquadUpkeep.run market closing
+                  let released = upkeep closing
 
                   Expect.equal
                       released.Clubs[(ClubId 1)].Squad.Length
@@ -739,8 +760,8 @@ module AiMarketTests =
 
                       let phase =
                           AgentTypes.mkPhase
-                              [ ManagerAgent.make balance market PeopleConfig.defaults (ClubId 2) ]
-                              (TransferSupervisor.resolve market)
+                              [ ManagerAgent.make (WorldTestContext.ofBalance balance state) (ClubId 2) ]
+                              (TransferSupervisor.resolve (WorldTestContext.ofBalance balance state))
                               PhaseTag.Transfer
 
                       (phase.Run (WorldClockOps.init ()) state).PendingNegotiations
@@ -796,7 +817,7 @@ module AiMarketTests =
                       (market.TargetSquadMax + 1)
                       "the signing takes the club one over the ceiling"
 
-                  let after = SquadUpkeep.run market state
+                  let after = upkeep state
 
                   let listed =
                       after.Players.Values
@@ -812,7 +833,7 @@ module AiMarketTests =
               testCase "a window close settles the free agents who sat out the window, and not those freed inside it"
               <| fun _ ->
                   let closeDay = DateTime(2026, 9, 1)
-                  let population = WorldEngineConfig.defaultWorldEngine.Population
+                  let population = WorldEngineConfig.defaults.Population
                   let old = DateTime(1990, 1, 1)
 
                   let spell (until: DateTime) : PlayerSpell =
@@ -884,7 +905,7 @@ module AiMarketTests =
                       let state =
                           mkState monday [ buyer ] (squad @ [ above; below ]) [ coachFor (ClubId 2) ] []
 
-                      SquadUpkeep.run market state
+                      upkeep state
 
                   let twentySix = run 26
 
@@ -924,7 +945,7 @@ module AiMarketTests =
                       let state =
                           mkState monday [ buyer ] (squad @ [ freeAt skill ]) [ coachFor (ClubId 2) ] []
 
-                      Player.clubOf (SquadUpkeep.run market state).Players[(PlayerId 9010)] = Some(ClubId 2)
+                      Player.clubOf (upkeep state).Players[(PlayerId 9010)] = Some(ClubId 2)
 
                   Expect.isTrue (signs 65) "a free agent at 0.92 of the median (65 of 70) signs"
                   Expect.isFalse (signs 59) "a free agent at 0.85 of the median (59 of 70) stays free"
@@ -945,7 +966,7 @@ module AiMarketTests =
 
                   let before, _ =
                       FootballEngine.World.Pulse.PlayerStories.injuryReturns
-                          WorldPulseConfig.defaultWorldPulse
+                          WorldPulseConfig.defaults
                           (due.AddDays -1.0)
                           state
 
@@ -955,10 +976,7 @@ module AiMarketTests =
                       "the player is still out the day before"
 
                   let onDay, _ =
-                      FootballEngine.World.Pulse.PlayerStories.injuryReturns
-                          WorldPulseConfig.defaultWorldPulse
-                          due
-                          state
+                      FootballEngine.World.Pulse.PlayerStories.injuryReturns WorldPulseConfig.defaults due state
 
                   Expect.equal onDay.Players[(PlayerId 1)].Status Available "the player is available on the due date"
 
@@ -1021,12 +1039,11 @@ module AiMarketTests =
                       { mkState d0 [ userClub ] [ unhappy ] [ coachFor (ClubId 1) ] [] with
                           UserClubId = ClubId 1 }
 
-                  let situationConfig = WorldEngineConfig.defaultWorldEngine.Situations
-                  let pulseConfig = WorldPulseConfig.defaultWorldPulse
+                  let pulseConfig = WorldPulseConfig.defaults
 
                   let raised, _ =
                       FootballEngine.World.Pulse.Situations.apply
-                          situationConfig
+                          WorldEngineConfig.defaults
                           pulseConfig
                           [ WeekStarts ]
                           []
@@ -1043,7 +1060,7 @@ module AiMarketTests =
 
                   let promised =
                       FootballEngine.World.Pulse.Situations.answer
-                          situationConfig
+                          WorldEngineConfig.defaults
                           sitId
                           SituationChoice.PromisePlayingTime
                           raised
@@ -1072,7 +1089,13 @@ module AiMarketTests =
                           promised
 
                   let keptState, _ =
-                      FootballEngine.World.Pulse.Situations.apply situationConfig pulseConfig [] [] due withApps
+                      FootballEngine.World.Pulse.Situations.apply
+                          WorldEngineConfig.defaults
+                          pulseConfig
+                          []
+                          []
+                          due
+                          withApps
 
                   let keptPlayer = keptState.Players[PlayerId 1]
                   Expect.isNone keptPlayer.Mood.Unrest "LackOfMinutes unrest cleared when promise kept"
@@ -1081,7 +1104,13 @@ module AiMarketTests =
 
                   // Case 2: Promise broken (no new appearances by due date)
                   let brokenState, _ =
-                      FootballEngine.World.Pulse.Situations.apply situationConfig pulseConfig [] [] due promised
+                      FootballEngine.World.Pulse.Situations.apply
+                          WorldEngineConfig.defaults
+                          pulseConfig
+                          []
+                          []
+                          due
+                          promised
 
                   let brokenPlayer = brokenState.Players[PlayerId 1]
                   Expect.isTrue brokenPlayer.Mood.TransferListed "broken promise transfer-lists player"
@@ -1115,8 +1144,10 @@ module AiMarketTests =
 
                             let skill = if i <= 14 then 130 else 105
 
+                            // A development loan is for a player with growth left, so the surplus youngsters have it.
                             { mkPlayer i (ClubId 2) pos skill 50_000m<eur> with
-                                Birthday = DateTime(2006, 5, 1) } ]
+                                Birthday = DateTime(2006, 5, 1)
+                                PotentialSkill = skill + 15 } ]
 
                   let borrowerPlayers =
                       [ for i in 101..114 ->

@@ -109,8 +109,11 @@ type MatchPitchControl() as this =
     static let rightOverlayWidthProperty =
         AvaloniaProperty.Register<MatchPitchControl, float>("RightOverlayWidth", 0.0)
 
+    static let readPlayProperty =
+        AvaloniaProperty.Register<MatchPitchControl, bool>("ReadPlay", false)
+
     let mutable worker
-        : RenderWorker<PixelRect * ViewerCamera * PitchBindingState option * int, WebGpuStadiumRenderer> option =
+        : RenderWorker<PixelRect * ViewerCamera * PitchBindingState option * int * bool, WebGpuStadiumRenderer> option =
         None
 
     let mutable state: PitchBindingState option = None
@@ -156,11 +159,16 @@ type MatchPitchControl() as this =
 
         worker
         |> Option.iter (fun active ->
-            active.Publish(MatchPitchNative.bounds this, this.Camera, visibleState, overlayPx))
+            active.Publish(MatchPitchNative.bounds this, this.Camera, visibleState, overlayPx, this.ReadPlay))
 
     static member BindingProperty = bindingProperty
     static member CameraProperty = cameraProperty
     static member RightOverlayWidthProperty = rightOverlayWidthProperty
+    static member ReadPlayProperty = readPlayProperty
+
+    member this.ReadPlay
+        with get () = this.GetValue readPlayProperty
+        and set value = this.SetValue(readPlayProperty, value) |> ignore
 
     member this.Camera
         with get () = this.GetValue cameraProperty
@@ -177,7 +185,11 @@ type MatchPitchControl() as this =
     override this.OnPropertyChanged change =
         base.OnPropertyChanged change
 
-        if change.Property = cameraProperty || change.Property = rightOverlayWidthProperty then
+        if
+            change.Property = cameraProperty
+            || change.Property = rightOverlayWidthProperty
+            || change.Property = readPlayProperty
+        then
             publishLayout ()
 
         if change.Property = bindingProperty then
@@ -256,10 +268,43 @@ type MatchPitchControl() as this =
                       int *
                       MatchRuntimeId *
                       MotionTime *
-                      MatchHudStats) voption =
+                      MatchHudStats *
+                      bool) voption =
                     ValueNone
 
-                let render (renderer: WebGpuStadiumRenderer) ((bounds: PixelRect), camera, state, rightOverlayPx) =
+                // Every event the stream has published for this match, kept by id: a seek clears the stream and
+                // replays events, and the reading must neither lose the move in progress nor count a pass twice.
+                let readingEvents = ResizeArray<FootballEngine.Core.Match.MatchEvent>()
+                let readingSeen = Collections.Generic.HashSet<MatchEventId>()
+                let mutable readingSequence = 0UL
+                let mutable readingRuntime: MatchRuntimeId option = None
+
+                let readingOf (state: PitchBindingState) (frame: RenderFrame) (time: MotionTime) =
+                    if readingRuntime <> Some state.Binding.RuntimeId then
+                        readingEvents.Clear()
+                        readingSeen.Clear()
+                        readingSequence <- 0UL
+                        readingRuntime <- Some state.Binding.RuntimeId
+
+                    for item in state.Stream.ReadEventsAfter readingSequence do
+                        readingSequence <- item.Sequence
+
+                        if readingSeen.Add item.Id then
+                            readingEvents.Add item.Event
+
+                    let sides = frame.Players |> Array.map (fun p -> p.Id, p.IsHome) |> dict
+
+                    let isHome id =
+                        match sides.TryGetValue id with
+                        | true, home -> Some home
+                        | _ -> None
+
+                    PlayReading.view isHome readingEvents (float time.Tick + float time.Fraction)
+
+                let render
+                    (renderer: WebGpuStadiumRenderer)
+                    ((bounds: PixelRect), camera, state, rightOverlayPx, readPlay)
+                    =
                     // Reuse the renderer's validated rig instead of decoding the entire player again on the UI thread.
                     let activeEvaluator =
                         match evaluator with
@@ -323,7 +368,8 @@ type MatchPitchControl() as this =
                                 rightOverlayPx,
                                 state.Binding.RuntimeId,
                                 time,
-                                state.HudStats
+                                state.HudStats,
+                                readPlay
 
                             // Skip full 3D evaluation and GPU submission when paused on an unchanged frame,
                             // so idle/paused matches drop to ~0% CPU and GPU instead of re-rendering at 60-120 Hz.
@@ -364,11 +410,26 @@ type MatchPitchControl() as this =
                                         else
                                             [||]
 
+                                    let reading = if readPlay then Some(readingOf state frame time) else None
+
                                     let presented =
-                                        renderer.Render(bounds, frame, evaluator.Palettes, cutouts, state.HudStats)
+                                        renderer.Render(
+                                            bounds,
+                                            frame,
+                                            evaluator.Palettes,
+                                            cutouts,
+                                            state.HudStats,
+                                            reading
+                                        )
 
                                     if presented then
                                         lastPresented <- ValueSome frameKey
+                                        // A capture pins the clock and waits for its frame; finishing the GPU work
+                                        // first means the noted tick is the picture the window now holds.
+                                        if (ViewerDiagnostics.presentationTickPin ()).IsSome then
+                                            renderer.WaitForGpu()
+
+                                        ViewerDiagnostics.noteSubmittedTick (float time.Tick + float time.Fraction)
 
                                         if not ready.Task.IsCompleted then
                                             // SurfacePresent queues work; capture readiness must also wait for the first GPU submission.
@@ -384,7 +445,7 @@ type MatchPitchControl() as this =
                     ready.TrySetException(error: exn) |> ignore
                     Diagnostics.Trace.WriteLine($"WebGPU match viewer stopped after a render error: {error}")
 
-                worker <- Some(new RenderWorker<_, _>((fun (bounds, _, _, _) -> create bounds), render, onError))
+                worker <- Some(new RenderWorker<_, _>((fun (bounds, _, _, _, _) -> create bounds), render, onError))
                 publishLayout ()
 
                 let loop =
@@ -426,6 +487,7 @@ module MatchPitch =
         (runtimeId: MatchRuntimeId)
         (live: LiveMatchState)
         (camera: ViewerCamera)
+        (readPlay: bool)
         (rightOverlayWidth: float)
         : IView =
         let binding =
@@ -438,6 +500,8 @@ module MatchPitch =
                   .CreateProperty<MatchPitchBinding option>(MatchPitchControl.BindingProperty, Some binding, ValueNone)
               AttrBuilder<MatchPitchControl>
                   .CreateProperty<ViewerCamera>(MatchPitchControl.CameraProperty, camera, ValueNone)
+              AttrBuilder<MatchPitchControl>
+                  .CreateProperty<bool>(MatchPitchControl.ReadPlayProperty, readPlay, ValueNone)
               AttrBuilder<MatchPitchControl>
                   .CreateProperty<float>(MatchPitchControl.RightOverlayWidthProperty, rightOverlayWidth, ValueNone) ]
         )

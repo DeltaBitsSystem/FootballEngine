@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Agents
 open FootballEngine.World.Phases
@@ -15,8 +16,8 @@ open FootballEngine.Core.Tests.World.WorldGenerationTests
 /// the quality needs that drive the market. Each test sets one cause on a generated world and checks its one effect.
 module PopulationTests =
 
-    let private population = WorldEngineConfig.defaultWorldEngine.Population
-    let private market = WorldEngineConfig.defaultWorldEngine.Market
+    let private population = WorldEngineConfig.defaults.Population
+    let private market = WorldEngineConfig.defaults.Market
     let private world = lazy (generate 0xB05UL [])
 
     let private aiClub (gs: GameState) : ClubId =
@@ -83,7 +84,8 @@ module PopulationTests =
                             Contracted(
                                 club,
                                 { Salary = 1000m<eur>
-                                  ExpiryYear = gs.Season }
+                                  ExpiryYear = gs.Season
+                                  Clauses = ContractClauses.none }
                             ) })
                 gs
 
@@ -135,7 +137,15 @@ module PopulationTests =
                   let club = aiClub gs0
                   let gs = richClub club gs0
                   let pid, gs = expiringStar club 28 200 gs
-                  let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
+
+                  let after =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          gs
 
                   match contractOf pid after with
                   | Some c ->
@@ -193,7 +203,15 @@ module PopulationTests =
                               Status = Active }
 
                   let pid, gs = expiringStar gs.UserClubId 28 200 gs
-                  let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
+
+                  let after =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          gs
 
                   Expect.equal
                       (contractOf pid after |> Option.map _.ExpiryYear)
@@ -222,7 +240,7 @@ module PopulationTests =
                       |> Seq.length
 
                   let before = count gs low, count gs high
-                  let after = YouthSupervisor.intake population gs
+                  let after = YouthSupervisor.intake population InfrastructureConfig.defaults gs
 
                   Expect.equal
                       (count after low - fst before)
@@ -237,7 +255,7 @@ module PopulationTests =
               testCase "youth skill stays in range and below the potential it is given"
               <| fun _ ->
                   let gs0 = world.Value
-                  let fresh = YouthSupervisor.intake population gs0
+                  let fresh = YouthSupervisor.intake population InfrastructureConfig.defaults gs0
 
                   let prospects =
                       fresh.Players.Values
@@ -294,7 +312,12 @@ module PopulationTests =
                                       PotentialSkill = 58 } }
 
                   let after =
-                      YouthSupervisor.lifecycle population { market with TargetSquadMax = 40 } None gs
+                      YouthSupervisor.lifecycle
+                          population
+                          IdentityConfig.defaults
+                          { market with TargetSquadMax = 40 }
+                          None
+                          gs
 
                   match after.Players[promising].Affiliation with
                   | Contracted(c, _) -> Expect.equal c club "promoted to the club he came from"
@@ -324,7 +347,12 @@ module PopulationTests =
                                       PotentialSkill = 58 } }
 
                   let after =
-                      YouthSupervisor.lifecycle population { market with TargetSquadMax = 40 } (Some club) gs
+                      YouthSupervisor.lifecycle
+                          population
+                          IdentityConfig.defaults
+                          { market with TargetSquadMax = 40 }
+                          (Some club)
+                          gs
 
                   Expect.equal after.Players[pid].Affiliation (YouthProspect club) "the user decides his own prospects"
 
@@ -578,7 +606,14 @@ module PopulationTests =
                                                   WageCommitment = carried } })) }
 
                   // The old order renewed against last season's budget, and the offer failed.
-                  let oldOrder = Population.renewExpiring population gs.Season gs.CurrentDate gs
+                  let oldOrder =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          gs
 
                   Expect.equal
                       (contractOf pid oldOrder |> Option.map _.ExpiryYear)
@@ -586,8 +621,17 @@ module PopulationTests =
                       "against last season's budget the renewal fails"
 
                   // The new order sets the season's budget before the renewals, which then find room.
-                  let budgeted = Economy.resetBudgets WorldEngineConfig.defaultWorldEngine.Economy gs
-                  let newOrder = Population.renewExpiring population gs.Season gs.CurrentDate budgeted
+                  let budgeted =
+                      Economy.resetBudgets WorldEngineConfig.defaults.Economy WorldEngineConfig.defaults.Identity gs
+
+                  let newOrder =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          budgeted
 
                   Expect.equal
                       (contractOf pid newOrder |> Option.map _.ExpiryYear)
@@ -603,7 +647,10 @@ module PopulationTests =
 
                   let cohort =
                       [ 1..200 ]
-                      |> List.fold (fun (acc: GameState) _ -> YouthGen.generateOne population club acc) gs
+                      |> List.fold
+                          (fun (acc: GameState) _ ->
+                              YouthGen.generateOne population InfrastructureConfig.defaults club acc)
+                          gs
 
                   let potentials =
                       cohort.Players.Values
@@ -658,7 +705,12 @@ module PopulationTests =
                           potentials
 
                   let after =
-                      YouthSupervisor.lifecycle population { market with TargetSquadMax = 40 } None gs
+                      YouthSupervisor.lifecycle
+                          population
+                          IdentityConfig.defaults
+                          { market with TargetSquadMax = 40 }
+                          None
+                          gs
 
                   let isContracted (id: PlayerId) =
                       match after.Players[id].Affiliation with
@@ -739,7 +791,14 @@ module PopulationTests =
                                           UnrestWeeks = 4 } })
                           gs
 
-                  let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
+                  let after =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          gs
 
                   Expect.equal
                       (contractOf pid after |> Option.map _.ExpiryYear)
@@ -766,7 +825,14 @@ module PopulationTests =
                                           Unrest = Some UnrestReason.BiggerClubInterest } })
                           gs
 
-                  let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
+                  let after =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          gs
 
                   Expect.equal
                       (contractOf pid after |> Option.map _.ExpiryYear)
@@ -870,7 +936,14 @@ module PopulationTests =
                                           TransferListed = true } })
                           gs
 
-                  let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
+                  let after =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          gs
 
                   Expect.equal
                       (contractOf pid after |> Option.map _.ExpiryYear)
@@ -898,7 +971,14 @@ module PopulationTests =
                                           TransferListed = true } })
                           gs
 
-                  let after = Population.renewExpiring population gs.Season gs.CurrentDate gs
+                  let after =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          gs.Season
+                          gs.CurrentDate
+                          gs
 
                   Expect.equal
                       (contractOf pid after |> Option.map _.ExpiryYear)
@@ -944,7 +1024,8 @@ module PopulationTests =
                                           Contracted(
                                               club,
                                               { Salary = 1000m<eur>
-                                                ExpiryYear = season }
+                                                ExpiryYear = season
+                                                Clauses = ContractClauses.none }
                                           ) })
                           state
 
@@ -1021,7 +1102,14 @@ module PopulationTests =
 
                   Expect.isLessThan oldCount 2 "the old rule renews fewer than the two best"
 
-                  let after = Population.renewExpiring population season gs.CurrentDate gs
+                  let after =
+                      Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
+                          population
+                          season
+                          gs.CurrentDate
+                          gs
 
                   let expiryOf (id: PlayerId) =
                       contractOf id after |> Option.map _.ExpiryYear
@@ -1078,7 +1166,7 @@ module PopulationTests =
                       (squadSize >= market.TargetSquadMin && squadSize < market.TargetSquadMax)
                       $"the club sits between its floor and ceiling (has {squadSize})"
 
-                  let after = SquadUpkeep.run market gs
+                  let after = SquadUpkeep.run (WorldTestContext.withMarket market gs) gs
 
                   let keepersAfter =
                       GameState.getSquad club after
@@ -1142,7 +1230,7 @@ module PopulationTests =
                               |> Map.add cheap (asKeeper cheap 70)
                               |> Map.add dear (asKeeper dear 140) }
 
-                  let after = SquadUpkeep.run market gs
+                  let after = SquadUpkeep.run (WorldTestContext.withMarket market gs) gs
 
                   Expect.equal
                       (Player.clubOf after.Players[cheap])
@@ -1196,6 +1284,8 @@ module PopulationTests =
 
                   let healthy =
                       Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
                           population
                           season
                           (prepared 40_000_000m<eur>).CurrentDate
@@ -1203,6 +1293,8 @@ module PopulationTests =
 
                   let crisis =
                       Population.renewExpiring
+                          MarketConfig.defaults
+                          IdentityConfig.defaults
                           population
                           season
                           (prepared -1_000_000_000m<eur>).CurrentDate
@@ -1241,8 +1333,11 @@ module PopulationTests =
                   let listedOf (gs: GameState) =
                       GameState.getSquad club gs |> List.filter (fun p -> p.Mood.TransferListed)
 
-                  let crisis = SquadUpkeep.run market (withCash -1_000_000_000m<eur>) |> listedOf
-                  let healthy = SquadUpkeep.run market (withCash 40_000_000m<eur>) |> listedOf
+                  let upkeep (gs: GameState) =
+                      SquadUpkeep.run (WorldTestContext.withMarket market gs) gs
+
+                  let crisis = upkeep (withCash -1_000_000_000m<eur>) |> listedOf
+                  let healthy = upkeep (withCash 40_000_000m<eur>) |> listedOf
 
                   Expect.isNonEmpty crisis "the club in crisis lists players for sale"
                   Expect.isEmpty healthy "the healthy club lists none on an ordinary Monday"
@@ -1315,7 +1410,7 @@ module PopulationTests =
 
                   Expect.isLessThan squadSize market.TargetSquadMax "the club sits below its ceiling"
 
-                  let after = SquadUpkeep.run market gs
+                  let after = SquadUpkeep.run (WorldTestContext.withMarket market gs) gs
 
                   Expect.equal
                       (Player.clubOf after.Players[high])
@@ -1366,7 +1461,8 @@ module PopulationTests =
                       Seq.initInfinite (fun i -> DateTime(gs0.Season, 7, 1).AddDays(float i))
                       |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
 
-                  let after = SquadUpkeep.run market { gs with CurrentDate = monday }
+                  let onMonday = { gs with CurrentDate = monday }
+                  let after = SquadUpkeep.run (WorldTestContext.withMarket market onMonday) onMonday
 
                   Expect.equal
                       (Player.clubOf after.Players[freeKeeper])

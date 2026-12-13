@@ -894,9 +894,63 @@ module EventApply =
                         team.Stats.Dribbles <- team.Stats.Dribbles + 1
 
                     match MatchWorld.slotOf ctx side dribbler with
-                    | ValueSome slot when succeeded ->
-                        team.Memory.[slot].SuccessfulDuels <- team.Memory.[slot].SuccessfulDuels + 1
-                    | ValueSome slot -> team.Memory.[slot].FailedDuels <- team.Memory.[slot].FailedDuels + 1
+                    | ValueSome slot ->
+                        let oppSide = MatchWorld.oppOf side
+                        let oppTeam = MatchWorld.team world oppSide
+                        let px, py = float team.Frame.PosX.[slot], float team.Frame.PosY.[slot]
+                        let mutable nearestOpp = -1
+                        let mutable bestDistSq = 4.5 * 4.5
+
+                        for oppSlot in MatchWorld.activeSlots oppTeam.Frame do
+                            let dx = float oppTeam.Frame.PosX.[oppSlot] - px
+                            let dy = float oppTeam.Frame.PosY.[oppSlot] - py
+                            let dSq = dx * dx + dy * dy
+
+                            if dSq < bestDistSq then
+                                bestDistSq <- dSq
+                                nearestOpp <- oppSlot
+
+                        if succeeded then
+                            team.Memory.[slot].SuccessfulDuels <- team.Memory.[slot].SuccessfulDuels + 1
+
+                            if nearestOpp >= 0 then
+                                if team.Memory.[slot].LastDuelOpponent = nearestOpp then
+                                    team.Memory.[slot].ConsecutiveDuelWins <- team.Memory.[slot].ConsecutiveDuelWins + 1
+                                else
+                                    team.Memory.[slot].LastDuelOpponent <- nearestOpp
+                                    team.Memory.[slot].ConsecutiveDuelWins <- 1
+
+                                team.Memory.[slot].ConsecutiveDuelLosses <- 0
+
+                                if oppTeam.Memory.[nearestOpp].LastDuelOpponent = slot then
+                                    oppTeam.Memory.[nearestOpp].ConsecutiveDuelLosses <-
+                                        oppTeam.Memory.[nearestOpp].ConsecutiveDuelLosses + 1
+                                else
+                                    oppTeam.Memory.[nearestOpp].LastDuelOpponent <- slot
+                                    oppTeam.Memory.[nearestOpp].ConsecutiveDuelLosses <- 1
+
+                                oppTeam.Memory.[nearestOpp].ConsecutiveDuelWins <- 0
+                        else
+                            team.Memory.[slot].FailedDuels <- team.Memory.[slot].FailedDuels + 1
+
+                            if nearestOpp >= 0 then
+                                if team.Memory.[slot].LastDuelOpponent = nearestOpp then
+                                    team.Memory.[slot].ConsecutiveDuelLosses <-
+                                        team.Memory.[slot].ConsecutiveDuelLosses + 1
+                                else
+                                    team.Memory.[slot].LastDuelOpponent <- nearestOpp
+                                    team.Memory.[slot].ConsecutiveDuelLosses <- 1
+
+                                team.Memory.[slot].ConsecutiveDuelWins <- 0
+
+                                if oppTeam.Memory.[nearestOpp].LastDuelOpponent = slot then
+                                    oppTeam.Memory.[nearestOpp].ConsecutiveDuelWins <-
+                                        oppTeam.Memory.[nearestOpp].ConsecutiveDuelWins + 1
+                                else
+                                    oppTeam.Memory.[nearestOpp].LastDuelOpponent <- slot
+                                    oppTeam.Memory.[nearestOpp].ConsecutiveDuelWins <- 1
+
+                                oppTeam.Memory.[nearestOpp].ConsecutiveDuelLosses <- 0
                     | ValueNone -> ()
                 | ValueNone -> ()
             | EventData.Injury(player, severity) ->

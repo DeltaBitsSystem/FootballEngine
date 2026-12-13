@@ -64,14 +64,22 @@ module WorldInvariants =
         |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.toList
         |> List.choose (fun (clubId, club) ->
-            let count = club.Squad.Length
+            // The bounds are on the registered squad, the players under professional contract: academy prospects share
+            // the club's list but are not registered, as every squad rule (promotions, upkeep, the market) counts them.
+            let count =
+                club.Squad
+                |> List.filter (fun id ->
+                    gs.Players
+                    |> Map.tryFind id
+                    |> Option.exists (fun p -> (Player.contractOf p).IsSome))
+                |> List.length
 
             if count < config.MinSquad || count > config.MaxSquad then
                 Some(
                     violation
                         "SQUAD-SIZE"
                         $"club:{int clubId}"
-                        $"{count} players, expected {config.MinSquad}..{config.MaxSquad}"
+                        $"{count} contracted players, expected {config.MinSquad}..{config.MaxSquad}"
                 )
             else
                 None)

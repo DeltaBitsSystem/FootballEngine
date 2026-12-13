@@ -12,7 +12,7 @@ open FootballEngine.Core.Tests.Infrastructure
 module MatchStoriesTests =
 
     let private day = DateTime(2030, 5, 10)
-    let private config = WorldPulseConfig.defaultWorldPulse
+    let private config = WorldPulseConfig.defaults
     let private clubIds = [ 1; 2; 3; 4; 5; 6 ]
 
     // Reputation descends with the id so "top two by reputation" is clubs 1 and 2 and the user (6) is the weakest.
@@ -41,7 +41,8 @@ module MatchStoriesTests =
           AcademyQuality = 1.0
           AcademyRevealed = false
           TeamSheet = None
-          Identity = None }
+          Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+          Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults }
 
     let private goal side scorer : FootballEngine.Core.Match.MatchEvent =
         { Tick = 0<FootballEngine.Core.Match.subtick>
@@ -149,7 +150,7 @@ module MatchStoriesTests =
             | NewsKind.BoardUnrest _ -> false
             | _ -> true)
 
-    let private pulse (gs: GameState) = WorldPulse.run config day gs
+    let private pulse (gs: GameState) = PulseRun.run config day gs
 
     let private playedDay id h a score events = fixture id h a day (Some score) events
 
@@ -178,7 +179,7 @@ module MatchStoriesTests =
                       match34 (1, 1)
                       |> withResults 3 [ MatchOutcomeTag.Won; MatchOutcomeTag.Lost; MatchOutcomeTag.Won ]
 
-                  let result = WorldPulse.run { config with RecentResultsKept = 3 } day gs
+                  let result = PulseRun.run { config with RecentResultsKept = 3 } day gs
 
                   Expect.equal
                       result.Clubs[ClubId 3].RecentResults
@@ -311,7 +312,7 @@ module MatchStoriesTests =
                               Fixtures = Map.ofList [ MatchId 2, fixture (MatchId 2) 3 4 nextDay (Some(0, 0)) [] ]
                               Standings = standings |> List.map (fun s -> s.ClubId, s) |> Map.ofList }
 
-                      WorldPulse.run
+                      PulseRun.run
                           config
                           nextDay
                           { first with
@@ -403,7 +404,7 @@ module MatchStoriesTests =
 
     let private clasicoTests =
         let previews gs =
-            kinds (WorldPulse.run config day gs)
+            kinds (PulseRun.run config day gs)
             |> List.choose (function
                 | NewsKind.Clasico(h, a) -> Some(h, a)
                 | _ -> None)
@@ -487,13 +488,13 @@ module MatchStoriesTests =
                                   { c with
                                       Fixtures = Map.ofList [ (MatchId 1), playedDay (MatchId 1) 3 5 (0, 3) [] ] }) }
 
-                  let absorbed = WorldPulse.run config nextDay committed
+                  let absorbed = PulseRun.run config nextDay committed
                   Expect.equal absorbed.Clubs[ClubId 3].RecentResults [ MatchOutcomeTag.Lost ] "one ledger entry"
                   Expect.equal (kinds absorbed) [ NewsKind.Upset((ClubId 5), (ClubId 3), 3, 0) ] "story published once"
                   Expect.equal absorbed.News.Head.Date nextDay "dated by the run that publishes it"
                   Expect.equal absorbed.PulseProcessed (Set.ofList [ (MatchId 1) ]) "fixture marked"
 
-                  let again = WorldPulse.run config (nextDay.AddDays 1.0) absorbed
+                  let again = PulseRun.run config (nextDay.AddDays 1.0) absorbed
                   Expect.equal again.Clubs absorbed.Clubs "running again never double-applies"
                   Expect.equal again.News absorbed.News "and publishes nothing new"
 

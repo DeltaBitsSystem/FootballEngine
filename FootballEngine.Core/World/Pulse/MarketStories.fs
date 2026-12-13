@@ -40,6 +40,7 @@ module MarketStories =
                     TransferListed = false } }
 
     let private applyTransfer
+        (people: PeopleConfig)
         (config: WorldPulseConfig)
         (transfer: CompletedTransfer)
         (state: GameState, news: NewsCandidate list)
@@ -82,25 +83,32 @@ module MarketStories =
 
             let clubs = (transfer.From |> Option.toList) @ [ transfer.To ]
 
+            // A clause paid or a free move agreed months ahead is a story whatever the fee; a negotiated fee is news
+            // only from TransferNewsMinFee up.
+            let kind =
+                match transfer.Route, transfer.From with
+                | TransferPath.ReleaseClause, Some from ->
+                    Some(NewsKind.ReleaseClausePaid(player.Id, from, transfer.To, transfer.Fee))
+                | TransferPath.PreContract, Some from -> Some(NewsKind.PreContractMove(player.Id, from, transfer.To))
+                | _ when transfer.Fee >= config.TransferNewsMinFee ->
+                    Some(NewsKind.TransferDone(player.Id, transfer.From, transfer.To, transfer.Fee))
+                | _ -> None
+
             let items =
-                if transfer.Fee >= config.TransferNewsMinFee then
+                match kind with
+                | Some kind ->
                     let importance =
                         if involvesUser state clubs then
                             NewsImportance.Major
                         else
                             NewsImportance.Notable
 
-                    [ NewsKind.TransferDone(player.Id, transfer.From, transfer.To, transfer.Fee),
-                      importance,
-                      NewsDesk.classifyScope state clubs,
-                      clubs,
-                      [ player.Id ] ]
-                else
-                    []
+                    [ kind, importance, NewsDesk.classifyScope state clubs, clubs, [ player.Id ] ]
+                | None -> []
 
             // A player back at a club he once called home is news whatever the fee: it is a story about the people, not the money.
             let homecomings =
-                if PlayerSpells.isFormerHome WorldEngineConfig.defaultWorldEngine.People transfer.To player then
+                if PlayerSpells.isFormerHome people transfer.To player then
                     let importance =
                         if involvesUser state clubs then
                             NewsImportance.Major
@@ -247,9 +255,12 @@ module MarketStories =
     /// Inside a window the user's league is where the talk is: while a talk involving its clubs is open, one rumour a
     /// day may name one of them. The day's roll decides whether the gossip runs at all, and the same roll family picks
     /// the talk, so a day's rumour is a pure function of the live state and the execution seed.
-    let private dailyRumour (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : NewsCandidate list =
-        let market = WorldEngineConfig.defaultWorldEngine.Market
-
+    let private dailyRumour
+        (market: MarketConfig)
+        (config: WorldPulseConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : NewsCandidate list =
         if not (MarketConfig.windowOpen market date) then
             []
         else
@@ -284,11 +295,17 @@ module MarketStories =
                       clubs,
                       [ talk.PlayerId ] ]
 
-    let apply (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
+    let apply
+        (engine: WorldEngineConfig)
+        (config: WorldPulseConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : GameState * NewsCandidate list =
         let transfers = gs.PulseQueues.Transfers |> List.rev
 
         let settled, transferNews =
-            ((gs, []), transfers) ||> List.fold (fun acc t -> applyTransfer config t acc)
+            ((gs, []), transfers)
+            ||> List.fold (fun acc t -> applyTransfer engine.People config t acc)
 
         let fresh =
             settled.PendingNegotiations
@@ -311,8 +328,8 @@ module MarketStories =
                     (Set.intersect settled.PulseQueues.NegotiationsSeen alive)
                     (fresh |> List.map _.Id |> Set.ofList) }
 
-        let market = WorldEngineConfig.defaultWorldEngine.Market
+        let market = engine.Market
 
-        let talkNews = dailyRumour config date whispered
+        let talkNews = dailyRumour market config date whispered
 
         { whispered with PulseQueues = queues }, transferNews @ outbidNews market date whispered @ rumourNews @ talkNews

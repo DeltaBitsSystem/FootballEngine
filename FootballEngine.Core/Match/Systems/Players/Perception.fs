@@ -78,25 +78,56 @@ module PlayerPerception =
             | ValueSome(struct (carrierSide, slot, _)) when carrierSide = side -> Some slot
             | _ -> None
 
+        let receiverSlot =
+            match world.State.Ball.Control with
+            | BallControl.Receiving(recvSide, recvPid, _) when recvSide = side -> MatchWorld.slotIndex ctx side recvPid
+            | _ -> -1
+
         let oppFrame = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
         let opponents = MatchWorld.activeSlots oppFrame
         let pressRadiusSquared = pressRadius * pressRadius
         let nearRadiusSquared = 7.0 * 7.0
 
-        for slot in MatchWorld.activeSlots frame do
+        let iCfg = ctx.Config.Intelligence
+        let activeSlots = MatchWorld.activeSlots frame
+        let closeVoiceRadiusSq = 10.0 * 10.0
+
+        for slot in activeSlots do
             let p = MatchWorld.profileOf ctx side slot
             let r = radius + float (p.Anticipation - 60.0f) * 0.2
 
             let x = float frame.PosX.[slot]
             let y = float frame.PosY.[slot]
+            let facing = float frame.BodyFacing.[slot]
+            let faceX, faceY = cos facing, sin facing
             let visionRadiusSquared = r * r
             let mutable visible = false
             let mutable near = 0
             let mutable pressing = 0
 
+            let cond = float frame.Condition.[slot]
+
+            let cognitive =
+                aCfg.CognitiveFatigueFloor
+                + (1.0 - aCfg.CognitiveFatigueFloor)
+                  * MatchMath.sigmoid aCfg.CognitiveFatigueSteepness (cond - 0.5)
+
+            frame.Cognitive.[slot] <- float32 cognitive
+
+            let isCarrier =
+                match carrier with
+                | Some cSlot -> cSlot = slot
+                | None -> false
+
+            // Directional vision cone: skill widens peripheral awareness; pressure and fatigue create tunnel vision.
+            let visionSkill =
+                MatchMath.clamp01 ((float p.Vision + float p.Anticipation - 80.0) / 100.0)
+
+            let composureFactor = MatchMath.clamp01 (float p.Composure / 100.0)
+
             for opponentSlot in opponents do
-                let dx = x - float oppFrame.PosX.[opponentSlot]
-                let dy = y - float oppFrame.PosY.[opponentSlot]
+                let dx = float oppFrame.PosX.[opponentSlot] - x
+                let dy = float oppFrame.PosY.[opponentSlot] - y
                 let distanceSquared = dx * dx + dy * dy
 
                 if distanceSquared <= visionRadiusSquared then
@@ -108,19 +139,175 @@ module PlayerPerception =
                 if distanceSquared <= pressRadiusSquared then
                     pressing <- pressing + 1
 
+            let pressureLoad =
+                MatchMath.clamp01 (float pressing * 0.5) * (1.0 - 0.4 * composureFactor)
+
+            let fatigueLoad = 1.0 - cognitive
+
+            let tunnelNarrow =
+                1.0
+                - iCfg.TunnelVisionPenalty
+                  * MatchMath.clamp01 (pressureLoad * 0.65 + fatigueLoad * 0.35)
+
+            let halfAngle =
+                MatchMath.clamp
+                    0.35
+                    System.Math.PI
+                    ((iCfg.VisionHalfAngleBase + iCfg.VisionSkillSpread * visionSkill) * tunnelNarrow)
+
+            let coneCos = cos halfAngle
+            frame.VisionConeCos.[slot] <- float32 coneCos
+
+            // Spatial scan freshness: unpressed off-ball players shoulder-check and refresh their mental map;
+            // ball focus and direct pressure let that memory decay over ~2-3 seconds.
+            let prevScan = float frame.ScanFreshness.[slot]
+
+            let nextScan =
+                if not isCarrier && pressing = 0 then
+                    MatchMath.clamp01 (prevScan + iCfg.ScanBuildRate * (0.6 + 0.8 * visionSkill))
+                else
+                    MatchMath.clamp01 (prevScan - iCfg.ScanDecayRate * (1.0 + 0.5 * float pressing))
+
+            frame.ScanFreshness.[slot] <- float32 nextScan
+
+            // Blind-side press: an opponent pressing from outside the vision cone when scan memory is stale.
+            let mutable blindSide = false
+
+            if pressing > 0 && nextScan < 0.45 then
+                for opponentSlot in opponents do
+                    if not blindSide then
+                        let dx = float oppFrame.PosX.[opponentSlot] - x
+                        let dy = float oppFrame.PosY.[opponentSlot] - y
+                        let dSq = dx * dx + dy * dy
+
+                        if dSq > 1e-6 && dSq <= pressRadiusSquared then
+                            let dot = (faceX * dx + faceY * dy) / sqrt dSq
+
+                            if dot < coneCos then
+                                blindSide <- true
+
+            frame.BlindSidePress.[slot] <- blindSide
+
+            // Perceived teammates bitmask: inside directional cone, within voice range (10 m), or held in fresh scan.
+            let mutable perceivedMask = 0UL
+
+            if nextScan >= 0.45 then
+                for tm in activeSlots do
+                    if tm < 64 then
+                        perceivedMask <- perceivedMask ||| (1UL <<< tm)
+            else
+                for tm in activeSlots do
+                    if tm < 64 then
+                        if tm = slot then
+                            perceivedMask <- perceivedMask ||| (1UL <<< tm)
+                        else
+                            let dx = float frame.PosX.[tm] - x
+                            let dy = float frame.PosY.[tm] - y
+                            let dSq = dx * dx + dy * dy
+
+                            if dSq <= closeVoiceRadiusSq then
+                                perceivedMask <- perceivedMask ||| (1UL <<< tm)
+                            elif dSq > 1e-6 then
+                                let dot = (faceX * dx + faceY * dy) / sqrt dSq
+
+                                if dot >= coneCos then
+                                    perceivedMask <- perceivedMask ||| (1UL <<< tm)
+
+            frame.PerceivedTeammates.[slot] <- perceivedMask
             frame.VisibilityOpp.[slot] <- visible
-            frame.VisibilityTm.[slot] <- true
+            frame.VisibilityTm.[slot] <- perceivedMask <> 0UL
             frame.OppsNear.[slot] <- near
             frame.PressCount.[slot] <- pressing
 
-            let cond = float frame.Condition.[slot]
+            // Pre-reception planning (ideal observer -> Anticipation/Composure/ScanFreshness degradation):
+            // While the pass is in flight, an aware receiver decides whether to lay off first-time, turn into open
+            // space on the first touch, or shield the ball; low anticipation degrades to a plain stop-and-trap.
+            if slot = receiverSlot then
+                let readiness =
+                    (float p.Anticipation * 0.60
+                     + float p.DecisionMaking * 0.25
+                     + float p.Composure * 0.15)
+                    * (0.65 + 0.35 * nextScan)
+                    * cognitive
 
-            frame.Cognitive.[slot] <-
-                float32 (
-                    aCfg.CognitiveFatigueFloor
-                    + (1.0 - aCfg.CognitiveFatigueFloor)
-                      * MatchMath.sigmoid aCfg.CognitiveFatigueSteepness (cond - 0.5)
-                )
+                if readiness < iCfg.PreReceptionMinAnticipation then
+                    frame.ReceptionPlan.[slot] <- ReceptionIntent.PlainTrap
+                else
+                    let isComboLink =
+                        match team.Attack.Combination with
+                        | Some combo when combo.LinkSlot = slot -> true
+                        | _ -> false
+
+                    if isComboLink then
+                        frame.ReceptionPlan.[slot] <- ReceptionIntent.OneTouchLayoff
+                    elif pressing > 0 || blindSide then
+                        // Under tight pressure: lay off first-time if a perceived open teammate is nearby, else shield.
+                        let mutable hasLayoffTarget = false
+
+                        for tm in activeSlots do
+                            if not hasLayoffTarget && tm <> slot && tm <> 0 && tm < 64 then
+                                if ((perceivedMask >>> tm) &&& 1UL) = 1UL then
+                                    let dtx = float frame.PosX.[tm] - x
+                                    let dty = float frame.PosY.[tm] - y
+
+                                    if dtx * dtx + dty * dty <= 18.0 * 18.0 then
+                                        hasLayoffTarget <- true
+
+                        frame.ReceptionPlan.[slot] <-
+                            if hasLayoffTarget then
+                                ReceptionIntent.OneTouchLayoff
+                            else
+                                ReceptionIntent.ShieldHold
+                    else
+                        let dir = MatchMath.goalDirection side
+
+                        let aheadX =
+                            MatchMath.clamp (-float Pitch.HalfLength) (float Pitch.HalfLength) (x + dir * 4.5)
+
+                        let spaceAhead =
+                            SpatialControl.controlAt ctx world side -1 (aheadX * 1.0<meter>) (y * 1.0<meter>)
+
+                        frame.ReceptionPlan.[slot] <-
+                            if spaceAhead >= 0.58 then
+                                ReceptionIntent.TurnIntoSpace
+                            else
+                                ReceptionIntent.PlainTrap
+            elif not isCarrier then
+                frame.ReceptionPlan.[slot] <- ReceptionIntent.PlainTrap
+
+        // On-pitch verbal communication: unpressed vocal teammates (high Leadership/Teamwork) or the goalkeeper
+        // within CalloutRadius shout "man on", cancelling blind-side press and partially refreshing spatial scan.
+        let calloutRadiusSq = float iCfg.CalloutRadius * float iCfg.CalloutRadius
+
+        for slot in activeSlots do
+            frame.CalloutActive.[slot] <- false
+
+            if frame.BlindSidePress.[slot] then
+                let sx = float frame.PosX.[slot]
+                let sy = float frame.PosY.[slot]
+                let mutable warned = false
+
+                for tm in activeSlots do
+                    if not warned && tm <> slot && frame.PressCount.[tm] = 0 then
+                        let dx = float frame.PosX.[tm] - sx
+                        let dy = float frame.PosY.[tm] - sy
+
+                        if dx * dx + dy * dy <= calloutRadiusSq then
+                            let tmProfile = MatchWorld.profileOf ctx side tm
+                            let gkBonus = if tm = 0 then 8.0 else 0.0
+
+                            let voice =
+                                float tmProfile.Personality.Leadership * 100.0 * 0.60
+                                + float tmProfile.Teamwork * 0.40
+                                + gkBonus
+
+                            if voice >= iCfg.LeadershipCalloutThreshold then
+                                warned <- true
+
+                if warned then
+                    frame.BlindSidePress.[slot] <- false
+                    frame.CalloutActive.[slot] <- true
+                    frame.ScanFreshness.[slot] <- min 1.0f (frame.ScanFreshness.[slot] + 0.15f)
 
         // Lane and cone geometry are relative to the ball carrier.
         match carrier with

@@ -604,7 +604,7 @@ module WorldGenerationTests =
                               |> Map.toSeq
                               |> Seq.map snd
                               |> Seq.find (fun club -> club.Name = name)
-                              |> _.Identity
+                              |> _.Identity.Philosophy
 
                           Expect.equal
                               (identityOf "North FC")
@@ -681,6 +681,35 @@ module WorldGenerationTests =
                       (abs (heading PlayingCulture.MaxShift - heading -PlayingCulture.MaxShift))
                       1.0
                       "heading is not a technical quality"
+
+              // A generated world is a snapshot of careers in progress: a teenager is not yet as good as he will be.
+              testCase "a generated teenager starts below the level his division gives a player at his peak"
+              <| fun _ ->
+                  let world = generate 0xC02UL []
+                  let country = world.Countries |> Map.find (CountryCode "TST")
+                  let population = WorldEngineConfig.defaults.Population
+                  let start = DateTime(2034, 7, 1)
+
+                  let players =
+                      [ for i in 1..3000 -> PlayerGen.create (PlayerId i) MC (ClubId 1) country 0 2034 ]
+
+                  let meanSkill (ages: int -> bool) =
+                      players
+                      |> List.filter (fun p -> ages (Player.age start p))
+                      |> List.averageBy (fun p -> float p.CurrentSkill)
+
+                  let teenagers = meanSkill (fun a -> a <= population.GeneratedMaturityStartAge + 1)
+                  let prime = meanSkill (fun a -> a >= population.GeneratedPeakAge)
+                  let ratio = teenagers / prime
+
+                  Expect.isTrue
+                      (ratio > population.GeneratedMaturityStartShare - 0.03
+                       && ratio < population.GeneratedMaturityStartShare + 0.1)
+                      $"teenagers play near the start share of the prime level (got {ratio:F2})"
+
+                  Expect.isTrue
+                      (players |> List.forall (fun p -> p.PotentialSkill >= p.CurrentSkill))
+                      "no player starts above his potential"
 
               testCase "applying one fixture outcome twice is idempotent"
               <| fun _ ->
@@ -902,8 +931,8 @@ module WorldGenerationTests =
                   Expect.all
                       world.Clubs.Values
                       (fun club ->
-                          club.BoardConfidence = WorldPulseConfig.defaultWorldPulse.InitialBoardConfidence
-                          && club.FansMood = WorldPulseConfig.defaultWorldPulse.InitialFansMood
+                          club.BoardConfidence = WorldPulseConfig.defaults.InitialBoardConfidence
+                          && club.FansMood = WorldPulseConfig.defaults.InitialFansMood
                           && club.RecentResults.IsEmpty
                           && club.ManagerSince = Some startDate)
                       "every club starts with configured pressure state"

@@ -89,7 +89,7 @@ module Population =
                     HeadCoach
                     clubId
                     countryData
-                    club.Identity
+                    club.Identity.Philosophy
                     (leagueLevelOf gs clubId)
                     date.Year))
 
@@ -116,6 +116,7 @@ module Population =
     /// market contract change together. The wage room is the caller's to check, since only the caller knows what the
     /// club has committed this season; the club's wage commitment is refreshed from the contracts after the renewals.
     let private applyContract
+        (market: MarketConfig)
         (clubId: ClubId)
         (playerId: PlayerId)
         (salary: Money)
@@ -151,7 +152,24 @@ module Population =
                     | Error _ -> gs
                 | None -> gs
 
-            Some(Roster.renewContract playerId { Salary = salary; ExpiryYear = expiry } marketed)
+            // A renewal reprices his release clause at what he is worth now; the sell-ons of his old sales still stand.
+            let clauses =
+                match gs.Players |> Map.tryFind playerId with
+                | Some player ->
+                    { (Player.contractOf player
+                       |> Option.map _.Clauses
+                       |> Option.defaultValue ContractClauses.none) with
+                        ReleaseClause = ContractRules.releaseClauseFor market player }
+                | None -> ContractClauses.none
+
+            Some(
+                Roster.renewContract
+                    playerId
+                    { Salary = salary
+                      ExpiryYear = expiry
+                      Clauses = clauses }
+                    marketed
+            )
 
     /// The verdict on every expiring player of an AI club, read from the state before the roll. Renewals and the
     /// season's report both take it from here, so the report counts the decisions the renewals made. `season` and
@@ -172,8 +190,11 @@ module Population =
             let ranks = TransferNegotiation.skillRanks squad
             let median = Club.medianSkill squad
 
+            // A player who agreed a free move elsewhere is not offered terms: he has given his word.
             squad
-            |> List.filter (fun p -> Player.contractOf p |> Option.exists (fun c -> c.ExpiryYear <= season))
+            |> List.filter (fun p ->
+                not (gs.Market.PreContracts.ContainsKey p.Id)
+                && Player.contractOf p |> Option.exists (fun c -> c.ExpiryYear <= season))
             |> List.map (fun p ->
                 let age = Player.age date p
 
@@ -213,7 +234,14 @@ module Population =
     /// wage budget less the wages of the contracts that run on past this season. A contract ending now is not counted,
     /// since a player not renewed leaves at processContracts and his wage is no longer owed. Each renewal takes its
     /// annual wage out of the room, so the room is the real one at every step. The club the user runs is never renewed.
-    let renewExpiring (config: PopulationConfig) (season: int) (date: DateTime) (gs: GameState) : GameState =
+    let renewExpiring
+        (market: MarketConfig)
+        (identity: IdentityConfig)
+        (config: PopulationConfig)
+        (season: int)
+        (date: DateTime)
+        (gs: GameState)
+        : GameState =
         let wanted =
             renewalVerdicts config season date gs
             |> Map.filter (fun _ verdict -> verdict = Wanted)
@@ -245,15 +273,28 @@ module Population =
                         |> Option.map (fun c -> c.Finance.WageBudget)
                         |> Option.defaultValue Money.zero
 
+                    // The club offers first to the players it rates highest, as its coach rates them for a place.
+                    let rate =
+                        match acc.Clubs |> Map.tryFind clubId with
+                        | Some club -> ClubPolicy.selectionScore identity date club
+                        | None -> fun p -> float p.CurrentSkill
+
                     let offered =
                         squad
                         |> List.filter (fun p -> wanted.Contains p.Id)
-                        |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
+                        |> List.sortBy (fun p -> -(rate p), p.Id)
 
-                    let state, _ =
+                    // A renewal takes a squad place: players whose contracts run on, free signings agreed in the spring
+                    // among them, hold theirs first, and the best of the rest are kept up to the target size. A keeper
+                    // is kept regardless when none stays, since a club cannot field a team without one.
+                    let staying = squad |> List.filter (endsNow >> not)
+                    let places = market.TargetSquadMax - staying.Length
+                    let keeperStays = staying |> List.exists (fun p -> p.Position = GK)
+
+                    let state, _, _ =
                         offered
                         |> List.fold
-                            (fun (state: GameState, room: Money) (p: Player) ->
+                            (fun (state: GameState, room: Money, places: int) (p: Player) ->
                                 let age = Player.age date p
 
                                 let current =
@@ -264,11 +305,19 @@ module Population =
 
                                 let wage = Finance.annualWage salary
 
-                                if wage > room then
-                                    state, room
+                                let needed = p.Position = GK && not keeperStays
+
+                                if wage > room || (places <= 0 && not needed) then
+                                    state, room, places
                                 else
                                     match
-                                        applyContract clubId p.Id salary (season + renewalYears config age) state
+                                        applyContract
+                                            market
+                                            clubId
+                                            p.Id
+                                            salary
+                                            (season + renewalYears config age)
+                                            state
                                     with
                                     | Some signed ->
                                         // The stall and any request it caused end with the new terms, so the player does not stay unsettled.
@@ -286,9 +335,9 @@ module Population =
                                                                         UnrestWeeks = 0
                                                                         TransferListed = false } })) }
 
-                                        calm, room - wage
-                                    | None -> state, room)
-                            (acc, budget - runningOn)
+                                        calm, room - wage, places - 1
+                                    | None -> state, room, places)
+                            (acc, budget - runningOn, places)
 
                     state)
                 gs

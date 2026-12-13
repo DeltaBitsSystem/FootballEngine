@@ -81,7 +81,8 @@ module TacticalStaffAnalysisTests =
             Contracted(
                 (ClubId 1),
                 { Salary = 10000m<eur>
-                  ExpiryYear = 2030 }
+                  ExpiryYear = 2030
+                  Clauses = ContractClauses.none }
             )
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers

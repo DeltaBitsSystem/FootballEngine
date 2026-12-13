@@ -101,6 +101,75 @@ module PlayerDecision =
         )
         / 16.0
 
+    /// Cognitive decision archetype derived purely from a player's profile relative to his own mean level,
+    /// giving players with similar overall ratings distinct on-pitch identities without breaking expected-value parity.
+    [<Struct>]
+    type CognitiveArchetype =
+        | Metronome
+        | DirectDribbler
+        | LineBreaker
+        | Poacher
+        | Balanced
+
+    let archetypeOf (p: PlayerProfile) : CognitiveArchetype =
+        let level = ownLevel p
+
+        let metronome =
+            (float p.Passing + float p.Composure + float p.Teamwork) / 3.0 - level
+
+        let dribbler = (float p.Dribbling + float p.Agility + float p.Flair) / 3.0 - level
+
+        let breaker =
+            (float p.Vision + float p.Anticipation + float p.Passing) / 3.0 - level
+
+        let poacher =
+            (float p.Finishing + float p.Positioning + float p.Anticipation) / 3.0 - level
+
+        let threshold = 4.0
+
+        if
+            dribbler >= threshold
+            && dribbler >= metronome
+            && dribbler >= breaker
+            && dribbler >= poacher
+        then
+            DirectDribbler
+        elif breaker >= threshold && breaker >= metronome && breaker >= poacher then
+            LineBreaker
+        elif poacher >= threshold && poacher >= metronome then
+            Poacher
+        elif metronome >= threshold then
+            Metronome
+        else
+            Balanced
+
+    /// Ideal-observer judgment degradation: returns the bounded evaluation noise amplitude (on the goal-probability
+    /// scale) for a player given DecisionMaking, Composure under pressure, and cognitive vitality. An ideal 99-stat
+    /// fresh player evaluates exact expected value (~0 noise); lower stats or high pressure induce human misreads.
+    let judgmentDegradation (cfg: IntelligenceConfig) (p: PlayerProfile) (cognitive: float) (pressure: int) : float =
+        let dmLoss = MatchMath.clamp01 (1.0 - float p.DecisionMaking / 100.0)
+        let compLoss = MatchMath.clamp01 (1.0 - float p.Composure / 100.0)
+        let pressLoad = MatchMath.clamp01 (float pressure * 0.5)
+        let fatigueLoss = MatchMath.clamp01 (1.0 - cognitive)
+
+        dmLoss * cfg.JudgmentNoiseScale
+        + pressLoad * compLoss * cfg.LowComposureNoiseBoost
+        + fatigueLoss * cfg.JudgmentNoiseScale * 0.5
+
+    /// Deterministic signed evaluation perturbation in [-1, +1] derived from tick, slot, and option identity so the
+    /// same match state always yields identical choices without touching the sporting RNG stream.
+    let private deterministicUnitNoise (tick: int<subtick>) (slot: int) (code: int) (target: int) : float =
+        let mutable h =
+            uint32 (int tick) * 2654435761u
+            ^^^ (uint32 slot * 2246822519u)
+            ^^^ (uint32 code * 3266489917u)
+            ^^^ (uint32 (target + 7) * 668265263u)
+
+        h <- (h ^^^ (h >>> 16)) * 2246822507u
+        h <- (h ^^^ (h >>> 13)) * 3266489909u
+        h <- h ^^^ (h >>> 16)
+        (float (h &&& 0xFFFFu) / 32767.5) - 1.0
+
     /// A cognitively tired carrier settles for the obvious choice: a colder softmax.
     let effectiveTemperature (cfg: BalanceConfig) (cognitive: float) : float =
         cfg.ExpectedValue.Temperature * (0.4 + 0.6 * cognitive)
@@ -161,10 +230,12 @@ module PlayerDecision =
         // race below prices interceptors but not a deflection off a body in the line or a ball played behind a man
         // facing away.
         let rx = MatchWorld.posX frame s2
+        let perceived = s2 >= 64 || ((frame.PerceivedTeammates.[slot] >>> s2) &&& 1UL) = 1UL
 
         if
             s2 = slot
             || s2 = 0
+            || not perceived
             || not frame.FaceCone.[s2]
             || offsideRiskFromLine (offsideLine + e.OffsideReadMargin * MatchMath.goalDirection side) side rx
         then
@@ -270,7 +341,14 @@ module PlayerDecision =
         let p = MatchWorld.profileOf ctx side slot
         let x = MatchWorld.posX frame slot
         let y = MatchWorld.posY frame slot
-        let cognitive = float frame.Cognitive.[slot]
+
+        let blindPenalty =
+            if frame.BlindSidePress.[slot] then
+                ctx.Config.Intelligence.BlindSidePenalty
+            else
+                0.0
+
+        let cognitive = max 0.1 (float frame.Cognitive.[slot] - blindPenalty)
         let mem = team.Memory.[slot]
         let passMemoryMod = passMemoryPenalty ctx mem
         let level = ownLevel p
@@ -311,7 +389,42 @@ module PlayerDecision =
                     - passMemoryMod
                     + e.StyleConsistency * (float frame.Cognitive.[s2] - 0.5)
 
-                let value = DecisionValue.pass e side completion x y rx ry + e.StyleValue * style
+                // Shared physical pitch control: reward receivers occupying space our team wins the arrival race for.
+                let pitchCtrl =
+                    SpatialControl.laneControl ctx world side slot s2 plan.TargetX plan.TargetY
+
+                let spaceBonus =
+                    ctx.Config.Intelligence.SpatialControlPassBonus
+                    * (pitchCtrl - 0.5)
+                    * DecisionValue.threat e side plan.TargetX plan.TargetY
+
+                // Armed micro-combination bonus: reward initiating a 1-2/third-man pass and completing the return/layoff.
+                let comboBonus =
+                    match team.Attack.Combination with
+                    | Some combo when
+                        slot = combo.LinkSlot
+                        && (combo.PassSent || combo.Kind = PinOverlap)
+                        && s2 = combo.RunnerSlot
+                        ->
+                        ctx.Config.Intelligence.CombinationPassBonus
+                    | Some combo when slot = combo.InitiatorSlot && not combo.PassSent && s2 = combo.LinkSlot ->
+                        ctx.Config.Intelligence.CombinationPassBonus * 0.6
+                    | _ -> 0.0
+
+                // Pre-reception one-touch layoff bonus: receivers who anticipated pressure in flight distribute first-time.
+                let layoffBonus =
+                    if frame.ReceptionPlan.[slot] = ReceptionIntent.OneTouchLayoff && not longBall then
+                        ctx.Config.Intelligence.OneTouchLayoffBonus * pitchCtrl
+                    else
+                        0.0
+
+                let value =
+                    DecisionValue.pass e side completion x y rx ry
+                    + spaceBonus
+                    + comboBonus
+                    + layoffBonus
+                    + e.StyleValue * style
+
                 options.Add(value, 1, s2)
             | ValueNone -> ()
 
@@ -358,7 +471,13 @@ module PlayerDecision =
         let y = MatchWorld.posY frame slot
         let dir = MatchMath.goalDirection side
 
-        let cognitive = float frame.Cognitive.[slot]
+        let blindPenalty =
+            if frame.BlindSidePress.[slot] then
+                ctx.Config.Intelligence.BlindSidePenalty
+            else
+                0.0
+
+        let cognitive = max 0.1 (float frame.Cognitive.[slot] - blindPenalty)
         let mem = team.Memory.[slot]
 
         // R6 — failure streaks push the player toward safer choices.
@@ -383,6 +502,22 @@ module PlayerDecision =
         let mutable shotUtility = 0.0
 
         let e = ctx.Config.ExpectedValue
+        let iCfg = ctx.Config.Intelligence
+        let archetype = archetypeOf p
+        let archBias = iCfg.ArchetypeBiasStrength
+
+        let shotArchBias =
+            match archetype with
+            | Poacher -> archBias
+            | Metronome -> -archBias * 0.35
+            | _ -> 0.0
+
+        let carryArchBias =
+            match archetype with
+            | DirectDribbler -> archBias
+            | Metronome -> -archBias * 0.4
+            | _ -> 0.0
+
         let xg = xGValue ctx world side slot
 
         let facingGoal =
@@ -399,7 +534,7 @@ module PlayerDecision =
                 + riskShift
 
             hasShot <- true
-            shotUtility <- xg + e.StyleValue * style
+            shotUtility <- xg + e.StyleValue * style + shotArchBias
 
         passOptionsInto ctx world side slot options
         options.ReverseFrom 0
@@ -431,7 +566,42 @@ module PlayerDecision =
             let struct (dribbling, tackling, opponents, blockers) =
                 carryInputs ctx world side slot
 
-            DecisionValue.carryKeep e dribbling tackling opponents blockers
+            let baseKeep = DecisionValue.carryKeep e dribbling tackling opponents blockers
+            // 1v1 matchup duel memory: if the nearest defender has adapted after consecutive losses to this carrier,
+            // taking him on again becomes slightly harder; if the defender keeps winning, the carrier also hesitates.
+            let oppTeam = MatchWorld.team world (MatchWorld.oppOf side)
+            let mutable nearestOpp = -1
+            let mutable bestDistSq = 5.5 * 5.5
+
+            for oppSlot in MatchWorld.activeSlots oppTeam.Frame do
+                let dx = float oppTeam.Frame.PosX.[oppSlot] - float x
+                let dy = float oppTeam.Frame.PosY.[oppSlot] - float y
+                let dSq = dx * dx + dy * dy
+
+                if dSq < bestDistSq then
+                    bestDistSq <- dSq
+                    nearestOpp <- oppSlot
+
+            let matchupAdj =
+                if nearestOpp >= 0 then
+                    let defMem = oppTeam.Memory.[nearestOpp]
+
+                    if
+                        defMem.LastDuelOpponent = slot
+                        && defMem.ConsecutiveDuelLosses >= iCfg.DuelAdaptThreshold
+                    then
+                        -iCfg.DuelAdaptBonus * 0.5
+                    elif
+                        mem.LastDuelOpponent = nearestOpp
+                        && mem.ConsecutiveDuelLosses >= iCfg.DuelAdaptThreshold
+                    then
+                        -iCfg.DuelAdaptBonus
+                    else
+                        0.0
+                else
+                    0.0
+
+            MatchMath.clamp01 (baseKeep + matchupAdj)
 
         let carryStyle =
             e.StyleCarryBravery * (bravery - 0.5)
@@ -443,7 +613,21 @@ module PlayerDecision =
         if inOwnThird && pressure > 0 then
             options.InsertFirst(DecisionValue.clear e side x y, 4, -1)
 
-        options.InsertFirst(DecisionValue.carry e side keep x y + e.StyleValue * carryStyle, 3, -1)
+        let receptionCarryAdj =
+            match frame.ReceptionPlan.[slot] with
+            | ReceptionIntent.TurnIntoSpace -> iCfg.OrientedTurnCarryBonus
+            | ReceptionIntent.ShieldHold -> iCfg.OrientedTurnCarryBonus * 0.35
+            | ReceptionIntent.OneTouchLayoff -> -iCfg.OrientedTurnCarryBonus * 0.5
+            | ReceptionIntent.PlainTrap -> 0.0
+
+        options.InsertFirst(
+            DecisionValue.carry e side keep x y
+            + e.StyleValue * carryStyle
+            + carryArchBias
+            + receptionCarryAdj,
+            3,
+            -1
+        )
 
         match team.Attack.Episode with
         | Some episode when episode.Stage <> Exploiting ->
@@ -492,6 +676,19 @@ module PlayerDecision =
 
                         options.Utility[index] <- options.Utility[index] + ctx.Config.ExpectedValue.StyleValue * bias
         | _ -> ()
+
+        // Ideal-observer -> stat degradation: apply bounded deterministic judgment noise scaled by DecisionMaking,
+        // Composure under pressure, and fatigue so low-stat or stressed players make realistic human misreads.
+        let noiseAmp = judgmentDegradation iCfg p cognitive pressure
+
+        if noiseAmp > 1e-6 then
+            for index in 0 .. options.Count - 1 do
+                let code = options.Code.[index]
+                let u = deterministicUnitNoise tick slot code options.Target.[index]
+                // Shot xG lives on a tighter absolute scale than open-play passes/carries, so damp shot noise by half
+                // to prevent low-xG long shots from being hallucinated as high-probability tap-ins.
+                let scale = if code = 2 then 0.5 else 1.0
+                options.Utility.[index] <- options.Utility.[index] + u * noiseAmp * scale
 
         plan.Cognitive <- cognitive
         plan.Pressure <- pressure

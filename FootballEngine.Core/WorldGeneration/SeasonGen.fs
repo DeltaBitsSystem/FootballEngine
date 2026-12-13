@@ -108,9 +108,7 @@ module SeasonGen =
                                         |> fun ids -> ids @ relegated })
                 acc)
 
-    let regenerateFixtures (input: GameState) : GameState =
-        let config = WorldEngineConfig.defaultWorldEngine
-
+    let regenerateFixtures (config: WorldEngineConfig) (input: GameState) : GameState =
         // The national series and tournament are rebuilt first, so the match ids of every league and cup follow theirs.
         let state = NationalTeamGen.regenerate config input
 

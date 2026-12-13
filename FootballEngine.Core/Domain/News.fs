@@ -85,6 +85,10 @@ type NewsKind =
     | Retirement of player: PlayerId * age: int
     | Rumour of player: PlayerId * from: ClubId * interested: ClubId
     | TransferDone of player: PlayerId * from: ClubId option * toClub: ClubId * fee: Money
+    /// A buyer paid the player's release clause, so his club could not refuse.
+    | ReleaseClausePaid of player: PlayerId * from: ClubId * toClub: ClubId * fee: Money
+    /// A player whose contract ran out joined the club he agreed a free move with in the spring.
+    | PreContractMove of player: PlayerId * from: ClubId * toClub: ClubId
     | Award of kind: AwardKind * player: PlayerId option * staff: StaffId option * competition: CompetitionId
     | Promotion of club: ClubId * competition: CompetitionId
     | Relegation of club: ClubId * competition: CompetitionId
@@ -93,6 +97,14 @@ type NewsKind =
     | ClubRising of club: ClubId * delta: int
     /// A giant whose reputation fell by a title-sized amount in one roll (a bad season against the expectation it carries).
     | FallingGiant of club: ClubId * delta: int
+    /// The board is alerted: the club's debt passed the first line of financial control.
+    | FinanceAlert of club: ClubId
+    /// The club's wage bill is frozen: no raise, renewal or signing may add to it.
+    | WageCapImposed of club: ClubId
+    /// The club may register no new players until its debt comes down.
+    | RegistrationEmbargoed of club: ClubId
+    /// The club's debt came down far enough that every financial control is lifted.
+    | ControlsLifted of club: ClubId
     /// The club is insolvent at a month end and placed in administration.
     | Administration of club: ClubId
     /// A takeover that restored the club's cash reserve, the same day it enters administration.
@@ -174,12 +186,22 @@ type PlayerAppearance =
     }
 
 /// A transfer that actually completed (money moved, affiliation changed); no other record of it survives.
+/// How a completed move came about: a fee the seller accepted, a release clause it could not refuse, a free agent's
+/// signing, or a free move a player agreed in the last months of his contract.
+[<RequireQualifiedAccess>]
+type TransferPath =
+    | Negotiated
+    | ReleaseClause
+    | FreeAgent
+    | PreContract
+
 type CompletedTransfer =
     { Player: PlayerId
       From: ClubId option
       To: ClubId
       Fee: Money
-      Date: DateTime }
+      Date: DateTime
+      Route: TransferPath }
 
 /// Facts produced by the simulation that the pulse consumes exactly once.
 type PulseQueues =

@@ -7,7 +7,7 @@ open FootballEngine.Domain
 
 module ManagerCommandsTests =
 
-    let private config = WorldEngineConfig.defaultWorldEngine
+    let private config = WorldEngineConfig.defaults
     let private world = lazy (WorldGenerationTests.generate 0xA11UL [])
 
     let private squad (gs: GameState) : Player list = Roster.squadOf gs.UserClubId gs

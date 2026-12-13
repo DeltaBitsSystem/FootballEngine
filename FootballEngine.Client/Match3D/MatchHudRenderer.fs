@@ -19,7 +19,7 @@ module MatchHudRenderer =
         | FullTime -> "FIN"
 
     /// A dark kit is lifted halfway to white, or a black bar or badge would vanish on the night panels.
-    let private toColor fallback packed =
+    let toColor fallback packed =
         let packed = if packed = 0u then fallback else packed
         let channel shift = float32 ((packed >>> shift) &&& 255u)
         let r, g, b = channel 16, channel 8, channel 0
@@ -344,11 +344,14 @@ type RetainedMatchHud(width: int, height: int) =
     let mutable previous: MatchHudSnapshot option = None
     let mutable tokens = Theme.currentTokens.Value
     let mutable locale = Localization.active ()
+    let mutable overlayShown = false
 
     member _.Pixels = bitmap.GetPixels()
     member _.RowBytes = bitmap.RowBytes
 
-    member _.Update(frame, stats, performance) =
+    /// `overlay` draws over the whole picture after the widgets. It moves with the camera every frame, so while it is
+    /// on, and on the frame it goes off, the whole HUD is redrawn instead of its dirty widgets.
+    member _.Update(frame, stats, performance, overlay: (SKCanvas -> unit) option) =
         let current =
             { Frame = frame
               Stats = stats
@@ -357,8 +360,10 @@ type RetainedMatchHud(width: int, height: int) =
         let nextTokens = Theme.currentTokens.Value
         let nextLocale = Localization.active ()
 
-        if tokens <> nextTokens || locale <> nextLocale then
+        if tokens <> nextTokens || locale <> nextLocale || overlay.IsSome || overlayShown then
             previous <- None
+
+        overlayShown <- overlay.IsSome
 
         let regions = MatchHudInvalidation.regions width height previous current
 
@@ -371,6 +376,7 @@ type RetainedMatchHud(width: int, height: int) =
             try
                 canvas.ClipRegion clip
                 MatchHudRenderer.draw canvas width height frame stats performance
+                overlay |> Option.iter (fun draw -> draw canvas)
                 canvas.Flush()
             finally
                 canvas.Restore()

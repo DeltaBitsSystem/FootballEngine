@@ -554,7 +554,7 @@ module StaffGen =
             Some
                 { ClubId = clubId
                   Salary =
-                    let scales = WorldEngineConfig.defaultWorldEngine.Economy.StaffSalaryScaleByLevel
+                    let scales = WorldEngineConfig.defaults.Economy.StaffSalaryScaleByLevel
                     let scale = scales[min (max leagueLevel 0) (scales.Length - 1)]
 
                     normalFloat 20_000.0 8_000.0 5_000.0 150_000.0 * scale

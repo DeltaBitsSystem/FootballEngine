@@ -108,7 +108,13 @@ let private sampleKinds: NewsKind list =
       NewsKind.ClubRising(c 1, 430)
       NewsKind.FallingGiant(c 1, -410)
       NewsKind.Administration(c 1)
-      NewsKind.Takeover(c 1) ]
+      NewsKind.Takeover(c 1)
+      NewsKind.ReleaseClausePaid(p 1, c 1, c 2, 30_000_000m<eur>)
+      NewsKind.PreContractMove(p 1, c 1, c 2)
+      NewsKind.FinanceAlert(c 1)
+      NewsKind.WageCapImposed(c 1)
+      NewsKind.RegistrationEmbargoed(c 1)
+      NewsKind.ControlsLifted(c 1) ]
 
 let private item (id: int) kind scope importance : NewsItem =
     { Id = NewsId id
@@ -256,23 +262,23 @@ let tests =
 
           testCase "board gauges use the world pulse thresholds"
           <| fun _ ->
-              let p = WorldPulseConfig.defaultWorldPulse
+              let p = WorldPulseConfig.defaults
 
               Expect.equal
-                  (fst (Board.confidenceZone (p.UltimatumThreshold - 1)))
+                  (fst (Board.confidenceZone p (p.UltimatumThreshold - 1)))
                   TranslationKey.BoardZoneUltimatum
                   "ultimatum"
 
               Expect.equal
-                  (fst (Board.confidenceZone p.UltimatumThreshold))
+                  (fst (Board.confidenceZone p p.UltimatumThreshold))
                   TranslationKey.BoardZoneWarning
                   "warning starts at ultimatum"
 
-              Expect.equal (fst (Board.confidenceZone p.BoardWarningThreshold)) TranslationKey.BoardZoneSafe "safe"
-              Expect.equal (fst (Board.fansBand (p.FansFuriousBelow - 1))) TranslationKey.FansBandFurious "furious"
-              Expect.equal (fst (Board.fansBand p.FansFuriousBelow)) TranslationKey.FansBandRestless "restless"
-              Expect.equal (fst (Board.fansBand p.FansRestlessBelow)) TranslationKey.FansBandContent "content"
-              Expect.equal (fst (Board.fansBand p.FansEuphoricFrom)) TranslationKey.FansBandEuphoric "euphoric"
+              Expect.equal (fst (Board.confidenceZone p p.BoardWarningThreshold)) TranslationKey.BoardZoneSafe "safe"
+              Expect.equal (fst (Board.fansBand p (p.FansFuriousBelow - 1))) TranslationKey.FansBandFurious "furious"
+              Expect.equal (fst (Board.fansBand p p.FansFuriousBelow)) TranslationKey.FansBandRestless "restless"
+              Expect.equal (fst (Board.fansBand p p.FansRestlessBelow)) TranslationKey.FansBandContent "content"
+              Expect.equal (fst (Board.fansBand p p.FansEuphoricFrom)) TranslationKey.FansBandEuphoric "euphoric"
 
           testCase "News stays open without a club; the Board belongs to the club you manage"
           <| fun _ ->

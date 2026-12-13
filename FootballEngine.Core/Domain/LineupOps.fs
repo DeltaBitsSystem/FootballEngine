@@ -28,10 +28,14 @@ module LineupOps =
     let private availablePlayers (players: Player list) =
         players |> List.filter (fun p -> p.Status = Available)
 
-    let bestForPosition (players: Player list) (pos: Position) : Player option =
+    /// The player `score` rates highest for `pos`, from those who play it, else from anyone.
+    let bestForPositionBy (score: Player -> float) (players: Player list) (pos: Position) : Player option =
         match players |> List.filter (fun p -> p.Position = pos) with
-        | [] -> players |> List.sortByDescending _.CurrentSkill |> List.tryHead
-        | exact -> exact |> List.sortByDescending _.CurrentSkill |> List.tryHead
+        | [] -> players |> List.sortByDescending score |> List.tryHead
+        | exact -> exact |> List.sortByDescending score |> List.tryHead
+
+    let bestForPosition (players: Player list) (pos: Position) : Player option =
+        bestForPositionBy (fun p -> float p.CurrentSkill) players pos
 
     let bestFormation (players: Player list) : Formation =
         let available = availablePlayers players
@@ -58,7 +62,8 @@ module LineupOps =
         |> List.distinct
         |> List.length
 
-    let private buildSlots (formation: Formation) (players: Player list) : LineupSlot list =
+    /// The formation's slots filled in order, each with the player `score` rates highest for its role.
+    let slotsBy (score: Player -> float) (formation: Formation) (players: Player list) : LineupSlot list =
         let formationSlots = FormationData.getFormation formation
         let available = availablePlayers players
 
@@ -73,7 +78,7 @@ module LineupOps =
                       Y = slot.Y
                       PlayerId = None }
 
-                match bestForPosition pool slot.Role with
+                match bestForPositionBy score pool slot.Role with
                 | None -> assign rest pool (lineupSlot :: acc)
                 | Some p ->
                     assign
@@ -82,6 +87,9 @@ module LineupOps =
                         ({ lineupSlot with PlayerId = Some p.Id } :: acc)
 
         assign formationSlots available []
+
+    let private buildSlots (formation: Formation) (players: Player list) : LineupSlot list =
+        slotsBy (fun p -> float p.CurrentSkill) formation players
 
     /// The lineup the club keeps when it still fields eleven of its players, or a fresh one for `formation`.
     /// A fresh lineup plays its coach's philosophy.

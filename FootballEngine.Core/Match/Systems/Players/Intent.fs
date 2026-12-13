@@ -209,19 +209,30 @@ module PlayerIntent =
               RearX = rearX
               RearY = rearY }
 
-    /// The attack episode's duty for a player, searched Link, Runner, Security like `CollectiveAttackState.duty`.
+    /// The attack episode's duty for a player, searched Link, Runner, Security like `CollectiveAttackState.duty`,
+    /// with active micro-combinations (1-2 wall pass, third-man run, overlap) taking priority for their runner.
     let private dutyOf (state: CollectiveAttackState) (player: PlayerId) : AttackDuty voption =
-        match state.Episode with
-        | Some episode ->
-            if episode.Link.Player = player then
-                ValueSome episode.Link
-            elif episode.Runner.Player = player then
-                ValueSome episode.Runner
-            elif episode.Security.Player = player then
-                ValueSome episode.Security
-            else
-                ValueNone
-        | None -> ValueNone
+        match state.Combination with
+        | Some combo when
+            combo.RunnerPlayer = player
+            && (combo.Kind = PinOverlap || combo.Kind = ThirdManLayoff || combo.PassSent)
+            ->
+            ValueSome
+                { Player = player
+                  Slot = combo.RunnerSlot
+                  Target = combo.Target }
+        | _ ->
+            match state.Episode with
+            | Some episode ->
+                if episode.Link.Player = player then
+                    ValueSome episode.Link
+                elif episode.Runner.Player = player then
+                    ValueSome episode.Runner
+                elif episode.Security.Player = player then
+                    ValueSome episode.Security
+                else
+                    ValueNone
+            | None -> ValueNone
 
     let private roleIntent
         (ctx: MatchContext)

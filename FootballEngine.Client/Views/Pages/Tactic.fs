@@ -281,10 +281,21 @@ module Tactics =
             [ Border.background "Transparent"
               Border.padding (18.0, 16.0, 18.0, 6.0)
               Border.child (
-                  StackPanel.create
-                      [ StackPanel.orientation Orientation.Horizontal
-                        StackPanel.spacing 8.0
-                        StackPanel.children [ Icons.icon icon 18.0 color; UI.display label 22.0 Theme.TextMain ] ]
+                  // The side panel is narrow; a long title (Match-situation playbooks) wraps instead of running out.
+                  DockPanel.create
+                      [ DockPanel.children
+                            [ Border.create
+                                  [ DockPanel.dock Dock.Left
+                                    Border.margin (0.0, 0.0, 8.0, 0.0)
+                                    Border.verticalAlignment VerticalAlignment.Top
+                                    Border.child (Icons.icon icon 18.0 color) ]
+                              TextBlock.create
+                                  [ TextBlock.text (label.ToUpperInvariant())
+                                    TextBlock.fontFamily Theme.DisplayFont
+                                    TextBlock.fontSize 22.0
+                                    TextBlock.fontWeight FontWeight.ExtraBold
+                                    TextBlock.foreground Theme.TextMain
+                                    TextBlock.textWrapping TextWrapping.Wrap ] ] ]
               ) ]
         :> IView
 

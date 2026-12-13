@@ -217,7 +217,7 @@ module WorldGen =
 
             let roundDates =
                 SeasonCalendar.leagueRoundDates
-                    WorldEngineConfig.defaultWorldEngine
+                    WorldEngineConfig.defaults
                     year
                     (FixtureGen.leagueRounds leagueClubIds.Length)
 
@@ -297,7 +297,7 @@ module WorldGen =
                 let compId = CompetitionId(nextId counters)
 
                 let cupName = countryData.CupNames[cupIdx]
-                let config = WorldEngineConfig.defaultWorldEngine
+                let config = WorldEngineConfig.defaults
                 let start = DateTime(year, config.NationalCupStartMonth, config.NationalCupStartDay)
 
                 let stage =
@@ -356,7 +356,7 @@ module WorldGen =
         if qualifyingClubIds.Length < 2 then
             acc
         else
-            let config = WorldEngineConfig.defaultWorldEngine
+            let config = WorldEngineConfig.defaults
             let start = DateTime(year, config.ContinentalStartMonth, config.ContinentalStartDay)
 
             let stage =
@@ -635,7 +635,11 @@ module WorldGen =
                               Situations = []
                               ManagerMilestones = Map.empty
                               Clubs =
-                                Academy.hide WorldEngineConfig.defaultWorldEngine.Population seed world.Clubs
+                                Academy.hide WorldEngineConfig.defaults.Population seed world.Clubs
+                                // Identity is read after the academies are hidden, since a strong academy shapes it.
+                                |> FootballEngine.World.ClubPolicy.assignAll
+                                    WorldEngineConfig.defaults.Identity
+                                    allCountries
                                 |> Map.map (fun _ club ->
                                     { club with
                                         ManagerSince = Some startDate })
@@ -664,7 +668,7 @@ module WorldGen =
                               ExecutionSeed = seed
                               MatchSeeds = Map.empty }
 
-                        let config = WorldEngineConfig.defaultWorldEngine
+                        let config = WorldEngineConfig.defaults
 
                         // The national squads and their series are dated from the world's first season, and the
                         // roll rebuilds them after it.
@@ -675,4 +679,11 @@ module WorldGen =
                         // is generated from the same random stream as before the pool existed.
                         let gs = gs |> FreeAgentPoolGen.seed config.Population year
 
-                        Ok(FootballEngine.World.Economy.resetBudgets config.Economy gs))
+                        // Facilities follow standing, and deals are signed before the budgets that count on them.
+                        let gs =
+                            { gs with
+                                Clubs =
+                                    FootballEngine.World.ClubInfrastructure.assignAll config.Infrastructure gs.Clubs }
+                            |> FootballEngine.World.Economy.signSponsors config.Economy config.Sponsor true gs.Season
+
+                        Ok(FootballEngine.World.Economy.resetBudgets config.Economy config.Identity gs))

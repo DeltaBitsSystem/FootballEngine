@@ -10,7 +10,7 @@ open FootballEngine.Core.Tests.Infrastructure
 module WorldPulseTests =
 
     let private date = DateTime(2030, 5, 10)
-    let private config = WorldPulseConfig.defaultWorldPulse
+    let private config = WorldPulseConfig.defaults
 
     let private league =
         { Id = (CompetitionId 1)
@@ -294,9 +294,14 @@ module WorldPulseTests =
             [ testCase "detectors feed the desk and the run is a no-op without them"
               <| fun _ ->
                   let detector: PulseDetector = fun _ _ -> [ streak (ClubId 10) 3 ]
-                  let published = WorldPulse.runWith [ detector ] config date state
+
+                  let ctx =
+                      { WorldTestContext.at state with
+                          Day = date }
+
+                  let published = WorldPulse.runWithAgenda [ detector ] ctx state
                   Expect.equal published.News.Length 1 "detector candidate published"
-                  Expect.equal (WorldPulse.run config date state) state "phase 1 registers no detectors" ]
+                  Expect.equal (WorldPulse.runWithAgenda [] ctx state) state "no detector publishes nothing" ]
 
     let private queueTests =
         testList

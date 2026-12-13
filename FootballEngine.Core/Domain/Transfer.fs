@@ -78,38 +78,103 @@ module TransferNegotiation =
         | Contracted(_, contract) -> Money.ofDecimal (decimal (Money.toFloat contract.Salary * config.RaiseDemandRatio))
         | _ -> Player.playerSalary p.CurrentSkill
 
-    /// The lowest buyer reputation a player leaves `seller` for. A contracted player will not leave a club far above
-    /// the buyer unless he asked to go or is unhappy; a free agent, or a player with no seller, minds no gap.
-    let reputationFloor (config: MarketConfig) (seller: Club option) (p: Player) : int =
-        match seller, p.Affiliation with
-        | Some s, Contracted _ when not (p.Mood.TransferListed || p.Mood.Unrest.IsSome) ->
-            s.Reputation - config.PlayerReputationGap
-        | _ -> Int32.MinValue
+    /// The share of minutes `p` can expect in `squad`: the best of his position starts, the second rotates, the rest
+    /// wait on the bench. He is not counted against himself; between equals the lower id plays, so a row of equal
+    /// players does not all count as starters.
+    let minutesShare (config: MarketConfig) (squad: Player list) (p: Player) : float =
+        let ahead =
+            squad
+            |> List.sumBy (fun q ->
+                if
+                    q.Id <> p.Id
+                    && q.Position = p.Position
+                    && (q.CurrentSkill > p.CurrentSkill
+                        || (q.CurrentSkill = p.CurrentSkill && q.Id < p.Id))
+                then
+                    1
+                else
+                    0)
 
-    /// Whether `salary` meets what he asks: his demand, less the homecoming discount when the buyer is a former home.
-    let acceptsSalary (config: MarketConfig) (people: PeopleConfig) (homecoming: bool) (p: Player) (salary: Money) =
+        match ahead with
+        | 0 -> config.StarterMinutesShare
+        | 1 -> config.RotationMinutesShare
+        | _ -> config.BenchMinutesShare
+
+    /// A move as the player weighs it: the club that wants him and its squad, and the club he is at and its squad.
+    type PlayerMove =
+        { Buyer: Club
+          BuyerSquad: Player list
+          Current: Club option
+          CurrentSquad: Player list }
+
+    /// The wage he will not go below: his demand, less the homecoming discount when the buyer is a former home.
+    let wageFloor (config: MarketConfig) (people: PeopleConfig) (homecoming: bool) (p: Player) : Money =
         if homecoming then
-            salary >= demandOf config p * decimal people.HomeSalaryDiscount
+            demandOf config p * decimal people.HomeSalaryDiscount
         else
-            salary >= demandOf config p
+            demandOf config p
 
-    /// A player accepts when his salary matches his demand. A contracted player wants a raise to change clubs, and
-    /// he will not leave a club far above the buyer unless he asked to go or is unhappy. Free agents need only the
-    /// market salary for his skill. A player returning to a former home takes the homecoming discount and does not
-    /// mind the reputation gap.
+    /// What a move is worth to him, 0 being indifferent: the log of the wage over his floor, the minutes he expects at
+    /// the buyer over those he has now, and the reputation he gains or loses. Going home he minds no reputation; a
+    /// player who asked to leave or is unhappy minds only reputation he would gain.
+    let moveAppeal
+        (config: MarketConfig)
+        (people: PeopleConfig)
+        (move: PlayerMove)
+        (p: Player)
+        (salary: Money)
+        : float =
+        let homecoming = PlayerSpells.isFormerHome people move.Buyer.Id p
+        let floor = Money.toFloat (wageFloor config people homecoming p)
+
+        let salaryTerm =
+            if floor <= 0.0 then
+                0.0
+            else
+                config.AgencySalaryWeight * log (Money.toFloat salary / floor)
+
+        let current =
+            match move.Current, p.Affiliation with
+            | Some club, Contracted _ -> Some club
+            | _ -> None
+
+        let nowShare =
+            match current with
+            | Some _ -> minutesShare config move.CurrentSquad p
+            // A free agent plays nowhere; any squad is minutes he does not have.
+            | None -> 0.0
+
+        let minutesTerm =
+            config.AgencyMinutesWeight * (minutesShare config move.BuyerSquad p - nowShare)
+
+        let reputationTerm =
+            match current with
+            | Some club when not homecoming ->
+                let gap =
+                    float (move.Buyer.Reputation - club.Reputation)
+                    / float config.AgencyReputationScale
+
+                if p.Mood.TransferListed || p.Mood.Unrest.IsSome then
+                    max 0.0 gap
+                else
+                    gap
+            | _ -> 0.0
+
+        salaryTerm + minutesTerm + reputationTerm
+
+    /// He signs when the wage reaches his floor and the move is worth it to him (appeal at or above 0).
     let playerResponse
         (config: MarketConfig)
         (people: PeopleConfig)
-        (buyer: Club)
-        (seller: Club option)
+        (move: PlayerMove)
         (p: Player)
         (salary: Money)
         : PlayerResponse =
-        let homecoming = PlayerSpells.isFormerHome people buyer.Id p
+        let homecoming = PlayerSpells.isFormerHome people move.Buyer.Id p
 
         if
-            acceptsSalary config people homecoming p salary
-            && (homecoming || buyer.Reputation >= reputationFloor config seller p)
+            salary >= wageFloor config people homecoming p
+            && moveAppeal config people move p salary >= 0.0
         then
             ContractOffered(salary, config.TransferContractYears)
         else
@@ -136,16 +201,85 @@ module TransferNegotiation =
         else
             offerSalary config p
 
+    /// The lowest buyer reputation a player at `current` could be tempted by, at the wage a buyer offers and with a
+    /// starting place: the optimistic bound the AI uses to skip clubs he would never join. None when no reputation
+    /// stops him (a free agent, an unsettled player, or one whose wage the offer does not reach).
+    let reputationFloor
+        (config: MarketConfig)
+        (people: PeopleConfig)
+        (current: Club)
+        (currentSquad: Player list)
+        (p: Player)
+        : int option =
+        let offered = Money.toFloat (offerSalary config p)
+        let floor = Money.toFloat (wageFloor config people false p)
+
+        if offered < floor then
+            Some Int32.MaxValue
+        elif p.Mood.TransferListed || p.Mood.Unrest.IsSome then
+            None
+        else
+            let salaryTerm =
+                if floor <= 0.0 then
+                    0.0
+                else
+                    config.AgencySalaryWeight * log (offered / floor)
+
+            let best =
+                salaryTerm
+                + config.AgencyMinutesWeight
+                  * (config.StarterMinutesShare - minutesShare config currentSquad p)
+
+            Some(current.Reputation - int (Math.Floor(best * float config.AgencyReputationScale)))
+
     let canAfford (buyer: Club) (fee: Money) (salary: Money) =
         Finance.availableForTransfers buyer.Finance >= fee * clubBudgetSafetyFactor
         && buyer.Finance.WageBudget - buyer.Finance.WageCommitment
            >= Finance.annualWage salary
 
+/// The clauses a club writes into a new contract and the rule for a player who has outgrown his.
+module ContractRules =
+
+    /// The release clause a club writes when it signs `player`: a multiple of his value at signing.
+    let releaseClauseFor (market: MarketConfig) (player: Player) : Money option =
+        Some(
+            Player.playerValue player.CurrentSkill
+            * decimal market.ReleaseClauseValueMultiple
+        )
+
+    /// The clauses of a contract a club writes for `player`: its release clause, and the sell-on his last club kept
+    /// when it sold him (`sellOn`, a share of 0 writes none).
+    let clausesFor (market: MarketConfig) (player: Player) (sellOn: SellOnClause option) : ContractClauses =
+        { ReleaseClause = releaseClauseFor market player
+          SellOn = sellOn |> Option.filter (fun clause -> clause.Share > 0.0) |> Option.toList }
+
+    /// The release clause of his contract with a club, if he has one.
+    let releaseClauseOf (player: Player) : Money option =
+        Player.contractOf player |> Option.bind _.Clauses.ReleaseClause
+
+    /// A player has outgrown his contract when he has grown WageSkillRise points since he joined and earns less than
+    /// WageSalaryShare of the wage his skill now commands. The user's squad raises it as a situation; an AI club
+    /// answers it at its contract desk.
+    let outgrown (config: WorldSituationConfig) (p: Player) : bool =
+        match Player.contractOf p, PlayerSpells.current p with
+        | Some contract, Some spell ->
+            p.CurrentSkill - spell.SkillAtJoin >= config.WageSkillRise
+            && Money.toFloat contract.Salary < config.WageSalaryShare
+                                               * Money.toFloat (Player.playerSalary p.CurrentSkill)
+        | _ -> false
+
 module Transfer =
 
     /// The one place a player's contract and the club lists change together. Transfers and free-agent signings both
     /// go through it, so a player can never be listed by one club and contracted to another.
-    let signPlayer (buyerId: ClubId) (salary: Money) (years: int) (playerId: PlayerId) (gs: GameState) : GameState =
+    let signPlayer
+        (buyerId: ClubId)
+        (salary: Money)
+        (years: int)
+        (clauses: ContractClauses)
+        (playerId: PlayerId)
+        (gs: GameState)
+        : GameState =
         match gs.Players |> Map.tryFind playerId, gs.Clubs |> Map.containsKey buyerId with
         | Some player, true ->
             let previousClub = Player.clubOf player
@@ -159,7 +293,8 @@ module Transfer =
                 Roster.sign
                     buyerId
                     { Salary = salary
-                      ExpiryYear = gs.Season + years }
+                      ExpiryYear = gs.Season + years
+                      Clauses = clauses }
                     playerId
                     gs
 
@@ -199,10 +334,17 @@ module Transfer =
 
     /// A free agent joins a club for no fee. It is recorded like any other completed transfer, so the market's own
     /// record is the one place every signing is read from.
-    let signFreeAgent (buyerId: ClubId) (salary: Money) (years: int) (playerId: PlayerId) (gs: GameState) : GameState =
+    let signFreeAgent
+        (buyerId: ClubId)
+        (salary: Money)
+        (years: int)
+        (clauses: ContractClauses)
+        (playerId: PlayerId)
+        (gs: GameState)
+        : GameState =
         match gs.Players |> Map.tryFind playerId, gs.Clubs |> Map.containsKey buyerId with
         | Some player, true ->
-            let signed = signPlayer buyerId salary years playerId gs
+            let signed = signPlayer buyerId salary years clauses playerId gs
 
             { signed with
                 Market =
@@ -212,8 +354,38 @@ module Transfer =
                               From = Player.clubOf player
                               To = buyerId
                               Fee = Money.zero
-                              Date = gs.CurrentDate }
+                              Date = gs.CurrentDate
+                              Route = TransferPath.FreeAgent }
                             :: signed.Market.Completed } }
+        | _ -> gs
+
+    /// A player joins the club he agreed a free move with, at the roll before his contract expires. It is recorded and
+    /// queued for the pulse like a fee transfer, so the move is news.
+    let joinOnPreContract
+        (buyerId: ClubId)
+        (salary: Money)
+        (years: int)
+        (clauses: ContractClauses)
+        (playerId: PlayerId)
+        (gs: GameState)
+        : GameState =
+        match gs.Players |> Map.tryFind playerId, gs.Clubs |> Map.containsKey buyerId with
+        | Some player, true ->
+            let completed =
+                { Player = playerId
+                  From = Player.clubOf player
+                  To = buyerId
+                  Fee = Money.zero
+                  Date = gs.CurrentDate
+                  Route = TransferPath.PreContract }
+
+            let signed = signPlayer buyerId salary years clauses playerId gs
+
+            { signed with
+                Market =
+                    { signed.Market with
+                        Completed = completed :: signed.Market.Completed }
+                PulseQueues = PulseQueues.recordTransfer completed signed.PulseQueues }
         | _ -> gs
 
     /// Moves a player for a fee that is paid in full or not at all: any finance step that fails returns the state
@@ -225,6 +397,7 @@ module Transfer =
         (fee: Money)
         (salary: Money)
         (years: int)
+        (clauses: ContractClauses)
         (gs: GameState)
         : Result<GameState, string> =
         match gs.Clubs |> Map.tryFind buyer.Id, gs.Clubs |> Map.tryFind seller.Id with
@@ -259,6 +432,23 @@ module Transfer =
                         reservationId
                 )
 
+            // The sell-on clauses of the contract he leaves are owed out of this fee, each to the club that wrote it.
+            let owed =
+                Player.contractOf player
+                |> Option.map _.Clauses.SellOn
+                |> Option.defaultValue []
+                |> List.choose (fun clause ->
+                    match gs.Clubs |> Map.tryFind clause.Beneficiary with
+                    | Some beneficiary when clause.Beneficiary <> seller.Id && clause.Beneficiary <> buyer.Id ->
+                        let share =
+                            Money.ofDecimal (Decimal.Round(Money.toDecimal fee * decimal clause.Share, 2))
+
+                        if share > Money.zero then
+                            Some(beneficiary, share)
+                        else
+                            None
+                    | _ -> None)
+
             let sellerFinance =
                 Finance.recordRevenue
                     gs.CurrentDate
@@ -268,20 +458,66 @@ module Transfer =
                     fee
                     (Some currentBuyer.Name)
                     currentSeller.Finance
+                |> Result.bind (fun finance ->
+                    owed
+                    |> List.fold
+                        (fun acc (beneficiary: Club, share) ->
+                            acc
+                            |> Result.bind (
+                                Finance.recordExpense
+                                    gs.CurrentDate
+                                    $"sell-on-paid:{reservationId}:{int beneficiary.Id}"
+                                    "Sell-on clause"
+                                    "Sell-on"
+                                    share
+                                    (Some beneficiary.Name)
+                            ))
+                        (Ok finance))
 
-            match buyerFinance, sellerFinance with
-            | Ok bf, Ok sf ->
+            // The beneficiaries are credited on the ledger of the same day; the buyer and seller are never among them.
+            let beneficiaryFinances =
+                owed
+                |> List.fold
+                    (fun acc (beneficiary: Club, share) ->
+                        acc
+                        |> Result.bind (fun clubs ->
+                            let current =
+                                clubs |> Map.tryFind beneficiary.Id |> Option.defaultValue beneficiary.Finance
+
+                            Finance.recordRevenue
+                                gs.CurrentDate
+                                $"sell-on-received:{reservationId}:{int beneficiary.Id}"
+                                "Sell-on clause"
+                                "Sell-on"
+                                share
+                                (Some currentSeller.Name)
+                                current
+                            |> Result.map (fun finance -> Map.add beneficiary.Id finance clubs)))
+                    (Ok Map.empty)
+
+            match buyerFinance, sellerFinance, beneficiaryFinances with
+            | Ok bf, Ok sf, Ok credited ->
                 // A completed fee is spent from the season's authorization, so later bids see only what remains.
                 let spentBudget =
                     { bf with
                         TransferBudget = max Money.zero (bf.TransferBudget - fee) }
+
+                let route =
+                    if
+                        ContractRules.releaseClauseOf player
+                        |> Option.exists (fun clause -> fee >= clause)
+                    then
+                        TransferPath.ReleaseClause
+                    else
+                        TransferPath.Negotiated
 
                 let completed =
                     { Player = player.Id
                       From = Some seller.Id
                       To = buyer.Id
                       Fee = fee
-                      Date = gs.CurrentDate }
+                      Date = gs.CurrentDate
+                      Route = route }
 
                 let withFinance =
                     { gs with
@@ -295,11 +531,18 @@ module Transfer =
                                 { currentBuyer with
                                     Finance = spentBudget }
                             |> Map.add seller.Id { currentSeller with Finance = sf }
+                            |> fun clubs ->
+                                credited
+                                |> Map.fold
+                                    (fun acc clubId finance ->
+                                        acc |> Map.change clubId (Option.map (fun c -> { c with Finance = finance })))
+                                    clubs
                         PulseQueues = PulseQueues.recordTransfer completed gs.PulseQueues }
 
-                Ok(signPlayer buyer.Id salary years player.Id withFinance)
-            | Error reason, _
-            | _, Error reason -> Error reason
+                Ok(signPlayer buyer.Id salary years clauses player.Id withFinance)
+            | Error reason, _, _
+            | _, Error reason, _
+            | _, _, Error reason -> Error reason
         | _ -> Error "a club of the transfer is missing"
 
     /// A club gives a player up to the free-agent pool: his contract and his wage commitment end with it. A youth

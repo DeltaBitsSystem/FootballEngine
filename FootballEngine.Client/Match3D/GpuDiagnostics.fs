@@ -209,6 +209,23 @@ module ViewerDiagnostics =
 
     let presentationTickPin () = Volatile.Read(&pinnedPresentationTick)
 
+    // A frame-by-frame capture on a headless compositor gets no vertical blank to wait for, so its presents would
+    // queue forever; captures ask for immediate presentation instead. Read once, when the surface is configured.
+    let mutable private immediatePresent = false
+
+    let preferImmediatePresent (enabled: bool) =
+        Volatile.Write(&immediatePresent, enabled)
+
+    let wantsImmediatePresent () = Volatile.Read(&immediatePresent)
+
+    // The match time of the last frame handed to the swapchain, so a capture can wait for the frame it asked for
+    // instead of guessing how many frames the GPU is behind.
+    let mutable private submittedTick = Double.NaN
+
+    let noteSubmittedTick (tick: float) = Volatile.Write(&submittedTick, tick)
+
+    let submittedPresentationTick () = Volatile.Read(&submittedTick)
+
     // A measurement window counts presented frames, so the viewer must keep presenting a paused, unchanged frame
     // while one is open instead of skipping it.
     let mutable private measuring = false

@@ -12,116 +12,111 @@ module TransferPhase =
         let endYear = if now.Month >= 7 then now.Year + 1 else now.Year
         DateTime(endYear, 6, 30)
 
-    /// Weekly during open windows, AI clubs with deep squads loan surplus young or listed players to lower-reputation
-    /// clubs in the same country that need depth at that position. Deterministic by club and player id order.
+    /// The development loan market, weekly on window Mondays. A lender is an AI club of LoanLenderMinReputation or
+    /// more; it lends a contracted player aged LoanMinAge..LoanMaxAge with LoanPotentialGap or more of growth left who
+    /// gets bench minutes at best behind the players of his position. A borrower is an AI club of the same country at
+    /// least LoanReputationGap below the lender, not in crisis and below its squad ceiling, where he would start or
+    /// rotate, and with wage room for its LoanDestinationWageShare of his wage. The best-known borrower that can play
+    /// him takes him; each borrower takes one loan a week and each lender LoansPerLenderPerWindow a window. Lenders go
+    /// in reputation order and players best first, so the order is fixed.
     let arrangeAiLoans (market: MarketConfig) (state: GameState) : GameState =
         let date = state.CurrentDate
 
-        if date.DayOfWeek <> DayOfWeek.Monday || not (MarketConfig.windowOpen market date) then
-            state
-        else
+        match MarketConfig.windowStart market date with
+        | Some opened when date.DayOfWeek = DayOfWeek.Monday ->
             let managed = GameState.managedClub state
 
-            let openNegotiationPlayers =
-                state.PendingNegotiations.Values |> Seq.map _.PlayerId |> Set.ofSeq
+            let negotiating =
+                state.PendingNegotiations.Values
+                |> Seq.filter (fun n -> not (Negotiation.isClosed n))
+                |> Seq.map _.PlayerId
+                |> Set.ofSeq
 
-            let proClubs =
-                state.Clubs
-                |> Map.toList
-                |> List.choose (fun (id, club) ->
-                    if club.Kind = ClubKind.Professional && managed <> Some id then
-                        Some(id, club)
-                    else
-                        None)
-                |> List.sortBy fst
+            let contracted (clubId: ClubId) (gs: GameState) =
+                GameState.getSquad clubId gs
+                |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
-            let byCountry = proClubs |> List.groupBy (fun (_, c) -> c.Nationality)
+            let aiClubs =
+                state.Clubs.Values
+                |> Seq.filter (fun c -> c.Kind = ClubKind.Professional && managed <> Some c.Id)
+                |> Seq.sortBy (fun c -> -c.Reputation, c.Id)
+                |> List.ofSeq
 
-            byCountry
-            |> List.fold
-                (fun acc (_, clubs) ->
-                    let mutable current = acc
-                    let mutable loansThisWeek = 0
-                    let maxLoansPerCountry = 2
+            let lentThisWindow (lender: ClubId) (gs: GameState) =
+                gs.Market.Loans.Values
+                |> Seq.filter (fun l -> l.Origin = lender && l.Starts.Date >= opened.Date)
+                |> Seq.length
 
-                    let clubSquads =
-                        clubs
-                        |> List.map (fun (cid, club) ->
-                            let squad = GameState.getSquad cid current
-                            cid, club, squad)
+            let prospects (lender: Club) =
+                let squad = contracted lender.Id state
 
-                    let lenders =
-                        clubSquads
-                        |> List.filter (fun (_, _, squad) -> squad.Length >= market.TargetSquadMin + 3)
+                squad
+                |> List.filter (fun p ->
+                    let age = Player.age date p
 
-                    let borrowers =
-                        clubSquads
-                        |> List.filter (fun (_, club, squad) ->
-                            squad.Length < market.TargetSquadMax && not (Finance.inCrisis club.Finance))
-                        |> List.sortBy (fun (cid, club, _) -> -club.Reputation, cid)
+                    p.Status = Available
+                    && age >= market.LoanMinAge
+                    && age <= market.LoanMaxAge
+                    && p.PotentialSkill - p.CurrentSkill >= market.LoanPotentialGap
+                    && not (state.Market.Loans.ContainsKey p.Id)
+                    && not (negotiating.Contains p.Id)
+                    && TransferNegotiation.minutesShare market squad p <= market.BenchMinutesShare
+                    && not (TransferNegotiation.sellWouldBreakSquad market squad p.Id))
+                |> List.sortBy (fun p -> -p.CurrentSkill, p.Id)
 
-                    let mutable usedBorrowers = Set.empty<ClubId>
+            let lend (gs: GameState, used: Set<ClubId>) (lender: Club) =
+                let room = market.LoansPerLenderPerWindow - lentThisWindow lender.Id gs
 
-                    for (lenderId, lender, squad) in lenders do
-                        if loansThisWeek < maxLoansPerCountry then
-                            let keepers = squad |> List.filter (fun p -> p.Position = GK) |> List.length
+                prospects lender
+                |> List.fold
+                    (fun (gs: GameState, used: Set<ClubId>, room: int) player ->
+                        if room <= 0 then
+                            gs, used, room
+                        else
+                            let destinationWage =
+                                match Player.contractOf player with
+                                | Some c -> Finance.annualWage c.Salary * decimal market.LoanDestinationWageShare
+                                | None -> Money.zero
 
-                            let ranked =
-                                squad
-                                |> List.sortByDescending (fun p -> p.CurrentSkill, -(int p.Id))
-                                |> List.mapi (fun i p -> p.Id, i)
-                                |> Map.ofList
+                            let borrower =
+                                aiClubs
+                                |> List.tryFind (fun b ->
+                                    b.Id <> lender.Id
+                                    && b.Nationality = lender.Nationality
+                                    && not (used.Contains b.Id)
+                                    && b.Reputation <= lender.Reputation - market.LoanReputationGap
+                                    && not (Finance.inCrisis b.Finance)
+                                    && not (FinanceControl.embargoed b.Finance)
+                                    && b.Finance.WageBudget - b.Finance.WageCommitment >= destinationWage
+                                    && (let squad = contracted b.Id gs
 
-                            let matchOpt =
-                                squad
-                                |> List.sortBy _.Id
-                                |> List.filter (fun p ->
-                                    p.Status = Available
-                                    && (Player.contractOf p).IsSome
-                                    && not (current.Market.Loans.ContainsKey p.Id)
-                                    && not (openNegotiationPlayers.Contains p.Id)
-                                    && (p.Position <> GK || keepers > market.MinGoalkeepers)
-                                    && (ranked |> Map.tryFind p.Id |> Option.defaultValue 0) >= 14
-                                    && (Player.age date p <= 23 || p.Mood.TransferListed))
-                                |> List.tryPick (fun player ->
-                                    borrowers
-                                    |> List.tryFind (fun (bid, bClub, _) ->
-                                        bid <> lenderId
-                                        && not (usedBorrowers.Contains bid)
-                                        && bClub.Reputation < lender.Reputation
-                                        && (let bSquad = GameState.getSquad bid current
+                                        squad.Length < market.TargetSquadMax
+                                        && TransferNegotiation.minutesShare market squad player
+                                           >= market.RotationMinutesShare))
 
-                                            let atPos =
-                                                bSquad
-                                                |> List.filter (fun p -> p.Position = player.Position)
-                                                |> List.length
-
-                                            bSquad.Length < market.TargetSquadMax
-                                            && atPos < 3
-                                            && player.CurrentSkill >= Club.medianSkill bSquad - 8))
-                                    |> Option.map (fun (bid, _, _) -> player, bid))
-
-                            match matchOpt with
-                            | None -> ()
-                            | Some(player, borrowerId) ->
+                            match borrower with
+                            | None -> gs, used, room
+                            | Some b ->
                                 let loan: LoanAgreement =
                                     { Player = player.Id
-                                      Origin = lenderId
-                                      Destination = borrowerId
+                                      Origin = lender.Id
+                                      Destination = b.Id
                                       Starts = date
                                       Ends = loanEndDate date
-                                      WageShareOrigin = 0.5m
-                                      WageShareDestination = 0.5m
+                                      WageShareOrigin = 1m - decimal market.LoanDestinationWageShare
+                                      WageShareDestination = decimal market.LoanDestinationWageShare
                                       BuyOption = None
                                       RecallDate = None }
 
-                                match TransferMarket.startLoanInGame loan current with
+                                match TransferMarket.startLoanInGame loan gs with
                                 | Ok loaned ->
-                                    let boosted =
+                                    let cheered =
                                         match loaned.Players.TryFind player.Id with
                                         | Some p ->
-                                            let shifted = PlayerMood.shift date MoraleCause.LoanMove 5 p.Mood
+                                            let shifted =
+                                                PlayerMood.shift date MoraleCause.LoanMove market.LoanMoveMorale p.Mood
 
+                                            // Minutes are what the loan is for, so a lack-of-minutes grievance ends.
                                             GameState.updatePlayer
                                                 { p with
                                                     Mood =
@@ -137,37 +132,30 @@ module TransferPhase =
                                                 loaned
                                         | None -> loaned
 
-                                    current <- boosted
-                                    usedBorrowers <- usedBorrowers.Add borrowerId
-                                    loansThisWeek <- loansThisWeek + 1
-                                | Error _ -> ()
+                                    cheered, used.Add b.Id, room - 1
+                                | Error _ -> gs, used, room)
+                    (gs, used, room)
+                |> fun (gs, used, _) -> gs, used
 
+            aiClubs
+            |> List.filter (fun c -> c.Reputation >= market.LoanLenderMinReputation)
+            |> List.fold lend (state, Set.empty)
+            |> fst
+        | _ -> state
+
+    let private endExpiredLoans (state: GameState) =
+        state.Market.Loans
+        |> Map.toList
+        |> List.fold
+            (fun current (playerId, loan) ->
+                if current.CurrentDate.Date >= loan.Ends.Date then
+                    match TransferMarket.endLoanInGame current.CurrentDate playerId current with
+                    | Ok ended -> ended
+                    | Error _ -> current
+                else
                     current)
-                state
+            state
 
-    let makeWithBalance (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) : WorldPhase =
-        let market = WorldEngineConfig.defaultWorldEngine.Market
-
-        let endExpiredLoans state =
-            state.Market.Loans
-            |> Map.toList
-            |> List.fold
-                (fun current (playerId, loan) ->
-                    if current.CurrentDate.Date >= loan.Ends.Date then
-                        match TransferMarket.endLoanInGame current.CurrentDate playerId current with
-                        | Ok ended -> ended
-                        | Error _ -> current
-                    else
-                        current)
-                state
-
-        { Tag = Transfer
-          Run = fun _ state -> state |> endExpiredLoans |> arrangeAiLoans market }
-
-    let makeFromSave (saveOpt: FootballEngine.Settings.SaveSettings option) (state: GameState) : WorldPhase =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        makeWithBalance balance state
-
-    let make (state: GameState) : WorldPhase = makeFromSave None state
+    /// The day's loan book: agreements that ran out end first, then the weekly loan market pairs lenders and borrowers.
+    let run (ctx: WorldContext) (state: GameState) : GameState =
+        state |> endExpiredLoans |> arrangeAiLoans ctx.Engine.Market

@@ -118,7 +118,9 @@
         <Compile Include="Match3D\ProceduralScenePass.fs"/>
         <Compile Include="Match3D\HdrOutputPass.fs"/>
         <Compile Include="Match3D\MatchHudInvalidation.fs"/>
+        <Compile Include="Match3D\PlayReading.fs"/>
         <Compile Include="Match3D\MatchHudRenderer.fs"/>
+        <Compile Include="Match3D\PlayReadingOverlay.fs"/>
         <Compile Include="Match3D\ViewerAssets.fs"/>
         <Compile Include="Match3D\Systems\ViewerSystems.fs"/>
         <Compile Include="Match3D\Systems\StadiumSystem.fs"/>
@@ -171,6 +173,7 @@
             <Link>Data\%(RecursiveDir)%(Filename)%(Extension)</Link>
         </Content>
         <AvaloniaResource Include="Assets\Fonts\*.ttf"/>
+        <AvaloniaResource Include="Assets\Icons\football-engine.png"/>
         <Content Include="Assets\MatchViewer\Surfaces\*.bin;Assets\MatchViewer\Surfaces\manifest.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>

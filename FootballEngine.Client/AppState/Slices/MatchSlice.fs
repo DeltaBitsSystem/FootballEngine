@@ -9,6 +9,8 @@ module MatchSlice =
     let clearState =
         { RuntimeId = None
           Camera = FootballEngine.Client.Match3D.ViewerCamera.Broadcast
+          ReadPlay = false
+          CleanView = false
           RequestedMatchId = None
           PendingResult = None
           Error = None
@@ -93,6 +95,8 @@ module MatchSlice =
         | LiveMsg.SelectManagerWorkspace workspace ->
             applyCore (FootballEngine.LiveMatch.SelectManagerWorkspace workspace) state
         | LiveMsg.SelectViewerCamera camera -> { state with Camera = camera }
+        | LiveMsg.SetReadPlay enabled -> { state with ReadPlay = enabled }
+        | LiveMsg.SetCleanView enabled -> { state with CleanView = enabled }
         | LiveMsg.SelectIntelligenceWorkspace workspace ->
             applyCore (FootballEngine.LiveMatch.SelectIntelligenceWorkspace workspace) state
         | LiveMsg.SelectPlayer playerId -> applyCore (FootballEngine.LiveMatch.SelectPlayer playerId) state

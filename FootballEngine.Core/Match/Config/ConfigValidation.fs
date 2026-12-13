@@ -522,6 +522,13 @@ module ConfigValidation =
               yield "Movement.JockeyDistance must be at least Movement.FacingIntentDistance and at most 10 metres"
 
           if
+              not (System.Double.IsFinite(float m.OffBallWatchDistance))
+              || m.OffBallWatchDistance < m.FacingIntentDistance
+              || m.OffBallWatchDistance > 10.0<meter>
+          then
+              yield "Movement.OffBallWatchDistance must be finite and in [FacingIntentDistance, 10] metres"
+
+          if
               not (System.Double.IsFinite(float m.CloseControlDistance))
               || m.CloseControlDistance <= 0.0<meter>
               || m.CloseControlDistance > 10.0<meter>
@@ -2272,6 +2279,122 @@ module ConfigValidation =
             @ validatePlanner config.Planner
             @ validateQuickMatch config.QuickMatch
             @ validateExpectedValue config.ExpectedValue
+            @ [ let i = config.Intelligence
+
+                if i.ArrivalScaleSeconds <= 0.05<second> || i.ArrivalScaleSeconds > 3.0<second> then
+                    yield "Intelligence.ArrivalScaleSeconds must be in (0.05, 3] s"
+
+                if i.SpatialControlPassBonus < 0.0 || i.SpatialControlPassBonus > 1.0 then
+                    yield "Intelligence.SpatialControlPassBonus must be in [0, 1]"
+
+                if i.VisionHalfAngleBase < 0.4 || i.VisionHalfAngleBase > 3.14 then
+                    yield "Intelligence.VisionHalfAngleBase must be in [0.4, 3.14] rad"
+
+                if i.VisionSkillSpread < 0.0 || i.VisionSkillSpread > 1.5 then
+                    yield "Intelligence.VisionSkillSpread must be in [0, 1.5] rad"
+
+                if i.TunnelVisionPenalty < 0.0 || i.TunnelVisionPenalty > 0.85 then
+                    yield "Intelligence.TunnelVisionPenalty must be in [0, 0.85]"
+
+                if
+                    i.ScanBuildRate <= 0.0
+                    || i.ScanBuildRate > 1.0
+                    || i.ScanDecayRate <= 0.0
+                    || i.ScanDecayRate > 1.0
+                then
+                    yield "Intelligence.ScanBuildRate and ScanDecayRate must be in (0, 1]"
+
+                if i.BlindSidePenalty < 0.0 || i.BlindSidePenalty > 0.5 then
+                    yield "Intelligence.BlindSidePenalty must be in [0, 0.5]"
+
+                if i.CombinationPassBonus < 0.0 || i.CombinationPassBonus > 1.0 then
+                    yield "Intelligence.CombinationPassBonus must be in [0, 1]"
+
+                if
+                    i.CombinationWindowTicks < 10<subtick>
+                    || i.CombinationWindowTicks > 400<subtick>
+                then
+                    yield "Intelligence.CombinationWindowTicks must be in [10, 400] subticks"
+
+                if
+                    i.WallPassSpaceThreshold < 0.0
+                    || i.WallPassSpaceThreshold > 1.0
+                    || i.ThirdManSpaceThreshold < 0.0
+                    || i.ThirdManSpaceThreshold > 1.0
+                then
+                    yield "Intelligence combination space thresholds must be in [0, 1]"
+
+                if i.CoverShadowBlend < 0.0 || i.CoverShadowBlend > 1.0 then
+                    yield "Intelligence.CoverShadowBlend must be in [0, 1]"
+
+                if i.PressTriggerBoost < 0.0 || i.PressTriggerBoost > 1.0 then
+                    yield "Intelligence.PressTriggerBoost must be in [0, 1]"
+
+                if i.PressTriggerDuration < 10<subtick> || i.PressTriggerDuration > 400<subtick> then
+                    yield "Intelligence.PressTriggerDuration must be in [10, 400] subticks"
+
+                if i.BackLineShiftThreshold < 1.0<meter> || i.BackLineShiftThreshold > 25.0<meter> then
+                    yield "Intelligence.BackLineShiftThreshold must be in [1, 25] m"
+
+                if i.BackLineShiftFraction < 0.0 || i.BackLineShiftFraction > 1.0 then
+                    yield "Intelligence.BackLineShiftFraction must be in [0, 1]"
+
+                if i.DuelAdaptThreshold < 1 || i.DuelAdaptThreshold > 10 then
+                    yield "Intelligence.DuelAdaptThreshold must be in [1, 10]"
+
+                if i.DuelAdaptBonus < 0.0 || i.DuelAdaptBonus > 0.5 then
+                    yield "Intelligence.DuelAdaptBonus must be in [0, 0.5]"
+
+                if i.ArchetypeBiasStrength < 0.0 || i.ArchetypeBiasStrength > 0.3 then
+                    yield "Intelligence.ArchetypeBiasStrength must be in [0, 0.3]"
+
+                if
+                    i.CausalDiagnosisWindow < 100<subtick>
+                    || i.CausalDiagnosisWindow > 60000<subtick>
+                then
+                    yield "Intelligence.CausalDiagnosisWindow must be in [100, 60000] subticks"
+
+                if i.JudgmentNoiseScale < 0.0 || i.JudgmentNoiseScale > 0.5 then
+                    yield "Intelligence.JudgmentNoiseScale must be in [0, 0.5]"
+
+                if i.LowComposureNoiseBoost < 0.0 || i.LowComposureNoiseBoost > 0.5 then
+                    yield "Intelligence.LowComposureNoiseBoost must be in [0, 0.5]"
+
+                if i.PreReceptionMinAnticipation < 0.0 || i.PreReceptionMinAnticipation > 100.0 then
+                    yield "Intelligence.PreReceptionMinAnticipation must be in [0, 100]"
+
+                if i.OneTouchLayoffBonus < 0.0 || i.OneTouchLayoffBonus > 0.5 then
+                    yield "Intelligence.OneTouchLayoffBonus must be in [0, 0.5]"
+
+                if i.OrientedTurnCarryBonus < 0.0 || i.OrientedTurnCarryBonus > 0.5 then
+                    yield "Intelligence.OrientedTurnCarryBonus must be in [0, 0.5]"
+
+                if i.OffBallValueWeight < 0.0 || i.OffBallValueWeight > 2.0 then
+                    yield "Intelligence.OffBallValueWeight must be in [0, 2]"
+
+                if i.DecoyDragRadius < 1.0<meter> || i.DecoyDragRadius > 25.0<meter> then
+                    yield "Intelligence.DecoyDragRadius must be in [1, 25] m"
+
+                if i.CoverShadowEscapeWeight < 0.0 || i.CoverShadowEscapeWeight > 2.0 then
+                    yield "Intelligence.CoverShadowEscapeWeight must be in [0, 2]"
+
+                if i.RestDefenseMinDefenders < 1 || i.RestDefenseMinDefenders > 5 then
+                    yield "Intelligence.RestDefenseMinDefenders must be in [1, 5]"
+
+                if i.RotationSwapRadius < 4.0<meter> || i.RotationSwapRadius > 40.0<meter> then
+                    yield "Intelligence.RotationSwapRadius must be in [4, 40] m"
+
+                if i.CalloutRadius < 4.0<meter> || i.CalloutRadius > 50.0<meter> then
+                    yield "Intelligence.CalloutRadius must be in [4, 50] m"
+
+                if i.LeadershipCalloutThreshold < 0.0 || i.LeadershipCalloutThreshold > 100.0 then
+                    yield "Intelligence.LeadershipCalloutThreshold must be in [0, 100]"
+
+                if i.SweeperSweepMargin < 0.0<second> || i.SweeperSweepMargin > 2.0<second> then
+                    yield "Intelligence.SweeperSweepMargin must be in [0, 2] s"
+
+                if i.SweeperMaxRange < 5.0<meter> || i.SweeperMaxRange > 45.0<meter> then
+                    yield "Intelligence.SweeperMaxRange must be in [5, 45] m" ]
             @ [ let m = config.Manager
 
                 for name, value in

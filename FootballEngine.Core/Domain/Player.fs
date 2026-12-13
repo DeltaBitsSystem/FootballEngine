@@ -24,7 +24,27 @@ type PlayerStatus =
     | Suspended of matchesBanned: int
     | Injured of InjurySeverity * until: DateTime
 
-type ContractInfo = { Salary: Money; ExpiryYear: int }
+/// A share of a player's next transfer fee owed to a club that sold him; paid by the club that sells him next.
+[<Struct>]
+type SellOnClause = { Beneficiary: ClubId; Share: float }
+
+/// What a contract says beyond wage and length.
+type ContractClauses =
+    {
+        /// The fee at which the club must let any buyer talk to him; None when the contract has no clause.
+        ReleaseClause: Money option
+        /// Shares of his next fee owed to clubs that sold him, settled when his current club sells him.
+        SellOn: SellOnClause list
+    }
+
+module ContractClauses =
+
+    let none = { ReleaseClause = None; SellOn = [] }
+
+type ContractInfo =
+    { Salary: Money
+      ExpiryYear: int
+      Clauses: ContractClauses }
 
 type PlayerAffiliation =
     | Contracted of clubId: ClubId * contract: ContractInfo

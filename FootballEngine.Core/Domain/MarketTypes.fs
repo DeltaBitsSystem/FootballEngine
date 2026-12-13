@@ -60,10 +60,19 @@ type MarketEvent =
     | PlayerPromoted of PlayerId * string
     | LoanEnded of PlayerId * string
 
+/// A player in the last months of his contract who has agreed to join `Club` for free when it ends.
+type PreContract =
+    { Club: ClubId
+      Salary: Money
+      Years: int
+      Signed: System.DateTime }
+
 type MarketState =
     {
         Contracts: Map<ContractId, MarketContract>
         Loans: Map<PlayerId, LoanAgreement>
+        /// Free moves agreed for the next season, applied at the roll before contracts expire.
+        PreContracts: Map<PlayerId, PreContract>
         Assignments: Map<ScoutingAssignmentId, ScoutingAssignment>
         Knowledge: Map<PlayerId, PlayerKnowledge>
         Shortlists: Map<ClubId, PlayerId list>
@@ -78,6 +87,7 @@ module MarketState =
     let empty =
         { Contracts = Map.empty
           Loans = Map.empty
+          PreContracts = Map.empty
           Assignments = Map.empty
           Knowledge = Map.empty
           Shortlists = Map.empty

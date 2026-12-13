@@ -323,10 +323,34 @@ module MatchReportTests =
                   // The shot event records where the ball ended, on the goal line for most of them.
                   Expect.isNonEmpty report.Shots "the match has shots"
 
-                  for shot in report.Shots do
+                  // The spot is the shooter's own strike, read from the events rather than bounded by distance: a
+                  // ball struck from the byline is drawn there, and the goal line the shot event records never is.
+                  let strikeBefore (shot: ShotMark) =
+                      events
+                      |> List.filter (fun e -> e.Tick <= shot.At)
+                      |> List.choose (fun e ->
+                          match e.Data with
+                          | EventData.FootContact(player,
+                                                  _,
+                                                  FootTouchKind.Kick(StrikeKind.Shot | StrikeKind.Header),
+                                                  x,
+                                                  y,
+                                                  _) when player = shot.Shooter -> Some(x, y)
+                          | _ -> None)
+                      |> List.tryLast
+
+                  let struck =
+                      report.Shots
+                      |> List.choose (fun shot -> strikeBefore shot |> Option.map (fun spot -> shot, spot))
+
+                  Expect.isNonEmpty struck "the match has shots struck at goal"
+
+                  for shot, (x, y) in struck do
+                      let ownX, ownY = if shot.Side = ClubSide.Home then x, y else -x, -y
+
                       Expect.isTrue
-                          (shot.X > 0.0<meter> && shot.X < Pitch.HalfLength - 1.0<meter>)
-                          $"shot at {shot.At} is drawn where it was struck, in the attacking half: {shot.X}"
+                          (shot.X = ownX && shot.Y = ownY && shot.X > 0.0<meter>)
+                          $"shot at {shot.At} is drawn where it was struck, in the attacking half: {shot.X} vs {ownX}"
 
                   // An own goal is no one's shot, as the scorers count it; every other goal is one.
                   let ownGoals side =

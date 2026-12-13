@@ -13,7 +13,7 @@ open FootballEngine.World.Pulse
 
 module NationalTeamTests =
 
-    let private config = WorldEngineConfig.defaultWorldEngine
+    let private config = WorldEngineConfig.defaults
 
     // ── Two generated countries with one confederation, so they form a series ─────────────────────────────────────
 
@@ -412,7 +412,7 @@ module NationalTeamTests =
 
                   Expect.isNone (GameState.managedClub state) "the user has no club before the offer"
 
-                  match JobMarket.accept WorldPulseConfig.defaultWorldPulse gs.CurrentDate (JobOfferId 1) state with
+                  match JobMarket.accept WorldPulseConfig.defaults gs.CurrentDate (JobOfferId 1) state with
                   | Error error -> failtestf "the offer was not accepted: %s" error
                   | Ok after ->
                       Expect.equal (GameState.managedClub after) (Some squad.Id) "the squad is now managed"

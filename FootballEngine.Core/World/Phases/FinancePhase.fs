@@ -82,7 +82,11 @@ module FinancePhase =
 
     // Income and wages share the Monday, so a club's week is read off one ledger day. The commitment is refreshed
     // after the week's bills, from the same contracts those bills were drawn from.
-    let private mondayPostings (config: EconomyConfig) (gs: GameState) : GameState =
+    let private mondayPostings
+        (config: EconomyConfig)
+        (infrastructure: InfrastructureConfig)
+        (gs: GameState)
+        : GameState =
         let players = Economy.weeklyPlayerBills gs
         let staff = Economy.weeklyStaffBills gs
 
@@ -100,7 +104,7 @@ module FinancePhase =
                     payWeeklyBill "staff-wages" "Staff wage" "staff" "Active staff contract" amount clubId state)
                 paidPlayers
 
-        Economy.weeklyFacilitiesBills config gs
+        Economy.weeklyFacilitiesBills config infrastructure gs
         |> Map.fold
             (fun state clubId amount ->
                 payWeeklyBill "facilities" "Facilities" "facilities" "Ground and training upkeep" amount clubId state)
@@ -108,37 +112,52 @@ module FinancePhase =
         |> Economy.refreshWageCommitments
 
     // Gate receipts follow the fixture's day, not the Monday: a home match credits the home club on the day it is played.
-    let private creditMatchdays (config: EconomyConfig) (gs: GameState) : GameState =
+    let private creditMatchdays (config: EconomyConfig) (rivalry: RivalryConfig) (gs: GameState) : GameState =
         gs.Competitions
         |> Map.values
         |> Seq.collect (fun comp -> comp.Fixtures |> Map.values)
         |> Seq.filter (fun fixture -> fixture.Played && fixture.ScheduledDate.Date = gs.CurrentDate.Date)
         |> Seq.sortBy _.Id
-        |> Seq.fold (fun state fixture -> Economy.creditMatchday config gs.CurrentDate fixture state) gs
+        |> Seq.fold (fun state fixture -> Economy.creditMatchday config rivalry gs.CurrentDate fixture state) gs
 
-    let private settle (config: WorldEngineConfig) (gs: GameState) : GameState =
+    /// The day's money: overdue marks, the Monday postings, the day's gates, administration and the monthly compaction.
+    let run (ctx: WorldContext) (gs: GameState) : GameState =
+        let config = ctx.Engine
         let marked = markAllOverdue gs
-        let today = WorldAgenda.eventsOn config gs gs.CurrentDate
+        let today = ctx.DayEvents
 
         let paid =
             if WorldAgenda.contains WeekStarts today then
-                mondayPostings config.Economy marked
+                mondayPostings config.Economy config.Infrastructure marked
             else
                 marked
 
-        let withReceipts = creditMatchdays config.Economy paid
+        let withReceipts = creditMatchdays config.Economy config.Rivalry paid
 
         // Administration reads the month's closing cash, so it runs after the month's postings and before compaction.
-        let settled =
-            Administration.apply config WorldPulseConfig.defaultWorldPulse withReceipts
+        let settled = Administration.apply config ctx.Pulse withReceipts
 
         // Compaction is monthly: detail older than the retention window only needs to be folded once a month.
         if WorldAgenda.contains MonthStarts today then
             let cutoff = gs.CurrentDate.AddDays(float (-config.LedgerRetentionDays))
 
+            // Control is reviewed on the month's closing cash, after administration has rescued whom it rescues; a
+            // club then builds what its budget allows, unless an embargo bars it from spending at all.
+            let reviewed (club: Club) =
+                match club.Kind with
+                | ClubKind.Professional ->
+                    let controlled = FinanceControl.review config.FinanceControl gs.CurrentDate club
+
+                    if FinanceControl.embargoed controlled.Finance then
+                        controlled
+                    else
+                        ClubInfrastructure.build config.Infrastructure gs.CurrentDate controlled
+                | ClubKind.NationalTeam _ -> club
+
             { settled with
                 Clubs =
                     settled.Clubs
+                    |> Map.map (fun _ club -> reviewed club)
                     |> Map.map (fun _ club ->
                         { club with
                             Finance =
@@ -149,9 +168,3 @@ module FinancePhase =
                                     club.Finance }) }
         else
             settled
-
-    let makeWith (config: WorldEngineConfig) : WorldPhase =
-        { Tag = Finance
-          Run = fun _clock state -> settle config state }
-
-    let make: WorldPhase = makeWith WorldEngineConfig.defaultWorldEngine

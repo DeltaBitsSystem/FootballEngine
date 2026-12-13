@@ -209,6 +209,15 @@ type MainWindow(initialGlobal: GlobalSettings, resolvedData: Data.ResolvedDataSe
     do
         base.Title <- "Football Engine 2026"
 
+        // The brand mark ships as a compiled resource, so the taskbar shows it on every platform
+        // without relying on an installed desktop entry.
+        base.Icon <-
+            WindowIcon(
+                Avalonia.Platform.AssetLoader.Open(
+                    System.Uri "avares://FootballEngine.Client/Assets/Icons/football-engine.png"
+                )
+            )
+
         match shots with
         | Some s ->
             // Fixed Normal window in shots mode: maximized geometry depends on the host
@@ -407,6 +416,7 @@ module Program =
             // keeps the window responsive once shown.
             printfn $"[shots] building demo career..."
             ExecutionRandomness.seedOverride <- opts.MatchSeed
+            FootballEngine.Client.Match3D.ViewerDiagnostics.preferImmediatePresent opts.VideoStepped
             Shots.Enabled <- true
 
             // Shots skip the startup path that activates the saved language, so captures would render the default.
@@ -434,6 +444,21 @@ module Program =
                     |> Option.defaultValue 40
 
                 Shots.findScenes seeds demo
+                exit 0
+            | None -> ()
+
+            match args |> Array.tryFindIndex ((=) "--video-catalog") with
+            | Some index ->
+                let seeds =
+                    args
+                    |> Array.tryItem (index + 1)
+                    |> Option.bind (fun v ->
+                        match System.Int32.TryParse v with
+                        | true, n when n > 0 -> Some n
+                        | _ -> None)
+                    |> Option.defaultValue 40
+
+                Shots.goalCatalog seeds (System.IO.Path.Combine(opts.Dir, "catalog.tsv")) demo
                 exit 0
             | None -> ()
 

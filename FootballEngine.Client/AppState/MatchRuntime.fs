@@ -622,6 +622,22 @@ type private MatchRuntime
 
                                         presentation.Reset(tick + 1<subtick>, MatchSession.motionCursor session)
 
+                                        // A seek lands in the middle of play; the viewer still needs the move that
+                                        // led here, so the recent record is republished after the reset.
+                                        let historyFrom =
+                                            tick
+                                            - int (
+                                                PresentationHistory.eventSeconds
+                                                * float SimulationClock.defaultClock.SubTicksPerSecond
+                                              )
+                                              * 1<subtick>
+
+                                        session.Events
+                                        |> Seq.filter (fun event -> event.Tick >= historyFrom)
+                                        |> Seq.toArray
+                                        |> presentation.PublishEvents
+                                        |> ignore
+
                                         presentation.Publish(
                                             tick,
                                             Replay.capture session.World,

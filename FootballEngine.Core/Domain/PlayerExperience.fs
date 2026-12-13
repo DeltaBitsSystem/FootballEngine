@@ -3,21 +3,27 @@ namespace FootballEngine.Domain
 open FootballEngine
 
 type PlayerExperience =
-    { TotalMatchesPlayed: int
-      GoalsScored: int
-      AssistsGiven: int
-      HighPressureMatches: int
-      RivalRecord: Map<ClubId, {| Wins: int; Losses: int; Draws: int |}> }
+    {
+        TotalMatchesPlayed: int
+        /// Minutes on the pitch over the career: a substitute's appearance counts what he played, not a whole match.
+        MinutesPlayed: int
+        GoalsScored: int
+        AssistsGiven: int
+        HighPressureMatches: int
+        RivalRecord: Map<ClubId, {| Wins: int; Losses: int; Draws: int |}>
+    }
 
 module PlayerExperience =
     let empty =
         { TotalMatchesPlayed = 0
+          MinutesPlayed = 0
           GoalsScored = 0
           AssistsGiven = 0
           HighPressureMatches = 0
           RivalRecord = Map.empty }
 
     let recordMatch
+        (minutes: int)
         (scored: int)
         (assisted: int)
         (wasHighPressure: bool)
@@ -44,6 +50,7 @@ module PlayerExperience =
 
         { exp with
             TotalMatchesPlayed = exp.TotalMatchesPlayed + 1
+            MinutesPlayed = exp.MinutesPlayed + minutes
             GoalsScored = exp.GoalsScored + scored
             AssistsGiven = exp.AssistsGiven + assisted
             HighPressureMatches = exp.HighPressureMatches + (if wasHighPressure then 1 else 0)

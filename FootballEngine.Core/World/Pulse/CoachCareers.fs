@@ -28,23 +28,16 @@ module CoachCareers =
 
         date.Date >= startOf year && date.Date <= finishOf year
 
-    // Every vacancy reads the world's head coaches best first. The order depends only on the staff records, so it is
-    // sorted once per staff map instance and each vacancy walks it, instead of sorting every coach per sacking.
-    let private rankedCoaches =
-        System.Runtime.CompilerServices.ConditionalWeakTable<Map<StaffId, Staff>, Lazy<Staff list>>()
+    // Every vacancy reads the world's head coaches; the list depends only on the staff records, so it is filtered once
+    // per staff map instance and each vacancy ranks it by its own fit.
+    let private headCoaches =
+        System.Runtime.CompilerServices.ConditionalWeakTable<Map<StaffId, Staff>, Lazy<Staff[]>>()
 
-    let private coachesBestFirst (gs: GameState) : Staff list =
-        rankedCoaches
+    let private allHeadCoaches (gs: GameState) : Staff[] =
+        headCoaches
             .GetValue(
                 gs.Staff,
-                fun staff ->
-                    lazy
-                        (staff.Values
-                         |> Seq.filter (fun s -> s.Role = HeadCoach)
-                         // Judged as a head coach whatever his role, and reputation/id make the order total.
-                         |> Seq.sortBy (fun s ->
-                             -(Staff.effectiveAbility { s with Role = HeadCoach }), -s.Reputation, s.Id)
-                         |> List.ofSeq)
+                fun staff -> lazy (staff.Values |> Seq.filter (fun s -> s.Role = HeadCoach) |> Array.ofSeq)
             )
             .Value
 
@@ -61,7 +54,7 @@ module CoachCareers =
 
         let inSeason = inLeagueSeason engine date
 
-        coachesBestFirst gs
+        allHeadCoaches gs
         |> Seq.filter (fun s -> s.Id <> gs.UserStaffId && not (excluded.Contains s.Id) && Staff.isEmployed s)
         |> Seq.choose (fun s ->
             match Staff.clubId s |> Option.bind (fun id -> gs.Clubs |> Map.tryFind id) with
@@ -75,8 +68,11 @@ module CoachCareers =
                 ->
                 Some(s, origin)
             | _ -> None)
+        // The club's own fit orders them, its identity included; reputation and id make the order total.
+        |> Seq.sortBy (fun (s, _) ->
+            -(FootballEngine.World.ClubPolicy.coachFit engine.Identity people vacancy s), -s.Reputation, s.Id)
 
-    /// Employed head coaches a vacancy could tempt, best first: their club is at least CoachStepUpGap smaller, it is not the
+    /// Employed head coaches a vacancy could tempt, best fit first: their club is at least CoachStepUpGap smaller, it is not the
     /// user's, and in season a coach never drops to a lower division.
     let candidates
         (people: PeopleConfig)
@@ -97,7 +93,7 @@ module CoachCareers =
 
         ambition * step
 
-    /// The first candidate, best first, whose seeded roll takes the step. Nothing is chosen when every roll refuses.
+    /// The first candidate, best fit first, whose seeded roll takes the step. Nothing is chosen when every roll refuses.
     let poachFor
         (people: PeopleConfig)
         (engine: WorldEngineConfig)

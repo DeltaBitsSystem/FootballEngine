@@ -28,15 +28,26 @@ type DefensiveTask =
       Target: Vec2
       Opponent: PlayerId voption }
 
+[<Struct>]
+type PressTriggerKind =
+    | NoTrigger
+    | BackPassTrap
+    | TouchlineBackToGoal
+    | LooseControlTouch
+
 type DefensiveTransitionState =
     { mutable Episode: DefensiveEpisode option
       mutable ControlChangedAt: int<subtick> option
+      mutable PressTrigger: PressTriggerKind
+      mutable PressTriggerUntil: int<subtick>
       Tasks: DefensiveTask voption[] }
 
 module DefensiveTransitionState =
     let create slots =
         { Episode = None
           ControlChangedAt = None
+          PressTrigger = NoTrigger
+          PressTriggerUntil = 0<subtick>
           Tasks = Array.create slots ValueNone }
 
     let snapshot (state: DefensiveTransitionState) =

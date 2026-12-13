@@ -11,18 +11,35 @@ module Economy =
     // Clubs outside every league pass Int32.MaxValue and so take the deepest entry.
     let private atLevel (values: 'T list) (level: int) : 'T = values[min level (values.Length - 1)]
 
+    // Budgets, bills and the world index ask for the league of every club many times a day; the answer depends only on
+    // the competitions map and the season, so it is built once per map instance and season.
+    let private leagues =
+        System.Runtime.CompilerServices.ConditionalWeakTable<
+            Map<CompetitionId, Competition>,
+            System.Collections.Concurrent.ConcurrentDictionary<int, Map<ClubId, int * int>>
+         >()
+
     /// Level and size of the current season's league that lists each club.
     let leagueIndex (gs: GameState) : Map<ClubId, int * int> =
-        gs.Competitions
-        |> Map.values
-        |> Seq.fold
-            (fun index comp ->
-                match comp.Type with
-                | NationalLeague(LeagueLevel level, _) when comp.Season = gs.Season ->
-                    comp.ClubIds
-                    |> List.fold (fun acc clubId -> Map.add clubId (level, comp.ClubIds.Length) acc) index
-                | _ -> index)
-            Map.empty
+        leagues
+            .GetValue(
+                gs.Competitions,
+                fun _ -> System.Collections.Concurrent.ConcurrentDictionary<int, Map<ClubId, int * int>>()
+            )
+            .GetOrAdd(
+                gs.Season,
+                fun season ->
+                    gs.Competitions
+                    |> Map.values
+                    |> Seq.fold
+                        (fun index comp ->
+                            match comp.Type with
+                            | NationalLeague(LeagueLevel level, _) when comp.Season = season ->
+                                comp.ClubIds
+                                |> List.fold (fun acc clubId -> Map.add clubId (level, comp.ClubIds.Length) acc) index
+                            | _ -> index)
+                        Map.empty
+            )
 
     let private levelOf (leagues: Map<ClubId, int * int>) (clubId: ClubId) : int =
         leagues
@@ -32,8 +49,47 @@ module Economy =
 
     let broadcastPerWeek (config: EconomyConfig) (level: int) : Money = atLevel config.BroadcastPerWeek level
 
+    /// What a shirt is worth a year at `club`'s standing now: the rate a new deal is signed at.
+    let sponsorValue (config: EconomyConfig) (club: Club) : Money =
+        config.SponsorPerReputationPerWeek
+        * decimal club.Reputation
+        * Finance.weeksPerYear
+
+    /// A week of the club's running deal; a club with no deal sells its shirt week by week at its standing's rate.
     let sponsorshipPerWeek (config: EconomyConfig) (club: Club) : Money =
-        config.SponsorPerReputationPerWeek * decimal club.Reputation
+        match club.Finance.Sponsor with
+        | Some deal -> Money.ofDecimal (Decimal.Round(Money.toDecimal deal.AnnualValue / Finance.weeksPerYear, 2))
+        | None -> config.SponsorPerReputationPerWeek * decimal club.Reputation
+
+    /// Signs a new shirt deal for every professional club whose deal has run out by `season`, at the value its
+    /// standing now commands, for DealSeasons seasons. At world creation (`stagger`) the deals are spread over the
+    /// cycle by club id, so the market does not renew every shirt in the same summer.
+    let signSponsors (config: EconomyConfig) (sponsor: SponsorConfig) (stagger: bool) (season: int) (gs: GameState) =
+        { gs with
+            Clubs =
+                gs.Clubs
+                |> Map.map (fun clubId club ->
+                    let due =
+                        match club.Finance.Sponsor with
+                        | Some deal -> deal.LastSeason < season
+                        | None -> true
+
+                    if club.Kind = ClubKind.Professional && due then
+                        let length =
+                            if stagger then
+                                1 + (int clubId % sponsor.DealSeasons)
+                            else
+                                sponsor.DealSeasons
+
+                        { club with
+                            Finance =
+                                { club.Finance with
+                                    Sponsor =
+                                        Some
+                                            { AnnualValue = sponsorValue config club
+                                              LastSeason = season + length - 1 } } }
+                    else
+                        club) }
 
     /// Prize for a finish with `below` clubs under it in a league at `level`.
     let meritFor (config: EconomyConfig) (level: int) (below: int) : Money =
@@ -47,6 +103,7 @@ module Economy =
     // Mood runs 0..100, so (mood - 50) / 50 is the fans' pull from -1 (hostile) to +1 (euphoric).
     let fillRate
         (config: EconomyConfig)
+        (rivalryConfig: RivalryConfig)
         (homeReputation: int)
         (awayReputation: int)
         (fansMood: int)
@@ -58,11 +115,7 @@ module Economy =
         let cupPull = if cupTie then config.FillCupBonus else 0.0
 
         // A derby sells seats to the travelling side and to people who only come to see it; only a rivalry adds this.
-        let rivalryPull =
-            if rivalry then
-                WorldEngineConfig.defaultWorldEngine.Rivalry.FillRivalryWeight
-            else
-                0.0
+        let rivalryPull = if rivalry then rivalryConfig.FillRivalryWeight else 0.0
 
         Math.Clamp(
             config.FillBase
@@ -76,13 +129,15 @@ module Economy =
 
     let attendance
         (config: EconomyConfig)
+        (rivalryConfig: RivalryConfig)
         (homeReputation: int)
         (awayReputation: int)
         (fansMood: int)
         (cupTie: bool)
         (rivalry: bool)
         : int =
-        let fill = fillRate config homeReputation awayReputation fansMood cupTie rivalry
+        let fill =
+            fillRate config rivalryConfig homeReputation awayReputation fansMood cupTie rivalry
 
         Math.Round(capacity config homeReputation * fill, MidpointRounding.AwayFromZero)
         |> int
@@ -98,13 +153,14 @@ module Economy =
 
     let gateReceipts
         (config: EconomyConfig)
+        (rivalryConfig: RivalryConfig)
         (homeReputation: int)
         (awayReputation: int)
         (fansMood: int)
         (cupTie: bool)
         (rivalry: bool)
         : Money =
-        decimal (attendance config homeReputation awayReputation fansMood cupTie rivalry)
+        decimal (attendance config rivalryConfig homeReputation awayReputation fansMood cupTie rivalry)
         * ticketPrice config homeReputation
 
     // Several phases of one day read the bills of the same player map; the totals are summed once per map instance,
@@ -112,8 +168,8 @@ module Economy =
     let private playerBills =
         System.Runtime.CompilerServices.ConditionalWeakTable<Map<PlayerId, Player>, Lazy<Map<ClubId, Money>>>()
 
-    /// The weekly salaries each club's contracts hold, one total per club.
-    let weeklyPlayerBills (gs: GameState) : Map<ClubId, Money> =
+    /// The weekly salaries each club's contracts hold, one total per club, before any loan moves a share of them.
+    let private contractBills (gs: GameState) : Map<ClubId, Money> =
         playerBills
             .GetValue(
                 gs.Players,
@@ -132,6 +188,35 @@ module Economy =
                          totals |> Seq.map (fun kv -> kv.Key, kv.Value) |> Map.ofSeq)
             )
             .Value
+
+    /// The weekly player wages each club pays. A loan moves the borrower's share of the player's wage from the owner's
+    /// bill to the borrower's, so a club that lends a player saves the share the agreement gives away.
+    let weeklyPlayerBills (gs: GameState) : Map<ClubId, Money> =
+        let bills = contractBills gs
+
+        if gs.Market.Loans.IsEmpty then
+            bills
+        else
+            gs.Market.Loans
+            |> Map.fold
+                (fun (bills: Map<ClubId, Money>) playerId loan ->
+                    match gs.Players |> Map.tryFind playerId |> Option.bind Player.contractOf with
+                    | Some contract ->
+                        let moved =
+                            Money.ofDecimal (
+                                Decimal.Round(Money.toDecimal contract.Salary * loan.WageShareDestination, 2)
+                            )
+
+                        let owner = bills |> Map.tryFind loan.Origin |> Option.defaultValue Money.zero
+
+                        let borrower =
+                            bills |> Map.tryFind loan.Destination |> Option.defaultValue Money.zero
+
+                        bills
+                        |> Map.add loan.Origin (owner - moved)
+                        |> Map.add loan.Destination (borrower + moved)
+                    | None -> bills)
+                bills
 
     // A national squad's coach is paid by the federation, not by a club's ledger, so national squads book no staff bills.
     let weeklyStaffBills (gs: GameState) : Map<ClubId, Money> =
@@ -215,20 +300,23 @@ module Economy =
             gs
 
     /// The home club takes the gate; the visitors earn nothing from the ticket office.
-    let creditMatchday (config: EconomyConfig) (date: DateTime) (fixture: MatchFixture) (gs: GameState) : GameState =
+    let creditMatchday
+        (config: EconomyConfig)
+        (rivalryConfig: RivalryConfig)
+        (date: DateTime)
+        (fixture: MatchFixture)
+        (gs: GameState)
+        : GameState =
         match Map.tryFind fixture.HomeClubId gs.Clubs, Map.tryFind fixture.AwayClubId gs.Clubs with
         // A national match has no gate: its squads book no receipts.
         | Some home, Some away when home.Kind = ClubKind.Professional && away.Kind = ClubKind.Professional ->
             let rivalry =
-                GameState.isRivalry
-                    WorldEngineConfig.defaultWorldEngine.Rivalry
-                    fixture.HomeClubId
-                    fixture.AwayClubId
-                    gs
+                GameState.isRivalry rivalryConfig fixture.HomeClubId fixture.AwayClubId gs
 
             let receipts =
                 gateReceipts
                     config
+                    rivalryConfig
                     home.Reputation
                     away.Reputation
                     home.FansMood
@@ -285,9 +373,14 @@ module Economy =
         | None -> Money.zero
         | Some club -> expectedFor config (leagueIndex gs) club
 
-    /// The weekly upkeep of each professional club's ground, training centre and academy: a share of its expected
-    /// income, so a bigger club runs bigger facilities. A national squad has no facilities of its own.
-    let weeklyFacilitiesBills (config: EconomyConfig) (gs: GameState) : Map<ClubId, Money> =
+    /// The weekly upkeep of each professional club's ground: a share of its expected income, so a bigger club runs a
+    /// bigger ground, plus the upkeep of every level of its academy, training centre and scouting network. A national
+    /// squad has no facilities of its own.
+    let weeklyFacilitiesBills
+        (config: EconomyConfig)
+        (infrastructure: InfrastructureConfig)
+        (gs: GameState)
+        : Map<ClubId, Money> =
         let leagues = leagueIndex gs
 
         gs.Clubs
@@ -299,7 +392,8 @@ module Economy =
                     / Finance.weeksPerYear,
                     2
                 )
-            ))
+            )
+            + ClubInfrastructure.weeklyUpkeep infrastructure club)
         |> Map.filter (fun _ amount -> amount > Money.zero)
 
     /// How a club stands with its money: Strained is cash under zero, Crisis is debt past the board's limit.
@@ -315,7 +409,7 @@ module Economy =
 
     /// Sets the season's spending limits from expected income; run at world generation and at each season start.
     /// Renewals read the wage budget set here, so the season roll runs it before any contract is offered.
-    let resetBudgets (config: EconomyConfig) (gs: GameState) : GameState =
+    let resetBudgets (config: EconomyConfig) (identity: IdentityConfig) (gs: GameState) : GameState =
         let leagues = leagueIndex gs
         let bills = weeklyPlayerBills gs
 
@@ -358,14 +452,20 @@ module Economy =
                     * decimal policy
                     * (if level = Crisis then decimal config.CrisisWageCut else 1m)
 
+                // The plan is the same for every club; its model decides how the board splits it.
+                let budget =
+                    ClubPolicy.shapeBudget
+                        identity
+                        club
+                        (level = Crisis)
+                        expected
+                        { Transfers = transferCash
+                          Wages = wageBudget
+                          Infrastructure = Money.zero }
+
                 let finance =
                     club.Finance
-                    |> Finance.approveBudget
-                        gs.CurrentDate
-                        $"budget:{int clubId}:{gs.Season}"
-                        "Season budget"
-                        transferCash
-                        wageBudget
+                    |> Finance.approveBudget gs.CurrentDate $"budget:{int clubId}:{gs.Season}" "Season budget" budget
                     |> Result.defaultValue club.Finance
 
                 { club with

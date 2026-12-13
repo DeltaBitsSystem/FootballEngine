@@ -361,8 +361,11 @@ module SeasonCeremony =
 
     /// Clubs whose reputation moved by a title-sized amount over the season, among the clubs the user's league and the
     /// top three of the top division expect to matter (see Reputation.topGiants).
-    let private reputationNews (finished: GameState) (rolled: GameState) : NewsCandidate list =
-        let config = WorldEngineConfig.defaultWorldEngine.Reputation
+    let private reputationNews
+        (config: ReputationConfig)
+        (finished: GameState)
+        (rolled: GameState)
+        : NewsCandidate list =
         let giants = Reputation.topGiants finished
         let userLeague = Reputation.userLeagueClubs finished
 
@@ -397,7 +400,12 @@ module SeasonCeremony =
 
     /// `finished` is the state before the roll (competitions, squads and staff as the season ended); `rolled` is the
     /// state after it. The record archived by the roll supplies the promoted and relegated clubs.
-    let apply (config: WorldPulseConfig) (finished: GameState) (rolled: GameState) : GameState =
+    let apply
+        (reputation: ReputationConfig)
+        (config: WorldPulseConfig)
+        (finished: GameState)
+        (rolled: GameState)
+        : GameState =
         let winners = awards config finished
 
         let movementNews =
@@ -411,7 +419,7 @@ module SeasonCeremony =
             champions finished
             @ movementNews
             @ awardCandidates finished winners
-            @ reputationNews finished rolled
+            @ reputationNews reputation finished rolled
             @ administrationAtClose finished rolled
 
         // Players move toward their season's target here, after the roll, so the awards they are credited with are the
@@ -419,11 +427,7 @@ module SeasonCeremony =
         let awardCounts = winners |> List.choose _.Player |> List.countBy id |> Map.ofList
 
         let rolled =
-            Reputation.applyPlayers
-                WorldEngineConfig.defaultWorldEngine.Reputation
-                (seasonTotals finished)
-                awardCounts
-                rolled
+            Reputation.applyPlayers reputation (seasonTotals finished) awardCounts rolled
 
         let withInbox =
             (rolled, winners)

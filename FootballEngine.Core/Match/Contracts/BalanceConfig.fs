@@ -66,6 +66,8 @@ type MovementConfig =
         TurningAcceleration: float<radianPerSecondSquared>
         FacingIntentDistance: float<meter>
         JockeyDistance: float<meter>
+        /// Distance within which an off-ball player making a slow positional adjustment keeps his body open toward the ball.
+        OffBallWatchDistance: float<meter>
         /// Fastest a player moves backward, against the way his body faces.
         BackpedalSpeed: float<meterPerSecond>
         /// Fastest a player moves square to the way his body faces.
@@ -1502,6 +1504,80 @@ type QuickMatchConfig =
         RobustInjuryShare: float
     }
 
+type IntelligenceConfig =
+    {
+        /// Logistic sharpness (seconds) of the pitch-control arrival race between teammates and opponents.
+        ArrivalScaleSeconds: float<second>
+        /// Weight given to receiver pitch control when evaluating pass destinations and open pockets.
+        SpatialControlPassBonus: float
+        /// Base half-angle (radians) of a player's directional vision cone (~72 deg each side).
+        VisionHalfAngleBase: float
+        /// Extra vision half-angle (radians) for elite Vision/Anticipation players.
+        VisionSkillSpread: float
+        /// Fraction by which direct pressure and fatigue narrow the directional vision cone (tunnel vision).
+        TunnelVisionPenalty: float
+        /// Scan freshness gained per perception update while unpressed off-ball.
+        ScanBuildRate: float
+        /// Scan freshness lost per perception update under pressure or ball focus.
+        ScanDecayRate: float
+        /// Composure/decision penalty when pressed from outside the player's directional vision cone.
+        BlindSidePenalty: float
+        /// Valuation bonus for completing an armed 1-2 wall pass, third-man layoff, or overlap combination.
+        CombinationPassBonus: float
+        /// Duration (subticks) an armed micro-combination stays live waiting for the return or layoff.
+        CombinationWindowTicks: int<subtick>
+        /// Minimum pitch control behind the marker required to arm a 1-2 wall pass.
+        WallPassSpaceThreshold: float
+        /// Minimum pitch control ahead of the pivot required to arm a third-man run.
+        ThirdManSpaceThreshold: float
+        /// Blend (0..1) by which the first defender curves toward the carrier's best interior passing lane (cover shadow).
+        CoverShadowBlend: float
+        /// Temporary pressing intensity boost when a collective pressing trigger fires.
+        PressTriggerBoost: float
+        /// Duration (subticks) of a triggered collective pressing trap.
+        PressTriggerDuration: int<subtick>
+        /// Distance (metres) a fullback must be drawn out of line before the remaining back line shifts across in chain.
+        BackLineShiftThreshold: float<meter>
+        /// Lateral share (0..1) the remaining back-line defenders shift across to cover the vacated flank.
+        BackLineShiftFraction: float
+        /// Consecutive 1v1 duel losses to the same opponent before a defender adapts his containment cushion.
+        DuelAdaptThreshold: int
+        /// Containment adjustment applied once a defender has adapted to a winger's preferred side.
+        DuelAdaptBonus: float
+        /// Bounded cognitive archetype preference weight on the goal-probability scale.
+        ArchetypeBiasStrength: float
+        /// Rolling window (subticks) used by TeamEmergent to diagnose concrete tactical causes.
+        CausalDiagnosisWindow: int<subtick>
+        /// Maximum deterministic judgment evaluation noise for low-DecisionMaking players; ideal 99-stat players approach 0.
+        JudgmentNoiseScale: float
+        /// Additional judgment uncertainty under direct pressure for low-Composure players.
+        LowComposureNoiseBoost: float
+        /// Anticipation threshold above which receivers pre-plan an oriented first touch or one-touch layoff in flight.
+        PreReceptionMinAnticipation: float
+        /// Utility bonus for first-time passing when ReceptionIntent.OneTouchLayoff was pre-planned before ball arrival.
+        OneTouchLayoffBonus: float
+        /// Utility bonus for carrying into space when ReceptionIntent.TurnIntoSpace was pre-planned before ball arrival.
+        OrientedTurnCarryBonus: float
+        /// Blend weight for SpatialControl off-ball marginal space value in attacking positioning candidates.
+        OffBallValueWeight: float
+        /// Radius (metres) within which dragging an opponent marker away from the carrier's lane adds decoy-run value.
+        DecoyDragRadius: float<meter>
+        /// Reward weight for moving out of an opponent's cover shadow into a clear passing lane.
+        CoverShadowEscapeWeight: float
+        /// Minimum defenders held goal-side of opponent stay-up forwards during open-play attacks (Rest Defense).
+        RestDefenseMinDefenders: int
+        /// Proximity radius (metres) within which overlapping fullbacks and midfielders or dropping strikers swap vertical anchors.
+        RotationSwapRadius: float<meter>
+        /// Distance (metres) within which a high-leadership teammate or keeper can shout a callout cancelling blind-side press.
+        CalloutRadius: float<meter>
+        /// Minimum combined Leadership/Teamwork rating needed to issue an effective tactical callout.
+        LeadershipCalloutThreshold: float
+        /// Minimum arrival-time advantage (seconds) required for a sweeper keeper to rush out and sweep behind the high line.
+        SweeperSweepMargin: float<second>
+        /// Maximum distance (metres) from own goal line a sweeper keeper leaves his area to intercept a ball in behind.
+        SweeperMaxRange: float<meter>
+    }
+
 type BalanceConfig =
     { Ball: BallConfig
       Movement: MovementConfig
@@ -1526,6 +1602,7 @@ type BalanceConfig =
       Planner: PlannerConfig
       ExpectedValue: ExpectedValueConfig
       CollectiveAttack: CollectiveAttackConfig
+      Intelligence: IntelligenceConfig
       Scout: ScoutConfig
       Counter: CounterConfig
       RivalManager: RivalManagerConfig
@@ -1727,6 +1804,8 @@ module BalanceConfig =
           FacingIntentDistance = 0.60<meter>
           // About a stride and a half: near enough to his spot that giving ground facing the carrier keeps pace with him.
           JockeyDistance = 2.5<meter>
+          // Short off-ball positional shuffles keep the player's body open toward the ball instead of turning away from play.
+          OffBallWatchDistance = 3.5<meter>
           // A footballer backpedals at about half his sprint and shuffles sideways a little faster; beyond that he
           // must turn and run, which is what lets a carrier running at a defender who faces him close the gap.
           BackpedalSpeed = 4.0<meterPerSecond>
@@ -3100,6 +3179,79 @@ module BalanceConfig =
           CalmFoulShare = 0.2
           RobustInjuryShare = 0.2 }
 
+    let defaultIntelligence: IntelligenceConfig =
+        { // ~0.45 s separates a decisive arrival advantage from a 50/50 race in physical pitch control.
+          ArrivalScaleSeconds = 0.45<second>
+          // Moderate bonus so high-control pockets attract passes without overriding clear shooting chances.
+          SpatialControlPassBonus = 0.12
+          // ~72 deg each side (144 deg) baseline human field of useful tactical awareness.
+          VisionHalfAngleBase = 1.25
+          // Elite Vision/Anticipation widens peripheral awareness up to ~195 deg.
+          VisionSkillSpread = 0.45
+          // Heavy pressure and fatigue narrow the cone by up to 42% (tunnel vision).
+          TunnelVisionPenalty = 0.42
+          // Off-ball players build a fresh 360-degree mental map in ~1 s of unpressed scanning.
+          ScanBuildRate = 0.22
+          // Under pressure or focused on the ball, spatial memory fades over ~2.5 s.
+          ScanDecayRate = 0.08
+          // Being pressed from outside the vision cone costs composure and raises turnover risk.
+          BlindSidePenalty = 0.12
+          // Reward for completing an armed 1-2, third-man layoff, or overlap when the lane is open.
+          CombinationPassBonus = 0.18
+          // ~2.0 s window for a combination runner to receive the return or layoff.
+          CombinationWindowTicks = 80<subtick>
+          // Minimum pitch control behind the marker to arm a 1-2 wall pass.
+          WallPassSpaceThreshold = 0.55
+          // Minimum pitch control ahead of the pivot to arm a third-man run.
+          ThirdManSpaceThreshold = 0.55
+          // First defender curves 45% toward the carrier's best interior lane to cast a cover shadow.
+          CoverShadowBlend = 0.45
+          // Coordinated pressing trap temporarily lifts pressing intensity by 28%.
+          PressTriggerBoost = 0.28
+          // ~2.5 s pressing burst on back-passes, touchline traps, or heavy touches.
+          PressTriggerDuration = 100<subtick>
+          // A fullback drawn 6 m out of the back line triggers a coordinated chain shift across the line.
+          BackLineShiftThreshold = 6.0<meter>
+          // Remaining back-line defenders shift 48% across to cover the vacated flank and central lane.
+          BackLineShiftFraction = 0.48
+          // Two consecutive 1v1 losses to the same attacker trigger a defensive cushion/angle adjustment.
+          DuelAdaptThreshold = 2
+          // Containment adjustment once adapted to a winger's preferred side.
+          DuelAdaptBonus = 0.10
+          // Bounded cognitive archetype bias so playmakers, dribblers and metronomes read differently on the pitch.
+          ArchetypeBiasStrength = 0.06
+          // ~5 match minutes rolling window for causal tactical diagnostics.
+          CausalDiagnosisWindow = 12000<subtick>
+          // Ideal-observer degradation: 99-DecisionMaking players evaluate exact EV; 40-stat players suffer bounded misjudgment
+          // on the goal-probability scale (~0.03-0.06) without turning 30 m prayers into tap-ins.
+          JudgmentNoiseScale = 0.048
+          // Low composure under direct pressure amplifies misreads on the goal-probability scale.
+          LowComposureNoiseBoost = 0.040
+          // Players above 55 Anticipation plan oriented first touches or one-touch layoffs while the pass is in flight.
+          PreReceptionMinAnticipation = 55.0
+          // Rewards immediate first-time distribution when a receiver pre-planned a one-touch layoff under pressure.
+          OneTouchLayoffBonus = 0.16
+          // Rewards bursting into space when a receiver pre-oriented his body toward an open pocket before reception.
+          OrientedTurnCarryBonus = 0.08
+          // Balances physical pitch-control marginal value against tactical formation structure for off-ball attackers.
+          OffBallValueWeight = 0.45
+          // Dragging a marker within 8 m of the carrier's central lane opens passing/driving channels.
+          DecoyDragRadius = 8.0<meter>
+          // Escaping an opponent's cover shadow makes an off-ball attacker immediately playable.
+          CoverShadowEscapeWeight = 0.35
+          // Always keep at least 2 defenders (+1 in defensive mentality) goal-side of stay-up forwards while attacking.
+          RestDefenseMinDefenders = 2
+          // Overlapping fullback and covering midfielder within 18 m swap vertical anchors seamlessly.
+          RotationSwapRadius = 18.0<meter>
+          // Teammates and keepers within 22 m can shout "man on" / "turn" to cancel a blind-side press.
+          CalloutRadius = 22.0<meter>
+          // Vocal leaders and high-teamwork players reliably communicate threats to pressed teammates.
+          LeadershipCalloutThreshold = 68.0
+          // Keeper needs at least 0.30 s arrival advantage to safely rush out and sweep behind a high defensive line.
+          SweeperSweepMargin = 0.30<second>
+          // Sweeper keepers operate up to 28 m from their goal line on through balls in behind.
+          SweeperMaxRange = 28.0<meter> }
+
     let defaultConfig: BalanceConfig =
         { Ball = defaultBall
           Movement = defaultMovement
@@ -3124,6 +3276,7 @@ module BalanceConfig =
           Planner = defaultPlanner
           ExpectedValue = defaultExpectedValue
           CollectiveAttack = defaultCollectiveAttack
+          Intelligence = defaultIntelligence
           Scout = defaultScout
           Counter = defaultCounter
           RivalManager = defaultRivalManager

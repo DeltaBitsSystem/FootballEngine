@@ -354,7 +354,7 @@ module WorldSoak =
                                 if p.History |> List.exists (fun s -> s.Club = userClub && s.Until.IsSome) then
                                     hauntFormer <- hauntFormer + 1
 
-                                if PlayerSpells.isFormerHome WorldEngineConfig.defaultWorldEngine.People userClub p then
+                                if PlayerSpells.isFormerHome WorldEngineConfig.defaults.People userClub p then
                                     hauntHome <- hauntHome + 1
                             | None -> ()
                     | _ -> ()
@@ -667,7 +667,7 @@ module WorldSoak =
     // Why the approach pass finds nobody: at the first Monday of a summer window, counts the AI clubs that clear each gate
     // the pass applies, in its order. Prospects are counted separately, since the squad ceiling is the gate in question.
     let private reportArrivalGates (balance: BalanceConfig) (gs: GameState) =
-        let market = WorldEngineConfig.defaultWorldEngine.Market
+        let market = WorldEngineConfig.defaults.Market
         let start = DateTime(gs.Season, 7, 1)
 
         let monday =
@@ -708,7 +708,7 @@ module WorldSoak =
         let passing (clubId: ClubId) =
             let club = state.Clubs[clubId]
 
-            ManagerAgent.targetsFor market WorldEngineConfig.defaultWorldEngine.People balance clubId state
+            ManagerAgent.targetsFor market WorldEngineConfig.defaults.People balance clubId state
             |> List.filter (fun target ->
                 match state.Players.TryFind target.PlayerId with
                 | Some player ->
@@ -728,9 +728,7 @@ module WorldSoak =
         let withTargets =
             aiClubs
             |> List.filter (fun c ->
-                not
-                    (ManagerAgent.targetsFor market WorldEngineConfig.defaultWorldEngine.People balance c state)
-                        .IsEmpty)
+                not (ManagerAgent.targetsFor market WorldEngineConfig.defaults.People balance c state).IsEmpty)
             |> List.length
 
         let withPassing = aiClubs |> List.filter (fun c -> passing c > 0) |> List.length
@@ -823,39 +821,36 @@ module WorldSoak =
         times[1]
 
     let private timePhases (balance: BalanceConfig) (gs: GameState) (clock: WorldClock) =
-        let market = WorldEngineConfig.defaultWorldEngine.Market
         let date = gs.CurrentDate.AddDays(1.0)
 
+        let ctx =
+            WorldContext.create balance (WorldAgenda.eventsOn balance.World.Engine gs date) gs
+
         let financeAgents =
-            gs.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance)
+            gs.Clubs |> Map.toList |> List.map (fst >> ClubAgent.makeFinance ctx)
 
         let managerAgents =
-            gs.Clubs
-            |> Map.keys
-            |> List.ofSeq
-            |> List.map (ManagerAgent.make balance market WorldEngineConfig.defaultWorldEngine.People)
+            gs.Clubs |> Map.keys |> List.ofSeq |> List.map (ManagerAgent.make ctx)
 
-        let finance = AgentTypes.mkPhase financeAgents FinanceSupervisor.resolve Finance
+        let finance =
+            AgentTypes.mkPhase financeAgents (FinanceSupervisor.resolve ctx) Finance
 
         let approaches =
-            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve market) PhaseTag.Transfer
+            AgentTypes.mkPhase managerAgents (TransferSupervisor.resolve ctx) PhaseTag.Transfer
 
         let steps: (string * (unit -> unit)) list =
-            [ "training", (fun () -> TrainingPhaseEngine.applyWeekly balance.Training date gs |> ignore)
-              "confirm",
+            [ "training",
               (fun () ->
-                  CompetitionProgress.advance WorldEngineConfig.defaultWorldEngine date gs
+                  TrainingPhaseEngine.applyWeekly balance.Training balance.World.Engine.Infrastructure date gs
                   |> ignore)
-              "settle", (fun () -> FinancePhase.make.Run clock gs |> ignore)
-              "transfer", (fun () -> ((TransferPhase.makeWithBalance balance gs).Run clock gs) |> ignore)
-              "advance",
-              (fun () ->
-                  TransferSupervisor.advance market WorldEngineConfig.defaultWorldEngine.People balance gs
-                  |> ignore)
+              "confirm", (fun () -> CompetitionProgress.advance balance.World.Engine date gs |> ignore)
+              "settle", (fun () -> FinancePhase.run ctx gs |> ignore)
+              "transfer", (fun () -> TransferPhase.run ctx gs |> ignore)
+              "advance", (fun () -> TransferSupervisor.advance ctx gs |> ignore)
               "approaches", (fun () -> approaches.Run clock gs |> ignore)
-              "upkeep", (fun () -> SquadUpkeep.run market gs |> ignore)
+              "upkeep", (fun () -> SquadUpkeep.run ctx gs |> ignore)
               "finance", (fun () -> finance.Run clock gs |> ignore)
-              "pulse", (fun () -> WorldPulse.runOn false WorldPulseConfig.defaultWorldPulse date gs |> ignore) ]
+              "pulse", (fun () -> WorldPulse.run { ctx with DayEvents = [] } gs |> ignore) ]
 
         let timings =
             steps
@@ -871,8 +866,9 @@ module WorldSoak =
 
     // One pass over the pulse's steps, in the order WorldPulse.runWithCadence runs them, with a stopwatch on each.
     let private timePulseSteps (gs: GameState) (date: DateTime) =
-        let config = WorldPulseConfig.defaultWorldPulse
-        let econ = WorldEngineConfig.defaultWorldEngine.Economy
+        let config = WorldPulseConfig.defaults
+        let engine = WorldEngineConfig.defaults
+        let econ = engine.Economy
         let times = ResizeArray<string * float>()
         let watch = Stopwatch.StartNew()
 
@@ -883,7 +879,7 @@ module WorldSoak =
         let g1 = ResultsLedger.apply config date gs
         mark "ledger"
         let fresh = MatchFacts.newlyPlayed date g1
-        let g2, pressureNews = Pressure.apply config date fresh g1
+        let g2, pressureNews = Pressure.apply engine config date fresh g1
         mark "pressure"
         let g3, crisisNews = Pressure.financialCrisis econ date g2
         mark "crisis"
@@ -891,7 +887,7 @@ module WorldSoak =
         mark "jobmarket"
         let g5, milestoneNews = PlayerStories.milestones config date g4
         mark "milestones"
-        let g6, marketNews = MarketStories.apply config date g5
+        let g6, marketNews = MarketStories.apply engine config date g5
         mark "market"
 
         // The shared reads every detector makes, timed alone, so a growing shared path shows apart from the detectors.
@@ -910,7 +906,7 @@ module WorldSoak =
               "returnsToHaunt" ]
 
         let detected =
-            List.zip detectorNames (MatchStories.detectors config)
+            List.zip detectorNames (MatchStories.detectors engine config)
             |> List.collect (fun (name, detect) ->
                 let found = detect g6 date
                 mark name
@@ -925,20 +921,16 @@ module WorldSoak =
         mark "newsdesk"
 
         // The steps WorldPulse runs beside the match detectors, timed on the same state so growth shows by step.
-        let _ =
-            Rivalries.apply WorldEngineConfig.defaultWorldEngine.Rivalry date fresh [] g6
-            |> fst
+        let _ = Rivalries.apply engine.Rivalry date fresh [] g6 |> fst
 
         mark "rivalriesApply"
 
-        let _ =
-            Situations.apply WorldEngineConfig.defaultWorldEngine.Situations config [] fresh date g6
-            |> fst
+        let _ = Situations.apply engine config [] fresh date g6 |> fst
 
         mark "situationsApply"
         let _ = PlayerStories.injuryReturns config date g6 |> fst
         mark "injuryReturns"
-        let _ = AgendaStories.detect WorldEngineConfig.defaultWorldEngine [] date g6
+        let _ = AgendaStories.detect WorldEngineConfig.defaults [] date g6
         mark "agendaDetect"
 
         let fixtures = gs.Competitions.Values |> Seq.sumBy (fun c -> c.Fixtures.Count)
@@ -1096,8 +1088,12 @@ module WorldSoak =
                     Seq.initInfinite (fun i -> gs.CurrentDate.AddDays(float i))
                     |> Seq.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
 
+                let onMonday = { gs with CurrentDate = monday }
+
                 let trial =
-                    SquadUpkeep.run WorldEngineConfig.defaultWorldEngine.Market { gs with CurrentDate = monday }
+                    SquadUpkeep.run
+                        (WorldContext.create (WeightMergeSettings.mergeWithOverridesSave None) [] onMonday)
+                        onMonday
 
                 let trialKeepers =
                     GameState.getSquad clubId trial
@@ -1147,7 +1143,7 @@ module WorldSoak =
         let beforeClose = insolventCount finish
 
         let insolvent =
-            insolventCount (Administration.closeAccounts config WorldPulseConfig.defaultWorldPulse finish)
+            insolventCount (Administration.closeAccounts config WorldPulseConfig.defaults finish)
 
         let youthSignings =
             start.Players
@@ -1232,7 +1228,7 @@ module WorldSoak =
     // How the roll decided the population: the renewal verdicts are read from the state the roll started from, so the
     // report counts the decisions the renewals made; the other counts compare the two states the roll bridged.
     let private reportFlows (before: GameState) (after: GameState) =
-        let config = WorldEngineConfig.defaultWorldEngine.Population
+        let config = WorldEngineConfig.defaults.Population
 
         let verdicts =
             Population.renewalVerdicts config before.Season before.CurrentDate before
@@ -1380,7 +1376,7 @@ module WorldSoak =
     /// People and rivalries of one season: the rivalries above the clasico line per league and in all, and the news the
     /// season made of homecomings, revenge stories and poached coaches. Only news published since the season began counts.
     let private reportPeople (startGs: GameState) (gs: GameState) =
-        let rivalry = WorldEngineConfig.defaultWorldEngine.Rivalry
+        let rivalry = WorldEngineConfig.defaults.Rivalry
         let fresh = gs.News |> List.filter (fun n -> NewsId.value n.Id >= startGs.Ids.News)
 
         let count (pick: NewsKind -> bool) =
@@ -1474,8 +1470,7 @@ module WorldSoak =
         =
         // The roll closes the season's accounts before anything else, so a club made insolvent by a payment after the
         // last day's month-end close is in administration before the next season starts; the check reads that state.
-        let closed =
-            Administration.closeAccounts config WorldPulseConfig.defaultWorldPulse gs
+        let closed = Administration.closeAccounts config WorldPulseConfig.defaults gs
 
         let violations =
             WorldInvariants.check config closed
@@ -1599,7 +1594,7 @@ module WorldSoak =
         | None -> ()
 
     let run (seasons: int) (seed: uint64) (withUser: bool) (countries: string list) : int =
-        let config = WorldEngineConfig.defaultWorldEngine
+        let config = WorldEngineConfig.defaults
         let modsDir = Path.Combine(Path.GetTempPath(), "fe-soak-nomods")
         Directory.CreateDirectory modsDir |> ignore
 

@@ -5,12 +5,13 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World.Pulse
 open FootballEngine.Core.Tests.World
 
 module MarketStoriesTests =
 
-    let private config = WorldPulseConfig.defaultWorldPulse
+    let private config = WorldPulseConfig.defaults
 
     // Every budget is wide so a test asserts the detector, not the daily news cap.
     let private wide =
@@ -49,7 +50,8 @@ module MarketStoriesTests =
         { Roster.sign
               toClub
               { Salary = 1000m<eur>
-                ExpiryYear = 2040 }
+                ExpiryYear = 2040
+                Clauses = ContractClauses.none }
               pid
               gs with
             PulseQueues =
@@ -58,7 +60,8 @@ module MarketStoriesTests =
                       From = Some from
                       To = toClub
                       Fee = fee
-                      Date = gs.CurrentDate }
+                      Date = gs.CurrentDate
+                      Route = TransferPath.Negotiated }
                     gs.PulseQueues }
 
     let private transferred pid gs =
@@ -68,7 +71,7 @@ module MarketStoriesTests =
             | NewsKind.TransferDone(p, from, toClub, fee) when p = pid -> Some(from, toClub, fee)
             | _ -> None)
 
-    let private run (cfg: WorldPulseConfig) (date: DateTime) (gs: GameState) = WorldPulse.runWith [] cfg date gs
+    let private run (cfg: WorldPulseConfig) (date: DateTime) (gs: GameState) = PulseRun.runWith [] cfg date gs
 
     let private transferTests =
         let scene (rankOfPlayer: int) =
@@ -154,7 +157,7 @@ module MarketStoriesTests =
                   let player = ranked seller.Id gs |> List.item 4
 
                   let done' =
-                      match Transfer.complete buyer seller player 1000m<eur> 500m<eur> 3 gs with
+                      match Transfer.complete buyer seller player 1000m<eur> 500m<eur> 3 ContractClauses.none gs with
                       | Ok state -> state
                       | Error reason -> failtestf "the transfer should complete: %s" reason
 
@@ -164,7 +167,8 @@ module MarketStoriesTests =
                           From = Some seller.Id
                           To = buyer.Id
                           Fee = 1000m<eur>
-                          Date = gs.CurrentDate } ]
+                          Date = gs.CurrentDate
+                          Route = TransferPath.Negotiated } ]
                       "recorded with parties and fee" ]
 
     let private rumourTests =
@@ -182,7 +186,9 @@ module MarketStoriesTests =
                   SellerClubId = seller.Id
                   PlayerId = pid
                   Stage = Approaching
-                  Deadline = (day gs).AddDays 30.0 }
+                  Deadline = (day gs).AddDays 30.0
+                  MaxFee = None
+                  BidsClose = None }
 
             let withNegotiation (n: Negotiation) =
                 { gs with
@@ -276,7 +282,7 @@ module MarketStoriesTests =
                   let nextWeek = (day gs).AddDays 7.0
 
                   let stillOn =
-                      WorldPulse.runOn
+                      PulseRun.runOn
                           true
                           always
                           nextWeek
@@ -295,7 +301,7 @@ module MarketStoriesTests =
                       "and it costs morale"
 
                   let ended =
-                      WorldPulse.runOn
+                      PulseRun.runOn
                           true
                           always
                           nextWeek

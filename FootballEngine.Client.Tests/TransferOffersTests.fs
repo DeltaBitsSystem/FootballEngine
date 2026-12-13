@@ -55,7 +55,9 @@ let private withIncomingBid () =
           SellerClubId = seller.Id
           PlayerId = player.Id
           Stage = NegotiationStage.OfferMade(Player.playerValue player.CurrentSkill)
-          Deadline = gs.CurrentDate.AddDays 21.0 }
+          Deadline = gs.CurrentDate.AddDays 21.0
+          MaxFee = None
+          BidsClose = None }
 
     let gs = Transfers.register negotiation gs
 

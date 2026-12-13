@@ -39,7 +39,7 @@ module CompetitionTests =
                           (CompetitionId 1)
                           league.ClubIds
                           (SeasonCalendar.leagueRoundDates
-                              WorldEngineConfig.defaultWorldEngine
+                              WorldEngineConfig.defaults
                               2026
                               (FixtureGen.leagueRounds league.ClubIds.Length))
                           1
@@ -54,7 +54,7 @@ module CompetitionTests =
               testCase "knockout opens with its first round only and creates two legs"
               <| fun _ ->
                   let ctx: FixtureGen.CupContext =
-                      { Config = WorldEngineConfig.defaultWorldEngine
+                      { Config = WorldEngineConfig.defaults
                         Cup = (CompetitionId 2)
                         Season = 2026
                         Midweek = DayOfWeek.Wednesday
@@ -78,7 +78,7 @@ module CompetitionTests =
 
               testCase "a late round on the season's last day avoids a day both clubs already play"
               <| fun _ ->
-                  let config = WorldEngineConfig.defaultWorldEngine
+                  let config = WorldEngineConfig.defaults
                   let season = 2026
                   let seasonStart = DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
 
@@ -131,7 +131,7 @@ module CompetitionTests =
 
               testCase "the two legs of a late tie never share a day, and the earlier one is the first leg"
               <| fun _ ->
-                  let config = WorldEngineConfig.defaultWorldEngine
+                  let config = WorldEngineConfig.defaults
                   let season = 2026
                   let seasonStart = DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
 
@@ -186,7 +186,7 @@ module CompetitionTests =
               testCase
                   "a round opened on the season's penultimate day is dated tomorrow, as one match when two legs cannot fit"
               <| fun _ ->
-                  let config = WorldEngineConfig.defaultWorldEngine
+                  let config = WorldEngineConfig.defaults
                   let season = 2026
                   let seasonStart = DateTime(season, config.SeasonStartMonth, config.SeasonStartDay)
 
@@ -245,7 +245,7 @@ module CompetitionTests =
                           (CompetitionId 1)
                           league.ClubIds
                           (SeasonCalendar.leagueRoundDates
-                              WorldEngineConfig.defaultWorldEngine
+                              WorldEngineConfig.defaults
                               2026
                               (FixtureGen.leagueRounds league.ClubIds.Length))
                           1

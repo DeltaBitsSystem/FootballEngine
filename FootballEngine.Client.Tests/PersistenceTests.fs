@@ -649,7 +649,8 @@ let discriminatedUnionRoundtripTests =
               RecentResults = []
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
-              Identity = None
+              Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+              Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
@@ -768,7 +769,11 @@ let private handBuiltPlayer =
         Contracted(
             (ClubId 7),
             { Salary = 1000m<eur>
-              ExpiryYear = 2028 }
+              ExpiryYear = 2028
+              // Both clauses are written, so the round trip covers them.
+              Clauses =
+                { ReleaseClause = Some 3_000_000m<eur>
+                  SellOn = [ { Beneficiary = ClubId 4; Share = 0.15 } ] } }
         )
       TrainingPlan = Perform
       ExperienceModifiers = ExperienceModifiers.defaultModifiers
@@ -788,11 +793,14 @@ let fullStateTests =
               SellerClubId = (ClubId 2)
               PlayerId = (PlayerId 3)
               Stage = CounterReceived(100m<eur>, 120m<eur>)
-              Deadline = date.AddDays 3.0 }
+              Deadline = date.AddDays 3.0
+              MaxFee = Some 150m<eur>
+              BidsClose = Some(date.AddDays 1.0) }
 
         let experience =
             { PlayerExperience.empty with
                 TotalMatchesPlayed = 37
+                MinutesPlayed = 3012
                 RivalRecord = Map.ofList [ (ClubId 2), {| Wins = 2; Losses = 1; Draws = 3 |} ] }
 
         let pulseClub =
@@ -813,7 +821,8 @@ let fullStateTests =
               RecentResults = [ MatchOutcomeTag.Won; MatchOutcomeTag.Drawn; MatchOutcomeTag.Lost ]
               ManagerSince = Some date
               Board = { Patience = 50; Ambition = 50 }
-              Identity = None
+              Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+              Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0
@@ -861,7 +870,8 @@ let fullStateTests =
                     From = Some(ClubId 7)
                     To = (ClubId 8)
                     Fee = 7250000.5m<eur>
-                    Date = date } ]
+                    Date = date
+                    Route = TransferPath.ReleaseClause } ]
               NegotiationsSeen = Set.ofList [ NegotiationId 9; NegotiationId 12 ] }
 
         let retiree: FormerPlayer =
@@ -962,7 +972,8 @@ let activeMarketTests =
               From = Some(ClubId 2)
               To = (ClubId 1)
               Fee = 12500000m<eur>
-              Date = date.AddDays 1.0 }
+              Date = date.AddDays 1.0
+              Route = TransferPath.Negotiated }
 
         let contract =
             { Id = contractId
@@ -1313,7 +1324,8 @@ let chunkTests =
               RecentResults = []
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
-              Identity = None
+              Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+              Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults
               ObjectiveExpectedRank = 0
               Kind = Professional
               PendingPointsDeduction = 0

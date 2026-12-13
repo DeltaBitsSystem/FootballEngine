@@ -54,15 +54,17 @@ type Reservation =
       Amount: Money
       CreatedOn: DateTime }
 
-type Facility =
-    { Id: string
-      Name: string
-      Capacity: int
-      MaintenancePerDay: Money
-      ConstructionCost: Money
-      StartDate: DateTime option
-      CompletionDate: DateTime option
-      Active: bool }
+/// The stage of financial control a club in debt is under. Each stage keeps the restrictions of the ones before it:
+/// an alert is a warning, a wage cap freezes the wage bill, an embargo bars new registrations.
+[<RequireQualifiedAccess>]
+type FinancialControl =
+    | Clear
+    | Alert
+    | WageCap
+    | Embargo
+
+/// A shirt deal: what it pays a year, and the last season it pays.
+type SponsorDeal = { AnnualValue: Money; LastSeason: int }
 
 type BoardPolicy =
     { MaximumDebt: Money
@@ -82,7 +84,8 @@ type FinancialEvent =
     | ObligationCreated of obligationId: string * operationId: string * reason: string
     | PaymentSettled of obligationId: string * operationId: string * reason: string
     | PaymentOverdue of obligationId: string * operationId: string * reason: string
-    | FacilityCompleted of facilityId: string * operationId: string * reason: string
+    | FacilityBuilt of facility: string * level: int * operationId: string
+    | ControlChanged of stage: FinancialControl * operationId: string
 
 type FinanceMonth =
     { Month: DateTime
@@ -90,21 +93,36 @@ type FinanceMonth =
       Expenses: Money
       Entries: int }
 
+/// What the board releases for one season: transfer fees, yearly wages, and upkeep and growth of the club's
+/// infrastructure (academy, training ground, scouting network).
+[<Struct>]
+type SeasonBudget =
+    { Transfers: Money
+      Wages: Money
+      Infrastructure: Money }
+
 type ClubFinance =
-    { Cash: Money
-      TransferBudget: Money
-      WageBudget: Money
-      WageCommitment: Money
-      Debt: Money
-      Reservations: Reservation list
-      Obligations: FinancialObligation list
-      Ledger: LedgerEntry list
-      Events: FinancialEvent list
-      Archive: FinanceMonth list
-      Facilities: Facility list
-      Forecast: CashForecast
-      BoardPolicy: BoardPolicy
-      NextLedgerId: uint64 }
+    {
+        Cash: Money
+        TransferBudget: Money
+        WageBudget: Money
+        /// What the season's budget set aside for infrastructure and has not spent yet.
+        InfrastructureBudget: Money
+        WageCommitment: Money
+        Debt: Money
+        Reservations: Reservation list
+        Obligations: FinancialObligation list
+        Ledger: LedgerEntry list
+        Events: FinancialEvent list
+        Archive: FinanceMonth list
+        /// The stage of financial control the club is under, read at each month's start.
+        Control: FinancialControl
+        /// The club's running shirt deal; None until the first one is signed.
+        Sponsor: SponsorDeal option
+        Forecast: CashForecast
+        BoardPolicy: BoardPolicy
+        NextLedgerId: uint64
+    }
 
 module Finance =
 
@@ -118,6 +136,7 @@ module Finance =
         { Cash = roundMoney cash
           TransferBudget = transfer
           WageBudget = wage
+          InfrastructureBudget = Money.zero
           WageCommitment = Money.zero
           Debt = Money.zero
           Reservations = []
@@ -125,7 +144,8 @@ module Finance =
           Ledger = []
           Events = []
           Archive = []
-          Facilities = []
+          Control = FinancialControl.Clear
+          Sponsor = None
           Forecast =
             { HorizonDays = 30
               ExpectedCash = roundMoney cash
@@ -194,18 +214,23 @@ module Finance =
                     Ledger = entry :: finance.Ledger
                     NextLedgerId = finance.NextLedgerId + 1UL }
 
-    let approveBudget date operationId reason transferBudget wageBudget finance =
-        if transferBudget < Money.zero || wageBudget < Money.zero then
+    let approveBudget date operationId reason (budget: SeasonBudget) finance =
+        if
+            budget.Transfers < Money.zero
+            || budget.Wages < Money.zero
+            || budget.Infrastructure < Money.zero
+        then
             Error "Budget authorization cannot be negative"
         else
             Ok
                 { finance with
-                    TransferBudget = roundMoney transferBudget
-                    WageBudget = roundMoney wageBudget
+                    TransferBudget = roundMoney budget.Transfers
+                    WageBudget = roundMoney budget.Wages
+                    InfrastructureBudget = roundMoney budget.Infrastructure
                     BoardPolicy =
                         { finance.BoardPolicy with
-                            TransferApprovalLimit = transferBudget
-                            WageApprovalLimit = wageBudget }
+                            TransferApprovalLimit = budget.Transfers
+                            WageApprovalLimit = budget.Wages }
                     Events = BudgetApproved(operationId, reason) :: finance.Events }
 
     let reserveTransfer date reservationId reason amount finance =
@@ -307,6 +332,19 @@ module Finance =
                 finance
 
         next
+
+    /// Money paid out at once, with no obligation before it: a debit on the expense account against cash.
+    let recordExpense date operationId reason account amount counterparty finance =
+        post
+            date
+            operationId
+            reason
+            counterparty
+            [ { Account = ExpenseAccount account
+                Amount = amount } ]
+            [ { Account = CashAccount
+                Amount = amount } ]
+            finance
 
     let recordRevenue date operationId reason account amount counterparty finance =
         post

@@ -5,13 +5,14 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Pulse
 open FootballEngine.Core.Tests.World
 
 module PressureTests =
 
-    let private config = WorldPulseConfig.defaultWorldPulse
+    let private config = WorldPulseConfig.defaults
 
     /// These cases were written against the neutral board (patience 50), where the sacking and ultimatum lines are the
     /// configured ones. Generated boards differ by patience, so the shared world pins every club to neutral; the
@@ -88,7 +89,7 @@ module PressureTests =
 
     let private dayAfter n = firstDay.AddDays(float n)
 
-    let private run cfg date gs = WorldPulse.runWith [] cfg date gs
+    let private run cfg date gs = PulseRun.runWith [] cfg date gs
 
     let private newsOf pick (gs: GameState) =
         gs.News |> List.choose (fun n -> pick n.Kind)
@@ -551,7 +552,7 @@ module PressureTests =
                                 [ weak.Id ],
                                 [] ]
 
-                  let after = WorldPulse.runWith [ noise ] config (dayAfter 20) gs
+                  let after = PulseRun.runWith [ noise ] config (dayAfter 20) gs
 
                   let leagueItems =
                       after.News |> List.filter (fun n -> n.Scope = NewsScope.UserLeague)

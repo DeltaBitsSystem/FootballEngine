@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Phases
 open FootballEngine.World.Pulse
@@ -13,9 +14,9 @@ open FootballEngine.World.Pulse
 /// stay insolvent at a month end.
 module ReputationTests =
 
-    let private config = WorldEngineConfig.defaultWorldEngine
+    let private config = WorldEngineConfig.defaults
     let private reputation = config.Reputation
-    let private pulse = WorldPulseConfig.defaultWorldPulse
+    let private pulse = WorldPulseConfig.defaults
     let private firstDay = WorldGenerationTests.startDate.Date
 
     /// The shipped test world's leagues are small, so a case that needs a deep table gets its top league rebuilt with
@@ -357,30 +358,33 @@ module ReputationTests =
                       { club with
                           Board = { club.Board with Patience = p } }
 
-                  Expect.equal (Pressure.sackLine pulse (withPatience 50)) pulse.SackThreshold "neutral line"
+                  Expect.equal
+                      (Pressure.sackLine BoardConfig.defaults pulse (withPatience 50))
+                      pulse.SackThreshold
+                      "neutral line"
 
                   Expect.equal
-                      (Pressure.sackLine pulse (withPatience 100))
+                      (Pressure.sackLine BoardConfig.defaults pulse (withPatience 100))
                       (pulse.SackThreshold - 10)
                       "patient line lower"
 
                   Expect.equal
-                      (Pressure.sackLine pulse (withPatience 0))
+                      (Pressure.sackLine BoardConfig.defaults pulse (withPatience 0))
                       (pulse.SackThreshold + 10)
                       "demanding line higher"
 
                   Expect.equal
-                      (Pressure.matchesBeforeSack pulse (withPatience 50))
+                      (Pressure.matchesBeforeSack BoardConfig.defaults pulse (withPatience 50))
                       pulse.MinMatchesBeforeSack
                       "neutral wait"
 
                   Expect.isGreaterThan
-                      (Pressure.matchesBeforeSack pulse (withPatience 100))
-                      (Pressure.matchesBeforeSack pulse (withPatience 0))
+                      (Pressure.matchesBeforeSack BoardConfig.defaults pulse (withPatience 100))
+                      (Pressure.matchesBeforeSack BoardConfig.defaults pulse (withPatience 0))
                       "patient waits longer"
 
                   Expect.equal
-                      (Pressure.ultimatumLine pulse (withPatience 100))
+                      (Pressure.ultimatumLine BoardConfig.defaults pulse (withPatience 100))
                       (pulse.UltimatumThreshold - 10)
                       "the user's ultimatum line moves with patience too"
 
@@ -442,8 +446,7 @@ module ReputationTests =
                                                   fixtures
                                                   |> List.fold (fun m (id, f) -> Map.add (MatchId id) f m) Map.empty } }
 
-                          let after =
-                              WorldPulse.runWith [] pulse (firstDay.AddDays(float (k + 1))) withMatches
+                          let after = PulseRun.runWith [] pulse (firstDay.AddDays(float (k + 1))) withMatches
 
                           coach after <> coach start)
 
@@ -663,7 +666,8 @@ module ReputationTests =
                       |> List.map (fun i -> DateTime(2034, 11, 1).AddDays(float i))
                       |> List.find (fun d -> d.DayOfWeek = DayOfWeek.Monday)
 
-                  let after = SquadUpkeep.run config.Market { noRoom with CurrentDate = monday }
+                  let onMonday = { noRoom with CurrentDate = monday }
+                  let after = SquadUpkeep.run (WorldTestContext.withEngine config onMonday) onMonday
 
                   Expect.isGreaterThanOrEqual
                       (GameState.getSquad clubId after).Length

@@ -9,6 +9,8 @@
   <ItemGroup>
     <Compile Include="Infrastructure\TestRng.fs"/>
     <Compile Include="Infrastructure\TestBuilders.fs"/>
+    <Compile Include="Infrastructure\WorldTestContext.fs"/>
+    <Compile Include="Infrastructure\WorldFixtures.fs"/>
     <Compile Include="Diagnostics\Gate0Tests.fs"/>
     <Compile Include="Contracts\RngTests.fs"/>
     <Compile Include="Contracts\ClockTests.fs"/>
@@ -55,6 +57,7 @@
     <Compile Include="Systems\Players\TackleFoulTests.fs"/>
     <Compile Include="Systems\Players\InjuryTests.fs"/>
     <Compile Include="Systems\MatchCausesTests.fs"/>
+    <Compile Include="Systems\GoalCatalogTests.fs"/>
     <Compile Include="Systems\MatchReportTests.fs"/>
     <Compile Include="Systems\Players\OfficialsTests.fs"/>
     <Compile Include="Systems\Players\RestartWaitTests.fs"/>
@@ -81,6 +84,7 @@
     <Compile Include="Systems\Team\DecideTests.fs"/>
     <Compile Include="Systems\Team\PassInterceptTests.fs"/>
     <Compile Include="Systems\Team\EmergentTests.fs"/>
+    <Compile Include="Systems\Team\CollectiveAndIndividualIntelligenceTests.fs"/>
     <Compile Include="Systems\Team\TacticalStaffAnalysisTests.fs"/>
     <Compile Include="Systems\Team\OffsideLineTests.fs"/>
     <Compile Include="Systems\Manager\ManagerTests.fs"/>
@@ -119,6 +123,8 @@
      <Compile Include="World\TransfersTests.fs"/>
      <Compile Include="World\NationalTeamTests.fs"/>
      <Compile Include="World\AiMarketTests.fs"/>
+    <Compile Include="World\ClubIdentityTests.fs"/>
+    <Compile Include="World\LiveMarketTests.fs"/>
      <Compile Include="World\CompetitionProgressTests.fs"/>
     <Compile Include="World\WorldInvariantsTests.fs"/>
     <Compile Include="World\RosterTests.fs"/>
@@ -146,6 +152,8 @@
     <Compile Include="World\Pulse\SeasonCeremonyTests.fs"/>
      <Compile Include="World\PeopleTests.fs"/>
     <Compile Include="World\SituationTests.fs"/>
+    <Compile Include="World\ClubFacilitiesTests.fs"/>
+    <Compile Include="World\YouthPriorityTests.fs"/>
     <Compile Include="World\ScoutingTests.fs"/>
      <Compile Include="World\RivalryTests.fs"/>
     <Compile Include="Program.fs"/>

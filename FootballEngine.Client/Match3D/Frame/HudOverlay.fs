@@ -179,10 +179,16 @@ type HudOverlay
             group <- bindGroup
         }
 
-    member _.Update(frame: RenderFrame, stats: MatchHudStats, performance: (float * float) option) =
+    member _.Update
+        (
+            frame: RenderFrame,
+            stats: MatchHudStats,
+            performance: (float * float) option,
+            overlay: (SkiaSharp.SKCanvas -> unit) option
+        ) =
         match hud, texture with
         | Some image, Some target ->
-            for region in image.Update(frame, stats, performance) do
+            for region in image.Update(frame, stats, performance, overlay) do
                 let pointer =
                     image.Pixels + nativeint (region.Top * image.RowBytes + region.Left * 4)
 

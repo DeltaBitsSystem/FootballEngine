@@ -88,6 +88,56 @@ module DefensiveShape =
                     let laneY = ballY * along
                     targets[slot] <- FPoint.ofXY x (target.Y + (laneY - target.Y) * compaction)
 
+    /// Back-line chain shift (bascula): when a fullback is drawn far ahead of the back line pressing or caught upfield,
+    /// the remaining back-line defenders shift laterally across toward the vacated flank so the near centre-back covers
+    /// the wide channel and the opposite fullback tucks in toward the back post.
+    let applyBackLineChainShift
+        (iCfg: IntelligenceConfig)
+        (frame: TeamFrame)
+        (active: int[])
+        (dir: float)
+        (targets: PositionPoint[])
+        : unit =
+        let threshold = float iCfg.BackLineShiftThreshold
+        let fraction = iCfg.BackLineShiftFraction
+
+        if fraction > 0.0 then
+            let mutable backLineX = System.Double.MaxValue
+            let mutable vacatedSlot = -1
+            let mutable vacatedY = 0.0
+
+            for slot in active do
+                if
+                    frame.SlotRoles.[slot] = SlotRole.Defender
+                    || frame.SlotRoles.[slot] = SlotRole.FullBack
+                then
+                    let tx = targets.[slot].X
+
+                    if tx < backLineX then
+                        backLineX <- tx
+
+            if backLineX < System.Double.MaxValue then
+                for slot in active do
+                    if frame.SlotRoles.[slot] = SlotRole.FullBack && vacatedSlot < 0 then
+                        let actualX = float frame.PosX.[slot] * dir
+
+                        if actualX - backLineX > threshold then
+                            vacatedSlot <- slot
+                            vacatedY <- float frame.PosY.[slot] * dir
+
+                if vacatedSlot >= 0 then
+                    let halfW = float Pitch.HalfWidth - 2.0
+
+                    for slot in active do
+                        if
+                            slot <> vacatedSlot
+                            && (frame.SlotRoles.[slot] = SlotRole.Defender
+                                || frame.SlotRoles.[slot] = SlotRole.FullBack)
+                        then
+                            let t = targets.[slot]
+                            let shiftedY = MatchMath.clamp -halfW halfW (t.Y + (vacatedY - t.Y) * fraction)
+                            targets.[slot] <- FPoint.ofXY t.X shiftedY
+
     /// Defenders whose task is the ball itself mark nobody, so the opponent they would have taken stays free for a
     /// team-mate instead of being claimed by a man who is not there.
     let private marks (frame: TeamFrame) slot =

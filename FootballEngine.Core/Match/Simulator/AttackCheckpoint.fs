@@ -257,6 +257,7 @@ module AttackCheckpoint =
             raise (InvalidDataException "invalid attack checkpoint frontier")
 
         { Episode = episode
+          Combination = None
           Estimates = estimates
           Evidence = evidence
           NextId = next

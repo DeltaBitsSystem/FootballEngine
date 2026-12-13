@@ -139,18 +139,6 @@ module TrainingPhaseEngine =
             let get, set = lenses |> List.minBy (fun (get, _) -> get p)
             set (get p + 1) p
 
-    let private bumpSalary (p: Player) : Player =
-        match p.Affiliation with
-        | Contracted(clubId, c) ->
-            { p with
-                Affiliation =
-                    Contracted(
-                        clubId,
-                        { c with
-                            Salary = Player.playerSalary p.CurrentSkill }
-                    ) }
-        | other -> { p with Affiliation = other }
-
     let private tiredFactor (cfg: TrainingConfig) (condition: int) : float =
         if condition < cfg.TiredConditionThreshold then
             cfg.TiredGrowthPenalty
@@ -299,9 +287,15 @@ module TrainingPhaseEngine =
         | Some Perform -> cfg.PerformConditionGain, cfg.PerformFitnessGain
         | Some Rest -> cfg.RestConditionGain, -cfg.RestFitnessLoss
 
+    /// What a week of training works on for one player; the client names it in the player's language.
+    type TrainingTarget =
+        | TargetGroup of AttributeGroup
+        | TargetSharpness
+        | TargetRecovery
+
     type WeeklyPreview =
         { GrowthPct: float
-          Target: string
+          Target: TrainingTarget
           ConditionDelta: int
           FitnessDelta: int
           InjuryPct: float }
@@ -330,10 +324,10 @@ module TrainingPhaseEngine =
 
         let target =
             match plan with
-            | None -> "Recovery"
-            | Some(Develop g) -> Training.groupLabel g
-            | Some Perform -> "Maintenance"
-            | Some Rest -> "Recovery"
+            | None -> TargetRecovery
+            | Some(Develop g) -> TargetGroup g
+            | Some Perform -> TargetSharpness
+            | Some Rest -> TargetRecovery
 
         { GrowthPct = growthChanceWith cfg age tilt plan gap p.Fitness.Condition r * 100.0
           Target = target
@@ -356,10 +350,15 @@ module TrainingPhaseEngine =
         (tilt: AttributeGroup option)
         (plan: IndividualPlan option)
         (ratings: CoachRatings)
+        (facility: float)
         (p: Player)
         : Player =
         let gap = p.PotentialSkill - p.CurrentSkill
-        let chance = growthChanceWith cfg age tilt plan gap p.Fitness.Condition ratings
+
+        // The training centre scales the chance the coaches give: better pitches, gyms and analysts, more growth.
+        let chance =
+            growthChanceWith cfg age tilt plan gap p.Fitness.Condition ratings * facility
+
         let roll = rollProbability ()
 
         match plan with
@@ -369,9 +368,9 @@ module TrainingPhaseEngine =
             elif roll < chance then
                 let grown = growWeakest (groupAttrs g) p
 
+                // Growth no longer moves the wage by itself: a player who outgrows his contract asks for a raise.
                 { grown with
                     CurrentSkill = min p.PotentialSkill (grown.CurrentSkill + 1) }
-                |> bumpSalary
             elif roll < chance + cfg.TrickleChance then
                 growWeakest allAttrs p
             else
@@ -380,7 +379,6 @@ module TrainingPhaseEngine =
             if roll < chance then
                 { p with
                     CurrentSkill = min p.PotentialSkill (p.CurrentSkill + 1) }
-                |> bumpSalary
             else
                 p
         | _ -> p
@@ -448,6 +446,7 @@ module TrainingPhaseEngine =
         (tilt: AttributeGroup option)
         (recoveryWeek: bool)
         (ratings: CoachRatings)
+        (facility: float)
         (p: Player)
         : Player =
         let age = Player.age date p
@@ -462,7 +461,7 @@ module TrainingPhaseEngine =
         |> applyBatteries cfg plan
         |> applyHealthTransition plan
         |> (fun q -> if recoveryWeek then applyRecoveryEmphasis cfg q else q)
-        |> applyGrowth cfg age tilt plan ratings
+        |> applyGrowth cfg age tilt plan ratings facility
         |> applyDecline cfg age
         |> maybeInjure cfg planAdd ratings.Physio date
         |> fun q ->
@@ -476,7 +475,8 @@ module TrainingPhaseEngine =
         (recoveryWeek: bool)
         (p: Player)
         : Player =
-        trainPlayerWithRatings cfg date tilt recoveryWeek neutralCoaching p
+        // Neutral coaching at a neutral training centre.
+        trainPlayerWithRatings cfg date tilt recoveryWeek neutralCoaching 1.0 p
 
     // Each player's rolls get their own scope: the unseeded fallback is a thread-local generator, so the same
     // career would grow, decline and injure differently per run and per thread, and map order must not matter.
@@ -488,7 +488,12 @@ module TrainingPhaseEngine =
     // Each player trains under his own seed and the RNG scope is per thread, so players train in parallel and the
     // week is the same whatever thread trains whom. Coaching is read once per club before, since a shared cache filled
     // during the parallel pass would race; the players map is then built once instead of by one add per player.
-    let applyWeekly (cfg: TrainingConfig) (date: DateTime) (gs: GameState) : GameState =
+    let applyWeekly
+        (cfg: TrainingConfig)
+        (infrastructure: InfrastructureConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : GameState =
         let tilt = Training.tiltOf gs.TeamEmphasis
         let recoveryWeek = gs.TeamEmphasis = EmRecovery
         let managedClub = GameState.managedClub gs
@@ -499,7 +504,14 @@ module TrainingPhaseEngine =
             players
             |> Array.choose (fun (_, p) -> Player.clubOf p)
             |> Array.distinct
-            |> Array.Parallel.map (fun clubId -> clubId, coachingOf gs clubId)
+            |> Array.Parallel.map (fun clubId ->
+                let facility =
+                    gs.Clubs
+                    |> Map.tryFind clubId
+                    |> Option.map (FootballEngine.World.ClubInfrastructure.trainingFactor infrastructure)
+                    |> Option.defaultValue 1.0
+
+                clubId, (coachingOf gs clubId, facility))
             |> dict
 
         let trained =
@@ -515,7 +527,8 @@ module TrainingPhaseEngine =
 
                     id,
                     seeded gs.ExecutionSeed date "training-week" (int p.Id) (fun () ->
-                        trainPlayerWithRatings cfg date playerTilt recovery coaches[clubId] p)
+                        let ratings, facility = coaches[clubId]
+                        trainPlayerWithRatings cfg date playerTilt recovery ratings facility p)
                 | _ -> id, p)
 
         { gs with
@@ -569,4 +582,10 @@ module TrainingPhase =
 
     let makeWithBalance (balance: BalanceConfig) : WorldPhase =
         { Tag = Development
-          Run = fun _clock state -> TrainingPhaseEngine.applyWeekly balance.Training state.CurrentDate state }
+          Run =
+            fun _clock state ->
+                TrainingPhaseEngine.applyWeekly
+                    balance.Training
+                    balance.World.Engine.Infrastructure
+                    state.CurrentDate
+                    state }

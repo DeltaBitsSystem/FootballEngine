@@ -1,0 +1,583 @@
+// Media workflow: find the goals worth showing, record them and publish them for the README, in a few commands.
+//
+//   dotnet fsi scripts/media.fsx catalog [seeds]           rank every goal of the demo fixture over execution seeds 1..seeds
+//   dotnet fsi scripts/media.fsx clip <seed> <second> [options]
+//                                                         record one goal: --camera <Broadcast|Tactical|BehindGoal|
+//                                                         Touchline|CloseUp>, --reading, --lead s, --tail s, --name stem
+//   dotnet fsi scripts/media.fsx goals [count] [seeds]     catalog, then record the best `count` goals twice: as played,
+//                                                         and with the play reading drawn over the pitch
+//   dotnet fsi scripts/media.fsx doc [count]               rewrite docs/media/CATALOG.md from the last search, recording nothing
+//   dotnet fsi scripts/media.fsx shots                     every page of the demo career in English, as README stills
+//
+// Common options: --size WxH (render size, default 2560x1440, scaled to 1080p for publishing), --jobs n (recordings
+// run side by side, default 2), --desktop (record on the current display instead of an isolated virtual one),
+// --keep-master (keep the lossless master next to the published files).
+//
+// Recordings run inside a headless KWin with XWayland, so the capture never depends on what covers the window on the
+// desktop and can render above the screen's resolution. Every clip is captured frame by frame at match speed into a
+// lossless master under artifacts/media; publishing encodes from the master:
+//   artifacts/media/publish/<name>.mp4   1080p60 H.264 under GitHub's upload limit, for the README's attached videos
+//   docs/media/clips/<name>.webp         an animated preview that plays inline wherever Markdown renders images
+//   docs/media/CATALOG.md                which seed, second, camera and command produced every published clip
+
+open System
+open System.Diagnostics
+open System.IO
+open System.Threading.Tasks
+
+let root = Path.GetFullPath(Path.Combine(__SOURCE_DIRECTORY__, ".."))
+let work = Path.Combine(root, "artifacts", "media")
+let publishDir = Path.Combine(work, "publish")
+let previewDir = Path.Combine(root, "docs", "media", "clips")
+let uiDir = Path.Combine(root, "docs", "media", "ui")
+let catalogDoc = Path.Combine(root, "docs", "media", "CATALOG.md")
+let client = "FootballEngine.Client/FootballEngine.Client.fsproj"
+
+let args = fsi.CommandLineArgs |> Array.skip 1 |> List.ofArray
+
+let option (name: string) =
+  args
+  |> List.tryFindIndex ((=) name)
+  |> Option.bind (fun i -> List.tryItem (i + 1) args)
+
+let flag (name: string) = List.contains name args
+let size = option "--size" |> Option.defaultValue "2560x1440"
+let jobs = option "--jobs" |> Option.map int |> Option.defaultValue 2
+let desktop = flag "--desktop"
+
+// The words of the command, without the options and their values.
+let positional =
+  let valued = set [ "--size"; "--jobs"; "--camera"; "--lead"; "--tail"; "--name" ]
+
+  let rec go acc rest =
+    match rest with
+    | [] -> List.rev acc
+    | name :: _ :: tail when valued.Contains name -> go acc tail
+    | name :: tail when name.StartsWith "--" -> go acc tail
+    | word :: tail -> go (word :: acc) tail
+
+  go [] args
+
+let run (file: string) (arguments: string list) =
+  let info = ProcessStartInfo(file, WorkingDirectory = root, UseShellExecute = false)
+  arguments |> List.iter info.ArgumentList.Add
+  use child = Process.Start info
+  child.WaitForExit()
+  child.ExitCode
+
+let runQuiet (file: string) (arguments: string list) =
+  let info =
+    ProcessStartInfo(file, WorkingDirectory = root, UseShellExecute = false, RedirectStandardError = true)
+
+  arguments |> List.iter info.ArgumentList.Add
+  use child = Process.Start info
+  let errors = child.StandardError.ReadToEnd()
+  child.WaitForExit()
+  child.ExitCode, errors
+
+let fail (message: string) =
+  eprintfn "%s" message
+  exit 1
+
+let build () =
+  printfn "> building the client (Release)"
+
+  if run "dotnet" [ "build"; client; "-c"; "Release"; "-v"; "quiet"; "-nologo" ] <> 0 then
+    fail "the client did not build"
+
+/// The client with the capture arguments, wrapped in a headless KWin unless --desktop. Each wrapped run gets its own
+/// Wayland socket so recordings can run side by side.
+let capture (label: string) (display: string) (scale: int) (clientArgs: string list) =
+  let dotnetArgs =
+    [ "run"; "--project"; client; "-c"; "Release"; "--no-build"; "--" ] @ clientArgs
+
+  let width, height =
+    match display.Split 'x' with
+    | [| w; h |] -> w, h
+    | _ -> fail $"--size must be WxH, not {display}"
+
+  let file, arguments =
+    if desktop then
+      "dotnet", dotnetArgs
+    else
+      let script = Path.Combine(work, $"run-{label}.sh")
+
+      let quoted =
+        dotnetArgs
+        |> List.map (fun a -> "'" + a.Replace("'", "'\\''") + "'")
+        |> String.concat " "
+
+      File.WriteAllText(script, $"#!/bin/sh\ncd '{root}'\nexec dotnet {quoted}\n")
+      File.SetUnixFileMode(script, UnixFileMode.UserRead ||| UnixFileMode.UserWrite ||| UnixFileMode.UserExecute)
+
+      "kwin_wayland",
+      [ "--virtual"
+        "--xwayland"
+        "--width"
+        width
+        "--height"
+        // Room for the title bar KWin adds, so the client area keeps the full requested size.
+        string (int height + 64)
+        "--socket"
+        $"fe-media-{label}"
+        "--exit-with-session"
+        script ]
+
+  let info =
+    ProcessStartInfo(
+      file,
+      WorkingDirectory = root,
+      UseShellExecute = false,
+      RedirectStandardOutput = true,
+      RedirectStandardError = true
+    )
+
+  arguments |> List.iter info.ArgumentList.Add
+  // KWin passes its environment on to the session it runs.
+  info.Environment["AVALONIA_GLOBAL_SCALE_FACTOR"] <- string scale
+  use child = Process.Start info
+
+  let relay (reader: StreamReader) =
+    Task.Run(fun () ->
+      let mutable line = reader.ReadLine()
+
+      while not (isNull line) do
+        if
+          line.StartsWith "[video]"
+          || line.StartsWith "[catalog]"
+          || line.StartsWith "[shots]"
+        then
+          printfn "  %s %s" label line
+
+        line <- reader.ReadLine())
+
+  let outputs = [ relay child.StandardOutput; relay child.StandardError ]
+  child.WaitForExit()
+  Task.WaitAll(outputs |> Array.ofList)
+
+type Row =
+  { Interest: float
+    Seed: int
+    Second: int
+    MoveSeconds: int
+    Side: string
+    Scorer: string
+    Assist: string
+    Origin: string
+    Passes: int
+    Players: int
+    StartMetres: int
+    ShotMetres: int
+    Dribbles: int
+    Cross: bool
+    Patterns: string
+    XG: float }
+
+let readCatalog path =
+  File.ReadAllLines path
+  |> Array.skip 1
+  |> Array.map (fun line ->
+    let c = line.Split '\t'
+
+    { Interest = float c[0]
+      Seed = int c[1]
+      Second = int c[2]
+      MoveSeconds = int c[3]
+      Side = c[4]
+      Scorer = c[5]
+      Assist = c[6]
+      Origin = c[7]
+      Passes = int c[8]
+      Players = int c[9]
+      StartMetres = int c[10]
+      ShotMetres = int c[11]
+      Dribbles = int c[12]
+      Cross = c[13] = "cross"
+      Patterns = c[14]
+      XG = float c[15] })
+
+let catalog (seeds: int) =
+  let dir = Path.Combine(work, "catalog")
+  Directory.CreateDirectory dir |> ignore
+  let started = Stopwatch.StartNew()
+  // The search is headless: it plays matches without a window, so it needs no display of its own.
+  let code =
+    run
+      "dotnet"
+      [ "run"
+        "--project"
+        client
+        "-c"
+        "Release"
+        "--no-build"
+        "--"
+        "--shots"
+        dir
+        "--video-catalog"
+        string seeds ]
+
+  if code <> 0 then
+    fail "the goal search failed"
+
+  let rows = readCatalog (Path.Combine(dir, "catalog.tsv"))
+
+  printfn
+    "> %d goals from %d seeds in %.0fs -> %s"
+    rows.Length
+    seeds
+    started.Elapsed.TotalSeconds
+    (Path.Combine(dir, "catalog.tsv"))
+
+  rows
+
+// The clip opens on the move: a couple of seconds before it starts, but never so long that a slow build-up drags.
+let leadFor (row: Row) =
+  option "--lead"
+  |> Option.map int
+  |> Option.defaultValue (min 12 (max 6 (row.MoveSeconds + 2)))
+
+let tailFor () =
+  option "--tail" |> Option.map int |> Option.defaultValue 4
+
+type Take =
+  { Name: string
+    Seed: int
+    Second: int
+    Lead: int
+    Tail: int
+    Camera: string option
+    Reading: bool }
+
+let takeArgs (take: Take) (dir: string) =
+  [ "--shots"
+    dir
+    "--match-video"
+    Path.Combine(dir, $"{take.Name}.mp4")
+    "--match-seed"
+    string take.Seed
+    "--video-goal-at"
+    string take.Second
+    "--video-lead"
+    string take.Lead
+    "--video-tail"
+    string take.Tail
+    "--video-stepped"
+    "--video-fps"
+    "60"
+    "--video-surface"
+    "--video-master-only"
+    "--viewer-quality"
+    "ultra"
+    "--shots-size"
+    size ]
+  @ (match take.Camera with
+     | Some camera -> [ "--viewer-camera"; camera ]
+     | None -> [])
+  @ (if take.Reading then [ "--video-reading" ] else [])
+
+/// Publishing encodes: an upload-ready 1080p60 file under GitHub's 10 MB attachment limit, and an animated preview
+/// small enough to commit.
+let publish (take: Take) (master: string) =
+  Directory.CreateDirectory publishDir |> ignore
+  Directory.CreateDirectory previewDir |> ignore
+  let mp4 = Path.Combine(publishDir, $"{take.Name}.mp4")
+  let seconds = take.Lead + take.Tail
+  // Target bitrate that fits 9.5 MB over the clip, capped where 1080p60 football stops gaining from more bits.
+  let kbps = min 12000 (9_500 * 8 / max 1 seconds)
+
+  let code, errors =
+    runQuiet
+      "ffmpeg"
+      [ "-y"
+        "-hide_banner"
+        "-i"
+        master
+        "-vf"
+        "scale=1920:-2:flags=lanczos"
+        "-c:v"
+        "libx264"
+        "-preset"
+        "slow"
+        "-b:v"
+        $"{kbps}k"
+        "-maxrate"
+        $"{kbps * 3 / 2}k"
+        "-bufsize"
+        $"{kbps * 2}k"
+        "-pix_fmt"
+        "yuv420p"
+        "-movflags"
+        "+faststart"
+        mp4 ]
+
+  if code <> 0 then
+    eprintfn "  encoding %s failed: %s" mp4 errors
+
+  let webp = Path.Combine(previewDir, $"{take.Name}.webp")
+  // The preview keeps the last six seconds of the move and two after the goal: the part that reads at a glance.
+  // Animated WebP has no motion prediction, so size, rate and quality are held to about 2.5 MB a preview.
+  let from = max 0 (take.Lead - 6)
+
+  let code, errors =
+    runQuiet
+      "ffmpeg"
+      [ "-y"
+        "-hide_banner"
+        "-ss"
+        string from
+        "-t"
+        "8"
+        "-i"
+        master
+        "-vf"
+        "fps=12,scale=720:-2:flags=lanczos"
+        "-c:v"
+        "libwebp"
+        "-quality"
+        "40"
+        "-compression_level"
+        "6"
+        "-loop"
+        "0"
+        "-an"
+        webp ]
+
+  if code <> 0 then
+    eprintfn "  preview %s failed: %s" webp errors
+
+  mp4, webp
+
+let record (takes: Take list) =
+  let started = Stopwatch.StartNew()
+
+  let results =
+    takes
+    |> List.chunkBySize (max 1 jobs)
+    |> List.collect (fun batch ->
+      batch
+      |> List.map (fun take ->
+        Task.Run(fun () ->
+          let dir = Path.Combine(work, take.Name)
+
+          if Directory.Exists dir then
+            Directory.Delete(dir, true)
+
+          Directory.CreateDirectory dir |> ignore
+          capture take.Name size 1 (takeArgs take dir)
+          let master = Path.Combine(dir, $"{take.Name}-01-master.mkv")
+
+          if File.Exists master then
+            let mp4, webp = publish take master
+
+            // A lossless master runs to gigabytes; the published files are what the docs use.
+            if not (flag "--keep-master") then
+              File.Delete master
+
+            printfn "> %s: %s, %s" take.Name mp4 webp
+            Some(take, mp4, webp)
+          else
+            eprintfn "> %s: no master was recorded" take.Name
+            None))
+      |> List.map (fun task -> task.Result))
+    |> List.choose id
+
+  printfn "> %d of %d clips in %.0fs" results.Length takes.Length started.Elapsed.TotalSeconds
+  results
+
+let describe (row: Row) =
+  let origin =
+    match row.Origin with
+    | "interception" -> "won by an interception"
+    | "tackle" -> "won in a tackle"
+    | "counterpress" -> "won back by the counterpress"
+    | "loose-ball" -> "picked up loose"
+    | "restart:ThrowIn" -> "from a throw-in"
+    | "restart:GoalKick" -> "from a goal kick"
+    | "restart:Corner" -> "from a corner"
+    | "restart:FreeKick" -> "from a free kick"
+    | "restart:KickOff" -> "from the kick-off"
+    | other when other.StartsWith "restart:" -> $"from a {other.Substring 8}"
+    | other -> other
+
+  let passes = if row.Passes = 1 then "1 pass" else $"{row.Passes} passes"
+
+  let named =
+    function
+    | "ThirdMan" -> "third man"
+    | "AttractSwitch" -> "draw and switch"
+    | "ExploitDepth" -> "run in behind"
+    | "SecureProgression" -> "patient build-up"
+    | other -> other
+
+  let patterns =
+    if row.Patterns = "-" then
+      ""
+    else
+      let names = row.Patterns.Split ',' |> Array.map named |> String.concat " then "
+      $", team pattern: {names}"
+
+  $"{row.Side}, ball {origin} {row.StartMetres} m from goal, {passes} between {row.Players} players{patterns}, finished by {row.Scorer} from {row.ShotMetres} m"
+
+/// One row per goal: its previews, what the events say about the move and the command that records it again.
+let writeCatalogDoc (goals: (string * Row) list) =
+  let relative path =
+    Path.GetRelativePath(Path.GetDirectoryName catalogDoc, path).Replace('\\', '/')
+
+  let lines =
+    [ "# Published match clips"
+      ""
+      "Every clip is a replay of the demo career's first fixture, played with the execution seed in its row, so the same"
+      "build reproduces it. `dotnet fsi scripts/media.fsx goals` ranks the goals of many seeds with `GoalCatalog`, records"
+      "the best of them twice (as played, and with the play reading on) and writes this page. The move is described from"
+      "the match's events. The upload-ready MP4s are written to `artifacts/media/publish`, which is not committed."
+      ""
+      "| Goal | Seed | Match second | Previews | The move | Record it again |"
+      "|---|---|---|---|---|---|"
+      for name, row in goals do
+        let preview suffix =
+          let path = Path.Combine(previewDir, $"{name}{suffix}.webp")
+          let label = if suffix = "" then "as played" else "reading"
+
+          if File.Exists path then
+            $"[{label}]({relative path})"
+          else
+            ""
+
+        let previews =
+          [ preview ""; preview "-reading" ]
+          |> List.filter ((<>) "")
+          |> String.concat ", "
+
+        let command =
+          $"`dotnet fsi scripts/media.fsx clip {row.Seed} {row.Second} --lead {leadFor row} --reading`"
+
+        $"| {name} | {row.Seed} | {row.Second} | {previews} | {describe row} | {command} |" ]
+
+  File.WriteAllLines(catalogDoc, lines)
+  printfn "> %s" catalogDoc
+
+match positional with
+| "catalog" :: rest ->
+  build ()
+  let seeds = rest |> List.tryHead |> Option.map int |> Option.defaultValue 48
+
+  for row in catalog seeds |> Array.truncate 15 do
+    printfn "  %5.1f  seed %3d  %4d s  %s" row.Interest row.Seed row.Second (describe row)
+| "clip" :: seed :: second :: _ ->
+  build ()
+
+  let take =
+    { Name = option "--name" |> Option.defaultValue $"seed{seed}-{second}"
+      Seed = int seed
+      Second = int second
+      Lead = option "--lead" |> Option.map int |> Option.defaultValue 10
+      Tail = tailFor ()
+      Camera = option "--camera"
+      Reading = flag "--reading" }
+
+  record [ take ] |> ignore
+| "goals" :: rest ->
+  build ()
+  let count = rest |> List.tryHead |> Option.map int |> Option.defaultValue 6
+  let seeds = rest |> List.tryItem 1 |> Option.map int |> Option.defaultValue 48
+
+  // One goal per seed: a second goal of the same match would show the same teams and ground again.
+  let best =
+    catalog seeds |> Array.distinctBy _.Seed |> Array.truncate count |> List.ofArray
+
+  let takes =
+    best
+    |> List.mapi (fun i row ->
+      let name = $"goal-{i + 1:D2}"
+
+      [ row,
+        { Name = name
+          Seed = row.Seed
+          Second = row.Second
+          Lead = leadFor row
+          Tail = tailFor ()
+          Camera = None
+          Reading = false }
+        row,
+        { Name = $"{name}-reading"
+          Seed = row.Seed
+          Second = row.Second
+          Lead = leadFor row
+          Tail = tailFor ()
+          Camera = None
+          Reading = true } ])
+    |> List.concat
+
+  let recorded = record (takes |> List.map snd)
+
+  let recordedNames = recorded |> List.map (fun (take, _, _) -> take.Name) |> set
+
+  best
+  |> List.mapi (fun i row -> $"goal-{i + 1:D2}", row)
+  |> List.filter (fun (name, _) -> recordedNames.Contains name || recordedNames.Contains $"{name}-reading")
+  |> writeCatalogDoc
+| "doc" :: rest ->
+  // Rewrites CATALOG.md from the last search and the previews on disk, without recording anything.
+  let count = rest |> List.tryHead |> Option.map int |> Option.defaultValue 6
+
+  readCatalog (Path.Combine(work, "catalog", "catalog.tsv"))
+  |> Array.distinctBy _.Seed
+  |> Array.truncate count
+  |> Array.mapi (fun i row -> $"goal-{i + 1:D2}", row)
+  |> List.ofArray
+  |> writeCatalogDoc
+| "shots" :: _ ->
+  build ()
+  let dir = Path.Combine(work, "shots")
+
+  if Directory.Exists dir then
+    Directory.Delete(dir, true)
+
+  Directory.CreateDirectory dir |> ignore
+  // A 1600x900 layout drawn at twice the density, two weeks into the season (mid August) so pages have results.
+  // The window is grabbed from the display, since the offscreen renderer draws at 96 dpi whatever the scale. The match
+  // page is left out: its stills come from the clips.
+  capture
+    "shots"
+    "3200x1800"
+    2
+    [ "--shots"
+      dir
+      "--shots-lang"
+      "en"
+      "--shots-size"
+      "1600x900"
+      "--shots-days"
+      "45"
+      "--shots-window"
+      "--shots-pages"
+      "setup,home,calendar,news,board,inbox,squad,tactics,training,scouting,transfers,finances,modeditor" ]
+
+  Directory.CreateDirectory uiDir |> ignore
+
+  for png in Directory.GetFiles(dir, "*.png") do
+    let name = Path.GetFileNameWithoutExtension png
+    let webp = Path.Combine(dir, name + ".webp")
+
+    match
+      runQuiet
+        "ffmpeg"
+        [ "-y"
+          "-hide_banner"
+          "-i"
+          png
+          "-c:v"
+          "libwebp"
+          "-lossless"
+          "1"
+          "-compression_level"
+          "6"
+          webp ]
+    with
+    | 0, _ -> printfn "  %s" webp
+    | _, errors -> eprintfn "  %s failed: %s" webp errors
+
+  printfn "> stills in %s; compare them with %s and copy the ones that changed" dir uiDir
+| _ ->
+  printfn "usage: dotnet fsi scripts/media.fsx catalog|clip|goals|doc|shots (see the header of scripts/media.fsx)"
+  exit 2

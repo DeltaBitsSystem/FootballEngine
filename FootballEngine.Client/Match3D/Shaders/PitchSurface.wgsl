@@ -116,30 +116,42 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
 
     // Mowing stripes are not paint: the mower travels across the pitch (along z) and leaves the blades of each band
     // leaning one way. A band looks light when its blades lean away from the viewer (we see their lit, waxy upper
-    // sides) and dark when they lean towards us (shadowed tips). Mower lines are straight; only their edge frays by a
-    // few centimetres where blades from both passes mix.
+    // sides) and dark when they lean towards us (shadowed tips). A subtle longitudinal cross-cut adds broadcast depth.
     let fray = (materialNoise(vec2<f32>(world.z * 1.7, 9.4)) - 0.5) * 0.008;
     let bandPosition = (world.x + PITCH_HALF_LENGTH) / PITCH_MOWING_BAND + fray;
     let leanSign = smoothstep(-0.02, 0.02, sin(bandPosition * 3.14159265359)) * 2.0 - 1.0;
-    let lean = select(leanSign, 0.0, surface == 3u);
+    let crossBand = (world.z + PITCH_HALF_WIDTH) / (PITCH_MOWING_BAND * 1.15);
+    let crossSign = smoothstep(-0.03, 0.03, sin(crossBand * 3.14159265359)) * 2.0 - 1.0;
+    let onPitch = surface != 3u;
+    let lean = select(0.0, leanSign, onPitch);
+    let crossLean = select(0.0, crossSign, onPitch);
     let view = normalize(camera.position.xyz - world);
     let viewFlat = normalize(vec2<f32>(view.x, view.z) + vec2<f32>(1e-4, 0.0));
     // Grazing views see more blade side, so the stripe contrast grows as the camera lowers.
     let grazing = 1.0 - clamp(view.y, 0.0, 1.0);
-    // Blades leaning towards the sun catch more light: this keeps stripes readable from high tactical cameras.
-    // Broadcast stripes differ by roughly 10-15% in brightness; more reads as painted bands.
     // From overhead the view no longer separates the bands; the sun does: bands leaning towards it reflect more.
     let sunSide = select(-1.0, 1.0, camera.sunAndEnvironment.z >= 0.0);
-    let stripe = -lean * viewFlat.y * (0.045 + 0.09 * grazing) + lean * sunSide * 0.07 * (1.0 - grazing);
-    base *= 1.0 + stripe;
+    let stripe = -lean * viewFlat.y * (0.062 + 0.105 * grazing)
+        + lean * sunSide * 0.082 * (1.0 - grazing)
+        + crossLean * (-viewFlat.x * 0.022 + 0.012);
+    // Surround apron turf is cut shorter and reads slightly darker so the playing pitch frames cleanly.
+    let apronScale = select(0.84, 1.0, onPitch);
+    base *= (1.0 + stripe) * apronScale;
     // The leaning canopy also faces the sun differently: tilt the shading normal with the blades.
-    normal = normalize(normal + vec3<f32>(0.0, 0.0, lean * 0.22));
+    normal = normalize(normal + vec3<f32>(crossLean * 0.05, 0.0, lean * 0.24));
 
-    let goalDistance = vec2<f32>((abs(world.x) - (PITCH_HALF_LENGTH - 1.5)) / 4.2, world.z / 5.0);
-    let goalWear = exp(-dot(goalDistance, goalDistance) * 1.8);
-    let centreWear = exp(-dot(world.xz / vec2<f32>(7.0, 5.0), world.xz / vec2<f32>(7.0, 5.0)));
-    let wear = max(goalWear * 0.24, centreWear * 0.07) * (0.55 + 0.45 * growth);
-    base = mix(base, vec3<f32>(0.11, 0.085, 0.028), wear);
+    // Match wear: goalkeeper stance zone, penalty spots, centre spot and linesman touchline tracks.
+    let wearNoise = 0.50 + 0.35 * growth + 0.15 * clumps;
+    let goalDistance = vec2<f32>((abs(world.x) - (PITCH_HALF_LENGTH - 1.4)) / 3.4, world.z / 4.2);
+    let goalWear = exp(-dot(goalDistance, goalDistance) * 1.6);
+    let penaltySpotPos = vec2<f32>(PITCH_HALF_LENGTH - PITCH_PENALTY_SPOT_DISTANCE, 0.0);
+    let penDelta = vec2<f32>(abs(world.x), world.z) - penaltySpotPos;
+    let penWear = exp(-dot(penDelta, penDelta) / 2.2);
+    let centreWear = exp(-dot(world.xz / vec2<f32>(6.5, 4.8), world.xz / vec2<f32>(6.5, 4.8)));
+    let assistantTrack = exp(-pow((abs(world.z) - (PITCH_HALF_WIDTH + 0.85)) / 0.65, 2.0))
+        * smoothstep(0.0, 6.0, PITCH_HALF_LENGTH - abs(world.x));
+    let wear = clamp(max(max(goalWear * 0.42, penWear * 0.22), max(centreWear * 0.09, assistantTrack * 0.18)) * wearNoise, 0.0, 0.55);
+    base = mix(base, vec3<f32>(0.13, 0.095, 0.036), wear);
 
     let paintDistance = pitchPaintDistance(world.xz);
     let filterWidth = paintFilterWidth(world.xz, paintDistance, dx.xz, dy.xz, footprint);
@@ -152,11 +164,13 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     let spotWidth = max(footprint * 0.65, 0.0005);
     let spotCoverage = 1.0 - smoothstep(-spotWidth, spotWidth, spotDistance);
     let paint = max(clamp(inner - outer, 0.0, 1.0), spotCoverage);
-    let pigment = vec3<f32>(0.72, 0.73, 0.68) * (0.92 + 0.08 * grass.properties.r);
+    let pigment = vec3<f32>(0.76, 0.77, 0.72) * (0.92 + 0.08 * grass.properties.r);
     base = mix(base, pigment, paint * (0.96 + 0.04 * grass.properties.r));
     // Paint coats blades: it retains the grass normal and local occlusion rather than becoming a floating white ribbon.
-    let roughness = mix(clamp(grass.properties.g, 0.78, 1.0), 0.92, paint);
-    let ao = mix(0.85, 1.0, grass.properties.r);
+    // Blades leaning away expose their smoother waxy cuticle; worn soil and paint stay matte.
+    let stripeRoughness = clamp(grass.properties.g - stripe * 0.28 + wear * 0.14, 0.72, 0.98);
+    let roughness = mix(stripeRoughness, 0.92, paint);
+    let ao = mix(0.80, 1.0, grass.properties.r);
     let visibility = sunlightVisibility(world, vec3<f32>(0.0, 1.0, 0.0));
     return shadeCanopy(base, normal, world, roughness, ao, visibility, 1.0 - paint);
 }

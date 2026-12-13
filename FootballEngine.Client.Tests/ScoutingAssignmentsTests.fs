@@ -77,12 +77,17 @@ let tests =
                       | Error error -> failtestf "second assignment not stored: %A" error
                       | Ok market -> market
 
+              let due =
+                  { gs with
+                      Market = market
+                      CurrentDate = day0.AddDays 7.0 }
+
               let ready =
                   ScoutingSupervisor.resolve
-                      WorldEngineConfig.defaultWorldEngine.Scouting
-                      { gs with
-                          Market = market
-                          CurrentDate = day0.AddDays 7.0 }
+                      (FootballEngine.World.WorldContext.outsideDay
+                          FootballEngine.Core.Match.BalanceConfig.defaultConfig
+                          due)
+                      due
 
               let rows = ScoutingSlice.assignmentRows ready
 

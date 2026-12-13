@@ -221,7 +221,12 @@ module SquadUpkeep =
     /// Weekly on a Monday: an AI club below the squad floor signs free agents for its most urgent position, one a week
     /// at most, only while the wage budget has room for the salary. A club between the floor and its ceiling signs a
     /// free agent only as a quality upgrade, the same test a transfer target must pass.
-    let private signFreeAgents (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
+    let private signFreeAgents
+        (minSquad: int)
+        (market: MarketConfig)
+        (managed: ClubId option)
+        (state: GameState)
+        : GameState =
         let date = state.CurrentDate
 
         // Clubs with the fewest keepers choose first. The free keepers are shared, and a club with none cannot play; a
@@ -256,9 +261,15 @@ module SquadUpkeep =
 
                     if keepers < keeperFloor then
                         keeperSigning clubId pool gs
-                    elif squad.Length < FootballEngine.Domain.WorldEngineConfig.defaultWorldEngine.MinSquad then
+                    elif squad.Length < minSquad then
                         squadFloorSigning pool
-                    elif squad.Length >= market.TargetSquadMax then
+                    // An embargoed club registers only what it needs to field a team: the floors above.
+                    elif
+                        squad.Length >= market.TargetSquadMax
+                        || gs.Clubs
+                           |> Map.tryFind clubId
+                           |> Option.exists (fun c -> FinanceControl.embargoed c.Finance)
+                    then
                         None
                     else
                         let needs = SquadAnalysis.assessNeeds market date squad
@@ -341,9 +352,7 @@ module SquadUpkeep =
                 else
                     // A club short of the floor signs as many as the deficit in one Monday: the weekly cap paces
                     // ordinary signings, but a squad below its floor cannot play a match while it waits.
-                    let deficit =
-                        FootballEngine.Domain.WorldEngineConfig.defaultWorldEngine.MinSquad
-                        - (contracted clubId state |> List.length)
+                    let deficit = minSquad - (contracted clubId state |> List.length)
 
                     [ 1 .. max market.FreeAgentSigningsPerWeek deficit ]
                     |> List.fold
@@ -354,6 +363,7 @@ module SquadUpkeep =
                                     clubId
                                     (Player.playerSalary p.CurrentSkill)
                                     (contractYears market (Player.age date p))
+                                    (ContractRules.clausesFor market p None)
                                     p.Id
                                     gs,
                                 pool |> List.filter (fun q -> q.Id <> p.Id)
@@ -362,9 +372,51 @@ module SquadUpkeep =
             (state, pool)
         |> fst
 
+    /// An AI club still below the squad floor after the free-agent pass, because the pool has no one it can sign,
+    /// promotes its most promising academy prospects to make up the numbers: a club short of players fields its youth
+    /// before it fails to field a team. It runs the same day as the pass, so the floor holds whenever the pool is dry.
+    let private promoteToFloor (minSquad: int) (market: MarketConfig) (managed: ClubId option) (state: GameState) =
+        state.Clubs
+        |> Map.filter (fun clubId club -> club.Kind = ClubKind.Professional && managed <> Some clubId)
+        |> Map.keys
+        |> List.ofSeq
+        |> List.fold
+            (fun (gs: GameState) clubId ->
+                let deficit = minSquad - (contracted clubId gs |> List.length)
+
+                if deficit <= 0 then
+                    gs
+                else
+                    GameState.affiliatedPlayers clubId gs
+                    |> List.filter (fun p -> p.Affiliation = YouthProspect clubId)
+                    |> List.sortBy (fun p -> -p.PotentialSkill, p.Id)
+                    |> List.truncate deficit
+                    |> List.fold
+                        (fun (acc: GameState) prospect ->
+                            match
+                                TransferMarket.promoteYouthToFloor
+                                    acc.CurrentDate
+                                    clubId
+                                    prospect.Id
+                                    (Player.playerSalary prospect.CurrentSkill)
+                                    (contractYears market (Player.age acc.CurrentDate prospect))
+                                    Prospect
+                                    0
+                                    acc
+                            with
+                            | Ok promoted -> promoted
+                            | Error _ -> acc)
+                        gs)
+            state
+
     /// Window closing: an AI club still above the ceiling releases its surplus. The user's league hears about the
     /// release of a club's top players; a release of anyone else is not news.
-    let private releaseAtWindowClose (market: MarketConfig) (managed: ClubId option) (state: GameState) : GameState =
+    let private releaseAtWindowClose
+        (pulse: WorldPulseConfig)
+        (market: MarketConfig)
+        (managed: ClubId option)
+        (state: GameState)
+        : GameState =
         let date = state.CurrentDate
 
         state.Clubs
@@ -394,7 +446,7 @@ module SquadUpkeep =
 
                             if rank < market.ImportantSellRank && scope <> NewsScope.World then
                                 NewsDesk.publish
-                                    WorldPulseConfig.defaultWorldPulse
+                                    pulse
                                     date
                                     [ NewsKind.Released(player.Id, clubId),
                                       NewsImportance.Notable,
@@ -408,9 +460,10 @@ module SquadUpkeep =
             state
 
     /// Runs every day; each step checks its own calendar day, so the daily cadence costs nothing on quiet days.
-    let run (market: MarketConfig) (state: GameState) : GameState =
+    let run (ctx: WorldContext) (state: GameState) : GameState =
+        let market = ctx.Engine.Market
         let date = state.CurrentDate
-        let managed = GameState.managedClub state
+        let managed = ctx.ManagedClub
 
         let state =
             if MarketConfig.windowOpensOn market date then
@@ -426,11 +479,13 @@ module SquadUpkeep =
 
         let state =
             if date.DayOfWeek = DayOfWeek.Monday then
-                listCrisisEarners market managed state |> signFreeAgents market managed
+                listCrisisEarners market managed state
+                |> signFreeAgents ctx.Engine.MinSquad market managed
+                |> promoteToFloor ctx.Engine.MinSquad market managed
             else
                 state
 
         if MarketConfig.windowClosesOn market date then
-            releaseAtWindowClose market managed state
+            releaseAtWindowClose ctx.Pulse market managed state
         else
             state

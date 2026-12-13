@@ -175,6 +175,13 @@ type SubstitutionState =
       UsedIncoming: Set<PlayerId> }
 
 [<Struct>]
+type ReceptionIntent =
+    | PlainTrap
+    | TurnIntoSpace
+    | OneTouchLayoff
+    | ShieldHold
+
+[<Struct>]
 type OccupancyKind =
     | Active of slot: int
     | Sidelined of PlayerOut
@@ -256,6 +263,14 @@ type TeamFrame =
         // the ball is not a target). Only meaningful while a carrier exists.
         mutable LaneClear: bool[]
         mutable FaceCone: bool[]
+        // Directional perception & spatial scan memory.
+        mutable ScanFreshness: float32[]
+        mutable VisionConeCos: float32[]
+        mutable PerceivedTeammates: uint64[]
+        mutable BlindSidePress: bool[]
+        // Pre-reception planning (oriented first touch / one-touch layoff / shield) and on-pitch verbal callouts.
+        mutable ReceptionPlan: ReceptionIntent[]
+        mutable CalloutActive: bool[]
         // R5 — cognitive vitality, sigmoid(condition), refreshed in batch.
         mutable Cognitive: float32[]
         // R7 — collective role bias, reassigned only on directive change.
@@ -285,7 +300,12 @@ type PlayerMemory =
       mutable DuelSuccessMod: float
       mutable ShotSuccessMod: float
       mutable StreakMod: float
-      mutable LastMemoryDecayTick: int<subtick> }
+      mutable LastMemoryDecayTick: int<subtick>
+      // 1v1 matchup duel memory: tracks repeated wins/losses against the same direct opponent so defenders adapt
+      // their cushion and attackers adjust their take-on vs pass balance within a match.
+      mutable LastDuelOpponent: int
+      mutable ConsecutiveDuelLosses: int
+      mutable ConsecutiveDuelWins: int }
 
 [<Struct>]
 type CardsBook =
@@ -351,6 +371,15 @@ type Blackboard =
       mutable MomentumStreak: int }
 
 [<Struct>]
+type CausalDiagnosis =
+    | NoDiagnosis
+    | ExposedBehindLine
+    | ChokedInBuildup
+    | OverrunOnLeftFlank
+    | OverrunOnRightFlank
+    | StarvedInBox
+
+[<Struct>]
 type EmergentState =
     { mutable Compactness: float32
       mutable PressingIntensity: float32
@@ -361,7 +390,8 @@ type EmergentState =
       mutable ChannelCenter: float32
       mutable ChannelLeft: float32
       mutable ChannelRight: float32
-      mutable DefenseLine: float32 }
+      mutable DefenseLine: float32
+      mutable Diagnosis: CausalDiagnosis }
 
 [<Struct>]
 type InterceptState =
@@ -531,6 +561,12 @@ module TeamFrame =
           PressCount = Array.zeroCreate<int> slotCount
           LaneClear = Array.create<bool> slotCount true
           FaceCone = Array.create<bool> slotCount true
+          ScanFreshness = Array.create<float32> slotCount 0.5f
+          VisionConeCos = Array.create<float32> slotCount 0.3f
+          PerceivedTeammates = Array.create<uint64> slotCount System.UInt64.MaxValue
+          BlindSidePress = Array.create<bool> slotCount false
+          ReceptionPlan = Array.create<ReceptionIntent> slotCount ReceptionIntent.PlainTrap
+          CalloutActive = Array.create<bool> slotCount false
           Cognitive = Array.create<float32> slotCount 1.0f
           RoleBias = Array.create<float32> slotCount 1.0f
           RunLookup = System.Collections.Generic.Dictionary<int, RunAssignment>()

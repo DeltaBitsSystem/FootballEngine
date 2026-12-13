@@ -20,23 +20,55 @@ module YouthSupervisor =
         |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
     /// A promotion is a first professional contract at the player's market salary. The prospect must be old enough and
-    /// close enough to the club's median to play for it; a club promotes its best few a season, and only while its
-    /// squad has room under the ceiling.
-    let private promoteEligible (config: PopulationConfig) (market: MarketConfig) (clubId: ClubId) (state: GameState) =
+    /// close enough to the club's median to play for it, and a patient club asks less of him; a club promotes its best
+    /// few a season, and only while its squad has room under the ceiling.
+    let private promoteEligible
+        (config: PopulationConfig)
+        (identity: IdentityConfig)
+        (market: MarketConfig)
+        (clubId: ClubId)
+        (state: GameState)
+        =
         let squad = seniorSquad clubId state
-        let bar = float (Club.medianSkill squad) * config.YouthPromotePotentialShare
+
+        let leniency =
+            state.Clubs
+            |> Map.tryFind clubId
+            |> Option.map (ClubPolicy.promotionBarShare identity)
+            |> Option.defaultValue 1.0
+
+        let bar =
+            float (Club.medianSkill squad) * config.YouthPromotePotentialShare * leniency
+
+        let eligible =
+            prospectsOf clubId state
+            |> List.filter (fun p -> Player.age state.CurrentDate p >= config.YouthPromotionAge)
+            |> List.filter (fun p -> float p.PotentialSkill >= bar)
+            |> List.sortByDescending (fun p -> p.PotentialSkill, p.Id)
+
+        // A prospect the coach would rate above the weakest senior earns a place even in a full squad: one in, and the
+        // surplus senior leaves when the window closes. Below the ceiling any eligible prospect may fill a free place.
+        let displacing =
+            match state.Clubs |> Map.tryFind clubId, squad with
+            | Some club, _ :: _ ->
+                let rate = ClubPolicy.selectionScore identity state.CurrentDate club
+                let weakest = squad |> List.map rate |> List.min
+                eligible |> List.filter (fun p -> rate p > weakest) |> List.length
+            | _ -> 0
 
         let room =
-            min config.YouthPromotionsPerSeason (max 0 (market.TargetSquadMax - squad.Length))
+            min config.YouthPromotionsPerSeason (max displacing (market.TargetSquadMax - squad.Length))
 
-        prospectsOf clubId state
-        |> List.filter (fun p -> Player.age state.CurrentDate p >= config.YouthPromotionAge)
-        |> List.filter (fun p -> float p.PotentialSkill >= bar)
-        |> List.sortByDescending (fun p -> p.PotentialSkill, p.Id)
-        |> List.truncate room
+        eligible |> List.truncate room
 
-    let private promote (config: PopulationConfig) (market: MarketConfig) (clubId: ClubId) (state: GameState) =
-        promoteEligible config market clubId state
+    let private promote
+        (config: PopulationConfig)
+        (identity: IdentityConfig)
+        (market: MarketConfig)
+        (clubId: ClubId)
+        (state: GameState)
+        =
+        promoteEligible config identity market clubId state
         |> List.fold
             (fun (acc: GameState) prospect ->
                 match
@@ -61,7 +93,13 @@ module YouthSupervisor =
         |> List.fold (fun acc p -> Transfer.release p.Id acc) state
 
     /// Runs on AI clubs only: promotions first, so a prospect given a contract is not released in the same roll.
-    let lifecycle (config: PopulationConfig) (market: MarketConfig) (managed: ClubId option) (state: GameState) =
+    let lifecycle
+        (config: PopulationConfig)
+        (identity: IdentityConfig)
+        (market: MarketConfig)
+        (managed: ClubId option)
+        (state: GameState)
+        =
         state.Clubs
         |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.keys
@@ -71,11 +109,11 @@ module YouthSupervisor =
                 if managed = Some clubId then
                     acc
                 else
-                    acc |> promote config market clubId |> release config clubId)
+                    acc |> promote config identity market clubId |> release config clubId)
             state
 
     /// Every club takes its intake at the roll, whoever runs it: the academy's output is a club's own, not a choice.
-    let intake (config: PopulationConfig) (state: GameState) : GameState =
+    let intake (config: PopulationConfig) (infrastructure: InfrastructureConfig) (state: GameState) : GameState =
         state.Clubs
         |> Map.filter (fun _ club -> club.Kind = ClubKind.Professional)
         |> Map.values
@@ -83,5 +121,5 @@ module YouthSupervisor =
         |> List.fold
             (fun acc club ->
                 [ 1 .. YouthGen.intakeSize config club ]
-                |> List.fold (fun gs _ -> YouthGen.generateOne config club.Id gs) acc)
+                |> List.fold (fun gs _ -> YouthGen.generateOne config infrastructure club.Id gs) acc)
             state

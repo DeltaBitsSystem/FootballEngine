@@ -37,10 +37,10 @@ module FootballPitch =
           PlayerNodeSize = 60.0 }
 
     module Colors =
-        // Premium broadcast green — deep, saturated, broadcast-quality
-        let grassDark = SolidColorBrush.Parse "#23793F"
-        let grassLight = SolidColorBrush.Parse "#2B8A4A"
-        let grassStripe = SolidColorBrush.Parse "#26833F"
+        // The same floodlit grass as the brand mark, so the tactics board and the logo share one pitch.
+        let grassDark = SolidColorBrush.Parse FootballEngine.Theme.night.Pitch
+        let grassLight = SolidColorBrush.Parse FootballEngine.Theme.night.PitchStripe
+        let grassStripe = SolidColorBrush.Parse FootballEngine.Theme.night.PitchStripe
         let lineWhite = SolidColorBrush.Parse "#D9ffffff"
         let lineGlow = SolidColorBrush.Parse "#15ffffff"
         let centerDot = SolidColorBrush.Parse "#AAffffff"

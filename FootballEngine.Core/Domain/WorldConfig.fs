@@ -33,74 +33,7 @@ type MemoryRetentionConfig =
       RivalTacticsDays: int
       MatchTraceDays: int }
 
-[<Struct>]
-type WorldConfig =
-    { Economy: WorldEconomyConfig
-      Development: DevelopmentConfig
-      Relationships: RelationshipsConfig
-      Ai: AiConfig
-      MemoryRetention: MemoryRetentionConfig }
-
-module WorldConfig =
-
-    let defaults =
-        { Economy =
-            { BaseCurrency = "EUR"
-              WeeklyWageReviewDays = 7
-              MinimumReserve = Money.zero }
-          Development =
-            { WeeklyTrainingDays = 7
-              MaximumPotential = 200
-              DeclineStartAge = 31 }
-          Relationships =
-            { MoraleDecayPerWeek = 0.02
-              ChemistryGainPerMatch = 0.01
-              ChemistryLossPerConflict = 0.03 }
-          Ai =
-            { DecisionCadenceDays = 1
-              MaxParallelAgents = 1
-              KnowledgeHorizonDays = 30 }
-          MemoryRetention =
-            { ScoutingDays = 365
-              RivalTacticsDays = 180
-              MatchTraceDays = 90 } }
-
-    let validate (config: WorldConfig) : string list =
-        [ if System.String.IsNullOrWhiteSpace config.Economy.BaseCurrency then
-              yield "World.Economy.BaseCurrency must be non-empty"
-          if config.Economy.WeeklyWageReviewDays < 1 then
-              yield "World.Economy.WeeklyWageReviewDays must be >= 1"
-          if config.Economy.MinimumReserve < Money.zero then
-              yield "World.Economy.MinimumReserve must be >= 0"
-          if
-              config.Development.WeeklyTrainingDays < 1
-              || config.Development.WeeklyTrainingDays > 7
-          then
-              yield "World.Development.WeeklyTrainingDays must be in [1, 7]"
-          if config.Development.MaximumPotential < 1 then
-              yield "World.Development.MaximumPotential must be >= 1"
-          if config.Development.DeclineStartAge < 25 then
-              yield "World.Development.DeclineStartAge must be >= 25"
-          if config.Relationships.MoraleDecayPerWeek < 0.0 then
-              yield "World.Relationships.MoraleDecayPerWeek must be >= 0"
-          if config.Relationships.ChemistryGainPerMatch < 0.0 then
-              yield "World.Relationships.ChemistryGainPerMatch must be >= 0"
-          if config.Relationships.ChemistryLossPerConflict < 0.0 then
-              yield "World.Relationships.ChemistryLossPerConflict must be >= 0"
-          if config.Ai.DecisionCadenceDays < 1 then
-              yield "World.Ai.DecisionCadenceDays must be >= 1"
-          if config.Ai.MaxParallelAgents < 1 then
-              yield "World.Ai.MaxParallelAgents must be >= 1"
-          if config.Ai.KnowledgeHorizonDays < 0 then
-              yield "World.Ai.KnowledgeHorizonDays must be >= 0"
-          if config.MemoryRetention.ScoutingDays < 1 then
-              yield "World.MemoryRetention.ScoutingDays must be >= 1"
-          if config.MemoryRetention.RivalTacticsDays < 1 then
-              yield "World.MemoryRetention.RivalTacticsDays must be >= 1"
-          if config.MemoryRetention.MatchTraceDays < 1 then
-              yield "World.MemoryRetention.MatchTraceDays must be >= 1" ]
-
-/// Tuning for the World Pulse story engine; kept apart from WorldConfig so saves and mods are unaffected.
+/// Tuning for the World Pulse story engine: the stories, the board and fans pressure and the job market.
 [<Struct>]
 type WorldPulseConfig =
     { NewsRetention: int
@@ -174,7 +107,7 @@ type WorldPulseConfig =
 
 module WorldPulseConfig =
 
-    let defaultWorldPulse =
+    let defaults =
         { NewsRetention = 500
           DailyBudgetUserClub = 4
           DailyBudgetUserLeague = 4
@@ -477,7 +410,7 @@ type EconomyConfig =
 
 module EconomyConfig =
 
-    let defaultEconomy =
+    let defaults =
         { // Weekly TV money by league level, tuned with the world soak (`world 3`): the top flight was 1.3M, which left
           // the second tier's median club with too little cash; 1.17M and 0.84M keep both medians inside their bands.
           BroadcastPerWeek = [ 1_170_000m<eur>; 840_000m<eur>; 150_000m<eur> ]
@@ -605,50 +538,87 @@ module EconomyConfig =
 
 /// How the transfer market between managers behaves: windows, negotiation pacing, squad floors and ceilings, and the
 /// prices clubs ask. Read by the AI pass, the daily negotiation advance and the squad upkeep phase.
-[<Struct>]
 type MarketConfig =
-    { SummerOpenMonth: int
-      SummerOpenDay: int
-      SummerCloseMonth: int
-      SummerCloseDay: int
-      WinterOpenMonth: int
-      WinterOpenDay: int
-      WinterCloseMonth: int
-      WinterCloseDay: int
-      MaxOpenNegotiationsPerClub: int
-      NegotiationDays: int
-      StaleNegotiationDays: int
-      TargetSquadMin: int
-      TargetSquadMax: int
-      MinGoalkeepers: int
-      ImportantSellRank: int
-      ImportantSellMultiplier: float
-      RegularSellRank: int
-      RegularSellMultiplier: float
-      SurplusSellMultiplier: float
-      ListedSellMultiplier: float
-      CounterFloor: float
-      PlayerReputationGap: int
-      RaiseDemandRatio: float
-      TransferContractYears: int
-      FreeAgentSigningsPerWeek: int
-      YoungMaxAge: int
-      PrimeMaxAge: int
-      YoungContractYears: int
-      PrimeContractYears: int
-      VeteranContractYears: int
-      CrisisListWageShare: float
-      CrisisPriceDiscount: float
-      DevelopmentSignsPerWindow: int
-      DevelopmentMaxAge: int
-      OutbidNewsRank: int
-      QualityGapBelowXi: int
-      QualityUpgradeGap: int
-      MaxQualityNeedsPerWindow: int
-      OneInOneOutRank: int
-      FreeAgentFillSize: int
-      FreeAgentFillMaxAge: int
-      FillMinShareOfMedian: float }
+    {
+        SummerOpenMonth: int
+        SummerOpenDay: int
+        SummerCloseMonth: int
+        SummerCloseDay: int
+        WinterOpenMonth: int
+        WinterOpenDay: int
+        WinterCloseMonth: int
+        WinterCloseDay: int
+        MaxOpenNegotiationsPerClub: int
+        NegotiationDays: int
+        StaleNegotiationDays: int
+        TargetSquadMin: int
+        TargetSquadMax: int
+        MinGoalkeepers: int
+        ImportantSellRank: int
+        ImportantSellMultiplier: float
+        RegularSellRank: int
+        RegularSellMultiplier: float
+        SurplusSellMultiplier: float
+        ListedSellMultiplier: float
+        CounterFloor: float
+        /// Reputation points a player weighs as much as going from the bench to the starting eleven.
+        AgencyReputationScale: int
+        /// Weight of the log of the wage he is offered over the wage he asks.
+        AgencySalaryWeight: float
+        /// Weight of the share of minutes he expects at the buyer over the share he has now.
+        AgencyMinutesWeight: float
+        /// Share of minutes a player expects as the best of his position in a squad.
+        StarterMinutesShare: float
+        /// Share as the second best of his position.
+        RotationMinutesShare: float
+        /// Share behind two or more better players of his position.
+        BenchMinutesShare: float
+        /// Days a seller holds the bids for one player before it answers, so rivals can match or raise.
+        BidWindowDays: int
+        /// Least raise over the leading bid, as a share of it, an AI buyer makes to take the lead.
+        BidRaiseStep: float
+        /// Least reputation of a club that lends young players out for minutes.
+        LoanLenderMinReputation: int
+        /// Least reputation gap between a lender and the club it lends to.
+        LoanReputationGap: int
+        /// Youngest and oldest age of a development loan.
+        LoanMinAge: int
+        LoanMaxAge: int
+        /// Least gap between potential and skill that makes a young player worth developing on loan.
+        LoanPotentialGap: int
+        /// Share of the loaned player's wage the borrowing club pays.
+        LoanDestinationWageShare: float
+        /// Most development loans one lender arranges in a window.
+        LoansPerLenderPerWindow: int
+        /// Morale a young player gains from a loan that brings him minutes.
+        LoanMoveMorale: int
+        /// Month (1..12) from which a player whose contract ends at the next roll may agree a free move elsewhere.
+        PreContractFromMonth: int
+        /// Most pre-contracts one club signs in a week.
+        PreContractsPerClubPerWeek: int
+        /// Multiple of his value at signing at signing that a new contract writes as the player's release clause.
+        ReleaseClauseValueMultiple: float
+        RaiseDemandRatio: float
+        TransferContractYears: int
+        FreeAgentSigningsPerWeek: int
+        YoungMaxAge: int
+        PrimeMaxAge: int
+        YoungContractYears: int
+        PrimeContractYears: int
+        VeteranContractYears: int
+        CrisisListWageShare: float
+        CrisisPriceDiscount: float
+        DevelopmentSignsPerWindow: int
+        DevelopmentMaxAge: int
+        OutbidNewsRank: int
+        QualityGapBelowXi: int
+        QualityUpgradeGap: int
+        MaxQualityNeedsPerWindow: int
+        OneInOneOutRank: int
+        FreeAgentFillSize: int
+        FreeAgentFillMaxAge: int
+        FillMinShareOfMedian: float
+    }
 
 module MarketConfig =
 
@@ -690,8 +660,43 @@ module MarketConfig =
           ListedSellMultiplier = 0.7
           // An offer below 80% of the ask is not worth a counter; the seller just refuses it.
           CounterFloor = 0.8
-          // Players will not drop 1500 reputation points to a smaller club unless they asked to leave or are unhappy.
-          PlayerReputationGap = 1500
+          // A settled player gives up 1500 reputation points only for the minutes a starting place brings him.
+          AgencyReputationScale = 1500
+          // A 50% raise weighs about as much as a starting place (2 x ln 1.5 = 0.81 against 0.9).
+          AgencySalaryWeight = 2.0
+          // Minutes are the unit the other weights are measured against.
+          AgencyMinutesWeight = 1.0
+          // The best of his position plays nearly every match.
+          StarterMinutesShare = 1.0
+          // The second best shares the place through rotation, injuries and suspensions.
+          RotationMinutesShare = 0.5
+          // Third in line plays a cup tie and the odd substitute appearance.
+          BenchMinutesShare = 0.1
+          // Two days (48 hours) is the time rival clubs get to match a bid before the seller answers.
+          BidWindowDays = 2
+          // A raise of 5% is the least a club makes to take the lead; less is not a serious counter.
+          BidRaiseStep = 0.05
+          // Clubs in the top third of the reputation scale have more young talent than places to play it.
+          LoanLenderMinReputation = 6500
+          // A loan is a step down to a club where the young player will play.
+          LoanReputationGap = 1000
+          // Development loans are for players past the academy and before their prime.
+          LoanMinAge = 18
+          LoanMaxAge = 22
+          // Ten points of growth left is the talent a club wants to protect rather than sell.
+          LoanPotentialGap = 10
+          // The borrower pays half the wage; the lender pays the rest for the development.
+          LoanDestinationWageShare = 0.5
+          // Two loans per window per lender keeps a big club from emptying its reserve squad at once.
+          LoansPerLenderPerWindow = 2
+          // A loan to play is good news for a young player, worth about a good week of matches.
+          LoanMoveMorale = 5
+          // The last six months of a contract that ends on 1 July start in January.
+          PreContractFromMonth = 1
+          // One free signing a week per club: the market spreads them over the spring.
+          PreContractsPerClubPerWeek = 1
+          // Three times his value is a price no ordinary bid reaches: only a club set on the player pays it.
+          ReleaseClauseValueMultiple = 3.0
           // A player on a contract wants a 10% raise to change clubs, so a bench player does not move for the same money.
           RaiseDemandRatio = 1.1
           // Three years is the contract a club offers a transfer target; signings keep the same term.
@@ -748,6 +753,26 @@ module MarketConfig =
     let windowOpen (config: MarketConfig) (date: System.DateTime) : bool =
         inWindow (config.SummerOpenMonth, config.SummerOpenDay) (config.SummerCloseMonth, config.SummerCloseDay) date
         || inWindow (config.WinterOpenMonth, config.WinterOpenDay) (config.WinterCloseMonth, config.WinterCloseDay) date
+
+    /// The first day of the window open on `date`, None outside the windows. Both windows open and close within one
+    /// calendar year, as `inWindow` assumes.
+    let windowStart (config: MarketConfig) (date: System.DateTime) : System.DateTime option =
+        if
+            inWindow
+                (config.SummerOpenMonth, config.SummerOpenDay)
+                (config.SummerCloseMonth, config.SummerCloseDay)
+                date
+        then
+            Some(System.DateTime(date.Year, config.SummerOpenMonth, config.SummerOpenDay))
+        elif
+            inWindow
+                (config.WinterOpenMonth, config.WinterOpenDay)
+                (config.WinterCloseMonth, config.WinterCloseDay)
+                date
+        then
+            Some(System.DateTime(date.Year, config.WinterOpenMonth, config.WinterOpenDay))
+        else
+            None
 
     /// The day a window starts; squads are trimmed and crisis clubs list players on it.
     let windowOpensOn (config: MarketConfig) (date: System.DateTime) : bool =
@@ -839,8 +864,39 @@ module MarketConfig =
               yield "WorldEngine.Market sell multipliers must be positive and descend from important to surplus"
           if config.CounterFloor <= 0.0 || config.CounterFloor > 1.0 then
               yield "WorldEngine.Market.CounterFloor must be in (0, 1]"
-          if config.PlayerReputationGap < 0 then
-              yield "WorldEngine.Market.PlayerReputationGap must be >= 0"
+          if config.AgencyReputationScale <= 0 then
+              yield "WorldEngine.Market.AgencyReputationScale must be > 0"
+          if config.AgencySalaryWeight < 0.0 || config.AgencyMinutesWeight < 0.0 then
+              yield "WorldEngine.Market agency weights must be >= 0"
+          if
+              not (
+                  config.BenchMinutesShare >= 0.0
+                  && config.BenchMinutesShare <= config.RotationMinutesShare
+                  && config.RotationMinutesShare <= config.StarterMinutesShare
+                  && config.StarterMinutesShare <= 1.0
+              )
+          then
+              yield "WorldEngine.Market minutes shares must satisfy 0 <= bench <= rotation <= starter <= 1"
+          if config.BidWindowDays < 0 then
+              yield "WorldEngine.Market.BidWindowDays must be >= 0"
+          if config.BidRaiseStep <= 0.0 then
+              yield "WorldEngine.Market.BidRaiseStep must be > 0"
+          if config.LoanMinAge < 15 || config.LoanMaxAge < config.LoanMinAge then
+              yield "WorldEngine.Market loan ages must satisfy 15 <= LoanMinAge <= LoanMaxAge"
+          if
+              config.LoanReputationGap < 0
+              || config.LoanPotentialGap < 0
+              || config.LoansPerLenderPerWindow < 0
+          then
+              yield "WorldEngine.Market loan gaps and counts must be >= 0"
+          if config.LoanDestinationWageShare < 0.0 || config.LoanDestinationWageShare > 1.0 then
+              yield "WorldEngine.Market.LoanDestinationWageShare must be in [0, 1]"
+          if config.PreContractFromMonth < 1 || config.PreContractFromMonth > 12 then
+              yield "WorldEngine.Market.PreContractFromMonth must be in [1, 12]"
+          if config.PreContractsPerClubPerWeek < 0 then
+              yield "WorldEngine.Market.PreContractsPerClubPerWeek must be >= 0"
+          if config.ReleaseClauseValueMultiple < 1.0 then
+              yield "WorldEngine.Market.ReleaseClauseValueMultiple must be >= 1"
           if config.RaiseDemandRatio < 1.0 then
               yield "WorldEngine.Market.RaiseDemandRatio must be >= 1"
           if config.TransferContractYears < 1 then
@@ -1384,6 +1440,9 @@ type PopulationConfig =
       YouthIntakeBase: int
       YouthIntakeReputationBonus: int
       YouthPromotionAge: int
+      GeneratedMaturityStartAge: int
+      GeneratedMaturityStartShare: float
+      GeneratedPeakAge: int
       YouthReleaseAge: int
       WonderkidChance: float
       WonderkidPotentialBonus: int
@@ -1427,6 +1486,14 @@ module PopulationConfig =
           YouthIntakeReputationBonus = 4
           // Eighteen is the first age a club can give a professional contract without a special case.
           YouthPromotionAge = 18
+          // A generated world is a snapshot of careers in progress: a player drawn at 17 plays at a share of the level
+          // his division gives him at his peak, as no real 17-year-old is already as good as he will be at 25. Without
+          // it a generated teenager is rated with the seniors and plays a senior's minutes.
+          GeneratedMaturityStartAge = 17
+          // Seventy per cent puts a top-flight 17-year-old a little below its weakest regulars, so few start a season.
+          GeneratedMaturityStartShare = 0.8
+          // Footballers reach their level around 24 and hold it until decline sets in.
+          GeneratedPeakAge = 24
           // At nineteen a prospect the club did not promote has no further use to it and goes to the free-agent pool.
           YouthReleaseAge = 19
           // Rare enough that a wonderkid is news, common enough that one turns up in most decades of a save.
@@ -1495,6 +1562,13 @@ module PopulationConfig =
               yield "WorldEngine.Population.RenewRaise must be >= 1"
           if config.YouthIntakeBase < 0 || config.YouthIntakeReputationBonus < 0 then
               yield "WorldEngine.Population youth intake must be >= 0"
+          if config.GeneratedMaturityStartAge >= config.GeneratedPeakAge then
+              yield "WorldEngine.Population.GeneratedMaturityStartAge must be below GeneratedPeakAge"
+          if
+              config.GeneratedMaturityStartShare <= 0.0
+              || config.GeneratedMaturityStartShare > 1.0
+          then
+              yield "WorldEngine.Population.GeneratedMaturityStartShare must be in (0, 1]"
           if config.YouthPromotionAge >= config.YouthReleaseAge then
               yield "WorldEngine.Population.YouthPromotionAge must be below YouthReleaseAge"
           if config.WonderkidChance < 0.0 || config.WonderkidChance > 1.0 then
@@ -1687,8 +1761,386 @@ module ScoutingConfig =
           if config.YoungMaxAge < 0 || config.VeteranMinAge <= config.YoungMaxAge then
               yield "WorldEngine.Scouting age bands must satisfy 0 <= YoungMaxAge < VeteranMinAge" ]
 
-/// Shape and calendar limits the world invariants check against; kept apart from WorldConfig so saves and mods are unaffected.
-[<Struct>]
+/// How a club of one model spends and sells. The shares scale the season budget the economy plans for every club; the
+/// selling terms scale the price the market would ask.
+type ClubModelProfile =
+    {
+        /// Multiplier on the transfer cash the season budget releases.
+        TransferShare: float
+        /// Multiplier on the wage budget the season budget plans.
+        WageShare: float
+        /// Share of the season's expected revenue set aside for academy, training ground and scouting network.
+        InfrastructureShare: float
+        /// Multiplier on the market's asking price for any player of the club.
+        SellMargin: float
+        /// Multiple of market value below which a starter is not for sale; 0 leaves the market's own ask.
+        StarterReleaseMultiple: float
+        /// Share of the next sale the club writes into the contract of a young player it sells; 0 writes none.
+        SellOnShare: float
+        /// Multiplier on the ask for a player of the club's own nationality.
+        HomegrownMultiple: float
+        /// The patience (0..100) a club of this model is generated with.
+        Patience: int
+        /// Share of its cash above the reserve the board adds to the transfer budget at the winter window when the
+        /// club is on course for its expected finish.
+        WinterPushShare: float
+        /// Share of the unspent transfer budget the board moves into infrastructure at the winter window.
+        WinterInfrastructureShift: float
+    }
+
+module ClubModelProfile =
+
+    let validate (name: string) (profile: ClubModelProfile) : string list =
+        let field = $"WorldEngine.Identity.{name}"
+
+        [ if profile.TransferShare < 0.0 then
+              yield $"{field}.TransferShare must be >= 0"
+          if profile.WageShare <= 0.0 then
+              yield $"{field}.WageShare must be > 0"
+          if profile.InfrastructureShare < 0.0 || profile.InfrastructureShare > 1.0 then
+              yield $"{field}.InfrastructureShare must be in [0, 1]"
+          if profile.SellMargin <= 0.0 then
+              yield $"{field}.SellMargin must be > 0"
+          if profile.StarterReleaseMultiple < 0.0 then
+              yield $"{field}.StarterReleaseMultiple must be >= 0"
+          if profile.SellOnShare < 0.0 || profile.SellOnShare >= 1.0 then
+              yield $"{field}.SellOnShare must be in [0, 1)"
+          if profile.HomegrownMultiple <= 0.0 then
+              yield $"{field}.HomegrownMultiple must be > 0"
+          if profile.Patience < 0 || profile.Patience > 100 then
+              yield $"{field}.Patience must be in [0, 100]"
+          if profile.WinterPushShare < 0.0 || profile.WinterPushShare > 1.0 then
+              yield $"{field}.WinterPushShare must be in [0, 1]"
+          if
+              profile.WinterInfrastructureShift < 0.0
+              || profile.WinterInfrastructureShift > 1.0
+          then
+              yield $"{field}.WinterInfrastructureShift must be in [0, 1]" ]
+
+/// How a club's identity is read from what it is (reputation, money, academy, country) and what each identity does.
+type IdentityConfig =
+    {
+        /// Reputation from which a club with the money for it is expected to chase trophies.
+        WinNowReputation: int
+        /// Largest wealth deficit (reputation rank minus cash rank in its country, 0..1) a club can carry and still spend
+        /// to win now.
+        WinNowMaxWealthDeficit: float
+        /// Academy quality from which a club builds on its own academy.
+        YouthAcademyQuality: float
+        /// Technique shift of a country's culture (-3..3) from which its clubs may lean on their academies.
+        YouthCultureTechnique: int
+        /// Share of the clubs of such a culture that do; the rest follow the other rules.
+        YouthCultureShare: float
+        /// Reputation below which a club lives on players from its own country.
+        LocalCoreReputation: int
+        /// Wealth edge at or below the negative of which a club must buy cheap and sell at the peak.
+        SmartValueWealthGap: float
+        /// Oldest age at which a sold player carries a sell-on for his old club.
+        SellOnMaxAge: int
+        /// The top of the staff attribute scale a coach's ability is read on.
+        CoachAbilityScale: float
+        /// The top of the staff reputation scale.
+        CoachReputationScale: float
+        /// Weight of a coach's ability, as a share of CoachAbilityScale, when a club picks one.
+        CoachAbilityWeight: float
+        /// Weight of a coach's reputation (0..10000 scale).
+        CoachReputationWeight: float
+        /// Weight of a coach whose philosophy is the club's, scaled by the club's patience.
+        CoachPhilosophyWeight: float
+        /// Weight of how well a coach's ambition (Pride) matches the board's.
+        CoachAmbitionWeight: float
+        /// Oldest age at which a player's untapped potential counts when an AI coach picks his team.
+        YoungPlayerMaxAge: int
+        /// Skill points a fully patient club (patience 100) credits a young player per point of potential he has yet
+        /// to reach, when it picks its team. Patience scales it, so the club's model sets how much youth it plays.
+        YouthPotentialWeight: float
+        /// Share by which a fully patient club lowers the potential bar a prospect must clear to be promoted.
+        YouthPromotionLeniency: float
+        YouthDeveloper: ClubModelProfile
+        WinNow: ClubModelProfile
+        SmartValue: ClubModelProfile
+        LocalCore: ClubModelProfile
+        Balanced: ClubModelProfile
+    }
+
+module IdentityConfig =
+
+    let defaults =
+        { // The top tenth of the reputation scale: the clubs whose fans expect a trophy every season.
+          WinNowReputation = 7500
+          // A big club with less money than its peers has to be careful, not reckless.
+          WinNowMaxWealthDeficit = 0.15
+          // An academy 10% better than ordinary is something a club builds its model around.
+          YouthAcademyQuality = 1.1
+          // A culture one point above neutral in technique has a tradition of developing its own players.
+          YouthCultureTechnique = 1
+          // About a third of such clubs make it their model; the others are pulled by money or size.
+          YouthCultureShare = 0.35
+          // Below 3500 a club cannot attract foreign players and lives on its own country's.
+          LocalCoreReputation = 3500
+          // A club a quarter of its league below where its reputation would put its cash buys cheap and sells high.
+          SmartValueWealthGap = 0.25
+          // A sell-on is a bet on growth; past 23 a player has mostly grown into what he will be.
+          SellOnMaxAge = 23
+          // Staff attributes run 1..20, as player attributes do.
+          CoachAbilityScale = 20.0
+          // Staff reputation is clamped to 0..10000 like club reputation.
+          CoachReputationScale = 10000.0
+          // Ability counts most: a coach is hired to make the team better.
+          CoachAbilityWeight = 1.0
+          // Reputation counts half as much: it sells shirts and calms fans, it does not coach.
+          CoachReputationWeight = 0.5
+          // A fully patient club values a coach who plays its football more than half a level of ability.
+          CoachPhilosophyWeight = 0.6
+          // An ambitious coach at a modest board, or the reverse, is a source of friction, not a deal breaker.
+          CoachAmbitionWeight = 0.3
+          // Up to 21 a player is still growing into his level; past it, what he is counts, not what he may become.
+          YoungPlayerMaxAge = 21
+          // At patience 75 (a youth developer) a prospect 40 points short of his potential is picked over a veteran
+          // up to 15 points better; at patience 25 (a club chasing trophies) over one only 5 points better.
+          YouthPotentialWeight = 0.5
+          // A fully patient club promotes a prospect whose potential is 30% below the bar an impatient one sets.
+          YouthPromotionLeniency = 0.3
+          YouthDeveloper =
+            { // The academy, not the market, is where its squad comes from.
+              TransferShare = 0.7
+              WageShare = 0.9
+              // The academy is the model, so it gets twice the Balanced share.
+              InfrastructureShare = 0.06
+              SellMargin = 1.0
+              // A starter goes at half again his value: selling at a profit is the plan.
+              StarterReleaseMultiple = 1.5
+              // A share of the next sale keeps the club in on the player it developed.
+              SellOnShare = 0.15
+              HomegrownMultiple = 1.0
+              Patience = 75
+              WinterPushShare = 0.0
+              // A developing club does not chase a season; it puts unspent money into the academy.
+              WinterInfrastructureShift = 0.3 }
+          WinNow =
+            { // Trophies are bought: transfers and wages run above the plan.
+              TransferShare = 1.3
+              WageShare = 1.15
+              InfrastructureShare = 0.02
+              SellMargin = 1.1
+              // Four times value is the fee no title chaser can turn down; below it starters stay.
+              StarterReleaseMultiple = 4.0
+              SellOnShare = 0.0
+              HomegrownMultiple = 1.0
+              Patience = 25
+              // A title chaser on course spends a fifth of its spare cash to make sure of it.
+              WinterPushShare = 0.2
+              WinterInfrastructureShift = 0.0 }
+          SmartValue =
+            { TransferShare = 1.0
+              // It keeps its bill lean so it can afford to buy the next one cheap.
+              WageShare = 0.9
+              InfrastructureShare = 0.03
+              // A willing seller: everyone is for sale near his value.
+              SellMargin = 0.95
+              StarterReleaseMultiple = 1.6
+              SellOnShare = 0.1
+              HomegrownMultiple = 1.0
+              Patience = 55
+              WinterPushShare = 0.0
+              WinterInfrastructureShift = 0.0 }
+          LocalCore =
+            { // Little money goes abroad; the squad is grown and kept.
+              TransferShare = 0.6
+              WageShare = 0.95
+              InfrastructureShare = 0.05
+              SellMargin = 1.0
+              StarterReleaseMultiple = 2.0
+              SellOnShare = 0.0
+              // A local player is worth half again to the club whose identity he is.
+              HomegrownMultiple = 1.5
+              Patience = 65
+              WinterPushShare = 0.0
+              // Its squad is grown at home, so spare money goes into the academy too.
+              WinterInfrastructureShift = 0.3 }
+          Balanced =
+            { TransferShare = 1.0
+              WageShare = 1.0
+              // The reference club: three percent of revenue keeps its facilities where they are.
+              InfrastructureShare = 0.03
+              SellMargin = 1.0
+              StarterReleaseMultiple = 0.0
+              SellOnShare = 0.0
+              HomegrownMultiple = 1.0
+              Patience = 50
+              WinterPushShare = 0.0
+              WinterInfrastructureShift = 0.0 } }
+
+    let validate (config: IdentityConfig) : string list =
+        [ yield! ClubModelProfile.validate "YouthDeveloper" config.YouthDeveloper
+          yield! ClubModelProfile.validate "WinNow" config.WinNow
+          yield! ClubModelProfile.validate "SmartValue" config.SmartValue
+          yield! ClubModelProfile.validate "LocalCore" config.LocalCore
+          yield! ClubModelProfile.validate "Balanced" config.Balanced
+          if config.WinNowReputation < 0 || config.WinNowReputation > 10000 then
+              yield "WorldEngine.Identity.WinNowReputation must be in [0, 10000]"
+          if
+              config.LocalCoreReputation < 0
+              || config.LocalCoreReputation > config.WinNowReputation
+          then
+              yield "WorldEngine.Identity.LocalCoreReputation must be in [0, WinNowReputation]"
+          if config.WinNowMaxWealthDeficit < 0.0 || config.WinNowMaxWealthDeficit > 1.0 then
+              yield "WorldEngine.Identity.WinNowMaxWealthDeficit must be in [0, 1]"
+          if config.SmartValueWealthGap < 0.0 || config.SmartValueWealthGap > 1.0 then
+              yield "WorldEngine.Identity.SmartValueWealthGap must be in [0, 1]"
+          if config.YouthAcademyQuality <= 0.0 then
+              yield "WorldEngine.Identity.YouthAcademyQuality must be > 0"
+          if config.YouthCultureShare < 0.0 || config.YouthCultureShare > 1.0 then
+              yield "WorldEngine.Identity.YouthCultureShare must be in [0, 1]"
+          if config.CoachAbilityScale <= 0.0 || config.CoachReputationScale <= 0.0 then
+              yield "WorldEngine.Identity coach scales must be > 0"
+          if config.SellOnMaxAge < 15 then
+              yield "WorldEngine.Identity.SellOnMaxAge must be >= 15"
+          if
+              config.CoachAbilityWeight < 0.0
+              || config.CoachReputationWeight < 0.0
+              || config.CoachPhilosophyWeight < 0.0
+              || config.CoachAmbitionWeight < 0.0
+          then
+              yield "WorldEngine.Identity coach weights must be >= 0"
+          if config.YoungPlayerMaxAge < 15 then
+              yield "WorldEngine.Identity.YoungPlayerMaxAge must be >= 15"
+          if config.YouthPotentialWeight < 0.0 then
+              yield "WorldEngine.Identity.YouthPotentialWeight must be >= 0"
+          if config.YouthPromotionLeniency < 0.0 || config.YouthPromotionLeniency >= 1.0 then
+              yield "WorldEngine.Identity.YouthPromotionLeniency must be in [0, 1)" ]
+
+/// A club's academy, training centre and scouting network: levels bought from the season's infrastructure budget, kept
+/// up through the weekly accounts, and each with an effect on the pitch or the market.
+type InfrastructureConfig =
+    {
+        /// Highest level a facility reaches.
+        MaxLevel: int
+        /// Level at which a facility neither helps nor hurts: growth, intake and judging read as without levels.
+        NeutralLevel: int
+        /// Reputation per level a generated club starts with, so big clubs start with better facilities.
+        ReputationPerLevel: int
+        /// Building level n costs n times this.
+        LevelCost: Money
+        /// Weekly upkeep of one level of one facility.
+        UpkeepPerLevelPerWeek: Money
+        /// Growth chance gained per training level above neutral (lost per level below).
+        TrainingGrowthPerLevel: float
+        /// Youth potential gained per academy level above neutral (lost per level below).
+        AcademyPotentialPerLevel: float
+        /// Scouting level from which a club watches its whole confederation, and from which it watches the world.
+        ScoutingRegionalLevel: int
+        ScoutingGlobalLevel: int
+        /// Skill points an AI club may misread a player by with no scouting network, and the points each level removes.
+        ScoutingBaseError: int
+        ScoutingErrorPerLevel: int
+    }
+
+module InfrastructureConfig =
+
+    let defaults =
+        { // Five levels: from a club ground with a scout who watches local games to a world-class campus and network.
+          MaxLevel = 5
+          // A middling club's facilities, which the existing growth and intake rates were tuned for.
+          NeutralLevel = 2
+          // 2000 reputation per level puts a top club (8000+) at level 4 and a small club (under 2000) at level 0.
+          ReputationPerLevel = 2000
+          // A level costs about a month of a middling top-flight club's sponsorship; the fifth costs five of them.
+          LevelCost = 1_500_000m<eur>
+          // Upkeep of a whole level a week is about a squad player's wage.
+          UpkeepPerLevelPerWeek = 4_000m<eur>
+          // Each level is worth 8% more growth: a level-5 centre grows players about a quarter faster than neutral.
+          TrainingGrowthPerLevel = 0.08
+          // Each academy level adds 3% to the potential of its intake.
+          AcademyPotentialPerLevel = 0.03
+          // A level-2 network covers its confederation; only a level-4 network covers the world.
+          ScoutingRegionalLevel = 2
+          ScoutingGlobalLevel = 4
+          // With no network a club misreads a player by up to 12 points; each level removes 2.
+          ScoutingBaseError = 12
+          ScoutingErrorPerLevel = 2 }
+
+    let validate (config: InfrastructureConfig) : string list =
+        [ if config.MaxLevel < 1 then
+              yield "WorldEngine.Infrastructure.MaxLevel must be >= 1"
+          if config.NeutralLevel < 0 || config.NeutralLevel > config.MaxLevel then
+              yield "WorldEngine.Infrastructure.NeutralLevel must be in [0, MaxLevel]"
+          if config.ReputationPerLevel <= 0 then
+              yield "WorldEngine.Infrastructure.ReputationPerLevel must be > 0"
+          if config.LevelCost < Money.zero || config.UpkeepPerLevelPerWeek < Money.zero then
+              yield "WorldEngine.Infrastructure costs must be >= 0"
+          if config.TrainingGrowthPerLevel < 0.0 || config.AcademyPotentialPerLevel < 0.0 then
+              yield "WorldEngine.Infrastructure effects per level must be >= 0"
+          if float config.NeutralLevel * config.TrainingGrowthPerLevel >= 1.0 then
+              yield "WorldEngine.Infrastructure.TrainingGrowthPerLevel must leave level 0 some growth"
+          if float config.NeutralLevel * config.AcademyPotentialPerLevel >= 1.0 then
+              yield "WorldEngine.Infrastructure.AcademyPotentialPerLevel must leave level 0 some potential"
+          if
+              config.ScoutingRegionalLevel < 0
+              || config.ScoutingGlobalLevel < config.ScoutingRegionalLevel
+          then
+              yield "WorldEngine.Infrastructure scouting reach levels must satisfy 0 <= regional <= global"
+          if config.ScoutingBaseError < 0 || config.ScoutingErrorPerLevel < 0 then
+              yield "WorldEngine.Infrastructure scouting errors must be >= 0" ]
+
+/// Sponsorship as a contract: signed at a value read from the club's standing, paid weekly, and renegotiated only when
+/// it runs out, so a club's rise or fall reaches its shirt money seasons later.
+type SponsorConfig =
+    {
+        /// Seasons a deal runs.
+        DealSeasons: int
+    }
+
+module SponsorConfig =
+
+    let defaults =
+        { // Three seasons is the usual length of a shirt deal.
+          DealSeasons = 3 }
+
+    let validate (config: SponsorConfig) : string list =
+        [ if config.DealSeasons < 1 then
+              yield "WorldEngine.Sponsor.DealSeasons must be >= 1" ]
+
+/// The stages of financial control a club in debt passes through, each a share of the debt its board allows
+/// (BoardPolicy.MaximumDebt). Administration, the last stage, keeps its own insolvency rule.
+type FinanceControlConfig =
+    {
+        /// Debt share from which the board is alerted.
+        AlertDebtShare: float
+        /// Debt share from which the wage bill may not grow.
+        WageCapDebtShare: float
+        /// Debt share from which the club may not register new players.
+        EmbargoDebtShare: float
+        /// Share of a stage's threshold the debt must fall below before the stage is lifted.
+        RecoveryShare: float
+    }
+
+module FinanceControlConfig =
+
+    let defaults =
+        { // Half the allowed debt is when a board starts asking questions.
+          AlertDebtShare = 0.5
+          // Three quarters: the wage bill is frozen before the debt reaches the limit.
+          WageCapDebtShare = 0.75
+          // At the limit the club is barred from registering players, the line Finance.inCrisis draws.
+          EmbargoDebtShare = 1.0
+          // A stage lifts only once the debt is a fifth under its line, so a club does not flicker in and out.
+          RecoveryShare = 0.8 }
+
+    let validate (config: FinanceControlConfig) : string list =
+        [ if
+              not (
+                  config.AlertDebtShare > 0.0
+                  && config.AlertDebtShare <= config.WageCapDebtShare
+                  && config.WageCapDebtShare <= config.EmbargoDebtShare
+              )
+          then
+              yield "WorldEngine.FinanceControl shares must satisfy 0 < alert <= wage cap <= embargo"
+          if config.RecoveryShare <= 0.0 || config.RecoveryShare > 1.0 then
+              yield "WorldEngine.FinanceControl.RecoveryShare must be in (0, 1]" ]
+
+/// The career world's rules: calendar, squad shape, economy, market, population, people and scouting. A reference
+/// record, since every system receives it and a struct of this size would be copied on each call.
 type WorldEngineConfig =
     { MinSquad: int
       MaxSquad: int
@@ -1727,11 +2179,15 @@ type WorldEngineConfig =
       People: PeopleConfig
       Rivalry: RivalryConfig
       Situations: WorldSituationConfig
-      Scouting: ScoutingConfig }
+      Scouting: ScoutingConfig
+      Identity: IdentityConfig
+      Infrastructure: InfrastructureConfig
+      Sponsor: SponsorConfig
+      FinanceControl: FinanceControlConfig }
 
 module WorldEngineConfig =
 
-    let defaultWorldEngine =
+    let defaults =
         { // Below 18 a club cannot cover injuries and suspensions with a full matchday squad.
           MinSquad = 18
           // Above 40 a squad is no longer a playing group. The transfer market now trims clubs to TargetSquadMax (32)
@@ -1782,7 +2238,7 @@ module WorldEngineConfig =
           ContinentalStartMonth = 9
           ContinentalStartDay = 1
           NationalTeams = NationalTeamConfig.defaults
-          Economy = EconomyConfig.defaultEconomy
+          Economy = EconomyConfig.defaults
           Market = MarketConfig.defaults
           Population = PopulationConfig.defaults
           Agenda = AgendaConfig.defaults
@@ -1791,7 +2247,11 @@ module WorldEngineConfig =
           People = PeopleConfig.defaults
           Rivalry = RivalryConfig.defaults
           Situations = WorldSituationConfig.defaults
-          Scouting = ScoutingConfig.defaults }
+          Scouting = ScoutingConfig.defaults
+          Identity = IdentityConfig.defaults
+          Infrastructure = InfrastructureConfig.defaults
+          Sponsor = SponsorConfig.defaults
+          FinanceControl = FinanceControlConfig.defaults }
 
     // February is capped at 28 so a calendar date is valid in every year, leap or not.
     let private isMonthDay (month: int) (day: int) =
@@ -1834,6 +2294,10 @@ module WorldEngineConfig =
           yield! RivalryConfig.validate config.Rivalry
           yield! WorldSituationConfig.validate config.Situations
           yield! ScoutingConfig.validate config.Scouting
+          yield! IdentityConfig.validate config.Identity
+          yield! InfrastructureConfig.validate config.Infrastructure
+          yield! SponsorConfig.validate config.Sponsor
+          yield! FinanceControlConfig.validate config.FinanceControl
           yield! NationalTeamConfig.validate config.NationalTeams
           if config.RestBelowCondition < 1 || config.RestBelowCondition > 100 then
               yield "WorldEngine.RestBelowCondition must be in [1, 100]"
@@ -1911,3 +2375,81 @@ module WorldEngineConfig =
 
               if continentalStart < seasonStart || continentalStart >= seasonStart + 1200 then
                   yield "WorldEngine.ContinentalStart must fall inside the season" ]
+
+/// The whole world's rules as one value inside BalanceConfig, so a mod or a career override reaches every world
+/// system through the WorldContext the scheduler builds each day.
+type WorldConfig =
+    {
+        Economy: WorldEconomyConfig
+        Development: DevelopmentConfig
+        Relationships: RelationshipsConfig
+        Ai: AiConfig
+        MemoryRetention: MemoryRetentionConfig
+        /// The rules of the career world: calendar, economy, market, population, people and scouting.
+        Engine: WorldEngineConfig
+        /// The rules of the stories, board pressure and job market the world writes from what happened.
+        Pulse: WorldPulseConfig
+    }
+
+module WorldConfig =
+
+    let defaults =
+        { Economy =
+            { BaseCurrency = "EUR"
+              WeeklyWageReviewDays = 7
+              MinimumReserve = Money.zero }
+          Development =
+            { WeeklyTrainingDays = 7
+              MaximumPotential = 200
+              DeclineStartAge = 31 }
+          Relationships =
+            { MoraleDecayPerWeek = 0.02
+              ChemistryGainPerMatch = 0.01
+              ChemistryLossPerConflict = 0.03 }
+          Ai =
+            { DecisionCadenceDays = 1
+              MaxParallelAgents = 1
+              KnowledgeHorizonDays = 30 }
+          MemoryRetention =
+            { ScoutingDays = 365
+              RivalTacticsDays = 180
+              MatchTraceDays = 90 }
+          Engine = WorldEngineConfig.defaults
+          Pulse = WorldPulseConfig.defaults }
+
+    let validate (config: WorldConfig) : string list =
+        [ yield! WorldEngineConfig.validate config.Engine
+          yield! WorldPulseConfig.validate config.Pulse
+          if System.String.IsNullOrWhiteSpace config.Economy.BaseCurrency then
+              yield "World.Economy.BaseCurrency must be non-empty"
+          if config.Economy.WeeklyWageReviewDays < 1 then
+              yield "World.Economy.WeeklyWageReviewDays must be >= 1"
+          if config.Economy.MinimumReserve < Money.zero then
+              yield "World.Economy.MinimumReserve must be >= 0"
+          if
+              config.Development.WeeklyTrainingDays < 1
+              || config.Development.WeeklyTrainingDays > 7
+          then
+              yield "World.Development.WeeklyTrainingDays must be in [1, 7]"
+          if config.Development.MaximumPotential < 1 then
+              yield "World.Development.MaximumPotential must be >= 1"
+          if config.Development.DeclineStartAge < 25 then
+              yield "World.Development.DeclineStartAge must be >= 25"
+          if config.Relationships.MoraleDecayPerWeek < 0.0 then
+              yield "World.Relationships.MoraleDecayPerWeek must be >= 0"
+          if config.Relationships.ChemistryGainPerMatch < 0.0 then
+              yield "World.Relationships.ChemistryGainPerMatch must be >= 0"
+          if config.Relationships.ChemistryLossPerConflict < 0.0 then
+              yield "World.Relationships.ChemistryLossPerConflict must be >= 0"
+          if config.Ai.DecisionCadenceDays < 1 then
+              yield "World.Ai.DecisionCadenceDays must be >= 1"
+          if config.Ai.MaxParallelAgents < 1 then
+              yield "World.Ai.MaxParallelAgents must be >= 1"
+          if config.Ai.KnowledgeHorizonDays < 0 then
+              yield "World.Ai.KnowledgeHorizonDays must be >= 0"
+          if config.MemoryRetention.ScoutingDays < 1 then
+              yield "World.MemoryRetention.ScoutingDays must be >= 1"
+          if config.MemoryRetention.RivalTacticsDays < 1 then
+              yield "World.MemoryRetention.RivalTacticsDays must be >= 1"
+          if config.MemoryRetention.MatchTraceDays < 1 then
+              yield "World.MemoryRetention.MatchTraceDays must be >= 1" ]

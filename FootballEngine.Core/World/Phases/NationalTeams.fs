@@ -61,10 +61,15 @@ module NationalTeams =
         |> List.sortBy (fun (player, score) -> -score, player.Id)
         |> List.map (fun (player, _) -> player.Id)
 
-    let private publish (date: DateTime) (candidates: NewsCandidate list) (gs: GameState) : GameState =
+    let private publish
+        (world: WorldConfig)
+        (date: DateTime)
+        (candidates: NewsCandidate list)
+        (gs: GameState)
+        : GameState =
         match candidates with
         | [] -> gs
-        | _ -> NewsDesk.publish WorldPulseConfig.defaultWorldPulse date candidates gs
+        | _ -> NewsDesk.publish world.Pulse date candidates gs
 
     let private dissolveCallUps (gs: GameState) : GameState =
         gs.Clubs
@@ -74,12 +79,11 @@ module NationalTeams =
         |> List.fold (fun state clubId -> Roster.dissolveCallUp clubId state) gs
 
     /// One squad's call-up list. Players of the user's club are news; the squad's lineup is rebuilt for them.
-    let private callUpClub (date: DateTime) (club: Club) (state: GameState) : GameState =
+    let private callUpClub (world: WorldConfig) (date: DateTime) (club: Club) (state: GameState) : GameState =
         match nationOf club with
         | None -> state
         | Some code ->
-            let squad =
-                selectSquad WorldEngineConfig.defaultWorldEngine.NationalTeams code state
+            let squad = selectSquad world.Engine.NationalTeams code state
 
             let state = Roster.callUp club.Id squad state |> LineupOps.ensureForClub club.Id
 
@@ -98,13 +102,13 @@ module NationalTeams =
                         )
                     | _ -> None)
 
-            publish date news state
+            publish world date news state
 
     /// Every squad that plays a series match in the window that opens today gets its call-up list. A squad with no
     /// opponent in the series stays at home, so nobody is named for a match that will not be played.
-    let callUp (date: DateTime) (gs: GameState) : GameState =
+    let callUp (world: WorldConfig) (date: DateTime) (gs: GameState) : GameState =
         let playing =
-            SeasonCalendar.internationalWindows WorldEngineConfig.defaultWorldEngine gs.Season
+            SeasonCalendar.internationalWindows world.Engine gs.Season
             |> List.tryFind (fun (first, _) -> first = date)
             |> Option.map (fun (_, last) ->
                 gs.Competitions.Values
@@ -120,11 +124,11 @@ module NationalTeams =
 
         nationalTeams gs
         |> List.filter (fun club -> playing.Contains club.Id)
-        |> List.fold (fun (state: GameState) club -> callUpClub date club state) gs
+        |> List.fold (fun (state: GameState) club -> callUpClub world date club state) gs
 
     /// The Nations Cup has no window: a squad is called up on the first day it has a tournament match, and it is
     /// released when the season rolls and the tournament's caps are counted.
-    let private tournamentCallUps (date: DateTime) (gs: GameState) : GameState =
+    let private tournamentCallUps (world: WorldConfig) (date: DateTime) (gs: GameState) : GameState =
         let playingToday =
             gs.Competitions.Values
             |> Seq.filter (fun comp ->
@@ -138,11 +142,16 @@ module NationalTeams =
 
         nationalTeams gs
         |> List.filter (fun club -> playingToday.Contains club.Id && club.Squad.IsEmpty)
-        |> List.fold (fun (state: GameState) club -> callUpClub date club state) gs
+        |> List.fold (fun (state: GameState) club -> callUpClub world date club state) gs
 
     /// The window's matches are read from the fixtures the match phase settled. A cap goes to each player of a side's
     /// lineup, and each goal goes to the scorer the match recorded.
-    let private creditFixture (date: DateTime) (fixture: MatchFixture) (gs: GameState) : GameState =
+    let private creditFixture
+        (pulse: WorldPulseConfig)
+        (date: DateTime)
+        (fixture: MatchFixture)
+        (gs: GameState)
+        : GameState =
         let scorers =
             fixture.Events
             |> List.choose (fun event ->
@@ -190,7 +199,8 @@ module NationalTeams =
 
                         let playerClub = Player.clubOf player |> Option.toList
 
-                        publish
+                        NewsDesk.publish
+                            pulse
                             date
                             [ NewsKind.FirstCap(pid, team),
                               NewsImportance.Notable,
@@ -203,9 +213,9 @@ module NationalTeams =
             gs
 
     /// Closes a window: the series matches played inside it are counted, and each national squad is released.
-    let release (config: WorldEngineConfig) (date: DateTime) (gs: GameState) : GameState =
+    let release (world: WorldConfig) (date: DateTime) (gs: GameState) : GameState =
         let closed =
-            SeasonCalendar.internationalWindows config gs.Season
+            SeasonCalendar.internationalWindows world.Engine gs.Season
             |> List.tryFind (fun (_, last) -> last.AddDays 1.0 = date)
 
         match closed with
@@ -226,32 +236,33 @@ module NationalTeams =
                 |> List.ofSeq
 
             let counted =
-                played |> List.fold (fun state fixture -> creditFixture date fixture state) gs
+                played
+                |> List.fold (fun state fixture -> creditFixture world.Pulse date fixture state) gs
 
             dissolveCallUps counted
 
     /// Runs on the day's agenda, before the day's matches: the window's first day calls the squads up, and a tournament
     /// match calls up the squads that play it.
-    let onAgenda (config: WorldEngineConfig) (today: AgendaEvent list) (gs: GameState) : GameState =
+    let onAgenda (world: WorldConfig) (today: AgendaEvent list) (gs: GameState) : GameState =
         let date = gs.CurrentDate.Date
 
         let released =
             if WorldAgenda.contains InternationalRelease today then
-                release config date gs
+                release world date gs
             else
                 gs
 
         let called =
             if WorldAgenda.contains InternationalCallUp today then
-                callUp date released
+                callUp world date released
             else
                 released
 
-        tournamentCallUps date called
+        tournamentCallUps world date called
 
     /// Counts the tournament's matches of the season that just ended and publishes its champion. Runs before the roll
     /// replaces the tournament's fixtures.
-    let settleTournament (gs: GameState) : GameState =
+    let settleTournament (pulse: WorldPulseConfig) (gs: GameState) : GameState =
         gs.Competitions.Values
         |> Seq.filter (fun comp ->
             comp.Season = gs.Season
@@ -269,7 +280,7 @@ module NationalTeams =
 
                 let counted =
                     played
-                    |> List.fold (fun acc fixture -> creditFixture fixture.ScheduledDate fixture acc) state
+                    |> List.fold (fun acc fixture -> creditFixture pulse fixture.ScheduledDate fixture acc) state
 
                 let champion =
                     comp.KnockoutTies.Values
@@ -279,7 +290,8 @@ module NationalTeams =
                 match champion with
                 | None -> counted
                 | Some club ->
-                    publish
+                    NewsDesk.publish
+                        pulse
                         counted.CurrentDate
                         [ NewsKind.Champion(club, comp.Id),
                           NewsImportance.Headline,

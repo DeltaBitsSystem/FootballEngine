@@ -12,7 +12,7 @@ open FootballEngine.World.Phases
 
 module CompetitionProgressTests =
 
-    let private config = WorldEngineConfig.defaultWorldEngine
+    let private config = WorldEngineConfig.defaults
 
     let private baseState = lazy (WorldGenerationTests.generate 0xC02UL [])
 

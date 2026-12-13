@@ -44,17 +44,15 @@ module WorldRunner =
         not relevant.IsEmpty && relevant |> List.forall Competition.isComplete
 
     // Each season numbers its fixtures above the highest existing id, so the highest ids are the most recent seasons.
-    let private keepNewestExecutions (executions: Map<MatchId, 'V>) : Map<MatchId, 'V> =
+    let private keepNewestExecutions (config: WorldEngineConfig) (executions: Map<MatchId, 'V>) : Map<MatchId, 'V> =
         executions
         |> Map.toList
         |> List.sortByDescending fst
-        |> List.truncate WorldEngineConfig.defaultWorldEngine.MatchExecutionsKept
+        |> List.truncate config.MatchExecutionsKept
         |> Map.ofList
 
     // Pending actions are kept whatever their age: dropping one would silently remove a decision the user owes.
-    let private keepNewestInbox (messages: InboxMessage list) : InboxMessage list =
-        let config = WorldEngineConfig.defaultWorldEngine
-
+    let private keepNewestInbox (config: WorldEngineConfig) (messages: InboxMessage list) : InboxMessage list =
         messages
         |> List.sortByDescending (fun (m: InboxMessage) -> m.Date, m.Id)
         |> List.indexed
@@ -219,7 +217,9 @@ module WorldRunner =
         (gs: GameState)
         : SeasonResult =
         // Tournament caps and the champion are settled before the roll replaces the tournament's fixtures.
-        let gs = FootballEngine.World.Phases.NationalTeams.settleTournament gs
+        let gs =
+            FootballEngine.World.Phases.NationalTeams.settleTournament balance.World.Pulse gs
+
         let summary = SeasonPhase.computeSeasonSummary gs
 
         // Free agents unsigned before the roll are the ones it judges for retirement or leaving; a player freed by this
@@ -238,21 +238,21 @@ module WorldRunner =
         // The ceremony reads the finished season, so it needs `gs`; it runs after the roll only to publish onto the
         // new state, whose retirements it must not displace. The population steps follow the retirements they archive.
         let retired =
-            FootballEngine.World.Pulse.PlayerStories.seasonRoll WorldPulseConfig.defaultWorldPulse gs rolled
+            FootballEngine.World.Pulse.PlayerStories.seasonRoll balance.World.Pulse gs rolled
 
         let nextGs =
-            SeasonPhase.runAfterRetirements staleFreeAgents rolled retired
-            |> FootballEngine.World.Pulse.SeasonCeremony.apply WorldPulseConfig.defaultWorldPulse gs
+            SeasonPhase.runAfterRetirements balance.World.Engine staleFreeAgents rolled retired
+            |> FootballEngine.World.Pulse.SeasonCeremony.apply balance.World.Engine.Reputation balance.World.Pulse gs
 
         let nextClock =
             { WorldClockOps.init () with
-                MatchExecutions = keepNewestExecutions clock.MatchExecutions }
+                MatchExecutions = keepNewestExecutions balance.World.Engine clock.MatchExecutions }
 
         { Summary = summary
           SeasonFinalGs = gs
           NextSeasonGs =
             { nextGs with
-                Inbox = keepNewestInbox nextGs.Inbox }
+                Inbox = keepNewestInbox balance.World.Engine nextGs.Inbox }
           NextSeasonClock = nextClock }
 
     let advanceToNextSeason (clock: WorldClock) (gs: GameState) : SeasonResult =
@@ -286,7 +286,7 @@ module WorldRunner =
         if not hasUnplayed then
             Error NoFixturesToPlay
         else
-            let config = WorldEngineConfig.defaultWorldEngine
+            let config = balance.World.Engine
 
             let nextSeasonStart =
                 System.DateTime(gs.Season + 1, config.SeasonStartMonth, config.SeasonStartDay)
@@ -574,7 +574,8 @@ module WorldRunner =
                             |> withStudy
                             // The day's finance postings ran before a paused user match was played, so its gate is credited here.
                             |> Economy.creditMatchday
-                                WorldEngineConfig.defaultWorldEngine.Economy
+                                balance.World.Engine.Economy
+                                balance.World.Engine.Rivalry
                                 gsReady.CurrentDate
                                 playedFixture
 

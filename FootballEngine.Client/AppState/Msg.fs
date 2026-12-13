@@ -148,6 +148,8 @@ module AppMsgs =
         | RuntimeStatusChanged of LiveMatchStatus
         | SelectManagerWorkspace of MatchDayWorkspace option
         | SelectViewerCamera of FootballEngine.Client.Match3D.ViewerCamera
+        | SetReadPlay of bool
+        | SetCleanView of bool
         | SelectIntelligenceWorkspace of IntelligenceWorkspace
         | SelectPlayer of PlayerId option
         | SetEvidenceQuery of FootballEngine.Core.Match.ObservationQuery

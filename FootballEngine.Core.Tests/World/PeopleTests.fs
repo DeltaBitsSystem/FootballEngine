@@ -11,7 +11,7 @@ open FootballEngine.World.Pulse
 /// possible, and the coach moves a sacking sets off.
 module PeopleTests =
 
-    let private market = WorldEngineConfig.defaultWorldEngine.Market
+    let private market = WorldEngineConfig.defaults.Market
     let private people = PeopleConfig.defaults
     let private day = WorldGenerationTests.startDate.Date
 
@@ -47,7 +47,8 @@ module PeopleTests =
                 Contracted(
                     club,
                     { Salary = 100_000m<eur>
-                      ExpiryYear = 2040 }
+                      ExpiryYear = 2040
+                      Clauses = ContractClauses.none }
                 )
             Mood =
                 { player.Mood with
@@ -70,7 +71,9 @@ module PeopleTests =
                   let buyer = List.item 1 clubs
                   let player = GameState.getSquad seller.Id gs |> List.head
 
-                  let moved = Transfer.signPlayer buyer.Id 50_000m<eur> 3 player.Id gs
+                  let moved =
+                      Transfer.signPlayer buyer.Id 50_000m<eur> 3 ContractClauses.none player.Id gs
+
                   let history = moved.Players[player.Id].History
 
                   match history with
@@ -156,7 +159,12 @@ module PeopleTests =
                   let weakBuyer = { other with Reputation = 1000 }
 
                   let respond buyer salary =
-                      TransferNegotiation.playerResponse market people buyer (Some strongSeller) player salary
+                      TransferNegotiation.playerResponse
+                          market
+                          people
+                          (FootballEngine.Core.Tests.Infrastructure.WorldFixtures.move buyer strongSeller)
+                          player
+                          salary
 
                   Expect.isTrue
                       (accepted (respond former below))
@@ -193,8 +201,9 @@ module PeopleTests =
                           TransferNegotiation.playerResponse
                               market
                               people
-                              academy
-                              (Some { seller with Reputation = 9000 })
+                              (FootballEngine.Core.Tests.Infrastructure.WorldFixtures.move
+                                  academy
+                                  { seller with Reputation = 9000 })
                               player
                               (demand * 0.9m)
                       ))
@@ -264,7 +273,7 @@ module PeopleTests =
                                       c) }
 
                   let detect gs =
-                      (MatchStories.returnsToHaunt WorldPulseConfig.defaultWorldPulse) gs day
+                      (MatchStories.returnsToHaunt PeopleConfig.defaults WorldPulseConfig.defaults) gs day
 
                   let isHaunting (scorer: Player) (kind: NewsKind) =
                       match kind with
@@ -313,7 +322,14 @@ module PeopleTests =
                   let coach = GameState.headCoach big.Id gs |> Option.get
 
                   let replaced () =
-                      Pressure.replaceCoach WorldPulseConfig.defaultWorldPulse day big.Id coach Set.empty gs
+                      Pressure.replaceCoach
+                          WorldEngineConfig.defaults
+                          WorldPulseConfig.defaults
+                          day
+                          big.Id
+                          coach
+                          Set.empty
+                          gs
 
                   match replaced () with
                   | None -> failtest "the sacking produced no replacement"
@@ -363,7 +379,14 @@ module PeopleTests =
                   let coach = GameState.headCoach big.Id gs |> Option.get
 
                   let outcome () =
-                      Pressure.replaceCoach WorldPulseConfig.defaultWorldPulse day big.Id coach Set.empty gs
+                      Pressure.replaceCoach
+                          WorldEngineConfig.defaults
+                          WorldPulseConfig.defaults
+                          day
+                          big.Id
+                          coach
+                          Set.empty
+                          gs
                       |> Option.map (fun (_, news, hires) -> news, hires |> List.map _.Id)
 
                   Expect.equal (outcome ()) (outcome ()) "the roll is seeded by the day and the coaches" ]

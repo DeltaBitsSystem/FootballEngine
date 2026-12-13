@@ -631,8 +631,196 @@ module TeamAttack =
             | _ -> ()
         | None -> ()
 
+    /// Detects and arms a 2- or 3-player micro-combination (1-2 wall pass, third-man layoff, or pin-and-overlap)
+    /// when SpatialControl shows an exploitable pocket behind the nearest marker or outside the flank.
+    let tryArmCombination
+        (ctx: MatchContext)
+        (world: World)
+        (side: ClubSide)
+        (carrierSlot: int)
+        (tick: int<subtick>)
+        : CombinationPlay option =
+        let team = MatchWorld.team world side
+        let frame = team.Frame
+        let iCfg = ctx.Config.Intelligence
+        let dir = MatchMath.goalDirection side
+        let cx = float frame.PosX.[carrierSlot]
+        let cy = float frame.PosY.[carrierSlot]
+        let active = MatchWorld.activeSlots frame
+        let expires = tick + iCfg.CombinationWindowTicks
+
+        // 1) Wall pass (1-2): carrier pressed with an angled support teammate and high pitch control on the open
+        // diagonal past the presser.
+        let mutable bestWall: CombinationPlay option = None
+
+        if frame.PressCount.[carrierSlot] >= 1 then
+            let mutable bestDist = 14.5
+
+            for tm in active do
+                if
+                    tm <> carrierSlot
+                    && frame.SlotRoles.[tm] <> SlotRole.Goalkeeper
+                    && frame.LaneClear.[tm]
+                then
+                    let tx, ty = float frame.PosX.[tm], float frame.PosY.[tm]
+                    let d = sqrt ((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy))
+                    let ahead = (tx - cx) * dir
+
+                    if d >= 4.5 && d < bestDist && ahead >= -1.5 && ahead <= 12.0 then
+                        let targetY = cy + (ty - cy) * 0.45
+                        let target = AttackGeometry.legalTarget ctx world side (cx + dir * 7.5) targetY
+
+                        let returnCtrl =
+                            SpatialControl.slotControlAt ctx world side carrierSlot target.X target.Y 0.9
+
+                        if returnCtrl >= iCfg.WallPassSpaceThreshold then
+                            bestDist <- d
+
+                            bestWall <-
+                                Some
+                                    { Kind = WallPass
+                                      InitiatorSlot = carrierSlot
+                                      LinkSlot = tm
+                                      RunnerSlot = carrierSlot
+                                      RunnerPlayer = team.RosterIds.[carrierSlot]
+                                      Target = target
+                                      StartedAt = tick
+                                      ExpiresAt = expires
+                                      PassSent = false }
+
+        match bestWall with
+        | Some _ -> bestWall
+        | None ->
+            // 2) Pin & Overlap: wide carrier cuts inside to pin the fullback while a flank partner overlaps outside.
+            let mutable bestOverlap: CombinationPlay option = None
+
+            if abs cy >= 16.0 && cx * dir > -5.0 then
+                let sideSign = if cy >= 0.0 then 1.0 else -1.0
+
+                let targetY =
+                    MatchMath.clamp
+                        (-float Pitch.HalfWidth + 2.5)
+                        (float Pitch.HalfWidth - 2.5)
+                        (sideSign * (float Pitch.HalfWidth - 4.0))
+
+                let target = AttackGeometry.legalTarget ctx world side (cx + dir * 11.0) targetY
+                let mutable bestRunnerScore = iCfg.WallPassSpaceThreshold
+
+                for tm in active do
+                    if tm <> carrierSlot && frame.SlotRoles.[tm] <> SlotRole.Goalkeeper then
+                        let tx, ty = float frame.PosX.[tm], float frame.PosY.[tm]
+                        let sameFlank = ty * sideSign > 8.0
+                        let d = sqrt ((tx - cx) * (tx - cx) + (ty - cy) * (ty - cy))
+
+                        if sameFlank && d <= 18.0 && (tx - cx) * dir <= 4.0 then
+                            let ctrl = SpatialControl.slotControlAt ctx world side tm target.X target.Y 1.0
+
+                            if ctrl > bestRunnerScore then
+                                bestRunnerScore <- ctrl
+
+                                bestOverlap <-
+                                    Some
+                                        { Kind = PinOverlap
+                                          InitiatorSlot = carrierSlot
+                                          LinkSlot = carrierSlot
+                                          RunnerSlot = tm
+                                          RunnerPlayer = team.RosterIds.[tm]
+                                          Target = target
+                                          StartedAt = tick
+                                          ExpiresAt = expires
+                                          PassSent = false }
+
+            match bestOverlap with
+            | Some _ -> bestOverlap
+            | None ->
+                // 3) Third-Man Layoff: forward pivot link B plus a third runner C attacking the pocket ahead of B.
+                let mutable bestThird: CombinationPlay option = None
+                let mutable bestCtrl = iCfg.ThirdManSpaceThreshold
+
+                for pivot in active do
+                    if
+                        pivot <> carrierSlot
+                        && frame.SlotRoles.[pivot] <> SlotRole.Goalkeeper
+                        && frame.LaneClear.[pivot]
+                    then
+                        let px, py = float frame.PosX.[pivot], float frame.PosY.[pivot]
+                        let ahead = (px - cx) * dir
+                        let dPivot = sqrt ((px - cx) * (px - cx) + (py - cy) * (py - cy))
+
+                        if ahead >= 6.0 && dPivot <= 24.0 then
+                            for runner in active do
+                                if
+                                    runner <> carrierSlot
+                                    && runner <> pivot
+                                    && frame.SlotRoles.[runner] <> SlotRole.Goalkeeper
+                                then
+                                    let rx, ry = float frame.PosX.[runner], float frame.PosY.[runner]
+                                    let dRun = sqrt ((rx - px) * (rx - px) + (ry - py) * (ry - py))
+
+                                    if dRun >= 4.0 && dRun <= 18.0 then
+                                        let target =
+                                            AttackGeometry.legalTarget ctx world side (px + dir * 9.5) ((ry + py) * 0.5)
+
+                                        let ctrl =
+                                            SpatialControl.slotControlAt ctx world side runner target.X target.Y 1.1
+
+                                        if ctrl > bestCtrl then
+                                            bestCtrl <- ctrl
+
+                                            bestThird <-
+                                                Some
+                                                    { Kind = ThirdManLayoff
+                                                      InitiatorSlot = carrierSlot
+                                                      LinkSlot = pivot
+                                                      RunnerSlot = runner
+                                                      RunnerPlayer = team.RosterIds.[runner]
+                                                      Target = target
+                                                      StartedAt = tick
+                                                      ExpiresAt = expires
+                                                      PassSent = false }
+
+                bestThird
+
+    let private updateCombination (ctx: MatchContext) (world: World) (side: ClubSide) : unit =
+        let team = MatchWorld.team world side
+        let state = team.Attack
+        let tick = world.State.Tick
+
+        let ownCarrier =
+            match MatchWorld.ballCarrier ctx world with
+            | ValueSome(struct (cSide, cSlot, _)) when
+                cSide = side && team.Frame.SlotRoles.[cSlot] <> SlotRole.Goalkeeper
+                ->
+                Some cSlot
+            | _ -> None
+
+        match state.Combination with
+        | Some combo ->
+            let lostPossession =
+                match world.State.Ball.Control with
+                | BallControl.Controlled(owner, _)
+                | BallControl.Receiving(owner, _, _) -> owner <> side
+                | _ -> false
+
+            if tick >= combo.ExpiresAt || lostPossession then
+                state.Combination <- None
+            else
+                match ownCarrier with
+                | Some cSlot when cSlot = combo.LinkSlot && combo.LinkSlot <> combo.InitiatorSlot ->
+                    combo.PassSent <- true
+                | Some cSlot when cSlot = combo.RunnerSlot && (combo.PassSent || combo.Kind = PinOverlap) ->
+                    // Combination completed: runner received the return/layoff.
+                    state.Combination <- None
+                | _ -> ()
+        | None ->
+            match ownCarrier with
+            | Some cSlot -> state.Combination <- tryArmCombination ctx world side cSlot tick
+            | None -> ()
+
     let step: SystemStep =
         fun ctx rng world buffer ->
             update ctx.Ctx world buffer ClubSide.Home
             update ctx.Ctx world buffer ClubSide.Away
+            updateCombination ctx.Ctx world ClubSide.Home
+            updateCombination ctx.Ctx world ClubSide.Away
             rng

@@ -66,9 +66,10 @@ const GRASS_RADIUS: f32 = 8.5;
         base = vec3<f32>(0.69, 0.70, 0.65);
     }
     // A thin blade passes light to its far side, so neither face of it may fall to black.
-    let ao = mix(0.88, 1.0, input.height);
+    // Darken blade roots slightly so close-up turf reads with real canopy depth rather than flat carpet.
+    let ao = mix(0.76, 1.0, input.height);
     let visibility = sunlightVisibility(input.world, vec3<f32>(0.0, 1.0, 0.0));
-    let radiance = shadeCanopy(base, normalize(normal * 0.18 + vec3<f32>(0.0, 1.0, 0.0)), input.world, 0.75, ao, visibility, 1.0);
+    let radiance = shadeCanopy(base, normalize(normal * 0.22 + vec3<f32>(0.0, 1.0, 0.0)), input.world, 0.74, ao, visibility, 1.0);
     // Fade by coverage and by sub-pixel size so the field dissolves into the turf texture instead of shimmering.
     let fade = input.coverage * (1.0 - smoothstep(0.012, 0.03, footprint));
     return vec4<f32>(radiance, fade);

@@ -7,7 +7,7 @@ open FootballEngine.Generation
 
 module SeasonCalendarTests =
 
-    let private config = WorldEngineConfig.defaultWorldEngine
+    let private config = WorldEngineConfig.defaults
 
     let private season = 2026
 

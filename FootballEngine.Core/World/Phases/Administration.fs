@@ -201,8 +201,11 @@ module Administration =
                                         { rescued.BoardPolicy with
                                             WageApprovalLimit = min rescued.BoardPolicy.WageApprovalLimit wageCap } }
 
-                            { club with
-                                Finance = capped
+                            let rescuedClub = { club with Finance = capped }
+
+                            { rescuedClub with
+                                // The new owners read the club again: a big name with no money left is run for value.
+                                Identity = ClubPolicy.reread config.Identity gs.Countries gs.Clubs rescuedClub
                                 BoardConfidence = pulse.InitialBoardConfidence
                                 // Restarting the coach's clock is the job-security reset: the sacking protection counts from today.
                                 ManagerSince = Some date

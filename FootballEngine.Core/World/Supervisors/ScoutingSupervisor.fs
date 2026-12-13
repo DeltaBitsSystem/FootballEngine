@@ -2,6 +2,7 @@ namespace FootballEngine.World.Supervisors
 
 open System
 open FootballEngine.Domain
+open FootballEngine.World
 open FootballEngine.World.Pulse
 
 /// The scouting department's day. A commissioned assignment starts working the day after it was given, and on its due
@@ -169,7 +170,8 @@ module ScoutingSupervisor =
 
     /// Runs once a day over the managed club's commissioned assignments. An assignment is worked from the day after it
     /// was given until its due day, then reported once; a ready assignment is never worked again.
-    let resolve (cfg: ScoutingConfig) (game: GameState) : GameState =
+    let resolve (ctx: WorldContext) (game: GameState) : GameState =
+        let cfg = ctx.Engine.Scouting
         let today = game.CurrentDate.Date
 
         game.Market.Assignments

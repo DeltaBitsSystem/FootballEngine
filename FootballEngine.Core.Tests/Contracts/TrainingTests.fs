@@ -138,7 +138,8 @@ module TrainingTests =
             (Contracted(
                 ClubId(id * 100),
                 { Salary = 10000m<eur>
-                  ExpiryYear = 2030 }
+                  ExpiryYear = 2030
+                  Clauses = ContractClauses.none }
             ))
 
     let private makeCoach (id: int) (clubId: ClubId) : Staff =
@@ -220,7 +221,8 @@ module TrainingTests =
           AcademyQuality = 1.0
           AcademyRevealed = false
           TeamSheet = None
-          Identity = None }
+          Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+          Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults }
 
     let private makeLineup (playerIds: PlayerId list) : Lineup =
         { Formation = F442
@@ -678,7 +680,8 @@ module TrainingTests =
                               Contracted(
                                   ClubId 1,
                                   { Salary = 10000m<eur>
-                                    ExpiryYear = 2030 }
+                                    ExpiryYear = 2030
+                                    Clauses = ContractClauses.none }
                               ) }
 
                   let bench =
@@ -687,7 +690,8 @@ module TrainingTests =
                               Contracted(
                                   ClubId 1,
                                   { Salary = 10000m<eur>
-                                    ExpiryYear = 2030 }
+                                    ExpiryYear = 2030
+                                    Clauses = ContractClauses.none }
                               ) }
 
                   let rival =
@@ -696,7 +700,8 @@ module TrainingTests =
                               Contracted(
                                   ClubId 2,
                                   { Salary = 10000m<eur>
-                                    ExpiryYear = 2030 }
+                                    ExpiryYear = 2030
+                                    Clauses = ContractClauses.none }
                               ) }
 
                   let bystander =
@@ -705,7 +710,8 @@ module TrainingTests =
                               Contracted(
                                   ClubId 3,
                                   { Salary = 10000m<eur>
-                                    ExpiryYear = 2030 }
+                                    ExpiryYear = 2030
+                                    Clauses = ContractClauses.none }
                               ) }
 
                   let gs =
@@ -763,7 +769,8 @@ module TrainingTests =
                               Contracted(
                                   ClubId 1,
                                   { Salary = 10000m<eur>
-                                    ExpiryYear = 2030 }
+                                    ExpiryYear = 2030
+                                    Clauses = ContractClauses.none }
                               ) }
 
                   let substitute =
@@ -772,7 +779,8 @@ module TrainingTests =
                               Contracted(
                                   ClubId 1,
                                   { Salary = 10000m<eur>
-                                    ExpiryYear = 2030 }
+                                    ExpiryYear = 2030
+                                    Clauses = ContractClauses.none }
                               ) }
 
                   let gs =
@@ -822,7 +830,8 @@ module TrainingTests =
                   let gs =
                       makeGameState [ makeClub 1 [ 1 ] ] [ pro; drifter ] [ makeCoach 101 (ClubId 1) ]
 
-                  let after = TrainingPhaseEngine.applyWeekly quiet date gs
+                  let after =
+                      TrainingPhaseEngine.applyWeekly quiet InfrastructureConfig.defaults date gs
 
                   Expect.equal after.TrainingWeeksApplied 1 "exactly one week is booked"
                   Expect.equal after.Players[(PlayerId 2)] drifter "a free agent answers to no training ground"
@@ -854,7 +863,7 @@ module TrainingTests =
                           ExecutionSeed = 0xC0FFEEUL }
 
                   let weekly () =
-                      TrainingPhaseEngine.applyWeekly coinFlip date gs
+                      TrainingPhaseEngine.applyWeekly coinFlip InfrastructureConfig.defaults date gs
 
                   let bulk () =
                       TrainingPhaseEngine.applyBulk coinFlip date 6 gs
@@ -874,7 +883,11 @@ module TrainingTests =
                   Expect.equal otherThread first "and on another thread"
 
                   let reseeded =
-                      TrainingPhaseEngine.applyWeekly coinFlip date { gs with ExecutionSeed = 0xBEEFUL }
+                      TrainingPhaseEngine.applyWeekly
+                          coinFlip
+                          InfrastructureConfig.defaults
+                          date
+                          { gs with ExecutionSeed = 0xBEEFUL }
 
                   Expect.notEqual reseeded.Players (fst first).Players "a different career seed rolls differently"
               }
@@ -934,7 +947,10 @@ module TrainingTests =
                       (trained.Fitness.MatchFitness - player.Fitness.MatchFitness)
                       "and on sharpness"
 
-                  Expect.equal preview.Target "Finishing" "the preview names the targeted group"
+                  Expect.equal
+                      preview.Target
+                      (TrainingPhaseEngine.TargetGroup Finishing)
+                      "the preview names the targeted group"
 
                   let previewRec = TrainingPhaseEngine.preview cfg date None true player
                   let trainedRec = TrainingPhaseEngine.trainPlayer cfg date None true player

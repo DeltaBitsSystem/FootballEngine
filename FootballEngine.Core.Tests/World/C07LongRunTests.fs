@@ -44,12 +44,13 @@ module C07LongRunTests =
           AcademyQuality = 1.0
           AcademyRevealed = false
           TeamSheet = None
-          Identity = None }
+          Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
+          Infrastructure = FootballEngine.World.ClubInfrastructure.neutral InfrastructureConfig.defaults }
 
     let private competition id name level leagueRules clubs =
         let roundDates =
             SeasonCalendar.leagueRoundDates
-                WorldEngineConfig.defaultWorldEngine
+                WorldEngineConfig.defaults
                 2026
                 (FixtureGen.leagueRounds (List.length clubs))
 
@@ -226,7 +227,8 @@ module C07LongRunTests =
             Contracted(
                 (ClubId 1),
                 { Salary = 1000m<eur>
-                  ExpiryYear = 2030 }
+                  ExpiryYear = 2030
+                  Clauses = ContractClauses.none }
             )
           TrainingPlan = Perform
           ExperienceModifiers = ExperienceModifiers.defaultModifiers

@@ -17,10 +17,8 @@ open FootballEngine.Icons
 module Board =
     let private tr key = Localization.resolve key []
 
-    let private pulse = WorldPulseConfig.defaultWorldPulse
-
     /// Thresholds come from the same config the simulation uses, so the gauge never disagrees with the sacking logic.
-    let zoneFor (ultimatum: int) (confidence: int) : TranslationKey * string =
+    let zoneFor (pulse: WorldPulseConfig) (ultimatum: int) (confidence: int) : TranslationKey * string =
         if confidence < ultimatum then
             TranslationKey.BoardZoneUltimatum, Theme.Danger
         elif confidence < pulse.BoardWarningThreshold then
@@ -28,8 +26,8 @@ module Board =
         else
             TranslationKey.BoardZoneSafe, Theme.Success
 
-    let confidenceZone (confidence: int) : TranslationKey * string =
-        zoneFor pulse.UltimatumThreshold confidence
+    let confidenceZone (pulse: WorldPulseConfig) (confidence: int) : TranslationKey * string =
+        zoneFor pulse pulse.UltimatumThreshold confidence
 
     /// The board's own patience: the line and the verdict word the gauge shows.
     let patienceKey (patience: int) : TranslationKey =
@@ -37,7 +35,7 @@ module Board =
         elif patience <= 35 then TranslationKey.BoardPatienceLow
         else TranslationKey.BoardPatienceMid
 
-    let fansBand (mood: int) : TranslationKey * string =
+    let fansBand (pulse: WorldPulseConfig) (mood: int) : TranslationKey * string =
         if mood < pulse.FansFuriousBelow then
             TranslationKey.FansBandFurious, Theme.Danger
         elif mood < pulse.FansRestlessBelow then
@@ -154,6 +152,11 @@ module Board =
             match gs.Clubs |> Map.tryFind gs.UserClubId with
             | None -> TextBlock.create [ TextBlock.text (tr TranslationKey.NoCareerLoaded) ] :> IView
             | Some club ->
+                // The career's own rules, so the gauge never disagrees with the sacking logic of this save.
+                let world =
+                    (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings))
+                        .World
+
                 let recent = club.RecentResults |> List.truncate 8
                 let news = pressureNews gs
 
@@ -176,11 +179,14 @@ module Board =
                                                 [ gauge
                                                       TranslationKey.BoardConfidenceTitle
                                                       club.BoardConfidence
-                                                      (zoneFor (Pressure.ultimatumLine pulse club) club.BoardConfidence)
+                                                      (zoneFor
+                                                          world.Pulse
+                                                          (Pressure.ultimatumLine world.Engine.Board world.Pulse club)
+                                                          club.BoardConfidence)
                                                   gauge
                                                       TranslationKey.BoardFansTitle
                                                       club.FansMood
-                                                      (fansBand club.FansMood) ] ]
+                                                      (fansBand world.Pulse club.FansMood) ] ]
                                       panel
                                           (tr TranslationKey.BoardObjectiveTitle)
                                           (StackPanel.create

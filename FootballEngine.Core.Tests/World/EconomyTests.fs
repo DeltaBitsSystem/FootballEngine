@@ -5,15 +5,19 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Phases
 open FootballEngine.World.Pulse
 
 // The reference values restate the formulas from the economy design in their own code, so a faulty helper in Economy
-// cannot agree with itself. Where a value is a default the test reads it from EconomyConfig.defaultEconomy.
+// cannot agree with itself. Where a value is a default the test reads it from EconomyConfig.defaults.
 module EconomyTests =
 
-    let private config = EconomyConfig.defaultEconomy
+    let private config = EconomyConfig.defaults
+
+    let private settleDay (gs: GameState) =
+        FinancePhase.run (WorldTestContext.onAgendaDay gs) gs
 
     let private monday =
         Seq.initInfinite (fun i -> WorldGenerationTests.startDate.Date.AddDays(float i))
@@ -86,22 +90,28 @@ module EconomyTests =
             "gate receipts"
             [ testCase "grow with the home club's reputation"
               <| fun _ ->
-                  let small = Economy.gateReceipts config 3000 3000 50 false false
-                  let large = Economy.gateReceipts config 6000 6000 50 false false
+                  let small =
+                      Economy.gateReceipts config RivalryConfig.defaults 3000 3000 50 false false
+
+                  let large =
+                      Economy.gateReceipts config RivalryConfig.defaults 6000 6000 50 false false
 
                   Expect.isGreaterThan large small "a bigger club sells more seats at a higher price"
 
               testCase "grow with the fans' mood, all else equal"
               <| fun _ ->
-                  let sullen = Economy.gateReceipts config 6000 6000 20 false false
-                  let euphoric = Economy.gateReceipts config 6000 6000 90 false false
+                  let sullen =
+                      Economy.gateReceipts config RivalryConfig.defaults 6000 6000 20 false false
+
+                  let euphoric =
+                      Economy.gateReceipts config RivalryConfig.defaults 6000 6000 90 false false
 
                   Expect.isGreaterThan euphoric sullen "a euphoric crowd fills more of the stadium"
 
               testCase "match the stated formula at the base fill"
               <| fun _ ->
                   Expect.equal
-                      (Economy.gateReceipts config 6000 6000 50 false false)
+                      (Economy.gateReceipts config RivalryConfig.defaults 6000 6000 50 false false)
                       (referenceGate 6000 6000 50 false)
                       "neutral mood and equal sides leave the base fill"
 
@@ -114,7 +124,7 @@ module EconomyTests =
                           FillRivalWeight = 0.5 }
 
                   Expect.equal
-                      (Economy.attendance packed 500 9999 100 true false)
+                      (Economy.attendance packed RivalryConfig.defaults 500 9999 100 true false)
                       (int (Math.Round(referenceCapacity 500, MidpointRounding.AwayFromZero)))
                       "a full house is the capacity, however strong the fans"
 
@@ -123,7 +133,7 @@ module EconomyTests =
                   let empty = { config with FillBase = 0.10 }
 
                   Expect.equal
-                      (Economy.attendance empty 6000 6000 50 false false)
+                      (Economy.attendance empty RivalryConfig.defaults 6000 6000 50 false false)
                       (int (Math.Round(referenceCapacity 6000 * config.FillMin, MidpointRounding.AwayFromZero)))
                       "a club never plays to less than the floor share of its seats" ]
 
@@ -135,9 +145,8 @@ module EconomyTests =
                   let start = generated ()
                   let club = firstClub start
                   let level = levelOf start club.Id
-                  let clock = WorldClockOps.init ()
 
-                  let onMonday = FinancePhase.make.Run clock { start with CurrentDate = monday }
+                  let onMonday = settleDay { start with CurrentDate = monday }
 
                   let broadcast = entriesFor "Broadcast" club.Id onMonday
                   let sponsorship = entriesFor "Sponsorship" club.Id onMonday
@@ -156,8 +165,7 @@ module EconomyTests =
                       "sponsorship scales with reputation"
 
                   let onTuesday =
-                      FinancePhase.make.Run
-                          clock
+                      settleDay
                           { onMonday with
                               CurrentDate = monday.AddDays 1.0 }
 
@@ -193,7 +201,7 @@ module EconomyTests =
                                   { comp with
                                       Fixtures = comp.Fixtures |> Map.add fixture.Id played } }
 
-                  let after = FinancePhase.make.Run (WorldClockOps.init ()) withResult
+                  let after = settleDay withResult
                   let home = withResult.Clubs[fixture.HomeClubId]
                   let away = withResult.Clubs[fixture.AwayClubId]
 
@@ -208,11 +216,11 @@ module EconomyTests =
 
                   Expect.isEmpty (entriesFor "Matchday" away.Id after) "the visiting club takes nothing at the gate"
 
-              testCase "a Monday bills each professional club a fifty-second of its facilities share, a Tuesday nothing"
+              testCase
+                  "a Monday bills each professional club a fifty-second of its facilities share and its levels' upkeep, a Tuesday nothing"
               <| fun _ ->
                   let start = generated ()
                   let club = firstClub start
-                  let clock = WorldClockOps.init ()
 
                   let facilitiesDebits (gs: GameState) =
                       gs.Clubs[club.Id].Finance.Ledger
@@ -231,12 +239,13 @@ module EconomyTests =
                               2
                           )
                       )
+                      // Every facility level is kept up through the same weekly bill.
+                      + FootballEngine.World.ClubInfrastructure.weeklyUpkeep InfrastructureConfig.defaults club
 
-                  let onMonday = FinancePhase.make.Run clock { start with CurrentDate = monday }
+                  let onMonday = settleDay { start with CurrentDate = monday }
 
                   let onTuesday =
-                      FinancePhase.make.Run
-                          clock
+                      settleDay
                           { onMonday with
                               CurrentDate = monday.AddDays 1.0 }
 
@@ -247,7 +256,7 @@ module EconomyTests =
               testCase "only professional clubs have a facilities bill"
               <| fun _ ->
                   let start = generated ()
-                  let bills = Economy.weeklyFacilitiesBills config start
+                  let bills = Economy.weeklyFacilitiesBills config InfrastructureConfig.defaults start
 
                   Expect.isNonEmpty bills "the generated world bills its clubs"
 
@@ -272,6 +281,9 @@ module EconomyTests =
                           Finance =
                               { start.Clubs[clubId].Finance with
                                   Cash = 40_000_000m<eur>
+                                  // With no shirt deal the sponsorship is read at the reputation's rate, as the formula
+                                  // below writes it; a running deal's fixed value is tested with the deals.
+                                  Sponsor = None
                                   BoardPolicy =
                                       { start.Clubs[clubId].Finance.BoardPolicy with
                                           MinimumCashReserve = 2_000_000m<eur> } } }
@@ -280,7 +292,8 @@ module EconomyTests =
                       { start with
                           Clubs = start.Clubs |> Map.add clubId club }
 
-                  let budgeted = (Economy.resetBudgets config gs).Clubs[clubId].Finance
+                  let budgeted =
+                      (Economy.resetBudgets config IdentityConfig.defaults gs).Clubs[clubId].Finance
 
                   let level, size =
                       gs.Competitions.Values
@@ -361,10 +374,14 @@ module EconomyTests =
                                                       MinimumCashReserve = 2_000_000m<eur> } } } }
 
                   let rich =
-                      (Economy.resetBudgets config (withCash 40_000_000m<eur>)).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config IdentityConfig.defaults (withCash 40_000_000m<eur>))
+                          .Clubs[clubId]
+                          .Finance.WageBudget
 
                   let poor =
-                      (Economy.resetBudgets config (withCash 2_000_000m<eur>)).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config IdentityConfig.defaults (withCash 2_000_000m<eur>))
+                          .Clubs[clubId]
+                          .Finance.WageBudget
 
                   Expect.isGreaterThan rich poor "the surplus adds to the wage budget"
 
@@ -396,7 +413,9 @@ module EconomyTests =
                                                   { start.Clubs[clubId].Finance.BoardPolicy with
                                                       MinimumCashReserve = 2_000_000m<eur> } } } }
 
-                  let budget = (Economy.resetBudgets config below).Clubs[clubId].Finance.WageBudget
+                  let budget =
+                      (Economy.resetBudgets config IdentityConfig.defaults below).Clubs[clubId].Finance.WageBudget
+
                   let expected = Economy.expectedAnnualRevenue config below clubId
 
                   Expect.isTrue
@@ -434,10 +453,10 @@ module EconomyTests =
                   let revenueBudget = expected * decimal config.WageRevenueRatio
 
                   let healthyBudget =
-                      (Economy.resetBudgets config healthy).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config IdentityConfig.defaults healthy).Clubs[clubId].Finance.WageBudget
 
                   let crisisBudget =
-                      (Economy.resetBudgets config crisis).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config IdentityConfig.defaults crisis).Clubs[clubId].Finance.WageBudget
 
                   Expect.isTrue
                       (abs (
@@ -476,7 +495,7 @@ module EconomyTests =
                                                       { start.Clubs[clubId].Finance.BoardPolicy with
                                                           MinimumCashReserve = cash } } } }
 
-                      (Economy.resetBudgets config gs).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config IdentityConfig.defaults gs).Clubs[clubId].Finance.WageBudget
 
                   let plan =
                       Economy.expectedAnnualRevenue config start clubId
@@ -616,13 +635,13 @@ module EconomyTests =
               testCase "insolvency is half a year of wages in the red"
               <| fun _ ->
                   Expect.equal
-                      WorldEngineConfig.defaultWorldEngine.InsolvencyWageYears
+                      WorldEngineConfig.defaults.InsolvencyWageYears
                       0.5
                       "a year is too late once income exists"
 
               testCase "a crisis line at or past insolvency is rejected"
               <| fun _ ->
-                  let engine = WorldEngineConfig.defaultWorldEngine
+                  let engine = WorldEngineConfig.defaults
                   let insolvencyShare = engine.InsolvencyWageYears * engine.Economy.WageRevenueRatio
 
                   let errors =

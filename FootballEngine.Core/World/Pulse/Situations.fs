@@ -18,8 +18,6 @@ module Situations =
           Positive: bool
           FollowUp: SituationFollowUp option }
 
-    let private economy = WorldEngineConfig.defaultWorldEngine.Economy
-
     let private userSquad (gs: GameState) : Player list =
         GameState.getSquad gs.UserClubId gs |> List.sortBy _.Id
 
@@ -99,26 +97,23 @@ module Situations =
 
     // ---- detectors ---------------------------------------------------------------------------------------
 
-    let private wageDemands (config: WorldSituationConfig) (gs: GameState) : SituationKind list =
+    let private wageDemands
+        (config: WorldSituationConfig)
+        (pulse: WorldPulseConfig)
+        (gs: GameState)
+        : SituationKind list =
         userSquad gs
         |> contracted
         |> List.choose (fun p ->
-            match Player.contractOf p, PlayerSpells.current p with
-            | Some contract, Some spell when
-                PlayerStories.isRegular WorldPulseConfig.defaultWorldPulse gs p
+            // The rule an AI club answers at its contract desk; in the user's squad it is a situation to decide.
+            if
+                ContractRules.outgrown config p
+                && PlayerStories.isRegular pulse gs p
                 && not (openFor p.Id gs)
-                ->
-                let rise = p.CurrentSkill - spell.SkillAtJoin
-
-                let underpaid =
-                    Money.toFloat contract.Salary < config.WageSalaryShare
-                                                    * Money.toFloat (Player.playerSalary p.CurrentSkill)
-
-                if rise >= config.WageSkillRise && underpaid then
-                    Some(SituationKind.WageDemand p.Id)
-                else
-                    None
-            | _ -> None)
+            then
+                Some(SituationKind.WageDemand p.Id)
+            else
+                None)
 
     let private familyLeaves (config: WorldSituationConfig) (date: DateTime) (gs: GameState) : SituationKind list =
         // A week with a cup tie is not a week a player can be spared; the leave waits for the next one.
@@ -215,8 +210,14 @@ module Situations =
             && not (openFor p.Id gs))
         |> List.map (fun p -> SituationKind.PlayingTimeDemand p.Id)
 
-    let private eligible (config: WorldSituationConfig) (today: AgendaEvent list) (date: DateTime) (gs: GameState) =
-        [ yield! wageDemands config gs
+    let private eligible
+        (config: WorldSituationConfig)
+        (pulse: WorldPulseConfig)
+        (today: AgendaEvent list)
+        (date: DateTime)
+        (gs: GameState)
+        =
+        [ yield! wageDemands config pulse gs
           yield! playingTimeDemands gs
           yield! familyLeaves config date gs
           yield! tips config date gs
@@ -287,11 +288,12 @@ module Situations =
 
     let private chooseAndRaise
         (config: WorldSituationConfig)
+        (pulse: WorldPulseConfig)
         (today: AgendaEvent list)
         (date: DateTime)
         (gs: GameState)
         =
-        let candidates = eligible config today date gs
+        let candidates = eligible config pulse today date gs
 
         match candidates with
         | [] -> gs
@@ -307,6 +309,7 @@ module Situations =
 
     /// Board money is a share of what the club can expect to earn, and the objective moves one step up with it.
     let private acceptBoardTerms
+        (economy: EconomyConfig)
         (config: WorldSituationConfig)
         (clubId: ClubId)
         (gs: GameState)
@@ -354,6 +357,7 @@ module Situations =
 
 
     let private resolve
+        (economy: EconomyConfig)
         (config: WorldSituationConfig)
         (gs: GameState)
         (situation: Situation)
@@ -450,7 +454,7 @@ module Situations =
         | SituationKind.JournalistTip _, SituationChoice.DeclineTip -> outcome gs false None
 
         | SituationKind.BoardOffer clubId, SituationChoice.AcceptBoardTerms ->
-            acceptBoardTerms config clubId gs
+            acceptBoardTerms economy config clubId gs
             |> Result.bind (fun state -> outcome state true None)
 
         | SituationKind.BoardOffer _, SituationChoice.KeepObjective -> outcome gs false None
@@ -509,8 +513,14 @@ module Situations =
         |> GameState.markMessageActionTaken situation.MessageId
 
     /// Applies one answer to a situation that is still open, and marks its message as acted on.
-    let private settle (config: WorldSituationConfig) (situation: Situation) (choice: SituationChoice) (gs: GameState) =
-        match resolve config gs situation choice with
+    let private settle
+        (economy: EconomyConfig)
+        (config: WorldSituationConfig)
+        (situation: Situation)
+        (choice: SituationChoice)
+        (gs: GameState)
+        =
+        match resolve economy config gs situation choice with
         | Error _ -> gs
         | Ok outcome ->
             let closed =
@@ -555,24 +565,29 @@ module Situations =
 
     /// The user's answer. An answer that is not an option of the situation, or a second answer to it, changes nothing.
     let answer
-        (config: WorldSituationConfig)
+        (engine: WorldEngineConfig)
         (situationId: SituationId)
         (choice: SituationChoice)
         (gs: GameState)
         : GameState =
         match gs.Situations |> List.tryFind (fun s -> s.Id = situationId) with
         | Some situation when SituationRules.isOpen situation && List.contains choice situation.Options ->
-            settle config situation choice gs
+            settle engine.Economy engine.Situations situation choice gs
         | _ -> gs
 
     /// A situation the user never answered takes its default on the day it expires. A default that cannot apply closes
     /// the situation with no consequence, so the inbox never holds a decision that can no longer be made.
-    let private lapse (config: WorldSituationConfig) (date: DateTime) (gs: GameState) : GameState =
+    let private lapse
+        (economy: EconomyConfig)
+        (config: WorldSituationConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : GameState =
         gs.Situations
         |> List.filter (fun s -> SituationRules.isOpen s && date.Date >= s.Expires.Date)
         |> List.fold
             (fun (acc: GameState) situation ->
-                let applied = settle config situation situation.Default acc
+                let applied = settle economy config situation situation.Default acc
 
                 if
                     applied.Situations
@@ -800,14 +815,15 @@ module Situations =
     /// The daily pass: lapses and follow-ups first, then the milestones of the day, then at most one new situation on
     /// the weeks' start (or the winter window's opening). The news a debut earns is returned for the desk to judge.
     let apply
-        (config: WorldSituationConfig)
+        (engine: WorldEngineConfig)
         (pulse: WorldPulseConfig)
         (today: AgendaEvent list)
         (fresh: MatchFacts.PlayedMatch list)
         (date: DateTime)
         (gs: GameState)
         : GameState * NewsCandidate list =
-        let gs = lapse config date gs |> followUps config date
+        let config = engine.Situations
+        let gs = lapse engine.Economy config date gs |> followUps config date
         let gs = upsetMilestones pulse fresh gs
         let gs, news = debutMilestones gs
 
@@ -816,7 +832,7 @@ module Situations =
 
         let gs =
             if (weekly || windowOpen) && not (raisedThisWeek config date gs) then
-                chooseAndRaise config today date gs
+                chooseAndRaise config pulse today date gs
             else
                 gs
 

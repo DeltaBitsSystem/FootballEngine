@@ -81,7 +81,7 @@ module RosterTests =
     let private squadSet (club: ClubId) (gs: GameState) = Set.ofList gs.Clubs[club].Squad
 
     let private seasonViolations (gs: GameState) =
-        WorldInvariants.check WorldEngineConfig.defaultWorldEngine gs
+        WorldInvariants.check WorldEngineConfig.defaults gs
         |> List.filter (fun v -> v.Code = "SQUAD-AFFILIATION" || v.Code = "PLAYER-TWO-CLUBS")
 
     let tests =
@@ -98,7 +98,8 @@ module RosterTests =
 
                   let contract =
                       { Salary = 1000m<eur>
-                        ExpiryYear = gs.Season + 2 }
+                        ExpiryYear = gs.Season + 2
+                        Clauses = ContractClauses.none }
 
                   let signed = Roster.sign buyer contract player.Id gs
 

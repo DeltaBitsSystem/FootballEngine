@@ -339,7 +339,7 @@ module AppState =
             (fun ex -> AppMsgs.GameLoaded(requestId, slot, Error(Corrupt(slot, ex.Message))))
 
     let private manage (command: ManagerCommand) (gs: GameState) : Result<GameState, ManagerError> =
-        ManagerCommands.handle WorldEngineConfig.defaultWorldEngine gs command
+        ManagerCommands.handle WorldEngineConfig.defaults gs command
 
     /// A lineup edit the head coach cannot take (the club has none) leaves the game as it was.
     let private editLineup (change: Lineup option -> Lineup option) (gs: GameState) : GameState =
@@ -643,11 +643,7 @@ module AppState =
                 Cmd.none
             | InGame(gs, _), AcceptJobOffer offerId ->
                 match
-                    FootballEngine.World.Pulse.JobMarket.accept
-                        WorldPulseConfig.defaultWorldPulse
-                        gs.CurrentDate
-                        offerId
-                        gs
+                    FootballEngine.World.Pulse.JobMarket.accept WorldPulseConfig.defaults gs.CurrentDate offerId gs
                 with
                 | Ok hired ->
                     let clubName =
@@ -944,7 +940,8 @@ module AppState =
             withGame (fun gs ->
                 let newGs =
                     FootballEngine.World.Pulse.Situations.answer
-                        FootballEngine.Domain.WorldEngineConfig.defaultWorldEngine.Situations
+                        (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings))
+                            .World.Engine
                         situationId
                         choice
                         gs
@@ -1162,6 +1159,8 @@ module AppState =
                         Match =
                             { MatchSlice.clearState with
                                 Camera = state.Match.Camera
+                                ReadPlay = state.Match.ReadPlay
+                                CleanView = state.Match.CleanView
                                 RuntimeId = Some runtimeId
                                 RequestedMatchId = Some matchId
                                 Live = None } }

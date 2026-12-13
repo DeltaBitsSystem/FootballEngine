@@ -22,6 +22,8 @@ type TransferError =
     | UnknownNegotiation
     | NegotiationNotOpen
     | NotYourNegotiation
+    /// The buyer is under a registration embargo and may sign no one.
+    | RegistrationEmbargo
 
 type TransferEvent =
     | OfferOpened of Negotiation
@@ -52,7 +54,9 @@ module Transfers =
           SellerClubId = seller
           PlayerId = player
           Stage = stage
-          Deadline = deadline }
+          Deadline = deadline
+          MaxFee = None
+          BidsClose = None }
 
     /// Stores a negotiation and moves the counter past its id, so ids stay unique whoever opened it.
     let register (negotiation: Negotiation) (gs: GameState) : GameState =
@@ -173,6 +177,8 @@ module Transfers =
                 | Some seller ->
                     if not (MarketConfig.windowOpen market gs.CurrentDate) then
                         Error WindowClosed
+                    elif buyer.Finance.Control = FinancialControl.Embargo then
+                        Error RegistrationEmbargo
                     elif not (canAfford buyer fee (suggestedSalary player)) then
                         Error CannotAfford
                     else

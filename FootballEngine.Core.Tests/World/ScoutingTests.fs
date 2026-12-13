@@ -5,6 +5,7 @@ open FootballEngine
 open System
 open Expecto
 open FootballEngine.Domain
+open FootballEngine.Core.Tests.Infrastructure
 open FootballEngine.World
 open FootballEngine.World.Agents
 open FootballEngine.World.Phases
@@ -12,8 +13,8 @@ open FootballEngine.World.Supervisors
 
 module WorldScoutingTests =
 
-    let private config = WorldEngineConfig.defaultWorldEngine.Scouting
-    let private population = WorldEngineConfig.defaultWorldEngine.Population
+    let private config = WorldEngineConfig.defaults.Scouting
+    let private population = WorldEngineConfig.defaults.Population
     let private day0 = WorldGenerationTests.startDate.Date
 
     let private baseWorld () =
@@ -57,10 +58,11 @@ module WorldScoutingTests =
         | Error error -> failtestf "assignment not stored: %A" error
 
     let private onDay (offset: int) (gs: GameState) =
-        ScoutingSupervisor.resolve
-            config
+        let onDay =
             { gs with
                 CurrentDate = day0.AddDays(float offset) }
+
+        ScoutingSupervisor.resolve (WorldTestContext.at onDay) onDay
 
     let private reportsIn (gs: GameState) =
         gs.Market.Events
@@ -229,7 +231,8 @@ module WorldScoutingTests =
                                       { gs.Clubs.[user] with
                                           AcademyQuality = population.AcademyQualityMax } }
 
-                  let withProspect = YouthGen.generateOne population user hidden
+                  let withProspect =
+                      YouthGen.generateOne population InfrastructureConfig.defaults user hidden
 
                   let prospect =
                       withProspect.Players.Values
@@ -263,7 +266,8 @@ module WorldScoutingTests =
                                       { gs.Clubs.[user] with
                                           AcademyQuality = 1.0 } }
 
-                  let plainProspect = YouthGen.generateOne population user ordinary
+                  let plainProspect =
+                      YouthGen.generateOne population InfrastructureConfig.defaults user ordinary
 
                   let plain =
                       plainProspect.Players.Values

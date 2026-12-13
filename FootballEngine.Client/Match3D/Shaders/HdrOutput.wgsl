@@ -123,6 +123,11 @@ fn quadAverage(pixel: vec2<i32>, value: f32, depth: f32) -> f32 {
     x = max(mix(vec3<f32>(luminance), x, settings.grade.x), vec3<f32>(0.0));
     x = 0.18 * pow(x / 0.18, vec3<f32>(settings.grade.y));
     // ACES-style SDR fit; the floating scene remains unexposed and unclipped until this pass.
-    let mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
+    var mapped = clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
+    // Restrained broadcast lens falloff at the far corners frames the pitch without darkening gameplay.
+    let screenSize = vec2<f32>(textureDimensions(scene));
+    let centered = (position.xy / screenSize) * 2.0 - vec2<f32>(1.0);
+    let vignette = 1.0 - smoothstep(0.65, 1.55, length(centered)) * 0.07;
+    mapped *= vignette;
     return vec4<f32>(mapped, 1.0);
 }

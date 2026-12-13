@@ -41,11 +41,11 @@ module UpdateTransfer =
         |> pushNotification NotificationIcons.error (tr "Encargo no creado" "Assignment not created") message,
         Cmd.none
 
-    let private market = WorldEngineConfig.defaultWorldEngine.Market
-    let private people = WorldEngineConfig.defaultWorldEngine.People
+    let private market = WorldEngineConfig.defaults.Market
+    let private people = WorldEngineConfig.defaults.People
 
     let private manage (command: ManagerCommand) (gs: GameState) : Result<GameState, ManagerError> =
-        ManagerCommands.handle WorldEngineConfig.defaultWorldEngine gs command
+        ManagerCommands.handle WorldEngineConfig.defaults gs command
 
     let private unavailableScouting =
         tr "El jugador o el scout ya no están disponibles." "The player or scout is no longer available."
@@ -346,6 +346,15 @@ module UpdateTransfer =
                             NotificationIcons.error
                             (tr "Mercado cerrado" "Market closed")
                             (tr "La ventana de fichajes está cerrada." "The transfer window is closed."),
+                        Cmd.none
+                    | Error RegistrationEmbargo ->
+                        state
+                        |> pushNotification
+                            NotificationIcons.error
+                            (tr "Fichajes bloqueados" "Registration embargo")
+                            (tr
+                                "Las deudas del club superan el límite: no puede inscribir jugadores nuevos."
+                                "The club's debt is past its limit: it may not register new players."),
                         Cmd.none
                     | Error _ -> state, Cmd.none)
 

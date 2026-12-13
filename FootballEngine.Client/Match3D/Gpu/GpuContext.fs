@@ -169,7 +169,12 @@ type GpuContext private (runtime: WebGpuRuntime.Shared) =
                         |> Option.defaultValue (Error(CreationFailed "a supported presentation alpha mode"))
 
                 let! presentMode =
-                    if Array.contains PresentMode.Mailbox presentModes then
+                    if
+                        ViewerDiagnostics.wantsImmediatePresent ()
+                        && Array.contains PresentMode.Immediate presentModes
+                    then
+                        Ok PresentMode.Immediate
+                    elif Array.contains PresentMode.Mailbox presentModes then
                         Ok PresentMode.Mailbox
                     // FIFO remains a supported presentation mode, not a legacy renderer or quality fallback.
                     elif Array.contains PresentMode.Fifo presentModes then

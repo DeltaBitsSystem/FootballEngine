@@ -96,8 +96,8 @@ module NationalTeamGen =
               CoordinationMemory = CoordinationMemory.defaultMemory
               ScoutingMemory = Map.empty
               Kit = None
-              BoardConfidence = WorldPulseConfig.defaultWorldPulse.InitialBoardConfidence
-              FansMood = WorldPulseConfig.defaultWorldPulse.InitialFansMood
+              BoardConfidence = WorldPulseConfig.defaults.InitialBoardConfidence
+              FansMood = WorldPulseConfig.defaults.InitialFansMood
               RecentResults = []
               ManagerSince = None
               Board = { Patience = 50; Ambition = 50 }
@@ -107,7 +107,8 @@ module NationalTeamGen =
               AcademyQuality = 1.0
               AcademyRevealed = false
               TeamSheet = None
-              Identity = None }
+              Identity = FootballEngine.World.ClubPolicy.neutral WorldEngineConfig.defaults.Identity None
+              Infrastructure = FootballEngine.World.ClubInfrastructure.none }
 
         club, coach
 
