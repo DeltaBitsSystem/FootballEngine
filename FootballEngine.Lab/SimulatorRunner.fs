@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open FootballEngine.Core.Match
 open FootballEngine.Core.Tests.Infrastructure

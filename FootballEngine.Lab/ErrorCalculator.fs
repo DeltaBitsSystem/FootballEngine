@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 /// Error surface: each metric is scored against a band; the total is the sum
 /// of per-metric squared errors. Zero error = inside every band.

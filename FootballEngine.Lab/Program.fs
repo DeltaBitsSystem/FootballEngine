@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open FootballEngine
 
@@ -205,9 +205,9 @@ module Program =
                         lastBall <- "save"
                         add "keeper: save"
                     | EventData.Goal _ ->
-                        let spin = abs (float world.State.Ball.Spin.Z)
+                        let _spin = abs (float world.State.Ball.Spin.Z)
 
-                        let speed =
+                        let _speed =
                             sqrt (
                                 float world.State.Ball.Position.Vx ** 2.0
                                 + float world.State.Ball.Position.Vy ** 2.0
@@ -339,7 +339,6 @@ module Program =
                     | EventData.FootContact _
                     | EventData.PhysicalContact _ -> passer <- None
                     | EventData.SetPiece(SetPieceKind.Corner, side) when passer.IsSome ->
-                        let ball = world.State.Ball
                         examples.Add $"seed {seed} corner t{event.Tick} for {side} | {pass} | {closestAt} | {atGate}"
                         passer <- None
                     | _ -> ())
@@ -540,22 +539,55 @@ module Program =
             else
                 1
 
+    let private benchCmd (ownThread: bool) (cfg: BalanceConfig) (seed: uint64) : int =
+        SimulatorRunner.runWith ownThread Scheduler.systems cfg seed |> ignore
+        let allocatedBefore = System.GC.GetTotalAllocatedBytes true
+        let sw = System.Diagnostics.Stopwatch.StartNew()
+        let ticks = SimulatorRunner.runWith ownThread Scheduler.systems cfg seed
+        sw.Stop()
+
+        let allocatedMb =
+            float (System.GC.GetTotalAllocatedBytes true - allocatedBefore) / 1e6
+
+        printfn
+            "bench (ownThread=%b): %.0f ms wall, %d ticks, %.2f us/tick, %.1f MB allocated"
+            ownThread
+            sw.Elapsed.TotalMilliseconds
+            ticks
+            (sw.Elapsed.TotalMilliseconds * 1000.0 / float ticks)
+            allocatedMb
+
+        0
+
     /// One FNV-1a hash over every applied event of each seed's match: an optimisation must leave it unchanged.
     let private hashCmd (ownThread: bool) (cfg: BalanceConfig) (seeds: uint64[]) =
         let digest seed =
             let mutable hash = 14695981039346656037UL
             let mutable count = 0
 
-            let world =
-                SimulatorRunner.runObservedOn ownThread cfg seed (fun _ events ->
-                    for event in events do
-                        count <- count + 1
+            let outcome =
+                let ctx = SimulatorRunner.corpusContext cfg seed
 
-                        // MatchEvent.id hashes every field bit-exactly; `%A` rounded floats to 10 digits and cost
-                        // more than the match itself.
-                        let (EventId id) = MatchEvent.id event
-                        hash <- (hash ^^^ uint64 (int event.Tick)) * 1099511628211UL
-                        hash <- (hash ^^^ id) * 1099511628211UL)
+                match Simulator.start Scheduler.systems ctx seed MatchRunMode.Fast with
+                | Error error -> failwithf "match session rejected: %A" error
+                | Ok session ->
+                    if ownThread then
+                        MatchSession.runCognitionOnOwnThread session
+
+                    match MatchSession.finish session with
+                    | Ok outcome -> outcome
+                    | Error error -> failwithf "match did not finish: %A" error
+
+            for event in outcome.Events do
+                count <- count + 1
+
+                // MatchEvent.id hashes every field bit-exactly; `%A` rounded floats to 10 digits and cost
+                // more than the match itself.
+                let (EventId id) = MatchEvent.id event
+                hash <- (hash ^^^ uint64 (int event.Tick)) * 1099511628211UL
+                hash <- (hash ^^^ id) * 1099511628211UL
+
+            let world = outcome.Final
 
             seed, hash, count, world.State.HomeScore, world.State.AwayScore
 
@@ -675,6 +707,7 @@ module Program =
             | [ "profile" ] -> profileCmd ownThread 0 cfg 42UL None
             | [ "profile"; "--warm"; n ] -> profileCmd ownThread (int n) cfg 42UL None
             | [ "profile"; "--gate"; path ] -> profileCmd ownThread 2 cfg 42UL (Some path)
+            | [ "bench" ] -> benchCmd ownThread cfg 42UL
             | "quick-fit" :: rest ->
                 let perPair = defaultArgs rest [ "6" ] |> List.head |> int
                 printfn "%A" (QuickFit.fit cfg perPair)
@@ -839,6 +872,109 @@ module Program =
             | "styles" :: rest ->
                 StyleMatrix.run (List.contains "--own-formation" rest) cfg (countArg rest 10) (seedBaseArg rest)
                 0
+            | "collective-audit" :: rest ->
+                let mirror = List.contains "--mirror" rest
+
+                let skill =
+                    match List.tryFindIndex ((=) "--skill") rest with
+                    | Some i when i + 1 < rest.Length -> float32 (float rest[i + 1])
+                    | _ -> 70.0f
+
+                let positional =
+                    rest
+                    |> List.indexed
+                    |> List.filter (fun (i, arg) ->
+                        arg <> "--mirror"
+                        && arg <> "--skill"
+                        && arg <> "--seed-base"
+                        && not (i > 0 && (rest[i - 1] = "--skill" || rest[i - 1] = "--seed-base")))
+                    |> List.map snd
+
+                let n = countArg positional 4
+                CollectiveAudit.run mirror skill cfg (seedBaseArg rest) n |> ignore
+                0
+            | "philosophy-audit" :: rest ->
+                CollectiveAudit.philosophyAudit cfg (seedBaseArg rest) (countArg rest 2)
+                0
+            | "stat-audit" :: rest ->
+                AttributeAudit.run cfg (seedBaseArg rest) (countArg rest 2)
+                0
+            | "play-film" :: rest ->
+                let mirror = List.contains "--mirror" rest
+
+                let skill =
+                    match List.tryFindIndex ((=) "--skill") rest with
+                    | Some i when i + 1 < rest.Length -> float32 (float rest[i + 1])
+                    | _ -> 70.0f
+
+                let outDir =
+                    match List.tryFindIndex ((=) "--out") rest with
+                    | Some i when i + 1 < rest.Length -> rest[i + 1]
+                    | _ -> "artifacts/lab/clips/latest"
+
+                let seed =
+                    rest
+                    |> List.indexed
+                    |> List.tryPick (fun (i, arg) ->
+                        if
+                            arg = "--mirror"
+                            || arg = "--skill"
+                            || arg = "--out"
+                            || (i > 0 && (rest[i - 1] = "--skill" || rest[i - 1] = "--out"))
+                        then
+                            None
+                        else
+                            match UInt64.TryParse arg with
+                            | true, v -> Some v
+                            | _ -> None)
+                    |> Option.defaultValue 42UL
+
+                PlayFilm.run seed mirror skill outDir cfg
+            | "play-scenarios" :: rest ->
+                let outDir =
+                    match List.tryFindIndex ((=) "--out") rest with
+                    | Some i when i + 1 < rest.Length -> rest[i + 1]
+                    | _ -> "artifacts/lab/clips/scenarios"
+
+                PlayFilm.runScenarios outDir cfg
+            | "train-collective" :: rest ->
+                let refit = List.contains "--refit-beliefs" rest
+
+                let numbers =
+                    rest
+                    |> List.indexed
+                    |> List.filter (fun (i, arg) ->
+                        arg <> "--refit-beliefs"
+                        && arg <> "--seed-base"
+                        && not (i > 0 && rest[i - 1] = "--seed-base"))
+                    |> List.choose (fun (_, arg) ->
+                        match Int32.TryParse arg with
+                        | true, v -> Some v
+                        | _ -> None)
+
+                let gens = numbers |> List.tryItem 0 |> Option.defaultValue 8
+                let pop = numbers |> List.tryItem 1 |> Option.defaultValue 10
+                let matches = numbers |> List.tryItem 2 |> Option.defaultValue 4
+                LabTrainer.run LabTrainer.Collective cfg gens pop matches (seedBaseArg rest) refit
+            | "train-stats" :: rest ->
+                let refit = List.contains "--refit-beliefs" rest
+
+                let numbers =
+                    rest
+                    |> List.indexed
+                    |> List.filter (fun (i, arg) ->
+                        arg <> "--refit-beliefs"
+                        && arg <> "--seed-base"
+                        && not (i > 0 && rest[i - 1] = "--seed-base"))
+                    |> List.choose (fun (_, arg) ->
+                        match Int32.TryParse arg with
+                        | true, v -> Some v
+                        | _ -> None)
+
+                let gens = numbers |> List.tryItem 0 |> Option.defaultValue 6
+                let pop = numbers |> List.tryItem 1 |> Option.defaultValue 8
+                let matches = numbers |> List.tryItem 2 |> Option.defaultValue 4
+                LabTrainer.run LabTrainer.Stats cfg gens pop matches (seedBaseArg rest) refit
             | "world-validate" :: rest ->
                 let countries =
                     match rest |> List.tryFindIndex ((=) "--countries") with

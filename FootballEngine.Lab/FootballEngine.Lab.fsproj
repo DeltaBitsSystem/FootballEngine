@@ -2,6 +2,8 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
+    <OtherFlags>--warnon:1182</OtherFlags>
+    <UseFenixPackages Condition="'$(UseFenixPackages)' == ''">false</UseFenixPackages>
     <!-- Matches run in parallel; one heap per core keeps them from serialising on collections. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
@@ -23,10 +25,24 @@
     <Compile Include="AttackReport.fs"/>
     <Compile Include="BeliefFit.fs"/>
     <Compile Include="StyleMatrix.fs"/>
+    <Compile Include="CollectiveAudit.fs"/>
+    <Compile Include="AttributeAudit.fs"/>
+    <Compile Include="LabTrainer.fs"/>
+    <Compile Include="ClipRenderer.fs"/>
+    <Compile Include="PlayFilm.fs"/>
     <Compile Include="Program.fs"/>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../FootballEngine.Core/FootballEngine.Core.fsproj"/>
     <ProjectReference Include="../FootballEngine.Core.Tests/FootballEngine.Core.Tests.fsproj"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">
+    <ProjectReference Include="../external/Fenix/src/Fenix.Core/Fenix.Core.fsproj"/>
+    <ProjectReference Include="../external/Fenix/src/Gpu/Fenix.Gpu/Fenix.Gpu.fsproj"/>
+    <ProjectReference Include="../external/Fenix/src/Rendering/Fenix.Render/Fenix.Render.fsproj"/>
+    <ProjectReference Include="../external/Fenix/src/Rendering/Fenix.Render.WebGPU/Fenix.Render.WebGPU.fsproj"/>
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseFenixPackages)' == 'true'">
+    <PackageReference Include="Fenix.Gpu"/>
   </ItemGroup>
 </Project>

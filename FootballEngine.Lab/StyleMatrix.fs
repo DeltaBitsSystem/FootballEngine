@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open FootballEngine.Domain
 open FootballEngine.Core.Match
@@ -308,7 +308,7 @@ module StyleMatrix =
                 MatchCorpus.runObserved ctx seed (fun world events ->
                     for event in events do
                         match event.Data with
-                        | EventData.Pass(passer, Some receiver, _, _, true, fromX, fromY, toX, toY) ->
+                        | EventData.Pass(passer, Some _receiver, _, _, true, fromX, fromY, toX, toY) ->
                             match MatchWorld.sideOfPlayer ctx passer with
                             | ValueSome side ->
                                 let goalX = float (MatchMath.ownGoalX (MatchWorld.oppOf side))

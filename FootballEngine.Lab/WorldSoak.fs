@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open FootballEngine
 
@@ -324,7 +324,7 @@ module WorldSoak =
                 | None, Some newClub ->
                     freeSignings <- freeSignings + 1
                     bump arrivals newClub
-                | Some fromClub, None -> releases <- releases + 1
+                | Some _fromClub, None -> releases <- releases + 1
                 | None, None -> ()
 
             tallyRevenue income seen gs
@@ -612,7 +612,7 @@ module WorldSoak =
                 | YouthProspect _ -> true
                 | _ -> false)
 
-        let retired = players |> List.filter (fun p -> p.Affiliation = Retired)
+        let _retired = players |> List.filter (fun p -> p.Affiliation = Retired)
 
         let unemployedCoaches =
             gs.Staff.Values

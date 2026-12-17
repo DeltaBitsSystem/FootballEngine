@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open System
 open System.Collections.Generic

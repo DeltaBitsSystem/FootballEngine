@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open FootballEngine
 
@@ -791,11 +791,11 @@ module SetPieceReport =
                                 ballY <- float session.World.State.Ball.Position.Y
                                 ballZ <- float session.World.State.Ball.Position.Z
                                 outcome <- Some "saved"
-                            | EventData.Woodwork(_, _, wx, wy, wz) when kickedAt >= 0 ->
+                            | EventData.Woodwork(_, _, _wx, wy, wz) when kickedAt >= 0 ->
                                 ballY <- float wy
                                 ballZ <- float wz
                                 outcome <- Some "woodwork"
-                            | EventData.Shot(_, ShotResult.OffTarget, _, _, sx, sy) when kickedAt >= 0 ->
+                            | EventData.Shot(_, ShotResult.OffTarget, _, _, _sx, sy) when kickedAt >= 0 ->
 
                                 ballY <- float sy
                                 ballZ <- beforeZ

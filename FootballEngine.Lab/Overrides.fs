@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open Microsoft.FSharp.Reflection
 open FootballEngine.Core.Match

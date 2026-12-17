@@ -1,4 +1,4 @@
-namespace Training
+namespace FootballEngine.Lab
 
 open FootballEngine
 
@@ -282,9 +282,9 @@ module KeeperReport =
                         let keeperX = float (MatchWorld.posX team.Frame slot)
                         let x = float ball.Position.X
                         let y = float ball.Position.Y
-                        let ky = float (MatchWorld.posY team.Frame slot)
+                        let _ky = float (MatchWorld.posY team.Frame slot)
                         let along = (keeperX - goalX) / (x - goalX)
-                        let lineY = y * along
+                        let _lineY = y * along
 
                         current <-
                             Some
