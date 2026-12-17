@@ -2,7 +2,7 @@
 
 FootballEngine is a free, open source football management game. You run a club: pick the tactics, plan the training, buy and sell players and keep the board satisfied. Each match is simulated player by player, and you can watch it in 3D, adjust from the touchline and replay it afterwards to see where it was won or lost.
 
-https://github.com/user-attachments/assets/d3b9d8ca-e678-4be0-86e9-7633ef8d0555
+https://github.com/user-attachments/assets/0b8356db-77a4-4a28-95ea-0ef918b7e6e9
 
 > **In development.** You can start a career and play a full season, though parts of the game are still missing or unfinished. The first public demo is planned for January 2027. See [Where it stands](#where-it-stands).
 
@@ -26,19 +26,19 @@ Each player reads the pitch and picks a pass, a run, a press or a cover position
 
 The clips below were picked by the game itself. `scripts/media.fsx` plays the same fixture with 48 seeds, reads every goal's events and ranks the moves by where the ball was won, how many players combined, which pattern connected and how far the shot came from. Each goal is recorded twice, once as it plays and once with the play reading on: numbered passes, the pattern and its stage, the defending line, and who presses and who covers.
 
-**A switch of play and a shot from 32 metres.** The away side picks up a loose ball in midfield and starts to draw the press to one side and switch. The home side, by its manager's plan, drops back instead of pressing. Five away players combine in three passes, and the shot comes from 32 metres.
+**From a goal kick: drawing the press and switching play.** The away side restarts from a goal kick 100 metres out and builds through a draw-and-switch pattern. Four players combine in two passes, ending with a cross and a finish from 14 metres.
 
-https://github.com/user-attachments/assets/91aad281-e2f0-4a63-a5c3-d4c4b51480e7
+https://github.com/user-attachments/assets/80df32a0-eb86-47ee-9e61-77a6850e3900
 
-https://github.com/user-attachments/assets/711ba2c9-fc0f-4022-a19d-5dc180ea2c1e
+https://github.com/user-attachments/assets/12d5b016-a42a-4c67-871c-fbf65543a5c3
 
-**From a throw-in, two patterns in a row.** The home side restarts 61 metres from goal with a patient build-up. When that one breaks down, a second pattern starts, and the move ends with a finish from five metres after four passes between five players.
+**From a throw-in: working space from 84 metres.** The home side restarts from a throw-in 84 metres from goal. Four players combine in two passes before Gabriel Medina finishes from 26 metres.
 
-https://github.com/user-attachments/assets/37d5ad55-c695-4154-b557-610c6e338131
+https://github.com/user-attachments/assets/37ef961c-47b0-460f-845e-c37fd0428ace
 
-https://github.com/user-attachments/assets/689c6fe8-f8c1-47e8-8429-2ffbe653b26e
+https://github.com/user-attachments/assets/f981ff55-9f51-43e3-8927-88187e50d56f
 
-[docs/media/CATALOG.md](docs/media/CATALOG.md) lists all six recorded goals with their seeds and the command that records each one again. The same search shows a gap: across the 146 goals of those 48 matches, the median move lasts 32 seconds and the best ones use three or four passes in close to a minute. Players carry the ball far longer than real players do between passes.
+[docs/media/CATALOG.md](docs/media/CATALOG.md) lists all three recorded goals with their seeds and the command that records each one again. Across the 157 goals of those 48 seeds, the median move lasts 37 seconds (up to 5 passes).
 
 ### The ground
 
@@ -142,12 +142,12 @@ You can start a career, play a season, watch your matches in 3D and replay them.
 
 | Area | Works | Missing |
 |---|---|---|
-| Match | 40 Hz simulation with ball physics, contacts, refereeing, highlight modes and deterministic replays | Deeper perception, set piece routines, tighter calibration on corners and chance volume |
+| Match | 40 Hz SIMD-accelerated simulation with ball physics, contacts, refereeing, highlight jump-cuts, and deterministic replays | Deeper perception, set piece routines, tighter calibration on corners and chance volume |
 | Your control | Pre-match plan, live formation changes, tactical dials, marking, quick playbooks and substitutions | Set piece routines, opposition instructions |
 | Rival managers | Personalities, memory of your recent matches, pre-match plans and live shifts and substitutions | Broader in-match tactical repertoire |
 | World | Calendar, cups, training, youth, economy, board, news and jobs | Active transfer market between other clubs, loans, contract clauses |
 | People | Morale, stories and memory of results | Press conferences, conversations, promises |
-| Viewer | Five cameras, a play reading overlay, generated stadiums with instanced crowds, LED boards and animated players | Match audio, slow motion, weather, night games, club badges, Windows and macOS support |
+| Viewer | Five cameras, GPU pitch-control and play-reading overlay, generated stadiums with instanced crowds, LED boards and animated players | Match audio, slow motion, weather, night games, club badges, Windows and macOS support |
 | Mods | Create, edit, check and publish worlds locally | Online sharing, deeper competition editing |
 
 The players, animations and stadium are built in Blender and still look unfinished up close. The built in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil use real club names in their top two divisions for testing; every other club is invented and named after a real place. The released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.
@@ -179,7 +179,7 @@ dotnet fsi scripts/test.fsx
 
 Tests are Expecto executables, so `dotnet test` is not the command. Pass `--fast` to skip the suites that play full matches or seasons during an edit loop. [docs/TESTING.md](docs/TESTING.md) covers the runner.
 
-The game is written in F# on .NET 11, with Fenix, our own F# WebGPU toolkit, for the interface and the match viewer and SQLite for saves. It runs offline, with no accounts or servers.
+The game is written in F# on .NET 11 and split into modular libraries (`Core`, `App`, `Match3D`, `Client`, and `Lab`), using [Fenix](external/Fenix), our own F# WebGPU UI and 3D engine, and SQLite for saves. It runs offline, with no accounts or servers.
 
 ## Measuring it
 
