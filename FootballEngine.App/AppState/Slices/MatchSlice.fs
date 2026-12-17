@@ -10,6 +10,7 @@ module MatchSlice =
         { RuntimeId = None
           Camera = FootballEngine.Client.Match3D.ViewerCamera.Broadcast
           ReadPlay = false
+          ShowFps = true
           CleanView = false
           RequestedMatchId = None
           PendingResult = None
@@ -96,6 +97,7 @@ module MatchSlice =
             applyCore (FootballEngine.LiveMatch.SelectManagerWorkspace workspace) state
         | LiveMsg.SelectViewerCamera camera -> { state with Camera = camera }
         | LiveMsg.SetReadPlay enabled -> { state with ReadPlay = enabled }
+        | LiveMsg.SetShowFps enabled -> { state with ShowFps = enabled }
         | LiveMsg.SetCleanView enabled -> { state with CleanView = enabled }
         | LiveMsg.SelectIntelligenceWorkspace workspace ->
             applyCore (FootballEngine.LiveMatch.SelectIntelligenceWorkspace workspace) state

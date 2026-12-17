@@ -1,7 +1,7 @@
 namespace FootballEngine
 
 open System.Threading.Tasks
-open Elmish
+open Fenix.Elmish
 open FootballEngine.Core.Match
 open FootballEngine.Domain
 open FootballEngine.Icons
@@ -254,7 +254,18 @@ module UpdateSim =
                     |> List.tryFind (fun message -> message.RequiresAction && message.ActionTaken <> Some true)
 
                 match pending, GameState.getUserNextFixture gs with
-                | Some message, _ -> state, Cmd.ofMsg (Navigate(Route.Inbox(InboxRoute(Some message.Id))))
+                | Some message, _ ->
+                    let next =
+                        if state.Navigation.Current = Route.Inbox(InboxRoute(Some message.Id)) then
+                            state
+                        else
+                            state
+                            |> pushNotification
+                                IconName.info
+                                (Localization.resolve TranslationKey.JourneyTitle [])
+                                (Localization.resolve TranslationKey.AdvanceAttention [])
+
+                    next, Cmd.ofMsg (Navigate(Route.Inbox(InboxRoute(Some message.Id))))
                 | None, Some(_, fixture) ->
                     handle
                         (Advance 1)
@@ -394,7 +405,7 @@ module UpdateSim =
                         { state with
                             Match =
                                 { state.Match with
-                                    Error = Some "The requested fixture is not a pending match for your club today." } },
+                                    Error = Some(Localization.resolve TranslationKey.MatchFixtureNotPendingToday []) } },
                         Cmd.none
                 | None -> state, Cmd.none
 

@@ -3,7 +3,7 @@ namespace FootballEngine
 open FootballEngine
 
 open System.Threading.Tasks
-open Elmish
+open Fenix.Elmish
 open FootballEngine.Domain
 open FootballEngine.Domain.TransferNegotiation
 open FootballEngine.Icons

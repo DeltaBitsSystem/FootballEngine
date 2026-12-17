@@ -382,8 +382,10 @@ type KeyMomentForecast(systems: SystemSpec list, input: MatchInput) =
             userSide: ClubSide,
             leadTicks: int<subtick>,
             minSkipTicks: int<subtick>,
-            maxHorizon: int<subtick>
+            maxHorizon: int<subtick>,
+            ?shouldStop: unit -> bool
         ) : int<subtick> option =
+        let stopCheck = defaultArg shouldStop (fun () -> false)
         let now = live.World.State.Tick
 
         match scout with
@@ -423,7 +425,8 @@ type KeyMomentForecast(systems: SystemSpec list, input: MatchInput) =
             while hit.IsNone
                   && flowStop.IsNone
                   && copy.World.State.Flow <> MatchFlow.MatchEnded
-                  && copy.World.State.Tick < limit do
+                  && copy.World.State.Tick < limit
+                  && not (stopCheck ()) do
                 let prevFlow = copy.World.State.Flow
                 let stepTarget = min limit (copy.World.State.Tick + 400<subtick>)
 

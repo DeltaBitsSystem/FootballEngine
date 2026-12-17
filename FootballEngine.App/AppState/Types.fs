@@ -58,7 +58,7 @@ module AppTypes =
 
     type Notification =
         { Id: int
-          Icon: Material.Icons.MaterialIconKind
+          Icon: IconKind
           Title: string
           Body: string
           IsRead: bool }
@@ -67,6 +67,8 @@ module AppTypes =
         { Step: SetupStep
           SelectedCountry: CountryCode option
           SecondaryCountries: CountryCode list
+          CountrySearch: string
+          ExpandedConfederations: string list
           SelectedLeagueLevel: int option
           ManagerName: string
           ManagementStyle: TeamEmphasis option
@@ -192,6 +194,8 @@ module AppTypes =
             Camera: FootballEngine.Client.Match3D.ViewerCamera
             /// Draws the engine's passes, team patterns and pressing decisions over the pitch.
             ReadPlay: bool
+            /// Shows the live FPS / frame-time pill on the match HUD.
+            ShowFps: bool
             /// The pitch alone, without the dock, banners and toasts: footage for recordings.
             CleanView: bool
             RequestedMatchId: MatchId option
@@ -272,6 +276,8 @@ module AppTypes =
         { Step = MainMenu
           SelectedCountry = None
           SecondaryCountries = []
+          CountrySearch = ""
+          ExpandedConfederations = []
           SelectedLeagueLevel = None
           ManagerName = ""
           ManagementStyle = None
@@ -370,6 +376,7 @@ module AppTypes =
             { RuntimeId = None
               Camera = FootballEngine.Client.Match3D.ViewerCamera.Broadcast
               ReadPlay = false
+              ShowFps = true
               CleanView = false
               RequestedMatchId = None
               PendingResult = None

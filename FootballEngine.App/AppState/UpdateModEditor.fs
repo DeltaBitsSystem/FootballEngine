@@ -270,7 +270,7 @@ module UpdateModEditor =
                     SelectedCountryCode = nextSelection }
                 |> committed editKey state
 
-    let rec update (msg: ModEditorMsg) (state: ModEditorState) : ModEditorState * Elmish.Cmd<ModEditorMsg> =
+    let rec update (msg: ModEditorMsg) (state: ModEditorState) : ModEditorState * Fenix.Elmish.Cmd<ModEditorMsg> =
         match msg with
         | SetTab tab ->
             let next =
@@ -280,18 +280,18 @@ module UpdateModEditor =
                 |> saveDraft
 
             match tab with
-            | Start -> refreshLibrary next, Elmish.Cmd.none
-            | Publish when not next.Validated -> next, Elmish.Cmd.ofMsg Validate
-            | _ -> next, Elmish.Cmd.none
+            | Start -> refreshLibrary next, Fenix.Elmish.Cmd.none
+            | Publish when not next.Validated -> next, Fenix.Elmish.Cmd.ofMsg Validate
+            | _ -> next, Fenix.Elmish.Cmd.none
 
         | SetSubTab subTab ->
             { state with
                 ActiveSubTab = subTab
                 LastEditKey = None },
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | UpdateManifest(_, updater) when updater state.Document.Manifest = state.Document.Manifest ->
-            state, Elmish.Cmd.none
+            state, Fenix.Elmish.Cmd.none
 
         | UpdateManifest(field, updater) ->
             let editKey = Some("manifest:" + field)
@@ -302,7 +302,7 @@ module UpdateModEditor =
                     Manifest = updater state.Document.Manifest }
                 next
             |> committed editKey state,
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | SelectCountry code ->
             { state with
@@ -310,7 +310,7 @@ module UpdateModEditor =
                 SelectedClubIndex = None
                 PlayerQuery = ""
                 LastEditKey = None },
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | SelectEditorClub index ->
             { state with
@@ -318,11 +318,11 @@ module UpdateModEditor =
                 PlayerQuery = ""
                 SquadPasteReport = None
                 LastEditKey = None },
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | AddCountry data ->
             if state.Document.Countries |> Map.containsKey data.Country.Code then
-                state, Elmish.Cmd.none
+                state, Fenix.Elmish.Cmd.none
             else
                 let next = record None state
 
@@ -331,15 +331,15 @@ module UpdateModEditor =
                     SelectedClubIndex = None
                     ActiveSubTab = General }
                 |> saveDraft,
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
 
-        | UpdateCountry(code, updater) -> editCountry None code updater state, Elmish.Cmd.none
+        | UpdateCountry(code, updater) -> editCountry None code updater state, Fenix.Elmish.Cmd.none
 
         | EditCountry(code, field, updater) ->
-            editCountry (Some $"country:{code}:{field}") code updater state, Elmish.Cmd.none
+            editCountry (Some $"country:{code}:{field}") code updater state, Fenix.Elmish.Cmd.none
 
         | AddCup(code, cup) ->
-            editCountry None code (fun data -> { data with Cups = data.Cups @ [ cup ] }) state, Elmish.Cmd.none
+            editCountry None code (fun data -> { data with Cups = data.Cups @ [ cup ] }) state, Fenix.Elmish.Cmd.none
 
         | UpdateCup(code, index, updater) ->
             editCountry
@@ -349,7 +349,7 @@ module UpdateModEditor =
                     { data with
                         Cups = data.Cups |> List.mapi (fun i c -> if i = index then updater c else c) })
                 state,
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | RemoveCup(code, index) ->
             editCountry
@@ -363,11 +363,11 @@ module UpdateModEditor =
                             |> List.filter (fun (i, _) -> i <> index)
                             |> List.map snd })
                 state,
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | RemoveCountry code ->
             if not (state.Document.Countries |> Map.containsKey code) then
-                state, Elmish.Cmd.none
+                state, Fenix.Elmish.Cmd.none
             else
                 let next = record None state
                 let nextCountries = state.Document.Countries |> Map.remove code
@@ -384,18 +384,18 @@ module UpdateModEditor =
                             state.SelectedCountryCode
                     SelectedClubIndex = None }
                 |> saveDraft,
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
 
         | AddInternationalComp comp ->
             let next = record None state
-            withComps (state.Document.InternationalComps @ [ comp ]) next |> saveDraft, Elmish.Cmd.none
+            withComps (state.Document.InternationalComps @ [ comp ]) next |> saveDraft, Fenix.Elmish.Cmd.none
 
         | UpdateInternationalComp(index, updater) when
             index >= 0
             && index < state.Document.InternationalComps.Length
             && updater state.Document.InternationalComps.[index] = state.Document.InternationalComps.[index]
             ->
-            state, Elmish.Cmd.none
+            state, Fenix.Elmish.Cmd.none
 
         | UpdateInternationalComp(index, updater) ->
             if index >= 0 && index < state.Document.InternationalComps.Length then
@@ -421,9 +421,9 @@ module UpdateModEditor =
                                 |> List.mapi (fun i c -> if i = index then updated else c)
                             CompetitionSources = competitionSources } }
                 |> committed editKey state,
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
             else
-                state, Elmish.Cmd.none
+                state, Fenix.Elmish.Cmd.none
 
         | RemoveInternationalComp index ->
             if index >= 0 && index < state.Document.InternationalComps.Length then
@@ -440,13 +440,13 @@ module UpdateModEditor =
                                 |> List.map snd
                             CompetitionSources = next.Document.CompetitionSources |> Map.remove removed.Name } }
                 |> saveDraft,
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
             else
-                state, Elmish.Cmd.none
+                state, Fenix.Elmish.Cmd.none
 
-        | UndoMod -> undo state |> saveDraft, Elmish.Cmd.none
+        | UndoMod -> undo state |> saveDraft, Fenix.Elmish.Cmd.none
 
-        | RedoMod -> redo state |> saveDraft, Elmish.Cmd.none
+        | RedoMod -> redo state |> saveDraft, Fenix.Elmish.Cmd.none
 
         | Validate ->
             let library =
@@ -459,7 +459,7 @@ module UpdateModEditor =
                 Errors = ModEditorPackage.validate state.Document library
                 Validated = true
                 Library = library },
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | PublishMod enable ->
             let validated =
@@ -469,7 +469,7 @@ module UpdateModEditor =
                     fst (update Validate state)
 
             if not validated.Errors.IsEmpty then
-                validated, Elmish.Cmd.none
+                validated, Fenix.Elmish.Cmd.none
             else
                 match ModEditorPackage.publish validated.Document with
                 | Ok path ->
@@ -477,21 +477,21 @@ module UpdateModEditor =
                         { validated with
                             IsDirty = false
                             PublishStatus = Published(path, enable) },
-                    Elmish.Cmd.none
+                    Fenix.Elmish.Cmd.none
                 | Error diagnostics ->
                     { validated with
                         PublishStatus = PublishFailed(diagnostics |> List.map _.Message |> String.concat "; ") },
-                    Elmish.Cmd.none
+                    Fenix.Elmish.Cmd.none
 
-        | SearchMod query -> { state with SearchQuery = query }, Elmish.Cmd.none
+        | SearchMod query -> { state with SearchQuery = query }, Fenix.Elmish.Cmd.none
 
-        | SearchPlayers query -> { state with PlayerQuery = query }, Elmish.Cmd.none
+        | SearchPlayers query -> { state with PlayerQuery = query }, Fenix.Elmish.Cmd.none
 
         | SetSquadPaste text ->
             { state with
                 SquadPaste = text
                 SquadPasteReport = None },
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none
 
         | ImportSquad(code, clubIndex) ->
             let players, skipped = parseSquad state.SquadPaste
@@ -499,7 +499,7 @@ module UpdateModEditor =
             if players.IsEmpty then
                 { state with
                     SquadPasteReport = Some $"0/{skipped}" },
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
             else
                 let next =
                     editCountry
@@ -520,38 +520,38 @@ module UpdateModEditor =
                 { next with
                     SquadPaste = ""
                     SquadPasteReport = Some $"{players.Length}/{players.Length + skipped}" },
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
 
-        | RefreshLibrary -> refreshLibrary state, Elmish.Cmd.none
+        | RefreshLibrary -> refreshLibrary state, Fenix.Elmish.Cmd.none
 
-        | NewMod -> openDocument emptyDocument state, Elmish.Cmd.none
+        | NewMod -> openDocument emptyDocument state, Fenix.Elmish.Cmd.none
 
         | ResumeDraft ->
             match ModEditorPackage.loadDraft () with
             | Ok document ->
                 { openDocument document state with
                     IsDirty = true },
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
             | Error error ->
                 { state with
                     LibraryError = Some $"The draft could not be read: {error}"
                     HasDraft = false },
-                Elmish.Cmd.none
+                Fenix.Elmish.Cmd.none
 
         | OpenPackage(path, asOverride) ->
             match ModEditorPackage.openPackage path asOverride with
-            | Ok document -> openDocument document state, Elmish.Cmd.none
-            | Error error -> { state with LibraryError = Some error }, Elmish.Cmd.none
+            | Ok document -> openDocument document state, Fenix.Elmish.Cmd.none
+            | Error error -> { state with LibraryError = Some error }, Fenix.Elmish.Cmd.none
 
         | ImportCountry(path, code) ->
             match ModEditorPackage.importCountry path code with
-            | Error error -> { state with LibraryError = Some error }, Elmish.Cmd.none
+            | Error error -> { state with LibraryError = Some error }, Fenix.Elmish.Cmd.none
             | Ok(country, source) ->
                 if state.Document.Countries |> Map.containsKey country.Country.Code then
                     { state with
                         SelectedCountryCode = Some country.Country.Code
                         ActiveTab = World },
-                    Elmish.Cmd.none
+                    Fenix.Elmish.Cmd.none
                 else
                     let next = record None state
 
@@ -565,11 +565,11 @@ module UpdateModEditor =
                         ActiveTab = World
                         ActiveSubTab = Clubs }
                     |> saveDraft,
-                    Elmish.Cmd.none
+                    Fenix.Elmish.Cmd.none
 
         | CloseDocument ->
             refreshLibrary
                 { saveDraft state with
                     HasDocument = false
                     ActiveTab = Start },
-            Elmish.Cmd.none
+            Fenix.Elmish.Cmd.none

@@ -3,7 +3,7 @@ namespace FootballEngine
 open FootballEngine
 
 open System
-open Elmish
+open Fenix.Elmish
 open FootballEngine.Domain
 open FootballEngine.Data
 open AppTypes
@@ -137,6 +137,26 @@ module UpdateSetup =
                 ModLoadErrors = [] },
             Cmd.none
 
+        | SearchCountries query ->
+            { state with
+                Setup =
+                    { state.Setup with
+                        CountrySearch = query } },
+            Cmd.none
+
+        | ToggleConfederation confederation ->
+            let expanded =
+                if List.contains confederation state.Setup.ExpandedConfederations then
+                    state.Setup.ExpandedConfederations |> List.filter ((<>) confederation)
+                else
+                    confederation :: state.Setup.ExpandedConfederations
+
+            { state with
+                Setup =
+                    { state.Setup with
+                        ExpandedConfederations = expanded } },
+            Cmd.none
+
         | SelectPrimaryCountry code ->
             let defaultLeague =
                 materializedCountries state
@@ -147,12 +167,27 @@ module UpdateSetup =
                     |> List.tryHead
                     |> Option.map (fun _ -> 0))
 
+            let confederation =
+                materializedCountries state
+                |> List.tryFind (fun country -> country.Country.Code = code)
+                |> Option.map (fun country -> DomainEncoders.confederationToString country.Country.Confederation)
+
+            let expanded =
+                confederation
+                |> Option.map (fun name ->
+                    if List.contains name state.Setup.ExpandedConfederations then
+                        state.Setup.ExpandedConfederations
+                    else
+                        name :: state.Setup.ExpandedConfederations)
+                |> Option.defaultValue state.Setup.ExpandedConfederations
+
             { state with
                 Setup =
                     { state.Setup with
                         SelectedCountry = Some code
                         SelectedLeagueLevel = defaultLeague
                         SelectedClubName = None
+                        ExpandedConfederations = expanded
                         SecondaryCountries = state.Setup.SecondaryCountries |> List.filter ((<>) code) } },
             Cmd.none
 

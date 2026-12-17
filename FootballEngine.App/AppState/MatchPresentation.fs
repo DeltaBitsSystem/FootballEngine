@@ -160,6 +160,89 @@ type MatchPresentationStream(runtimeId: MatchRuntimeId, policy: LiveExecutionPol
                         )
                 | None -> ())
 
+    /// Atomically restarts the timeline at `startTick`, ingests the warmed motion boundaries and
+    /// poses, and places `presentationTick` one presentation delay behind the newest pose so the
+    /// viewer resumes at full frame rate with future trajectory already buffered.
+    member this.ResetWithWarmup
+        (
+            startTick: int<subtick>,
+            startCursor: uint64,
+            motionBoundaries: MotionBoundary[],
+            poses: Replay.ReplaySnapshot[],
+            recentEvents: MatchEvent[],
+            nowTimestamp: int64
+        ) : Result<unit, MotionRuntimeError> =
+        lock gate (fun () ->
+            if closed then
+                Error RuntimeClosed
+            else
+                for index = 0 to slots.Length - 1 do
+                    slots[index] <- None
+
+                count <- 0
+                writeIndex <- 0
+                events.Clear()
+                droppedPoseCount <- 0UL
+                underrunCount <- 0UL
+                underrunActive <- false
+                pendingSeek <- true
+                archiveEnabled <- false
+                motionRecoveryRequest <- ValueNone
+                motionRecoveryInFlight <- ValueNone
+                motionRecoveryError <- None
+
+                let mutable ingestError = None
+
+                match motion with
+                | Some old ->
+                    let identity = old.Identity
+                    old.Close()
+
+                    let runtime =
+                        MotionRuntime(
+                            AnimationConfig.defaultConfig,
+                            identity,
+                            startTick = int startTick,
+                            startCursor = startCursor
+                        )
+
+                    for boundary in motionBoundaries do
+                        if ingestError.IsNone then
+                            match runtime.Ingest boundary with
+                            | Error value -> ingestError <- Some value
+                            | Ok() -> ()
+
+                    motion <- Some runtime
+                | None -> ()
+
+                match ingestError with
+                | Some value -> Error value
+                | None ->
+                    for event in recentEvents do
+                        eventSequence <- eventSequence + 1UL
+
+                        events.Add
+                            { Sequence = eventSequence
+                              Id = MatchEventId(EventId.value (MatchEvent.id event))
+                              Tick = event.Tick
+                              Event = event }
+
+                    for i = 0 to poses.Length - 1 do
+                        let pose = poses[i]
+                        this.PublishUnlocked(pose.Tick, pose, nowTimestamp) |> ignore
+
+                    clockStarted <- true
+                    lastClockTimestamp <- nowTimestamp
+
+                    if poses.Length > 0 then
+                        let firstTick = float poses[0].Tick
+                        let lastTick = float poses[poses.Length - 1].Tick
+                        let delayTicks = policy.PresentationDelay.TotalSeconds * ticksPerSecond
+                        let floorTick = min lastTick (max firstTick (float (int startTick)))
+                        presentationTick <- max floorTick (lastTick - delayTicks)
+
+                    Ok())
+
     member _.PublishMotion(boundaries: MotionBoundary[]) =
         lock gate (fun () ->
             let mutable error = None

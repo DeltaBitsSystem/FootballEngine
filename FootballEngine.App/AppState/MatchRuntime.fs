@@ -313,7 +313,7 @@ type private MatchRuntime
                             | _ -> false
 
                         if useOwnThread then
-                            MatchSession.runCognitionOnOwnThread session
+                            MatchSession.runCognitionOnOwnThreadWithSpin 64 session
 
                         try
                             let mutable replayCommands =
@@ -450,7 +450,7 @@ type private MatchRuntime
                             let publishSemantic force frontier (events: ResizeArray<MatchEvent>) =
                                 let score = session.World.State.HomeScore, session.World.State.AwayScore
                                 // Cap routine UI publications by wall-clock time (~4 Hz) as well as simulated ticks so
-                                // high-speed Cruising never floods the Avalonia UI thread with dozens of rebuilds per second.
+                                // high-speed Cruising never floods the UI thread with dozens of rebuilds per second.
                                 let multiplier =
                                     match speed with
                                     | Normal -> 1
@@ -574,7 +574,9 @@ type private MatchRuntime
                                     landing > session.World.State.Tick
                                     && session.World.State.Flow <> MatchFlow.MatchEnded
                                 then
-                                    enqueue dispatch (StatusChanged(if isJumpCut then Cruising else Seeking))
+                                    if not (isJumpCut && cruising) then
+                                        enqueue dispatch (StatusChanged(if isJumpCut then Cruising else Seeking))
+
                                     let mutable failure: string option = None
                                     let eventCountBefore = session.Events.Count
                                     let chunk = if isJumpCut then 2000<subtick> else 4000<subtick>
@@ -605,89 +607,153 @@ type private MatchRuntime
                                         finished <- true
                                     | None when cancellation.IsCancellationRequested -> ()
                                     | None ->
-                                        let tick = session.World.State.Tick
+                                        let landingTick = session.World.State.Tick
+                                        let landingCursor = MatchSession.motionCursor session
+                                        let landingSnapshot = Replay.capture session.World
 
-                                        if session.Events.Count > eventCountBefore then
+                                        let nextCommand =
+                                            match replayCommands with
+                                            | command :: _ -> command.EffectiveTick
+                                            | [] -> target
+
+                                        let warmupTarget =
+                                            min (min target nextCommand) (min holdAt MatchSession.maxTicks)
+
+                                        let warmupResult =
+                                            if
+                                                warmupTarget > landingTick
+                                                && session.World.State.Flow <> MatchFlow.MatchEnded
+                                            then
+                                                receiveRecordedCommands ()
+                                                |> Result.bind (fun () -> MatchSession.advanceTo warmupTarget session)
+                                                |> Result.map Some
+                                            else
+                                                Ok None
+
+                                        match warmupResult with
+                                        | Error error ->
+                                            enqueue dispatch (Failed(sprintf "%A" error))
+                                            finished <- true
+                                        | Ok warmed ->
+                                            let reachedTick, warmedMotion, warmedPoses =
+                                                match warmed with
+                                                | Some advance -> advance.ReachedTick, advance.Motion, advance.Poses
+                                                | None -> landingTick, [||], [||]
+
+                                            let newEventCount = session.Events.Count - eventCountBefore
+
                                             let jumpedEvents =
-                                                Array.init (session.Events.Count - eventCountBefore) (fun i ->
-                                                    session.Events[eventCountBefore + i])
+                                                if newEventCount > 0 then
+                                                    Array.init newEventCount (fun i ->
+                                                        session.Events[eventCountBefore + i])
+                                                else
+                                                    [||]
 
                                             flushAccepted jumpedEvents
-                                        else
-                                            flushAccepted [||]
 
-                                        if isJumpCut then
-                                            cruising <- false
-                                            presentation.SetPace(1.0, Stopwatch.GetTimestamp())
+                                            if isJumpCut then
+                                                cruising <- false
+                                                presentation.SetPace(1.0, Stopwatch.GetTimestamp())
 
-                                        presentation.Reset(tick + 1<subtick>, MatchSession.motionCursor session)
+                                            // A seek lands in the middle of play; the viewer still needs the move that
+                                            // led here, so the recent record is republished after the reset.
+                                            let historyFrom =
+                                                reachedTick
+                                                - int (
+                                                    PresentationHistory.eventSeconds
+                                                    * float SimulationClock.defaultClock.SubTicksPerSecond
+                                                  )
+                                                  * 1<subtick>
 
-                                        // A seek lands in the middle of play; the viewer still needs the move that
-                                        // led here, so the recent record is republished after the reset.
-                                        let historyFrom =
-                                            tick
-                                            - int (
-                                                PresentationHistory.eventSeconds
-                                                * float SimulationClock.defaultClock.SubTicksPerSecond
-                                              )
-                                              * 1<subtick>
+                                            let recentEvents =
+                                                session.Events
+                                                |> Seq.filter (fun event -> event.Tick >= historyFrom)
+                                                |> Seq.toArray
 
-                                        session.Events
-                                        |> Seq.filter (fun event -> event.Tick >= historyFrom)
-                                        |> Seq.toArray
-                                        |> presentation.PublishEvents
-                                        |> ignore
+                                            let poses =
+                                                if warmedPoses.Length > 0 then
+                                                    Array.append [| landingSnapshot |] warmedPoses
+                                                else
+                                                    [| landingSnapshot |]
 
-                                        presentation.Publish(
-                                            tick,
-                                            Replay.capture session.World,
-                                            Stopwatch.GetTimestamp()
-                                        )
-                                        |> ignore
+                                            match
+                                                presentation.ResetWithWarmup(
+                                                    landingTick + 1<subtick>,
+                                                    landingCursor,
+                                                    warmedMotion,
+                                                    poses,
+                                                    recentEvents,
+                                                    Stopwatch.GetTimestamp()
+                                                )
+                                            with
+                                            | Error error ->
+                                                enqueue dispatch (Failed(sprintf "Motion continuity failed: %A" error))
+                                                finished <- true
+                                            | Ok() ->
+                                                let score = session.World.State.HomeScore, session.World.State.AwayScore
 
-                                        let score = session.World.State.HomeScore, session.World.State.AwayScore
+                                                let evidence =
+                                                    if lastEvidence < session.World.Observation.Total then
+                                                        Some(session.World.Observation.SnapshotSince lastEvidence)
+                                                    else
+                                                        None
 
-                                        let evidence =
-                                            if lastEvidence < session.World.Observation.Total then
-                                                Some(session.World.Observation.SnapshotSince lastEvidence)
-                                            else
-                                                None
+                                                if isJumpCut then
+                                                    let deltaEvents =
+                                                        if pendingEvents.Count = 0 then
+                                                            jumpedEvents
+                                                        else
+                                                            Array.append (pendingEvents.ToArray()) jumpedEvents
 
-                                        // The whole story so far, not a recent window: the reset rebuilds the commentary and the
-                                        // chance flow from it, and a window would erase everything before the last few seconds.
-                                        let story = session.Events |> Seq.toArray
+                                                    enqueue
+                                                        dispatch
+                                                        (Semantic
+                                                            { RuntimeId = runtimeId
+                                                              Revision = revision
+                                                              Frontier = reachedTick
+                                                              Evidence = evidence
+                                                              Events = deltaEvents
+                                                              Clock = liveClock session
+                                                              Score = score
+                                                              Metrics = metricsOf session
+                                                              Squads = squadsOf session })
+                                                else
+                                                    // The whole story so far, not a recent window: the reset rebuilds the commentary and the
+                                                    // chance flow from it, and a window would erase everything before the last few seconds.
+                                                    let story = session.Events |> Seq.toArray
 
-                                        enqueue
-                                            dispatch
-                                            (SemanticReset
-                                                { RuntimeId = runtimeId
-                                                  Revision = revision
-                                                  Frontier = tick
-                                                  Evidence = evidence
-                                                  Events = story
-                                                  Clock = liveClock session
-                                                  Score = score
-                                                  Metrics = metricsOf session
-                                                  Squads = squadsOf session })
+                                                    enqueue
+                                                        dispatch
+                                                        (SemanticReset
+                                                            { RuntimeId = runtimeId
+                                                              Revision = revision
+                                                              Frontier = reachedTick
+                                                              Evidence = evidence
+                                                              Events = story
+                                                              Clock = liveClock session
+                                                              Score = score
+                                                              Metrics = metricsOf session
+                                                              Squads = squadsOf session })
 
-                                        lastSemanticTick <- tick
-                                        lastSemanticStamp <- Stopwatch.GetTimestamp()
-                                        lastSemanticScore <- score
-                                        lastEvidence <- session.World.Observation.Total
-                                        pendingEvents.Clear()
+                                                lastSemanticTick <- reachedTick
+                                                lastSemanticStamp <- Stopwatch.GetTimestamp()
+                                                lastSemanticScore <- score
+                                                lastEvidence <- session.World.Observation.Total
+                                                pendingEvents.Clear()
+                                                lastForecastTick <- -1000<subtick>
+                                                lastUpcoming <- [||]
+                                                nextAdvance <- Stopwatch.GetTimestamp()
 
-                                        nextAdvance <- Stopwatch.GetTimestamp()
+                                                enqueue
+                                                    dispatch
+                                                    (StatusChanged(
+                                                        if paused then Paused
+                                                        elif cruising then Cruising
+                                                        else Live speed
+                                                    ))
 
-                                        enqueue
-                                            dispatch
-                                            (StatusChanged(
-                                                if paused then Paused
-                                                elif cruising then Cruising
-                                                else Live speed
-                                            ))
-
-                                        if session.World.State.Flow = MatchFlow.MatchEnded then
-                                            concludeMatch tick
+                                                if session.World.State.Flow = MatchFlow.MatchEnded then
+                                                    concludeMatch reachedTick
 
                             let seekTo (target: int<subtick>) = seekToCore false target
                             let jumpTo (target: int<subtick>) = seekToCore true target
@@ -893,7 +959,11 @@ type private MatchRuntime
                                             userSide,
                                             lookAhead,
                                             120<subtick>,
-                                            8000<subtick>
+                                            48000<subtick>,
+                                            shouldStop =
+                                                (fun () ->
+                                                    cancellation.IsCancellationRequested
+                                                    || commandQueue.Reader.Count > 0)
                                         )
                                     with
                                     | Some target -> jumpTo (min target holdAt)
@@ -926,15 +996,18 @@ type private MatchRuntime
                                             // Scale slice with playback speed so 2x and 4x keep ~20 worker wakeups/s
                                             // instead of flooding the loop and presentation lock at 80 Hz.
                                             let slice =
-                                                match previousFlow with
-                                                | MatchFlow.HalfTime _
-                                                | MatchFlow.ExtraTimeBreak _ when fastForward -> 800
-                                                | _ when fastForward -> KeyMoments.cruiseSliceTicks
-                                                | _ ->
-                                                    match speed with
-                                                    | Normal -> ticksPerSlice
-                                                    | Fast -> ticksPerSlice * 2
-                                                    | VeryFast -> ticksPerSlice * 4
+                                                if current < warmUntil then
+                                                    min (int (warmUntil - current)) 40
+                                                else
+                                                    match previousFlow with
+                                                    | MatchFlow.HalfTime _
+                                                    | MatchFlow.ExtraTimeBreak _ when fastForward -> 800
+                                                    | _ when fastForward -> KeyMoments.cruiseSliceTicks
+                                                    | _ ->
+                                                        match speed with
+                                                        | Normal -> ticksPerSlice
+                                                        | Fast -> ticksPerSlice * 2
+                                                        | VeryFast -> ticksPerSlice * 4
 
                                             let target = min MatchSession.maxTicks (current + slice * 1<subtick>)
 

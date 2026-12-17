@@ -1,7 +1,7 @@
 namespace FootballEngine
 
 open System
-open Elmish
+open Fenix.Elmish
 open FootballEngine.AppMsgs
 open FootballEngine.Domain
 open AppTypes
@@ -14,16 +14,18 @@ open FootballEngine.Routing
 
 module AppState =
 
-    // why mutable preloaded: Program.main loads GlobalSettings synchronously before AppBuilder, Elmish init then sees cached value without waiting for async Cmd
-    let mutable initialGlobalOverride: GlobalSettings option = None
+    type AppBootstrap =
+        { GlobalSettings: GlobalSettings option
+          ResolvedData: ResolvedDataSet option
+          AllowSetupWhileInGame: bool }
 
-    // CLI parsing happens in Program.main before AppBuilder starts; the Avalonia App
-    // reads it back in OnFrameworkInitializationCompleted.
-    let mutable shotsContext: Shots.Context option = None
+    module AppBootstrap =
+        let Default =
+            { GlobalSettings = None
+              ResolvedData = None
+              AllowSetupWhileInGame = false }
 
-    // Startup resolves the immutable content profile before Avalonia starts. Keeping the
-    // value here only bridges the host lifecycle; runtime consumers read State.ResolvedData.
-    let mutable initialResolvedDataOverride: ResolvedDataSet option = None
+    let mutable private allowSetupWhileInGame = false
 
     let private initialState (resolvedData: ResolvedDataSet option) : State =
         { AppTypes.initialState () with
@@ -122,18 +124,20 @@ module AppState =
         FootballEngine.Client.Match3D.ViewerQualitySelection.select preloaded.MatchView.ViewerQuality
         stateWithPreloaded, Cmd.ofMsg StartupReady
 
-    let init () =
-        let resolvedData = initialResolvedDataOverride
+    let initWith (bootstrap: AppBootstrap) () : State * Cmd<Msg> =
+        allowSetupWhileInGame <- bootstrap.AllowSetupWhileInGame
 
-        match initialGlobalOverride with
-        | Some g -> initWithGlobal g resolvedData ()
-        | None -> initialState resolvedData, Cmd.ofMsg StartupReady
+        match bootstrap.GlobalSettings with
+        | Some preloaded -> initWithGlobal preloaded bootstrap.ResolvedData ()
+        | None -> initialState bootstrap.ResolvedData, Cmd.ofMsg StartupReady
+
+    let init () = initWith AppBootstrap.Default ()
 
     let private routeAllowed (state: State) (route: Route) =
         match state.Mode with
         | Initializing -> route = Route.Loading
         | NoSave -> route = Route.Setup || route = Route.ModEditor
-        | InGame(_, _employment) when Shots.Enabled && route = Route.Setup -> true
+        | InGame(_, _employment) when allowSetupWhileInGame && route = Route.Setup -> true
         | InGame(_, employment) ->
             let isEmployed =
                 match employment with
@@ -492,7 +496,7 @@ module AppState =
                         if loaded.RecoveredFromBackup then
                             nextState
                             |> pushNotification
-                                Material.Icons.MaterialIconKind.AlertCircleOutline
+                                IconKind.AlertCircleOutline
                                 "Save recovered"
                                 "The primary save was damaged. The previous backup was restored; the damaged file was kept."
                         else
@@ -504,7 +508,7 @@ module AppState =
                         | notices ->
                             recovered
                             |> pushNotification
-                                Material.Icons.MaterialIconKind.InformationOutline
+                                IconKind.InformationOutline
                                 "Career updated"
                                 (notices |> List.map loadNoticeText |> String.concat " ")
 
@@ -528,7 +532,7 @@ module AppState =
             | InGame _ when state.Match.RuntimeId.IsSome || state.Match.PendingResult.IsSome ->
                 state
                 |> pushNotification
-                    Material.Icons.MaterialIconKind.InformationOutline
+                    IconKind.InformationOutline
                     (Localization.resolve TranslationKey.ManualSave [])
                     (Localization.resolve TranslationKey.SaveAfterMatch []),
                 Cmd.none
@@ -558,7 +562,7 @@ module AppState =
                 | Error error ->
                     { state with
                         SaveStatus = SaveFailed error }
-                    |> pushNotification Material.Icons.MaterialIconKind.AlertCircleOutline "Save failed" error,
+                    |> pushNotification IconKind.AlertCircleOutline "Save failed" error,
                     Cmd.none
             | _ -> state, Cmd.none
 
@@ -1160,6 +1164,7 @@ module AppState =
                             { MatchSlice.clearState with
                                 Camera = state.Match.Camera
                                 ReadPlay = state.Match.ReadPlay
+                                ShowFps = state.Match.ShowFps
                                 CleanView = state.Match.CleanView
                                 RuntimeId = Some runtimeId
                                 RequestedMatchId = Some matchId
@@ -1350,16 +1355,13 @@ module AppState =
                         Settings = next
                         SaveSettings = next.Save },
                     Cmd.batch [ perSaveCmd; SettingsSlice.saveCmd next ]
-                | Error err ->
-                    state
-                    |> pushNotification Material.Icons.MaterialIconKind.AlertCircleOutline "Import failed" err,
-                    Cmd.none
+                | Error err -> state |> pushNotification IconKind.AlertCircleOutline "Import failed" err, Cmd.none
             | Export ->
                 let json = SettingsSlice.exportState state.Settings
 
                 state
                 |> addLog $"Settings exported ({json.Length} chars)"
-                |> pushNotification Material.Icons.MaterialIconKind.ContentCopy "Settings exported" "JSON copied to log",
+                |> pushNotification IconKind.ContentCopy "Settings exported" "JSON copied to log",
                 Cmd.none
 
         | Navigate route ->
@@ -1380,6 +1382,19 @@ module AppState =
                         ModEditor = UpdateModEditor.refreshLibrary navigated.ModEditor }
                 | _ -> navigated
 
+            let nextState, readCmd =
+                match route, nextState.Mode with
+                | Route.Inbox(InboxRoute(Some messageId)), InGame(gs, _) ->
+                    match gs.Inbox |> List.tryFind (fun message -> message.Id = messageId) with
+                    | Some message when not message.IsRead ->
+                        let newGs = manageOrKeep (MarkMessageRead messageId) gs
+
+                        { nextState with
+                            Mode = InGame(newGs, managerEmployment newGs) },
+                        SimHelpers.saveCmdForState nextState newGs nextState.WorldClock nextState.SaveSettings
+                    | _ -> nextState, Cmd.none
+                | _ -> nextState, Cmd.none
+
             let cmd =
                 match nextState.Navigation.Current with
                 | Route.Match(_, MatchPhase.Live) when nextState.Match.RuntimeId.IsNone ->
@@ -1390,6 +1405,7 @@ module AppState =
             nextState,
             Cmd.batch
                 [ pauseMatchWhenLeaving state.Navigation.Current nextState.Navigation.Current state
+                  readCmd
                   cmd ]
 
         | GoBack ->

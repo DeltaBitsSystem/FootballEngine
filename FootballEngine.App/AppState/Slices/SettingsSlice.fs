@@ -1,7 +1,7 @@
 namespace FootballEngine
 
 open System.Text.Json
-open Elmish
+open Fenix.Elmish
 open FootballEngine.Settings
 open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
@@ -193,7 +193,7 @@ module SettingsSlice =
                     NotificationMsg(
                         PushNotification
                             { Id = 0
-                              Icon = Material.Icons.MaterialIconKind.AlertCircleOutline
+                              Icon = IconKind.AlertCircleOutline
                               Title = "Settings save failed"
                               Body = err
                               IsRead = false }
@@ -202,7 +202,7 @@ module SettingsSlice =
                 NotificationMsg(
                     PushNotification
                         { Id = 0
-                          Icon = Material.Icons.MaterialIconKind.AlertCircleOutline
+                          Icon = IconKind.AlertCircleOutline
                           Title = "Settings save failed"
                           Body = ex.Message
                           IsRead = false }
@@ -219,7 +219,7 @@ module SettingsSlice =
                     NotificationMsg(
                         PushNotification
                             { Id = 0
-                              Icon = Material.Icons.MaterialIconKind.AlertCircleOutline
+                              Icon = IconKind.AlertCircleOutline
                               Title = "Settings load failed"
                               Body = err
                               IsRead = false }
@@ -228,7 +228,7 @@ module SettingsSlice =
                 NotificationMsg(
                     PushNotification
                         { Id = 0
-                          Icon = Material.Icons.MaterialIconKind.AlertCircleOutline
+                          Icon = IconKind.AlertCircleOutline
                           Title = "Settings load failed"
                           Body = ex.Message
                           IsRead = false }

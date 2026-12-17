@@ -16,6 +16,8 @@ module AppMsgs =
 
     type SetupMsg =
         | GoToStep of SetupStep
+        | SearchCountries of string
+        | ToggleConfederation of string
         | SelectPrimaryCountry of CountryCode
         | SelectLeague of int
         | ToggleSecondaryCountry of CountryCode
@@ -149,6 +151,7 @@ module AppMsgs =
         | SelectManagerWorkspace of MatchDayWorkspace option
         | SelectViewerCamera of FootballEngine.Client.Match3D.ViewerCamera
         | SetReadPlay of bool
+        | SetShowFps of bool
         | SetCleanView of bool
         | SelectIntelligenceWorkspace of IntelligenceWorkspace
         | SelectPlayer of PlayerId option
@@ -266,20 +269,20 @@ module SimHelpers =
         (gs: GameState)
         (clock: WorldClock)
         (saveSettings: SaveSettings)
-        : Elmish.Cmd<AppMsgs.Msg> =
+        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
         let save = Db.prepareSaveInSlot slot gs clock saveSettings false
 
-        Elmish.Cmd.OfTask.either save () (fun () -> AppMsgs.NoOp) (fun ex ->
+        Fenix.Elmish.Cmd.OfTask.either save () (fun () -> AppMsgs.NoOp) (fun ex ->
             AppMsgs.NotificationMsg(
                 AppMsgs.PushNotification
                     { Id = 0
-                      Icon = Material.Icons.MaterialIconKind.AlertCircleOutline
+                      Icon = IconKind.AlertCircleOutline
                       Title = "Save failed"
                       Body = ex.Message
                       IsRead = false }
             ))
 
-    let saveCmd (gs: GameState) (clock: WorldClock) (saveSettings: SaveSettings) : Elmish.Cmd<AppMsgs.Msg> =
+    let saveCmd (gs: GameState) (clock: WorldClock) (saveSettings: SaveSettings) : Fenix.Elmish.Cmd<AppMsgs.Msg> =
         saveCmdInSlot Db.DefaultSlot gs clock saveSettings
 
     let saveCmdForState
@@ -287,7 +290,7 @@ module SimHelpers =
         (gs: GameState)
         (clock: WorldClock)
         (saveSettings: SaveSettings)
-        : Elmish.Cmd<AppMsgs.Msg> =
+        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
         let slot = state.ActiveSlot |> Option.defaultValue Db.DefaultSlot
         saveCmdInSlot slot gs clock saveSettings
 
@@ -297,11 +300,11 @@ module SimHelpers =
         (gs: GameState)
         (clock: WorldClock)
         (saveSettings: SaveSettings)
-        : Elmish.Cmd<AppMsgs.Msg> =
+        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
         let slot = state.ActiveSlot |> Option.defaultValue Db.DefaultSlot
         let save = Db.prepareSaveInSlot slot gs clock saveSettings false
 
-        Elmish.Cmd.OfTask.either
+        Fenix.Elmish.Cmd.OfTask.either
             save
             ()
             (fun () -> AppMsgs.PersistenceMsg(AppMsgs.SaveCompleted(requestId, slot, clock.Revision, Ok())))
@@ -313,11 +316,11 @@ module SimHelpers =
         (gs: GameState)
         (clock: WorldClock)
         (saveSettings: SaveSettings)
-        : Elmish.Cmd<AppMsgs.Msg> =
+        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
         let slot = state.ActiveSlot |> Option.defaultValue Db.DefaultSlot
         let save = Db.prepareSaveInSlot slot gs clock saveSettings true
 
-        Elmish.Cmd.OfTask.either
+        Fenix.Elmish.Cmd.OfTask.either
             save
             ()
             (fun () -> AppMsgs.PersistenceMsg(AppMsgs.SaveCompleted(requestId, slot, clock.Revision, Ok())))
