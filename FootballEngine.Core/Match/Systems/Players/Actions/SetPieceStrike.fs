@@ -63,8 +63,8 @@ module SetPieceStrike =
 
     /// Error of a strike: a normal of `sigmaPerMetre * distance` on each axis, drawn in a fixed order.
     let private errorOf (rng: Rng) (sigmaPerMetre: float) (distance: float) : float * float * Rng =
-        let ex, rng1 = Rng.normal 0.0 (sigmaPerMetre * distance) rng
-        let ey, rng2 = Rng.normal 0.0 (sigmaPerMetre * distance) rng1
+        let struct (ex, rng1) = Rng.normal 0.0 (sigmaPerMetre * distance) rng
+        let struct (ey, rng2) = Rng.normal 0.0 (sigmaPerMetre * distance) rng1
         ex, ey, rng2
 
     let private distanceFrom (origin: Vec3) (x: float) (y: float) =
@@ -151,7 +151,7 @@ module SetPieceStrike =
         let sigma = sc.CrossErrorBase + sc.CrossErrorSkill * (1.0 - crossing / 100.0)
         let ex, ey, rng1 = errorOf rng sigma distance
 
-        let height, rng2 =
+        let struct (height, rng2) =
             Rng.uniform (float sc.CrossArrivalMin) (float sc.CrossArrivalMax) rng1
 
         let aimX, aimY = float aim.X + ex, float aim.Y + ey
@@ -231,14 +231,14 @@ module SetPieceStrike =
 
         // The aim sits inside the post by a spread of its own, then by a skill part: a taker who aims at the exact corner
         // leaves the keeper's reach nothing to cover, so the margin is never zero.
-        let postAim, rngPost =
+        let struct (postAim, rngPost) =
             Rng.uniform (float sc.DirectFreeKickPostAimMin) (float sc.DirectFreeKickPostAimMax) rng
 
         let margin = postAim + float sc.DirectFreeKickPostMargin * (1.0 - freeKick / 100.0)
         let innerEdge = float Pitch.GoalHalfWidth - float ball.Radius - margin
         let aimY0 = corner * innerEdge
 
-        let aimZ0, rng1 =
+        let struct (aimZ0, rng1) =
             Rng.uniform (float sc.DirectFreeKickAimMin) (float sc.DirectFreeKickAimMax) rngPost
 
         // Skill error from FreeKick and Composure, as a fraction of the flight to goal; height error is half as wide.
@@ -247,8 +247,8 @@ module SetPieceStrike =
             + sc.FreeKickErrorSkill * (1.0 - (0.7 * freeKick + 0.3 * composure) / 100.0)
 
         let reach = max 1.0 (abs (goalX - float origin.X))
-        let ex, rng2 = Rng.normal 0.0 (sigma * reach) rng1
-        let ez, rng3 = Rng.normal 0.0 (sigma * reach * 0.5) rng2
+        let struct (ex, rng2) = Rng.normal 0.0 (sigma * reach) rng1
+        let struct (ez, rng3) = Rng.normal 0.0 (sigma * reach * 0.5) rng2
 
         let aimY = aimY0 + ex
         let aimZ = max 0.0 (aimZ0 + ez)
@@ -356,8 +356,8 @@ module SetPieceStrike =
         let penaltyAttr = float profile.Penalty
         let composure = float profile.Composure
 
-        let sideDraw, rng1 = Rng.uniform 0.0 1.0 rng
-        let heightDraw, rng2 = Rng.uniform 0.0 1.0 rng1
+        let struct (sideDraw, rng1) = Rng.uniform 0.0 1.0 rng
+        let struct (heightDraw, rng2) = Rng.uniform 0.0 1.0 rng1
 
         // Left and right take the side chance each; the remainder is the centre, a kick a keeper who stays covers.
         let side =
@@ -368,7 +368,7 @@ module SetPieceStrike =
         let lowMax = float sc.PenaltyLowHeightMax
         let highMax = float Pitch.GoalHeight - 2.0 * float ball.Radius - 0.05
 
-        let aimZ0, rng3 =
+        let struct (aimZ0, rng3) =
             if heightDraw < sc.PenaltyLowChance then
                 Rng.uniform (float ball.Radius) lowMax rng2
             else
@@ -444,7 +444,7 @@ module SetPieceStrike =
 
         let ex, ey, rng1 = errorOf rng sigma distance
 
-        let height, rng2 =
+        let struct (height, rng2) =
             Rng.uniform (float sc.GoalKickArrivalMin) (float sc.GoalKickArrivalMax) rng1
 
         let speed = lerp sc.GoalKickSpeedMin sc.GoalKickSpeedMax (distance / 60.0)
@@ -518,7 +518,7 @@ module SetPieceStrike =
 
         let ex, ey, rng1 = errorOf rng sigma distance
 
-        let arrival, rng2 =
+        let struct (arrival, rng2) =
             Rng.uniform (float sc.ThrowInArrivalMin) (float sc.ThrowInArrivalMax) rng1
 
         let launch =

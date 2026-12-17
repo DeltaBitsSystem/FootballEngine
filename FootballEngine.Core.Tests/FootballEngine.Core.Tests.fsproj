@@ -60,6 +60,7 @@
     <Compile Include="Systems\GoalCatalogTests.fs"/>
     <Compile Include="Systems\MatchReportTests.fs"/>
     <Compile Include="Systems\Players\OfficialsTests.fs"/>
+    <Compile Include="Systems\Players\StoppageRoamTests.fs"/>
     <Compile Include="Systems\Players\RestartWaitTests.fs"/>
     <Compile Include="Systems\Players\ReactionCoherenceTests.fs"/>
     <Compile Include="Systems\Players\OwnGoalSafetyTests.fs"/>
@@ -156,6 +157,7 @@
     <Compile Include="World\YouthPriorityTests.fs"/>
     <Compile Include="World\ScoutingTests.fs"/>
      <Compile Include="World\RivalryTests.fs"/>
+    <Compile Include="Contracts\SimdKernelsTests.fs"/>
     <Compile Include="Program.fs"/>
   </ItemGroup>
 

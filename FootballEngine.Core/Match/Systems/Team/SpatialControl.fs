@@ -7,7 +7,7 @@ module SpatialControl =
 
     /// Minimum time (seconds) for `slot` on `frame` to reach `(targetX, targetY)`, honouring velocity projection,
     /// acceleration limit and fatigue decay.
-    let arrivalSeconds
+    let inline arrivalSeconds
         (cfg: MovementConfig)
         (footReach: float)
         (frame: TeamFrame)
@@ -54,16 +54,61 @@ module SpatialControl =
         (targetX: float)
         (targetY: float)
         : float =
-        let mutable best = System.Double.PositiveInfinity
+        let sprint = float cfg.SprintSpeed
+        let slots = MatchWorld.activeSlots frame
+        let posX = frame.PosX
+        let posY = frame.PosY
+        let roles = frame.SlotRoles
+        let tx32 = float32 targetX
+        let ty32 = float32 targetY
 
-        for slot in MatchWorld.activeSlots frame do
-            if slot <> excludeSlot && frame.SlotRoles.[slot] <> SlotRole.Goalkeeper then
-                let t = arrivalSeconds cfg footReach frame slot targetX targetY
+        // The nearest man is timed first, so his arrival bounds everyone else's from the start.
+        let mutable nearest = -1
+        let mutable nearestSq = System.Single.MaxValue
 
-                if t < best then
-                    best <- t
+        for i = 0 to slots.Length - 1 do
+            let slot = slots.[i]
 
-        best
+            if slot <> excludeSlot && roles.[slot] <> SlotRole.Goalkeeper then
+                let dx = tx32 - posX.[slot]
+                let dy = ty32 - posY.[slot]
+                let dSq = dx * dx + dy * dy
+
+                if dSq < nearestSq then
+                    nearestSq <- dSq
+                    nearest <- slot
+
+        if nearest < 0 then
+            System.Double.PositiveInfinity
+        else
+            let mutable best = arrivalSeconds cfg footReach frame nearest targetX targetY
+
+            let mutable boundSq =
+                if System.Double.IsPositiveInfinity best then
+                    System.Single.MaxValue
+                else
+                    let b = float32 (best * sprint + footReach + 1e-3)
+                    b * b
+
+            for i = 0 to slots.Length - 1 do
+                let slot = slots.[i]
+
+                if slot <> nearest && slot <> excludeSlot && roles.[slot] <> SlotRole.Goalkeeper then
+                    let dx = tx32 - posX.[slot]
+                    let dy = ty32 - posY.[slot]
+                    // Nobody covers ground faster than a sprint, so a man whose straight run at sprint speed already
+                    // takes longer than the best cannot beat it: skipping him changes no answer and saves the exact
+                    // arrival, which pitch control asks for thousands of times a second. The millimetre keeps
+                    // rounding in the exact formula from ever mattering.
+                    if System.Double.IsPositiveInfinity best || dx * dx + dy * dy < boundSq then
+                        let t = arrivalSeconds cfg footReach frame slot targetX targetY
+
+                        if t < best then
+                            best <- t
+                            let b = float32 (best * sprint + footReach + 1e-3)
+                            boundSq <- b * b
+
+            best
 
     /// Physical pitch-control probability in [0, 1] that `side` controls `(x, y)` before the opponent, using a
     /// logistic curve over the arrival-time margin `(tOpp - tOwn) / ArrivalScaleSeconds`.
@@ -291,18 +336,15 @@ module SpatialControl =
             let mutable bestScore =
                 offBallSpaceValue ctx world side slot carrierX carrierY baseX baseY
 
-            // 5-point zero-alloc local stencil: center (already scored), forward-in, forward-out, wide-in, wide-out.
+            // 5-point local stencil: center (already scored), forward-in, forward-out, wide-in, wide-out. Plain
+            // arithmetic per candidate: a tuple per candidate cost more than scoring it.
             for k = 0 to 3 do
-                let rawX, rawY =
-                    match k with
-                    | 0 -> baseX + dir * step, baseY + inward * step
-                    | 1 -> baseX + dir * step, baseY - inward * step
-                    | 2 -> baseX, baseY + inward * step
-                    | _ -> baseX, baseY - inward * step
+                let rawX = if k < 2 then baseX + dir * step else baseX
+                let lateral = if k % 2 = 0 then inward * step else -inward * step
+                let rawY = baseY + lateral
+                let clamped = MatchMath.clamp (-halfL) halfL rawX
 
                 let cx =
-                    let clamped = MatchMath.clamp (-halfL) halfL rawX
-
                     if dir > 0.0 then
                         min clamped (offsideWorldX - 0.8)
                     else

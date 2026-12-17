@@ -50,7 +50,8 @@ module EventFlagTests =
           EventKind.ShootoutKick
           EventKind.ShootoutFinished
           EventKind.DefensiveTransition
-          EventKind.TeamInstruction ]
+          EventKind.TeamInstruction
+          EventKind.StoppageRoam ]
 
     /// Runtime-exhaustive: one event value per EventData constructor.
     let private sampleEvents () : MatchEvent list =
@@ -146,7 +147,11 @@ module EventFlagTests =
           { Tick = 0<subtick>
             Data = EventData.DefensiveTransition(ClubSide.Home, EventId 1UL, ModeSelected(Counterpress, LocalAdvantage)) }
           { Tick = 0<subtick>
-            Data = EventData.TeamInstruction ClubSide.Home } ]
+            Data = EventData.TeamInstruction ClubSide.Home }
+          { Tick = 0<subtick>
+            Data = EventData.GoalCelebration(p, ClubSide.Home, 40.0<meter>, 30.0<meter>) }
+          { Tick = 0<subtick>
+            Data = EventData.Regroup(ClubSide.Away, RegroupPace.Jogging) } ]
 
     let eventFlagTests =
         testList
@@ -224,7 +229,9 @@ module EventFlagTests =
                         EventKind.ShootoutKick
                         EventKind.ShootoutFinished
                         EventKind.DefensiveTransition
-                        EventKind.TeamInstruction ]
+                        EventKind.TeamInstruction
+                        EventKind.StoppageRoam
+                        EventKind.StoppageRoam ]
 
                   let actual = sampleEvents () |> List.map MatchEvent.kind
                   Expect.equal actual expected "kind must map every EventData constructor"

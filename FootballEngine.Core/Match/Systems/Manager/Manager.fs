@@ -415,7 +415,7 @@ module ManagerSystem =
             match ev.Data with
             | EventData.Goal _ -> goal <- true
             | EventData.RedCardIssued pid ->
-                if MatchWorld.sideOfPlayer ctx.Ctx pid = ValueSome side then
+                if ValueOption.contains side (MatchWorld.sideOfPlayer ctx.Ctx pid) then
                     ownRed <- true
             | EventData.HalfTime -> halfTime <- true
             | _ -> ()
@@ -461,7 +461,7 @@ module ManagerSystem =
             | ValueNone -> brain.QueuedChanges <- 0
 
         if pendingDue || intervalDue then
-            let noise, next = Rng.normal 0.0 1.0 rng
+            let struct (noise, next) = Rng.normal 0.0 1.0 rng
             rng <- next
             let diff = world.State.HomeScore - world.State.AwayScore
             let myDiff = if side = ClubSide.Home then diff else -diff

@@ -16,8 +16,10 @@ type CognitionThread(spinIterations: int) =
     let mutable stopping = false
     // 0 idle, 1 work posted, 2 work done; the handoff itself never needs the events.
     let mutable phase = 0
+    let mutable waitingForReady = 0
+    let mutable waitingForFinished = 0
 
-    let await (target: int) (signal: ManualResetEventSlim) =
+    let await (target: int) (waiting: byref<int>) (signal: ManualResetEventSlim) =
         let mutable spin = SpinWait()
         let mutable count = 0
 
@@ -26,12 +28,17 @@ type CognitionThread(spinIterations: int) =
             count <- count + 1
 
         while Volatile.Read &phase <> target do
-            signal.Wait()
-            signal.Reset()
+            Interlocked.Exchange(&waiting, 1) |> ignore
+
+            if Volatile.Read &phase <> target then
+                signal.Wait()
+                signal.Reset()
+
+            Volatile.Write(&waiting, 0)
 
     let loop () =
         while not (Volatile.Read &stopping) do
-            await 1 ready
+            await 1 &waitingForReady ready
 
             if not (Volatile.Read &stopping) then
                 try
@@ -39,22 +46,26 @@ type CognitionThread(spinIterations: int) =
                 with error ->
                     failure <- Some(System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture error)
 
-                Volatile.Write(&phase, 2)
-                finished.Set()
+                Interlocked.Exchange(&phase, 2) |> ignore
+
+                if Volatile.Read &waitingForFinished <> 0 then
+                    finished.Set()
 
     let thread =
-        Thread(loop, IsBackground = true, Name = "FootballEngine cognition", Priority = ThreadPriority.AboveNormal)
+        Thread(loop, IsBackground = true, Name = "FootballEngine cognition", Priority = ThreadPriority.Normal)
 
     do thread.Start()
 
     interface ICognitionRunner with
         member _.Start(next: unit -> unit) =
             work <- next
-            Volatile.Write(&phase, 1)
-            ready.Set()
+            Interlocked.Exchange(&phase, 1) |> ignore
+
+            if Volatile.Read &waitingForReady <> 0 then
+                ready.Set()
 
         member _.Join() =
-            await 2 finished
+            await 2 &waitingForFinished finished
             Volatile.Write(&phase, 0)
             work <- ignore
 
@@ -66,7 +77,7 @@ type CognitionThread(spinIterations: int) =
 
         member _.Dispose() =
             Volatile.Write(&stopping, true)
-            Volatile.Write(&phase, 1)
+            Interlocked.Exchange(&phase, 1) |> ignore
             ready.Set()
             thread.Join()
             ready.Dispose()

@@ -8,6 +8,19 @@ module Flow =
     let durationOf (clock: SimulationClock) (s: float<second>) : int<tickDelta> =
         int (round (float s * float clock.SubTicksPerSecond)) * 1<tickDelta>
 
+    /// The side that kicks off once this pause runs out: the side that conceded after a goal (and after a goal its
+    /// review lets stand), the away side after half-time and the home side after a break before an extra period.
+    let kickOffSide (world: World) (flow: MatchFlow) : ClubSide voption =
+        match flow with
+        | MatchFlow.GoalPause(_, side, _) -> ValueSome(MatchWorld.oppOf side)
+        | MatchFlow.VARReview _ ->
+            world.State.VARReview
+            |> Option.map (fun review -> MatchWorld.oppOf review.ScoringSide)
+            |> Option.toValueOption
+        | MatchFlow.HalfTime _ -> ValueSome ClubSide.Away
+        | MatchFlow.ExtraTimeBreak _ -> ValueSome ClubSide.Home
+        | _ -> ValueNone
+
     let tick
         (clock: SimulationClock)
         (ctx: MatchContext)
@@ -26,7 +39,11 @@ module Flow =
             if remaining <= 1<tickDelta> then
                 MatchFlow.GoalPause(0<tickDelta>, side, scorer),
                 [ { Tick = tick
-                    Data = EventData.SetPiece(SetPieceKind.KickOff, MatchWorld.oppOf side) } ]
+                    Data =
+                      EventData.SetPiece(
+                          SetPieceKind.KickOff,
+                          ValueOption.defaultValue (MatchWorld.oppOf side) (kickOffSide world flow)
+                      ) } ]
             else
                 MatchFlow.GoalPause(remaining - 1<tickDelta>, side, scorer), []
         | MatchFlow.VARReview(remaining, incident) ->
@@ -56,14 +73,22 @@ module Flow =
             if remaining <= 1<tickDelta> then
                 MatchFlow.HalfTime 0<tickDelta>,
                 [ { Tick = tick
-                    Data = EventData.SetPiece(SetPieceKind.KickOff, ClubSide.Away) } ]
+                    Data =
+                      EventData.SetPiece(
+                          SetPieceKind.KickOff,
+                          ValueOption.defaultValue ClubSide.Away (kickOffSide world flow)
+                      ) } ]
             else
                 MatchFlow.HalfTime(remaining - 1<tickDelta>), []
         | MatchFlow.ExtraTimeBreak(remaining) ->
             if remaining <= 1<tickDelta> then
                 MatchFlow.ExtraTimeBreak 0<tickDelta>,
                 [ { Tick = tick
-                    Data = EventData.SetPiece(SetPieceKind.KickOff, ClubSide.Home) } ]
+                    Data =
+                      EventData.SetPiece(
+                          SetPieceKind.KickOff,
+                          ValueOption.defaultValue ClubSide.Home (kickOffSide world flow)
+                      ) } ]
             else
                 MatchFlow.ExtraTimeBreak(remaining - 1<tickDelta>), []
         | MatchFlow.FullTimeReview(remaining) ->

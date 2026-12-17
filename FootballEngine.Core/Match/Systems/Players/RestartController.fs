@@ -356,7 +356,7 @@ module RestartController =
     let private commitKeeper (ctx: SystemContext) (rng: Rng) (world: World) (plan: RestartPlan) : Rng =
         let cfg = ctx.Ctx.Config.SetPiece
         let keeperSide = MatchWorld.oppOf plan.Side
-        let draw, rng1 = Rng.uniform 0.0 1.0 rng
+        let struct (draw, rng1) = Rng.uniform 0.0 1.0 rng
 
         let y =
             if draw < cfg.PenaltyKeeperSideChance then

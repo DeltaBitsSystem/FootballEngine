@@ -82,6 +82,7 @@ let main argv =
         [ FootballEngine.Core.Tests.Diagnostics.Gate0Tests.tests
           FootballEngine.Core.Tests.World.BeliefCalibrationTests.tests
           FootballEngine.Core.Tests.Systems.Players.OwnGoalSafetyTests.matchTests
+          FootballEngine.Core.Tests.Systems.Players.StoppageRoamTests.matchTests
           FootballEngine.Core.Tests.Contracts.MotionEvidenceTests.tests
           FootballEngine.Core.Tests.Contracts.PlayerLookTests.tests
           FootballEngine.Core.Tests.Contracts.ObservationTests.tests
@@ -122,6 +123,7 @@ let main argv =
     let everyRun =
         [ FootballEngine.Core.Tests.World.QuickMatchTests.tests
           rngTests
+          FootballEngine.Core.Tests.Contracts.SimdKernelsTests.simdKernelTests
           FootballEngine.Core.Tests.Contracts.ClockTests.clockTests
           eventFlagTests
           configTests
@@ -165,6 +167,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.GoalCatalogTests.tests
           FootballEngine.Core.Tests.Systems.MatchReportTests.tests
           FootballEngine.Core.Tests.Systems.Players.OfficialsTests.tests
+          FootballEngine.Core.Tests.Systems.Players.StoppageRoamTests.tests
           FootballEngine.Core.Tests.Systems.Players.RestartWaitTests.tests
           FootballEngine.Core.Tests.Systems.Players.ReactionCoherenceTests.tests
           FootballEngine.Core.Tests.Systems.Players.OwnGoalSafetyTests.tests

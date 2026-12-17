@@ -103,8 +103,8 @@ module Scheduler =
             Step = PlayerDecision.deliberate }
           { Name = "PlayerDecision"
             Side = SystemSide.Cognition
-            // 200 ms fallback cadence matches human reaction time; possession/pressure events still wake it immediately.
-            Triggers = [ Trigger.WhenLive(Trigger.OnEventOrEveryN(decisionFlags, 8<tickDelta>)) ]
+            // 150 ms fallback cadence keeps decisions crisp; possession/pressure events still wake it immediately.
+            Triggers = [ Trigger.WhenLive(Trigger.OnEventOrEveryN(decisionFlags, 6<tickDelta>)) ]
             Step = PlayerDecision.step }
           { Name = "PlayerReflex"
             Side = SystemSide.Cognition
@@ -145,6 +145,11 @@ module Scheduler =
             Side = SystemSide.Body
             Triggers = [ Trigger.WhenBallDead Trigger.EveryTick ]
             Step = BallPhysics.step }
+          // After the dead ball has moved, so the beaten keeper walks to where the ball lies in his net this tick.
+          { Name = "StoppageRoam"
+            Side = SystemSide.Body
+            Triggers = [ Trigger.WhenPlayStopped Trigger.EveryTick ]
+            Step = StoppageRoam.step }
           { Name = "BallOutcome"
             Side = SystemSide.Body
             Triggers = [ Trigger.WhenLive Trigger.EveryTick ]

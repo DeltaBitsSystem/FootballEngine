@@ -20,6 +20,6 @@ module ClearanceAim =
         let outgoing = atan2 ay ax
         let turn = abs (atan2 (sin (outgoing - incoming)) (cos (outgoing - incoming)))
         let sigma = spread * (1.0 + turnError * turn)
-        let error, next = Rng.normal 0.0 sigma rng
+        let struct (error, next) = Rng.normal 0.0 sigma rng
         let c, s = cos error, sin error
         meetX + ax * c - ay * s, meetY + ax * s + ay * c, next

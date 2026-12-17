@@ -110,7 +110,7 @@ module RefereeFouls =
                 | FoulSeverity.YellowWorthy when alreadyBooked -> pYellow * referee.BookedRecklessLeniency
                 | _ -> pYellow
 
-            let roll, rng' = Rng.double rng
+            let struct (roll, rng') = Rng.double rng
 
             let card =
                 if roll < pRed then Some CardColor.Red
@@ -139,7 +139,7 @@ module RefereeFouls =
             if not (isFoulInBox fouledSide fx fy) then
                 false, rng
             else
-                let roll, rng' = Rng.double rng
+                let struct (roll, rng') = Rng.double rng
 
                 match severity with
                 | FoulSeverity.Minor

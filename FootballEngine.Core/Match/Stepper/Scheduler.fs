@@ -19,6 +19,9 @@ type Trigger =
     | WhenMovementAllowed of Trigger
     /// Goal pauses and VAR reviews: play is stopped but a scored ball still travels into the net.
     | WhenBallDead of Trigger
+    /// A goal pause, its VAR review or a break between periods: no restart is being set up, so the players move on
+    /// their own.
+    | WhenPlayStopped of Trigger
 
 /// Which half of the tick a system belongs to. Cognition reads the world as the tick began and writes only
 /// what it owns; the body reads only what the latch handed it. The two halves can therefore run at once.
@@ -63,6 +66,8 @@ module FlowGate =
     let movementAllowed = (1 <<< 1) ||| (1 <<< 4) ||| (1 <<< 5)
     // A decided shootout kick still travels into the net or away during the pause before the next.
     let ballDead = (1 <<< 2) ||| (1 <<< 3) ||| (1 <<< 9)
+    // The shootout is left out: its players stand where the kick sequence puts them, between kicks as during them.
+    let playStopped = (1 <<< 2) ||| (1 <<< 3) ||| (1 <<< 6) ||| (1 <<< 7) ||| (1 <<< 8)
 
     let bitOf (flow: MatchFlow) : int =
         match flow with
@@ -78,6 +83,9 @@ module FlowGate =
         | MatchFlow.Shootout -> 1 <<< 9
         | MatchFlow.MatchEnded -> 1 <<< 10
 
+/// Direct uncurried delegate so the tick loop invokes systems without allocating/currying per step.
+type SystemStepFn = delegate of SystemContext * Rng * World * EventBuffer -> Rng
+
 type CompiledSystem =
     {
         Name: string
@@ -86,70 +94,129 @@ type CompiledSystem =
         /// reassign another system's numbers.
         StreamKey: uint64
         Triggers: CompiledTrigger[]
+        PrimaryTrigger: CompiledTrigger
+        HasPrimary: bool
+        ExtraTriggers: CompiledTrigger[]
         Step: SystemStep
+        StepFn: SystemStepFn
     }
 
 /// Per-tick values the two half loops read. One instance lives as long as the schedule so the loop closures are
-/// built once instead of every tick; the tick owner fills the fields before it runs either half. Object fields
-/// are options because there is no honest placeholder before the first tick.
+/// built once instead of every tick; the tick owner fills the fields before it runs either half.
 [<AllowNullLiteral>]
 type TickScratch(cognition: CompiledSystem[], body: CompiledSystem[]) =
-    let mutable context: SystemContext voption = ValueNone
-    let mutable world: World voption = ValueNone
-    let mutable buffer: EventBuffer voption = ValueNone
-    let mutable seen: World voption = ValueNone
-    let mutable cognitionBuffer: EventBuffer voption = ValueNone
+    let mutable context: SystemContext = Unchecked.defaultof<SystemContext>
+    let mutable world: World = Unchecked.defaultof<World>
+    let mutable buffer: EventBuffer = Unchecked.defaultof<EventBuffer>
+    let mutable seen: World = Unchecked.defaultof<World>
+    let mutable cognitionBuffer: EventBuffer = Unchecked.defaultof<EventBuffer>
     let mutable stepKey = 0UL
     let mutable tick = 0
     let mutable playClock = PlayClock.ofSubTicks 0<subtick>
     let mutable flags = 0UL
     let mutable cadence = 1
+    let mutable cognitionMask = 0UL
 
-    let fires (flowBit: int) (triggers: CompiledTrigger[]) : bool =
-        let mutable index = 0
-        let mutable matched = false
+    let heavyCognitionMask =
+        let mutable m = 0UL
 
-        while index < triggers.Length && not matched do
-            let t = triggers[index]
+        for i = 0 to cognition.Length - 1 do
+            match cognition[i].Name with
+            | "PlayerDeliberation"
+            | "PlayerReflex"
+            | "RestartPlanning" -> ()
+            | _ -> m <- m ||| (1UL <<< i)
 
-            if t.FlowMask &&& flowBit <> 0 then
-                matched <-
-                    match t.Kind with
-                    | TriggerKind.Always -> true
-                    | TriggerKind.EveryN -> tick % t.Period = 0
-                    | TriggerKind.EveryMinute ->
-                        PlayClock.value playClock % SimulationClock.minuteSubticks = 0<subtick>
-                        && PlayClock.toMatchMinute playClock % t.Minutes = t.Offset
-                    | TriggerKind.OnEvent -> flags &&& t.Flags <> 0UL
-                    | TriggerKind.OnEventOrEveryN -> flags &&& t.Flags <> 0UL || tick % t.Period = 0
-                    | _ -> flags &&& t.Flags <> 0UL || tick % cadence = 0
+        m
 
-            index <- index + 1
+    let restartPlanningBit =
+        let mutable b = 0UL
 
-        matched
+        for i = 0 to cognition.Length - 1 do
+            if cognition[i].Name = "RestartPlanning" then
+                b <- b ||| (1UL <<< i)
+
+        b
+
+    let triggerMatches (flowBit: int) (t: CompiledTrigger) : bool =
+        if t.FlowMask &&& flowBit <> 0 then
+            match t.Kind with
+            | TriggerKind.Always -> true
+            | TriggerKind.EveryN -> tick % t.Period = 0
+            | TriggerKind.EveryMinute ->
+                PlayClock.value playClock % SimulationClock.minuteSubticks = 0<subtick>
+                && PlayClock.toMatchMinute playClock % t.Minutes = t.Offset
+            | TriggerKind.OnEvent -> flags &&& t.Flags <> 0UL
+            | TriggerKind.OnEventOrEveryN -> flags &&& t.Flags <> 0UL || tick % t.Period = 0
+            | _ -> flags &&& t.Flags <> 0UL || tick % cadence = 0
+        else
+            false
+
+    let fires (flowBit: int) (spec: CompiledSystem) : bool =
+        if spec.HasPrimary && triggerMatches flowBit spec.PrimaryTrigger then
+            true
+        else
+            let extra = spec.ExtraTriggers
+            let mutable index = 0
+            let mutable matched = false
+
+            while index < extra.Length && not matched do
+                if triggerMatches flowBit extra[index] then
+                    matched <- true
+
+                index <- index + 1
+
+            matched
 
     // Each half runs its systems in table order; within a half a system may read what an earlier one wrote.
     let runCognition () =
-        let ctx = context.Value
-        let seenWorld = seen.Value
-        let events = cognitionBuffer.Value
+        let ctx = context
+        let seenWorld = seen
+        let events = cognitionBuffer
+        let mutable pending = cognitionMask
 
-        for spec in cognition do
-            // Read per system, as the unflattened loop did: a body system can change the flow mid-tick.
-            if fires (FlowGate.bitOf seenWorld.State.Flow) spec.Triggers then
-                spec.Step ctx (Rng.stream stepKey spec.StreamKey) seenWorld events |> ignore
+        while pending <> 0UL do
+            let i = System.Numerics.BitOperations.TrailingZeroCount pending
+            pending <- pending &&& (pending - 1UL)
+            let spec = cognition[i]
+
+            spec.StepFn.Invoke(ctx, Rng.stream stepKey spec.StreamKey, seenWorld, events)
+            |> ignore
 
     let runBody () =
-        let ctx = context.Value
-        let live = world.Value
-        let events = buffer.Value
+        let ctx = context
+        let live = world
+        let events = buffer
 
-        for spec in body do
-            if fires (FlowGate.bitOf live.State.Flow) spec.Triggers then
-                spec.Step ctx (Rng.stream stepKey spec.StreamKey) live events |> ignore
+        for i = 0 to body.Length - 1 do
+            let spec = body[i]
+
+            if fires (FlowGate.bitOf live.State.Flow) spec then
+                spec.StepFn.Invoke(ctx, Rng.stream stepKey spec.StreamKey, live, events)
+                |> ignore
 
     let cognitionAction: unit -> unit = runCognition
     let bodyAction: unit -> unit = runBody
+
+    member _.PrepareCognition
+        (simTick: int<subtick>, clock: PlayClock, eventFlags: uint64, transitionCadence: int, flowBit: int)
+        : bool =
+        tick <- int simTick
+        playClock <- clock
+        flags <- eventFlags
+        cadence <- transitionCadence
+        let mutable mask = 0UL
+
+        for i = 0 to cognition.Length - 1 do
+            if fires flowBit cognition[i] then
+                mask <- mask ||| (1UL <<< i)
+
+        cognitionMask <- mask
+        mask <> 0UL
+
+    member _.ShouldOffloadCognition(isRestartFlow: bool) : bool =
+        (cognitionMask &&& heavyCognitionMask) <> 0UL
+        || (isRestartFlow && (cognitionMask &&& restartPlanningBit) <> 0UL)
 
     member _.Begin
         (
@@ -164,16 +231,16 @@ type TickScratch(cognition: CompiledSystem[], body: CompiledSystem[]) =
             seenWorld: World,
             seenBuffer: EventBuffer
         ) =
-        context <- ValueSome ctx
+        context <- ctx
         stepKey <- key
         tick <- int simTick
         playClock <- clock
         flags <- eventFlags
         cadence <- transitionCadence
-        world <- ValueSome liveWorld
-        buffer <- ValueSome liveBuffer
-        seen <- ValueSome seenWorld
-        cognitionBuffer <- ValueSome seenBuffer
+        world <- liveWorld
+        buffer <- liveBuffer
+        seen <- seenWorld
+        cognitionBuffer <- seenBuffer
 
     /// Cognition has to run before the body on one thread and beside it on two; the caller picks the order.
     member _.CognitionAction = cognitionAction
@@ -210,6 +277,7 @@ module ScheduleCompiler =
         | Trigger.WhenLive nested -> compileTrigger (mask &&& FlowGate.live) nested
         | Trigger.WhenMovementAllowed nested -> compileTrigger (mask &&& FlowGate.movementAllowed) nested
         | Trigger.WhenBallDead nested -> compileTrigger (mask &&& FlowGate.ballDead) nested
+        | Trigger.WhenPlayStopped nested -> compileTrigger (mask &&& FlowGate.playStopped) nested
 
     /// Compilation is cold; the tick loop receives only arrays and precomputed
     /// trigger values.
@@ -217,11 +285,29 @@ module ScheduleCompiler =
         let compiled =
             systems
             |> List.map (fun system ->
+                let triggers =
+                    system.Triggers |> List.map (compileTrigger FlowGate.all) |> Array.ofList
+
+                let hasPrimary = triggers.Length > 0
+
+                let primary =
+                    if hasPrimary then
+                        triggers[0]
+                    else
+                        Unchecked.defaultof<CompiledTrigger>
+
+                let extra = if triggers.Length > 1 then triggers[1..] else [||]
+                let step = system.Step
+
                 { Name = system.Name
                   Side = system.Side
                   StreamKey = Rng.keyOf system.Name
-                  Triggers = system.Triggers |> List.map (compileTrigger FlowGate.all) |> Array.ofList
-                  Step = system.Step })
+                  Triggers = triggers
+                  PrimaryTrigger = primary
+                  HasPrimary = hasPrimary
+                  ExtraTriggers = extra
+                  Step = step
+                  StepFn = SystemStepFn(fun ctx rng world buf -> step ctx rng world buf) })
             |> Array.ofList
 
         let cognition =

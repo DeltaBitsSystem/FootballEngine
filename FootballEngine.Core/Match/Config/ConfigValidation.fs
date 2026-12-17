@@ -1998,6 +1998,12 @@ module ConfigValidation =
           then
               yield "Referee.OfficialFacePlaySpeed must be in [0, OfficialRunSpeed]"
 
+          if
+              r.OfficialWalkSpeed < 0.5<meterPerSecond>
+              || r.OfficialWalkSpeed > 10.0<meterPerSecond>
+          then
+              yield "Referee.OfficialWalkSpeed must be in [0.5, 10] m/s"
+
           for name, value in
               [ "RefereeTrailBehind", r.RefereeTrailBehind
                 "RefereeTrailSide", r.RefereeTrailSide
@@ -2063,6 +2069,35 @@ module ConfigValidation =
           // Pitch quality 0 is mud, 2 is perfect — >2 would be frictionless
           if e.PitchQuality < 0.0 || e.PitchQuality > 2.0 then
               yield "Environment.PitchQuality must be in [0, 2]" ]
+
+    let validateStoppageRoam (r: StoppageRoamConfig) (movement: MovementConfig) : string list =
+        let ranged (name: string) (value: float) (minimum: float) (maximum: float) =
+            if not (System.Double.IsFinite value) || value < minimum || value > maximum then
+                Some $"StoppageRoam.{name} must be finite and in [{minimum}, {maximum}]"
+            else
+                None
+
+        [ ranged "CelebrationSeconds" (float r.CelebrationSeconds) 0.0 60.0
+          ranged "CelebrationRunSpeed" (float r.CelebrationRunSpeed) 0.5 (float movement.SprintSpeed)
+          ranged "CelebrationMaxRun" (float r.CelebrationMaxRun) 0.0 (2.0 * float Pitch.HalfLength)
+          ranged "CelebrationSpotInset" (float r.CelebrationSpotInset) 0.0 (float Pitch.HalfWidth)
+          ranged "CelebrationJoinRadius" (float r.CelebrationJoinRadius) 0.0 (2.0 * float Pitch.HalfLength)
+          ranged "CelebrationJoinSpeed" (float r.CelebrationJoinSpeed) 0.5 (float movement.SprintSpeed)
+          ranged "CelebrationRingRadius" (float r.CelebrationRingRadius) 0.3 5.0
+          ranged "ConcededStandSeconds" (float r.ConcededStandSeconds) 0.0 (float r.CelebrationSeconds)
+          ranged "StrollSpeed" (float r.StrollSpeed) 0.3 (float movement.WalkSpeed)
+          ranged "HurryMinute" (float r.HurryMinute) 0.0 130.0
+          ranged "TimeWasteMinute" (float r.TimeWasteMinute) 0.0 130.0
+          ranged "ArrivalMargin" (float r.ArrivalMargin) 0.0 30.0
+          ranged "WaitDriftShare" r.WaitDriftShare 0.0 1.0
+          ranged "ArrivalTolerance" (float r.ArrivalTolerance) 0.05 2.0
+          ranged "SeparationRadius" (float r.SeparationRadius) 0.0 3.0
+          ranged "SeparationSpeed" (float r.SeparationSpeed) 0.0 (float movement.JogSpeed)
+          ranged "KickOffHalfMargin" (float r.KickOffHalfMargin) 0.0 10.0
+          ranged "KickerBehindBall" (float r.KickerBehindBall) 0.1 5.0
+          ranged "KeeperLineInset" (float r.KeeperLineInset) 0.0 5.0
+          ranged "TurnSpeed" (float r.TurnSpeed) 0.0 (float movement.WalkSpeed) ]
+        |> List.choose id
 
     let validateMatch (m: MatchConfig) : string list =
         [ if m.MatchImportanceWeight < 0.0 || m.MatchImportanceWeight > 5.0 then
@@ -2273,6 +2308,7 @@ module ConfigValidation =
             @ validateSituation config.Situation
             @ validatePassIntercept config.PassIntercept
             @ validateReferee config.Referee
+            @ validateStoppageRoam config.StoppageRoam config.Movement
             @ validateManager config.Manager
             @ validateEnvironment config.Environment
             @ validateMatch config.Match

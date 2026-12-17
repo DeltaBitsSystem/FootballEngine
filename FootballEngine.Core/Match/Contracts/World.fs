@@ -139,6 +139,21 @@ type ManagerBrainState() =
 /// is what ends the commitment.
 type PenaltyGuess = { Y: float; mutable Struck: bool }
 
+/// Per-team SIMD scratch & Pilar B adaptive positioning cache.
+/// Owned by cognition; shared by reference in CognitionView.fixedTeamFields.
+type TeamPositionCache() =
+    member val OwnX: float32[] = Array.create 16 1e9f
+    member val OwnY: float32[] = Array.create 16 1e9f
+    member val OppX: float32[] = Array.create 16 1e9f
+    member val OppY: float32[] = Array.create 16 1e9f
+    member val LastTick: int<subtick> = -100<subtick> with get, set
+    member val LastBallX: float32 = 1e9f with get, set
+    member val LastBallY: float32 = 1e9f with get, set
+    member val LastPhase: PhaseKind = PhaseKind.Defending with get, set
+    member val LastDirective: DirectiveKind = DirectiveKind.Balanced with get, set
+    member val LastCarrier: int = -2 with get, set
+    member val LastRevision: int = -1 with get, set
+
 type TeamWorld =
     {
         mutable Frame: TeamFrame
@@ -178,6 +193,7 @@ type TeamWorld =
         mutable MirroredPositions: PositionPoint[]
         mutable FormationTargets: PositionPoint[]
         mutable EvaluatorScratch: PositionPoint[]
+        PositionCache: TeamPositionCache
     }
 
 [<Struct>]
@@ -231,27 +247,35 @@ type ContactScratch(capacity: int) =
     let radius = Array.zeroCreate<float> size
     let height = Array.zeroCreate<float> size
     let airborneAtStart = Array.zeroCreate<bool> size
-    let resolvedBodyPairs = Array.zeroCreate<bool> (size * size)
-    let resolvedBallPlayers = Array.zeroCreate<bool> size
+    let resolvedBodyRows = Array.zeroCreate<uint64> size
     let reach = Array.zeroCreate<float> size
     let bodyReach = Array.zeroCreate<float> size
     let endX = Array.zeroCreate<float> size
     let endY = Array.zeroCreate<float> size
     let travel = Array.zeroCreate<float> size
-    let ballCandidate = Array.zeroCreate<bool> size
     let pairCandidates = Array.zeroCreate<uint64> size
     let mayBoot = Array.zeroCreate<bool> size
     // Int32.MinValue is no player id, so the first tick always fills a body's constants.
     let bodyPlayer = Array.create<int> size System.Int32.MinValue
     let baseAcceleration = Array.zeroCreate<float> size
     let footLength = Array.zeroCreate<float> size
+    let morphology = Array.zeroCreate<PhysicalMorphology> size
+    let paddedSize = max 24 (((size + 7) / 8) * 8)
+    let startX32 = Array.create<float32> paddedSize 1e9f
+    let startY32 = Array.create<float32> paddedSize 1e9f
+    let reachCache32 = Array.zeroCreate<float32> paddedSize
 
     member val Count = 0 with get, set
     member val SaturationCount = 0UL with get, set
+    member val ResolvedBallMask = 0UL with get, set
+    member val BallCandidateMask = 0UL with get, set
     member _.Sides = sides
     member _.Slots = slots
     member _.StartX = startX
     member _.StartY = startY
+    member _.StartX32 = startX32
+    member _.StartY32 = startY32
+    member _.ReachCache32 = reachCache32
     member _.StartZ = startZ
     member _.VelocityX = velocityX
     member _.VelocityY = velocityY
@@ -261,8 +285,7 @@ type ContactScratch(capacity: int) =
     member _.Radius = radius
     member _.Height = height
     member _.AirborneAtStart = airborneAtStart
-    member _.ResolvedBodyPairs = resolvedBodyPairs
-    member _.ResolvedBallPlayers = resolvedBallPlayers
+    member _.ResolvedBodyRows = resolvedBodyRows
     /// Bound on how far any contact surface of a body extends from its root this step.
     member _.Reach = reach
     /// Horizontal part of Reach that can meet another body: torso and boot, not the head.
@@ -272,9 +295,6 @@ type ContactScratch(capacity: int) =
     member _.EndY = endY
     member _.Travel = travel
     /// Bodies that can still meet the ball in what is left of the tick; refreshed after every impact.
-    member _.BallCandidate = ballCandidate
-    /// Bit b of entry a (b > a): bodies a and b can still meet in what is left of the tick; refreshed after every impact.
-    /// One word per body is enough because the laws field at most 22 bodies.
     member _.PairCandidates = pairCandidates
     /// Whether the body held a boot challenge when the tick began: within a tick a challenge can end, never start.
     member _.MayBoot = mayBoot
@@ -284,6 +304,7 @@ type ContactScratch(capacity: int) =
     member _.BodyPlayer = bodyPlayer
     member _.BaseAcceleration = baseAcceleration
     member _.FootLength = footLength
+    member _.Morphology = morphology
 
 type EventBuffer =
     { mutable Events: ResizeArray<MatchEvent>
@@ -435,7 +456,6 @@ type ICognitionRunner =
 
 /// What AerialPlay settled for one flight. It outlives the tick it is decided on, since the contact comes later,
 /// so it lives on World, owned by AerialPlay alone; the flight it names is the ball's impulse at the decision.
-[<Struct>]
 type AerialClaim =
     {
         Flight: ActionId
@@ -469,6 +489,74 @@ type RestartSettleWatch =
         Stalled: bool array
     }
 
+/// What StoppageRoam keeps across the ticks of one stoppage: where each side is going and what it has announced.
+/// A goal pause and the VAR review of the same goal are one stoppage; a gap of more than a tick starts a new one.
+type StoppageRoamState =
+    {
+        Since: int<subtick>
+        mutable LastTick: int<subtick>
+        /// The side whose goal stopped play; none when the stoppage has no scorer to celebrate.
+        ScoringSide: ClubSide voption
+        /// The scorer's slot on the scoring side, or -1.
+        ScorerSlot: int
+        /// The slot on the other side that will take the kick-off and goes to the ball, or -1.
+        KickerSlot: int
+        CelebrationX: float
+        CelebrationY: float
+        /// Per slot of the scoring side: close enough to the scorer to run to him.
+        Joiners: bool[]
+        /// Kick-off places per slot, in pitch coordinates.
+        HomeAnchorX: float32[]
+        HomeAnchorY: float32[]
+        AwayAnchorX: float32[]
+        AwayAnchorY: float32[]
+        /// Where each player waits out a review, fixed when the wait begins.
+        HomeHoldX: float32[]
+        HomeHoldY: float32[]
+        AwayHoldX: float32[]
+        AwayHoldY: float32[]
+        /// Per body, home slots first: the velocity each one wants this tick. All are chosen from where everyone
+        /// stood as the tick began before any body moves, so the order bodies are stepped in changes nothing.
+        WantX: float[]
+        WantY: float[]
+        /// Per body, home slots first: a review hold was fixed for him; one who came on later has none.
+        Held: bool[]
+        mutable Waiting: bool
+        mutable Regrouping: bool
+        /// Every body stood still on the last tick and nothing has changed since: the stage, its sub-phase and the
+        /// players on the pitch. A long break then costs nothing once everyone is in place.
+        mutable Settled: bool
+        mutable SettledKey: int
+        mutable HomePace: RegroupPace
+        mutable AwayPace: RegroupPace
+    }
+
+[<Struct>]
+type AerialSample =
+    { Px: float
+      Py: float
+      Pz: float
+      Pvx: float
+      Pvy: float
+      Pvz: float }
+
+type AerialFlightCache() =
+    member val Samples: AerialSample[] = Array.zeroCreate 0 with get, set
+    member val CachedFlight: ActionId = ActionId 0UL with get, set
+    member val CachedTick: int<subtick> = -2<subtick> with get, set
+    member val CachedValidCount: int = 0 with get, set
+    member val CachedSettled: bool = false with get, set
+    member val HasEndMotion: bool = false with get, set
+    member val EndX: float = 0.0 with get, set
+    member val EndY: float = 0.0 with get, set
+    member val EndZ: float = 0.0 with get, set
+    member val EndVx: float = 0.0 with get, set
+    member val EndVy: float = 0.0 with get, set
+    member val EndVz: float = 0.0 with get, set
+    member val EndWx: float = 0.0 with get, set
+    member val EndWy: float = 0.0 with get, set
+    member val EndWz: float = 0.0 with get, set
+
 /// The single object systems see. All arrays/books owned by this match.
 type World =
     {
@@ -490,6 +578,10 @@ type World =
         mutable AerialClaim: AerialClaim voption
         /// Owned by RestartController: the settle watch of the restart being set up, empty between restarts.
         mutable RestartSettle: RestartSettleWatch voption
+        /// Owned by StoppageRoam: the players' movement while a goal or its review holds play, empty in open play.
+        mutable Roam: StoppageRoamState voption
+        /// Owned by AerialPlay: per-match flight prediction cache so forecast matches never clobber live matches.
+        AerialCache: AerialFlightCache
     }
 
 /// What cognition writes through during a tick: its own events, an observation journal and, when it runs on

@@ -170,6 +170,49 @@ module SchedulerTests =
                   Expect.equal (run MatchFlow.Live) 0 "live play has its own ball physics"
                   Expect.equal (run (MatchFlow.HalfTime(3<tickDelta>))) 0 "halftime is not a dead-ball flight")
 
+              testCase
+                  "WhenPlayStopped fires only while a goal, its review or a break between periods holds play"
+                  (fun _ ->
+                      let system =
+                          { markerSystem with
+                              Triggers = [ Trigger.WhenPlayStopped Trigger.EveryTick ] }
+
+                      let run flow =
+                          let world = TestBuilders.minimalWorld ()
+                          world.State <- { world.State with Flow = flow }
+                          let buf = buffer ()
+                          let _, _, _ = Stepper.step [ system ] sctx (Rng.ofSeed 3UL) world buf
+                          countMarks buf
+
+                      let restart =
+                          TestBuilders.restartState
+                              SetPieceKind.KickOff
+                              ClubSide.Home
+                              (Vec2.create 0.0<meter> 0.0<meter>)
+                              RestartPhase.Positioning
+
+                      Expect.equal
+                          (run (MatchFlow.GoalPause(3<tickDelta>, ClubSide.Home, Some ctx.HomeLineup.Profiles.[1].Id)))
+                          1
+                          "the players roam during the goal pause"
+
+                      Expect.equal (run (MatchFlow.VARReview(3<tickDelta>, VARIncident.Offside))) 1 "and during VAR"
+                      Expect.equal (run MatchFlow.Live) 0 "open play has its own steering"
+                      Expect.equal (run (MatchFlow.Restart restart)) 0 "a restart lays the players out itself"
+                      Expect.equal (run MatchFlow.Shootout) 0 "the shootout keeps its own places"
+                      Expect.equal (run (MatchFlow.HalfTime(3<tickDelta>))) 1 "they walk to their places at half-time"
+                      Expect.equal (run (MatchFlow.ExtraTimeBreak(3<tickDelta>))) 1 "and before an extra period"
+                      Expect.equal (run (MatchFlow.FullTimeReview(3<tickDelta>))) 1 "and stop at the final whistle"
+
+                      Expect.equal
+                          (run (
+                              MatchFlow.InjuryPause(3<tickDelta>, ValueSome ctx.HomeLineup.Profiles.[1].Id, ValueNone)
+                          ))
+                          0
+                          "an injury stoppage keeps open-play movement"
+
+                      Expect.equal (run MatchFlow.MatchEnded) 0 "nothing moves once the match is over")
+
               testCase "OnEvent fires only when a matching event is drained" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
 

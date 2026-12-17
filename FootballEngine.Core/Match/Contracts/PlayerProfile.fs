@@ -13,7 +13,6 @@ type BehaviorProfile =
       BigGameMentality: float32 }
 
 /// Engine-side player attributes — decoupled from Domain. Slot-indexed by team lineup.
-[<Struct>]
 type PlayerProfile =
     {
         Id: PlayerId

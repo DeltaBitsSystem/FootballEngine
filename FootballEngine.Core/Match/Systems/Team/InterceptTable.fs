@@ -641,18 +641,14 @@ module InterceptTable =
         let struct (awayBest, awaySecond) = sideInfo ClubSide.Away awaySteps
         RolledBalls.Return rolled
 
-        world.Home.Intercept <-
-            { ComputedAt = world.State.Tick
-              SelfStep = homeBest
-              TeammateStep = homeSecond
-              OpponentStep = awayBest
-              BallStep = min homeBest (min homeSecond awayBest)
-              SlotSteps = homeSteps }
+        world.Home.Intercept.ComputedAt <- world.State.Tick
+        world.Home.Intercept.SelfStep <- homeBest
+        world.Home.Intercept.TeammateStep <- homeSecond
+        world.Home.Intercept.OpponentStep <- awayBest
+        world.Home.Intercept.BallStep <- min homeBest (min homeSecond awayBest)
 
-        world.Away.Intercept <-
-            { ComputedAt = world.State.Tick
-              SelfStep = awayBest
-              TeammateStep = awaySecond
-              OpponentStep = homeBest
-              BallStep = min awayBest (min awaySecond homeBest)
-              SlotSteps = awaySteps }
+        world.Away.Intercept.ComputedAt <- world.State.Tick
+        world.Away.Intercept.SelfStep <- awayBest
+        world.Away.Intercept.TeammateStep <- awaySecond
+        world.Away.Intercept.OpponentStep <- homeBest
+        world.Away.Intercept.BallStep <- min awayBest (min awaySecond homeBest)

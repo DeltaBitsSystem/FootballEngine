@@ -64,8 +64,8 @@ module Shot =
             + (cfg.Actions.ShotPlacementFloor - cfg.Actions.ShotRangePlacementFloor)
               * sideFoot
 
-        let placement, rng1 = Rng.uniform placementFloor 1.0 rng
-        let height, rng2 = Rng.uniform 0.0 1.0 rng1
+        let struct (placement, rng1) = Rng.uniform placementFloor 1.0 rng
+        let struct (height, rng2) = Rng.uniform 0.0 1.0 rng1
         // Underside heights that keep the whole ball inside the frame.
         let frameTop = float Pitch.GoalHeight - 2.0 * radius - 0.05
         let intendedY = corner * placement * innerEdge
@@ -77,9 +77,9 @@ module Shot =
             * (2.0 - openness)
 
         let reach = sqrt (goalDistanceX * goalDistanceX + (intendedY - float y) ** 2.0)
-        let lateralError, rng3 = Rng.normal 0.0 (error * reach) rng2
+        let struct (lateralError, rng3) = Rng.normal 0.0 (error * reach) rng2
 
-        let verticalError, rng4 =
+        let struct (verticalError, rng4) =
             Rng.normal 0.0 (error * cfg.Actions.ShotVerticalErrorRatio * reach) rng3
 
         let aimY = intendedY + lateralError
@@ -101,7 +101,7 @@ module Shot =
         let angle = atan2 (aimY - float y) goalDistanceX
 
         // Placed finishes curl the ball back toward the aim point; the solver keeps the target, only the path bends.
-        let curl, rng' = Rng.uniform 0.0 1.0 rng4
+        let struct (curl, rng') = Rng.uniform 0.0 1.0 rng4
 
         let curlSpin =
             float cfg.Actions.ShotCurlSpin * curl * float p.Finishing / 100.0

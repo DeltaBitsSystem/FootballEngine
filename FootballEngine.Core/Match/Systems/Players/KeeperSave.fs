@@ -193,8 +193,8 @@ module KeeperSave =
                 * (0.3 + 0.7 * stretch)
                 * (1.0 - 0.5 * float profile.Positioning / 100.0)
 
-            let errorY, rng1 = Rng.normal 0.0 sigma rng
-            let errorZ, rng2 = Rng.normal 0.0 sigma rng1
+            let struct (errorY, rng1) = Rng.normal 0.0 sigma rng
+            let struct (errorZ, rng2) = Rng.normal 0.0 sigma rng1
             let contactAt = tick + int (round (seconds * perSecond)) * 1<subtick>
 
             let hand: Vec3 =
@@ -306,7 +306,7 @@ module KeeperSave =
                     | ValueNone -> float cfg.LooseBallGatherShare
 
                 let perTick = float cfg.SmotherRate * skill / float ctx.Clock.SubTicksPerSecond
-                let roll, rng1 = Rng.uniform 0.0 1.0 rng
+                let struct (roll, rng1) = Rng.uniform 0.0 1.0 rng
 
                 if roll < perTick then
                     let tick = world.State.Tick

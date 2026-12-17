@@ -107,7 +107,7 @@ module StrikeTechnique =
                     (float profile.Composure / 100.0)
                     (offBalance frame slot)
 
-            let angle, rng = Rng.normal 0.0 sigma rng
+            let struct (angle, rng) = Rng.normal 0.0 sigma rng
             let vx, vy = float impulse.LinearVelocity.X, float impulse.LinearVelocity.Y
             let c, s = cos angle, sin angle
             let speed = sqrt (vx * vx + vy * vy)

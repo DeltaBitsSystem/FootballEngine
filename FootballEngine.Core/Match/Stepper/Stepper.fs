@@ -14,6 +14,7 @@ module Stepper =
     let private moveOfficial
         (ctx: SystemContext)
         (dt: float)
+        (topSpeed: float)
         (lookX: float)
         (lookY: float)
         (targetX: float)
@@ -33,7 +34,7 @@ module Stepper =
                 struct (targetX, targetY, 0.0, 0.0, 0.0)
             else
                 let distance = sqrt d2
-                let wanted = min (float cfg.OfficialRunSpeed) (sqrt (2.0 * accel * distance))
+                let wanted = min topSpeed (sqrt (2.0 * accel * distance))
 
                 let struct (wx, wy) =
                     if distance > 1e-6 then
@@ -124,6 +125,15 @@ module Stepper =
 
             let struct (refereeX, refereeY, signal) =
                 match world.State.Flow with
+                // After a goal he walks to the stand he takes for the kick-off, the same one the restart below
+                // gives him, so the award does not send him anywhere new.
+                | MatchFlow.GoalPause _ ->
+                    struct (-float referee.RefereeRestartBehind,
+                            -float referee.RefereeRestartSide,
+                            RefereeSignal.NoSignal)
+                // He holds his place while the review runs: there is no play to follow, and the ball is in the net.
+                | MatchFlow.VARReview _ ->
+                    struct (float world.Officials.Referee.X, float world.Officials.Referee.Y, RefereeSignal.NoSignal)
                 | MatchFlow.Restart restart when restart.Kind = SetPieceKind.DroppedBall ->
                     let struct (x, y) = OfficialStand.drop ctx.Ctx world restart
                     struct (x, y, RefereeSignal.RestartDirection(restart.Kind, restart.Side))
@@ -189,10 +199,19 @@ module Stepper =
                         x
                 | _ -> x
 
+            let refereePace =
+                match world.State.Flow with
+                | MatchFlow.GoalPause _
+                // An official slower than a walk at full run walks no faster than he can run.
+                | MatchFlow.VARReview _ -> min (float referee.OfficialWalkSpeed) (float referee.OfficialRunSpeed)
+                | _ -> float referee.OfficialRunSpeed
+
+            let run = float referee.OfficialRunSpeed
+
             world.Officials <-
-                { Referee = moveOfficial ctx dt lookX lookY refereeX refereeY officials.Referee
-                  NearAssistant = moveOfficial ctx dt lookX lookY nearX (-assistantY) officials.NearAssistant
-                  FarAssistant = moveOfficial ctx dt lookX lookY farX assistantY officials.FarAssistant
+                { Referee = moveOfficial ctx dt refereePace lookX lookY refereeX refereeY officials.Referee
+                  NearAssistant = moveOfficial ctx dt run lookX lookY nearX (-assistantY) officials.NearAssistant
+                  FarAssistant = moveOfficial ctx dt run lookX lookY farX assistantY officials.FarAssistant
                   Signal = signal }
 
     let private stoppageFingerprint (world: World) : int =
@@ -333,7 +352,7 @@ module Stepper =
                 for ev in flowEvents do
                     buffer.Events.Add ev
 
-                world.State <- { world.State with Flow = next }
+                world.State.Flow <- next
                 next
 
         // VAR verdict is decided only at review expiry, from the snapshot taken at
@@ -389,12 +408,13 @@ module Stepper =
 
         // The match stream advances by exactly one draw per tick whatever the systems consume; each system gets
         // its own stream from that draw (see Rng.stream).
-        let stepKey, advanced = Rng.nextU64 rng
+        let struct (stepKey, advanced) = Rng.nextU64 rng
         rng <- advanced
         let cadence = ctx.Ctx.Config.DefensiveTransition.ReevaluateTicks
 
         // The barrier: the body's verdicts go to cognition and cognition's decisions to the body. The slot cache
         // is filled here because neither half may rebuild a structure the other is reading.
+        let scratch = schedule.Scratch
         CognitionLatch.latchAll world
         MatchWorld.activeSlots world.Home.Frame |> ignore
         MatchWorld.activeSlots world.Away.Frame |> ignore
@@ -417,60 +437,76 @@ module Stepper =
         cognitionBuffer.Applied <- buffer.Applied
         let firstBodyEvent = buffer.Events.Count
 
-        let scratch = schedule.Scratch
+        let hasCognition =
+            scratch.PrepareCognition(tick, playClock, flags.Bits, int cadence, FlowGate.bitOf world.State.Flow)
 
-        let seen =
-            match side.Runner with
-            | ValueNone ->
-                // On one thread cognition runs first, on the live teams: what it reads is then exactly the copy
-                // the parallel path takes, so both paths produce the same match.
-                let direct = CognitionView.direct world
+        if not hasCognition then
+            scratch.Begin(ctx, stepKey, tick, playClock, flags.Bits, int cadence, world, buffer, world, cognitionBuffer)
 
-                scratch.Begin(
-                    ctx,
-                    stepKey,
-                    tick,
-                    playClock,
-                    flags.Bits,
-                    int cadence,
-                    world,
-                    buffer,
-                    direct,
-                    cognitionBuffer
-                )
+            scratch.RunBody()
+        else
+            let isRestartFlow =
+                match world.State.Flow with
+                | MatchFlow.Restart _ -> true
+                | _ -> false
 
-                scratch.RunCognition()
-                scratch.RunBody()
-                direct
-            | ValueSome runner ->
-                let view = CognitionView.refresh world
+            let seen =
+                match side.Runner with
+                | ValueSome runner when scratch.ShouldOffloadCognition isRestartFlow ->
+                    let view = CognitionView.refresh world
 
-                scratch.Begin(
-                    ctx,
-                    stepKey,
-                    tick,
-                    playClock,
-                    flags.Bits,
-                    int cadence,
-                    world,
-                    buffer,
-                    view,
-                    cognitionBuffer
-                )
+                    scratch.Begin(
+                        ctx,
+                        stepKey,
+                        tick,
+                        playClock,
+                        flags.Bits,
+                        int cadence,
+                        world,
+                        buffer,
+                        view,
+                        cognitionBuffer
+                    )
 
-                runner.Start scratch.CognitionAction
-                scratch.RunBody()
-                runner.Join()
-                CognitionView.commit view world
-                view
+                    runner.Start scratch.CognitionAction
+                    scratch.RunBody()
+                    runner.Join()
+                    CognitionView.commit view world
+                    view
+                | _ ->
+                    // On one thread (or trivial cognition ticks) cognition runs first on the live teams: what it
+                    // reads is then exactly the copy the parallel path takes, so both paths produce the same match.
+                    let direct = CognitionView.direct world
 
-        // Cognition's events and evidence enter the record ahead of the body's, in one order on either path.
-        if side.Events.Count > 0 then
-            buffer.Events.InsertRange(firstBodyEvent, side.Events)
-            side.Events.Clear()
+                    scratch.Begin(
+                        ctx,
+                        stepKey,
+                        tick,
+                        playClock,
+                        flags.Bits,
+                        int cadence,
+                        world,
+                        buffer,
+                        direct,
+                        cognitionBuffer
+                    )
 
-        if seen.Observation.Enabled then
-            seen.Observation.Flush()
+                    scratch.RunCognition()
+                    scratch.RunBody()
+                    direct
+
+            // Cognition's events and evidence enter the record ahead of the body's, in one order on either path.
+            if side.Events.Count > 0 then
+                if firstBodyEvent = buffer.Events.Count then
+                    for i = 0 to side.Events.Count - 1 do
+                        buffer.Events.Add side.Events[i]
+                else
+                    buffer.Events.InsertRange(firstBodyEvent, side.Events)
+
+                side.Events.Clear()
+
+            if seen.Observation.Enabled then
+                seen.Observation.Flush()
 
         // Stoppage must be computed before boundary checks: the half ends at
         // 90 + added, so added time has to exist before the whistle fires.
@@ -534,14 +570,13 @@ module Stepper =
         // Update officials before advancing the tick, then write Clock, Momentum and Tick in one state record copy.
         updateOfficials ctx world
 
-        world.State <-
-            { stateNow with
-                Clock =
-                    { c with
-                        Tick = (if running then c.Tick + 1<subtick> else c.Tick)
-                        Running = running }
-                Momentum = nextMomentum
-                Tick = tick + 1<subtick> }
+        stateNow.Clock <-
+            { c with
+                Tick = (if running then c.Tick + 1<subtick> else c.Tick)
+                Running = running }
+
+        stateNow.Momentum <- nextMomentum
+        stateNow.Tick <- tick + 1<subtick>
 
         struct (rng, world, appliedCount)
 

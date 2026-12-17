@@ -139,8 +139,8 @@ module ShotBlock =
 
                 // A boot thrown at full stretch is placed less precisely than one at his feet.
                 let sigma = float cfg.BlockError * (0.3 + 0.7 * stretch)
-                let errorX, rng1 = Rng.normal 0.0 sigma rng
-                let errorY, rng2 = Rng.normal 0.0 sigma rng1
+                let struct (errorX, rng1) = Rng.normal 0.0 sigma rng
+                let struct (errorY, rng2) = Rng.normal 0.0 sigma rng1
                 let contactAt = tick + int (round (approach.Seconds * perSecond)) * 1<subtick>
 
                 let foot: Vec3 =

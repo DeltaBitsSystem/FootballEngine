@@ -28,7 +28,6 @@ module ManagerProfile =
           Temperament = 0.5f
           Adaptability = 0.5f }
 
-[<Struct>]
 type ClubRef =
     { Id: uint64
       Name: string

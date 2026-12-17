@@ -108,32 +108,72 @@ type GoalFrameContact =
       Goal: ClubSide
       Position: Vec3 }
 
-[<Struct>]
 type BallState =
     {
-        Position: Spatial
-        Radius: float<meter>
-        Spin: Spin
-        Orientation: System.Numerics.Quaternion
-        FootMotion: FootMotion option
-        AnnouncedTouch: AnnouncedTouch voption
-        PendingStrike: PendingFootStrike option
-        Control: BallControl
-        Trajectory: TrajectoryIntent option
-        LastTouch: PlayerId option
+        mutable Position: Spatial
+        mutable Radius: float<meter>
+        mutable Spin: Spin
+        mutable Orientation: System.Numerics.Quaternion
+        mutable FootMotion: FootMotion option
+        mutable AnnouncedTouch: AnnouncedTouch voption
+        mutable PendingStrike: PendingFootStrike option
+        mutable Control: BallControl
+        mutable Trajectory: TrajectoryIntent option
+        mutable LastTouch: PlayerId option
         /// The strike the last touch made, kept only while that same player still holds the ball: a goal straight
         /// from an indirect free kick needs to know whether any other player has touched it since the kick.
-        LastStrike: StrikeKind option
+        mutable LastStrike: StrikeKind option
         /// The keeper a live shot came off when he could not hold it: a rebound someone then controls is his save, a
         /// rebound that goes in is not.
-        ShotStoppedBy: PlayerId option
-        StationarySince: int<subtick> option
-        GKHoldSince: int<subtick> option
-        ArrivalGate: int<subtick> option
-        PreviousPosition: Spatial voption
-        FrameContact: GoalFrameContact voption
-        Impulse: BallImpulse option
+        mutable ShotStoppedBy: PlayerId option
+        mutable StationarySince: int<subtick> option
+        mutable GKHoldSince: int<subtick> option
+        mutable ArrivalGate: int<subtick> option
+        mutable PreviousPosition: Spatial voption
+        mutable FrameContact: GoalFrameContact voption
+        mutable Impulse: BallImpulse option
     }
+
+module BallState =
+    let copyInto (src: BallState) (dst: BallState) : unit =
+        dst.Position <- src.Position
+        dst.Radius <- src.Radius
+        dst.Spin <- src.Spin
+        dst.Orientation <- src.Orientation
+        dst.FootMotion <- src.FootMotion
+        dst.AnnouncedTouch <- src.AnnouncedTouch
+        dst.PendingStrike <- src.PendingStrike
+        dst.Control <- src.Control
+        dst.Trajectory <- src.Trajectory
+        dst.LastTouch <- src.LastTouch
+        dst.LastStrike <- src.LastStrike
+        dst.ShotStoppedBy <- src.ShotStoppedBy
+        dst.StationarySince <- src.StationarySince
+        dst.GKHoldSince <- src.GKHoldSince
+        dst.ArrivalGate <- src.ArrivalGate
+        dst.PreviousPosition <- src.PreviousPosition
+        dst.FrameContact <- src.FrameContact
+        dst.Impulse <- src.Impulse
+
+    let clone (src: BallState) : BallState =
+        { Position = src.Position
+          Radius = src.Radius
+          Spin = src.Spin
+          Orientation = src.Orientation
+          FootMotion = src.FootMotion
+          AnnouncedTouch = src.AnnouncedTouch
+          PendingStrike = src.PendingStrike
+          Control = src.Control
+          Trajectory = src.Trajectory
+          LastTouch = src.LastTouch
+          LastStrike = src.LastStrike
+          ShotStoppedBy = src.ShotStoppedBy
+          StationarySince = src.StationarySince
+          GKHoldSince = src.GKHoldSince
+          ArrivalGate = src.ArrivalGate
+          PreviousPosition = src.PreviousPosition
+          FrameContact = src.FrameContact
+          Impulse = src.Impulse }
 
 type RestartPhase =
     | Awarded
@@ -238,18 +278,48 @@ type MatchFlow =
 
 /// The canonical match truth: tick, clock, flow, score, ball and momentum in
 /// one place, read and written by every system.
-[<Struct>]
 type MatchState =
-    { Tick: int<subtick>
-      Clock: MatchClock
-      Flow: MatchFlow
-      HomeScore: int
-      AwayScore: int
-      Ball: BallState
-      Momentum: float
-      LastAttackingClub: ClubSide option
-      Possession: PossessionBook
-      Stoppage: StoppageBook
-      Advantage: AdvantageState
-      VARReview: VARReviewState option
-      Shootout: ShootoutBook }
+    { mutable Tick: int<subtick>
+      mutable Clock: MatchClock
+      mutable Flow: MatchFlow
+      mutable HomeScore: int
+      mutable AwayScore: int
+      mutable Ball: BallState
+      mutable Momentum: float
+      mutable LastAttackingClub: ClubSide option
+      mutable Possession: PossessionBook
+      mutable Stoppage: StoppageBook
+      mutable Advantage: AdvantageState
+      mutable VARReview: VARReviewState option
+      mutable Shootout: ShootoutBook }
+
+module MatchState =
+    let copyInto (src: MatchState) (dst: MatchState) : unit =
+        dst.Tick <- src.Tick
+        dst.Clock <- src.Clock
+        dst.Flow <- src.Flow
+        dst.HomeScore <- src.HomeScore
+        dst.AwayScore <- src.AwayScore
+        BallState.copyInto src.Ball dst.Ball
+        dst.Momentum <- src.Momentum
+        dst.LastAttackingClub <- src.LastAttackingClub
+        dst.Possession <- src.Possession
+        dst.Stoppage <- src.Stoppage
+        dst.Advantage <- src.Advantage
+        dst.VARReview <- src.VARReview
+        dst.Shootout <- src.Shootout
+
+    let clone (src: MatchState) : MatchState =
+        { Tick = src.Tick
+          Clock = src.Clock
+          Flow = src.Flow
+          HomeScore = src.HomeScore
+          AwayScore = src.AwayScore
+          Ball = BallState.clone src.Ball
+          Momentum = src.Momentum
+          LastAttackingClub = src.LastAttackingClub
+          Possession = src.Possession
+          Stoppage = src.Stoppage
+          Advantage = src.Advantage
+          VARReview = src.VARReview
+          Shootout = src.Shootout }

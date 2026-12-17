@@ -9,6 +9,13 @@ module PlayerPerception =
 
     let private pressRadius = 3.5
 
+    type private OppPosScratch() =
+        member val X = Array.create<float32> 16 1e9f
+        member val Y = Array.create<float32> 16 1e9f
+
+    let private oppPosScratch =
+        new System.Threading.ThreadLocal<OppPosScratch>(fun () -> OppPosScratch())
+
     /// R6: exponentially decay each player's memory mods every interval.
     let private decayMemoryBatch
         (ctx: MatchContext)
@@ -91,28 +98,62 @@ module PlayerPerception =
         let iCfg = ctx.Config.Intelligence
         let activeSlots = MatchWorld.activeSlots frame
         let closeVoiceRadiusSq = 10.0 * 10.0
+        let oppScr = oppPosScratch.Value
+        let oppX32 = oppScr.X
+        let oppY32 = oppScr.Y
+        let oppPosX = oppFrame.PosX
+        let oppPosY = oppFrame.PosY
+        let oppCount = opponents.Length
+
+        for oi = 0 to oppCount - 1 do
+            let s = opponents.[oi]
+            oppX32[oi] <- oppPosX.[s]
+            oppY32[oi] <- oppPosY.[s]
+
+        for oi = oppCount to oppX32.Length - 1 do
+            oppX32[oi] <- 1e9f
+            oppY32[oi] <- 1e9f
+
+        let posX = frame.PosX
+        let posY = frame.PosY
+        let bodyFacing = frame.BodyFacing
+        let conditions = frame.Condition
+        let cognitiveArr = frame.Cognitive
+        let visionConeCosArr = frame.VisionConeCos
+        let scanFreshnessArr = frame.ScanFreshness
+        let blindSideArr = frame.BlindSidePress
 
         for slot in activeSlots do
             let p = MatchWorld.profileOf ctx side slot
             let r = radius + float (p.Anticipation - 60.0f) * 0.2
 
-            let x = float frame.PosX.[slot]
-            let y = float frame.PosY.[slot]
-            let facing = float frame.BodyFacing.[slot]
+            let x32 = posX.[slot]
+            let y32 = posY.[slot]
+            let x = float x32
+            let y = float y32
+            let facing = float bodyFacing.[slot]
             let faceX, faceY = cos facing, sin facing
             let visionRadiusSquared = r * r
-            let mutable visible = false
-            let mutable near = 0
-            let mutable pressing = 0
 
-            let cond = float frame.Condition.[slot]
+            let struct (visible, near, pressing) =
+                SimdKernels.countWithinRadii32
+                    oppCount
+                    oppX32
+                    oppY32
+                    x32
+                    y32
+                    (float32 visionRadiusSquared)
+                    (float32 nearRadiusSquared)
+                    (float32 pressRadiusSquared)
+
+            let cond = float conditions.[slot]
 
             let cognitive =
                 aCfg.CognitiveFatigueFloor
                 + (1.0 - aCfg.CognitiveFatigueFloor)
                   * MatchMath.sigmoid aCfg.CognitiveFatigueSteepness (cond - 0.5)
 
-            frame.Cognitive.[slot] <- float32 cognitive
+            cognitiveArr.[slot] <- float32 cognitive
 
             let isCarrier =
                 match carrier with
@@ -124,20 +165,6 @@ module PlayerPerception =
                 MatchMath.clamp01 ((float p.Vision + float p.Anticipation - 80.0) / 100.0)
 
             let composureFactor = MatchMath.clamp01 (float p.Composure / 100.0)
-
-            for opponentSlot in opponents do
-                let dx = float oppFrame.PosX.[opponentSlot] - x
-                let dy = float oppFrame.PosY.[opponentSlot] - y
-                let distanceSquared = dx * dx + dy * dy
-
-                if distanceSquared <= visionRadiusSquared then
-                    visible <- true
-
-                if distanceSquared <= nearRadiusSquared then
-                    near <- near + 1
-
-                if distanceSquared <= pressRadiusSquared then
-                    pressing <- pressing + 1
 
             let pressureLoad =
                 MatchMath.clamp01 (float pressing * 0.5) * (1.0 - 0.4 * composureFactor)

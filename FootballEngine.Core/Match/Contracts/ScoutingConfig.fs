@@ -3,7 +3,6 @@ namespace FootballEngine.Core.Match
 /// Scouting: how long a rival's pattern is remembered, how many
 /// sightings a report needs, and the noise that makes human reports biased
 /// while AI reports stay exact.
-[<Struct>]
 type ScoutConfig =
     { MemoryHalfLifeDays: float
       MinConfidenceToReport: float
@@ -18,7 +17,6 @@ type ScoutConfig =
 
 /// Counter-planning: the ceiling on each tactical delta the pre-match
 /// plan may add, and the penalty when the rival changed its signature.
-[<Struct>]
 type CounterConfig =
     { MaxSideBias: float
       BiasScale: float

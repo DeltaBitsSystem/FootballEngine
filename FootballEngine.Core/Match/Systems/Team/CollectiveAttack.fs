@@ -403,7 +403,7 @@ module AttackLifecycle =
                 match ev.Data with
                 | EventData.Possession(owner, _) when owner <> side -> finish ctx world buffer side LostBall (Some id)
                 | EventData.Pass(passer, Some receiver, _, _, true, _, _, x, y) when
-                    MatchWorld.sideOfPlayer ctx passer = ValueSome side
+                    ValueOption.contains side (MatchWorld.sideOfPlayer ctx passer)
                     ->
                     let expected =
                         passer = episode.Owner
@@ -435,7 +435,9 @@ module AttackLifecycle =
                         emit world buffer side episode.Id (Advanced(stage, id)) (Some id) |> ignore
                     else
                         finish ctx world buffer side Deviated (Some id)
-                | EventData.Shot(shooter, _, xg, _, _, _) when MatchWorld.sideOfPlayer ctx shooter = ValueSome side ->
+                | EventData.Shot(shooter, _, xg, _, _, _) when
+                    ValueOption.contains side (MatchWorld.sideOfPlayer ctx shooter)
+                    ->
                     if
                         shooter = episode.Owner
                         && episode.Connections > 0
@@ -480,10 +482,10 @@ module TeamAttack =
             let ownFlight =
                 match world.State.Ball.Trajectory with
                 | Some(TrajectoryIntent.Aimed(passer, receiver, _)) ->
-                    MatchWorld.sideOfPlayer ctx receiver = ValueSome side
-                    && MatchWorld.sideOfPlayer ctx passer = ValueSome side
+                    ValueOption.contains side (MatchWorld.sideOfPlayer ctx receiver)
+                    && ValueOption.contains side (MatchWorld.sideOfPlayer ctx passer)
                 | Some(TrajectoryIntent.Struck(shooter, _, _, _)) ->
-                    MatchWorld.sideOfPlayer ctx shooter = ValueSome side
+                    ValueOption.contains side (MatchWorld.sideOfPlayer ctx shooter)
                 | _ -> false
             // A loose contact is uncertainty, not evidence the rival won possession; flight and contested recovery stay bounded by the deadline.
             let lost =
@@ -794,28 +796,35 @@ module TeamAttack =
                 Some cSlot
             | _ -> None
 
-        match state.Combination with
-        | Some combo ->
-            let lostPossession =
-                match world.State.Ball.Control with
-                | BallControl.Controlled(owner, _)
-                | BallControl.Receiving(owner, _, _) -> owner <> side
-                | _ -> false
+        // The episode is the team's plan and owns the duties of its three participants; a combination is the play a
+        // carrier makes without one. Both armed at once would steer a runner to one point while the passer is
+        // biased toward another, and pull a fourth player out of shape to duplicate the plan.
+        if state.Episode.IsSome then
+            state.Combination <- None
+        else
 
-            if tick >= combo.ExpiresAt || lostPossession then
-                state.Combination <- None
-            else
-                match ownCarrier with
-                | Some cSlot when cSlot = combo.LinkSlot && combo.LinkSlot <> combo.InitiatorSlot ->
-                    combo.PassSent <- true
-                | Some cSlot when cSlot = combo.RunnerSlot && (combo.PassSent || combo.Kind = PinOverlap) ->
-                    // Combination completed: runner received the return/layoff.
+            match state.Combination with
+            | Some combo ->
+                let lostPossession =
+                    match world.State.Ball.Control with
+                    | BallControl.Controlled(owner, _)
+                    | BallControl.Receiving(owner, _, _) -> owner <> side
+                    | _ -> false
+
+                if tick >= combo.ExpiresAt || lostPossession then
                     state.Combination <- None
-                | _ -> ()
-        | None ->
-            match ownCarrier with
-            | Some cSlot -> state.Combination <- tryArmCombination ctx world side cSlot tick
-            | None -> ()
+                else
+                    match ownCarrier with
+                    | Some cSlot when cSlot = combo.LinkSlot && combo.LinkSlot <> combo.InitiatorSlot ->
+                        combo.PassSent <- true
+                    | Some cSlot when cSlot = combo.RunnerSlot && (combo.PassSent || combo.Kind = PinOverlap) ->
+                        // Combination completed: runner received the return/layoff.
+                        state.Combination <- None
+                    | _ -> ()
+            | None ->
+                match ownCarrier with
+                | Some cSlot -> state.Combination <- tryArmCombination ctx world side cSlot tick
+                | None -> ()
 
     let step: SystemStep =
         fun ctx rng world buffer ->

@@ -115,12 +115,15 @@ module PlayerIntent =
 
         struct (float32 (bestX * dir), float32 bestY)
 
-    /// The two teammates asked to offer themselves to the carrier, nearest ahead and nearest behind; -1 is nobody.
+    /// The three teammates asked to offer themselves to the carrier, two ahead (nearest and wide outlet) and nearest behind; -1 is nobody.
     [<Struct>]
     type private SupportPlan =
         { FrontSlot: int
           FrontX: float32
           FrontY: float32
+          WideSlot: int
+          WideX: float32
+          WideY: float32
           RearSlot: int
           RearX: float32
           RearY: float32 }
@@ -129,6 +132,9 @@ module PlayerIntent =
         { FrontSlot = -1
           FrontX = 0.0f
           FrontY = 0.0f
+          WideSlot = -1
+          WideX = 0.0f
+          WideY = 0.0f
           RearSlot = -1
           RearX = 0.0f
           RearY = 0.0f }
@@ -142,8 +148,11 @@ module PlayerIntent =
             let carrierX = float (MatchWorld.posX frame carrierSlot)
             let carrierY = float (MatchWorld.posY frame carrierSlot)
             let dir = MatchMath.goalDirection side
+            let isCounter = team.Blackboard.OurPhase = PhaseKind.TransitionAttack
             let mutable frontSlot = -1
             let mutable frontDistance = System.Double.MaxValue
+            let mutable wideSlot = -1
+            let mutable wideDistance = System.Double.MaxValue
             let mutable rearSlot = -1
             let mutable rearDistance = System.Double.MaxValue
 
@@ -160,8 +169,13 @@ module PlayerIntent =
 
                     if relativeForward >= 0.0 then
                         if distance < frontDistance || (distance = frontDistance && candidate < frontSlot) then
+                            wideSlot <- frontSlot
+                            wideDistance <- frontDistance
                             frontSlot <- candidate
                             frontDistance <- distance
+                        elif distance < wideDistance || (distance = wideDistance && candidate < wideSlot) then
+                            wideSlot <- candidate
+                            wideDistance <- distance
                     elif distance < rearDistance || (distance = rearDistance && candidate < rearSlot) then
                         rearSlot <- candidate
                         rearDistance <- distance
@@ -180,6 +194,7 @@ module PlayerIntent =
                 let xOffset =
                     if front then
                         float ctx.Config.Positioning.SupportForwardDistance
+                        * (if isCounter then 1.8 else 1.0)
                     else
                         -float ctx.Config.Positioning.SupportForwardDistance
 
@@ -196,6 +211,12 @@ module PlayerIntent =
                 else
                     targetFor frontSlot true
 
+            let struct (wideX, wideY) =
+                if wideSlot < 0 then
+                    struct (0.0f, 0.0f)
+                else
+                    targetFor wideSlot true
+
             let struct (rearX, rearY) =
                 if rearSlot < 0 then
                     struct (0.0f, 0.0f)
@@ -205,12 +226,16 @@ module PlayerIntent =
             { FrontSlot = frontSlot
               FrontX = frontX
               FrontY = frontY
+              WideSlot = wideSlot
+              WideX = wideX
+              WideY = wideY
               RearSlot = rearSlot
               RearX = rearX
               RearY = rearY }
 
-    /// The attack episode's duty for a player, searched Link, Runner, Security like `CollectiveAttackState.duty`,
-    /// with active micro-combinations (1-2 wall pass, third-man run, overlap) taking priority for their runner.
+    /// The attack episode's duty for a player, searched Link, Runner, Security like `CollectiveAttackState.duty`, or
+    /// the runner's duty in a micro-combination (1-2 wall pass, third-man run, overlap), which TeamAttack arms only
+    /// while no episode is running.
     let private dutyOf (state: CollectiveAttackState) (player: PlayerId) : AttackDuty voption =
         match state.Combination with
         | Some combo when
@@ -505,9 +530,10 @@ module PlayerIntent =
             // reads them from here instead of each rebuilding the lookup.
             let ownFlightOf side =
                 match world.State.Ball.Trajectory with
-                | Some(TrajectoryIntent.Aimed(passer, _, _)) -> MatchWorld.sideOfPlayer ctx.Ctx passer = ValueSome side
+                | Some(TrajectoryIntent.Aimed(passer, _, _)) ->
+                    ValueOption.contains side (MatchWorld.sideOfPlayer ctx.Ctx passer)
                 | Some(TrajectoryIntent.Struck(shooter, _, _, _)) ->
-                    MatchWorld.sideOfPlayer ctx.Ctx shooter = ValueSome side
+                    ValueOption.contains side (MatchWorld.sideOfPlayer ctx.Ctx shooter)
                 | _ -> false
 
             let processTeam side =
@@ -600,6 +626,8 @@ module PlayerIntent =
                             let supportFor =
                                 if support.FrontSlot = slot then
                                     ValueSome(struct (support.FrontX, support.FrontY))
+                                elif support.WideSlot = slot then
+                                    ValueSome(struct (support.WideX, support.WideY))
                                 elif support.RearSlot = slot then
                                     ValueSome(struct (support.RearX, support.RearY))
                                 else

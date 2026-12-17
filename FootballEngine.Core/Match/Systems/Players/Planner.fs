@@ -400,10 +400,12 @@ module Planner =
 
         let reachKey = reachKeyOf pparams
 
-        // `.Equals` on the key type itself: `<>` on a voption boxed both keys on every search.
+        // Direct field comparison avoids boxing struct keys via obj.Equals.
         let reachSame =
             match sc.ReachKey with
-            | ValueSome known -> known.Equals reachKey
+            | ValueSome(struct (kSteps, kSpd, kAcc, kRad)) ->
+                let struct (rSteps, rSpd, rAcc, rRad) = reachKey
+                kSteps = rSteps && kSpd = rSpd && kAcc = rAcc && kRad = rRad
             | ValueNone -> false
 
         if not reachSame then
@@ -416,7 +418,12 @@ module Planner =
 
         let passSame =
             match sc.PassKey with
-            | ValueSome known -> known.Equals passKey
+            | ValueSome known ->
+                System.Object.ReferenceEquals(known.Ball, passKey.Ball)
+                && known.Arrival = passKey.Arrival
+                && known.Gain = passKey.Gain
+                && known.Resolution = passKey.Resolution
+                && known.Count = passKey.Count
             | ValueNone -> false
 
         if not passSame then

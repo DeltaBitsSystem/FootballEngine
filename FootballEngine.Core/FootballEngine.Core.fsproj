@@ -11,7 +11,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="FootballEngine.Core.Tests"/>
-    <InternalsVisibleTo Include="Training"/>
+    <InternalsVisibleTo Include="FootballEngine.Lab"/>
   </ItemGroup>
 
   <ItemGroup>
@@ -105,6 +105,7 @@
     <Compile Include="Match\Config\EffectiveConfig.fs"/>
      <Compile Include="Match\Stepper\Scheduler.fs"/>
        <Compile Include="Match\Shared.fs"/>
+       <Compile Include="Match\SimdKernels.fs"/>
        <Compile Include="Match\Systems\ContactAction.fs"/>
     <Compile Include="Match\Systems\Team\SpatialControl.fs"/>
     <Compile Include="Match\Systems\Team\DefensiveTransition.fs"/>
@@ -174,6 +175,7 @@
     <Compile Include="Match\Systems\Team\LateralPairs.fs"/>
     <Compile Include="Match\Systems\Team\DefenseLine.fs"/>
     <Compile Include="Match\Systems\Team\Position.fs"/>
+    <Compile Include="Match\Systems\Players\StoppageRoam.fs"/>
     <Compile Include="Match\Systems\Team\Emergent.fs"/>
     <Compile Include="Match\Systems\Team\TacticalStaffAnalysis.fs"/>
     <Compile Include="Match\Systems\Referee\Fouls.fs"/>
@@ -241,6 +243,14 @@
     <Compile Include="World\WorldRunner.fs"/>
     <Compile Include="World\WorldInvariants.fs"/>
   </ItemGroup>
+  <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">
+    <ProjectReference Include="..\external\Fenix\engine\src\Fenix.Engine.Core\Fenix.Engine.Core.fsproj"/>
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(UseFenixPackages)' == 'true'">
+    <PackageReference Include="Fenix.Engine.Core"/>
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="FsToolkit.ErrorHandling"/>
     <PackageReference Include="FSharp.SystemTextJson"/>

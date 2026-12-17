@@ -216,7 +216,7 @@ module BeliefAudit =
 
             let struck =
                 match ball.Impulse with
-                | Some impulse when lastImpulse <> ValueSome impulse.ActionId ->
+                | Some impulse when not (ValueOption.contains impulse.ActionId lastImpulse) ->
                     lastImpulse <- ValueSome impulse.ActionId
                     ValueSome impulse
                 | _ -> ValueNone
@@ -305,7 +305,7 @@ module BeliefAudit =
                         else
                             false)
 
-                    if holder <> ValueSome pid then
+                    if not (ValueOption.contains pid holder) then
                         holder <- ValueSome pid
 
                         removeWhere holding (fun _ (struct (holdSide, sample)) ->

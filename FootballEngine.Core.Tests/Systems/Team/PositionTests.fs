@@ -185,7 +185,7 @@ module PositionTests =
                       2
                       "two players protect rest defense")
 
-              testCase "carrier gets two diagonal supports and a local carry target" (fun _ ->
+              testCase "carrier gets three diagonal supports and a local carry target" (fun _ ->
                   let world = TestBuilders.formationWorld ()
                   let carrier = 5
                   let carrierId = ctx.HomeLineup.Profiles.[carrier].Id
@@ -212,7 +212,7 @@ module PositionTests =
                       MatchWorld.activeSlots frame
                       |> Array.filter (fun slot -> frame.Intent.Kind.[slot] = IntentCode.Support)
 
-                  Expect.equal supportSlots.Length 2 "carrier selects at most two support runners"
+                  Expect.equal supportSlots.Length 3 "carrier selects three support runners"
                   Expect.equal frame.Intent.Kind.[carrier] IntentCode.BallCarry "carrier keeps the ball"
                   Expect.isGreaterThan frame.Intent.TargetX.[carrier] frame.PosX.[carrier] "carry target advances"
 

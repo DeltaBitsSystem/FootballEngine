@@ -78,7 +78,8 @@ module CognitionView =
           "Proposals"
           "PendingActions"
           "Attack"
-          "Brain" ]
+          "Brain"
+          "PositionCache" ]
 
     /// Team fields copied into the view at the barrier and back to the live team after cognition.
     let cognitionTeamFields =
@@ -132,8 +133,7 @@ module CognitionView =
     let inline private blit (source: 'T[]) (target: 'T[]) =
         System.Array.Copy(source, target, source.Length)
 
-    /// The live frame with the view's own body arrays, refilled from the live ones. TeamFrame is a value, so
-    /// every shared field comes along with the copy.
+    /// Refills `mine`'s own body arrays from `live` and points `mine`'s shared fields at `live`'s in place.
     let private syncFrame (live: TeamFrame) (mine: TeamFrame) : TeamFrame =
         blit live.PosX mine.PosX
         blit live.PosY mine.PosY
@@ -157,28 +157,37 @@ module CognitionView =
         blit live.Condition mine.Condition
         blit live.SteerExit mine.SteerExit
 
-        { live with
-            PosX = mine.PosX
-            PosY = mine.PosY
-            VelX = mine.VelX
-            VelY = mine.VelY
-            PosZ = mine.PosZ
-            VelZ = mine.VelZ
-            TargetVelX = mine.TargetVelX
-            TargetVelY = mine.TargetVelY
-            TargetFacing = mine.TargetFacing
-            JumpRequested = mine.JumpRequested
-            JumpSequence = mine.JumpSequence
-            BodyFacing = mine.BodyFacing
-            BodyAngularVelocity = mine.BodyAngularVelocity
-            BodyAngularAcceleration = mine.BodyAngularAcceleration
-            BodyTravelDistance = mine.BodyTravelDistance
-            GaitPhase = mine.GaitPhase
-            ContactGeneration = mine.ContactGeneration
-            ContactState = mine.ContactState
-            ContactActions = mine.ContactActions
-            Condition = mine.Condition
-            SteerExit = mine.SteerExit }
+        mine.Mental <- live.Mental
+        mine.Intent <- live.Intent
+        mine.SteerIntent <- live.SteerIntent
+        mine.SteerShapeX <- live.SteerShapeX
+        mine.SteerShapeY <- live.SteerShapeY
+        mine.SteerMarks <- live.SteerMarks
+        mine.SteerCognitive <- live.SteerCognitive
+        mine.Occupancy <- live.Occupancy
+        mine.SlotRoles <- live.SlotRoles
+        mine.DefensiveRoles <- live.DefensiveRoles
+        mine.CollectiveIntents <- live.CollectiveIntents
+        mine.SupportX <- live.SupportX
+        mine.SupportY <- live.SupportY
+        mine.VisibilityTm <- live.VisibilityTm
+        mine.VisibilityOpp <- live.VisibilityOpp
+        mine.OppsNear <- live.OppsNear
+        mine.PressCount <- live.PressCount
+        mine.LaneClear <- live.LaneClear
+        mine.FaceCone <- live.FaceCone
+        mine.ScanFreshness <- live.ScanFreshness
+        mine.VisionConeCos <- live.VisionConeCos
+        mine.PerceivedTeammates <- live.PerceivedTeammates
+        mine.BlindSidePress <- live.BlindSidePress
+        mine.ReceptionPlan <- live.ReceptionPlan
+        mine.CalloutActive <- live.CalloutActive
+        mine.Cognitive <- live.Cognitive
+        mine.RoleBias <- live.RoleBias
+        mine.RunLookup <- live.RunLookup
+        mine.ActiveCount <- live.ActiveCount
+        mine.ActiveCache <- live.ActiveCache
+        mine
 
     let private syncTeam (live: TeamWorld) (view: TeamWorld) =
         // A substitution can give the live team a new frame; the view then needs copies of the new one.
@@ -239,8 +248,14 @@ module CognitionView =
         live.EvaluatorScratch <- view.EvaluatorScratch
         live.Latched <- view.Latched
 
-    let private syncWorld (live: World) (view: World) =
+    let private syncWorldDirect (live: World) (view: World) =
         view.State <- live.State
+        view.Officials <- live.Officials
+        view.NextRestartId <- live.NextRestartId
+        view.NextContactId <- live.NextContactId
+
+    let private syncWorldCopy (live: World) (view: World) =
+        MatchState.copyInto live.State view.State
         view.Officials <- live.Officials
         view.NextRestartId <- live.NextRestartId
         view.NextContactId <- live.NextContactId
@@ -254,7 +269,7 @@ module CognitionView =
     let direct (world: World) : World =
         match world.Cognition.Direct with
         | ValueSome direct ->
-            syncWorld world direct
+            syncWorldDirect world direct
             direct
         | ValueNone ->
             let direct =
@@ -268,7 +283,7 @@ module CognitionView =
     let refresh (world: World) : World =
         match world.Cognition.View with
         | ValueSome view ->
-            syncWorld world view
+            syncWorldCopy world view
             syncTeam world.Home view.Home
             syncTeam world.Away view.Away
             view
@@ -279,6 +294,7 @@ module CognitionView =
 
             let view =
                 { world with
+                    State = MatchState.clone world.State
                     Home = team world.Home
                     Away = team world.Away
                     Observation = journal world }

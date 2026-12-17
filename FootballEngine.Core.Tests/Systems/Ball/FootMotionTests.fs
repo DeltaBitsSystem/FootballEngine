@@ -149,13 +149,16 @@ module FootMotionTests =
                                   Z = 1.0<meter>
                                   Vx = 12.0<meterPerSecond> } }
 
-                  BallDynamics.integrate ctx.Config.Ball 0.025 1<subtick> ball |> ignore
+                  let startPos = ball.Position
+                  BallDynamics.integrateInPlace ctx.Config.Ball 0.025 1<subtick> ball
+                  ball.Position <- startPos
                   let before = System.GC.GetAllocatedBytesForCurrentThread()
                   let mutable checksum = 0.0
 
                   for tick = 1 to 1000 do
-                      let result = BallDynamics.integrate ctx.Config.Ball 0.025 (tick * 1<subtick>) ball
-                      checksum <- checksum + float result.Position.X
+                      ball.Position <- startPos
+                      BallDynamics.integrateInPlace ctx.Config.Ball 0.025 (tick * 1<subtick>) ball
+                      checksum <- checksum + float ball.Position.X
 
                   let allocated = System.GC.GetAllocatedBytesForCurrentThread() - before
                   Expect.equal allocated 0L "value history and scalar kernel do not allocate per tick"

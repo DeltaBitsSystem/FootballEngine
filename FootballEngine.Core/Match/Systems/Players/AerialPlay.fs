@@ -8,16 +8,6 @@ open FootballEngine
 /// to the feet. The claim is kept on World for the body to read; the strike itself goes through BallFootContact.
 module AerialPlay =
 
-    /// The ball's underside and velocity at one tick of its predicted flight.
-    [<Struct>]
-    type private Sample =
-        { Px: float
-          Py: float
-          Pz: float
-          Pvx: float
-          Pvy: float
-          Pvz: float }
-
     /// A player who can meet the flight, and the earliest tick at which he can.
     [<Struct>]
     type private Candidate =
@@ -55,18 +45,12 @@ module AerialPlay =
     /// Per-thread scratch for the flight prediction and its candidates. An uncontested long pass is re-read every
     /// tick it is in the air until a rival can reach it, so fresh arrays there were most of a match's allocation.
     type private Scratch() =
-        member val Samples: Sample[] = Array.zeroCreate 0 with get, set
         member val Found = ResizeArray<Candidate>()
         member val Shortlisted = ResizeArray<Candidate>(6)
-        member val CachedFlight: ActionId = ActionId 0UL with get, set
-        member val CachedTick: int<subtick> = -2<subtick> with get, set
-        member val CachedValidCount: int = 0 with get, set
-        member val CachedSettled: bool = false with get, set
-        member val CachedEndMotion: BallDynamics.Motion voption = ValueNone with get, set
 
     let private scratch = new System.Threading.ThreadLocal<Scratch>(fun () -> Scratch())
 
-    let inline private sampleOf (m: BallDynamics.Motion) : Sample =
+    let inline private sampleOf (m: BallDynamics.Motion) : AerialSample =
         { Px = m.X
           Py = m.Y
           Pz = m.Z
@@ -74,53 +58,118 @@ module AerialPlay =
           Pvy = m.Vy
           Pvz = m.Vz }
 
-    /// The flight over the next `ticks` ticks. The array is the thread's scratch and is valid until the next call;
-    /// only its first `ticks + 1` samples belong to this flight.
-    /// Each tick is stepped with the same `CurvedPathSegments` sub-steps as `ContactDynamics`, so on consecutive
-    /// ticks of the same undisturbed flight `samples[1..ticks]` match the live ball bit-for-bit, shift left, and
-    /// only the new tail tick is integrated.
-    let private predict (ctx: SystemContext) (world: World) (flight: ActionId) (ticks: int) : struct (Sample[] * int) =
+    /// The flight over the next `ticks` ticks. The array is owned by `world.AerialCache` and is valid until the next call;
+    /// only its first `validCount` samples belong to this flight.
+    let private predict
+        (ctx: SystemContext)
+        (world: World)
+        (flight: ActionId)
+        (ticks: int)
+        : struct (AerialSample[] * int) =
         let cfg = ctx.Ctx.Config.Ball
         let dt = float (SimulationClock.dt ctx.Clock)
         let spinDecay = cfg.SpinDecay ** dt
         let stopCutoff = float cfg.StopSpeedCutoff
-        let own = scratch.Value
+        let own = world.AerialCache
         let now = world.State.Tick
         let mutable state = BallDynamics.motionOf world.State.Ball
 
         if own.Samples.Length <> ticks + 1 then
-            own.Samples <- Array.zeroCreate<Sample> (ticks + 1)
+            own.Samples <- Array.zeroCreate<AerialSample> (ticks + 1)
 
         let samples = own.Samples
-        samples[0] <- sampleOf state
-        let mutable validCount = 1
-        let mutable settled = state.Z <= 0.0 && abs state.Vz <= stopCutoff
-        let mutable i = 1
 
-        // Once the ball settles into a ground roll (Z = 0, |Vz| <= StopSpeedCutoff), it stays at Z = 0, Vz = 0
-        // forever: neither candidatesOf (head height) nor dropPoints (Vz < 0) can ever match a later tick.
-        while not settled && i <= ticks do
-            BallDynamics.advanceWithDecay cfg dt spinDecay (now + i * 1<subtick>) &state
-            |> ignore
+        let canShift =
+            own.CachedFlight = flight
+            && own.CachedTick = now - 1<subtick>
+            && own.CachedValidCount >= 2
+            && own.HasEndMotion
+            && (let s1 = samples[1]
 
-            samples[i] <- sampleOf state
-            validCount <- i + 1
-            settled <- state.Z <= 0.0 && abs state.Vz <= stopCutoff
-            i <- i + 1
+                abs (state.X - s1.Px) < 1e-3
+                && abs (state.Y - s1.Py) < 1e-3
+                && abs (state.Z - s1.Pz) < 1e-3
+                && abs (state.Vx - s1.Pvx) < 1e-2
+                && abs (state.Vy - s1.Pvy) < 1e-2
+                && abs (state.Vz - s1.Pvz) < 1e-2)
 
-        own.CachedFlight <- flight
-        own.CachedTick <- now
-        own.CachedValidCount <- validCount
-        own.CachedSettled <- settled
-        own.CachedEndMotion <- ValueSome state
-        struct (samples, validCount)
+        if canShift then
+            let prevCount = own.CachedValidCount
+            System.Array.Copy(samples, 1, samples, 0, prevCount - 1)
+            samples[0] <- sampleOf state
+
+            if not own.CachedSettled && prevCount - 1 <= ticks then
+                let mutable endState: BallDynamics.Motion =
+                    { X = own.EndX
+                      Y = own.EndY
+                      Z = own.EndZ
+                      Vx = own.EndVx
+                      Vy = own.EndVy
+                      Vz = own.EndVz
+                      Wx = own.EndWx
+                      Wy = own.EndWy
+                      Wz = own.EndWz }
+
+                BallDynamics.advanceWithDecay cfg dt spinDecay (now + (prevCount - 1) * 1<subtick>) &endState
+                |> ignore
+
+                samples[prevCount - 1] <- sampleOf endState
+                own.CachedSettled <- endState.Z <= 0.0 && abs endState.Vz <= stopCutoff
+                own.EndX <- endState.X
+                own.EndY <- endState.Y
+                own.EndZ <- endState.Z
+                own.EndVx <- endState.Vx
+                own.EndVy <- endState.Vy
+                own.EndVz <- endState.Vz
+                own.EndWx <- endState.Wx
+                own.EndWy <- endState.Wy
+                own.EndWz <- endState.Wz
+                own.CachedTick <- now
+                struct (samples, prevCount)
+            else
+                let validCount = prevCount - 1
+                own.CachedValidCount <- validCount
+                own.CachedTick <- now
+                struct (samples, validCount)
+        else
+            samples[0] <- sampleOf state
+            let mutable validCount = 1
+            let mutable settled = state.Z <= 0.0 && abs state.Vz <= stopCutoff
+            let mutable i = 1
+
+            // Once the ball settles into a ground roll (Z = 0, |Vz| <= StopSpeedCutoff), it stays at Z = 0, Vz = 0
+            // forever: neither candidatesOf (head height) nor dropPoints (Vz < 0) can ever match a later tick.
+            while not settled && i <= ticks do
+                BallDynamics.advanceWithDecay cfg dt spinDecay (now + i * 1<subtick>) &state
+                |> ignore
+
+                samples[i] <- sampleOf state
+                validCount <- i + 1
+                settled <- state.Z <= 0.0 && abs state.Vz <= stopCutoff
+                i <- i + 1
+
+            own.CachedFlight <- flight
+            own.CachedTick <- now
+            own.CachedValidCount <- validCount
+            own.CachedSettled <- settled
+            own.HasEndMotion <- true
+            own.EndX <- state.X
+            own.EndY <- state.Y
+            own.EndZ <- state.Z
+            own.EndVx <- state.Vx
+            own.EndVy <- state.Vy
+            own.EndVz <- state.Vz
+            own.EndWx <- state.Wx
+            own.EndWy <- state.Wy
+            own.EndWz <- state.Wz
+            struct (samples, validCount)
 
     /// For every player who can meet the flight, the first tick his head (or a keeper's hands) can meet its path. A
     /// player is only in the contest if he can reach that point in time, at his running speed and his reach.
     let private candidatesOf
         (ctx: SystemContext)
         (world: World)
-        (samples: Sample[])
+        (samples: AerialSample[])
         (sampleCount: int)
         (earliest: int)
         : ResizeArray<Candidate> =
@@ -309,7 +358,7 @@ module AerialPlay =
         for index = 0 to contenders.Length - 1 do
             let c = contenders[index]
             let profile = MatchWorld.profileOf ctx.Ctx c.Side c.Slot
-            let noise, next = Rng.normal 0.0 aerial.DuelNoise rng
+            let struct (noise, next) = Rng.normal 0.0 aerial.DuelNoise rng
             rng <- next
 
             let late = aerial.LateArrivalPenalty * float (c.Tick - earliestTick) / perTenth
@@ -329,7 +378,7 @@ module AerialPlay =
 
             let score =
                 if c.Keeper then
-                    let handsNoise, after = Rng.normal 0.0 aerial.DuelNoise rng
+                    let struct (handsNoise, after) = Rng.normal 0.0 aerial.DuelNoise rng
                     rng <- after
 
                     let roll =
@@ -349,7 +398,7 @@ module AerialPlay =
         best, rng
 
     /// Velocity and arrival of a ball struck from a predicted sample, so the impulse is the one the flight will take.
-    let private originOf (sample: Sample) : Vec3 =
+    let private originOf (sample: AerialSample) : Vec3 =
         { X = sample.Px * 1.0<meter>
           Y = sample.Py * 1.0<meter>
           Z = sample.Pz * 1.0<meter> }
@@ -359,7 +408,7 @@ module AerialPlay =
         (world: World)
         (buffer: EventBuffer)
         (pid: PlayerId)
-        (sample: Sample)
+        (sample: AerialSample)
         (contact: int<subtick>)
         (kind: StrikeKind)
         (velocity: LinearVelocity)
@@ -394,7 +443,7 @@ module AerialPlay =
         (side: ClubSide)
         (pid: PlayerId)
         (profile: PlayerProfile)
-        (sample: Sample)
+        (sample: AerialSample)
         (contact: int<subtick>)
         (meetX: float)
         (meetY: float)
@@ -420,8 +469,8 @@ module AerialPlay =
             - radius
             - float cfg.Actions.ShotPostMargin * (1.0 - heading)
 
-        let placement, r1 = Rng.uniform 0.25 1.0 rng
-        let height, r2 = Rng.uniform 0.0 1.0 r1
+        let struct (placement, r1) = Rng.uniform 0.25 1.0 rng
+        let struct (height, r2) = Rng.uniform 0.0 1.0 r1
         let intendedY = corner * placement * innerEdge
 
         let intendedZ =
@@ -439,9 +488,9 @@ module AerialPlay =
             * (1.0 + aerial.HeaderTurnError * turn)
             * (if contested then 1.0 + aerial.HeaderContestError else 1.0)
 
-        let lateral, r3 = Rng.normal 0.0 errorSigma r2
+        let struct (lateral, r3) = Rng.normal 0.0 errorSigma r2
 
-        let vertical, r4 =
+        let struct (vertical, r4) =
             Rng.normal 0.0 (errorSigma * cfg.Actions.ShotVerticalErrorRatio) r3
 
         let aimY = intendedY + lateral
@@ -502,7 +551,7 @@ module AerialPlay =
         (buffer: EventBuffer)
         (side: ClubSide)
         (pid: PlayerId)
-        (sample: Sample)
+        (sample: AerialSample)
         (contact: int<subtick>)
         (meetX: float)
         (meetY: float)
@@ -514,13 +563,13 @@ module AerialPlay =
         let aerial = cfg.Aerial
         let dir = MatchMath.goalDirection side
 
-        let distance, r1 =
+        let struct (distance, r1) =
             Rng.uniform (float aerial.ClearanceMinDistance) (float aerial.ClearanceMaxDistance) rng
 
-        let arrival, r2 =
+        let struct (arrival, r2) =
             Rng.uniform (float aerial.ClearanceArrivalMin) (float aerial.ClearanceArrivalMax) r1
 
-        let speed, r3 =
+        let struct (speed, r3) =
             Rng.uniform (float aerial.ClearanceSpeedMin) (float aerial.ClearanceSpeedMax) r2
 
         let limitX = float Pitch.HalfLength - 1.0
@@ -596,7 +645,7 @@ module AerialPlay =
         (side: ClubSide)
         (slot: int)
         (pid: PlayerId)
-        (sample: Sample)
+        (sample: AerialSample)
         (contact: int<subtick>)
         (meetX: float)
         (meetY: float)
@@ -651,7 +700,7 @@ module AerialPlay =
                         best <- other
                         bestScore <- score
 
-        let speed, r1 =
+        let struct (speed, r1) =
             Rng.uniform (float aerial.HeaderPassSpeedMin) (float aerial.HeaderPassSpeedMax) rng
 
         if best >= 0 then
@@ -859,7 +908,7 @@ module AerialPlay =
         (world: World)
         (buffer: EventBuffer)
         (flight: ActionId)
-        (samples: Sample[])
+        (samples: AerialSample[])
         (shortlisted: ResizeArray<Candidate>)
         (earliestTick: int)
         (window: int)
@@ -934,7 +983,7 @@ module AerialPlay =
                             float (MatchWorld.profileOf ctx.Ctx c.Side c.Slot).Aggression / 100.0
 
                         let chance = aerial.AerialFoulChance * (0.5 + aggression)
-                        let draw, next = Rng.uniform 0.0 1.0 rng'
+                        let struct (draw, next) = Rng.uniform 0.0 1.0 rng'
                         rng' <- next
 
                         if draw < chance then
@@ -985,7 +1034,7 @@ module AerialPlay =
               Foul = foul }
 
         if winner.Keeper then
-            let draw, next = Rng.uniform 0.0 1.0 rng'
+            let struct (draw, next) = Rng.uniform 0.0 1.0 rng'
 
             let chance =
                 MatchMath.clamp01 (ctx.Ctx.Config.Aerial.KeeperCatchChance * (0.5 + float profile.Handling / 100.0))
@@ -1067,7 +1116,7 @@ module AerialPlay =
         let limit =
             int (round (float aerial.ReadHorizon * float ctx.Clock.SubTicksPerSecond))
 
-        let own = scratch.Value
+        let own = world.AerialCache
         let radius = float world.State.Ball.Radius
         let highBound = high - radius
         let lowBound = low - radius
@@ -1079,9 +1128,13 @@ module AerialPlay =
         let mutable settled = false
 
         // Reuse the samples already integrated by predict() earlier in this exact tick.
-        let mutable state =
-            match own.CachedEndMotion with
-            | ValueSome endMotion when own.CachedFlight = flight && own.CachedTick = now && own.CachedValidCount > 0 ->
+        let mutable state: BallDynamics.Motion =
+            if
+                own.HasEndMotion
+                && own.CachedFlight = flight
+                && own.CachedTick = now
+                && own.CachedValidCount > 0
+            then
                 let samples = own.Samples
                 let preLimit = min limit (own.CachedValidCount - 1)
 
@@ -1098,8 +1151,17 @@ module AerialPlay =
                     i <- i + 1
 
                 settled <- own.CachedSettled
-                endMotion
-            | _ ->
+
+                { X = own.EndX
+                  Y = own.EndY
+                  Z = own.EndZ
+                  Vx = own.EndVx
+                  Vy = own.EndVy
+                  Vz = own.EndVz
+                  Wx = own.EndWx
+                  Wy = own.EndWy
+                  Wz = own.EndWz }
+            else
                 let m = BallDynamics.motionOf world.State.Ball
                 settled <- m.Z <= 0.0 && abs m.Vz <= stopCutoff
                 m
@@ -1165,7 +1227,7 @@ module AerialPlay =
 
         for side in MatchWorld.sides do
             match
-                (if receiving = ValueSome side then
+                (if ValueOption.contains side receiving then
                      takeDownPoint
                  else
                      contestPoint)

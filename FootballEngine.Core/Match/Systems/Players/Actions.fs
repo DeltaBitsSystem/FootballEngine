@@ -26,13 +26,13 @@ module Actions =
             let dir = float (MatchMath.goalDirection side)
             let actions = ctx.Ctx.Config.Actions
 
-            let distance, r1 =
+            let struct (distance, r1) =
                 Rng.uniform (float actions.FootClearanceMinDistance) (float actions.FootClearanceMaxDistance) rng
 
-            let arrival, r2 =
+            let struct (arrival, r2) =
                 Rng.uniform (float actions.FootClearanceArrivalMin) (float actions.FootClearanceArrivalMax) r1
 
-            let speed, r3 =
+            let struct (speed, r3) =
                 Rng.uniform (float actions.FootClearanceSpeedMin) (float actions.FootClearanceSpeedMax) r2
 
             // Up the pitch and out toward the flank the ball is on, away from the middle in front of goal.
@@ -218,18 +218,23 @@ module Actions =
                                        && rx * vx + ry * vy < -config.BehindCarrierCosine * speed * range
                                    | _ -> false
 
+                            let shoulderReach = float config.TackleBodyClearance + 0.25
+
                             let kind =
-                                if not exposed || behind then
+                                if behind then
                                     ValueNone
-                                elif distanceSquared <= reach * reach && not (shielded preparation) then
+                                elif exposed && distanceSquared <= reach * reach && not (shielded preparation) then
                                     ValueSome ContactActionKind.ContactStandingTackle
                                 elif
                                     intent = IntentCode.Recover
+                                    && exposed
                                     && escaping
                                     && distanceSquared <= slideReach * slideReach
                                     && not (shielded slidePreparation)
                                 then
                                     ValueSome ContactActionKind.ContactSlidingTackle
+                                elif engaging && distanceSquared <= shoulderReach * shoulderReach then
+                                    ValueSome ContactActionKind.ContactShoulderChallenge
                                 else
                                     ValueNone
 
@@ -261,13 +266,13 @@ module Actions =
         let profile = MatchWorld.profileOf ctx.Ctx side slot
         let dir = float (MatchMath.goalDirection side)
 
-        let distance, r1 =
+        let struct (distance, r1) =
             Rng.uniform (float actions.FootClearanceMinDistance) (float actions.FootClearanceMaxDistance) rng
 
-        let arrival, r2 =
+        let struct (arrival, r2) =
             Rng.uniform (float actions.FootClearanceArrivalMin) (float actions.FootClearanceArrivalMax) r1
 
-        let speed, r3 =
+        let struct (speed, r3) =
             Rng.uniform (float actions.FootClearanceSpeedMin) (float actions.FootClearanceSpeedMax) r2
 
         let limitX = float Pitch.HalfLength - 1.0
@@ -369,7 +374,7 @@ module Actions =
         let opponentBall side =
             not struck
             && match ball.Impulse with
-               | Some impulse -> MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId <> ValueSome side
+               | Some impulse -> not (ValueOption.contains side (MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId))
                | None -> false
 
         // A defender already swinging at the ball does not also set to cushion it.
@@ -416,7 +421,7 @@ module Actions =
                     // going for the ball, as a rebound or a deflection on.
                     let pursuing =
                         not struck
-                        || shooterSide.IsSome && shooterSide <> ValueSome side
+                        || shooterSide.IsSome && not (ValueOption.contains side shooterSide)
                         || intent = IntentCode.Recover
                         || intent = IntentCode.Press
                         || intent = IntentCode.ExecuteRun
@@ -424,7 +429,7 @@ module Actions =
                             | ValueSome receiver -> receiver = team.RosterIds[slot]
                             | ValueNone -> false)
 
-                    let claimed = claimant = ValueSome team.RosterIds[slot]
+                    let claimed = ValueOption.contains team.RosterIds[slot] claimant
 
                     if
                         pursuing

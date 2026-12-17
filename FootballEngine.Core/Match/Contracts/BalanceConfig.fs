@@ -2,7 +2,6 @@ namespace FootballEngine.Core.Match
 
 /// Ball behaviour — physics, trajectory, contact, reception. One record so ball
 /// tuning never leaks into agent code. (was PhysicsConfig + Interception + part of Pass)
-[<Struct>]
 type BallConfig =
     {
         Gravity: float<meterPerSecondSquared>
@@ -53,7 +52,6 @@ type BallConfig =
 
 /// Movement and fatigue — speeds, acceleration, separation, smoothing, decay and
 /// recovery, scorer thresholds. (was Movement parts + scorer thresholds)
-[<Struct>]
 type MovementConfig =
     {
         SprintSpeed: float<meterPerSecond>
@@ -142,7 +140,6 @@ type StrikeSurfaceConfig =
 
 /// Contact surfaces of the boot. The surface is chosen from the foot, the direction across the body and the launch
 /// speed; technique, pressure and balance at contact set how far a delivery strays from its aim.
-[<Struct>]
 type StrikeTechniqueConfig =
     {
         Inside: StrikeSurfaceConfig
@@ -162,7 +159,6 @@ type StrikeTechniqueConfig =
 
 /// Fixed-step collision, balance and recovery controls. Geometry fallbacks are
 /// explicit so missing player morphology never silently changes contact reach.
-[<Struct>]
 type ContactConfig =
     {
         BodyRadiusFallback: float<meter>
@@ -276,7 +272,6 @@ type KeeperConfig =
 
 /// Aerial play: how high a player reaches, how a header is aimed and struck, and how an aerial contest is decided.
 /// Behaviour numbers of heading live here, not in the systems, so the balance can be tuned in one place.
-[<Struct>]
 type AerialConfig =
     {
         /// Horizontal distance from the head's centre within which a header meets the ball.
@@ -364,7 +359,6 @@ type AerialConfig =
 
 /// Temporal commitments are separate from the solver's laws and from team
 /// movement controls, so agents can change intent without changing physics.
-[<Struct>]
 type ContactActionConfig =
     {
         ContainPreparation: int<subtick>
@@ -431,7 +425,6 @@ type ContactActionConfig =
 /// Action outcomes — pass, shot, duel, cross, GK and dribble success curves,
 /// tunable without touching agent logic. (was PassConfig, ShotConfig, DuelConfig,
 /// CrossConfig, DribbleConfig, GKConfig, DecisionConfig + IndividualWeights)
-[<Struct>]
 type ActionsConfig =
     {
         /// How far a player sees teammates and opponents when he perceives the pitch.
@@ -559,7 +552,6 @@ type ActionsConfig =
 
 /// Who strikes a restart: the weights of the attributes each kind rewards. Each triple sums to one, so a score is
 /// a skill-weighted average on the same 0..100 scale as the attributes it blends.
-[<Struct>]
 type SetPieceTakerConfig =
     {
         /// A spot kick is decided by nerve more than technique; finishing only shapes where the ball goes.
@@ -579,7 +571,6 @@ type SetPieceTakerConfig =
 
 /// Where every participant stands for a restart. Distances are measured from the spot or from the goal the
 /// restarting side attacks; the fields name the shape they set, so a tuning change reads in football terms.
-[<Struct>]
 type SetPieceLayoutConfig =
     {
         /// Law 15: the thrower's feet stay on or just beyond the line; the planner accepts up to 1 m beyond.
@@ -755,7 +746,6 @@ type SetPieceLayoutConfig =
     }
 
 /// Dead-ball pacing and geometry: restart delays, wall setup, corner/free-kick targets.
-[<Struct>]
 type SetPieceConfig =
     {
         /// Law-driven preparation before a restart may be authorized, measured from the award (see Timing in
@@ -908,7 +898,6 @@ type SetPieceConfig =
 /// The collective mind — utility weights, emergent loops, blackboard windows,
 /// shape. (was CollectiveWeights + UtilityWeights + MatchSituation + Influence +
 /// TeamDirector/Reactive/WinProb weights)
-[<Struct>]
 type TeamConfig =
     { UtilityAttackingWeight: float
       UtilityDefendingWeight: float
@@ -955,7 +944,6 @@ type TeamConfig =
 
 /// Referee behaviour — foul severity, cards, VAR, advantage, home-card bias.
 /// (was FoulAnalysis consts + RefereeWeights + HomeAdvantage card parts)
-[<Struct>]
 type DefensiveTransitionConfig =
     {
         ReevaluateTicks: int<tickDelta>
@@ -1001,7 +989,6 @@ type DefensiveTransitionConfig =
         RecoveryEffort: float
     }
 
-[<Struct>]
 type RefereeConfig =
     {
         /// Chance each physically judged severity is sanctioned: careless fouls are booked only for what the contact
@@ -1037,6 +1024,8 @@ type RefereeConfig =
         OfficialTurnRate: float<radianPerSecond>
         /// Under this speed an official faces the ball; above it he faces where he runs.
         OfficialFacePlaySpeed: float<meterPerSecond>
+        /// His pace back to the centre spot after a goal: there is no play to follow, so he walks.
+        OfficialWalkSpeed: float<meterPerSecond>
         /// Where the referee stands in open play: this far behind the ball along the pitch and this far to its side,
         /// off the line between the ball and the goals.
         RefereeTrailBehind: float<meter>
@@ -1055,9 +1044,32 @@ type RefereeConfig =
         AssistantRestartClearance: float<meter>
     }
 
+/// How players move while a goal or its VAR review holds play: the celebration, the walk back to the kick-off
+/// places and the wait for the verdict. The bodies are moved by StoppageRoam until the restart takes them over.
+type StoppageRoamConfig =
+    { CelebrationSeconds: float<second>
+      CelebrationRunSpeed: float<meterPerSecond>
+      CelebrationMaxRun: float<meter>
+      CelebrationSpotInset: float<meter>
+      CelebrationJoinRadius: float<meter>
+      CelebrationJoinSpeed: float<meterPerSecond>
+      CelebrationRingRadius: float<meter>
+      ConcededStandSeconds: float<second>
+      StrollSpeed: float<meterPerSecond>
+      HurryMinute: int<matchMin>
+      TimeWasteMinute: int<matchMin>
+      ArrivalMargin: float<second>
+      WaitDriftShare: float
+      ArrivalTolerance: float<meter>
+      SeparationRadius: float<meter>
+      SeparationSpeed: float<meterPerSecond>
+      KickOffHalfMargin: float<meter>
+      KickerBehindBall: float<meter>
+      KeeperLineInset: float<meter>
+      TurnSpeed: float<meterPerSecond> }
+
 /// Manager behaviour — substitution windows and thresholds. (was ManagerConfig +
 /// TimingConfig parts)
-[<Struct>]
 type ManagerConfig =
     {
         MaxSubs: int
@@ -1087,7 +1099,6 @@ type EnvironmentConfig =
 
 /// Match flow — stoppage, pause durations, match importance. (was
 /// MatchVolumeConfig + TimingConfig parts)
-[<Struct>]
 type MatchConfig =
     {
         MatchImportanceWeight: float
@@ -1278,7 +1289,6 @@ type CollectiveAttackConfig =
 type TransferConfig = FootballEngine.Domain.TransferConfig
 
 /// Collective positioning (HELIOS formation + Voronoi evaluator + lateral pairs).
-[<Struct>]
 type PositioningConfig =
     {
         EvalTeammateWeight: float
@@ -1371,7 +1381,6 @@ type PassInterceptConfig =
 
 /// Weekly training: growth curves, plan load profiles, batteries, readiness.
 /// The whole triangle (develop / freshness / risk) tunes from here.
-[<Struct>]
 type TrainingConfig =
     { // Age curve: growth multiplier while potential gap remains
       AgeMultU18: float
@@ -1425,7 +1434,6 @@ type TrainingConfig =
 
 /// Tactics UX — deterministic trade-off weights for each instruction option.
 /// Every value here is surfaced in the Tactic UI; no hidden behaviour numbers.
-[<Struct>]
 type TacticalTradeoffConfig =
     { // Defensive line
       DefensiveLineHighXgBehind: float
@@ -1596,6 +1604,7 @@ type BalanceConfig =
       Situation: SituationConfig
       PassIntercept: PassInterceptConfig
       Referee: RefereeConfig
+      StoppageRoam: StoppageRoamConfig
       Manager: ManagerConfig
       Environment: EnvironmentConfig
       Match: MatchConfig
@@ -1644,7 +1653,7 @@ module BalanceConfig =
           EvidenceCap = 48.0
           SeasonalRetention = 0.65
           CooperationWeight = 0.22
-          ProgressReward = 0.4
+          ProgressReward = 0.50
           SpaceReward = 0.15
           ConnectionReward = 0.12
           ThreatReward = 0.5
@@ -1678,7 +1687,7 @@ module BalanceConfig =
           // One covering team-mate is the textbook second defender.
           EngageSupportCount = 1
           // Close enough to step across before a carrier who beat the first man can get his head up.
-          EngageSupportRadius = 8.0<meter>
+          EngageSupportRadius = 6.5<meter>
           CarrierPrediction = 0.15<second>
           CoverDepth = 6.0<meter>
           BeatenMargin = 2.5<meter>
@@ -2094,7 +2103,7 @@ module BalanceConfig =
           // Boot (0.16 m envelope) plus the carrier's leg (0.12 m): the swept contact radius ContactDynamics tests.
           TackleBodyClearance = 0.28<meter>
           // Body radius plus a boot length: closer, the ball is under the carrier's foot and the boot meets his leg.
-          LooseTouchDistance = 0.5<meter>
+          LooseTouchDistance = 0.42<meter>
           // A jog: slower than that the carrier can turn his body to the challenge, so there is no blind side.
           RunningCarrierSpeed = 2.0<meterPerSecond>
           // 60 degrees either side of straight behind: the cone where his trailing legs cover the ball.
@@ -2193,8 +2202,8 @@ module BalanceConfig =
           // Shots that reach the keeper decide the conversion by distance: 0.22 lands about four in ten on target
           // (Training validate) and scores 35-40 % inside 6 m but 4-5 % from 20 m, as real strikes do; the skill share
           // still makes a poor finisher (0.3) spray far wider than a good one (0.9).
-          ShotErrorBase = 0.22
-          ShotErrorSkill = 0.5
+          ShotErrorBase = 0.14
+          ShotErrorSkill = 0.26
           ShotVerticalErrorRatio = 0.6
           ShotPostMargin = 1.2<meter>
           ShotDistanceToGoalMultiplier = 0.02
@@ -2698,7 +2707,7 @@ module BalanceConfig =
           // 4 m, the whole backward-step zone, every byline carry ended in the six yard box. Once goals stopped being
           // ruled out at the line, 3 m still walked carriers to point-blank range; 1.5 m turns them at the byline.
           CarryCutInsideDepth = 1.5<meter>
-          SupportLateralDistance = 8.0<meter>
+          SupportLateralDistance = 6.0<meter>
           GkMaxAdvance = 18.0<meter>
           // A ball at the box edge (~20 m) leaves the keeper ~4 m out; at the halfway line ~11 m.
           GkDepthRatio = 0.2
@@ -2798,6 +2807,8 @@ module BalanceConfig =
           OfficialAcceleration = 3.0<meterPerSecondSquared>
           OfficialTurnRate = 5.0<radianPerSecond>
           OfficialFacePlaySpeed = 2.5<meterPerSecond>
+          // A brisk walk: he is in place before the players, who walk or jog back over a longer way.
+          OfficialWalkSpeed = 1.8<meterPerSecond>
           // The diagonal system: trailing play by a few metres keeps the ball and the players between him and an
           // assistant, without standing in a passing lane.
           RefereeTrailBehind = 7.0<meter>
@@ -2835,6 +2846,46 @@ module BalanceConfig =
           WeatherEffect = 0.0
           PitchQuality = 1.0 }
 
+    let defaultStoppageRoam: StoppageRoamConfig =
+        { // Broadcast footage of top-flight goals: the celebration breaks up five to twelve seconds after the ball
+          // goes in, and the rest of the pause is the walk back.
+          CelebrationSeconds = 8.0<second>
+          // The scorer breaks away at a hard run, short of the sprint that scored.
+          CelebrationRunSpeed = 6.0<meterPerSecond>
+          // He heads for the nearer corner flag, but a goal at the far post put the flag half a pitch away.
+          CelebrationMaxRun = 22.0<meter>
+          // Short of the flag, so the group that forms round him stays on the pitch.
+          CelebrationSpotInset = 3.0<meter>
+          // Team-mates this close reach him while the celebration lasts; the rest start back.
+          CelebrationJoinRadius = 25.0<meter>
+          CelebrationJoinSpeed = 4.5<meterPerSecond>
+          // Arm's length round the scorer: the group hugs, it does not stand on one spot.
+          CelebrationRingRadius = 1.1<meter>
+          // The side that conceded stands a moment, hands on hips, before it trudges back.
+          ConcededStandSeconds = 2.5<second>
+          // Slower than a walk: a side that wants the clock to run takes its time.
+          StrollSpeed = 1.0<meterPerSecond>
+          // From here a side behind jogs back to restart sooner; earlier the minutes left do not press it.
+          HurryMinute = 70<matchMin>
+          // From here a side ahead ambles back; earlier it has no lead worth protecting with the clock.
+          TimeWasteMinute = 75<matchMin>
+          // Aim to be in place this long before the kick-off is due, so the restart does not wait for stragglers.
+          ArrivalMargin = 3.0<second>
+          // During a review players drift a quarter of the way home: nobody knows yet if the goal stands.
+          WaitDriftShare = 0.25
+          ArrivalTolerance = 0.25<meter>
+          // Bodies closer than this ease apart, so the celebrating group and the walkers never overlap.
+          SeparationRadius = 0.9<meter>
+          SeparationSpeed = 1.2<meterPerSecond>
+          // The same safety as the kick-off layout: a place on the halfway line can round into the other half.
+          KickOffHalfMargin = 2.0<meter>
+          // The kick-off taker waits a stride behind the ball, in his own half, until the restart calls him to it.
+          KickerBehindBall = 0.8<meter>
+          // The beaten keeper stands just inside his goal line to pick the ball out of the net.
+          KeeperLineInset = 0.5<meter>
+          // Below this pace a player keeps the way he faces instead of turning to every small step.
+          TurnSpeed = 0.4<meterPerSecond> }
+
     let defaultMatch: MatchConfig =
         { MatchImportanceWeight = 1.0
           StoppageBasePerHalf = 60.0<second>
@@ -2860,7 +2911,7 @@ module BalanceConfig =
 
     let defaultExpectedValue: ExpectedValueConfig =
         { // The possession and pass beliefs below are not tuned by hand: they are the engine's own statistics,
-          // fitted by `Training fit-beliefs` (32 matches, 8 damped rounds) and checked on held-out seeds by the
+          // fitted by `FootballEngine.Lab fit-beliefs` (32 matches, 8 damped rounds) and checked on held-out seeds by the
           // BeliefCalibration suite. Refit them after any change that moves outcomes.
           ThreatPeak = 0.13892
           ThreatDecay = 12.3<meter>
@@ -2871,18 +2922,18 @@ module BalanceConfig =
           PassCompletionFloor = 0.83
           PassSkillSteps = 3.001
           PassMinimumMargin = -6
-          CarryAdvance = 0.5<meter>
-          CarryKeepBase = 0.99997
+          CarryAdvance = 1.0<meter>
+          CarryKeepBase = 0.85
           // Zero: the duel itself already reads Dribbling against Tackling. Adding it to the belief made a skilled
           // side hold the ball on longer than the duel pays and turned +20 in either attribute into a losing side.
           CarrySkillWeight = 4.9679e-07
-          CarryPressurePenalty = 0.0061287
+          CarryPressurePenalty = 0.055
           PressureRadius = 4.0<meter>
-          // Fitted with the beliefs above (Training fit-beliefs).
+          // Fitted with the beliefs above (FootballEngine.Lab fit-beliefs).
           ShotChanceScale = 0.23442
           ShotChanceAnglePower = 2.699
           ShotFinishingFloor = 0.17088
-          // Fitted (Training fit-beliefs): four opponents around the shooter cost him only a few percent of the
+          // Fitted (FootballEngine.Lab fit-beliefs): four opponents around the shooter cost him only a few percent of the
           // chance; in the engine the bodies in the lane decide a shot, not the press around it.
           ShotPressureShare = 0.015606
           ShotPressureRadius = 6.0<meter>
@@ -2895,7 +2946,7 @@ module BalanceConfig =
           // About 100 degrees: a striker can open the hips across the body, but nobody shoots at a goal behind him.
           ShotTurnLimit = 1.75
           // A settled block of four or five in front leaves a carry little chance; space ahead is what a carry needs.
-          CarryBlockPenalty = 5.8146e-06
+          CarryBlockPenalty = 0.025
           CarryBlockRange = 15.0<meter>
           // Fitted on the default corpus once crosses were aimed into the zone and attacked: about one cross in five
           // is met, and a met cross ends in a goal about one time in twenty, near the top-flight rates.
@@ -2908,7 +2959,7 @@ module BalanceConfig =
           // A cleared ball is usually won back by the side that cleared it or goes out; it gives up a third of the
           // threat the opponent held. Too rare in the corpus to fit yet, so it stays at this prior.
           ClearConcession = 0.3
-          // Fitted (Training fit-beliefs). Without it a ball taken in space was believed safe, and lost about one
+          // Fitted (FootballEngine.Lab fit-beliefs). Without it a ball taken in space was believed safe, and lost about one
           // time in twenty, half again as often as the belief allowed.
           LossFloor = 0.036132
           LossNear = 0.56184
@@ -2948,7 +2999,7 @@ module BalanceConfig =
           // at 5 cm the interpolated flight stays within a millisecond of the exact roll.
           PassTableResolution = 0.05<meter>
           // Zero chooses on the tick the decision begins.
-          DeliberationTime = 4<subtick> }
+          DeliberationTime = 2<subtick> }
 
     let defaultScout: ScoutConfig =
         { MemoryHalfLifeDays = 30.0
@@ -3270,6 +3321,7 @@ module BalanceConfig =
           Situation = defaultSituation
           PassIntercept = defaultPassIntercept
           Referee = defaultReferee
+          StoppageRoam = defaultStoppageRoam
           Manager = defaultManager
           Environment = defaultEnvironment
           Match = defaultMatch

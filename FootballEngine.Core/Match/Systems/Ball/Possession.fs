@@ -182,15 +182,16 @@ module BallPossession =
                     (nextY - float ball.Position.Vy)
                     (float ball.Position.Vz)
                 // A finite touch changes momentum once; the position and spin subsequently evolve in BallDynamics.
-                MatchWorld.updateBall world (fun ball ->
-                    { ball with
-                        Position =
-                            { ball.Position with
-                                Vx = nextX * 1.0<meterPerSecond>
-                                Vy = nextY * 1.0<meterPerSecond> }
-                        GKHoldSince = None
-                        StationarySince = None
-                        Impulse = None })
+                let currentBall = world.State.Ball
+
+                currentBall.Position <-
+                    { currentBall.Position with
+                        Vx = nextX * 1.0<meterPerSecond>
+                        Vy = nextY * 1.0<meterPerSecond> }
+
+                currentBall.GKHoldSince <- None
+                currentBall.StationarySince <- None
+                currentBall.Impulse <- None
 
                 // The next touch is known now: its tick, its foot and where the ball will be. Publishing it lets the
                 // viewer swing that boot to the ball from toe-off instead of snapping it there at contact.

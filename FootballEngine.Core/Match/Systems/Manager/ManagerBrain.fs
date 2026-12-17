@@ -80,7 +80,7 @@ module ManagerBrain =
             clamp -1.0 1.0 (read.Momentum + noise * cfg.ReadNoise * (1.0 - reading))
 
         let current = read.Current
-        let isCurrent shift = current = ValueSome shift
+        let isCurrent shift = ValueOption.contains shift current
 
         let chaseMinute =
             int (round (lerp (float cfg.ChaseMinuteCautious) (float cfg.ChaseMinuteBold) boldness))

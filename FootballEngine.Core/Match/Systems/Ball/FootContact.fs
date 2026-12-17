@@ -165,7 +165,7 @@ module BallFootContact =
                 ValueNone
                 ValueNone
 
-            MatchWorld.updateBall world (fun ball -> { ball with AnnouncedTouch = ValueNone })
+            world.State.Ball.AnnouncedTouch <- ValueNone
         | ValueNone -> ()
 
     /// Publishes the next carry touch ahead of time; `point` is where the boot meets the ball's rear surface.
@@ -173,10 +173,7 @@ module BallFootContact =
         withdrawTouch world
         let taskId = world.Motion.NextSequence
         publish world taskId MotionEvidencePhase.Prepared motion false (vector motion.Point) ValueNone ValueNone
-
-        MatchWorld.updateBall world (fun ball ->
-            { ball with
-                AnnouncedTouch = ValueSome { TaskId = taskId; Motion = motion } })
+        world.State.Ball.AnnouncedTouch <- ValueSome { TaskId = taskId; Motion = motion }
 
     /// Contact point on the ball's rear surface for a ball centred at (x, y) leaving along (vx, vy).
     let rearPoint (cfg: BallConfig) (x: float) (y: float) (vx: float) (vy: float) : Vec3 =
@@ -573,7 +570,7 @@ module BallFootContact =
                 && announced.Motion.Foot = touchFoot
                 && kind = FootTouchKind.Carry
                 ->
-                MatchWorld.updateBall world (fun ball -> { ball with AnnouncedTouch = ValueNone })
+                world.State.Ball.AnnouncedTouch <- ValueNone
                 let aimed = announced.Motion
 
                 let face: Vec3 =
@@ -586,11 +583,10 @@ module BallFootContact =
                 withdrawTouch world
                 struct (world.Motion.NextSequence, motion)
 
-        MatchWorld.updateBall world (fun ball ->
-            { ball with
-                FootMotion = Some motion
-                LastTouch = Some actor
-                LastStrike = MatchWorld.touchStrike ball actor })
+        let ball = world.State.Ball
+        ball.FootMotion <- Some motion
+        ball.LastTouch <- Some actor
+        ball.LastStrike <- MatchWorld.touchStrike ball actor
 
         emit world.State.Tick buffer motion
 

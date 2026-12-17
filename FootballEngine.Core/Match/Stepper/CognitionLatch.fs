@@ -57,9 +57,14 @@ module CognitionLatch =
             if action.ExpiresAt >= tick && slot < 64 then
                 pending <- pending ||| (1UL <<< slot)
 
+        let inTransition =
+            match team.Defense.Episode with
+            | Some episode -> episode.EndedAt.IsNone
+            | None -> false
+
         team.Latched <-
             { OurPhase = team.Blackboard.OurPhase
-              InTransition = team.Defense.Episode |> Option.exists (fun episode -> episode.EndedAt.IsNone)
+              InTransition = inTransition
               PendingSlots = pending }
 
     let latchAll (world: World) =

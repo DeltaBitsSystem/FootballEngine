@@ -38,11 +38,12 @@ module BallOutcome =
     let private shotExitResult (ctx: SystemContext) (world: World) shooter defendingSide =
         match world.State.Ball.LastTouch with
         | Some player when
-            MatchWorld.sideOfPlayer ctx.Ctx player = ValueSome defendingSide
+            ValueOption.contains defendingSide (MatchWorld.sideOfPlayer ctx.Ctx player)
             && isGoalkeeper ctx.Ctx player
             ->
             ShotResult.OnTarget true, Some player
-        | Some _ when MatchWorld.lastTouchSide ctx.Ctx world = ValueSome defendingSide -> ShotResult.Blocked, None
+        | Some _ when ValueOption.contains defendingSide (MatchWorld.lastTouchSide ctx.Ctx world) ->
+            ShotResult.Blocked, None
         | _ -> ShotResult.OffTarget, None
 
     let private emitShotExit ctx world tick buffer shooter speed xG x y defendingSide =
@@ -127,7 +128,7 @@ module BallOutcome =
         else
             emitShotExit ctx world tick buffer shooter speed xG x y defenderSide
 
-            if MatchWorld.lastTouchSide ctx.Ctx world = ValueSome defenderSide then
+            if ValueOption.contains defenderSide (MatchWorld.lastTouchSide ctx.Ctx world) then
                 emitSetPiece world tick buffer SetPieceKind.Corner scoringSide
             else
                 emitSetPiece world tick buffer SetPieceKind.GoalKick defenderSide
@@ -168,7 +169,7 @@ module BallOutcome =
             if outX then
                 let defender = goalLineDefender px
 
-                if lastSide = ValueSome defender then
+                if ValueOption.contains defender lastSide then
                     emitSetPiece world tick buffer SetPieceKind.Corner (MatchWorld.oppOf defender)
                 else
                     emitSetPiece world tick buffer SetPieceKind.GoalKick defender
@@ -294,7 +295,7 @@ module BallOutcome =
 
                             // A team-mate's poke, header or deflection that goes in is his shot on target, as the
                             // scorers count it; a defender's is an own goal and no shot at all.
-                            if MatchWorld.sideOfPlayer ctx.Ctx toucher = ValueSome crossing.Side then
+                            if ValueOption.contains crossing.Side (MatchWorld.sideOfPlayer ctx.Ctx toucher) then
                                 let speed =
                                     MatchMath.speedOf ball.Position.Vx ball.Position.Vy * 1.0<meterPerSecond>
 

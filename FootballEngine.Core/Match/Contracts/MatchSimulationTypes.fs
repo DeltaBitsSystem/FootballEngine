@@ -16,7 +16,7 @@ module LiveExecutionPolicy =
         { WorkerSlice = 2<tickDelta>
           PoseEvery = 1<tickDelta>
           SemanticEvery = 10<tickDelta>
-          BufferCapacity = 64
+          BufferCapacity = 128
           // Motion matching reads a second of future root trajectory; showing play one second late makes it real.
           PresentationDelay = TimeSpan.FromSeconds 1.0 }
 

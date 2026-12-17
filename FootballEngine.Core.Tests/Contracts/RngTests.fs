@@ -11,7 +11,7 @@ module RngTests =
         let acc = ResizeArray<uint64>()
 
         for _ in 1..n do
-            let v, rng' = Rng.nextU64 rng
+            let struct (v, rng') = Rng.nextU64 rng
             acc.Add v
             rng <- rng'
 
@@ -38,7 +38,7 @@ module RngTests =
                   let mutable ok = true
 
                   for _ in 1..10000 do
-                      let v, r' = Rng.double r
+                      let struct (v, r') = Rng.double r
 
                       if v < 0.0 || v >= 1.0 then
                           ok <- false
@@ -55,7 +55,7 @@ module RngTests =
                   let mutable inBounds = true
 
                   for _ in 1..10000 do
-                      let v, r' = Rng.intIn 0 9 r
+                      let struct (v, r') = Rng.intIn 0 9 r
 
                       if v < 0 || v > 9 then
                           inBounds <- false
@@ -80,7 +80,7 @@ module RngTests =
                   let mutable sawHi = false
 
                   for _ in 1..20000 do
-                      let v, r' = Rng.intIn 5 7 r
+                      let struct (v, r') = Rng.intIn 5 7 r
                       sawLo <- sawLo || v = 5
                       sawHi <- sawHi || v = 7
                       r <- r'
@@ -96,7 +96,7 @@ module RngTests =
                   let n = 50000
 
                   for _ in 1..n do
-                      let v, r' = Rng.normal 10.0 2.0 r
+                      let struct (v, r') = Rng.normal 10.0 2.0 r
                       sum <- sum + v
                       sumSq <- sumSq + (v * v)
                       r <- r'
@@ -115,7 +115,7 @@ module RngTests =
                   let n = 20000
 
                   for _ in 1..n do
-                      let b, r' = Rng.bernoulli 0.3 r
+                      let struct (b, r') = Rng.bernoulli 0.3 r
 
                       if b then
                           hits <- hits + 1
@@ -135,7 +135,7 @@ module RngTests =
                   let b = 4.0
 
                   for _ in 1..n do
-                      let v, r' = Rng.beta a b r
+                      let struct (v, r') = Rng.beta a b r
                       sum <- sum + v
                       r <- r'
 
@@ -149,7 +149,7 @@ module RngTests =
                   let mutable ok = true
 
                   for _ in 1..10000 do
-                      let v, r' = Rng.beta 0.5 2.0 r
+                      let struct (v, r') = Rng.beta 0.5 2.0 r
 
                       if v <= 0.0 || v >= 1.0 then
                           ok <- false
@@ -167,7 +167,7 @@ module RngTests =
                   let n = 20000
 
                   for _ in 1..n do
-                      let idx, r' = Rng.weightedPick weights r
+                      let struct (idx, r') = Rng.weightedPick weights r
                       counts.[idx] <- counts.[idx] + 1
                       r <- r'
 
@@ -180,7 +180,7 @@ module RngTests =
 
               test "weightedPick: empty weights -> 0" {
                   let rng = TestRng.rngFor "weightedPick-empty"
-                  let idx, _ = Rng.weightedPick [||] rng
+                  let struct (idx, _) = Rng.weightedPick [||] rng
                   Expect.equal idx 0 "empty weights must return 0"
               }
 
@@ -198,6 +198,6 @@ module RngTests =
 
               test "ofSeed: zero seed produces a working stream" {
                   let rng = Rng.ofSeed 0UL
-                  let v, _ = Rng.double rng
+                  let struct (v, _) = Rng.double rng
                   Expect.isTrue (v >= 0.0 && v < 1.0) "zero seed must still produce a valid draw"
               } ]

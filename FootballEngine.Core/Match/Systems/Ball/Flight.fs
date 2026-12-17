@@ -24,14 +24,17 @@ module BallFlight =
 
     let private maxFlightSeconds = 6.0
     let private headingIterations = 4
-    let private elevationIterations = 22
+    let private elevationIterations = 18
     // Driven shots stay well below 45°; a lob above it is a different delivery and is never what is being solved.
     let private minimumElevation = -0.2
     let private maximumElevation = 0.8
 
-    /// Mirrors the airborne branch of BallDynamics.integrate step for step, so prediction and simulation agree.
-    let fly
+    let private flyWith
         (cfg: BallConfig)
+        (dragTable: float[])
+        (k: float)
+        (gravity: float)
+        (decay: float)
         dt
         (origin: Vec3)
         (velocity: LinearVelocity)
@@ -44,12 +47,14 @@ module BallFlight =
         let mutable x, y, z = x0, y0, float origin.Z
         let mutable vx, vy, vz = float velocity.X, float velocity.Y, float velocity.Z
         let mutable wx, wy, wz = float spin.X, float spin.Y, float spin.Z
-        let decay = cfg.SpinDecay ** dt
         let mutable elapsed = 0.0
-        let mutable result = ValueNone
+        let mutable finished = false
+        let mutable result = Unchecked.defaultof<Arrival>
 
-        while result.IsNone do
-            let struct (ax, ay, az) = BallAero.flightAcceleration cfg dt vx vy vz wx wy wz
+        while not finished do
+            let struct (ax, ay, az) =
+                BallAero.flightAccelerationWithRef cfg dragTable k gravity dt vx vy vz wx wy wz
+
             let nx = x + vx * dt + 0.5 * ax * dt * dt
             let ny = y + vy * dt + 0.5 * ay * dt * dt
             let nz = z + vz * dt + 0.5 * az * dt * dt
@@ -61,16 +66,18 @@ module BallFlight =
                 let hx, hy, hz = x + (nx - x) * f, y + (ny - y) * f, z + (nz - z) * f
 
                 result <-
-                    ValueSome
-                        { Height = hz
-                          Lateral = (hx - x0) * -aimY + (hy - y0) * aimX
-                          Seconds = elapsed + f * dt }
+                    { Height = hz
+                      Lateral = (hx - x0) * -aimY + (hy - y0) * aimX
+                      Seconds = elapsed + f * dt }
+
+                finished <- true
             elif nz < 0.0 || elapsed >= maxFlightSeconds then
                 result <-
-                    ValueSome
-                        { Height = -(distance - after)
-                          Lateral = (nx - x0) * -aimY + (ny - y0) * aimX
-                          Seconds = elapsed + dt }
+                    { Height = -(distance - after)
+                      Lateral = (nx - x0) * -aimY + (ny - y0) * aimX
+                      Seconds = elapsed + dt }
+
+                finished <- true
             else
                 x <- nx
                 y <- ny
@@ -83,7 +90,32 @@ module BallFlight =
                 wz <- wz * decay
                 elapsed <- elapsed + dt
 
-        result.Value
+        result
+
+    /// Mirrors the airborne branch of BallDynamics.integrate step for step, so prediction and simulation agree.
+    let fly
+        (cfg: BallConfig)
+        dt
+        (origin: Vec3)
+        (velocity: LinearVelocity)
+        (spin: Spin)
+        (aimX: float)
+        (aimY: float)
+        (distance: float)
+        : Arrival =
+        flyWith
+            cfg
+            (BallAero.dragTableFor cfg)
+            (BallAero.reference cfg)
+            (float cfg.Gravity)
+            (cfg.SpinDecay ** dt)
+            dt
+            origin
+            velocity
+            spin
+            aimX
+            aimY
+            distance
 
     let private velocityFor speed heading elevation : LinearVelocity =
         { X = speed * cos elevation * cos heading * 1.0<meterPerSecond>
@@ -115,9 +147,27 @@ module BallFlight =
               Lateral = 0.0
               Seconds = 0.0 }
 
+        let dragTable = BallAero.dragTableFor cfg
+        let k = BallAero.reference cfg
+        let gravity = float cfg.Gravity
+        let decay = cfg.SpinDecay ** dt
+
         let flyAt heading elevation =
             let velocity = velocityFor speed heading elevation
-            fly cfg dt origin velocity (BallPhysics.worldSpin velocity spin) aimX aimY distance
+
+            flyWith
+                cfg
+                dragTable
+                k
+                gravity
+                decay
+                dt
+                origin
+                velocity
+                (BallPhysics.worldSpin velocity spin)
+                aimX
+                aimY
+                distance
 
         for _ in 1..headingIterations do
             let mutable low = minimumElevation

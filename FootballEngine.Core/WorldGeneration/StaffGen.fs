@@ -401,7 +401,7 @@ module StaffGen =
         )
 
     let private drawInt (mean: float) (std: float) (lo: int) (hi: int) (rng: FootballEngine.Core.Match.Rng) =
-        let value, next = FootballEngine.Core.Match.Rng.normal mean std rng
+        let struct (value, next) = FootballEngine.Core.Match.Rng.normal mean std rng
         max lo (min hi (int (round value))), next
 
     /// A club's identity pulls as hard as the whole national culture together, so a coach it produces plays its
@@ -435,14 +435,14 @@ module StaffGen =
         let weights = philosophyWeights culture identity
         let adaptability, rng = drawInt 10.0 3.5 1 20 seed
 
-        let philosophyRoll, rng =
+        let struct (philosophyRoll, rng) =
             FootballEngine.Core.Match.Rng.intIn 0 (max 1 (weights |> List.sumBy snd) - 1) rng
 
         let boldness, rng = drawInt 10.0 4.0 1 20 rng
         let temperament, rng = drawInt 9.0 4.0 1 20 rng
         let pride, rng = drawInt 10.0 4.0 1 20 rng
         // Imitation is rare and heavily skewed: about one coach in seven copies what beat him, the rest barely ever.
-        let copies, rng = FootballEngine.Core.Match.Rng.bernoulli 0.15 rng
+        let struct (copies, rng) = FootballEngine.Core.Match.Rng.bernoulli 0.15 rng
 
         let imitation, _ =
             if copies then

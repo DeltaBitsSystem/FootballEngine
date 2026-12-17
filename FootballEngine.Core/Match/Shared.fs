@@ -17,6 +17,11 @@ module MatchMath =
 
     let inline clampF32 (lo: float32) (hi: float32) (v: float32) : float32 = min hi (max lo v)
 
+    /// An angle in radians brought into [-pi, pi), the range a body facing is kept in.
+    let wrapAngle (angle: float) =
+        let turn = 2.0 * System.Math.PI
+        angle - turn * floor ((angle + System.Math.PI) / turn)
+
     /// Clamp a point to the pitch boundary. Used for any standing target so a
     /// player is never pulled off the pitch by a loose ball or a restart.
     let inline pitchClampF32 (x: float32) (y: float32) : float32 * float32 =
@@ -442,11 +447,12 @@ module MatchWorld =
         | ClubSide.Home -> max 0.0 world.State.Momentum
         | ClubSide.Away -> max 0.0 (-world.State.Momentum)
 
-    /// BallState is a ref record with immutable fields — every ball write goes through this helper.
+    /// Every ball write goes through this helper.
     let updateBall (world: World) (f: BallState -> BallState) : unit =
-        world.State <-
-            { world.State with
-                Ball = f world.State.Ball }
+        let next = f world.State.Ball
+
+        if not (obj.ReferenceEquals(world.State.Ball, next)) then
+            world.State.Ball <- next
 
     let placeDeadBall (world: World) (spot: Vec2) : unit =
         updateBall world (fun ball ->

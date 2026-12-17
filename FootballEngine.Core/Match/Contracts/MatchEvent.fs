@@ -90,6 +90,15 @@ type ManagerShift =
     | BackToPlan
     | RedCardReshape
 
+/// How a side moves while the ball is dead: standing for a review, ambling to waste time, walking, or jogging
+/// because it is behind and short of time.
+[<Struct; RequireQualifiedAccess>]
+type RegroupPace =
+    | Waiting
+    | Strolling
+    | Walking
+    | Jogging
+
 /// Scheduler bits are assigned explicitly in EventFlags, independently of DU declaration order.
 type EventKind =
     | PossessionGained
@@ -145,6 +154,7 @@ type EventKind =
     | AerialDuel
     | PlayerDown
     | PlayClock
+    | StoppageRoam
 
 module EventFlags =
 
@@ -206,6 +216,7 @@ module EventFlags =
             | EventKind.PlayerDown -> 50
             | EventKind.PlayClock -> 51
             | EventKind.BlockLunge -> 52
+            | EventKind.StoppageRoam -> 53
 
         { Bits = 1UL <<< bit }
 
@@ -325,6 +336,10 @@ type EventData =
     /// The play clock stopped or started again; `at` is its reading, so the record can show every moment as the
     /// minute the scoreboard showed.
     | PlayClockChanged of running: bool * at: int<subtick>
+    /// Play is stopped for a goal: the scorer runs off to celebrate at (x, y) and the team-mates near him follow.
+    | GoalCelebration of scorer: PlayerId * side: ClubSide * x: float<meter> * y: float<meter>
+    /// With the ball dead, a side starts back toward its kick-off places, or stops to wait out a review, at `pace`.
+    | Regroup of side: ClubSide * pace: RegroupPace
 
 type MatchEvent = { Tick: int<subtick>; Data: EventData }
 
@@ -614,6 +629,18 @@ module MatchEvent =
         | EventData.PenaltyAppealDenied(fouler, fouled) -> hashPlayer (hashPlayer (fnv h 53UL) fouler) fouled
         | EventData.AerialDuel(winner, loser) -> hashPlayer (hashPlayer (fnv h 54UL) winner) loser
         | EventData.PlayClockChanged(running, at) -> fnv (hashBool (fnv h 56UL) running) (uint64 (uint32 (int at)))
+        | EventData.GoalCelebration(scorer, side, x, y) ->
+            let h = hashSide (hashPlayer (fnv h 58UL) scorer) side
+            hashFloat (hashFloat h x) y
+        | EventData.Regroup(side, pace) ->
+            let paceCode =
+                match pace with
+                | RegroupPace.Waiting -> 0UL
+                | RegroupPace.Strolling -> 1UL
+                | RegroupPace.Walking -> 2UL
+                | RegroupPace.Jogging -> 3UL
+
+            fnv (hashSide (fnv h 59UL) side) paceCode
         | EventData.Card(player, card) -> hashCardColor (hashPlayer (fnv h 5UL) player) card
         | EventData.SetPiece(kind, side) -> hashSide (hashSetPiece (fnv h 6UL) kind) side
         | EventData.SetPieceAt(kind, side, x, y) ->
@@ -800,6 +827,8 @@ module MatchEvent =
         | EventData.PenaltyAppealDenied _ -> EventKind.PenaltyAppealDenied
         | EventData.AerialDuel _ -> EventKind.AerialDuel
         | EventData.PlayClockChanged _ -> EventKind.PlayClock
+        | EventData.GoalCelebration _
+        | EventData.Regroup _ -> EventKind.StoppageRoam
 
     /// EventData has no mutable identity. This deterministic key gives the
     /// structural reducer a stable idempotence boundary until the causal ledger
@@ -820,7 +849,9 @@ module MatchEvent =
         | EventData.RestartCommandIssued _
         | EventData.RestartContact _
         | EventData.RestartCompleted _
-        | EventData.RestartPlanChanged _ -> false
+        | EventData.RestartPlanChanged _
+        | EventData.GoalCelebration _
+        | EventData.Regroup _ -> false
         | _ -> true
 
     let record (events: MatchEvent list) : MatchEvent list = List.filter isRecord events
@@ -841,6 +872,9 @@ module MatchEvent =
         | EventData.Foul(_, _, severity, _, _) -> sprintf "Foul: %A" severity
         | EventData.PenaltyAppealDenied(fouler, fouled) -> sprintf "Penalty appeal denied: %A on %A" fouler fouled
         | EventData.AerialDuel(winner, loser) -> sprintf "Aerial duel: %A beats %A" winner loser
+        | EventData.GoalCelebration(scorer, side, x, y) ->
+            sprintf "%A celebrates for %A toward (%.1f, %.1f)" scorer side (float x) (float y)
+        | EventData.Regroup(side, pace) -> sprintf "%A regroups: %A" side pace
         | EventData.PlayClockChanged(running, at) ->
             sprintf "Play clock %s at %d" (if running then "runs" else "stops") (int at)
         | EventData.Card(_, card) -> sprintf "Card: %A" card

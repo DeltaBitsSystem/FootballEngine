@@ -72,23 +72,23 @@ module QuickMatch =
         | SlotRole.Striker -> w.Forward
 
     /// Knuth's method: exact, and rates here stay far below where its cost would matter.
-    let private poisson (lambda: float) (rng: Rng) : int * Rng =
+    let private poisson (lambda: float) (rng: Rng) : struct (int * Rng) =
         let limit = exp (-lambda)
-        let mutable product, rng = Rng.double rng
+        let mutable struct (product, rng) = Rng.double rng
         let mutable count = 0
 
         while product > limit do
-            let u, next = Rng.double rng
+            let struct (u, next) = Rng.double rng
             product <- product * u
             rng <- next
             count <- count + 1
 
-        count, rng
+        struct (count, rng)
 
     let private pick (weights: float[]) (rng: Rng) =
         if Array.sum weights <= 0.0 then
-            let index, rng = Rng.intIn 0 (weights.Length - 1) rng
-            index, rng
+            let struct (index, rng) = Rng.intIn 0 (weights.Length - 1) rng
+            struct (index, rng)
         else
             Rng.weightedPick weights rng
 
@@ -120,7 +120,7 @@ module QuickMatch =
         let mutable rng = Rng.ofSeed seed
 
         let draw f =
-            let value, next = f rng in
+            let struct (value, next) = f rng in
             rng <- next
             value
 

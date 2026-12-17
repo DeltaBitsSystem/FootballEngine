@@ -267,6 +267,149 @@ module FieldEvaluator =
 
         FPoint.ofXY bestX bestY
 
+    let inline private scoreAtSimd
+        (p: EvaluatorParams)
+        (invSpreadDenom: float)
+        (invAvoidDenom: float)
+        (invProgressDenom: float)
+        (invOpenDenom: float)
+        (tmX: float32[])
+        (tmY: float32[])
+        (tmCount: int)
+        (excludedTmIdx: int)
+        (oppX: float32[])
+        (oppY: float32[])
+        (oppCount: int)
+        (ptX: float)
+        (ptY: float)
+        : float =
+        let px32 = float32 ptX
+        let py32 = float32 ptY
+        let dOurSq = SimdKernels.minDistSq32 tmCount tmX tmY excludedTmIdx px32 py32
+
+        let dOur =
+            if dOurSq = System.Single.MaxValue then
+                System.Double.MaxValue
+            else
+                sqrt (float dOurSq)
+
+        let spread = MatchMath.clamp01 ((dOur - p.MinTeammateDist) * invSpreadDenom)
+        let dOppSq = SimdKernels.minDistSq32 oppCount oppX oppY -1 px32 py32
+
+        let dOpp =
+            if dOppSq = System.Single.MaxValue then
+                System.Double.MaxValue
+            else
+                sqrt (float dOppSq)
+
+        let avoid =
+            if oppCount = 0 then
+                1.0
+            else
+                MatchMath.clamp01 (dOpp * invAvoidDenom)
+
+        let progress = MatchMath.clamp01 (0.5 + ptX * invProgressDenom)
+        let openness = MatchMath.clamp -1.0 1.0 ((dOpp - dOur) * invOpenDenom)
+
+        p.TeammateWeight * spread
+        + p.OpponentWeight * avoid
+        + p.ProgressWeight * progress
+        + p.OppOurWeight * openness
+
+    let refineIntoSimd
+        (p: EvaluatorParams)
+        (tmX: float32[])
+        (tmY: float32[])
+        (tmCount: int)
+        (excludedTmIdx: int)
+        (oppX: float32[])
+        (oppY: float32[])
+        (oppCount: int)
+        (baseX: float)
+        (baseY: float)
+        : PositionPoint =
+        let count = max 1 p.CandidateCount
+        let directions = unitCircleFor count
+        let maxR = max 1.0 p.SearchRadius
+        let invSpreadDenom = 1.0 / maxR
+        let invAvoidDenom = 1.0 / (2.0 * p.SearchRadius)
+        let invProgressDenom = 1.0 / (2.0 * float Pitch.HalfLength)
+        let invOpenDenom = 1.0 / (2.0 * maxR)
+        let mutable bestX = baseX
+        let mutable bestY = baseY
+
+        let mutable bestScore =
+            scoreAtSimd
+                p
+                invSpreadDenom
+                invAvoidDenom
+                invProgressDenom
+                invOpenDenom
+                tmX
+                tmY
+                tmCount
+                excludedTmIdx
+                oppX
+                oppY
+                oppCount
+                baseX
+                baseY
+
+        for k in 1 .. count - 1 do
+            let struct (c, s) = directions.[k]
+            let cx = baseX + p.SearchRadius * c
+            let cy = baseY + p.SearchRadius * s
+
+            let candidateScore =
+                scoreAtSimd
+                    p
+                    invSpreadDenom
+                    invAvoidDenom
+                    invProgressDenom
+                    invOpenDenom
+                    tmX
+                    tmY
+                    tmCount
+                    excludedTmIdx
+                    oppX
+                    oppY
+                    oppCount
+                    cx
+                    cy
+
+            if candidateScore > bestScore then
+                bestX <- cx
+                bestY <- cy
+                bestScore <- candidateScore
+
+        match p.OffsideX with
+        | Some lineX ->
+            let cx = lineX - 1.0
+
+            let candidateScore =
+                scoreAtSimd
+                    p
+                    invSpreadDenom
+                    invAvoidDenom
+                    invProgressDenom
+                    invOpenDenom
+                    tmX
+                    tmY
+                    tmCount
+                    excludedTmIdx
+                    oppX
+                    oppY
+                    oppCount
+                    cx
+                    baseY
+
+            if candidateScore > bestScore then
+                bestX <- cx
+                bestY <- baseY
+        | None -> ()
+
+        FPoint.ofXY bestX bestY
+
     /// Under free movement everyone in possession leaves his place to support the ball except the keeper and the
     /// centre-backs, who stay as the rest defence that stops the counter when the ball is lost.
     let roamsFreely (role: SlotRole) =

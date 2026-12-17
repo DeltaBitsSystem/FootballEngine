@@ -138,7 +138,6 @@ type ContactAction =
       ErrorY: float32
       ErrorZ: float32 }
 
-[<Struct>]
 type ContactRecord =
     { Id: ContactId
       Actor: PlayerId

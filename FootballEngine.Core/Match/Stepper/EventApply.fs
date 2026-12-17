@@ -700,6 +700,8 @@ module EventApply =
             | EventData.PenaltyAppealDenied _ -> ()
             | EventData.AerialDuel _ -> ()
             | EventData.PlayClockChanged _ -> ()
+            | EventData.GoalCelebration _
+            | EventData.Regroup _ -> ()
             | EventData.CollectiveAttack _ -> ()
             | EventData.TeamInstruction _ -> ()
             | EventData.ManagerShift _ -> ()

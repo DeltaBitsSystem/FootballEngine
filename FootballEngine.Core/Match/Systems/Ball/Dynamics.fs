@@ -7,15 +7,50 @@ open System.Numerics
 /// ball the simulation flies.
 module BallAero =
     /// ½ρA/m: the factor turning a dimensionless coefficient and v² into an acceleration.
-    let reference (cfg: BallConfig) =
+    let inline reference (cfg: BallConfig) =
         let radius = float cfg.Radius
         cfg.AirDensity * Math.PI * radius * radius / (2.0 * cfg.Mass)
 
-    let dragCoefficient (cfg: BallConfig) speed =
+    let inline dragCoefficient (cfg: BallConfig) speed =
         // A logistic step keeps the drag crisis continuous, so solvers never see a kink to oscillate on.
         cfg.DragSupercritical
         + (cfg.DragSubcritical - cfg.DragSupercritical)
           / (1.0 + exp ((speed - float cfg.DragCrisisSpeed) / float cfg.DragCrisisWidth))
+
+    [<Literal>]
+    let private DragLutMaxSpeed = 50.0
+
+    [<Literal>]
+    let private DragLutSteps = 255
+
+    let private dragLutInvStep = float DragLutSteps / DragLutMaxSpeed
+
+    let private dragTables =
+        System.Runtime.CompilerServices.ConditionalWeakTable<BallConfig, float[]>()
+
+    let dragTableFor (cfg: BallConfig) : float[] =
+        match dragTables.TryGetValue cfg with
+        | true, table -> table
+        | false, _ ->
+            let step = DragLutMaxSpeed / float DragLutSteps
+
+            let table =
+                Array.init (DragLutSteps + 2) (fun i -> dragCoefficient cfg (float i * step))
+
+            dragTables.GetValue(
+                cfg,
+                System.Runtime.CompilerServices.ConditionalWeakTable<_, _>.CreateValueCallback(fun _ -> table)
+            )
+
+    let inline private dragCoefficientFast (table: float[]) (cfg: BallConfig) (speed: float) =
+        if speed >= 0.0 && speed < DragLutMaxSpeed then
+            let pos = speed * dragLutInvStep
+            let idx = int pos
+            let frac = pos - float idx
+            let low = table[idx]
+            low + (table[idx + 1] - low) * frac
+        else
+            dragCoefficient cfg speed
 
     let dragDeceleration (cfg: BallConfig) speed =
         reference cfg * dragCoefficient cfg speed * speed * speed
@@ -55,16 +90,19 @@ module BallAero =
     let pass (ball: BallConfig) (arrivalSpeed: float<meterPerSecond>) (arrivalSpeedGain: float) (distance: float) =
         groundPass ball (float arrivalSpeed + arrivalSpeedGain * distance) distance
 
-    let liftCoefficient (cfg: BallConfig) speed spin =
+    let inline liftCoefficient (cfg: BallConfig) speed spin =
         if speed < 1e-9 then
             0.0
         else
             min cfg.MaxLift (cfg.LiftSlope * float cfg.Radius * spin / speed)
 
-    /// Drag plus Magnus lift, without gravity, using a precomputed `k = reference cfg`.
-    let inline private accelerationWithRef
+    /// Drag plus Magnus lift, without gravity, using a precomputed `dragTable`, `k = reference cfg` and optional precomputed spin.
+    let inline private accelerationWithRefSpin
         (cfg: BallConfig)
+        (dragTable: float[])
         (k: float)
+        (hasSpin: bool)
+        (spin: float)
         vx
         vy
         vz
@@ -77,14 +115,12 @@ module BallAero =
         if speed < 1e-9 then
             struct (0.0, 0.0, 0.0)
         else
-            let drag = k * dragCoefficient cfg speed * speed
+            let drag = k * dragCoefficientFast dragTable cfg speed * speed
             let mutable ax = -drag * vx
             let mutable ay = -drag * vy
             let mutable az = -drag * vz
-            let spin2 = wx * wx + wy * wy + wz * wz
 
-            if spin2 > 1e-18 then
-                let spin = sqrt spin2
+            if hasSpin then
                 // |ω×v|/|ω| = v·sinθ, so k·C_L·v/|ω| · (ω×v) has magnitude k·C_L·v² along the lift direction.
                 let scale = k * liftCoefficient cfg speed spin * speed / spin
                 ax <- ax + scale * (wy * vz - wz * vy)
@@ -95,20 +131,54 @@ module BallAero =
 
     /// Drag plus Magnus lift, without gravity.
     let acceleration (cfg: BallConfig) vx vy vz wx wy wz : struct (float * float * float) =
-        accelerationWithRef cfg (reference cfg) vx vy vz wx wy wz
+        let spin2 = wx * wx + wy * wy + wz * wz
+        let hasSpin = spin2 > 1e-18
+        let spin = if hasSpin then sqrt spin2 else 0.0
+        accelerationWithRefSpin cfg (dragTableFor cfg) (reference cfg) hasSpin spin vx vy vz wx wy wz
+
+    /// Acceleration held constant over one flight step using precomputed `dragTable`, `k = reference cfg` and `gravity = float cfg.Gravity`.
+    let flightAccelerationWithRef
+        (cfg: BallConfig)
+        (dragTable: float[])
+        (k: float)
+        (gravity: float)
+        (dt: float)
+        vx
+        vy
+        vz
+        wx
+        wy
+        wz
+        : struct (float * float * float) =
+        let spin2 = wx * wx + wy * wy + wz * wz
+        let hasSpin = spin2 > 1e-18
+        let spin = if hasSpin then sqrt spin2 else 0.0
+
+        let struct (ax0, ay0, az0) =
+            accelerationWithRefSpin cfg dragTable k hasSpin spin vx vy vz wx wy wz
+
+        let half = 0.5 * dt
+
+        let struct (ax, ay, az) =
+            accelerationWithRefSpin
+                cfg
+                dragTable
+                k
+                hasSpin
+                spin
+                (vx + ax0 * half)
+                (vy + ay0 * half)
+                (vz + (az0 - gravity) * half)
+                wx
+                wy
+                wz
+
+        struct (ax, ay, az - gravity)
 
     /// Acceleration held constant over one flight step: the midpoint (RK2) estimate keeps drag accurate at tick
     /// rate while the ground impact time stays a closed-form quadratic.
     let flightAcceleration (cfg: BallConfig) dt vx vy vz wx wy wz : struct (float * float * float) =
-        let gravity = float cfg.Gravity
-        let k = reference cfg
-        let struct (ax0, ay0, az0) = accelerationWithRef cfg k vx vy vz wx wy wz
-        let half = 0.5 * dt
-
-        let struct (ax, ay, az) =
-            accelerationWithRef cfg k (vx + ax0 * half) (vy + ay0 * half) (vz + (az0 - gravity) * half) wx wy wz
-
-        struct (ax, ay, az - gravity)
+        flightAccelerationWithRef cfg (dragTableFor cfg) (reference cfg) (float cfg.Gravity) dt vx vy vz wx wy wz
 
 /// Fixed-size sphere dynamics avoid a general collision solver and heap-allocated mutable closures.
 module BallDynamics =
@@ -126,14 +196,17 @@ module BallDynamics =
           mutable Wy: float
           mutable Wz: float }
 
-    let orientationStep (orientation: Quaternion) (spin: Spin) dt =
-        let axis = Vector3(float32 spin.X, float32 spin.Y, float32 spin.Z)
+    let orientationStepComponents (orientation: Quaternion) (wx: float) (wy: float) (wz: float) dt =
+        let axis = Vector3(float32 wx, float32 wy, float32 wz)
         let speed = axis.Length()
 
         if speed <= 1e-8f then
             orientation
         else
             Quaternion.Normalize(Quaternion.CreateFromAxisAngle(axis / speed, speed * float32 dt) * orientation)
+
+    let orientationStep (orientation: Quaternion) (spin: Spin) dt =
+        orientationStepComponents orientation (float spin.X) (float spin.Y) (float spin.Z) dt
 
     let private tangentImpulse (cfg: BallConfig) maximum (motion: Motion) =
         let mutable m = motion
@@ -401,7 +474,18 @@ module BallDynamics =
             m <- roll cfg dt m
         else
             let struct (ax, ay, az) =
-                BallAero.flightAcceleration cfg dt m.Vx m.Vy m.Vz m.Wx m.Wy m.Wz
+                BallAero.flightAccelerationWithRef
+                    cfg
+                    (BallAero.dragTableFor cfg)
+                    (BallAero.reference cfg)
+                    (float cfg.Gravity)
+                    dt
+                    m.Vx
+                    m.Vy
+                    m.Vz
+                    m.Wx
+                    m.Wy
+                    m.Wz
 
             let nextZ = m.Z + m.Vz * dt + 0.5 * az * dt * dt
 
@@ -501,3 +585,37 @@ module BallDynamics =
                 else
                     ball.FrameContact
             PreviousPosition = ValueSome p }
+
+    let integrateInPlace (cfg: BallConfig) dt tick (ball: BallState) : unit =
+        let p = ball.Position
+        let mutable m = motionOf ball
+        let frameContact = advance cfg dt tick &m
+
+        let moving = m.Vx <> 0.0 || m.Vy <> 0.0 || m.Vz <> 0.0 || m.Z > 0.0
+
+        ball.Radius <- cfg.Radius
+
+        ball.Position <-
+            { X = m.X * 1.0<meter>
+              Y = m.Y * 1.0<meter>
+              Z = m.Z * 1.0<meter>
+              Vx = m.Vx * 1.0<meterPerSecond>
+              Vy = m.Vy * 1.0<meterPerSecond>
+              Vz = m.Vz * 1.0<meterPerSecond> }
+
+        ball.Spin <-
+            { X = m.Wx * 1.0<radianPerSecond>
+              Y = m.Wy * 1.0<radianPerSecond>
+              Z = m.Wz * 1.0<radianPerSecond> }
+
+        ball.Orientation <- orientationStepComponents ball.Orientation m.Wx m.Wy m.Wz dt
+
+        if moving then
+            ball.StationarySince <- None
+        elif ball.StationarySince.IsNone then
+            ball.StationarySince <- Some tick
+
+        if frameContact.IsSome then
+            ball.FrameContact <- frameContact
+
+        ball.PreviousPosition <- ValueSome p

@@ -325,32 +325,59 @@ module MatchReportTests =
 
                   // The spot is the shooter's own strike, read from the events rather than bounded by distance: a
                   // ball struck from the byline is drawn there, and the goal line the shot event records never is.
-                  let strikeBefore (shot: ShotMark) =
-                      events
-                      |> List.filter (fun e -> e.Tick <= shot.At)
-                      |> List.choose (fun e ->
-                          match e.Data with
-                          | EventData.FootContact(player,
-                                                  _,
-                                                  FootTouchKind.Kick(StrikeKind.Shot | StrikeKind.Header),
-                                                  x,
-                                                  y,
-                                                  _) when player = shot.Shooter -> Some(x, y)
-                          | _ -> None)
-                      |> List.tryLast
+                  // Only his latest kick can be that strike; when it was not a strike at goal (a throw-in, a pass)
+                  // the ball went in off a later touch, and the shot is drawn at that touch, never at a strike he
+                  // made minutes before.
+                  let expectedSpot (shot: ShotMark) =
+                      let before = events |> List.filter (fun e -> e.Tick <= shot.At)
 
-                  let struck =
+                      let latestKick =
+                          before
+                          |> List.choose (fun e ->
+                              match e.Data with
+                              | EventData.FootContact(player, _, FootTouchKind.Kick strike, x, y, _) when
+                                  player = shot.Shooter
+                                  ->
+                                  Some(strike, (x, y))
+                              | _ -> None)
+                          |> List.tryLast
+
+                      let latestTouch =
+                          before
+                          |> List.choose (fun e ->
+                              match e.Data with
+                              | EventData.PhysicalContact contact when
+                                  contact.Actor = shot.Shooter && contact.BallTouched
+                                  ->
+                                  Some(contact.PointX, contact.PointY)
+                              | _ -> None)
+                          |> List.tryLast
+
+                      match latestKick with
+                      | Some((StrikeKind.Shot | StrikeKind.Header | StrikeKind.Restart SetPieceKind.Penalty | StrikeKind.Restart SetPieceKind.FreeKick),
+                             spot) -> Some(true, spot)
+                      | _ -> latestTouch |> Option.map (fun spot -> false, spot)
+
+                  let placed =
                       report.Shots
-                      |> List.choose (fun shot -> strikeBefore shot |> Option.map (fun spot -> shot, spot))
+                      |> List.choose (fun shot -> expectedSpot shot |> Option.map (fun spot -> shot, spot))
 
-                  Expect.isNonEmpty struck "the match has shots struck at goal"
+                  Expect.isTrue
+                      (placed |> List.exists (fun (_, (struck, _)) -> struck))
+                      "the match has shots struck at goal"
 
-                  for shot, (x, y) in struck do
+                  for shot, (struck, (x, y)) in placed do
                       let ownX, ownY = if shot.Side = ClubSide.Home then x, y else -x, -y
+
+                      let how =
+                          if struck then
+                              "where it was struck"
+                          else
+                              "at the touch that sent it in"
 
                       Expect.isTrue
                           (shot.X = ownX && shot.Y = ownY && shot.X > 0.0<meter>)
-                          $"shot at {shot.At} is drawn where it was struck, in the attacking half: {shot.X} vs {ownX}"
+                          $"shot at {shot.At} is drawn {how}, in the attacking half: {shot.X} vs {ownX}"
 
                   // An own goal is no one's shot, as the scorers count it; every other goal is one.
                   let ownGoals side =

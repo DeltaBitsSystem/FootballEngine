@@ -494,364 +494,425 @@ module TeamPosition =
         let ballFx = pred.X * dir
         let ballFy = pred.Y
 
-        let formation =
-            match team.FormationCache with
-            | Some value -> value
-            | None ->
-                let roles = lineup.Profiles |> Array.map (fun p -> p.Role)
-                // Lineup bases are already team-local; MatchFactory mirrors them into world space once.
-                let value = Formation.fromLineup roles lineup.BasePositions 1.0 anchors
-                team.FormationCache <- Some value
-                value
-
-        let offLine = MatchWorld.offsideLine ctx world side
-
-        let evalParams: FieldEvaluator.EvaluatorParams =
-            { TeammateWeight = posCfg.EvalTeammateWeight
-              OpponentWeight = posCfg.EvalOpponentWeight
-              ProgressWeight = posCfg.EvalGoalWeight
-              OppOurWeight = float posCfg.EvalOppOurWeight
-              SearchRadius = float posCfg.EvalSearchRadius
-              CandidateCount = posCfg.EvalCandidateCount
-              MinTeammateDist = float posCfg.EvalMinTeammateDist
-              OffsideX = Some(float offLine * dir) }
-
-        let freeMovement = team.Tactics.Movement = FootballEngine.Domain.Movement.Free
-
-        let freeParams =
-            { evalParams with
-                SearchRadius = float posCfg.FreeSearchRadius }
-
-        let pairParams: LateralPairs.PairParams =
-            { SwapThreshold = float posCfg.LateralSwapThreshold }
-
-        let nudge = directiveNudge team.Directive.Kind
-
-        // Familiarity decides how crisply the plan lands: a drilled shape snaps
-        // to the directive, a new one only half-follows it.
-        let fam =
-            float (if side = ClubSide.Home then ctx.HomeClub else ctx.AwayClub).Familiarity
-
-        let crispNudge = nudge * (0.5 + 0.5 * fam)
-
-        // The directive intent must reach the shape before local refinements apply,
-        // so the nudge happens on the raw formation targets (team frame).
-        if team.FormationTargets.Length <> frame.SlotCount then
-            team.FormationTargets <- Array.zeroCreate frame.SlotCount
-
-        Formation.queryInto formation ballFx ballFy team.FormationTargets
-
-        for i in 0 .. frame.SlotCount - 1 do
-            let target = team.FormationTargets.[i]
-            team.FormationTargets.[i] <- FPoint.ofXY (target.X + crispNudge) target.Y
-
-        // Pair swaps compare travel from where the slots are now, so the current
-        // positions must be in the same frame as the targets.
-        let ownPositions = team.OwnPositions
-
-        // The evaluator must see the opponents where they really stand, so their
-        // live positions (not the shape) feed the Voronoi term.
-        let opponent = MatchWorld.team world (MatchWorld.oppOf side)
-        let oppPositions = opponent.MirroredPositions
-
-        let pairs =
-            match team.LateralPairs with
-            | Some value -> value
-            | None ->
-                let value = lateralPairs ctx side
-                team.LateralPairs <- Some value
-                value
-
-        LateralPairs.solveInPlace pairParams ownPositions team.FormationTargets pairs
-
-        // Positional rotations & rest defense operate on attacking-frame targets before local Voronoi/pitch-control
-        // refinement, so overlapping fullbacks get midfield cover and stay-up opponent forwards stay shadowed.
         let defending =
             team.Blackboard.OurPhase = PhaseKind.Defending
             || team.Blackboard.OurPhase = PhaseKind.TransitionDefend
-
-        let active = MatchWorld.activeSlots frame
-        let opponentActive = MatchWorld.activeSlots opponent.Frame
-
-        if not defending then
-            applyPositionalRotations ctx side frame active ownPositions team.FormationTargets
-            applyRestDefense ctx side team frame active opponent.Frame opponentActive oppPositions team.FormationTargets
-
-        // The formation cannot know the local spacing, so each slot's target is
-        // refined against live positions before being written to world frame.
-        let gkSlot =
-            match team.GoalkeeperSlot with
-            | Some value -> value
-            | None -> lineup.Profiles |> Array.findIndex (fun p -> p.Role = SlotRole.Goalkeeper)
-
-        // With the ball wide in the final third the men who score from crosses attack the box: the near post, the far
-        // post, then the far edge of the cross zone, each taken by the nearest runner still free. They stop at the
-        // offside line, where the cross itself starts their run.
-        let boxRuns =
-            let actions = cfg.Actions
-            let length = float Pitch.HalfLength
-
-            let crossing =
-                not defending
-                && posCfg.BoxRunners > 0
-                && abs (float ballFy) >= float actions.CrossMinWidth
-                && length - float ballFx <= float actions.CrossMaxDepth
-
-            if not crossing then
-                Array.empty
-            else
-                let sign = if float ballFy >= 0.0 then 1.0 else -1.0
-                let near = length - float actions.CrossZoneNear
-                let goalPost = float Pitch.GoalHalfWidth
-                let pointCount = min 3 posCfg.BoxRunners
-
-                let legal =
-                    max (float offLine * dir) (float ballFx)
-                    - float cfg.CollectiveAttack.OffsideMargin
-
-                let carrier =
-                    match MatchWorld.ballCarrier ctx world with
-                    | ValueSome(struct (owner, slot, _)) when owner = side -> slot
-                    | _ -> -1
-
-                // Bitmask avoids allocating a HashSet<int>, runner array and choose closures on every crossing tick.
-                let mutable takenMask = 0UL
-                let result = Array.zeroCreate pointCount
-                let mutable count = 0
-
-                for pIdx = 0 to pointCount - 1 do
-                    let px, py =
-                        match pIdx with
-                        | 0 -> near, sign * goalPost
-                        | 1 -> near, -sign * goalPost
-                        | _ -> length - float actions.CrossZoneFar, 0.0
-
-                    let mutable best = -1
-                    let mutable bestDistance = System.Double.MaxValue
-
-                    for ai = 0 to active.Length - 1 do
-                        let i = active[ai]
-
-                        if
-                            i <> gkSlot
-                            && i <> carrier
-                            && (takenMask &&& (1UL <<< i)) = 0UL
-                            && (frame.SlotRoles[i] = SlotRole.Striker
-                                || frame.SlotRoles[i] = SlotRole.Winger
-                                || frame.SlotRoles[i] = SlotRole.AttackingMid)
-                        then
-                            let dx = float ownPositions[i].X - px
-                            let dy = float ownPositions[i].Y - py
-                            let d = dx * dx + dy * dy
-
-                            if d < bestDistance then
-                                best <- i
-                                bestDistance <- d
-
-                    if best >= 0 then
-                        takenMask <- takenMask ||| (1UL <<< best)
-                        result[count] <- (best, FPoint.ofXY (min px legal) py)
-                        count <- count + 1
-
-                if count = pointCount then
-                    result
-                else
-                    Array.sub result 0 count
-
-        let boxRun i =
-            let mutable found = None
-            let mutable idx = 0
-
-            while found.IsNone && idx < boxRuns.Length do
-                let slot, point = boxRuns[idx]
-
-                if slot = i then
-                    found <- Some point
-
-                idx <- idx + 1
-
-            found
-
-        if team.EvaluatorScratch.Length < posCfg.EvalCandidateCount + 1 then
-            team.EvaluatorScratch <- Array.zeroCreate (max 1 (posCfg.EvalCandidateCount + 1))
-
-        // The block stands where the manager's line puts it; the directive's shift moves the line with it.
-        if defending then
-            DefensiveShape.blockInto
-                posCfg
-                frame
-                active
-                (float team.Directive.Params.LineHeight + crispNudge)
-                (float ballFx)
-                (float ballFy)
-                team.FormationTargets
-
-            DefensiveShape.applyBackLineChainShift
-                ctx.Config.Intelligence
-                frame
-                active
-                (MatchMath.goalDirection side)
-                team.FormationTargets
-
-        // A side without the ball marks men as its manager chose; the open-space search below is the attacker's, and
-        // run for a defender it walked him away from the man he should be marking.
-        let marked =
-            if defending then
-                let carrier =
-                    match world.State.Ball.Control with
-                    | BallControl.Controlled(owner, pid)
-                    | BallControl.Receiving(owner, pid, _) when owner <> side ->
-                        MatchWorld.slotOf ctx owner pid |> ValueOption.defaultValue -1
-                    | _ -> -1
-
-                DefensiveShape.assign
-                    posCfg
-                    team.Tactics.Marking
-                    frame
-                    team.FormationTargets
-                    ownPositions
-                    team.Shape.Marks
-                    active
-                    opponent.Frame
-                    oppPositions
-                    opponentActive
-                    carrier
-                    (float ballFx)
-                    (float ballFy)
-            else
-                null
-
-        if defending then
-            System.Array.Copy(marked, team.Shape.Marks, team.Shape.Marks.Length)
-        else
-            System.Array.Fill(team.Shape.Marks, -1)
 
         let ownCarrierSlot =
             match MatchWorld.ballCarrier ctx world with
             | ValueSome(struct (owner, cSlot, _)) when owner = side -> cSlot
             | _ -> -1
 
-        for activeIndex in 0 .. active.Length - 1 do
-            let i = active.[activeIndex]
-            // Off a full update only the group whose turn it is re-reads the spacing; the others keep the target
-            // they last chose. The keeper's angle follows the ball every update. Marks follow moving men, so a
-            // defending side re-reads every one of them.
-            let due =
-                match refineGroup with
-                | ValueSome group ->
-                    defending
-                    || i = gkSlot
-                    || (boxRun i).IsSome
-                    || activeIndex % posCfg.RefineGroups = group
-                | ValueNone -> true
+        let posCache = team.PositionCache
+        let ballFx32 = float32 ballFx
+        let ballFy32 = float32 ballFy
 
-            if due then
-                let tx = team.FormationTargets.[i].X
-                let ty = team.FormationTargets.[i].Y
+        let canSkip =
+            refineGroup.IsSome
+            && not defending
+            && team.FormationCache.IsSome
+            && (world.State.Tick - posCache.LastTick) < 16<subtick>
+            && posCache.LastPhase = team.Blackboard.OurPhase
+            && posCache.LastDirective = team.Directive.Kind
+            && posCache.LastCarrier = ownCarrierSlot
+            && posCache.LastRevision = frame.ActiveCache.Revision
+            && (let dbx = ballFx32 - posCache.LastBallX
+                let dby = ballFy32 - posCache.LastBallY
+                dbx * dbx + dby * dby < 0.25f)
 
-                let refinedTarget =
-                    if i = gkSlot then
-                        sweeperTarget ctx world side gkSlot defending ownCarrierSlot (float ballFx) (float ballFy)
-                    elif (boxRun i).IsSome then
-                        (boxRun i).Value
-                    elif defending then
-                        if marked[i] >= 0 then
-                            let opponent = oppPositions[marked[i]]
-                            let tight = DefensiveShape.holdsMan posCfg team.Tactics.Marking opponent
-                            DefensiveShape.markPoint posCfg tight opponent (float ballFx) (float ballFy)
+        if not canSkip then
+            posCache.LastTick <- world.State.Tick
+            posCache.LastBallX <- ballFx32
+            posCache.LastBallY <- ballFy32
+            posCache.LastPhase <- team.Blackboard.OurPhase
+            posCache.LastDirective <- team.Directive.Kind
+            posCache.LastCarrier <- ownCarrierSlot
+            posCache.LastRevision <- frame.ActiveCache.Revision
+
+            let formation =
+                match team.FormationCache with
+                | Some value -> value
+                | None ->
+                    let roles = lineup.Profiles |> Array.map (fun p -> p.Role)
+                    // Lineup bases are already team-local; MatchFactory mirrors them into world space once.
+                    let value = Formation.fromLineup roles lineup.BasePositions 1.0 anchors
+                    team.FormationCache <- Some value
+                    value
+
+            let offLine = MatchWorld.offsideLine ctx world side
+
+            let evalParams: FieldEvaluator.EvaluatorParams =
+                { TeammateWeight = posCfg.EvalTeammateWeight
+                  OpponentWeight = posCfg.EvalOpponentWeight
+                  ProgressWeight = posCfg.EvalGoalWeight
+                  OppOurWeight = float posCfg.EvalOppOurWeight
+                  SearchRadius = float posCfg.EvalSearchRadius
+                  CandidateCount = posCfg.EvalCandidateCount
+                  MinTeammateDist = float posCfg.EvalMinTeammateDist
+                  OffsideX = Some(float offLine * dir) }
+
+            let freeMovement = team.Tactics.Movement = FootballEngine.Domain.Movement.Free
+
+            let freeParams =
+                { evalParams with
+                    SearchRadius = float posCfg.FreeSearchRadius }
+
+            let pairParams: LateralPairs.PairParams =
+                { SwapThreshold = float posCfg.LateralSwapThreshold }
+
+            let nudge = directiveNudge team.Directive.Kind
+
+            // Familiarity decides how crisply the plan lands: a drilled shape snaps
+            // to the directive, a new one only half-follows it.
+            let fam =
+                float (if side = ClubSide.Home then ctx.HomeClub else ctx.AwayClub).Familiarity
+
+            let crispNudge = nudge * (0.5 + 0.5 * fam)
+
+            // The directive intent must reach the shape before local refinements apply,
+            // so the nudge happens on the raw formation targets (team frame).
+            if team.FormationTargets.Length <> frame.SlotCount then
+                team.FormationTargets <- Array.zeroCreate frame.SlotCount
+
+            Formation.queryInto formation ballFx ballFy team.FormationTargets
+
+            for i in 0 .. frame.SlotCount - 1 do
+                let target = team.FormationTargets.[i]
+                team.FormationTargets.[i] <- FPoint.ofXY (target.X + crispNudge) target.Y
+
+            // Pair swaps compare travel from where the slots are now, so the current
+            // positions must be in the same frame as the targets.
+            let ownPositions = team.OwnPositions
+
+            // The evaluator must see the opponents where they really stand, so their
+            // live positions (not the shape) feed the Voronoi term.
+            let opponent = MatchWorld.team world (MatchWorld.oppOf side)
+            let oppPositions = opponent.MirroredPositions
+
+            let pairs =
+                match team.LateralPairs with
+                | Some value -> value
+                | None ->
+                    let value = lateralPairs ctx side
+                    team.LateralPairs <- Some value
+                    value
+
+            LateralPairs.solveInPlace pairParams ownPositions team.FormationTargets pairs
+
+            let active = MatchWorld.activeSlots frame
+            let opponentActive = MatchWorld.activeSlots opponent.Frame
+
+            if not defending then
+                applyPositionalRotations ctx side frame active ownPositions team.FormationTargets
+
+                applyRestDefense
+                    ctx
+                    side
+                    team
+                    frame
+                    active
+                    opponent.Frame
+                    opponentActive
+                    oppPositions
+                    team.FormationTargets
+
+            // The formation cannot know the local spacing, so each slot's target is
+            // refined against live positions before being written to world frame.
+            let gkSlot =
+                match team.GoalkeeperSlot with
+                | Some value -> value
+                | None -> lineup.Profiles |> Array.findIndex (fun p -> p.Role = SlotRole.Goalkeeper)
+
+            // With the ball wide in the final third the men who score from crosses attack the box: the near post, the far
+            // post, then the far edge of the cross zone, each taken by the nearest runner still free. They stop at the
+            // offside line, where the cross itself starts their run.
+            let boxRuns =
+                let actions = cfg.Actions
+                let length = float Pitch.HalfLength
+
+                let crossing =
+                    not defending
+                    && posCfg.BoxRunners > 0
+                    && abs (float ballFy) >= float actions.CrossMinWidth
+                    && length - float ballFx <= float actions.CrossMaxDepth
+
+                if not crossing then
+                    Array.empty
+                else
+                    let sign = if float ballFy >= 0.0 then 1.0 else -1.0
+                    let near = length - float actions.CrossZoneNear
+                    let goalPost = float Pitch.GoalHalfWidth
+                    let pointCount = min 3 posCfg.BoxRunners
+
+                    let legal =
+                        max (float offLine * dir) (float ballFx)
+                        - float cfg.CollectiveAttack.OffsideMargin
+
+                    let carrier =
+                        match MatchWorld.ballCarrier ctx world with
+                        | ValueSome(struct (owner, slot, _)) when owner = side -> slot
+                        | _ -> -1
+
+                    // Bitmask avoids allocating a HashSet<int>, runner array and choose closures on every crossing tick.
+                    let mutable takenMask = 0UL
+                    let result = Array.zeroCreate pointCount
+                    let mutable count = 0
+
+                    for pIdx = 0 to pointCount - 1 do
+                        let px, py =
+                            match pIdx with
+                            | 0 -> near, sign * goalPost
+                            | 1 -> near, -sign * goalPost
+                            | _ -> length - float actions.CrossZoneFar, 0.0
+
+                        let mutable best = -1
+                        let mutable bestDistance = System.Double.MaxValue
+
+                        for ai = 0 to active.Length - 1 do
+                            let i = active[ai]
+
+                            if
+                                i <> gkSlot
+                                && i <> carrier
+                                && (takenMask &&& (1UL <<< i)) = 0UL
+                                && (frame.SlotRoles[i] = SlotRole.Striker
+                                    || frame.SlotRoles[i] = SlotRole.Winger
+                                    || frame.SlotRoles[i] = SlotRole.AttackingMid)
+                            then
+                                let dx = float ownPositions[i].X - px
+                                let dy = float ownPositions[i].Y - py
+                                let d = dx * dx + dy * dy
+
+                                if d < bestDistance then
+                                    best <- i
+                                    bestDistance <- d
+
+                        if best >= 0 then
+                            takenMask <- takenMask ||| (1UL <<< best)
+                            result[count] <- (best, FPoint.ofXY (min px legal) py)
+                            count <- count + 1
+
+                    if count = pointCount then
+                        result
+                    else
+                        Array.sub result 0 count
+
+            let boxRun i =
+                let mutable found = None
+                let mutable idx = 0
+
+                while found.IsNone && idx < boxRuns.Length do
+                    let slot, point = boxRuns[idx]
+
+                    if slot = i then
+                        found <- Some point
+
+                    idx <- idx + 1
+
+                found
+
+            if team.EvaluatorScratch.Length < posCfg.EvalCandidateCount + 1 then
+                team.EvaluatorScratch <- Array.zeroCreate (max 1 (posCfg.EvalCandidateCount + 1))
+
+            // The block stands where the manager's line puts it; the directive's shift moves the line with it.
+            if defending then
+                DefensiveShape.blockInto
+                    posCfg
+                    frame
+                    active
+                    (float team.Directive.Params.LineHeight + crispNudge)
+                    (float ballFx)
+                    (float ballFy)
+                    team.FormationTargets
+
+                DefensiveShape.applyBackLineChainShift
+                    ctx.Config.Intelligence
+                    frame
+                    active
+                    (MatchMath.goalDirection side)
+                    team.FormationTargets
+
+            // A side without the ball marks men as its manager chose; the open-space search below is the attacker's, and
+            // run for a defender it walked him away from the man he should be marking.
+            let marked =
+                if defending then
+                    let carrier =
+                        match world.State.Ball.Control with
+                        | BallControl.Controlled(owner, pid)
+                        | BallControl.Receiving(owner, pid, _) when owner <> side ->
+                            MatchWorld.slotOf ctx owner pid |> ValueOption.defaultValue -1
+                        | _ -> -1
+
+                    DefensiveShape.assign
+                        posCfg
+                        team.Tactics.Marking
+                        frame
+                        team.FormationTargets
+                        ownPositions
+                        team.Shape.Marks
+                        active
+                        opponent.Frame
+                        oppPositions
+                        opponentActive
+                        carrier
+                        (float ballFx)
+                        (float ballFy)
+                else
+                    null
+
+            if defending then
+                System.Array.Copy(marked, team.Shape.Marks, team.Shape.Marks.Length)
+            else
+                System.Array.Fill(team.Shape.Marks, -1)
+
+            let tmCount = active.Length
+            let oppCount = opponentActive.Length
+            let simdOwnX = posCache.OwnX
+            let simdOwnY = posCache.OwnY
+            let simdOppX = posCache.OppX
+            let simdOppY = posCache.OppY
+
+            for ai = 0 to tmCount - 1 do
+                let s = active[ai]
+                simdOwnX[ai] <- float32 ownPositions[s].X
+                simdOwnY[ai] <- float32 ownPositions[s].Y
+
+            for ai = tmCount to simdOwnX.Length - 1 do
+                simdOwnX[ai] <- 1e9f
+                simdOwnY[ai] <- 1e9f
+
+            for oi = 0 to oppCount - 1 do
+                let s = opponentActive[oi]
+                simdOppX[oi] <- float32 oppPositions[s].X
+                simdOppY[oi] <- float32 oppPositions[s].Y
+
+            for oi = oppCount to simdOppX.Length - 1 do
+                simdOppX[oi] <- 1e9f
+                simdOppY[oi] <- 1e9f
+
+            for activeIndex in 0 .. active.Length - 1 do
+                let i = active.[activeIndex]
+                // Off a full update only the group whose turn it is re-reads the spacing; the others keep the target
+                // they last chose. The keeper's angle follows the ball every update. Marks follow moving men, so a
+                // defending side re-reads every one of them.
+                let due =
+                    match refineGroup with
+                    | ValueSome group ->
+                        defending
+                        || i = gkSlot
+                        || (boxRun i).IsSome
+                        || activeIndex % posCfg.RefineGroups = group
+                    | ValueNone -> true
+
+                if due then
+                    let tx = team.FormationTargets.[i].X
+                    let ty = team.FormationTargets.[i].Y
+
+                    let refinedTarget =
+                        if i = gkSlot then
+                            sweeperTarget ctx world side gkSlot defending ownCarrierSlot (float ballFx) (float ballFy)
+                        elif (boxRun i).IsSome then
+                            (boxRun i).Value
+                        elif defending then
+                            if marked[i] >= 0 then
+                                let opponent = oppPositions[marked[i]]
+                                let tight = DefensiveShape.holdsMan posCfg team.Tactics.Marking opponent
+                                DefensiveShape.markPoint posCfg tight opponent (float ballFx) (float ballFy)
+                            else
+                                FPoint.ofXY tx ty
+                        elif freeMovement && FieldEvaluator.roamsFreely frame.SlotRoles[i] then
+                            let anchor =
+                                FieldEvaluator.freeAnchor
+                                    posCfg.FreeBallPull
+                                    (float posCfg.FreeBallStandoff)
+                                    (float ballFx)
+                                    (float ballFy)
+                                    tx
+                                    ty
+
+                            FieldEvaluator.refineIntoSimd
+                                freeParams
+                                simdOwnX
+                                simdOwnY
+                                tmCount
+                                activeIndex
+                                simdOppX
+                                simdOppY
+                                oppCount
+                                anchor.X
+                                anchor.Y
                         else
-                            FPoint.ofXY tx ty
-                    elif freeMovement && FieldEvaluator.roamsFreely frame.SlotRoles[i] then
-                        let anchor =
-                            FieldEvaluator.freeAnchor
-                                posCfg.FreeBallPull
-                                (float posCfg.FreeBallStandoff)
-                                (float ballFx)
-                                (float ballFy)
+                            FieldEvaluator.refineIntoSimd
+                                evalParams
+                                simdOwnX
+                                simdOwnY
+                                tmCount
+                                activeIndex
+                                simdOppX
+                                simdOppY
+                                oppCount
                                 tx
                                 ty
 
-                        FieldEvaluator.refineInto
-                            freeParams
-                            ownPositions
-                            active
-                            i
-                            oppPositions
-                            opponentActive
-                            team.EvaluatorScratch
-                            anchor.X
-                            anchor.Y
-                    else
-                        FieldEvaluator.refineInto
-                            evalParams
-                            ownPositions
-                            active
-                            i
-                            oppPositions
-                            opponentActive
-                            team.EvaluatorScratch
-                            tx
-                            ty
+                    let fx' =
+                        if defending && i <> gkSlot then
+                            min refinedTarget.X (float offLine * dir - 1.0)
+                        elif frame.SlotRoles[i] = SlotRole.Striker && (boxRun i).IsNone then
+                            let shoulder =
+                                max (float offLine * dir) (float ballFx)
+                                - float cfg.CollectiveAttack.OffsideMargin
 
-                let fx' =
-                    if defending && i <> gkSlot then
-                        min refinedTarget.X (float offLine * dir - 1.0)
-                    elif frame.SlotRoles[i] = SlotRole.Striker && (boxRun i).IsNone then
-                        let shoulder =
-                            max (float offLine * dir) (float ballFx)
-                            - float cfg.CollectiveAttack.OffsideMargin
+                            let share =
+                                posCfg.StrikerLineShare
+                                + posCfg.StrikerLineDirectness * float team.Tactics.Directness
 
-                        let share =
-                            posCfg.StrikerLineShare
-                            + posCfg.StrikerLineDirectness * float team.Tactics.Directness
-
-                        if shoulder > refinedTarget.X then
-                            refinedTarget.X + share * (shoulder - refinedTarget.X)
+                            if shoulder > refinedTarget.X then
+                                refinedTarget.X + share * (shoulder - refinedTarget.X)
+                            else
+                                refinedTarget.X
                         else
                             refinedTarget.X
-                    else
-                        refinedTarget.X
 
-                let wx = fx' * dir
-                let mutable wy = refinedTarget.Y
+                    let wx = fx' * dir
+                    let mutable wy = refinedTarget.Y
 
-                // Off-ball marginal value & decoy runs: attackers shift out of opponent cover shadows into
-                // high-control pockets or pull markers away from the carrier's lane, degraded by Positioning/Vision.
-                let wx =
-                    if
-                        not defending
-                        && i <> gkSlot
-                        && i <> ownCarrierSlot
-                        && ownCarrierSlot >= 0
-                        && (boxRun i).IsNone
-                        && (frame.SlotRoles.[i] = SlotRole.Striker
-                            || frame.SlotRoles.[i] = SlotRole.Winger
-                            || frame.SlotRoles.[i] = SlotRole.AttackingMid
-                            || frame.SlotRoles.[i] = SlotRole.CenterMid)
-                    then
-                        let struct (rx, ry) =
-                            SpatialControl.refineAttackTarget
-                                ctx
-                                world
-                                side
-                                i
-                                (float frame.PosX.[ownCarrierSlot])
-                                (float frame.PosY.[ownCarrierSlot])
-                                wx
-                                wy
-                                (float offLine)
+                    // Off-ball marginal value & decoy runs: attackers shift out of opponent cover shadows into
+                    // high-control pockets or pull markers away from the carrier's lane, degraded by Positioning/Vision.
+                    let wx =
+                        if
+                            not defending
+                            && i <> gkSlot
+                            && i <> ownCarrierSlot
+                            && ownCarrierSlot >= 0
+                            && (boxRun i).IsNone
+                            && (frame.SlotRoles.[i] = SlotRole.Striker
+                                || frame.SlotRoles.[i] = SlotRole.Winger
+                                || frame.SlotRoles.[i] = SlotRole.AttackingMid
+                                || frame.SlotRoles.[i] = SlotRole.CenterMid)
+                        then
+                            let struct (rx, ry) =
+                                SpatialControl.refineAttackTarget
+                                    ctx
+                                    world
+                                    side
+                                    i
+                                    (float frame.PosX.[ownCarrierSlot])
+                                    (float frame.PosY.[ownCarrierSlot])
+                                    wx
+                                    wy
+                                    (float offLine)
 
-                        wy <- ry
-                        rx
-                    else
-                        wx
+                            wy <- ry
+                            rx
+                        else
+                            wx
 
-                let inset = float posCfg.TargetInset
-                let safeHalfLength = float Pitch.HalfLength - inset
-                let safeHalfWidth = float Pitch.HalfWidth - inset
-                team.Shape.TargetsX.[i] <- float32 (MatchMath.clamp (-safeHalfLength) safeHalfLength wx)
+                    let inset = float posCfg.TargetInset
+                    let safeHalfLength = float Pitch.HalfLength - inset
+                    let safeHalfWidth = float Pitch.HalfWidth - inset
+                    team.Shape.TargetsX.[i] <- float32 (MatchMath.clamp (-safeHalfLength) safeHalfLength wx)
 
-                team.Shape.TargetsY.[i] <- float32 (MatchMath.clamp (-safeHalfWidth) safeHalfWidth wy)
+                    team.Shape.TargetsY.[i] <- float32 (MatchMath.clamp (-safeHalfWidth) safeHalfWidth wy)
 
     /// The pass-lane owners are picked in distance order, and a plain sort would allocate its key array, closure
     /// and result on every reassessment. Thread-static because the away half of a tick runs on the lane thread.
@@ -1083,7 +1144,9 @@ module TeamPosition =
 
                         if available slot then
                             match previousTasks[slot] with
-                            | ValueSome task when task.Role = DefensiveRole.Screen && task.Opponent = ValueSome outletId ->
+                            | ValueSome task when
+                                task.Role = DefensiveRole.Screen && ValueOption.contains outletId task.Opponent
+                                ->
                                 previous <- slot
                             | _ -> ()
 

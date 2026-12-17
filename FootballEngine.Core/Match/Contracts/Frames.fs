@@ -127,7 +127,6 @@ module ExitTrigger =
     [<Literal>]
     let ShapeChanged = 4uy
 
-[<Struct>]
 type MentalFrame =
     { mutable Composure: float32[]
       mutable Confidence: float32[]
@@ -135,7 +134,6 @@ type MentalFrame =
       mutable Focus: float32[]
       mutable Risk: float32[] }
 
-[<Struct>]
 type IntentFrame =
     { mutable Kind: byte[]
       mutable TargetX: float32[]
@@ -208,7 +206,6 @@ type ActiveSlotsCache() =
     member val Revision: int = 1 with get, set
     member val ComputedFor: int = 0 with get, set
 
-[<Struct>]
 type TeamFrame =
     {
         mutable PosX: float32[]
@@ -312,7 +309,6 @@ type CardsBook =
     { mutable Yellows: int
       mutable Reds: int }
 
-[<Struct>]
 type ShapeTargets =
     {
         mutable TargetsX: float32[]
@@ -360,7 +356,6 @@ type PhaseKind =
     | TransitionAttack
     | TransitionDefend
 
-[<Struct>]
 type Blackboard =
     { mutable OurPhase: PhaseKind
       mutable OpponentShape: ShapeTargets
@@ -393,7 +388,6 @@ type EmergentState =
       mutable DefenseLine: float32
       mutable Diagnosis: CausalDiagnosis }
 
-[<Struct>]
 type InterceptState =
     { mutable ComputedAt: int<subtick>
       mutable SelfStep: int

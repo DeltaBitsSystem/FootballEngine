@@ -418,11 +418,21 @@ module PlayerDecision =
                     else
                         0.0
 
+                let counterUrgency =
+                    if
+                        team.Blackboard.OurPhase = PhaseKind.TransitionAttack
+                        && float (rx - x) * MatchMath.goalDirection side > 6.0
+                    then
+                        0.035
+                    else
+                        0.0
+
                 let value =
                     DecisionValue.pass e side completion x y rx ry
                     + spaceBonus
                     + comboBonus
                     + layoffBonus
+                    + counterUrgency
                     + e.StyleValue * style
 
                 options.Add(value, 1, s2)
@@ -526,7 +536,7 @@ module PlayerDecision =
             abs (atan2 (sin (toGoal - facing)) (cos (toGoal - facing))) <= e.ShotTurnLimit
 
         // Style moves a choice only between options of near-equal value; the value itself decides who shoots.
-        if distToGoal < 32.0 && facingGoal then
+        if distToGoal < 30.0 && xg >= 0.004 && facingGoal then
             let style =
                 e.StyleShotBravery * (bravery - 0.5)
                 + e.StyleFlair * ((float p.Flair - 60.0) / 100.0)
@@ -614,11 +624,14 @@ module PlayerDecision =
             options.InsertFirst(DecisionValue.clear e side x y, 4, -1)
 
         let receptionCarryAdj =
-            match frame.ReceptionPlan.[slot] with
-            | ReceptionIntent.TurnIntoSpace -> iCfg.OrientedTurnCarryBonus
-            | ReceptionIntent.ShieldHold -> iCfg.OrientedTurnCarryBonus * 0.35
-            | ReceptionIntent.OneTouchLayoff -> -iCfg.OrientedTurnCarryBonus * 0.5
-            | ReceptionIntent.PlainTrap -> 0.0
+            if pressure > 0 then
+                0.0
+            else
+                match frame.ReceptionPlan.[slot] with
+                | ReceptionIntent.TurnIntoSpace -> iCfg.OrientedTurnCarryBonus
+                | ReceptionIntent.ShieldHold -> iCfg.OrientedTurnCarryBonus * 0.35
+                | ReceptionIntent.OneTouchLayoff -> -iCfg.OrientedTurnCarryBonus * 0.5
+                | ReceptionIntent.PlainTrap -> 0.0
 
         options.InsertFirst(
             DecisionValue.carry e side keep x y
@@ -720,7 +733,7 @@ module PlayerDecision =
         let options = plan.Options
         let result = plan.Result
         let evaluations = result.Count
-        let d, rng' = Rng.double rng
+        let struct (d, rng') = Rng.double rng
 
         let mutable chosen = 3
         let mutable targetSlot = -1

@@ -118,7 +118,6 @@ type ObservationData =
     | TransitionEnded of ClubSide * EventId * TransitionEnd * TransitionReason
     | OrganizedDefenseEvaluated of OrganizedDefenseEvidence
 
-[<Struct>]
 type ObservationEntry =
     { Id: ObservationId
       Tick: int<subtick>

@@ -122,10 +122,12 @@ module AuthoredPlayersTests =
         $"""{{"Name":"P","Position":"GK","Age":25,"Rating":50,"Potential":60{extra}}}"""
 
     /// Golden recorded from the generator for clubs without authored players. It was re-recorded when ClubGen's squad size
-    /// dropped from ~47 to 30 (a deliberate content change); after that, any RNG-order change for Players = [] breaks it.
+    /// dropped from ~47 to 30, and again when PlayerGen started generating a player below his division's peak until his
+    /// peak age (the world engine rework, 7ce72b6): both deliberate content changes that move skill, not the RNG order of
+    /// clubs without Players. Any other change for Players = [] breaks it.
     /// Birthdays are hashed as invariant ISO text because %A follows the machine culture and CI runs under C.UTF-8.
     let private noPlayersGoldenHash =
-        "D5D4635C914588C23A24333AB00D0908C7BA439D35C6C4FFC554306CE73FA511"
+        "73F0CE63A427BDF5F0FBDF41D94AD4F936261FCB4BDDCE1C2364CDAA89C79D8B"
 
     let authoredPlayersTests =
         testList

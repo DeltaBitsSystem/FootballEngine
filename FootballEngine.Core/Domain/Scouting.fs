@@ -422,7 +422,7 @@ module ScoutReport =
                         if noise <= 0.0 then
                             (label, strength), rng
                         else
-                            let g, rng' = Rng.normal 0.0 noise rng
+                            let struct (g, rng') = Rng.normal 0.0 noise rng
                             (label, ScoutMath.clamp01 (strength + g)), rng')
                     (Rng.ofSeed seed)
 

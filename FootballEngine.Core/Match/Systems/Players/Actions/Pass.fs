@@ -141,7 +141,7 @@ module Pass =
 
             rng
         else
-            let jitter, rng' = Rng.uniform (-1.0) 1.0 rng
+            let struct (jitter, rng') = Rng.uniform (-1.0) 1.0 rng
 
             let quality =
                 MatchMath.clamp01 (

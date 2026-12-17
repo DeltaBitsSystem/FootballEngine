@@ -858,6 +858,46 @@ module CollectiveAttackTests =
                   stream.Position <- 0L
                   use reader = new BinaryReader(stream)
                   Expect.equal (AttackCheckpoint.read reader) world.Home.Attack "exact learner and duties")
+              testCase "an armed combination survives the checkpoint and only while no episode runs" (fun _ ->
+                  let ctx, world = scenario ClubSide.Home
+                  start ctx world |> ignore
+                  Expect.isNone world.Home.Attack.Combination "the running episode owns the duties"
+                  world.Home.Attack.Episode <- None
+                  let runner = world.Home.RosterIds[6]
+
+                  let combo =
+                      { Kind = ThirdManLayoff
+                        InitiatorSlot = 5
+                        LinkSlot = 7
+                        RunnerSlot = 6
+                        RunnerPlayer = runner
+                        Target = Vec2.create 20.0<meter> -4.0<meter>
+                        StartedAt = 400<subtick>
+                        ExpiresAt = 400<subtick> + ctx.Config.Intelligence.CombinationWindowTicks
+                        PassSent = true }
+
+                  world.Home.Attack.Combination <- Some combo
+                  use stream = new MemoryStream()
+                  use writer = new BinaryWriter(stream)
+                  AttackCheckpoint.write writer world.Home.Attack
+                  writer.Flush()
+                  stream.Position <- 0L
+                  use reader = new BinaryReader(stream)
+                  let restored = AttackCheckpoint.read reader
+                  Expect.equal restored.Combination (Some combo) "the armed play is restored, pass sent included"
+
+                  Expect.isTrue
+                      (AttackCheckpoint.validFor ctx ClubSide.Home 410<subtick> restored)
+                      "a live combination is valid at the frontier"
+
+                  Expect.isFalse
+                      (AttackCheckpoint.validFor
+                          ctx
+                          ClubSide.Home
+                          410<subtick>
+                          { restored with
+                              Combination = Some { combo with RunnerSlot = 7 } })
+                      "a runner who is not in his slot is rejected")
               testCase "obsolete planner contract and invalid collective numbers are rejected" (fun _ ->
                   Expect.isError
                       (WeightMerge.mergeWithDefaults """{"Planner":{"PlanTTL":480}}""" BalanceConfig.defaultConfig)

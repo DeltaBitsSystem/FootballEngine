@@ -78,6 +78,10 @@ module DefensiveCheckpoint =
                 writeOption w (writeTag w) e.Outcome)
             state.Episode
 
+        // The press trigger outlives the tick that saw it: Emergent keeps pressing on it until it expires, so a
+        // restore without it presses less than the match it continues.
+        writeTag w state.PressTrigger
+        tick state.PressTriggerUntil
         w.Write state.Tasks.Length
 
         for task in state.Tasks do
@@ -116,6 +120,12 @@ module DefensiveCheckpoint =
                   EndedAt = readOption r tick
                   Outcome = readOption r (fun () -> readTag r) })
 
+        let trigger: PressTriggerKind = readTag r
+        let triggerUntil = tick ()
+
+        if triggerUntil < 0<subtick> then
+            raise (InvalidDataException "defensive checkpoint press trigger expiry is negative")
+
         let count = r.ReadInt32()
 
         if count < 1 || int64 count > r.BaseStream.Length - r.BaseStream.Position then
@@ -130,6 +140,6 @@ module DefensiveCheckpoint =
 
         { Episode = episode
           ControlChangedAt = changed
-          PressTrigger = NoTrigger
-          PressTriggerUntil = 0<subtick>
+          PressTrigger = trigger
+          PressTriggerUntil = triggerUntil
           Tasks = tasks }

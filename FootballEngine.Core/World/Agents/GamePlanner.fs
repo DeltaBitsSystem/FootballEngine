@@ -278,9 +278,9 @@ module GamePlanner =
             else
                 let reading = ManagerMind.reading coach
                 // Fixed draw order: every approach consumes the same numbers whichever one wins.
-                let noise, r1 = Rng.normal 0.0 1.0 (Rng.ofSeed seed)
-                let copyDraw, r2 = Rng.double r1
-                let counterDraw, _ = Rng.double r2
+                let struct (noise, r1) = Rng.normal 0.0 1.0 (Rng.ofSeed seed)
+                let struct (copyDraw, r2) = Rng.double r1
+                let struct (counterDraw, _) = Rng.double r2
 
                 let table =
                     FormationLineups.all

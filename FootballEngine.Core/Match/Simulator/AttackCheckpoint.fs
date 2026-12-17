@@ -137,6 +137,21 @@ module AttackCheckpoint =
                 option w tick e.BlockedSince)
             state.Episode
 
+        // The armed micro-combination steers its runner and biases the next pass: a replay without it diverges.
+        option
+            w
+            (fun (c: CombinationPlay) ->
+                tag w c.Kind
+                w.Write c.InitiatorSlot
+                w.Write c.LinkSlot
+                w.Write c.RunnerSlot
+                player c.RunnerPlayer
+                writePoint w c.Target
+                tick c.StartedAt
+                tick c.ExpiresAt
+                w.Write c.PassSent)
+            state.Combination
+
     let read (r: BinaryReader) =
         let tick () = r.ReadInt32() * 1<subtick>
 
@@ -253,11 +268,39 @@ module AttackCheckpoint =
                   Tactics = tactics
                   BlockedSince = blocked })
 
+        let combination =
+            readOption r (fun () ->
+                let kind = readTag<CombinationKind> r
+                let initiator, link, runnerSlot = r.ReadInt32(), r.ReadInt32(), r.ReadInt32()
+                let runner = player ()
+                let target = readPoint r
+                let start, expires = tick (), tick ()
+                let passSent = r.ReadBoolean()
+
+                if
+                    initiator < 0
+                    || link < 0
+                    || runnerSlot < 0
+                    || start < 0<subtick>
+                    || expires <= start
+                then
+                    raise (InvalidDataException "invalid attack checkpoint combination")
+
+                { Kind = kind
+                  InitiatorSlot = initiator
+                  LinkSlot = link
+                  RunnerSlot = runnerSlot
+                  RunnerPlayer = runner
+                  Target = target
+                  StartedAt = start
+                  ExpiresAt = expires
+                  PassSent = passSent })
+
         if next = 0UL || available < 0<subtick> then
             raise (InvalidDataException "invalid attack checkpoint frontier")
 
         { Episode = episode
-          Combination = None
+          Combination = combination
           Estimates = estimates
           Evidence = evidence
           NextId = next
@@ -282,7 +325,7 @@ module AttackCheckpoint =
         && (state.Episode
             |> Option.forall (fun e ->
                 let identity duty =
-                    MatchWorld.slotOf ctx side duty.Player = ValueSome duty.Slot
+                    ValueOption.contains duty.Slot (MatchWorld.slotOf ctx side duty.Player)
 
                 e.StartedAt <= tick
                 && e.FactTick <= tick
@@ -293,3 +336,8 @@ module AttackCheckpoint =
                 && identity e.Runner
                 && identity e.Security
                 && AttackGeometry.complementary cfg [ e.Link; e.Runner; e.Security ]))
+        && (state.Combination
+            |> Option.forall (fun c ->
+                c.StartedAt <= tick
+                && c.ExpiresAt = c.StartedAt + ctx.Config.Intelligence.CombinationWindowTicks
+                && ValueOption.contains c.RunnerSlot (MatchWorld.slotOf ctx side c.RunnerPlayer)))

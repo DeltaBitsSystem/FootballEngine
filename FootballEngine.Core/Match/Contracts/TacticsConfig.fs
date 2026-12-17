@@ -6,7 +6,6 @@ open FootballEngine.Domain
 /// units): intensities 0..1, line height in meters, trigger zone 0..1.
 /// tacticsOf is the only producer; CounterPlan deltas land here pre-match.
 /// Marking and movement are choices, not scales, so they keep the manager's own types.
-[<Struct>]
 type TacticsConfig =
     { Formation: string
       DefensiveLine: float32

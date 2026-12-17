@@ -245,7 +245,8 @@ module ManagerBrainTests =
                   // The match is level and the true momentum is nearly neutral: any storm or initiative call is a misjudgement.
                   let wrongCalls reading =
                       [ for seed in 1..600 do
-                            let noise, _ = Rng.normal 0.0 1.0 (Rng.ofSeed (uint64 seed * 0x9E3779B97F4A7C15UL))
+                            let struct (noise, _) =
+                                Rng.normal 0.0 1.0 (Rng.ofSeed (uint64 seed * 0x9E3779B97F4A7C15UL))
 
                             let decision =
                                 ManagerBrain.decide
@@ -268,7 +269,8 @@ module ManagerBrainTests =
                   // And when the siege is real, the poor reader misses it more.
                   let missed reading =
                       [ for seed in 1..600 do
-                            let noise, _ = Rng.normal 0.0 1.0 (Rng.ofSeed (uint64 seed * 0x9E3779B97F4A7C15UL))
+                            let struct (noise, _) =
+                                Rng.normal 0.0 1.0 (Rng.ofSeed (uint64 seed * 0x9E3779B97F4A7C15UL))
 
                             let decision =
                                 ManagerBrain.decide

@@ -4,6 +4,7 @@ open FootballEngine
 
 open System
 open System.IO
+open Fenix.Engine.Core
 
 type MatchSession =
     { Systems: CompiledSchedule
@@ -18,49 +19,15 @@ type MatchSession =
       ReplayWriter: Replay.ReplayWriter option
       AppliedOutput: MatchEvent[]
       MotionScratch: MotionEvidence[]
+      ProducedEvents: ResizeArray<MatchEvent>
+      ProducedPoses: ResizeArray<Replay.ReplaySnapshot>
+      ProducedMotion: ResizeArray<MotionBoundary>
       mutable MotionCursor: uint64
       mutable Finished: MatchOutcome option }
 
 module MatchSession =
 
     let private captureMotion (session: MatchSession) =
-        let captureTeam side (team: TeamWorld) =
-            let frame = team.Frame
-            let mutable activeCount = 0
-
-            for slot = 0 to team.RosterIds.Length - 1 do
-                if MatchWorld.isActiveSlot frame.Occupancy[slot] then
-                    activeCount <- activeCount + 1
-
-            let mutable slot = -1
-
-            Array.init activeCount (fun _ ->
-                slot <- slot + 1
-
-                while not (MatchWorld.isActiveSlot frame.Occupancy[slot]) do
-                    slot <- slot + 1
-
-                let actor = team.RosterIds[slot]
-
-                { Actor = actor
-                  Generation = frame.ContactGeneration[slot]
-                  Position = System.Numerics.Vector3(frame.PosX[slot], frame.PosY[slot], frame.PosZ[slot])
-                  Velocity = System.Numerics.Vector3(frame.VelX[slot], frame.VelY[slot], frame.VelZ[slot])
-                  Facing = frame.BodyFacing[slot]
-                  AngularVelocity = frame.BodyAngularVelocity[slot]
-                  Condition = frame.Condition[slot]
-                  GaitPhase = frame.GaitPhase[slot]
-                  AttentionTarget =
-                    ValueSome(
-                        System.Numerics.Vector3(
-                            float32 session.World.State.Ball.Position.X,
-                            float32 session.World.State.Ball.Position.Y,
-                            float32 (session.World.State.Ball.Position.Z + session.World.State.Ball.Radius)
-                        )
-                    )
-                  Morphology = (MatchWorld.profileOf session.Input.Context side slot).Morphology
-                  Active = MatchWorld.isActiveSlot frame.Occupancy[slot] })
-
         let ball =
             let position = session.World.State.Ball.Position
 
@@ -69,6 +36,48 @@ module MatchSession =
                 float32 position.Y,
                 float32 (position.Z + session.World.State.Ball.Radius)
             )
+
+        let countActive (team: TeamWorld) =
+            let occupancy = team.Frame.Occupancy
+            let mutable n = 0
+
+            for slot = 0 to team.RosterIds.Length - 1 do
+                if MatchWorld.isActiveSlot occupancy[slot] then
+                    n <- n + 1
+
+            n
+
+        let fillTeam side (team: TeamWorld) (dst: MotionRootSample[]) (startIndex: int) =
+            let frame = team.Frame
+            let occupancy = frame.Occupancy
+            let posX, posY, posZ = frame.PosX, frame.PosY, frame.PosZ
+            let velX, velY, velZ = frame.VelX, frame.VelY, frame.VelZ
+            let facing = frame.BodyFacing
+            let angVel = frame.BodyAngularVelocity
+            let cond = frame.Condition
+            let gait = frame.GaitPhase
+            let gen = frame.ContactGeneration
+            let roster = team.RosterIds
+            let mutable idx = startIndex
+
+            for slot = 0 to roster.Length - 1 do
+                if MatchWorld.isActiveSlot occupancy[slot] then
+                    dst[idx] <-
+                        { Actor = roster[slot]
+                          Generation = gen[slot]
+                          Position = System.Numerics.Vector3(posX[slot], posY[slot], posZ[slot])
+                          Velocity = System.Numerics.Vector3(velX[slot], velY[slot], velZ[slot])
+                          Facing = facing[slot]
+                          AngularVelocity = angVel[slot]
+                          Condition = cond[slot]
+                          GaitPhase = gait[slot]
+                          AttentionTarget = ValueSome ball
+                          Morphology = (MatchWorld.profileOf session.Input.Context side slot).Morphology
+                          Active = true }
+
+                    idx <- idx + 1
+
+            idx
 
         let official actor (o: MatchOfficial) =
             { Actor = actor
@@ -90,16 +99,17 @@ module MatchSession =
         | Error error -> Error(InvalidAdvanceBoundary(sprintf "motion journal recovery required: %A" error))
         | Ok(struct (cursor, count)) ->
             session.MotionCursor <- cursor
+            let totalRoots = countActive session.World.Home + countActive session.World.Away + 3
+            let roots = Array.zeroCreate<MotionRootSample> totalRoots
+            let afterHome = fillTeam ClubSide.Home session.World.Home roots 0
+            let afterAway = fillTeam ClubSide.Away session.World.Away roots afterHome
+            roots[afterAway] <- official OfficialActor.referee officials.Referee
+            roots[afterAway + 1] <- official OfficialActor.nearAssistant officials.NearAssistant
+            roots[afterAway + 2] <- official OfficialActor.farAssistant officials.FarAssistant
 
             Ok
                 { Tick = session.World.State.Tick
-                  Roots =
-                    Array.concat
-                        [ captureTeam ClubSide.Home session.World.Home
-                          captureTeam ClubSide.Away session.World.Away
-                          [| official OfficialActor.referee officials.Referee
-                             official OfficialActor.nearAssistant officials.NearAssistant
-                             official OfficialActor.farAssistant officials.FarAssistant |] ]
+                  Roots = roots
                   Evidence =
                     if count = 0 then
                         [||]
@@ -118,7 +128,7 @@ module MatchSession =
         | None -> Error "this session does not retain a motion archive"
 
     // Event identity hashing changed to a non-allocating structural form.
-    let private checkpointVersion = 7
+    let private checkpointVersion = 8
     let maxTicks = 400000<subtick>
     // A journal accepted by the session must fit the same bounded checkpoint reader.
     let maxCommands = 100000
@@ -168,7 +178,7 @@ module MatchSession =
 
         [ for _ in 1..count -> readCommand reader ]
 
-    let private writeRng (writer: BinaryWriter) rng =
+    let private writeRng (writer: BinaryWriter) (rng: Rng) =
         writer.Write rng.S0
         writer.Write rng.S1
         writer.Write rng.S2
@@ -537,6 +547,9 @@ module MatchSession =
                   ReplayWriter = replayWriter
                   AppliedOutput = Array.zeroCreate<MatchEvent> 256
                   MotionScratch = Array.zeroCreate<MotionEvidence> 256
+                  ProducedEvents = ResizeArray<MatchEvent>()
+                  ProducedPoses = ResizeArray<Replay.ReplaySnapshot>()
+                  ProducedMotion = ResizeArray<MotionBoundary>()
                   MotionCursor = 1UL
                   Finished = None }
 
@@ -570,9 +583,12 @@ module MatchSession =
         elif target > maxTicks then
             Error(TickLimitExceeded maxTicks)
         else
-            let produced = ResizeArray<MatchEvent>()
-            let producedFrames = ResizeArray<Replay.ReplaySnapshot>()
-            let producedMotion = ResizeArray<MotionBoundary>()
+            let produced = session.ProducedEvents
+            let producedFrames = session.ProducedPoses
+            let producedMotion = session.ProducedMotion
+            produced.Clear()
+            producedFrames.Clear()
+            producedMotion.Clear()
 
             let context =
                 { Ctx = session.Input.Context
@@ -681,14 +697,18 @@ module MatchSession =
     // milliseconds, keep the handoff off the kernel (5,3 s) and let a paused match sleep.
     let private cognitionSpin = 20000
 
+    /// Gives this match's cognition a thread of its own, beside the body, with an explicit spin budget.
+    let runCognitionOnOwnThreadWithSpin (spinIterations: int) (session: MatchSession) =
+        if session.World.Cognition.Runner.IsNone then
+            session.World.Cognition.Runner <- ValueSome(new CognitionThread(spinIterations) :> ICognitionRunner)
+            session.World.Cognition.Lanes <- ValueSome(new CognitionThread(spinIterations) :> ICognitionRunner)
+            session.World.Cognition.Planner <- ValueSome(new CognitionThread(spinIterations) :> ICognitionRunner)
+
     /// Gives this match's cognition a thread of its own, beside the body. Worth it for a match someone is
     /// waiting on; a season already fills every core with one match each, where it only adds handoffs. The
     /// match is the same either way.
     let runCognitionOnOwnThread (session: MatchSession) =
-        if session.World.Cognition.Runner.IsNone then
-            session.World.Cognition.Runner <- ValueSome(new CognitionThread(cognitionSpin) :> ICognitionRunner)
-            session.World.Cognition.Lanes <- ValueSome(new CognitionThread(cognitionSpin) :> ICognitionRunner)
-            session.World.Cognition.Planner <- ValueSome(new CognitionThread(cognitionSpin) :> ICognitionRunner)
+        runCognitionOnOwnThreadWithSpin cognitionSpin session
 
     /// Ends the cognition thread, if any. A finished match does this itself; an abandoned one must.
     let releaseCognition (session: MatchSession) =
