@@ -3,50 +3,21 @@ namespace FootballEngine.MatchViewer3D.Probe
 open FootballEngine
 
 open System
-open Avalonia
-open Avalonia.Controls
-open Avalonia.Controls.ApplicationLifetimes
-open Avalonia.Layout
-open Avalonia.Media
-open Avalonia.Threading
+open Fenix.Gpu
+open Fenix.Dsl
+open Fenix.Dsl.Props
+open Fenix.Elmish
+open Fenix.Desktop
+open Silk.NET.WebGPU
 open FootballEngine.Client.Match3D
 open FootballEngine.Client.Views.Components
 open FootballEngine.Client.Animation
 open FootballEngine.Core.Match
 
-module private ProbeLifecycle =
-    let private configuredCycles =
-        match Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_CYCLES") with
-        | null -> 0
-        | value ->
-            match Int32.TryParse value with
-            | true, cycles when cycles > 0 -> cycles
-            | _ -> 0
-
-    let mutable private attached = 0
-    let mutable private detached = 0
-
-    let cycles = configuredCycles
-
-    let interval =
-        match Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_CYCLE_MS") with
-        | null -> TimeSpan.FromMilliseconds 350.0
-        | value -> TimeSpan.FromMilliseconds(Double.Parse(value, Globalization.CultureInfo.InvariantCulture))
-
-    let attachCount () = attached
-    let detachCount () = detached
-    let attachedOnce () = attached <- attached + 1
-    let detachedOnce () = detached <- detached + 1
-
 [<Sealed>]
-type private ProbePitch() =
-    inherit Control()
-
+type private ProbeScene(gpu: GpuDevice, assetDirectory: string) =
     let mutable renderer: WebGpuStadiumRenderer option = None
-    let mutable worker: RenderWorker<PixelRect, WebGpuStadiumRenderer> option = None
-    let mutable nativeBounds = PixelRect(0, 0, 1, 1)
-    let mutable parentWindow = 0n
-    let mutable hostWindow: Window option = None
+    let mutable failure: exn option = None
     let mutable time = 0.0
 
     let secondHalf =
@@ -110,8 +81,6 @@ type private ProbePitch() =
     let intervals = Collections.Generic.List<float>()
     let mutable previousStarted = 0L
     let mutable renderedFrames = 0
-
-    let mutable presentation: PresentationLoop option = None
 
     // Explicit diagnostic pacing reproduces the baseline; normal runs use the display clock.
     let diagnosticInterval =
@@ -511,324 +480,153 @@ type private ProbePitch() =
           AwayName = "Boca Juniors"
           CompetitionName = Some "LIGA PROFESIONAL" }
 
-    let render () =
+    let camera =
+        match Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_VIEW") with
+        | null
+        | "broadcast" -> ViewerCamera.Broadcast
+        | "tactical" -> ViewerCamera.Tactical
+        | "behind-goal" -> ViewerCamera.BehindGoal
+        | "touchline" -> ViewerCamera.Touchline
+        | "close-up" -> ViewerCamera.CloseUp
+        | value -> invalidArg "MATCHVIEWER_PROBE_VIEW" $"Unknown viewer camera: {value}"
+
+    let exposure =
+        match Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_EXPOSURE_STOPS") with
+        | null -> None
+        | value -> Some(Single.Parse(value, Globalization.CultureInfo.InvariantCulture))
+
+    // The scene texture is sRGB, as in the game: the HDR output pass writes linear light.
+    let targetFormat = TextureFormat.Rgba8UnormSrgb
+
+    let rendererFor width height =
         match renderer with
-        | Some active ->
-            let started = Diagnostics.Stopwatch.GetTimestamp()
-            let allocated = GC.GetAllocatedBytesForCurrentThread()
-            let uploaded = active.HudUploadBytes
-
-            let presented =
-                let frame = frame ()
-
-                active.Render(
-                    nativeBounds,
-                    frame,
-                    preparePalette frame,
-                    [||],
-                    { HomeShortName = "RIV"
-                      AwayShortName = "BOC"
-                      Period =
-                        if secondHalf then
-                            FootballEngine.LiveMatch.MatchPeriod.SecondHalf
-                        else
-                            FootballEngine.LiveMatch.MatchPeriod.FirstHalf
-                      HomeColor = 0xD71920u
-                      AwayColor = 0x00529Fu
-                      ShootoutScore = None }
+        | Some active -> active
+        | None ->
+            let active =
+                new WebGpuStadiumRenderer(
+                    gpu,
+                    targetFormat,
+                    width,
+                    height,
+                    assetDirectory,
+                    camera = camera,
+                    ?exposureStops = exposure
                 )
 
-            if not presented then
-                invalidOp "The probe could not present its frame."
+            renderer <- Some active
+            active
 
-            let submission = Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds
+    let render (scene: Fenix.Gpu.SceneFrame) =
+        let active = rendererFor scene.Width scene.Height
+        let started = Diagnostics.Stopwatch.GetTimestamp()
+        let allocated = GC.GetAllocatedBytesForCurrentThread()
+        let uploaded = active.HudUploadBytes
+        let frame = frame ()
 
-            if waitForGpu then
-                active.WaitForGpu()
+        let presented =
+            active.Render(
+                scene.Encoder,
+                scene.Target.View,
+                scene.Width,
+                scene.Height,
+                frame,
+                preparePalette frame,
+                { HomeShortName = "RIV"
+                  AwayShortName = "BOC"
+                  Period =
+                    if secondHalf then
+                        FootballEngine.LiveMatch.MatchPeriod.SecondHalf
+                    else
+                        FootballEngine.LiveMatch.MatchPeriod.FirstHalf
+                  HomeColor = 0xD71920u
+                  AwayColor = 0x00529Fu
+                  Clock =
+                    FootballEngine.LiveMatch.BroadcastClock.Regulation(
+                        int (frame.TimeSeconds / 60.0),
+                        int frame.TimeSeconds % 60
+                    ) },
+                None
+            )
 
-            renderedFrames <- renderedFrames + 1
+        if not presented then
+            invalidOp "The probe could not encode its frame."
 
-            if exerciseResize && (renderedFrames = 30 || renderedFrames = 50) then
-                let shrink = renderedFrames = 30
+        let submission = Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds
 
-                Dispatcher.UIThread.Post(fun () ->
-                    hostWindow
-                    |> Option.iter (fun window ->
-                        window.Width <- if shrink then 940.0 else 1160.0
-                        window.Height <- if shrink then 670.0 else 790.0))
+        if waitForGpu then
+            active.WaitForGpu()
 
-            if measure && renderedFrames > 15 then
-                timings.Add(Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds)
-                submissions.Add submission
-                allocations.Add(GC.GetAllocatedBytesForCurrentThread() - allocated)
-                uploads.Add(active.HudUploadBytes - uploaded)
+        renderedFrames <- renderedFrames + 1
 
-                if
-                    previousStarted > 0L
-                    && (String.IsNullOrWhiteSpace capturePath || renderedFrames <> captureFrame + 1)
-                then
-                    intervals.Add(Diagnostics.Stopwatch.GetElapsedTime(previousStarted, started).TotalMilliseconds)
+        if measure && renderedFrames > 15 then
+            timings.Add(Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds)
+            submissions.Add submission
+            allocations.Add(GC.GetAllocatedBytesForCurrentThread() - allocated)
+            uploads.Add(active.HudUploadBytes - uploaded)
 
-            previousStarted <- started
+            if previousStarted > 0L then
+                intervals.Add(Diagnostics.Stopwatch.GetElapsedTime(previousStarted, started).TotalMilliseconds)
 
-            if renderedFrames = captureFrame && not (String.IsNullOrWhiteSpace capturePath) then
-                let info = Diagnostics.ProcessStartInfo("import")
-                info.ArgumentList.Add("-window")
-                info.ArgumentList.Add(string (uint64 parentWindow))
-                info.ArgumentList.Add(capturePath)
-                use capture = Diagnostics.Process.Start(info)
-                capture.WaitForExit()
+        previousStarted <- started
+        diagnosticInterval |> Option.iter Threading.Thread.Sleep
 
-                if capture.ExitCode <> 0 then
-                    invalidOp "Native HDR screenshot failed."
+    member _.RenderedFrames = renderedFrames
+    member _.Failure = failure
+    member _.CapturePath = capturePath
+    member _.CaptureFrame = captureFrame
+    member _.SequencePath = sequencePath
+    member _.ExerciseResize = exerciseResize
+    member _.FrameLimit = frameLimit
 
-                Console.Error.WriteLine($"Captured HDR frame: {capturePath}")
+    member _.Report() =
+        if timings.Count > 0 then
+            let sorted = timings |> Seq.sort |> Seq.toArray
+            let median = sorted[sorted.Length / 2]
+            let p95 = sorted[min (sorted.Length - 1) (int (float sorted.Length * 0.95))]
 
-            if not (String.IsNullOrWhiteSpace sequencePath) && renderedFrames % 3 = 0 then
-                IO.Directory.CreateDirectory(sequencePath) |> ignore
-                let path = IO.Path.Combine(sequencePath, $"frame-{renderedFrames / 3:D4}.png")
-                let info = Diagnostics.ProcessStartInfo("import")
-                info.ArgumentList.Add("-window")
-                info.ArgumentList.Add(string (uint64 parentWindow))
-                info.ArgumentList.Add(path)
-                use capture = Diagnostics.Process.Start(info)
-                capture.WaitForExit()
-
-                if capture.ExitCode <> 0 then
-                    invalidOp "Native sequence capture failed."
-
-            if frameLimit > 0 && renderedFrames >= frameLimit then
-                if timings.Count > 0 then
-                    let sorted = timings |> Seq.sort |> Seq.toArray
-                    let median = sorted[sorted.Length / 2]
-                    let p95 = sorted[min (sorted.Length - 1) (int (float sorted.Length * 0.95))]
-
-                    let measurement =
-                        if waitForGpu then
-                            "completed CPU+GPU-wait"
-                        else
-                            "submission/backpressure (no GPU wait)"
-
-                    Console.Error.WriteLine(
-                        $"HDR {measurement} measurement n={sorted.Length}, medianMs={median:F3}, p95Ms={p95:F3}; not GPU timestamps"
-                    )
-
-                    let cpu = submissions |> Seq.sort |> Seq.toArray
-                    let cpuP95 = cpu[min (cpu.Length - 1) (int (float cpu.Length * 0.95))]
-                    let meanAllocation = allocations |> Seq.averageBy float
-                    let meanUpload = uploads |> Seq.averageBy float
-
-                    let fps =
-                        if intervals.Count > 0 then
-                            1000.0 / (intervals |> Seq.average)
-                        else
-                            0.0
-
-                    Console.Error.WriteLine(
-                        $"Submission CPU medianMs={cpu[cpu.Length / 2]:F3}, p95Ms={cpuP95:F3}; managedBytes/frame={meanAllocation:F0}; HUD uploadBytes/frame={meanUpload:F0}; presentedFPS={fps:F1}"
-                    )
-
-                Dispatcher.UIThread.Post(fun () ->
-                    (Application.Current.ApplicationLifetime :?> IClassicDesktopStyleApplicationLifetime).Shutdown(0))
-        | None -> ()
-
-    override this.OnAttachedToVisualTree args =
-        base.OnAttachedToVisualTree args
-
-        match TopLevel.GetTopLevel(this).TryGetPlatformHandle() with
-        | null -> invalidOp "Avalonia did not expose a native top-level handle."
-        | handle when handle.HandleDescriptor <> "XID" ->
-            invalidOp $"Expected an X11 XID for this probe; found '{handle.HandleDescriptor}'."
-        | handle ->
-            let parent = unativeint (uint64 handle.Handle)
-
-            let asset = IO.Path.GetFullPath("FootballEngine.Client/Assets/MatchViewer")
-
-            let exposure =
-                match Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_EXPOSURE_STOPS") with
-                | null -> None
-                | value -> Some(Single.Parse(value, Globalization.CultureInfo.InvariantCulture))
-
-            let topLevel = TopLevel.GetTopLevel(this)
-            parentWindow <- handle.Handle
-            hostWindow <- Some(topLevel :?> Window)
-
-            let onError (error: exn) =
-                Console.Error.WriteLine(error)
-
-                Dispatcher.UIThread.Post(fun () ->
-                    (Application.Current.ApplicationLifetime :?> IClassicDesktopStyleApplicationLifetime).Shutdown(1))
-
-            let create bounds =
-                let camera =
-                    match Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_VIEW") with
-                    | null
-                    | "broadcast" -> ViewerCamera.Broadcast
-                    | "tactical" -> ViewerCamera.Tactical
-                    | "behind-goal" -> ViewerCamera.BehindGoal
-                    | "touchline" -> ViewerCamera.Touchline
-                    | "close-up" -> ViewerCamera.CloseUp
-                    | value -> invalidArg "MATCHVIEWER_PROBE_VIEW" $"Unknown viewer camera: {value}"
-
-                let active =
-                    new WebGpuStadiumRenderer(parent, bounds, asset, camera = camera, ?exposureStops = exposure)
-
-                renderer <- Some active
-                ProbeLifecycle.attachedOnce ()
-                active
-
-            let draw _ bounds =
-                if frameLimit > 0 && renderedFrames >= frameLimit then
-                    false
+            let measurement =
+                if waitForGpu then
+                    "completed CPU+GPU-wait"
                 else
-                    nativeBounds <- bounds
-                    render ()
-                    diagnosticInterval |> Option.iter Threading.Thread.Sleep
-                    true
+                    "submission/backpressure (no GPU wait)"
 
-            worker <- Some(new RenderWorker<_, _>(create, draw, onError))
+            Console.Error.WriteLine(
+                $"HDR {measurement} measurement n={sorted.Length}, medianMs={median:F3}, p95Ms={p95:F3}; not GPU timestamps"
+            )
 
-            let publish () =
-                worker
-                |> Option.iter (fun active -> active.Publish(MatchPitchNative.bounds this))
+            let cpu = submissions |> Seq.sort |> Seq.toArray
+            let cpuP95 = cpu[min (cpu.Length - 1) (int (float cpu.Length * 0.95))]
+            let meanAllocation = allocations |> Seq.averageBy float
+            let meanUpload = uploads |> Seq.averageBy float
 
-            publish ()
-            let loop = new PresentationLoop(topLevel.RequestAnimationFrame, publish, onError)
-            presentation <- Some loop
-            loop.Start()
+            let fps =
+                if intervals.Count > 0 then
+                    1000.0 / (intervals |> Seq.average)
+                else
+                    0.0
 
-    override this.OnDetachedFromVisualTree args =
-        presentation |> Option.iter _.Stop()
-        presentation <- None
-        worker |> Option.iter (fun value -> (value :> IDisposable).Dispose())
-        worker <- None
-        let wasAttached = renderer.IsSome
-        renderer <- None
+            Console.Error.WriteLine(
+                $"Submission CPU medianMs={cpu[cpu.Length / 2]:F3}, p95Ms={cpuP95:F3}; managedBytes/frame={meanAllocation:F0}; HUD uploadBytes/frame={meanUpload:F0}; presentedFPS={fps:F1}"
+            )
 
-        if wasAttached then
-            ProbeLifecycle.detachedOnce ()
+    interface ISceneRenderer with
+        member _.TargetFormat = targetFormat
 
-        base.OnDetachedFromVisualTree args
+        member _.WantsNextFrame =
+            failure.IsNone && (frameLimit = 0 || renderedFrames < frameLimit)
 
-[<Sealed>]
-type private ProbeApp() =
-    inherit Application()
+        member _.Render(scene) =
+            if failure.IsNone && scene.Width > 0 && scene.Height > 0 then
+                try
+                    render scene
+                with error ->
+                    failure <- Some error
+                    Console.Error.WriteLine(error)
 
-    override _.Initialize() = ()
-
-    override this.OnFrameworkInitializationCompleted() =
-        match base.ApplicationLifetime with
-        | :? IClassicDesktopStyleApplicationLifetime as desktop ->
-            let createWindow () =
-                let fullscreen =
-                    Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_FULLSCREEN") = "1"
-
-                let root = Grid()
-                root.RowDefinitions.Add(RowDefinition((if fullscreen then 0.0 else 52.0), GridUnitType.Pixel))
-                root.RowDefinitions.Add(RowDefinition(1.0, GridUnitType.Star))
-                root.RowDefinitions.Add(RowDefinition((if fullscreen then 0.0 else 40.0), GridUnitType.Pixel))
-                root.Background <- SolidColorBrush(Color.Parse("#0b1020"))
-                let header = Grid()
-                header.ColumnDefinitions.Add(ColumnDefinition(1.0, GridUnitType.Star))
-                header.ColumnDefinitions.Add(ColumnDefinition(170.0, GridUnitType.Pixel))
-
-                let title =
-                    TextBlock(
-                        Text = "MATCH VIEWER  ·  LIVE HUD PROBE",
-                        Foreground = Brushes.White,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Margin = Thickness(20.0, 0.0)
-                    )
-
-                header.Children.Add(title) |> ignore
-
-                let hudButton =
-                    Button(
-                        Content = "HUD CONTROL",
-                        Background = SolidColorBrush(Color.Parse("#18243a")),
-                        Foreground = Brushes.White,
-                        Margin = Thickness(8.0),
-                        VerticalAlignment = VerticalAlignment.Center
-                    )
-
-                hudButton.Click.Add(fun _ -> hudButton.Content <- "HUD CLICK OK")
-                Grid.SetColumn(hudButton, 1)
-                header.Children.Add(hudButton) |> ignore
-                Grid.SetRow(header, 0)
-                root.Children.Add(header) |> ignore
-                let pitch = ProbePitch()
-                Grid.SetRow(pitch, 1)
-                root.Children.Add(pitch) |> ignore
-
-                let footer =
-                    TextBlock(
-                        Text = "LIVE MATCH  ·  WEBGPU BLEND SCENE",
-                        Foreground = Brushes.LightGreen,
-                        VerticalAlignment = VerticalAlignment.Center,
-                        Margin = Thickness(20.0, 0.0)
-                    )
-
-                Grid.SetRow(footer, 2)
-                root.Children.Add(footer) |> ignore
-
-                Window(
-                    Title = "FootballEngine stadium renderer probe",
-                    Width = 1160.0,
-                    Height = 790.0,
-                    WindowState =
-                        (if fullscreen then
-                             WindowState.FullScreen
-                         else
-                             WindowState.Normal),
-                    Content = root
-                )
-
-            if ProbeLifecycle.cycles = 0 then
-                let window = createWindow ()
-                desktop.MainWindow <- window
-                window.Show()
-            else
-                desktop.ShutdownMode <- ShutdownMode.OnExplicitShutdown
-                let mutable completed = 0
-                let mutable activeWindow: Window option = None
-                let cycleTimer = DispatcherTimer(Interval = ProbeLifecycle.interval)
-
-                cycleTimer.Tick.Add(fun _ ->
-                    cycleTimer.Stop()
-                    activeWindow |> Option.iter (fun window -> window.Close()))
-
-                let rec openNext () =
-                    let window = createWindow ()
-                    activeWindow <- Some window
-                    desktop.MainWindow <- window
-
-                    window.Closed.Add(fun _ ->
-                        completed <- completed + 1
-
-                        if completed >= ProbeLifecycle.cycles then
-                            let attached = ProbeLifecycle.attachCount ()
-                            let detached = ProbeLifecycle.detachCount ()
-
-                            Console.WriteLine(
-                                $"Lifecycle cycles={completed}, renderer attaches={attached}, detaches={detached}"
-                            )
-
-                            desktop.Shutdown(
-                                if attached = completed && detached = completed then
-                                    0
-                                else
-                                    1
-                            )
-                        else
-                            Dispatcher.UIThread.Post(fun () -> openNext ()))
-
-                    window.Show()
-                    cycleTimer.Start()
-
-                openNext ()
-        | _ -> ()
-
-        base.OnFrameworkInitializationCompleted()
+    interface IDisposable with
+        member _.Dispose() =
+            renderer |> Option.iter (fun active -> (active :> IDisposable).Dispose())
+            renderer <- None
 
 module Program =
     type private ValidationTraceListener() =
@@ -845,7 +643,51 @@ module Program =
 
         override this.WriteLine(message: string) = this.Write(message)
 
-    let private runNative args =
+    /// Drives the probe from the frame loop: captures, the PNG sequence, the resize exercise and the
+    /// frame limit all wait on presented frames, so they measure what reached the screen.
+    let private script (scene: ProbeScene) (automation: Automation<unit, unit>) =
+        task {
+            let mutable resized = false
+            let mutable restored = false
+            let mutable captured = false
+
+            let finished () =
+                scene.Failure.IsSome
+                || (scene.FrameLimit > 0 && scene.RenderedFrames >= scene.FrameLimit)
+                || (scene.FrameLimit = 0
+                    && not (String.IsNullOrWhiteSpace scene.CapturePath)
+                    && captured
+                    && String.IsNullOrWhiteSpace scene.SequencePath)
+
+            while not (finished ()) do
+                let frames = scene.RenderedFrames
+
+                if scene.ExerciseResize && not resized && frames >= 30 then
+                    resized <- true
+                    automation.Resize(940f, 670f)
+                elif scene.ExerciseResize && not restored && frames >= 50 then
+                    restored <- true
+                    automation.Resize(1160f, 790f)
+
+                if
+                    not captured
+                    && not (String.IsNullOrWhiteSpace scene.CapturePath)
+                    && frames + 1 >= scene.CaptureFrame
+                then
+                    captured <- true
+                    do! automation.CaptureTo scene.CapturePath
+                    Console.Error.WriteLine($"Captured HDR frame: {scene.CapturePath}")
+                elif not (String.IsNullOrWhiteSpace scene.SequencePath) && (frames + 1) % 3 = 0 then
+                    do! automation.CaptureTo(IO.Path.Combine(scene.SequencePath, $"frame-{(frames + 1) / 3:D4}.png"))
+                else
+                    let! _ = automation.NextFrame()
+                    ()
+
+            scene.Report()
+            return if scene.Failure.IsSome then 1 else 0
+        }
+
+    let private runNative () =
         use validation = new ValidationTraceListener()
         Diagnostics.Trace.Listeners.Add(validation) |> ignore
 
@@ -854,9 +696,45 @@ module Program =
 
         Diagnostics.Trace.AutoFlush <- true
 
-        let exitCode =
-            AppBuilder.Configure<ProbeApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args)
+        let fullscreen =
+            Environment.GetEnvironmentVariable("MATCHVIEWER_PROBE_FULLSCREEN") = "1"
 
+        let assets = IO.Path.GetFullPath("FootballEngine.Client/Assets/MatchViewer")
+        let mutable created: ProbeScene option = None
+
+        // An empty, transparent view: the probe measures the scene alone, with no UI composed over it.
+        let program =
+            Program.mkProgram (fun () -> (), Cmd.none) (fun () () -> (), Cmd.none) (fun () _ ->
+                vstack [ widthFill; heightFill ] [])
+
+        let app =
+            program
+            |> App.create "FootballEngine stadium renderer probe"
+            |> App.withSize 1160f 790f
+            |> App.withScene
+                (fun gpu ->
+                    let scene = new ProbeScene(gpu, assets)
+                    created <- Some scene
+                    scene)
+                (fun () _ -> ())
+            |> App.withAutomation (fun automation ->
+                task {
+                    if fullscreen then
+                        automation.SetFullscreen true
+
+                    let! _ = automation.NextFrame()
+
+                    match created with
+                    | Some scene when scene.FrameLimit > 0 || not (String.IsNullOrWhiteSpace scene.CapturePath) ->
+                        return! script scene automation
+                    | Some _ ->
+                        // No limit and no capture: an interactive look, closed by the user.
+                        do! Threading.Tasks.Task.Delay(Threading.Timeout.Infinite)
+                        return 0
+                    | None -> return 1
+                })
+
+        let exitCode = App.run app
         Diagnostics.Trace.Listeners.Remove(validation)
         if validation.ErrorCount = 0 then exitCode else 1
 
@@ -866,4 +744,4 @@ module Program =
         | [| "--motion-bench"; output |] -> ProceduralMotionBench.run output
         | [| "--motion-corpus"; output |] -> MotionCorpus.run output false
         | [| "--motion-corpus"; "--matched"; output |] -> MotionCorpus.run output true
-        | _ -> runNative args
+        | _ -> runNative ()

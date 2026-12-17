@@ -1,0 +1,91 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Library</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <OtherFlags>--warnon:1182</OtherFlags>
+        <UseFenixPackages Condition="'$(UseFenixPackages)' == ''">false</UseFenixPackages>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="ReversedDepth.fs"/>
+        <Compile Include="StadiumLayout.fs"/>
+        <Compile Include="ViewerMesh.fs"/>
+        <Compile Include="PitchMarkings.fs"/>
+        <Compile Include="AthleteMaterial.fs"/>
+        <Compile Include="AthleteDress.fs"/>
+        <Compile Include="CharacterAsset.fs"/>
+        <Compile Include="Scene\SceneTypes.fs"/>
+        <Compile Include="MatchDress.fs"/>
+        <Compile Include="Showcase.fs"/>
+        <Compile Include="MotionPalette.fs"/>
+        <Compile Include="SurfaceTexturePack.fs"/>
+        <Compile Include="HdrLighting.fs"/>
+        <Compile Include="StadiumEnvironment.fs"/>
+        <Compile Include="ViewerQuality.fs"/>
+        <Compile Include="Scene\SceneBuilder.fs"/>
+        <Compile Include="Scene\UniformLayout.fs"/>
+        <Compile Include="Scene\DrawList.fs"/>
+        <Compile Include="StadiumKit.fs"/>
+        <Compile Include="Boards\BoardRuns.fs"/>
+        <Compile Include="Boards\BoardContent.fs"/>
+        <Compile Include="StadiumGeometry.fs"/>
+        <Compile Include="Boards\BoardArt.fs"/>
+        <Compile Include="Frame\FramePlan.fs"/>
+        <Compile Include="Gpu\PipelineCache.fs"/>
+        <Compile Include="DirectionalShadowPass.fs"/>
+        <Compile Include="ProceduralScenePass.fs"/>
+        <Compile Include="PitchControlPass.fs"/>
+        <Compile Include="HdrOutputPass.fs"/>
+        <Compile Include="MatchHudInvalidation.fs"/>
+        <Compile Include="PlayReading.fs"/>
+        <Compile Include="MatchHudRenderer.fs"/>
+        <Compile Include="PlayReadingOverlay.fs"/>
+        <Compile Include="ViewerAssets.fs"/>
+        <Compile Include="Systems\ViewerSystems.fs"/>
+        <Compile Include="Systems\StadiumSystem.fs"/>
+        <Compile Include="Systems\GoalNetPhysics.fs"/>
+        <Compile Include="Frame\SceneResources.fs"/>
+        <Compile Include="Frame\HudOverlay.fs"/>
+        <Compile Include="Frame\FramePacing.fs"/>
+        <Compile Include="Frame\FrameEncoder.fs"/>
+        <Compile Include="WebGpuStadiumRenderer.fs"/>
+        <Compile Include="StadiumScene.fs"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\FootballEngine.Core\FootballEngine.Core.fsproj"/>
+        <ProjectReference Include="..\FootballEngine.App\FootballEngine.App.fsproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="Shaders\*.wgsl">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <Link>Match3D\Shaders\%(Filename)%(Extension)</Link>
+        </Content>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">
+        <ProjectReference Include="..\external\Fenix\src\Fenix.Core\Fenix.Core.fsproj"/>
+        <ProjectReference Include="..\external\Fenix\src\Gpu\Fenix.Gpu\Fenix.Gpu.fsproj"/>
+        <ProjectReference Include="..\external\Fenix\src\Rendering\Fenix.Render\Fenix.Render.fsproj"/>
+        <ProjectReference Include="..\external\Fenix\src\Rendering\Fenix.Render.WebGPU\Fenix.Render.WebGPU.fsproj"/>
+        <ProjectReference Include="..\external\Fenix\engine\src\Fenix.Engine.Core\Fenix.Engine.Core.fsproj"/>
+        <ProjectReference Include="..\external\Fenix\engine\src\Fenix.Engine.Render.WebGPU\Fenix.Engine.Render.WebGPU.fsproj"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(UseFenixPackages)' == 'true'">
+        <PackageReference Include="Fenix.Core"/>
+        <PackageReference Include="Fenix.Gpu"/>
+        <PackageReference Include="Fenix.Render"/>
+        <PackageReference Include="Fenix.Render.WebGPU"/>
+        <PackageReference Include="Fenix.Engine.Core"/>
+        <PackageReference Include="Fenix.Engine.Render.WebGPU"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="SharpGLTF.Core"/>
+        <PackageReference Include="FSharp.SystemTextJson"/>
+    </ItemGroup>
+
+</Project>

@@ -1,4 +1,4 @@
-// Uses the existing archive codec headlessly; loading Client does not start Avalonia or a renderer.
+// Uses the existing archive codec headlessly; loading Client does not open a window or a renderer.
 #r "../../FootballEngine.Core/bin/Debug/net11.0/FootballEngine.Core.dll"
 #r "../../FootballEngine.Client/bin/Debug/net11.0/FootballEngine.Client.dll"
 #load "../../FootballEngine.Core.Tests/Infrastructure/TestBuilders.fs"

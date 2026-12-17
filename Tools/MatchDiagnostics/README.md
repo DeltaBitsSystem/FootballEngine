@@ -1,6 +1,6 @@
 # Headless match evidence
 
-These commands consume the same typed evidence as the live inspector. They do not start Avalonia, a renderer, a second simulator or an online service.
+These commands consume the same typed evidence as the live inspector. They do not start a UI window, a renderer, a second simulator or an online service.
 
 ```bash
 dotnet build Tools/MatchDiagnostics/MatchDiagnostics.fsproj
