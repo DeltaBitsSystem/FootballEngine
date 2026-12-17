@@ -107,6 +107,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
     let mutable camera = ViewerCamera.Broadcast
     let mutable readPlay = false
     let mutable showFps = true
+    let mutable showPitchControl = false
     let mutable hudInsets = MatchHudInsets.zero
     let cache = PitchProjectionCache()
     let mutable evaluator: MotionPaletteEvaluator option = None
@@ -248,6 +249,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
                 let activeEvaluator = evaluatorFor active
                 active.SetCamera camera
                 active.SetShowFps showFps
+                active.SetShowPitchControl showPitchControl
                 active.SetHudInsets hudInsets
                 active.SetStadium(PitchStadium.ofFixture state.Binding.Fixture)
 
@@ -342,6 +344,7 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string) =
     member _.SetCamera(mode: ViewerCamera) = camera <- mode
     member _.SetReadPlay(enabled: bool) = readPlay <- enabled
     member _.SetShowFps(enabled: bool) = showFps <- enabled
+    member _.SetShowPitchControl(enabled: bool) = showPitchControl <- enabled
     member _.SetHudInsets(insets: MatchHudInsets) = hudInsets <- insets
     member _.IsBound = state.IsSome
     member _.PresentedFrames = presentedFrames

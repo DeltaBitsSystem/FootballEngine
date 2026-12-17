@@ -82,6 +82,7 @@ type WebGpuStadiumRenderer
     let mutable staticShadowsReady = false
     let mutable showGrassDetail = false
     let mutable showFps = true
+    let mutable showPitchControl = false
     let mutable hudInsets = MatchHudInsets.zero
     let mutable disposed = false
     let pacing = FramePacing(startupClock)
@@ -405,8 +406,6 @@ type WebGpuStadiumRenderer
                 hudInsets
             )
 
-            let showPitchControl = reading.IsSome
-
             if showPitchControl then
                 pitchControl.Value.Update(frame, scene.Camera.ViewProjection, stats.HomeColor, stats.AwayColor)
 
@@ -468,6 +467,7 @@ type WebGpuStadiumRenderer
 
     member _.SetCamera(mode: ViewerCamera) = cameraMode <- mode
     member _.SetShowFps(enabled: bool) = showFps <- enabled
+    member _.SetShowPitchControl(enabled: bool) = showPitchControl <- enabled
     member _.SetHudInsets(insets: MatchHudInsets) = hudInsets <- insets
 
     /// Takes effect on the next rendered frame; an unchanged identity costs nothing.

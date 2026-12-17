@@ -152,6 +152,7 @@ module AppMsgs =
         | SelectViewerCamera of FootballEngine.Client.Match3D.ViewerCamera
         | SetReadPlay of bool
         | SetShowFps of bool
+        | SetShowPitchControl of bool
         | SetCleanView of bool
         | SelectIntelligenceWorkspace of IntelligenceWorkspace
         | SelectPlayer of PlayerId option

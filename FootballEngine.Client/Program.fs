@@ -88,6 +88,7 @@ let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.Stadi
     scene.SetCamera state.Match.Camera
     scene.SetReadPlay state.Match.ReadPlay
     scene.SetShowFps state.Match.ShowFps
+    scene.SetShowPitchControl state.Match.ShowPitchControl
     scene.SetHudInsets insets
 
 [<EntryPoint>]

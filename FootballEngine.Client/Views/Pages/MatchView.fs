@@ -1125,6 +1125,7 @@ module MatchView =
         (live: LiveMatchState)
         (camera: ViewerCamera)
         (readPlay: bool)
+        (showPitchControl: bool)
         (showFps: bool)
         (highlight: HighlightFilter)
         (dispatch: Msg -> unit)
@@ -1235,6 +1236,8 @@ module MatchView =
                         dispatch (
                             LiveMsg(LiveMsg.SelectIntelligenceWorkspace(if evidenceOpen then Commentary else Events))
                         ))
+                    dockButton "Control" None showPitchControl true (fun () ->
+                        dispatch (LiveMsg(LiveMsg.SetShowPitchControl(not showPitchControl))))
                     dockButton "FPS" None showFps true (fun () -> dispatch (LiveMsg(LiveMsg.SetShowFps(not showFps)))) ]
               dockDivider ()
               hstack
@@ -1762,6 +1765,7 @@ module MatchView =
                       live
                       state.Match.Camera
                       state.Match.ReadPlay
+                      state.Match.ShowPitchControl
                       state.Match.ShowFps
                       state.Settings.Global.MatchView.HighlightFilter
                       dispatch ]

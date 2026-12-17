@@ -196,6 +196,8 @@ module AppTypes =
             ReadPlay: bool
             /// Shows the live FPS / frame-time pill on the match HUD.
             ShowFps: bool
+            /// Draws the GPU pitch-control field over the grass.
+            ShowPitchControl: bool
             /// The pitch alone, without the dock, banners and toasts: footage for recordings.
             CleanView: bool
             RequestedMatchId: MatchId option
@@ -377,6 +379,7 @@ module AppTypes =
               Camera = FootballEngine.Client.Match3D.ViewerCamera.Broadcast
               ReadPlay = false
               ShowFps = true
+              ShowPitchControl = false
               CleanView = false
               RequestedMatchId = None
               PendingResult = None

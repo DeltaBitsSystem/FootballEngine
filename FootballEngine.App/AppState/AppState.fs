@@ -1165,6 +1165,7 @@ module AppState =
                                 Camera = state.Match.Camera
                                 ReadPlay = state.Match.ReadPlay
                                 ShowFps = state.Match.ShowFps
+                                ShowPitchControl = state.Match.ShowPitchControl
                                 CleanView = state.Match.CleanView
                                 RuntimeId = Some runtimeId
                                 RequestedMatchId = Some matchId
