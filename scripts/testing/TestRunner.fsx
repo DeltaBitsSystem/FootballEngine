@@ -49,7 +49,9 @@ let parseArgs arguments =
 
 let discoverProjects root =
     // Discover source projects, never generated copies under build/artifact directories.
-    let excluded = Set.ofList [ ".git"; "bin"; "obj"; "artifacts"; "node_modules" ]
+    // .claude holds agent worktrees, full copies of the repo; external holds submodules with their own tests.
+    let excluded =
+        Set.ofList [ ".git"; "bin"; "obj"; "artifacts"; "node_modules"; ".claude"; "external" ]
 
     let rec discover directory =
         seq {

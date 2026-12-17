@@ -9,7 +9,7 @@ Thanks for your interest. This guide explains how the game is built and why, so 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) (`global.json` pins the version).
 
 ```bash
-git clone https://github.com/<your-username>/FootballEngine.git
+git clone --recurse-submodules https://github.com/<your-username>/FootballEngine.git
 cd FootballEngine
 dotnet build
 dotnet run --project FootballEngine.Client/FootballEngine.Client.fsproj -c Release
@@ -29,7 +29,7 @@ The goal is a football world where results are consequences, not inputs. A 2 to 
 | Project | Role |
 |---|---|
 | `FootballEngine.Core` | Domain, game data, the world engine and the match engine. No UI and no I/O beyond explicit adapters. |
-| `FootballEngine.Client` | Avalonia and FuncUI desktop app: MVU state, SQLite persistence, runtime workers and the WebGPU match viewer. |
+| `FootballEngine.Client` | Desktop app built on Fenix (`external/Fenix`): MVU state, SQLite persistence, runtime workers and the WebGPU match viewer. |
 | `FootballEngine.Core.Tests` | Expecto suite for domain, world, match laws and causal behaviour. |
 | `FootballEngine.Client.Tests` | Persistence, MVU, runtime workers, presentation, animation and asset contracts. |
 | `Training` | Calibration CLI: `validate`, `sweep`, `profile`, `hash`, `diagnose`. |

@@ -9,3 +9,5 @@ Data/
 screenshots/
 .kilo/
 .opencode/
+.claude/
+external/

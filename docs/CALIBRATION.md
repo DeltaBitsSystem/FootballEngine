@@ -20,15 +20,15 @@ Keeping beliefs separate is what makes a change local. Before this split, the th
 2. Refit the beliefs to the new physics:
 
    ```bash
-   dotnet build Training/Training.fsproj -c Release
-   timeout 7200 dotnet Training/bin/Release/net11.0/Training.dll fit-beliefs 32 8
+   dotnet build FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release
+   timeout 7200 dotnet FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll fit-beliefs 32 8
    ```
 
    It plays 32 matches with the current beliefs, fits every belief to what happened by maximum likelihood, moves the beliefs halfway toward the fit, and repeats for 8 rounds. Beliefs change the players' choices and the choices change the outcomes, so the fit has to settle rather than be computed once. The last line is the fitted values as `--set` overrides.
-3. Try the overrides before writing them down. Every Training command accepts them:
+3. Try the overrides before writing them down. Every FootballEngine.Lab command accepts them:
 
    ```bash
-   dotnet Training/bin/Release/net11.0/Training.dll validate 24 --heldout --set ExpectedValue.ThreatPeak=0.21 ...
+   dotnet FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll validate 24 --heldout --set ExpectedValue.ThreatPeak=0.21 ...
    ```
 
 4. Copy the fitted values into `defaultExpectedValue` in `BalanceConfig.fs`.
@@ -36,14 +36,14 @@ Keeping beliefs separate is what makes a change local. Before this split, the th
 
    ```bash
    dotnet fsi scripts/test.fsx --project Core --filter "FootballEngine.Core.BeliefCalibration"
-   dotnet Training/bin/Release/net11.0/Training.dll validate 24 --heldout
+   dotnet FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll validate 24 --heldout
    ```
 
 The fit plays the corpus from seed 42. The BeliefCalibration suite plays 24 matches from seed 4660 and fails when a populated band sits more than four standard errors from its belief. Carries and balls taken are judged differently: a carry keeps the ball at almost every decision step, so their beliefs are checked on the losses, and a band with at least 30 losses fails when the realised loss rate is more than 1.5 times off the believed one either way. The suite also proves it can fail: the same samples with a belief doubled or halved must be flagged.
 
 ## Reading the audit
 
-`dotnet Training/bin/Release/net11.0/Training.dll beliefs 24` audits the current beliefs without fitting anything. Each table answers one question.
+`dotnet FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll beliefs 24` audits the current beliefs without fitting anything. Each table answers one question.
 
 | Table | What it shows | What a bad row means |
 |---|---|---|
@@ -84,7 +84,7 @@ Shots and crosses are defended with the body too:
 
 ## Running and fatigue
 
-How far and how hard players run is set in `Movement`, and `dotnet run --project Training/Training.fsproj -c Release -- fatigue A B` measures it per philosophy: distance, high-speed running (over 5.5 m/s) and condition at full time.
+How far and how hard players run is set in `Movement`, and `dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- fatigue A B` measures it per philosophy: distance, high-speed running (over 5.5 m/s) and condition at full time.
 
 * A man keeping his place in the shape walks toward a spot a few strides away and reaches his running pace only when it is `PaceEaseDistance` away. Running to every spot put each outfielder near 22 km a match, twice the real distance.
 * A marker, a man regrouping and one taking his place while the ball is dead reach their full effort only `DutyEaseDistance` from where they have to be; nearer, the marker and the man at a dead ball ease toward a walk and the regrouping man toward a jog. Pressing, containing, a run and the carrier go at their effort whatever the distance. A marker a stride off his man ran at 8 m/s, and regrouping alone was over three minutes a match above 5.5 m/s per outfielder.
@@ -161,3 +161,13 @@ A belief fitted on fewer than 30 samples keeps its value. A rare option fitted o
 * Offsides are about 1.6 to 2.6 a match on held-out seeds against about 3.5. Forwards stand on the line less often than real ones, because a striker's duty in an attacking pattern can still pull him off it.
 * The pass belief is a curve over the race margin, and the margin predicts little beyond its sign: most passes sit at a large margin, and the fitted curve is close to a step between the floor and the ceiling.
 * The fixed point is noisy. Thousands of decisions sit on the boundary between shooting and keeping the ball, so a fit round can swing the threat curve by a third. Damping and 32 matches a round keep it settling; a smaller corpus does not.
+
+## Collective intelligence and stat audits
+
+`FootballEngine.Lab` also provides two diagnostic audits and a Sep-CMA-ES optimizer that separate collective football quality from player-attribute scaling:
+
+1. **Collective intelligence audit (`collective-audit`)**: plays mirror matches where both sides share identical flat attributes (default `70`, or e.g. `--skill 62`) and identical tactics, measuring hold time, passes per possession, pass-to-dribble ratio, PPDA, line-breaking passes, packing, xT added, transition velocity, counter-press latency, inter-line spacing, rest defense, pass-network entropy, and shot accuracy.
+2. **Philosophy fingerprint audit (`philosophy-audit`)**: compares each `Philosophy` (`Possession`, `Pressing`, `Counter`, `Direct`, `Fluid`, `Fortress`) on flat-70 mirror squads to verify tactical differentiation (PPDA, circulation, transition speed, compactness).
+3. **Attribute scaling audit (`stat-audit`)**: plays two-legged matchups across strength gaps (`85 vs 70`, `70 vs 55`, `85 vs 55`), runs single-attribute `+15` ablations over flat `70` to compute the dominance ratio, and compares `flat-62` vs `flat-75` shooting.
+4. **Evolutionary optimizer (`train-collective` / `train-stats`)**: runs Sep-CMA-ES with Common Random Numbers and strict train/validation/held-out seed splits against the collective scorecard and `validate` league bands, writing `best-overrides.txt`, `summary.txt`, and `history.csv` under `artifacts/lab/`.
+5. **Visual play-clip feedback (`play-film` / `play-scenarios`)**: pure-F# 2D tactical renderer (`ClipRenderer.fs`) that captures 10 fps snapshots with Decision X-Ray pass vectors, defensive line spacing, and a readable legend footer, rendering both MP4s and 6-panel PNG storyboards for full matches (`play-film`) and 4 fixed 6s tactical micro-scenarios (`play-scenarios`).

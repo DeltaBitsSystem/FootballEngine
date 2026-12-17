@@ -166,7 +166,7 @@ There are no builds to download yet, so you run it from source.
 **Build and play**
 
 ```bash
-git clone https://github.com/DeltaBitsSystem/FootballEngine.git
+git clone --recurse-submodules https://github.com/DeltaBitsSystem/FootballEngine.git
 cd FootballEngine
 dotnet run --project FootballEngine.Client/FootballEngine.Client.fsproj -c Release
 ```
@@ -179,7 +179,7 @@ dotnet fsi scripts/test.fsx
 
 Tests are Expecto executables, so `dotnet test` is not the command. Pass `--fast` to skip the suites that play full matches or seasons during an edit loop. [docs/TESTING.md](docs/TESTING.md) covers the runner.
 
-The game is written in F# on .NET 11, with Avalonia for the interface, WebGPU for the match viewer and SQLite for saves. It runs offline, with no accounts or servers.
+The game is written in F# on .NET 11, with Fenix, our own F# WebGPU toolkit, for the interface and the match viewer and SQLite for saves. It runs offline, with no accounts or servers.
 
 ## Measuring it
 
@@ -189,8 +189,8 @@ Because the engine changes often during development, this README does not keep a
 dotnet fsi scripts/dev.fsx profile                                      # time and allocation per system for one match
 dotnet fsi scripts/dev.fsx perf                                         # check the match profile against perf/budget.txt
 dotnet fsi scripts/dev.fsx hash                                         # event hash over the tuning seeds for determinism
-dotnet run --project Training/Training.fsproj -c Release -- validate 24 --heldout   # match statistics against league targets
-dotnet run --project Training/Training.fsproj -c Release -- world-bench 1 30        # one season across the 30 built in countries
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- validate 24 --heldout   # match statistics against league targets
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- world-bench 1 30        # one season across the 30 built in countries
 ```
 
 Match calibration is tracked in [docs/CALIBRATION.md](docs/CALIBRATION.md) and the match performance budget lives in [perf/budget.txt](perf/budget.txt).

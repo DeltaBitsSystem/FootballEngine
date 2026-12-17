@@ -1,6 +1,23 @@
 <Solution>
   <Project Path="FootballEngine.Core/FootballEngine.Core.fsproj" />
   <Project Path="FootballEngine.Core.Tests/FootballEngine.Core.Tests.fsproj" />
+  <Project Path="FootballEngine.App/FootballEngine.App.fsproj" />
+  <Project Path="FootballEngine.Match3D/FootballEngine.Match3D.fsproj" />
   <Project Path="FootballEngine.Client/FootballEngine.Client.fsproj" />
-  <Project Path="Training/Training.fsproj" />
+  <Project Path="FootballEngine.Lab/FootballEngine.Lab.fsproj" />
+  <Folder Name="/Fenix/">
+    <Project Path="external/Fenix/src/Fenix.Core/Fenix.Core.fsproj" />
+    <Project Path="external/Fenix/src/Fenix.Layout/Fenix.Layout.fsproj" />
+    <Project Path="external/Fenix/src/Fenix.Dsl/Fenix.Dsl.fsproj" />
+    <Project Path="external/Fenix/src/Fenix.Elmish/Fenix.Elmish.fsproj" />
+    <Project Path="external/Fenix/src/Fenix.Controls/Fenix.Controls.fsproj" />
+    <Project Path="external/Fenix/src/Gpu/Fenix.Gpu/Fenix.Gpu.fsproj" />
+    <Project Path="external/Fenix/src/Rendering/Fenix.Render/Fenix.Render.fsproj" />
+    <Project Path="external/Fenix/src/Rendering/Fenix.Render.WebGPU/Fenix.Render.WebGPU.fsproj" />
+    <Project Path="external/Fenix/src/Platform/Fenix.Platform/Fenix.Platform.fsproj" />
+    <Project Path="external/Fenix/src/Platform/Fenix.Platform.Sdl/Fenix.Platform.Sdl.fsproj" />
+    <Project Path="external/Fenix/src/Presentation/Fenix.Presentation/Fenix.Presentation.fsproj" />
+    <Project Path="external/Fenix/src/Presentation/Fenix.Presentation.WebGPU.Sdl/Fenix.Presentation.WebGPU.Sdl.fsproj" />
+    <Project Path="external/Fenix/src/Packages/Fenix.Desktop/Fenix.Desktop.fsproj" />
+  </Folder>
 </Solution>

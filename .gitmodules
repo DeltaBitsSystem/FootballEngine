@@ -1,0 +1,3 @@
+[submodule "external/Fenix"]
+	path = external/Fenix
+	url = https://github.com/DeltaBitsSystem/Fenix.git

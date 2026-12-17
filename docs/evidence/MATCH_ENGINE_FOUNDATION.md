@@ -17,6 +17,7 @@ This records current authority for G0/G1, not completion of the long-horizon pla
 | Ball integration and impulses | `BallPhysics`; sporting proposals from action/contact/outcome systems |
 | Action proposal | `PlayerDecision` → `TeamWorld.PendingActions`; consumed by `Actions` |
 | Movement commitment | player/team movement systems → `IntentFrame` and `RunLookup` |
+| Player bodies while a goal, its VAR review, a break between periods or the full-time review holds play | `StoppageRoam` → team frames and `World.Roam`; the open-play steering and contact systems are gated off in those flows. The shootout keeps its own placement, and an injury stoppage keeps open-play movement |
 | Review evidence | `RefereeVAR` → `World.Reviews` |
 | Match RNG, commands, frontier | `MatchSession` |
 | Diagnostic retention | single simulation owner → `ObservationBuffer`; snapshots/deltas cross worker boundary |
@@ -24,7 +25,7 @@ This records current authority for G0/G1, not completion of the long-horizon pla
 
 At tick entry the reducer drains the pending event prefix and builds flags/windows. Flow/administrative events are proposed next. Scheduled systems run in `SystemsTable.fs` order. Direct world writes are visible to later systems in that tick; newly queued events generally await the next entry drain. Certain explicit administrative paths apply immediately. Do not reorder this pipeline casually: it changes visibility, RNG consumption and outcomes.
 
-Current order: body physics → ball physics → contact → outcome → possession → team perception/decision/position/emergence → player perception/intent/steering → restart controller → player decision → actions → fouls/cards → manager. Triggers gate individual execution. Clock/period boundaries follow systems.
+Current order: body physics → ball physics → contact → outcome → possession → team perception/decision/position/emergence → player perception/intent/steering → restart controller → player decision → actions → fouls/cards → manager. Triggers gate individual execution; during a goal pause, a VAR review, half-time, the break before extra time or the full-time review, only the dead-ball flight and `StoppageRoam` move anything. Once every body is still and nothing it depends on has changed (stage, substitutions, a player sent off), `StoppageRoam` stops rewriting the frames, so a long break costs almost nothing. Clock/period boundaries follow systems.
 
 ## Determinism and safety
 

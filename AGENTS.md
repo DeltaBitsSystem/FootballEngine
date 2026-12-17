@@ -6,7 +6,7 @@ These rules describe how the project works, not its current state. Facts that go
 
 ## What the project is
 
-FootballEngine is an offline, deterministic football management game written in F# on .NET, with an Avalonia desktop client and a WebGPU match viewer.
+FootballEngine is an offline, deterministic football management game written in F# on .NET, with a desktop client and WebGPU match viewer built on Fenix, the project's own F# WebGPU toolkit (a git submodule in `external/Fenix`).
 
 The aim is a match where collective behaviour emerges: players decide for themselves within a frame the team sets, the manager shapes that team with every decision, and the result is a consequence of what happened on the pitch, never an input to it. A 2 to 1 must have causes that can be traced, link by link.
 
@@ -30,15 +30,23 @@ dotnet fantomas .                              # format; the pre-commit hook run
 |---|---|
 | `FootballEngine.Core` | Domain, game data, world progression and the match engine. No UI, and no I/O beyond explicit adapters. |
 | `FootballEngine.Core.Tests` | Expecto suite for Core: domain, content, world, match laws and causal behaviour. |
-| `FootballEngine.Client` | Avalonia/FuncUI app: MVU state, SQLite persistence, runtime workers, the WebGPU viewer. |
+| `FootballEngine.Client` | Fenix app: MVU state, SQLite persistence, runtime workers, the WebGPU viewer as a Fenix scene. |
+| `external/Fenix` | The Fenix toolkit as a git submodule. Fixes that Fenix needs go to the Fenix repository first, then the pin moves. |
 | `FootballEngine.Client.Tests` | Persistence, MVU, workers, presentation, animation and asset contracts. Built separately. |
 | `FootballEngine.Benchmarks` | BenchmarkDotNet micro benchmarks. Built separately. |
-| `Training` | Calibration and measurement CLI (`validate`, `sweep`, `profile`, `hash`, `laws`, `diagnose`). |
+| `FootballEngine.Lab` | Calibration and measurement CLI (`validate`, `sweep`, `profile`, `hash`, `laws`, `diagnose`). |
 | `Tools/` | Probes and authoring tools: mod CLI, diagnostics, Blender pipelines, the asset bench. |
 | `Content/Builtins` | The built in world as editable mod workspaces, one per country or confederation. |
 | `Data/Builtins` | The packed `.femod` files built from `Content/Builtins` (`dotnet fsi scripts/dev.fsx builtins`); never edited by hand. |
 
 Core never references Client. The match engine knows nothing about careers, and the career knows nothing about rendering.
+
+### Fenix first (no parallel rendering or UI stacks)
+
+`FootballEngine` and `external/Fenix` are developed together as one stack. Before writing any 2D/3D rendering, offscreen capture, PNG encoding, text rendering, GPU utility, layout, or UI control in `FootballEngine.Client`, `FootballEngine.Match3D`, `FootballEngine.Lab`, or `Tools/`, check what `external/Fenix` already provides (`Fenix.Core`, `Fenix.Gpu`, `Fenix.Render` `ICanvas`/`Png`, `Fenix.Render.WebGPU` `WebGpuUiRenderer`/`CanvasCapture`, `Fenix.Controls`, `Fenix.Dsl`, `Fenix.Elmish`).
+
+- Do not add parallel rendering or image stacks (Python/PIL, SkiaSharp, custom software framebuffers, or third-party UI toolkits) to work around Fenix.
+- If a reusable graphics, capture, or UI capability is missing or buggy, implement or fix it in Fenix first and move the submodule pin rather than duplicating it inside `FootballEngine`.
 
 ### The match engine, `FootballEngine.Core/Match/`
 
@@ -68,7 +76,7 @@ Systems never call each other. They talk through `World` and events: decision pr
 
 ### The client, `FootballEngine.Client/`
 
-`AppState/` holds the MVU state (`Types.fs`), messages (`Msg.fs`), slices and update modules. `Routing/Route.fs` has the routes, `Views/Pages` and `Views/Components` the views, `Database/` persistence, `AppState/MatchRuntime.fs` the worker that runs a live match, and `Match3D/` and `Animation/` the viewer. Rendering never decides a sporting outcome: it only draws what the engine published.
+`AppState/` holds the MVU state (`Types.fs`), messages (`Msg.fs`), slices and update modules. `Routing/Route.fs` has the routes, `Views/Pages` the pages, `Views/Ui` the game kit over the Fenix DSL, `Views/Shell.fs` the frame around them, `Database/` persistence, `AppState/MatchRuntime.fs` the worker that runs a live match, and `Match3D/` and `Animation/` the viewer. Rendering never decides a sporting outcome: it only draws what the engine published.
 
 ## Design principles
 
@@ -154,16 +162,36 @@ Deleting or disabling cases, widening tolerances, changing expected values, shri
 
 A green build, a passing filtered subset or a runner self-test is not "all tests pass". Report what ran, what failed or was skipped, and what was not covered.
 
+## High-performance engineering
+
+FootballEngine is performance-critical software: a single match executes over two hundred thousand 40 Hz ticks, and the client renders a 3D WebGPU stadium alongside a reactive HUD. Treat hot paths like systems code, not scripting code.
+
+* **Write for zero allocation in hot loops.** Inside per-tick match systems, contact integration and UI `view` functions, avoid `seq`, `List`, `Array.map`/`filter`/`init`/`concat`, `Option.filter`/`exists` closures, boxing (such as `known.Equals` on struct keys or tuples), and reflection-based `ToString()` on discriminated unions. Reuse per-match scratch buffers (`World.Contact`, `TeamWorld.PositionCache`, `World.AerialCache`) and prefer `uint64` bitmasks with `BitOperations.TrailingZeroCount`/`PopCount` over `bool[]` matrices or `HashSet<int>`.
+* **Mind `[<Struct>]` and GC write barriers.** Reserve `[<Struct>]` for small, pure value types. Never mark large records or records holding GC reference fields (arrays, config objects, options of reference types) as `[<Struct>]`: passing or copying them triggers `Buffer.BulkMoveWithWriteBarrier`. Mutate hot per-tick state (`MatchState`, `BallState`, `InterceptState`, SoA arrays) in place and isolate threads at `CognitionView` via `copyInto`/`clone`.
+* **Keep hot data `float32` SoA and SIMD-friendly.** Hoist array references out of inner loops. Put dense geometric scans over player arrays in `Match/SimdKernels.fs` (`Vector256<float32>` padded to multiples of 8 with a scalar fallback). Prune with squared distances before calling `sqrt`, and replace repeated `exp`/`pow` calls on smooth bounded curves with per-config lookup tables (`BallAero.dragTableFor`).
+* **Use adaptive cadences and per-match cache isolation.** Skip unchanged periodic work (delta-gated `TeamPosition`, shift-cached `AerialPlay`, selective `CognitionThread` offloading for heavy cognition ticks only). Never store cross-tick cached state in `ThreadLocal` or static globals: live matches and lookahead forecasts share threads and ThreadPool workers, so cross-tick caches belong on `World` or `TeamWorld`. `ThreadLocal` is only for scratch cleared before every call.
+* **Keep Client and WebGPU rendering off the CPU.** Keep MVU `view` functions free of per-frame reflection and allocations, cache `SKTypeface` and HUD surfaces behind dirty flags, and compute dense spatial overlays (such as pitch control) in WebGPU compute shaders rather than CPU loops.
+* **Verify performance with numbers.** After changing any hot path, check both uninstrumented wall time (`bench` and `bench --own-thread`) and allocations (`profile`), and prove determinism across single-threaded and `--own-thread` runs (`hash`).
+
 ## Measuring the engine
 
 ```bash
 dotnet fsi scripts/dev.fsx profile     # time and allocation per system for one match
 dotnet fsi scripts/dev.fsx perf        # the same profile held to perf/budget.txt
 dotnet fsi scripts/dev.fsx hash        # event hash over the tuning seeds
-dotnet run --project Training/Training.fsproj -c Release -- validate   # calibration against league statistics
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- bench                # uninstrumented warm 1-core match time
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- bench --own-thread   # uninstrumented warm 2-thread match time
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- validate             # calibration against league statistics
+dotnet fsi scripts/dev.fsx collective-audit                                                          # mirror collective intelligence scorecard
+dotnet fsi scripts/dev.fsx philosophy-audit                                                          # tactical KPI fingerprint per Philosophy
+dotnet fsi scripts/dev.fsx stat-audit                                                                # strength gap and single-attribute ablation
+dotnet fsi scripts/dev.fsx play-film                                                                 # render 10 fps MP4 and storyboard play clips (pure F#)
+dotnet fsi scripts/dev.fsx play-scenarios                                                            # render 4 fixed 6s tactical micro-scenarios
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- train-collective     # Sep-CMA-ES collective intelligence tuning
+dotnet run --project FootballEngine.Lab/FootballEngine.Lab.fsproj -c Release -- train-stats          # Sep-CMA-ES attribute scaling tuning
 ```
 
-Keep calibration and evaluation apart: tune on the documented corpus, judge on seeds the tuning never touched. A change that moves match statistics comes with a calibration run in its commit or PR.
+Keep calibration and evaluation apart: tune on the documented corpus, judge on seeds the tuning never touched. A change that moves match statistics comes with a calibration run in its commit or PR. Single-threaded `hash` and `hash --own-thread` must always match bit-for-bit.
 
 ## Working on the code
 
@@ -172,7 +200,7 @@ These apply to people and agents. They protect work in progress and keep every c
 * **The working tree is shared.** Check `git status` before starting, preserve changes you did not make, and never revert, reformat or delete them. Untracked files belong to someone until proven otherwise.
 * **Build after every edit**, starting with the smallest affected project, and run the relevant tests before the next change. Do not stack unverified edits.
 * **The full build** covers `FootballEngine.slnx` plus the separately built `FootballEngine.Client.Tests` and `FootballEngine.Benchmarks` projects. Report warnings separately from errors.
-* **Read before editing UI.** Read the whole file and match its layout. In FuncUI attribute lists, align every attribute with the first one after `[`.
+* **Read before editing UI.** Read the whole file and match its layout. In Fenix DSL prop lists, align every prop with the first one after `[`.
 * **Indentation errors get whitespace fixes.** In F#, indentation is structure. When the compiler rejects indentation, change only whitespace, copy the column from the neighbouring expression, and keep that fix out of functional changes. Run `git diff --check` afterwards.
 * **Check UI with real screenshots.** Use the screenshot workflow and look at the images. A successful build proves nothing about layout, language or interaction.
 * **No compatibility layers while in development.** Replace obsolete contracts cleanly. Incompatible saves are rejected with a clear message; user data is never silently deleted or rewritten.

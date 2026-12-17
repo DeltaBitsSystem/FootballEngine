@@ -141,8 +141,8 @@ let capture (label: string) (display: string) (scale: int) (clientArgs: string l
     )
 
   arguments |> List.iter info.ArgumentList.Add
-  // KWin passes its environment on to the session it runs.
-  info.Environment["AVALONIA_GLOBAL_SCALE_FACTOR"] <- string scale
+  // KWin passes its environment on to the session it runs; Fenix draws the same layout at this density.
+  info.Environment["FENIX_SCALE"] <- string scale
   use child = Process.Start info
 
   let relay (reader: StreamReader) =
@@ -542,9 +542,8 @@ match positional with
     Directory.Delete(dir, true)
 
   Directory.CreateDirectory dir |> ignore
-  // A 1600x900 layout drawn at twice the density, two weeks into the season (mid August) so pages have results.
-  // The window is grabbed from the display, since the offscreen renderer draws at 96 dpi whatever the scale. The match
-  // page is left out: its stills come from the clips.
+  // A 1600x900 layout drawn at twice the density, six weeks into the season so pages have results. The match page is
+  // left out: its stills come from the clips.
   capture
     "shots"
     "3200x1800"
@@ -557,7 +556,6 @@ match positional with
       "1600x900"
       "--shots-days"
       "45"
-      "--shots-window"
       "--shots-pages"
       "setup,home,calendar,news,board,inbox,squad,tactics,training,scouting,transfers,finances,modeditor" ]
 
@@ -627,7 +625,7 @@ match positional with
         list ]
 
     for png in Directory.GetFiles(out, "scene*.png") do
-      // scene<n>-<name>.png; the right 360 px are the strip the viewer keeps for its side panel.
+      // scene<n>-<name>.png, the whole presented frame: the runner hides the side panel for scenes.
       let name = Path.GetFileNameWithoutExtension(png).Split('-', 2)[1]
       let webp = Path.Combine(matchDir, name + ".webp")
 
@@ -639,7 +637,7 @@ match positional with
             "-i"
             png
             "-vf"
-            "crop=4760:2677:0:(ih-2677)/2,scale=2560:1440:flags=lanczos"
+            "scale=2560:1440:flags=lanczos"
             "-c:v"
             "libwebp"
             "-quality"

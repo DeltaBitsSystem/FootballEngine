@@ -1,5 +1,5 @@
 // Day-to-day entry point: one place for the commands a change goes through, so nobody has to remember which
-// projects sit outside the solution or which Training command measures what.
+// projects sit outside the solution or which FootballEngine.Lab command measures what.
 //
 //   dotnet fsi scripts/dev.fsx build              solution plus the separately built test and benchmark projects
 //   dotnet fsi scripts/dev.fsx test               fast tier (edit loop)
@@ -8,6 +8,11 @@
 //   dotnet fsi scripts/dev.fsx profile            one headless match, time and allocation per system
 //   dotnet fsi scripts/dev.fsx perf               the profile held to perf/budget.txt: a regression fails here
 //   dotnet fsi scripts/dev.fsx hash [n]           event hash over n tuning seeds: a pure refactor must not change it
+//   dotnet fsi scripts/dev.fsx collective-audit   mirror collective intelligence scorecard
+//   dotnet fsi scripts/dev.fsx philosophy-audit   tactical KPI fingerprint per Philosophy
+//   dotnet fsi scripts/dev.fsx stat-audit         strength gap & single-attribute ablation battery
+//   dotnet fsi scripts/dev.fsx play-film          render 10 fps MP4 & storyboard clips for one match
+//   dotnet fsi scripts/dev.fsx play-scenarios     render 4 fixed 6s tactical micro-scenarios
 //   dotnet fsi scripts/dev.fsx check              build, then the fast tier: before every commit
 //   dotnet fsi scripts/dev.fsx builtins           reseal Content/Builtins and pack it into Data/Builtins
 
@@ -44,10 +49,10 @@ let build () =
 let test full =
   run "dotnet" ([ "fsi"; "scripts/test.fsx" ] @ (if full then [] else [ "--fast" ]))
 
-let training args =
+let lab args =
   sequence
-    [ fun () -> run "dotnet" [ "build"; "Training"; "-c"; "Release"; "--nologo" ]
-      fun () -> run "dotnet" ([ "Training/bin/Release/net11.0/Training.dll" ] @ args) ]
+    [ fun () -> run "dotnet" [ "build"; "FootballEngine.Lab"; "-c"; "Release"; "--nologo" ]
+      fun () -> run "dotnet" ([ "FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll" ] @ args) ]
 
 // The built-in world is edited as mod workspaces in Content/Builtins; Data/Builtins holds only their packed output.
 let builtins () =
@@ -81,10 +86,15 @@ let code =
   | [ "test"; "--full" ] -> test true
   | [ "format" ] -> run "dotnet" [ "fantomas"; "." ]
   | [ "format"; "--check" ] -> run "dotnet" [ "fantomas"; "."; "--check" ]
-  | [ "profile" ] -> training [ "profile" ]
-  | [ "perf" ] -> training [ "profile"; "--gate"; "perf/budget.txt" ]
-  | [ "hash" ] -> training [ "hash"; "4" ]
-  | [ "hash"; n ] -> training [ "hash"; n ]
+  | [ "profile" ] -> lab [ "profile" ]
+  | [ "perf" ] -> lab [ "profile"; "--gate"; "perf/budget.txt" ]
+  | [ "hash" ] -> lab [ "hash"; "4" ]
+  | [ "hash"; n ] -> lab [ "hash"; n ]
+  | [ "collective-audit" ] -> lab [ "collective-audit"; "4"; "--mirror" ]
+  | [ "philosophy-audit" ] -> lab [ "philosophy-audit"; "2" ]
+  | [ "stat-audit" ] -> lab [ "stat-audit"; "2" ]
+  | [ "play-film" ] -> lab [ "play-film"; "42"; "--mirror" ]
+  | [ "play-scenarios" ] -> lab [ "play-scenarios" ]
   | [ "check" ] -> sequence [ build; fun () -> test false ]
   | [ "builtins" ] -> builtins ()
   | _ -> usage ()

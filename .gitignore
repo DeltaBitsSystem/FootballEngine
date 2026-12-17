@@ -27,6 +27,9 @@
 !dotnet-tools.json
 !fantomas-config.json
 !global.json
+!.gitmodules
+# Fenix toolkit, pinned as a git submodule; its files belong to its own repository.
+!external/Fenix
 !opencode.json
 !FootballEngine.slnx
 !/Directory.Build.props
@@ -68,7 +71,7 @@
 !/FootballEngine.Benchmarks/**
 !/FootballEngine.Tests/**
 !/Tools/**
-!/Training/**
+!/FootballEngine.Lab/**
 
 # --- Packaging y screenshots (assets estáticos) ---
 !/packaging/**
