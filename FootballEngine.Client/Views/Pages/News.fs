@@ -1,21 +1,20 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
-open Avalonia.Controls
-open Avalonia.Controls.Primitives
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open System
+open Fenix.Core
+open Fenix.Dsl
+open Fenix.Dsl.Props
 open FootballEngine
-open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
+open FootballEngine.AppTypes
 open FootballEngine.Domain
-open FootballEngine.Components
-open FootballEngine.Icons
+open FootballEngine.Views.Ui
 
-module News =
+module NewsView =
+
     let private tr key = Localization.resolve key []
 
+    /// The day headings read as the career's language does, so they follow the Settings locale.
     let private culture () =
         System.Globalization.CultureInfo.GetCultureInfo(
             if Localization.active () = Locale.Es then
@@ -24,41 +23,13 @@ module News =
                 "en-GB"
         )
 
-    /// Pure so the filter semantics are testable without a view.
-    let visible (filter: NewsFilter) (items: NewsItem list) : NewsItem list =
-        match filter with
-        | NewsEverything -> items
-        | NewsMyClub -> items |> List.filter (fun item -> item.Scope = NewsScope.UserClub)
-        | NewsMyLeague -> items |> List.filter (fun item -> item.Scope = NewsScope.UserLeague)
-        | NewsWorld -> items |> List.filter (fun item -> item.Scope = NewsScope.World)
-
-    /// Newest day first, then the most important item of a day first, so the feed reads like a front page.
-    let byDay (items: NewsItem list) : (System.DateTime * NewsItem list) list =
-        items
-        |> List.groupBy (fun item -> item.Date.Date)
-        |> List.sortByDescending fst
-        |> List.map (fun (day, dayItems) ->
-            day, dayItems |> List.sortByDescending (fun item -> item.Importance, item.Id))
-
-    /// Best items first across every scope; used by Home to pick the day's headlines.
-    let topItems (count: int) (items: NewsItem list) : NewsItem list =
-        match items with
-        | [] -> []
-        | _ ->
-            let latestDay = items |> List.map (fun item -> item.Date.Date) |> List.max
-
-            items
-            |> List.filter (fun item -> item.Date.Date = latestDay)
-            |> List.sortByDescending (fun item -> item.Importance, item.Id)
-            |> List.truncate count
-
-    let kindChip (kind: NewsKind) : TranslationKey * string =
+    let private kindChip (kind: NewsKind) : TranslationKey * Color =
         match kind with
         | NewsKind.BigWin _
         | NewsKind.Upset _
         | NewsKind.Streak _
         | NewsKind.NewLeader _
-        | NewsKind.Clasico _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
+        | NewsKind.Clasico _ -> TranslationKey.CategoryMatch, Palette.accentAlt
         | NewsKind.BoardUnrest _
         | NewsKind.CoachPoached _
         | NewsKind.FinancialCrisis _
@@ -70,7 +41,7 @@ module News =
         | NewsKind.WageCapImposed _
         | NewsKind.RegistrationEmbargoed _
         | NewsKind.ControlsLifted _
-        | NewsKind.Takeover _ -> TranslationKey.CategoryBoard, Theme.Warning
+        | NewsKind.Takeover _ -> TranslationKey.CategoryBoard, Palette.warning
         | NewsKind.TransferDone _
         | NewsKind.ReleaseClausePaid _
         | NewsKind.PreContractMove _
@@ -82,7 +53,7 @@ module News =
         | NewsKind.WindowOpened _
         | NewsKind.DeadlineSummary _
         | NewsKind.TransferRequest _
-        | NewsKind.ContractRunningOut _ -> TranslationKey.CategoryTransfer, Theme.Success
+        | NewsKind.ContractRunningOut _ -> TranslationKey.CategoryTransfer, Palette.success
         | NewsKind.HatTrick _
         | NewsKind.CallUp _
         | NewsKind.FirstCap _
@@ -92,7 +63,7 @@ module News =
         | NewsKind.Milestone _
         | NewsKind.Breakout _
         | NewsKind.ReturnsToHaunt _
-        | NewsKind.Retirement _ -> TranslationKey.NewsChipPlayer, Theme.Accent
+        | NewsKind.Retirement _ -> TranslationKey.NewsChipPlayer, Palette.accent
         | NewsKind.ClubRising _
         | NewsKind.FallingGiant _
         | NewsKind.Award _
@@ -104,126 +75,89 @@ module News =
         | NewsKind.OpponentFocus _
         | NewsKind.RivalryBorn _
         | NewsKind.PlayerOfMonth _
-        | NewsKind.ManagerOfMonth _ -> TranslationKey.CategoryMatch, Theme.AccentAlt
+        | NewsKind.ManagerOfMonth _ -> TranslationKey.CategoryMatch, Palette.accentAlt
         | NewsKind.Champion _
         | NewsKind.SeasonPreview _
-        | NewsKind.LeagueFinale _ -> TranslationKey.NewsChipSeason, Theme.Hot
+        | NewsKind.LeagueFinale _ -> TranslationKey.NewsChipSeason, Palette.hot
 
-    let private crests (gs: GameState) (item: NewsItem) : IView =
-        StackPanel.create
-            [ StackPanel.orientation Orientation.Horizontal
-              StackPanel.spacing 6.0
-              StackPanel.verticalAlignment VerticalAlignment.Center
-              StackPanel.children (
-                  item.Clubs
-                  |> List.truncate 2
-                  |> List.map (fun clubId -> UI.crest (ClubIdentity.kitOf gs clubId) 40.0)
-              ) ]
-        :> IView
-
-    let private chips (item: NewsItem) : IView =
-        let label, color = kindChip item.Kind
-
-        StackPanel.create
-            [ StackPanel.orientation Orientation.Horizontal
-              StackPanel.spacing 6.0
-              StackPanel.children
-                  [ if item.Importance >= NewsImportance.Major then
-                        UI.badge ((tr TranslationKey.NewsMajorChip).ToUpperInvariant()) Theme.Hot
-                    UI.badge ((tr label).ToUpperInvariant()) color ] ]
-        :> IView
-
-    let card (gs: GameState) (item: NewsItem) : IView =
+    /// One story of the feed. The headline item gets the accent edge and a lifted background, as in the original.
+    let card (gs: GameState) (item: NewsItem) : Element =
         let headline, body = NewsText.render gs item
         let isHeadline = item.Importance = NewsImportance.Headline
+        let category, color = kindChip item.Kind
+        let clubs = item.Clubs |> List.truncate 2
 
-        Border.create
-            [ Border.background (if isHeadline then Theme.BgCardHover else Theme.BgCard)
-              Border.borderBrush (if isHeadline then Theme.Accent else Theme.Border)
-              Border.borderThickness (
-                  if isHeadline then
-                      Avalonia.Thickness(3.0, 1.0, 1.0, 1.0)
-                  else
-                      Avalonia.Thickness(1.0)
-              )
-              Border.cornerRadius Theme.RadiusLg
-              Border.padding (16.0, 12.0)
-              Border.margin (0.0, 0.0, 0.0, 8.0)
-              Border.child (
-                  DockPanel.create
-                      [ DockPanel.lastChildFill true
-                        DockPanel.children
-                            [ Border.create
-                                  [ DockPanel.dock Dock.Left
-                                    Border.margin (0.0, 0.0, 16.0, 0.0)
-                                    Border.child (crests gs item) ]
-                              StackPanel.create
-                                  [ StackPanel.spacing 6.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ chips item
-                                          TextBlock.create
-                                              [ TextBlock.text headline
-                                                TextBlock.fontSize (if isHeadline then 20.0 else 16.0)
-                                                TextBlock.fontWeight FontWeight.Bold
-                                                TextBlock.textWrapping TextWrapping.Wrap
-                                                TextBlock.foreground Theme.TextMain ]
-                                          TextBlock.create
-                                              [ TextBlock.text body
-                                                TextBlock.fontSize 13.0
-                                                TextBlock.textWrapping TextWrapping.Wrap
-                                                TextBlock.foreground Theme.TextMuted ] ] ] ] ]
-              ) ]
-        :> IView
+        hstack
+            [ widthFill
+              cornerRadius 10f
+              overflow Overflow.Hidden
+              background (fill (if isHeadline then Palette.bgCardHover else Palette.bgCard))
+              border (stroke Palette.border) ]
+            [ hstack
+                  [ width 3f
+                    shrink 0f
+                    background (fill (if isHeadline then Palette.accent else Color.Transparent)) ]
+                  []
+              hstack
+                  [ widthFill; gap 16f; padding 16f; align Align.Center ]
+                  [ hstack
+                        [ gap 6f; shrink 0f ]
+                        [ for clubId in clubs do
+                              Ui.crest (ClubIdentity.kitOf gs clubId) 40f ]
+                    vstack
+                        [ gap 6f; flex 1f ]
+                        [ hstack
+                              [ gap 6f; align Align.Center ]
+                              [ if item.Importance >= NewsImportance.Major then
+                                    Ui.badge ((tr TranslationKey.NewsMajorChip).ToUpperInvariant()) Palette.hot
+                                Ui.badge ((tr category).ToUpperInvariant()) color ]
+                          label
+                              (if isHeadline then
+                                   Palette.bodyBold 20f Palette.textMain
+                               else
+                                   Palette.bodyBold 16f Palette.textMain)
+                              headline
+                              [ textWrap true ]
+                          Ui.body 13f Palette.textMuted body [ textWrap true ] ] ] ]
 
-    let private filterPills (state: State) dispatch : IView =
-        let pill (filter: NewsFilter) (label: TranslationKey) =
-            UI.tabButton (tr label) (state.News.Filter = filter) (fun _ -> dispatch (NewsMsg(SetNewsFilter filter)))
+    let private filterButton (state: State) (dispatch: Msg -> unit) (filter: NewsFilter) (labelKey: TranslationKey) =
+        let action () =
+            dispatch (NewsMsg(NewsMsg.SetNewsFilter filter))
 
-        StackPanel.create
-            [ StackPanel.orientation Orientation.Horizontal
-              StackPanel.margin (0.0, 8.0, 0.0, 6.0)
-              StackPanel.children
-                  [ pill NewsMyClub TranslationKey.NewsFilterClub
-                    pill NewsMyLeague TranslationKey.NewsFilterLeague
-                    pill NewsWorld TranslationKey.NewsFilterWorld
-                    pill NewsEverything TranslationKey.NewsFilterAll ] ]
-        :> IView
+        if state.News.Filter = filter then
+            Ui.primaryButton (tr labelKey) None action
+        else
+            Ui.secondaryButton (tr labelKey) None action
 
-    let view (state: State) (dispatch: Msg -> unit) : IView =
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
-            let days = gs.News |> visible state.News.Filter |> List.truncate 120 |> byDay
+            let days =
+                gs.News
+                |> FootballEngine.Pages.News.visible state.News.Filter
+                |> List.truncate 120
+                |> FootballEngine.Pages.News.byDay
 
-            ScrollViewer.create
-                [ ScrollViewer.horizontalScrollBarVisibility ScrollBarVisibility.Disabled
-                  ScrollViewer.content (
-                      StackPanel.create
-                          [ StackPanel.margin (32.0, 8.0, 32.0, 32.0)
-                            StackPanel.maxWidth 1100.0
-                            StackPanel.children
-                                [ UI.display (tr TranslationKey.News) 44.0 Theme.TextMain
-                                  TextBlock.create
-                                      [ TextBlock.text (tr TranslationKey.NewsSubtitle)
-                                        TextBlock.fontSize 14.0
-                                        TextBlock.margin (0.0, 6.0, 0.0, 8.0)
-                                        TextBlock.foreground Theme.TextMuted ]
-                                  filterPills state dispatch
-                                  if days.IsEmpty then
-                                      UI.emptyState
-                                          IconName.bullhorn
-                                          (tr TranslationKey.NewsEmptyTitle)
-                                          (tr TranslationKey.NewsEmptySub)
-                                  else
-                                      for day, items in days do
-                                          Border.create
-                                              [ Border.margin (4.0, 18.0, 0.0, 10.0)
-                                                Border.child (
-                                                    UI.eyebrow (day.ToString("dddd d MMMM", culture ())) Theme.TextDim
-                                                ) ]
+            let sections =
+                [ for day, items in days do
+                      yield Ui.eyebrowColor (day.ToString("dddd d MMMM", culture ())) Palette.textDim [ paddingTop 14f ]
 
-                                          for item in items do
-                                              card gs item ] ]
-                  ) ]
-            :> IView
-        | _ -> TextBlock.create [ TextBlock.text (tr TranslationKey.NoCareerLoaded) ] :> IView
+                      yield vstack [ widthFill; gap 8f ] [ for item in items -> card gs item ] ]
+
+            Ui.scrollPage
+                [ Ui.pageHeader
+                      (tr TranslationKey.News)
+                      (Some(tr TranslationKey.NewsSubtitle))
+                      None
+                      [ filterButton state dispatch NewsMyClub TranslationKey.NewsFilterClub
+                        filterButton state dispatch NewsMyLeague TranslationKey.NewsFilterLeague
+                        filterButton state dispatch NewsWorld TranslationKey.NewsFilterWorld
+                        filterButton state dispatch NewsEverything TranslationKey.NewsFilterAll ]
+                  if days.IsEmpty then
+                      Ui.emptyState
+                          IconKind.Bullhorn
+                          (tr TranslationKey.NewsEmptyTitle)
+                          (tr TranslationKey.NewsEmptySub)
+                  else
+                      yield! sections ]
+        | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

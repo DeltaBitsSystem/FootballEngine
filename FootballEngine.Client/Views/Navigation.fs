@@ -1,0 +1,108 @@
+namespace FootballEngine.Views
+
+open FootballEngine
+open FootballEngine.Domain
+open FootballEngine.Icons
+open FootballEngine.Routing
+
+/// One case per sidebar entry. A route lights up the entry `destinationOf` names for it, and nothing else.
+module Navigation =
+
+    type Destination =
+        | Today
+        | Inbox
+        | News
+        | Squad
+        | Tactics
+        | Training
+        | Fixtures
+        | LastMatch
+        | Transfers
+        | Scouting
+        | Finances
+        | Board
+        | Settings
+
+    type NavItem =
+        { Destination: Destination
+          Label: TranslationKey
+          Icon: IconKind }
+
+    type NavSection =
+        { Title: TranslationKey
+          Items: NavItem list }
+
+    let private entry destination label icon =
+        { Destination = destination
+          Label = label
+          Icon = icon }
+
+    /// Sections follow the main loop: prepare, play and read the result, then the market and the club.
+    let menuSections: NavSection list =
+        [ { Title = TranslationKey.Today
+            Items =
+              [ entry Today TranslationKey.Today IconName.home
+                entry Inbox TranslationKey.Inbox IconName.inbox
+                entry News TranslationKey.News IconName.bullhorn ] }
+          { Title = TranslationKey.Prepare
+            Items =
+              [ entry Squad TranslationKey.Squad IconName.squad
+                entry Tactics TranslationKey.Tactics IconName.tactics
+                entry Training TranslationKey.Training PlayerIcon.stamina ] }
+          { Title = TranslationKey.Play
+            Items =
+              [ entry Fixtures TranslationKey.Calendar IconName.calendar
+                entry LastMatch TranslationKey.LastMatch MatchEvent.goal ] }
+          { Title = TranslationKey.Market
+            Items =
+              [ entry Transfers TranslationKey.Transfers ClubIcon.transfer
+                entry Scouting TranslationKey.Scouting ClubIcon.scouting ] }
+          { Title = TranslationKey.Club
+            Items =
+              [ entry Finances TranslationKey.Finances ClubIcon.finances
+                entry Board TranslationKey.Board IconName.league ] } ]
+
+    /// Settings sits apart at the foot of the sidebar: it configures the game, it is not a place in the club.
+    let settingsItem: NavItem = entry Settings TranslationKey.Settings IconName.settings
+
+    /// Every route is listed, with no wildcard, so a new route does not compile until it names its entry.
+    let destinationOf (route: Route) : Destination option =
+        match route with
+        | Route.Home -> Some Today
+        | Route.Inbox _ -> Some Inbox
+        | Route.News -> Some News
+        | Route.Squad _ -> Some Squad
+        | Route.Tactics _ -> Some Tactics
+        | Route.Training _ -> Some Training
+        | Route.Calendar -> Some Fixtures
+        | Route.Match(_, MatchPhase.Postmatch) -> Some LastMatch
+        | Route.Match _ -> Some Fixtures
+        | Route.Transfers _ -> Some Transfers
+        | Route.Scouting _ -> Some Scouting
+        | Route.Finances _ -> Some Finances
+        | Route.Board -> Some Board
+        | Route.Settings _ -> Some Settings
+        | Route.Loading
+        | Route.Setup
+        | Route.ModEditor -> None
+
+    /// Where an entry leads. Only the last match depends on the career: it is hidden until one is played.
+    let target (gs: GameState) (destination: Destination) : Route option =
+        match destination with
+        | Today -> Some Route.Home
+        | Inbox -> Some(Route.Inbox(InboxRoute None))
+        | News -> Some Route.News
+        | Squad -> Some(Route.Squad SquadRoute.All)
+        | Tactics -> Some(Route.Tactics TacticsRoute.Overview)
+        | Training -> Some(Route.Training TrainingRoute.Overview)
+        | Fixtures -> Some Route.Calendar
+        | LastMatch ->
+            CareerFlow.lastResult gs
+            |> Option.map (fun (id, _) -> Route.Match(id, MatchPhase.Postmatch))
+        | Transfers -> Some(Route.Transfers TransferRoute.Market)
+        | Scouting -> Some(Route.Scouting ScoutingRoute.Overview)
+        | Finances -> Some(Route.Finances FinanceRoute.Overview)
+        | Board -> Some Route.Board
+        | Settings -> Some(Route.Settings SettingsRoute.Overview)
+
+    let menuItems = (menuSections |> List.collect _.Items) @ [ settingsItem ]

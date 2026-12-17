@@ -1,1124 +1,755 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
-open Avalonia.Controls
-open Avalonia.Controls.Primitives
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open System
+open System.Globalization
+open Fenix.Core
+open Fenix.Controls
+open Fenix.Dsl
+open Fenix.Dsl.Props
 open FootballEngine
-open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
+open FootballEngine.AppTypes
 open FootballEngine.Domain
-open FootballEngine.Components
-open FootballEngine.Icons
+open FootballEngine.Core.Match
 open FootballEngine.Routing
-
-
-module HomePresenter =
-
-    type NextMatchVM =
-        { LocalName: string
-          VisitName: string
-          Date: System.DateTime
-          LocationTag: string }
-
-    type RecentResultVM =
-        { HomeName: string
-          AwayName: string
-          HomeScore: int
-          AwayScore: int
-          UserWon: bool option }
-
-    let getNextMatch (state: GameState) =
-        match GameState.getUserNextFixture state with
-        | None -> None
-        | Some(_, fixture) ->
-            let userTeam = state.Clubs[state.UserClubId]
-            let isHome = fixture.HomeClubId = state.UserClubId
-            let rivalId = if isHome then fixture.AwayClubId else fixture.HomeClubId
-            let rival = state.Clubs[rivalId]
-
-            Some
-                { LocalName = if isHome then userTeam.Name else rival.Name
-                  VisitName = if isHome then rival.Name else userTeam.Name
-                  Date = fixture.ScheduledDate
-                  LocationTag =
-                    if isHome then
-                        (Localization.resolve TranslationKey.HomeTag [])
-                    else
-                        (Localization.resolve TranslationKey.AwayTag []) }
-
-    let getUpcomingFixtures (state: GameState) (count: int) =
-        state.Competitions
-        |> Map.toSeq
-        |> Seq.collect (fun (_, comp) -> comp.Fixtures |> Map.toSeq)
-        |> Seq.filter (fun (_, f) -> MatchFixture.isPending f && MatchFixture.involves state.UserClubId f)
-        |> Seq.sortBy (fun (_, f) -> f.ScheduledDate)
-        |> Seq.truncate count
-        |> List.ofSeq
-
-    let getRecentResults (state: GameState) (count: int) =
-        state.Competitions
-        |> Map.toSeq
-        |> Seq.collect (fun (_, comp) -> comp.Fixtures |> Map.toSeq)
-        |> Seq.filter (fun (_, f) -> MatchFixture.isPlayed f && MatchFixture.involves state.UserClubId f)
-        |> Seq.sortByDescending (fun (_, f) -> f.ScheduledDate)
-        |> Seq.truncate count
-        |> Seq.choose (fun (_, f) ->
-            match f.HomeScore, f.AwayScore with
-            | Some hScore, Some aScore ->
-                let isHome = f.HomeClubId = state.UserClubId
-
-                let homeName =
-                    state.Clubs
-                    |> Map.tryFind f.HomeClubId
-                    |> Option.map _.Name
-                    |> Option.defaultValue "?"
-
-                let awayName =
-                    state.Clubs
-                    |> Map.tryFind f.AwayClubId
-                    |> Option.map _.Name
-                    |> Option.defaultValue "?"
-
-                let userWon =
-                    if isHome then
-                        if hScore > aScore then Some true
-                        elif hScore < aScore then Some false
-                        else None
-                    else if aScore > hScore then
-                        Some true
-                    elif aScore < hScore then
-                        Some false
-                    else
-                        None
-
-                Some
-                    { HomeScore = hScore
-                      AwayScore = aScore
-                      HomeName = homeName
-                      AwayName = awayName
-                      UserWon = userWon }
-            | _ -> None)
-        |> List.ofSeq
-
-    let private emptyStanding clubId =
-        { ClubId = clubId
-          Played = 0
-          Won = 0
-          Drawn = 0
-          Lost = 0
-          GoalsFor = 0
-          GoalsAgainst = 0
-          Points = 0 }
-
-    let private getPosColor (leagueId: int) (pos: int) =
-        match leagueId, pos with
-        | 1, p when p <= 4 -> Theme.Success
-        | 1, p when p >= 18 -> Theme.Danger
-        | 2, p when p <= 2 -> Theme.Success
-        | 2, p when p <= 6 -> Theme.Warning
-        | _ -> Theme.TextMuted
-
-    let getUserStanding (state: GameState) (leagueId: CompetitionId) =
-        state.Competitions.TryFind leagueId
-        |> Option.bind (fun comp ->
-            let sorted = Competition.rankedStandings comp |> List.indexed
-
-            sorted
-            |> List.tryFind (fun (_, (clubId, _)) -> clubId = state.UserClubId)
-            |> Option.map (fun (i, (_, s)) -> i + 1, sorted.Length, s))
-
-    let getTableData (state: GameState) (leagueId: CompetitionId) =
-        match state.Competitions.TryFind leagueId with
-        | None -> []
-        | Some league ->
-            Competition.rankedStandings league
-            |> List.indexed
-            |> List.map (fun (i, (clubId, s)) ->
-                let club = state.Clubs[clubId]
-
-                { Display.Tables.Pos = i + 1
-                  Display.Tables.TeamName = club.Name
-                  Display.Tables.Points = s.Points
-                  Display.Tables.Stats = $"{s.Won}-{s.Drawn}-{s.Lost}"
-                  Display.Tables.IsUser = (club.Id = state.UserClubId)
-                  Display.Tables.PosColor = getPosColor (int leagueId) (i + 1) })
-
-    let getGroupedCompetitions (state: GameState) =
-        let all =
-            state.Competitions
-            |> Map.toList
-            |> List.map (fun (id, comp) -> id, comp.Name, comp.Type)
-            |> List.sortBy (fun (_, name, _) -> name)
-
-        let leagues =
-            all
-            |> List.choose (fun (id, name, t) ->
-                match t with
-                | NationalLeague _ -> Some(id, name)
-                | _ -> None)
-
-        let cups =
-            all
-            |> List.choose (fun (id, name, t) ->
-                match t with
-                | NationalCup _ -> Some(id, name)
-                | _ -> None)
-
-        let international =
-            all
-            |> List.choose (fun (id, name, t) ->
-                match t with
-                | InternationalCup _ -> Some(id, name)
-                | _ -> None)
-
-        [ if not leagues.IsEmpty then
-              ((Localization.resolve TranslationKey.HomeLeagues []).ToUpperInvariant()), IconName.league, leagues
-          if not cups.IsEmpty then
-              ((Localization.resolve TranslationKey.HomeCups []).ToUpperInvariant()), ClubIcon.stadium, cups
-          if not international.IsEmpty then
-              ((Localization.resolve TranslationKey.HomeInternational []).ToUpperInvariant()),
-              IconName.league,
-              international ]
-
+open FootballEngine.Views.Ui
 
 module Home =
 
-    let private compactViewport () =
-        match Avalonia.Application.Current with
-        | null -> false
-        | app ->
-            match app.ApplicationLifetime with
-            | :? Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime as desktop when
-                not (isNull desktop.MainWindow)
-                ->
-                desktop.MainWindow.ClientSize.Width < 800.0
-            | _ -> false
+    let private tr key = Localization.resolve key []
 
-    let private panelHeader (iconKind: Material.Icons.MaterialIconKind) (label: string) (extra: IView option) =
-        Border.create
-            [ Border.padding (14.0, 10.0)
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.child (
-                  DockPanel.create
-                      [ DockPanel.lastChildFill false
-                        DockPanel.children
-                            [ match extra with
-                              | Some v -> Border.create [ DockPanel.dock Dock.Right; Border.child v ]
-                              | None -> ()
-                              StackPanel.create
-                                  [ StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 6.0
-                                    StackPanel.children
-                                        [ Icons.icon iconKind 18.0 Theme.Accent; UI.display label 22.0 Theme.TextMain ] ] ] ]
-              ) ]
-        :> IView
+    let private isSpanish () = Localization.active () = Locale.Es
 
-    /// Messages the game surfaces on Home so the manager never has to read the whole inbox:
-    /// decisions waiting on them first, then the categories that change a squad or a job.
-    let private inboxPreview (gs: GameState) dispatch : IView =
-        let weight (message: InboxMessage) =
-            let pending =
-                if message.RequiresAction && message.ActionTaken.IsNone then
-                    0
+    /// Day names follow the language, so the career line reads like the rest of the page in either tongue.
+    let private longDate (value: DateTime) =
+        let culture = CultureInfo.GetCultureInfo(if isSpanish () then "es-AR" else "en-GB")
+        value.ToString("ddd dd MMM", culture)
+
+    let private signed (value: int) =
+        if value >= 0 then $"+{value}" else $"{value}"
+
+    let private rivalOf (gs: GameState) (fixture: MatchFixture) =
+        if fixture.HomeClubId = gs.UserClubId then
+            fixture.AwayClubId
+        else
+            fixture.HomeClubId
+
+    let private teamLine (gs: GameState) (clubId: ClubId) (color: Color) =
+        hstack
+            [ gap 12f; align Align.Center ]
+            [ Ui.crest (ClubIdentity.kitOf gs clubId) 38f
+              Ui.displayColor (Formatters.clubName gs clubId) 34.0 color [ textMaxLines 1 ] ]
+
+    /// Link-style action in a panel header or footer; the label is uppercase like the other controls.
+    let private linkLabel (text: string) (action: unit -> unit) : Element =
+        Ui.label
+            (Palette.bodyBold 11.5f Palette.accent)
+            (text.ToUpperInvariant())
+            [ cursor Fenix.Platform.Cursor.Hand; onClick action ]
+
+    /// Panel title bar: icon and title on the left, trailing controls on the right.
+    let private panelHeader (icon: IconKind) (title: string) (trailing: Element list) : Element =
+        hstack
+            [ widthFill
+              gap 8f
+              paddingHorizontal 16f
+              paddingVertical 12f
+              background (fill Palette.bgSubtle)
+              borderBottom (stroke Palette.border)
+              align Align.Center ]
+            ([ UiIcons.draw icon 16f Palette.accent
+               Ui.bold 12f Palette.textMain (title.ToUpperInvariant()) [ flex 1f ] ]
+             @ trailing)
+
+    let private emptyLine (text: string) : Element =
+        Ui.body 12.5f Palette.textMuted text [ paddingVertical 12f; paddingHorizontal 16f ]
+
+    // The rival's head coach is scored against every formation, too heavy to repeat on each render; the inputs are
+    // immutable values, so one entry keyed by reference is enough.
+    let mutable private coachCache: (obj * obj * bool * RivalCoachPresenter.RivalCoachVM option) option =
+        None
+
+    let private coachFor (state: State) (gs: GameState) =
+        let spanish = isSpanish ()
+
+        match coachCache with
+        | Some(cachedGs, cachedSettings, cachedSpanish, vm) when
+            obj.ReferenceEquals(cachedGs, gs)
+            && obj.ReferenceEquals(cachedSettings, state.SaveSettings)
+            && cachedSpanish = spanish
+            ->
+            vm
+        | _ ->
+            let balance = WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings)
+            let vm = RivalCoachPresenter.project spanish balance gs
+            coachCache <- Some(box gs, box state.SaveSettings, spanish, vm)
+            vm
+
+    /// The rival head coach: who he is, how well he reads the game, what happened between the two coaches and how
+    /// he will set up against the user.
+    let private coachCard (vm: RivalCoachPresenter.RivalCoachVM) : Element =
+        let record =
+            match vm.RecordVs with
+            | RivalCoachPresenter.FirstMeeting -> tr TranslationKey.HomeCoachFirstMeeting
+            | RivalCoachPresenter.Meetings(played, won, drawn, lost) ->
+                Localization.resolve
+                    TranslationKey.HomeCoachRecordLine
+                    [ "played", string played
+                      "won", string won
+                      "drawn", string drawn
+                      "lost", string lost ]
+
+        let column (title: string) (content: Element) : Element =
+            vstack [ gap 4f ] [ Ui.eyebrowColor title Palette.textMuted []; content ]
+
+        vstack
+            [ widthFill
+              gap 9f
+              padding 14f
+              background (fill Palette.bgSubtle)
+              border (stroke Palette.border)
+              cornerRadius 8f ]
+            [ hstack
+                  [ gap 8f; align Align.Center; wrap Wrap ]
+                  [ UiIcons.draw IconKind.Whistle 17f Palette.accent
+                    Ui.bold 14.5f Palette.textMain vm.CoachName []
+                    Ui.chip vm.Archetype Palette.accent (Palette.accent.WithOpacity 0.12f) Palette.accent ]
+              Ui.body 12.5f Palette.textSub vm.Behaviour [ textWrap true; widthFill ]
+              hstack
+                  [ gap 26f; wrap Wrap ]
+                  [ column (tr TranslationKey.HomeCoachReading) (Ui.stars vm.Stars)
+                    column (tr TranslationKey.HomeCoachRecord) (Ui.body 12.5f Palette.textMain record []) ]
+              column
+                  (tr TranslationKey.HomeCoachPlan)
+                  (Ui.body
+                      12.5f
+                      (Palette.color "#F2A06B")
+                      $"{vm.Formation} · {vm.PlanReason}"
+                      [ textWrap true; widthFill ]) ]
+
+    /// The rival's staff, from the memory they persisted about the user's side.
+    let private rivalCard (gs: GameState) (rivalId: ClubId) (dispatch: Msg -> unit) : Element =
+        let memory =
+            gs.Clubs
+            |> Map.tryFind rivalId
+            |> Option.bind (fun rival -> Map.tryFind gs.UserClubId rival.ScoutingMemory)
+            |> Option.filter (fun memory -> memory.MatchesSeen > 0.0)
+
+        let tags (pattern: PatternVector) : string list =
+            let longest =
+                [ pattern.PassShort, TranslationKey.StyleShortPassing
+                  pattern.PassMedium, TranslationKey.StyleMixedPassing
+                  pattern.PassLong, TranslationKey.StyleLongBalls ]
+                |> List.maxBy fst
+
+            [ yield tr (snd longest)
+              if pattern.Directness > 0.55 then
+                  yield tr TranslationKey.StyleDirect
+              if pattern.CrossRate > 0.35 then
+                  yield tr TranslationKey.StyleCrosses ]
+
+        let title, body, chips =
+            match memory with
+            | Some memory ->
+                let pattern = memory.Weighted
+
+                let corridor =
+                    [ pattern.CorridorLeft, TranslationKey.CorridorLeft
+                      pattern.CorridorCenter, TranslationKey.CorridorCenter
+                      pattern.CorridorRight, TranslationKey.CorridorRight ]
+                    |> List.maxBy fst
+                    |> snd
+                    |> tr
+
+                (tr TranslationKey.RivalStudiedTitle,
+                 Localization.resolve
+                     TranslationKey.RivalStudiedBody
+                     [ "count", string (int (round memory.MatchesSeen)); "corridor", corridor ],
+                 tags pattern)
+            | None -> (tr TranslationKey.RivalUnknownTitle, tr TranslationKey.RivalUnknownBody, [])
+
+        let chipColor = Palette.color "#F2A06B"
+
+        vstack
+            [ widthFill
+              gap 10f
+              padding 16f
+              background (fill Palette.bgElevated)
+              border (stroke Palette.border)
+              cornerRadius 8f ]
+            [ hstack
+                  [ gap 8f; align Align.Center ]
+                  [ UiIcons.draw IconKind.History 18f Palette.hot
+                    Ui.bold 14f Palette.textMain title [] ]
+              Ui.body 13f Palette.textSub body [ textWrap true; widthFill ]
+              if not chips.IsEmpty then
+                  hstack
+                      [ gap 6f; wrap Wrap ]
+                      [ for chip in chips ->
+                            Ui.chip chip chipColor (Palette.hot.WithOpacity 0.13f) (Palette.hot.WithOpacity 0.33f) ]
+              label
+                  (Palette.bodyBold 13f Palette.accent)
+                  (tr TranslationKey.AdjustTactics)
+                  [ cursor Fenix.Platform.Cursor.Hand
+                    onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ] ]
+
+    let private actionButton (labelText: string) (enabled: bool) (action: unit -> unit) : Element =
+        let state =
+            if enabled then
+                Ui.ControlState.Default
+            else
+                Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle)
+
+        Ui.secondaryButtonWithState labelText None state action
+
+    /// The match-day hero: the next fixture as a scoreboard line, the lineup status, the actions the day allows and
+    /// the rival's read of the user beside them.
+    let private careerJourney (state: State) (gs: GameState) (dispatch: Msg -> unit) : Element =
+        let pending = GameState.pendingActionCount gs
+        let next = GameState.getUserNextFixture gs
+
+        let headline: Element list =
+            match next with
+            | Some(_, fixture) ->
+                let isToday = fixture.ScheduledDate.Date = gs.CurrentDate.Date
+                let isHome = fixture.HomeClubId = gs.UserClubId
+
+                [ if isToday then
+                      Ui.chip
+                          (tr TranslationKey.MatchdayBadge)
+                          Palette.accent
+                          (Palette.accent.WithOpacity 0.14f)
+                          Palette.accent
+                  else
+                      Ui.chip
+                          (Localization.resolve TranslationKey.NextMatchBadge [ "date", longDate fixture.ScheduledDate ])
+                          Palette.textSub
+                          Palette.bgElevated
+                          Palette.border
+                  hstack
+                      [ gap 18f; align Align.Center; widthFill ]
+                      [ teamLine gs fixture.HomeClubId Palette.textMain
+                        Ui.displayColor (tr TranslationKey.Versus) 22.0 Palette.textDim []
+                        teamLine gs fixture.AwayClubId Palette.textSub ]
+                  Ui.body
+                      14f
+                      Palette.textMuted
+                      ($"{longDate fixture.ScheduledDate} · "
+                       + tr (
+                           if isHome then
+                               TranslationKey.VenueHome
+                           else
+                               TranslationKey.VenueAway
+                       ))
+                      [] ]
+            | None -> [ Ui.body 18f Palette.textMain (tr TranslationKey.NoScheduledFixture) [] ]
+
+        let lineup: Element list =
+            let readiness = CareerFlow.lineupReadiness gs
+            let empty = max readiness.EmptySlots (11 - readiness.SlotCount)
+
+            [ Ui.body
+                  16f
+                  (if readiness.IsReady then
+                       Palette.textMain
+                   else
+                       Palette.warning)
+                  (tr (
+                      if readiness.IsReady then
+                          TranslationKey.LineupReady
+                      else
+                          TranslationKey.LineupNeedsAttention
+                  ))
+                  []
+              Ui.body
+                  13f
+                  Palette.textSub
+                  (Localization.resolve
+                      TranslationKey.LineupCount
+                      [ "count", string (readiness.SlotCount - readiness.EmptySlots) ])
+                  []
+              if empty > 0 then
+                  Ui.body
+                      13f
+                      Palette.warning
+                      (Localization.resolve TranslationKey.LineupEmpty [ "count", string empty ])
+                      []
+              if not readiness.UnavailableStarters.IsEmpty then
+                  Ui.body
+                      13f
+                      Palette.warning
+                      (Localization.resolve
+                          TranslationKey.LineupUnavailable
+                          [ "names", String.concat ", " readiness.UnavailableStarters ])
+                      []
+              if readiness.HasDuplicates then
+                  Ui.body 13f Palette.warning (tr TranslationKey.LineupDuplicates) [] ]
+
+        let actions: Element =
+            hstack
+                [ gap 10f; wrap Wrap ]
+                [ actionButton (tr TranslationKey.ReviewLineup) (not state.IsProcessing) (fun () ->
+                      dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
+                  if pending > 0 then
+                      actionButton
+                          (Localization.resolve TranslationKey.PendingDecisions [ "count", string pending ])
+                          true
+                          (fun () ->
+                              dispatch (InboxMsg(SetRequiresActionOnly true))
+                              dispatch (Navigate(Route.Inbox(InboxRoute None))))
+                  if state.AdvanceTarget.IsSome then
+                      actionButton (tr TranslationKey.StopAfterDay) true (fun () -> dispatch (SimMsg CancelAdvance))
+                  elif
+                      next
+                      |> Option.exists (fun (_, fixture) -> fixture.ScheduledDate.Date > gs.CurrentDate.Date)
+                  then
+                      actionButton (tr TranslationKey.AdvanceNextEvent) (CareerJourneyText.canContinue state) (fun () ->
+                          dispatch (SimMsg AdvanceToNextEvent))
+                  match CareerFlow.lastResult gs with
+                  | Some(id, _) ->
+                      actionButton (tr TranslationKey.OpenLastResult) true (fun () ->
+                          dispatch (Navigate(Route.Match(id, MatchPhase.Postmatch))))
+                  | None -> () ]
+
+        let hint =
+            tr (
+                if state.Match.PendingResult.IsSome then
+                    TranslationKey.ResultAwaitingConfirmation
+                elif state.Match.RuntimeId.IsSome then
+                    TranslationKey.MatchSessionHint
+                elif (CareerFlow.todayFixture gs).IsSome then
+                    TranslationKey.PreparationHint
                 else
-                    10
+                    TranslationKey.AdvanceNextEventHint
+            )
 
-            let category =
-                match message.Category with
-                | InjuryMessage -> 0
-                | Contract -> 1
-                | Transfer -> 2
-                | BoardUpdate -> 3
-                | Development -> 4
-                | MatchReport -> 5
-                | Situation -> 6
+        let coach = coachFor state gs
 
-            pending + category
+        let left =
+            vstack
+                [ flex 1f; gap 14f ]
+                [ yield! headline
+                  match coach with
+                  | Some vm -> coachCard vm
+                  | None -> ()
+                  yield! lineup
+                  actions
+                  Ui.body 12.5f Palette.textDim hint [] ]
 
+        let rival =
+            next
+            |> Option.map (fun (_, fixture) -> rivalCard gs (rivalOf gs fixture) dispatch)
+
+        hstack
+            [ widthFill
+              background (fill Palette.bgCard)
+              border (stroke Palette.borderLight)
+              cornerRadius 10f
+              overflow Overflow.Hidden ]
+            [ hstack [ width 4f; shrink 0f; background (fill Palette.accent) ] []
+              hstack
+                  [ widthFill; padding 22f; gap 24f; align Align.Start ]
+                  [ left
+                    match rival with
+                    | Some card -> vstack [ width 340f; shrink 0f ] [ card ]
+                    | None -> () ] ]
+
+    let private pulseChip (labelText: string) (color: Color) (action: unit -> unit) : Element =
+        hstack
+            [ background (fill (color.WithOpacity 0.16f))
+              border (stroke (color.WithOpacity 0.7f))
+              cornerRadius 999f
+              paddingHorizontal 12f
+              paddingVertical 6f
+              align Align.Center
+              cursor Fenix.Platform.Cursor.Hand
+              onClick action ]
+            [ Ui.label (Palette.bodyBold 11.5f Palette.textMain) labelText [] ]
+
+    /// Open decisions, ticking promises, incoming bids, unsettled players and market moves, each one click away.
+    let private clubPulsePanel (gs: GameState) (dispatch: Msg -> unit) : Element =
+        let openDecisions = gs.Situations |> List.filter SituationRules.isOpen
+        let activePromises = FootballEngine.World.Pulse.Situations.activePromises gs
+
+        let incomingBids =
+            gs.PendingNegotiations.Values
+            |> Seq.filter (fun negotiation ->
+                negotiation.SellerClubId = gs.UserClubId && Negotiation.isOfferMade negotiation)
+            |> Seq.toList
+
+        let unsettledPlayers =
+            GameState.getUserSquad gs
+            |> List.filter (fun player -> player.Mood.Unrest.IsSome || player.Mood.TransferListed)
+
+        let recentDeals = gs.Market.Completed.Length + gs.Market.Loans.Count
+
+        let chips: Element list =
+            [ yield!
+                  openDecisions
+                  |> List.tryHead
+                  |> Option.map (fun first ->
+                      pulseChip
+                          (Localization.resolve
+                              TranslationKey.ClubPulseOpenDecisions
+                              [ "count", string openDecisions.Length ])
+                          Palette.warning
+                          (fun () -> dispatch (Navigate(Route.Inbox(InboxRoute(Some first.MessageId))))))
+                  |> Option.toList
+              yield!
+                  activePromises
+                  |> List.tryHead
+                  |> Option.map (fun (_, firstPlayer, _) ->
+                      pulseChip
+                          (Localization.resolve
+                              TranslationKey.ClubPulseActivePromises
+                              [ "count", string activePromises.Length ])
+                          Palette.accent
+                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail firstPlayer)))))
+                  |> Option.toList
+              if not incomingBids.IsEmpty then
+                  pulseChip
+                      (Localization.resolve TranslationKey.ClubPulseIncomingBids [ "count", string incomingBids.Length ])
+                      Palette.success
+                      (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.IncomingOffers)))
+              yield!
+                  unsettledPlayers
+                  |> List.tryHead
+                  |> Option.map (fun first ->
+                      pulseChip
+                          (Localization.resolve
+                              TranslationKey.ClubPulseUnhappyPlayers
+                              [ "count", string unsettledPlayers.Length ])
+                          Palette.hot
+                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail first.Id)))))
+                  |> Option.toList
+              if recentDeals > 0 then
+                  pulseChip
+                      (Localization.resolve TranslationKey.ClubPulseMarketMoves [ "count", string recentDeals ])
+                      Palette.accentAlt
+                      (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.History))) ]
+
+        vstack
+            [ widthFill
+              gap 10f
+              paddingHorizontal 18f
+              paddingVertical 14f
+              background (fill Palette.bgCard)
+              border (stroke Palette.border)
+              cornerRadius 10f ]
+            [ Ui.eyebrowColor (tr TranslationKey.ClubPulseTitle) Palette.accent []
+              if chips.IsEmpty then
+                  Ui.body 13f Palette.textMuted (tr TranslationKey.ClubPulseQuiet) []
+              else
+                  hstack [ gap 8f; wrap Wrap ] chips ]
+
+    let private messageWeight (message: InboxMessage) =
+        let pending =
+            if message.RequiresAction && message.ActionTaken.IsNone then
+                0
+            else
+                10
+
+        let category =
+            match message.Category with
+            | InjuryMessage -> 0
+            | Contract -> 1
+            | Transfer -> 2
+            | BoardUpdate -> 3
+            | Development -> 4
+            | MatchReport -> 5
+            | Situation -> 6
+
+        pending + category
+
+    let private categoryStyle (category: InboxMessageCategory) : string * Color =
+        match category with
+        | InjuryMessage -> tr TranslationKey.CategoryInjury, Palette.danger
+        | Contract -> tr TranslationKey.CategoryContract, Palette.hot
+        | Transfer -> tr TranslationKey.CategoryTransfer, Palette.accentAlt
+        | BoardUpdate -> tr TranslationKey.CategoryBoard, Palette.warning
+        | Development -> tr TranslationKey.CategoryDevelopment, Palette.success
+        | MatchReport -> tr TranslationKey.CategoryMatch, Palette.textMuted
+        | Situation -> tr TranslationKey.InboxCategorySituation, Palette.hot
+
+    /// Messages the game surfaces so the manager never has to read the whole inbox: decisions waiting on them first,
+    /// then the categories that change a squad or a job.
+    let private inboxPreview (gs: GameState) (dispatch: Msg -> unit) : Element =
         let unread = gs.Inbox |> List.filter (fun message -> not message.IsRead)
 
         let important =
             unread
-            |> List.sortBy (fun message -> weight message, -message.Date.Ticks)
+            |> List.sortBy (fun message -> messageWeight message, -message.Date.Ticks)
             |> List.truncate 3
-
-        let categoryLabel, categoryColor =
-            fun (category: InboxMessageCategory) ->
-                match category with
-                | InjuryMessage -> Localization.resolve TranslationKey.CategoryInjury [], Theme.Danger
-                | Contract -> Localization.resolve TranslationKey.CategoryContract [], Theme.Hot
-                | Transfer -> Localization.resolve TranslationKey.CategoryTransfer [], Theme.AccentAlt
-                | BoardUpdate -> Localization.resolve TranslationKey.CategoryBoard [], Theme.Warning
-                | Development -> Localization.resolve TranslationKey.CategoryDevelopment [], Theme.Success
-                | MatchReport -> Localization.resolve TranslationKey.CategoryMatch [], Theme.TextMuted
-                | Situation -> Localization.resolve TranslationKey.InboxCategorySituation [], Theme.Hot
-            |> fun f -> (fun c -> fst (f c)), (fun c -> snd (f c))
-
-        let row (message: InboxMessage) : IView =
-            let color = categoryColor message.Category
-
-            Border.create
-                [ Border.background "Transparent"
-                  Border.borderBrush Theme.Border
-                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                  Border.padding (0.0, 10.0)
-                  Border.child (
-                      Grid.create
-                          [ Grid.columnDefinitions "Auto, 12, *, 12, Auto"
-                            Grid.children
-                                [ Border.create
-                                      [ Grid.column 0
-                                        Border.verticalAlignment VerticalAlignment.Center
-                                        Border.child (
-                                            UI.badge ((categoryLabel message.Category).ToUpperInvariant()) color
-                                        ) ]
-                                  StackPanel.create
-                                      [ Grid.column 2
-                                        StackPanel.spacing 2.0
-                                        StackPanel.verticalAlignment VerticalAlignment.Center
-                                        StackPanel.children
-                                            [ TextBlock.create
-                                                  [ TextBlock.text message.Subject
-                                                    TextBlock.fontSize 14.0
-                                                    TextBlock.fontWeight FontWeight.SemiBold
-                                                    TextBlock.foreground Theme.TextMain
-                                                    TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
-                                              TextBlock.create
-                                                  [ TextBlock.text $"{message.From} · {message.Body}"
-                                                    TextBlock.fontSize 12.5
-                                                    TextBlock.foreground Theme.TextMuted
-                                                    TextBlock.textTrimming TextTrimming.CharacterEllipsis ] ] ]
-                                  StackPanel.create
-                                      [ Grid.column 4
-                                        StackPanel.orientation Orientation.Horizontal
-                                        StackPanel.spacing 8.0
-                                        StackPanel.verticalAlignment VerticalAlignment.Center
-                                        StackPanel.children
-                                            [ UI.primaryButton
-                                                  (Localization.resolve TranslationKey.InboxOpen [])
-                                                  None
-                                                  (fun _ ->
-                                                      dispatch (InboxMsg(SelectMessage message.Id))
-                                                      dispatch (Navigate(Route.Inbox(InboxRoute(Some message.Id)))))
-                                              UI.ghostButton
-                                                  (Localization.resolve TranslationKey.InboxLater [])
-                                                  None
-                                                  (fun _ -> dispatch (InboxMsg(MarkAsRead message.Id))) ] ] ] ]
-                  ) ]
-            :> IView
 
         let routine = unread.Length - important.Length
 
+        let row (message: InboxMessage) : Element =
+            let categoryLabel, color = categoryStyle message.Category
+
+            hstack
+                [ widthFill
+                  gap 12f
+                  paddingVertical 10f
+                  align Align.Center
+                  borderBottom (stroke Palette.border) ]
+                [ Ui.badge categoryLabel color
+                  vstack
+                      [ gap 2f; flex 1f ]
+                      [ Ui.bold 14f Palette.textMain message.Subject [ textMaxLines 1 ]
+                        Ui.body 12.5f Palette.textMuted $"{message.From} · {message.Body}" [ textMaxLines 1 ] ]
+                  Ui.primaryButton (tr TranslationKey.InboxOpen) None (fun () ->
+                      dispatch (InboxMsg(SelectMessage message.Id))
+                      dispatch (Navigate(Route.Inbox(InboxRoute(Some message.Id)))))
+                  Ui.ghostButton (tr TranslationKey.InboxLater) None (fun () ->
+                      dispatch (InboxMsg(MarkAsRead message.Id))) ]
+
         let seeAll =
-            Button.create
-                [ Button.background "Transparent"
-                  Button.borderThickness 0.0
-                  Button.padding 0.0
-                  Button.onClick (fun _ -> dispatch (Navigate(Route.Inbox(InboxRoute None))))
-                  Button.content (
-                      TextBlock.create
-                          [ TextBlock.text (
-                                Localization.resolve TranslationKey.InboxSeeAll [ "count", string gs.Inbox.Length ]
-                            )
-                            TextBlock.fontSize 14.0
-                            TextBlock.fontWeight FontWeight.SemiBold
-                            TextBlock.foreground Theme.Accent ]
-                  ) ]
+            linkLabel (Localization.resolve TranslationKey.InboxSeeAll [ "count", string gs.Inbox.Length ]) (fun () ->
+                dispatch (Navigate(Route.Inbox(InboxRoute None))))
 
-        let body =
-            StackPanel.create
-                [ StackPanel.margin (20.0, 4.0, 20.0, 18.0)
-                  StackPanel.spacing 10.0
-                  StackPanel.children
-                      [ if important.IsEmpty then
-                            TextBlock.create
-                                [ TextBlock.text (Localization.resolve TranslationKey.InboxAllClear [])
-                                  TextBlock.fontSize 14.0
-                                  TextBlock.foreground Theme.TextMuted ]
-                            :> IView
-                        else
-                            yield! important |> List.map row
-                        if routine > 0 then
-                            TextBlock.create
-                                [ TextBlock.text (
-                                      Localization.resolve TranslationKey.InboxRoutineHint [ "count", string routine ]
-                                  )
-                                  TextBlock.fontSize 13.0
-                                  TextBlock.foreground Theme.TextMuted ] ] ]
-
-        UI.panelCard
-            (panelHeader IconName.inbox (Localization.resolve TranslationKey.InboxImportantTitle []) (Some seeAll))
-            body
+        Ui.panelCard
+            (panelHeader IconKind.EmailOutline (tr TranslationKey.InboxImportantTitle) [ seeAll ])
+            (vstack
+                [ widthFill; paddingHorizontal 18f; paddingBottom 8f ]
+                [ if important.IsEmpty then
+                      Ui.body 13f Palette.textMuted (tr TranslationKey.InboxAllClear) [ paddingVertical 12f ]
+                  yield! important |> List.map row
+                  if routine > 0 then
+                      Ui.body
+                          12.5f
+                          Palette.textMuted
+                          (Localization.resolve TranslationKey.InboxRoutineHint [ "count", string routine ])
+                          [ paddingTop 10f ] ])
 
     /// The day's headlines from the wider world, so a quiet inbox never means a quiet game.
-    let private worldPanel (gs: GameState) dispatch : IView =
-        let top = News.topItems 3 gs.News
+    let private worldPanel (gs: GameState) (dispatch: Msg -> unit) : Element =
+        let goNews () = dispatch (Navigate Route.News)
+        let top = FootballEngine.Pages.News.topItems 3 gs.News
 
-        let goNews = fun _ -> dispatch (Navigate Route.News)
-
-        let seeAll =
-            Button.create
-                [ Button.background "Transparent"
-                  Button.borderThickness 0.0
-                  Button.padding 0.0
-                  Button.onClick goNews
-                  Button.content (
-                      TextBlock.create
-                          [ TextBlock.text (Localization.resolve TranslationKey.WorldAroundSeeAll [])
-                            TextBlock.fontSize 14.0
-                            TextBlock.fontWeight FontWeight.SemiBold
-                            TextBlock.foreground Theme.Accent ]
-                  ) ]
-
-        let row (item: NewsItem) : IView =
+        let row (item: NewsItem) : Element =
             let headline, _ = NewsText.render gs item
 
-            Button.create
-                [ Button.background "Transparent"
-                  Button.borderThickness 0.0
-                  Button.padding (0.0, 4.0)
-                  Button.horizontalAlignment HorizontalAlignment.Stretch
-                  Button.horizontalContentAlignment HorizontalAlignment.Left
-                  Button.onClick goNews
-                  Button.content (
-                      StackPanel.create
-                          [ StackPanel.orientation Orientation.Horizontal
-                            StackPanel.spacing 12.0
-                            StackPanel.children
-                                [ (match item.Clubs with
-                                   | clubId :: _ -> UI.crest (ClubIdentity.kitOf gs clubId) 28.0
-                                   | [] -> UI.crest (ClubIdentity.kitOf gs gs.UserClubId) 28.0)
-                                  TextBlock.create
-                                      [ TextBlock.text headline
-                                        TextBlock.fontSize 15.0
-                                        TextBlock.fontWeight (
-                                            if item.Importance >= NewsImportance.Major then
-                                                FontWeight.Bold
-                                            else
-                                                FontWeight.Medium
-                                        )
-                                        TextBlock.foreground Theme.TextMain
-                                        TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-                  ) ]
-            :> IView
+            let clubId =
+                match item.Clubs with
+                | clubId :: _ -> clubId
+                | [] -> gs.UserClubId
 
-        let body =
-            StackPanel.create
-                [ StackPanel.margin (20.0, 4.0, 20.0, 18.0)
-                  StackPanel.spacing 6.0
-                  StackPanel.children
-                      [ if top.IsEmpty then
-                            TextBlock.create
-                                [ TextBlock.text (Localization.resolve TranslationKey.WorldAroundQuiet [])
-                                  TextBlock.fontSize 14.0
-                                  TextBlock.foreground Theme.TextMuted ]
-                            :> IView
-                        else
-                            yield! top |> List.map row ] ]
+            let style =
+                if item.Importance >= NewsImportance.Major then
+                    Palette.bodyBold 15f Palette.textMain
+                else
+                    Palette.body 15f Palette.textMain
 
-        UI.panelCard
-            (panelHeader IconName.bullhorn (Localization.resolve TranslationKey.WorldAroundTitle []) (Some seeAll))
-            body
+            hstack
+                [ widthFill
+                  gap 12f
+                  paddingVertical 6f
+                  align Align.Center
+                  cursor Fenix.Platform.Cursor.Hand
+                  onClick goNews ]
+                [ Ui.crest (ClubIdentity.kitOf gs clubId) 28f
+                  Ui.label style headline [ flex 1f; textWrap true ] ]
 
-    let private resultDot (userWon: bool option) =
-        let color =
-            match userWon with
-            | Some true -> Theme.Success
-            | Some false -> Theme.Danger
-            | None -> Theme.Warning
+        let seeAll = linkLabel (tr TranslationKey.WorldAroundSeeAll) goNews
 
-        let letter =
-            match userWon with
-            | Some true -> "W"
-            | Some false -> "L"
-            | None -> "D"
+        Ui.panelCard
+            (panelHeader IconKind.Bullhorn (tr TranslationKey.WorldAroundTitle) [ seeAll ])
+            (vstack
+                [ widthFill; gap 4f; paddingHorizontal 18f; paddingBottom 12f ]
+                [ if top.IsEmpty then
+                      Ui.body 13f Palette.textMuted (tr TranslationKey.WorldAroundQuiet) [ paddingVertical 8f ]
+                  yield! top |> List.map row ])
 
-        Border.create
-            [ Border.width 22.0
-              Border.height 22.0
-              Border.cornerRadius Theme.RadiusSm
-              Border.background (Theme.withAlpha "33" color)
-              Border.borderBrush (Theme.withAlpha "88" color)
-              Border.borderThickness 1.0
-              Border.child (
-                  TextBlock.create
-                      [ TextBlock.text letter
-                        TextBlock.fontSize 9.0
-                        TextBlock.fontWeight FontWeight.Black
-                        TextBlock.foreground color
-                        TextBlock.horizontalAlignment HorizontalAlignment.Center
-                        TextBlock.verticalAlignment VerticalAlignment.Center ]
-              ) ]
+    let private statCard (icon: IconKind) (title: string) (value: string) (sub: string) : Element =
+        vstack
+            [ flex 1f
+              minWidth 180f
+              gap 6f
+              padding 16f
+              background (fill Palette.bgCard)
+              border (stroke Palette.border)
+              cornerRadius 10f ]
+            [ hstack
+                  [ gap 8f; align Align.Center ]
+                  [ UiIcons.draw icon 15f Palette.accent
+                    Ui.eyebrowColor title Palette.textMuted [] ]
+              Ui.displayColor value 26.0 Palette.textMain []
+              if sub <> "" then
+                  Ui.body 12f Palette.textMuted sub [] ]
 
-    let private summaryBar
-        (compact: bool)
-        (userTeam: Club)
-        (pos: int option)
-        (total: int option)
-        (standing: LeagueStanding option)
-        =
-        let statCard label compactLabel value icon sub =
-            UI.iconStatCard (if compact then compactLabel else label) value icon (if compact then "" else sub)
+    /// The four figures a manager checks first: cash, league place, recent form and the mood of the dressing room.
+    let private summaryBar (gs: GameState) (pos: int option) (total: int option) (standing: LeagueStanding option) =
+        let userTeam = gs.Clubs[gs.UserClubId]
 
-        let cards: IView list =
+        let position =
+            match pos, total with
+            | Some p, Some t -> $"{p} / {t}"
+            | _ -> "—"
+
+        let positionSub =
+            match standing with
+            | Some s ->
+                Localization.resolve
+                    TranslationKey.HomeStatPositionSub
+                    [ "points", string s.Points; "gd", signed (s.GoalsFor - s.GoalsAgainst) ]
+            | None -> ""
+
+        let form =
+            match standing with
+            | Some s ->
+                Localization.resolve
+                    TranslationKey.HomeStatFormRecord
+                    [ "won", string s.Won; "drawn", string s.Drawn; "lost", string s.Lost ]
+            | None -> "—"
+
+        let formSub =
+            match standing with
+            | Some s -> Localization.resolve TranslationKey.HomeStatPlayed [ "played", string s.Played ]
+            | None -> ""
+
+        let moraleSub =
+            if userTeam.Morale > 70 then tr TranslationKey.MoraleHigh
+            elif userTeam.Morale > 45 then tr TranslationKey.MoraleOkay
+            else tr TranslationKey.MoraleLow
+
+        hstack
+            [ widthFill; gap 12f; wrap Wrap ]
             [ statCard
-                  (Localization.resolve TranslationKey.StatCash [])
-                  (Localization.resolve TranslationKey.StatCash [])
+                  IconKind.BankOutline
+                  (tr TranslationKey.StatCash)
                   $"€{int (userTeam.Finance.Cash / 1_000_000m<eur>)}M"
-                  ClubIcon.finances
-                  (Localization.resolve TranslationKey.StatCashSub [])
-              statCard
-                  (Localization.resolve TranslationKey.StatPosition [])
-                  (Localization.resolve TranslationKey.StatPositionShort [])
-                  (match pos, total with
-                   | Some p, Some t -> $"{p} / {t}"
-                   | _ -> "—")
-                  IconName.league
-                  (match standing with
-                   | Some s ->
-                       let gd = s.GoalsFor - s.GoalsAgainst
-                       let gdStr = if gd >= 0 then $"+{gd}" else $"{gd}"
-                       $"{s.Points} pts • {gdStr} GD"
-                   | _ -> "")
-              statCard
-                  (Localization.resolve TranslationKey.StatForm [])
-                  (Localization.resolve TranslationKey.StatForm [])
-                  (match standing with
-                   | Some s -> $"{s.Won}W {s.Drawn}D {s.Lost}L"
-                   | None -> "—")
-                  MatchEvent.goal
-                  (match standing with
-                   | Some s -> $"Played {s.Played}"
-                   | None -> "")
-              statCard
-                  (Localization.resolve TranslationKey.StatMorale [])
-                  (Localization.resolve TranslationKey.StatMorale [])
-                  $"{userTeam.Morale}%%"
-                  PlayerIcon.morale
-                  (if userTeam.Morale > 70 then
-                       (Localization.resolve TranslationKey.MoraleHigh [])
-                   elif userTeam.Morale > 45 then
-                       (Localization.resolve TranslationKey.MoraleOkay [])
-                   else
-                       (Localization.resolve TranslationKey.MoraleLow [])) ]
+                  (tr TranslationKey.StatCashSub)
+              statCard IconKind.TrophyOutline (tr TranslationKey.StatPosition) position positionSub
+              statCard IconKind.Soccer (tr TranslationKey.StatForm) form formSub
+              statCard IconKind.EmoticonHappyOutline (tr TranslationKey.StatMorale) $"{userTeam.Morale}%%" moraleSub ]
 
-        if compact then
-            Grid.create
-                [ Grid.columnDefinitions "*, *"
-                  Grid.rowDefinitions "*, *"
-                  Grid.children
-                      [ for index, card in List.indexed cards do
-                            Border.create
-                                [ Grid.column (index % 2)
-                                  Grid.row (index / 2)
-                                  Border.margin 4.0
-                                  Border.child card ] ] ]
-        else
-            Grid.create
-                [ Grid.columnDefinitions "*, 10, *, 10, *, 10, *"
-                  Grid.children
-                      [ Border.create [ Grid.column 0; Border.child cards[0] ]
-                        Border.create [ Grid.column 2; Border.child cards[1] ]
-                        Border.create [ Grid.column 4; Border.child cards[2] ]
-                        Border.create [ Grid.column 6; Border.child cards[3] ] ] ]
+    /// The league's standings, with the user's row marked and the position badges coloured by what they mean.
+    type private TableRow =
+        { RowPlace: int
+          RowClub: string
+          RowPoints: int
+          RowRecord: string
+          RowIsUser: bool }
 
-    let private notificationRow (note: Notification) dispatch =
-        let icon = note.Icon
+    let private tableRows (gs: GameState) (leagueId: CompetitionId) : TableRow list =
+        match gs.Competitions.TryFind leagueId with
+        | None -> []
+        | Some league ->
+            Competition.rankedStandings league
+            |> List.indexed
+            |> List.map (fun (index, (clubId, standing)) ->
+                let club = gs.Clubs[clubId]
 
-        let color =
-            match icon with
-            | Material.Icons.MaterialIconKind.Trophy
-            | Material.Icons.MaterialIconKind.CheckCircleOutline -> Theme.Accent
-            | Material.Icons.MaterialIconKind.ArrowUpBoldCircleOutline -> Theme.Success
-            | Material.Icons.MaterialIconKind.ArrowDownBoldCircleOutline
-            | Material.Icons.MaterialIconKind.AlertCircleOutline -> Theme.Danger
-            | Material.Icons.MaterialIconKind.FlagCheckered -> Theme.Warning
-            | _ -> Theme.TextMuted
+                { RowPlace = index + 1
+                  RowClub = club.Name
+                  RowPoints = standing.Points
+                  RowRecord = $"{standing.Won}-{standing.Drawn}-{standing.Lost}"
+                  RowIsUser = club.Id = gs.UserClubId })
 
-        let copyText =
-            if note.Body = "" then
-                note.Title
-            else
-                note.Title + "\n" + note.Body
+    let private standingsPanel (gs: GameState) (leagueId: CompetitionId) : Element =
+        let rows = tableRows gs leagueId
 
-        let copyNotification (event: Avalonia.Interactivity.RoutedEventArgs) =
-            event.Handled <- true
-
-            match event.Source with
-            | :? Control as source ->
-                match TopLevel.GetTopLevel(source) with
-                | null -> ()
-                | topLevel ->
-                    match topLevel.Clipboard with
-                    | null -> ()
-                    | clipboard ->
-                        Async.StartImmediate(
-                            async {
-                                try
-                                    let data = new Avalonia.Input.DataTransfer()
-                                    data.Add(Avalonia.Input.DataTransferItem.CreateText(copyText))
-                                    do! clipboard.SetDataAsync(data) |> Async.AwaitTask
-                                with _ ->
-                                    ()
-                            }
-                        )
-            | _ -> ()
-
-        let actions =
-            StackPanel.create
-                [ Grid.column 2
-                  StackPanel.orientation Orientation.Horizontal
-                  StackPanel.spacing 2.0
-                  StackPanel.children
-                      [ UI.iconOnlyButton
-                            (Localization.resolve TranslationKey.CopyNotification [])
-                            Material.Icons.MaterialIconKind.ContentCopy
-                            UI.ButtonVariant.Ghost
-                            UI.ControlState.Default
-                            copyNotification
-                        Button.create
-                            [ Button.background "Transparent"
-                              Button.borderThickness 0.0
-                              Button.padding (4.0, 0.0)
-                              Button.verticalAlignment VerticalAlignment.Top
-                              Button.cursor Avalonia.Input.Cursor.Default
-                              Button.onClick (fun _ -> dispatch (NotificationMsg(DismissNotification note.Id)))
-                              Button.content (
-                                  TextBlock.create
-                                      [ TextBlock.text "✕"
-                                        TextBlock.fontSize 10.0
-                                        TextBlock.foreground Theme.TextMuted ]
-                              ) ] ] ]
-
-        Border.create
-            [ Border.padding (12.0, 10.0)
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.background (Theme.withAlpha "0A" color)
-              Border.child (
-                  Grid.create
-                      [ Grid.columnDefinitions "Auto, *, Auto"
-                        Grid.children
-                            [ Icons.iconMd icon color
-                              StackPanel.create
-                                  [ Grid.column 1
-                                    StackPanel.spacing 2.0
-                                    StackPanel.margin (8.0, 0.0)
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text note.Title
-                                                TextBlock.fontSize 12.0
-                                                TextBlock.fontWeight FontWeight.SemiBold
-                                                TextBlock.foreground Theme.TextMain
-                                                TextBlock.textWrapping TextWrapping.Wrap ]
-                                          if note.Body <> "" then
-                                              TextBlock.create
-                                                  [ TextBlock.text note.Body
-                                                    TextBlock.fontSize 11.0
-                                                    TextBlock.foreground Theme.TextMuted
-                                                    TextBlock.textWrapping TextWrapping.Wrap ] ] ]
-
-                              actions ] ]
-              ) ]
-
-    let private notificationsPanel (notes: Notification list) dispatch =
-        let clearAllButton =
-            Button.create
-                [ Button.background "Transparent"
-                  Button.borderThickness 0.0
-                  Button.padding (4.0, 2.0)
-                  Button.cursor Avalonia.Input.Cursor.Default
-                  Button.onClick (fun _ -> dispatch (NotificationMsg DismissAll))
-                  Button.content (
-                      TextBlock.create
-                          [ TextBlock.text (Localization.resolve TranslationKey.ClearAll [])
-                            TextBlock.fontSize 10.0
-                            TextBlock.foreground Theme.TextMuted ]
-                  ) ]
-            :> IView
+        let headerCell (text: string) (cellWidth: float32) (alignment: TextAlign) : Element =
+            Ui.label
+                (Palette.bodyBold 9.5f Palette.textDim)
+                (text.ToUpperInvariant())
+                [ width cellWidth; textAlign alignment ]
 
         let header =
-            Border.create
-                [ Border.padding (14.0, 10.0)
-                  Border.borderBrush Theme.Border
-                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                  Border.child (
-                      DockPanel.create
-                          [ DockPanel.lastChildFill false
-                            DockPanel.children
-                                [ if not notes.IsEmpty then
-                                      Border.create [ DockPanel.dock Dock.Right; Border.child clearAllButton ]
-                                  StackPanel.create
-                                      [ StackPanel.orientation Orientation.Horizontal
-                                        StackPanel.spacing 6.0
-                                        StackPanel.children
-                                            [ Icons.iconSm IconName.info Theme.Accent
-                                              TextBlock.create
-                                                  [ TextBlock.text (
-                                                        (Localization.resolve TranslationKey.Notifications [])
-                                                            .ToUpperInvariant()
-                                                    )
-                                                    TextBlock.fontSize 10.0
-                                                    TextBlock.fontWeight FontWeight.Black
-                                                    TextBlock.foreground Theme.TextMuted
-                                                    TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                              if not notes.IsEmpty then
-                                                  UI.countBadge notes.Length ] ] ] ]
-                  ) ]
-            :> IView
+            hstack
+                [ widthFill
+                  height 30f
+                  paddingLeft 10f
+                  paddingRight 18f
+                  gap 8f
+                  align Align.Center
+                  background (fill Palette.bgElevated)
+                  borderBottom (stroke Palette.border) ]
+                [ headerCell "#" 24f TextAlign.Center
+                  Ui.label
+                      (Palette.bodyBold 9.5f Palette.textDim)
+                      ((tr TranslationKey.TableClub).ToUpperInvariant())
+                      [ flex 1f; textAlign TextAlign.Left ]
+                  headerCell (tr TranslationKey.TableRecord) 64f TextAlign.Center
+                  headerCell (tr TranslationKey.HomeTableGoalDiff) 44f TextAlign.Center
+                  headerCell (tr TranslationKey.TablePoints) 44f TextAlign.Right ]
 
-        let body =
-            if notes.IsEmpty then
-                Border.create
-                    [ Border.padding (14.0, 16.0)
-                      Border.child (
-                          TextBlock.create
-                              [ TextBlock.text (Localization.resolve TranslationKey.NoNotifications [])
-                                TextBlock.fontSize 12.0
-                                TextBlock.foreground Theme.TextMuted ]
-                      ) ]
-                :> IView
-            else
-                ScrollViewer.create
-                    [ ScrollViewer.maxHeight 260.0
-                      ScrollViewer.content (
-                          StackPanel.create
-                              [ StackPanel.spacing 0.0
-                                StackPanel.children
-                                    [ for note in notes do
-                                          notificationRow note dispatch ] ]
-                      ) ]
-                :> IView
+        let row (table: TableRow) : Element =
+            let badgeColor, badgeText =
+                if table.RowIsUser then
+                    Palette.accent, Palette.bgSidebar
+                elif table.RowPlace <= 4 then
+                    Palette.accentAlt, Palette.onAccent
+                elif table.RowPlace >= 18 then
+                    Palette.danger, Palette.onAccent
+                else
+                    Palette.bgElevated, Palette.textMuted
 
-        UI.panelCard header body
+            hstack
+                [ widthFill
+                  height 32f
+                  paddingLeft 10f
+                  paddingRight 18f
+                  gap 8f
+                  align Align.Center
+                  background (
+                      fill (
+                          if table.RowIsUser then
+                              Palette.accent.WithOpacity 0.08f
+                          else
+                              Color.Transparent
+                      )
+                  )
+                  borderBottom (stroke Palette.border) ]
+                [ hstack
+                      [ width 24f
+                        height 20f
+                        cornerRadius 4f
+                        background (fill badgeColor)
+                        align Align.Center
+                        justify Justify.Center ]
+                      [ Ui.label (Palette.bodyBold 10f badgeText) (string table.RowPlace) [ textAlign TextAlign.Center ] ]
+                  Ui.label
+                      (if table.RowIsUser then
+                           Palette.bodyBold 12f Palette.textMain
+                       else
+                           Palette.body 12f Palette.textSub)
+                      table.RowClub
+                      [ flex 1f; textMaxLines 1 ]
+                  Ui.label
+                      (Palette.body 11f Palette.textMuted)
+                      table.RowRecord
+                      [ width 64f; textAlign TextAlign.Center ]
+                  Ui.label (Palette.body 11f Palette.textMuted) "—" [ width 44f; textAlign TextAlign.Center ]
+                  Ui.label
+                      (Palette.display 13f (if table.RowIsUser then Palette.accent else Palette.textMain))
+                      (string table.RowPoints)
+                      [ width 44f; textAlign TextAlign.Right ] ]
 
-    let private upcomingFixtureRow (fixture: MatchId * MatchFixture) (gs: GameState) =
-        let _, f = fixture
-        let isHome = f.HomeClubId = gs.UserClubId
-        let rivalId = if isHome then f.AwayClubId else f.HomeClubId
-
-        let rival =
-            gs.Clubs |> Map.tryFind rivalId |> Option.map _.Name |> Option.defaultValue "?"
-
-        let locationColor = if isHome then Theme.AccentAlt else Theme.Warning
-
-        Border.create
-            [ Border.padding (14.0, 10.0)
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.child (
-                  Grid.create
-                      [ Grid.columnDefinitions "Auto, *, Auto"
-                        Grid.children
-                            [ Border.create
-                                  [ Grid.column 0
-                                    Border.background (Theme.withAlpha "22" locationColor)
-                                    Border.borderBrush (Theme.withAlpha "55" locationColor)
-                                    Border.borderThickness 1.0
-                                    Border.cornerRadius 4.0
-                                    Border.padding (5.0, 2.0)
-                                    Border.margin (0.0, 0.0, 10.0, 0.0)
-                                    Border.verticalAlignment VerticalAlignment.Center
-                                    Border.child (
-                                        TextBlock.create
-                                            [ TextBlock.text (if isHome then "H" else "A")
-                                              TextBlock.fontSize 9.0
-                                              TextBlock.fontWeight FontWeight.Black
-                                              TextBlock.foreground locationColor ]
-                                    ) ]
-                              TextBlock.create
-                                  [ Grid.column 1
-                                    TextBlock.text rival
-                                    TextBlock.fontSize 12.0
-                                    TextBlock.fontWeight FontWeight.SemiBold
-                                    TextBlock.foreground Theme.TextMain
-                                    TextBlock.verticalAlignment VerticalAlignment.Center ]
-                              TextBlock.create
-                                  [ Grid.column 2
-                                    TextBlock.text (f.ScheduledDate.ToString("dd MMM"))
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.foreground Theme.TextMuted
-                                    TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-              ) ]
-
-    let private upcomingPanel (fixtures: (MatchId * MatchFixture) list) (gs: GameState) =
-        let header =
-            panelHeader IconName.calendar (Localization.resolve TranslationKey.UpcomingFixtures []) None
-
-        let body =
-            if fixtures.IsEmpty then
-                Border.create
-                    [ Border.padding (14.0, 16.0)
-                      Border.child (
-                          TextBlock.create
-                              [ TextBlock.text (Localization.resolve TranslationKey.NoUpcomingFixtures [])
-                                TextBlock.fontSize 12.0
-                                TextBlock.foreground Theme.TextMuted ]
-                      ) ]
-                :> IView
-            else
-                StackPanel.create
-                    [ StackPanel.spacing 0.0
-                      StackPanel.children
-                          [ for fx in fixtures do
-                                upcomingFixtureRow fx gs ] ]
-                :> IView
-
-        UI.panelCard header body
-
-    let private recentResultRow (r: HomePresenter.RecentResultVM) =
-        let resultColor =
-            match r.UserWon with
-            | Some true -> Theme.Success
-            | Some false -> Theme.Danger
-            | None -> Theme.Warning
-
-        Border.create
-            [ Border.padding (14.0, 9.0)
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.child (
-                  Grid.create
-                      [ Grid.columnDefinitions "*, Auto, *"
-                        Grid.children
-                            [ TextBlock.create
-                                  [ Grid.column 0
-                                    TextBlock.text r.HomeName
-                                    TextBlock.fontSize 12.0
-                                    TextBlock.fontWeight FontWeight.SemiBold
-                                    TextBlock.foreground Theme.TextMain
-                                    TextBlock.textAlignment TextAlignment.Right
-                                    TextBlock.verticalAlignment VerticalAlignment.Center ]
-                              Border.create
-                                  [ Grid.column 1
-                                    Border.background (Theme.withAlpha "22" resultColor)
-                                    Border.borderBrush (Theme.withAlpha "55" resultColor)
-                                    Border.borderThickness 1.0
-                                    Border.cornerRadius Theme.RadiusSm
-                                    Border.padding (10.0, 4.0)
-                                    Border.margin (10.0, 0.0)
-                                    Border.verticalAlignment VerticalAlignment.Center
-                                    Border.child (
-                                        TextBlock.create
-                                            [ TextBlock.text $"{r.HomeScore} - {r.AwayScore}"
-                                              TextBlock.fontSize 12.0
-                                              TextBlock.fontWeight FontWeight.Black
-                                              TextBlock.foreground resultColor ]
-                                    ) ]
-                              TextBlock.create
-                                  [ Grid.column 2
-                                    TextBlock.text r.AwayName
-                                    TextBlock.fontSize 12.0
-                                    TextBlock.fontWeight FontWeight.SemiBold
-                                    TextBlock.foreground Theme.TextMain
-                                    TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-              ) ]
-
-    let private recentResultsPanel (results: HomePresenter.RecentResultVM list) =
-        let header =
-            panelHeader MatchEvent.goal (Localization.resolve TranslationKey.RecentResults []) None
-
-        let body =
-            if results.IsEmpty then
-                Border.create
-                    [ Border.padding (14.0, 16.0)
-                      Border.child (
-                          TextBlock.create
-                              [ TextBlock.text (Localization.resolve TranslationKey.NoResultsYet [])
-                                TextBlock.fontSize 12.0
-                                TextBlock.foreground Theme.TextMuted ]
-                      ) ]
-                :> IView
-            else
-                StackPanel.create
-                    [ StackPanel.spacing 0.0
-                      StackPanel.children
-                          [ for r in results do
-                                recentResultRow r ] ]
-                :> IView
-
-        UI.panelCard header body
-
-    let private competitionPicker
-        (groups: (string * Material.Icons.MaterialIconKind * (CompetitionId * string) list) list)
-        (selectedId: CompetitionId)
-        (onSelect: CompetitionId -> unit)
-        =
-        let body =
-            ScrollViewer.create
-                [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-                  ScrollViewer.content (
-                      StackPanel.create
-                          [ StackPanel.spacing 0.0
-                            StackPanel.children
-                                [ for label, icon, items in groups do
-                                      Border.create
-                                          [ Border.padding (14.0, 9.0)
-                                            Border.background Theme.BgElevated
-                                            Border.borderBrush Theme.Border
-                                            Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                                            Border.child (
-                                                StackPanel.create
-                                                    [ StackPanel.orientation Orientation.Horizontal
-                                                      StackPanel.spacing 6.0
-                                                      StackPanel.children
-                                                          [ Icons.iconSm icon Theme.TextDim
-                                                            TextBlock.create
-                                                                [ TextBlock.text label
-                                                                  TextBlock.fontSize 9.0
-                                                                  TextBlock.fontWeight FontWeight.Bold
-                                                                  TextBlock.foreground Theme.TextDim
-                                                                  TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-                                            ) ]
-
-                                      for id, name in items do
-                                          let isActive = selectedId = id
-
-                                          Border.create
-                                              [ Border.background (
-                                                    if isActive then Theme.AccentLight else "Transparent"
-                                                )
-                                                Border.borderBrush (if isActive then Theme.Accent else "Transparent")
-                                                Border.borderThickness (3.0, 0.0, 0.0, 0.0)
-                                                Border.child (
-                                                    Button.create
-                                                        [ Button.horizontalAlignment HorizontalAlignment.Stretch
-                                                          Button.padding (14.0, 9.0)
-                                                          Button.background "Transparent"
-                                                          Button.borderThickness 0.0
-                                                          Button.cornerRadius 0.0
-                                                          Button.cursor Avalonia.Input.Cursor.Default
-                                                          Button.onClick (fun _ -> onSelect id)
-                                                          Button.content (
-                                                              TextBlock.create
-                                                                  [ TextBlock.text name
-                                                                    TextBlock.fontSize 12.0
-                                                                    TextBlock.fontWeight (
-                                                                        if isActive then
-                                                                            FontWeight.SemiBold
-                                                                        else
-                                                                            FontWeight.Medium
-                                                                    )
-                                                                    TextBlock.foreground (
-                                                                        if isActive then Theme.Accent else Theme.TextSub
-                                                                    ) ]
-                                                          ) ]
-                                                ) ] ] ]
-                  ) ]
-            :> IView
-
-        Border.create
-            [ Border.background Theme.BgCard
-              Border.cornerRadius Theme.RadiusLg
-              Border.borderBrush Theme.Border
-              Border.borderThickness 1.0
-              Border.clipToBounds true
-              Border.child body ]
-
-    let private standingsPanel (gs: GameState) (selectedId: CompetitionId) =
-        let rows = HomePresenter.getTableData gs selectedId
-
-        let header =
-            Border.create
-                [ Border.padding (14.0, 10.0)
-                  Border.background Theme.BgElevated
-                  Border.borderBrush Theme.Border
-                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                  Border.child (
-                      Grid.create
-                          [ Grid.columnDefinitions "32, *, 64, 40, 40"
-                            Grid.children
-                                [ TextBlock.create
-                                      [ Grid.column 0
-                                        TextBlock.text "#"
-                                        TextBlock.fontSize 9.0
-                                        TextBlock.fontWeight FontWeight.Bold
-                                        TextBlock.foreground Theme.TextDim
-                                        TextBlock.textAlignment TextAlignment.Center ]
-                                  TextBlock.create
-                                      [ Grid.column 1
-                                        TextBlock.text (
-                                            (Localization.resolve TranslationKey.TableClub []).ToUpperInvariant()
-                                        )
-                                        TextBlock.fontSize 9.0
-                                        TextBlock.fontWeight FontWeight.Bold
-                                        TextBlock.foreground Theme.TextDim ]
-                                  TextBlock.create
-                                      [ Grid.column 2
-                                        TextBlock.text (Localization.resolve TranslationKey.TableRecord [])
-                                        TextBlock.fontSize 9.0
-                                        TextBlock.fontWeight FontWeight.Bold
-                                        TextBlock.foreground Theme.TextDim
-                                        TextBlock.textAlignment TextAlignment.Center ]
-                                  TextBlock.create
-                                      [ Grid.column 3
-                                        TextBlock.text "GD"
-                                        TextBlock.fontSize 9.0
-                                        TextBlock.fontWeight FontWeight.Bold
-                                        TextBlock.foreground Theme.TextDim
-                                        TextBlock.textAlignment TextAlignment.Center ]
-                                  TextBlock.create
-                                      [ Grid.column 4
-                                        TextBlock.text (
-                                            (Localization.resolve TranslationKey.TablePoints []).ToUpperInvariant()
-                                        )
-                                        TextBlock.fontSize 9.0
-                                        TextBlock.fontWeight FontWeight.Bold
-                                        TextBlock.foreground Theme.TextDim
-                                        TextBlock.textAlignment TextAlignment.Right ] ] ]
-                  ) ]
-            :> IView
-
-        let body =
+        let body: Element =
             if rows.IsEmpty then
-                Border.create
-                    [ Border.padding (20.0, 24.0)
-                      Border.child (
-                          StackPanel.create
-                              [ StackPanel.spacing 8.0
-                                StackPanel.horizontalAlignment HorizontalAlignment.Center
-                                StackPanel.children
-                                    [ Icons.iconSm IconName.league Theme.TextDim
-                                      TextBlock.create
-                                          [ TextBlock.text (Localization.resolve TranslationKey.NoStandings [])
-                                            TextBlock.fontSize 12.0
-                                            TextBlock.foreground Theme.TextDim
-                                            TextBlock.horizontalAlignment HorizontalAlignment.Center ] ] ]
-                      ) ]
-                :> IView
+                emptyLine (tr TranslationKey.NoStandings)
             else
-                ScrollViewer.create
-                    [ ScrollViewer.maxHeight 420.0
-                      ScrollViewer.content (
-                          StackPanel.create
-                              [ StackPanel.spacing 0.0
-                                StackPanel.children
-                                    [ for row in rows do
-                                          let isTop4 = row.Pos <= 4
-                                          let isRelegation = row.Pos >= 18
-                                          // Row tint only for user — top/relegation get only badge, not full bg
-                                          let rowBg =
-                                              (if row.IsUser then
-                                                   Theme.withAlpha "14" Theme.Accent
-                                               else
-                                                   "Transparent")
+                ScrollContainer.create
+                    (Palette.uiTheme ())
+                    [ widthFill; maxHeight 420f ]
+                    [ vstack [ widthFill ] [ for table in rows -> row table ] ]
 
-                                          let badgeBg, badgeFg =
-                                              if row.IsUser then Theme.Accent, Theme.BgSidebar
-                                              elif isTop4 then Theme.AccentAlt, "#ffffff"
-                                              elif isRelegation then Theme.Danger, "#ffffff"
-                                              else Theme.BgElevated, Theme.TextMuted
-
-                                          Border.create
-                                              [ Border.background rowBg
-                                                Border.borderBrush (if row.IsUser then Theme.Accent else "Transparent")
-                                                Border.borderThickness (3.0, 0.0, 0.0, 0.0)
-                                                // left accent only for user; top/relegation badge does the job
-                                                Border.padding (8.0, 7.0)
-                                                Border.child (
-                                                    Grid.create
-                                                        [ Grid.columnDefinitions "32, *, 64, 40, 40"
-                                                          Grid.children
-                                                              [ // ── Pos badge — solid, high contrast (fixes Screenshot_20260822_005723)
-                                                                Border.create
-                                                                    [ Grid.column 0
-                                                                      Border.background badgeBg
-                                                                      Border.cornerRadius Theme.RadiusXs
-                                                                      Border.width 22.0
-                                                                      Border.height 20.0
-                                                                      Border.verticalAlignment VerticalAlignment.Center
-                                                                      Border.horizontalAlignment
-                                                                          HorizontalAlignment.Center
-                                                                      Border.child (
-                                                                          TextBlock.create
-                                                                              [ TextBlock.text (string row.Pos)
-                                                                                TextBlock.fontSize 10.0
-                                                                                TextBlock.fontWeight FontWeight.Black
-                                                                                TextBlock.foreground badgeFg
-                                                                                TextBlock.horizontalAlignment
-                                                                                    HorizontalAlignment.Center
-                                                                                TextBlock.verticalAlignment
-                                                                                    VerticalAlignment.Center ]
-                                                                      ) ]
-                                                                TextBlock.create
-                                                                    [ Grid.column 1
-                                                                      TextBlock.text row.TeamName
-                                                                      TextBlock.fontSize 12.0
-                                                                      TextBlock.fontWeight (
-                                                                          if row.IsUser then
-                                                                              FontWeight.Bold
-                                                                          else
-                                                                              FontWeight.Medium
-                                                                      )
-                                                                      TextBlock.foreground (
-                                                                          if row.IsUser then
-                                                                              Theme.TextMain
-                                                                          else
-                                                                              Theme.TextSub
-                                                                      )
-                                                                      TextBlock.verticalAlignment
-                                                                          VerticalAlignment.Center
-                                                                      TextBlock.textTrimming
-                                                                          TextTrimming.CharacterEllipsis ]
-                                                                TextBlock.create
-                                                                    [ Grid.column 2
-                                                                      TextBlock.text row.Stats
-                                                                      TextBlock.fontSize 11.0
-                                                                      TextBlock.foreground Theme.TextMuted
-                                                                      TextBlock.textAlignment TextAlignment.Center
-                                                                      TextBlock.verticalAlignment
-                                                                          VerticalAlignment.Center ]
-                                                                TextBlock.create
-                                                                    [ Grid.column 3
-                                                                      TextBlock.text "—"
-                                                                      TextBlock.fontSize 11.0
-                                                                      TextBlock.foreground Theme.TextMuted
-                                                                      TextBlock.textAlignment TextAlignment.Center
-                                                                      TextBlock.verticalAlignment
-                                                                          VerticalAlignment.Center ]
-                                                                TextBlock.create
-                                                                    [ Grid.column 4
-                                                                      TextBlock.text (string row.Points)
-                                                                      TextBlock.fontSize 12.5
-                                                                      TextBlock.fontWeight FontWeight.Black
-                                                                      TextBlock.foreground (
-                                                                          if row.IsUser then
-                                                                              Theme.Accent
-                                                                          else
-                                                                              Theme.TextMain
-                                                                      )
-                                                                      TextBlock.textAlignment TextAlignment.Right
-                                                                      TextBlock.verticalAlignment
-                                                                          VerticalAlignment.Center ] ] ]
-                                                ) ] ] ]
-                      ) ]
-                :> IView
-
-        UI.panelCard header body
+        Ui.panelCard
+            (panelHeader IconKind.TrophyOutline (tr TranslationKey.StatPosition) [])
+            (vstack [ widthFill ] [ header; body ])
 
     /// What the selected league plays, read from the plans its sides fielded, with where it stands among all leagues
     /// on each dial: "the league that presses most" is a measurement, not a label from the data.
-    let private leagueProfilePanel (gs: GameState) (selectedId: CompetitionId) =
-        let header =
-            panelHeader IconName.tactics (Localization.resolve TranslationKey.LeagueProfileTitle []) None
-
+    let private leagueProfilePanel (gs: GameState) (leagueId: CompetitionId) : Element =
         let leagues = LeagueProfile.rank (fun _ -> 0.0) gs
 
-        let line (text: string) (color: string) =
-            TextBlock.create
-                [ TextBlock.text text
-                  TextBlock.fontSize 12.0
-                  TextBlock.foreground color
-                  TextBlock.textWrapping TextWrapping.Wrap ]
-            :> IView
+        let line (text: string) (color: Color) : Element =
+            Ui.body 12f color text [ textWrap true; widthFill ]
 
-        let body =
-            match leagues |> List.tryFind (fun (competition, _) -> competition.Id = selectedId) with
-            | None -> line (Localization.resolve TranslationKey.LeagueProfileEmpty []) Theme.TextMuted
+        let body: Element =
+            match leagues |> List.tryFind (fun (competition, _) -> competition.Id = leagueId) with
+            | None -> line (tr TranslationKey.LeagueProfileEmpty) Palette.textMuted
             | Some(_, profile) ->
                 let sides = profile.Matches * 2
 
@@ -1126,261 +757,384 @@ module Home =
                     let position =
                         leagues
                         |> List.sortByDescending (snd >> measure)
-                        |> List.findIndex (fun (competition, _) -> competition.Id = selectedId)
+                        |> List.findIndex (fun (competition, _) -> competition.Id = leagueId)
 
                     Localization.resolve
                         TranslationKey.LeagueProfileRank
                         [ "rank", string (position + 1); "count", string leagues.Length ]
 
-                let dial (instruction: Instruction) (measure: LeagueProfile -> float) =
-                    Grid.create
-                        [ Grid.columnDefinitions "*, Auto"
-                          Grid.children
-                              [ TextBlock.create
-                                    [ Grid.column 0
-                                      TextBlock.text (
-                                          Localization.resolve
-                                              TranslationKey.LeagueProfileDial
-                                              [ "dial", Localization.resolve (TacticsText.instruction instruction) []
-                                                "value", (measure profile).ToString("0.0")
-                                                "max", string TacticalInstructions.MaxLevel ]
-                                      )
-                                      TextBlock.fontSize 12.0
-                                      TextBlock.foreground Theme.TextSub ]
-                                TextBlock.create
-                                    [ Grid.column 1
-                                      TextBlock.text (rankOn measure)
-                                      TextBlock.fontSize 11.0
-                                      TextBlock.foreground Theme.TextMuted ] ] ]
-                    :> IView
+                let dial (instruction: Instruction) (measure: LeagueProfile -> float) : Element =
+                    hstack
+                        [ widthFill; gap 8f; align Align.Center ]
+                        [ Ui.body
+                              12f
+                              Palette.textSub
+                              (Localization.resolve
+                                  TranslationKey.LeagueProfileDial
+                                  [ "dial", Localization.resolve (TacticsText.instruction instruction) []
+                                    "value", (measure profile).ToString("0.0")
+                                    "max", string TacticalInstructions.MaxLevel ])
+                              [ flex 1f ]
+                          Ui.body 11f Palette.textMuted (rankOn measure) [] ]
 
-                let percent share = (share * 100.0).ToString("0")
+                let percent (share: float) = (share * 100.0).ToString("0")
 
-                StackPanel.create
-                    [ StackPanel.spacing 6.0
-                      StackPanel.children
-                          [ for record in profile.Philosophies do
-                                Grid.create
-                                    [ Grid.columnDefinitions "*, Auto"
-                                      Grid.children
-                                          [ TextBlock.create
-                                                [ Grid.column 0
-                                                  TextBlock.text (
-                                                      Localization.resolve (TacticsText.philosophy record.Philosophy) []
-                                                  )
-                                                  TextBlock.fontSize 12.5
-                                                  TextBlock.fontWeight FontWeight.Bold
-                                                  TextBlock.foreground Theme.TextMain ]
-                                            TextBlock.create
-                                                [ Grid.column 1
-                                                  TextBlock.text (
-                                                      Localization.resolve
-                                                          TranslationKey.LeagueProfileFielded
-                                                          [ "sides", string record.Fielded
-                                                            "total", string sides
-                                                            "points",
-                                                            (LeagueProfile.pointsPerMatch record).ToString("0.00") ]
-                                                  )
-                                                  TextBlock.fontSize 11.0
-                                                  TextBlock.foreground Theme.TextMuted ] ] ]
-                                :> IView
-                            dial Instruction.PressingIntensity _.Pressing
-                            dial Instruction.DefensiveLine _.DefensiveLine
-                            dial Instruction.Directness _.Directness
-                            dial Instruction.Tempo _.Tempo
-                            dial Instruction.Width _.Width
-                            line
-                                (Localization.resolve
-                                    TranslationKey.LeagueProfileManMarking
-                                    [ "share", percent profile.ManMarking ])
-                                Theme.TextSub
-                            line
-                                (Localization.resolve
-                                    TranslationKey.LeagueProfileFreeMovement
-                                    [ "share", percent profile.FreeMovement ])
-                                Theme.TextSub
-                            line
-                                (Localization.resolve
-                                    TranslationKey.LeagueProfileBasis
-                                    [ "matches", string profile.Matches ])
-                                Theme.TextDim ] ]
-                :> IView
-
-        UI.panelCard header (Border.create [ Border.padding (14.0, 12.0); Border.child body ])
-
-    /// Live dressing-room and market pulse strip on Your Desk so open decisions, ticking promises, incoming bids,
-    /// unsettled players, and market moves are 1 click away between matches.
-    let private clubPulsePanel (gs: GameState) dispatch : IView =
-        let openDecisions = gs.Situations |> List.filter SituationRules.isOpen
-
-        let activePromises = FootballEngine.World.Pulse.Situations.activePromises gs
-
-        let incomingBids =
-            gs.PendingNegotiations.Values
-            |> Seq.filter (fun n -> n.SellerClubId = gs.UserClubId && Negotiation.isOfferMade n)
-            |> Seq.toList
-
-        let unsettledPlayers =
-            GameState.getUserSquad gs
-            |> List.filter (fun p -> p.Mood.Unrest.IsSome || p.Mood.TransferListed)
-
-        let recentDeals = gs.Market.Completed.Length + gs.Market.Loans.Count
-
-        let pulseChip (label: string) (accent: string) (onClick: unit -> unit) : IView =
-            Button.create
-                [ Button.content label
-                  Button.background (Theme.withAlpha "20" accent)
-                  Button.foreground Theme.TextMain
-                  Button.borderBrush accent
-                  Button.borderThickness 1.0
-                  Button.cornerRadius Theme.RadiusPill
-                  Button.padding (12.0, 5.0)
-                  Button.margin (0.0, 0.0, 8.0, 6.0)
-                  Button.fontSize 12.0
-                  Button.fontWeight FontWeight.SemiBold
-                  Button.onClick (fun _ -> onClick ()) ]
-            :> IView
-
-        let chips =
-            [ if not openDecisions.IsEmpty then
-                  let first = openDecisions.Head
-
-                  yield
-                      pulseChip
+                vstack
+                    [ widthFill; gap 6f ]
+                    [ for record in profile.Philosophies do
+                          hstack
+                              [ widthFill; gap 8f; align Align.Center ]
+                              [ Ui.bold
+                                    12.5f
+                                    Palette.textMain
+                                    (Localization.resolve (TacticsText.philosophy record.Philosophy) [])
+                                    [ flex 1f ]
+                                Ui.body
+                                    11f
+                                    Palette.textMuted
+                                    (Localization.resolve
+                                        TranslationKey.LeagueProfileFielded
+                                        [ "sides", string record.Fielded
+                                          "total", string sides
+                                          "points", (LeagueProfile.pointsPerMatch record).ToString("0.00") ])
+                                    [] ]
+                      dial Instruction.PressingIntensity (fun profile -> profile.Pressing)
+                      dial Instruction.DefensiveLine (fun profile -> profile.DefensiveLine)
+                      dial Instruction.Directness (fun profile -> profile.Directness)
+                      dial Instruction.Tempo (fun profile -> profile.Tempo)
+                      dial Instruction.Width (fun profile -> profile.Width)
+                      line
                           (Localization.resolve
-                              TranslationKey.ClubPulseOpenDecisions
-                              [ "count", string openDecisions.Length ])
-                          Theme.Warning
-                          (fun () -> dispatch (Navigate(Route.Inbox(InboxRoute(Some first.MessageId)))))
-              if not activePromises.IsEmpty then
-                  let _, firstPlayer, _ = activePromises.Head
-
-                  yield
-                      pulseChip
+                              TranslationKey.LeagueProfileManMarking
+                              [ "share", percent profile.ManMarking ])
+                          Palette.textSub
+                      line
                           (Localization.resolve
-                              TranslationKey.ClubPulseActivePromises
-                              [ "count", string activePromises.Length ])
-                          Theme.Accent
-                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail firstPlayer))))
-              if not incomingBids.IsEmpty then
-                  yield
-                      pulseChip
-                          (Localization.resolve
-                              TranslationKey.ClubPulseIncomingBids
-                              [ "count", string incomingBids.Length ])
-                          Theme.Success
-                          (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.IncomingOffers)))
-              if not unsettledPlayers.IsEmpty then
-                  let first = unsettledPlayers.Head
+                              TranslationKey.LeagueProfileFreeMovement
+                              [ "share", percent profile.FreeMovement ])
+                          Palette.textSub
+                      line
+                          (Localization.resolve TranslationKey.LeagueProfileBasis [ "matches", string profile.Matches ])
+                          Palette.textDim ]
 
-                  yield
-                      pulseChip
-                          (Localization.resolve
-                              TranslationKey.ClubPulseUnhappyPlayers
-                              [ "count", string unsettledPlayers.Length ])
-                          Theme.Hot
-                          (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail first.Id))))
-              if recentDeals > 0 then
-                  yield
-                      pulseChip
-                          (Localization.resolve TranslationKey.ClubPulseMarketMoves [ "count", string recentDeals ])
-                          Theme.Info
-                          (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.History))) ]
+        Ui.panelCard
+            (panelHeader IconKind.FootballPitch (tr TranslationKey.LeagueProfileTitle) [])
+            (vstack [ widthFill; padding 14f ] [ body ])
 
-        Border.create
-            [ Border.background Theme.BgCard
-              Border.borderBrush Theme.Border
-              Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusLg
-              Border.padding (18.0, 12.0)
-              Border.child (
-                  StackPanel.create
-                      [ StackPanel.spacing 8.0
-                        StackPanel.children
-                            [ UI.eyebrow (Localization.resolve TranslationKey.ClubPulseTitle []) Theme.Accent
-                              if chips.IsEmpty then
-                                  TextBlock.create
-                                      [ TextBlock.text (Localization.resolve TranslationKey.ClubPulseQuiet [])
-                                        TextBlock.fontSize 13.0
-                                        TextBlock.foreground Theme.TextMuted ]
-                              else
-                                  WrapPanel.create [ WrapPanel.children chips ] ] ]
-              ) ]
-        :> IView
+    type private RecentResult =
+        { HomeName: string
+          AwayName: string
+          HomeScore: int
+          AwayScore: int
+          UserWon: bool option }
 
-    let homeView
-        (state: State)
-        (selectedLeagueId: CompetitionId)
-        (onLeagueChange: CompetitionId -> unit)
-        dispatch
-        : IView =
+    let private recentResults (gs: GameState) (count: int) : RecentResult list =
+        gs.Competitions
+        |> Map.toSeq
+        |> Seq.collect (fun (_, competition) -> competition.Fixtures |> Map.toSeq)
+        |> Seq.filter (fun (_, fixture) -> MatchFixture.isPlayed fixture && MatchFixture.involves gs.UserClubId fixture)
+        |> Seq.sortByDescending (fun (_, fixture) -> fixture.ScheduledDate)
+        |> Seq.truncate count
+        |> Seq.choose (fun (_, fixture) ->
+            match fixture.HomeScore, fixture.AwayScore with
+            | Some homeScore, Some awayScore ->
+                let isHome = fixture.HomeClubId = gs.UserClubId
+
+                let userWon =
+                    if isHome then
+                        if homeScore > awayScore then Some true
+                        elif homeScore < awayScore then Some false
+                        else None
+                    elif awayScore > homeScore then
+                        Some true
+                    elif awayScore < homeScore then
+                        Some false
+                    else
+                        None
+
+                Some
+                    { HomeName = Formatters.clubName gs fixture.HomeClubId
+                      AwayName = Formatters.clubName gs fixture.AwayClubId
+                      HomeScore = homeScore
+                      AwayScore = awayScore
+                      UserWon = userWon }
+            | _ -> None)
+        |> Seq.toList
+
+    let private recentResultsPanel (results: RecentResult list) : Element =
+        let row (result: RecentResult) : Element =
+            let resultColor =
+                match result.UserWon with
+                | Some true -> Palette.success
+                | Some false -> Palette.danger
+                | None -> Palette.warning
+
+            hstack
+                [ widthFill
+                  gap 10f
+                  paddingHorizontal 14f
+                  paddingVertical 9f
+                  align Align.Center
+                  borderBottom (stroke Palette.border) ]
+                [ Ui.bold 12f Palette.textMain result.HomeName [ flex 1f; textAlign TextAlign.Right; textMaxLines 1 ]
+                  hstack
+                      [ background (fill (resultColor.WithOpacity 0.13f))
+                        border (stroke (resultColor.WithOpacity 0.33f))
+                        cornerRadius 6f
+                        paddingHorizontal 10f
+                        paddingVertical 3f
+                        align Align.Center ]
+                      [ Ui.label (Palette.display 14f resultColor) $"{result.HomeScore} - {result.AwayScore}" [] ]
+                  Ui.bold 12f Palette.textMain result.AwayName [ flex 1f; textMaxLines 1 ] ]
+
+        Ui.panelCard
+            (panelHeader IconKind.Soccer (tr TranslationKey.RecentResults) [])
+            (vstack
+                [ widthFill ]
+                (if results.IsEmpty then
+                     [ emptyLine (tr TranslationKey.NoResultsYet) ]
+                 else
+                     results |> List.map row))
+
+    let private upcomingFixtures (gs: GameState) (count: int) : (MatchId * MatchFixture) list =
+        gs.Competitions
+        |> Map.toSeq
+        |> Seq.collect (fun (_, competition) -> competition.Fixtures |> Map.toSeq)
+        |> Seq.filter (fun (_, fixture) ->
+            MatchFixture.isPending fixture && MatchFixture.involves gs.UserClubId fixture)
+        |> Seq.sortBy (fun (_, fixture) -> fixture.ScheduledDate)
+        |> Seq.truncate count
+        |> Seq.toList
+
+    let private upcomingPanel (gs: GameState) (fixtures: (MatchId * MatchFixture) list) : Element =
+        let row (_, fixture: MatchFixture) : Element =
+            let isHome = fixture.HomeClubId = gs.UserClubId
+            let rival = Formatters.clubName gs (rivalOf gs fixture)
+            let locationColor = if isHome then Palette.accentAlt else Palette.warning
+
+            let locationTag =
+                tr (
+                    if isHome then
+                        TranslationKey.HomeTag
+                    else
+                        TranslationKey.AwayTag
+                )
+
+            hstack
+                [ widthFill
+                  gap 10f
+                  paddingHorizontal 14f
+                  paddingVertical 10f
+                  align Align.Center
+                  borderBottom (stroke Palette.border) ]
+                [ hstack
+                      [ background (fill (locationColor.WithOpacity 0.13f))
+                        border (stroke (locationColor.WithOpacity 0.33f))
+                        cornerRadius 4f
+                        paddingHorizontal 6f
+                        paddingVertical 2f ]
+                      [ Ui.label (Palette.bodyBold 9.5f locationColor) locationTag [] ]
+                  Ui.body 12.5f Palette.textMain rival [ flex 1f; textMaxLines 1 ]
+                  Ui.body 11f Palette.textMuted (Formatters.shortDate fixture.ScheduledDate) [] ]
+
+        Ui.panelCard
+            (panelHeader IconKind.CalendarMonthOutline (tr TranslationKey.UpcomingFixtures) [])
+            (vstack
+                [ widthFill ]
+                (if fixtures.IsEmpty then
+                     [ emptyLine (tr TranslationKey.NoUpcomingFixtures) ]
+                 else
+                     fixtures |> List.map row))
+
+    /// Every competition the user can read, grouped the way the picker shows them.
+    let private competitionGroups (gs: GameState) : (string * IconKind * (CompetitionId * string) list) list =
+        let all =
+            gs.Competitions
+            |> Map.toList
+            |> List.map (fun (id, competition) -> id, competition.Name, competition.Type)
+            |> List.sortBy (fun (_, name, _) -> name)
+
+        let leagues =
+            all
+            |> List.choose (fun (id, name, kind) ->
+                match kind with
+                | NationalLeague _ -> Some(id, name)
+                | _ -> None)
+
+        let cups =
+            all
+            |> List.choose (fun (id, name, kind) ->
+                match kind with
+                | NationalCup _ -> Some(id, name)
+                | _ -> None)
+
+        let international =
+            all
+            |> List.choose (fun (id, name, kind) ->
+                match kind with
+                | InternationalCup _ -> Some(id, name)
+                | _ -> None)
+
+        [ if not leagues.IsEmpty then
+              ((tr TranslationKey.HomeLeagues).ToUpperInvariant(), IconKind.TrophyOutline, leagues)
+          if not cups.IsEmpty then
+              ((tr TranslationKey.HomeCups).ToUpperInvariant(), IconKind.Stadium, cups)
+          if not international.IsEmpty then
+              ((tr TranslationKey.HomeInternational).ToUpperInvariant(), IconKind.TrophyOutline, international) ]
+
+    let private competitionPicker
+        (groups: (string * IconKind * (CompetitionId * string) list) list)
+        (selected: CompetitionId)
+        (dispatch: Msg -> unit)
+        : Element =
+        vstack
+            [ widthFill
+              background (fill Palette.bgCard)
+              border (stroke Palette.border)
+              cornerRadius 10f
+              overflow Overflow.Hidden ]
+            [ for groupLabel, icon, items in groups do
+                  hstack
+                      [ widthFill
+                        gap 6f
+                        paddingHorizontal 14f
+                        paddingVertical 9f
+                        align Align.Center
+                        background (fill Palette.bgElevated)
+                        borderBottom (stroke Palette.border) ]
+                      [ UiIcons.draw icon 13f Palette.textDim
+                        Ui.eyebrowColor groupLabel Palette.textDim [] ]
+
+                  for competitionId, name in items do
+                      let isActive = selected = competitionId
+
+                      hstack
+                          [ widthFill
+                            height 34f
+                            gap 0f
+                            align Align.Center
+                            background (
+                                fill (
+                                    if isActive then
+                                        Palette.accent.WithOpacity 0.12f
+                                    else
+                                        Color.Transparent
+                                )
+                            )
+                            cursor Fenix.Platform.Cursor.Hand
+                            onClick (fun () -> dispatch (ChangeLeague competitionId)) ]
+                          [ hstack
+                                [ width 3f
+                                  heightFill
+                                  background (fill (if isActive then Palette.accent else Color.Transparent)) ]
+                                []
+                            Ui.label
+                                (if isActive then
+                                     Palette.bodyBold 12f Palette.accent
+                                 else
+                                     Palette.body 12f Palette.textSub)
+                                name
+                                [ paddingLeft 11f; textMaxLines 1 ] ] ]
+
+    let private notificationRow (dispatch: Msg -> unit) (note: Notification) : Element =
+        let color =
+            match note.Icon with
+            | IconKind.Trophy
+            | IconKind.CheckCircleOutline -> Palette.accent
+            | IconKind.ArrowUpBoldCircleOutline -> Palette.success
+            | IconKind.ArrowDownBoldCircleOutline
+            | IconKind.AlertCircleOutline -> Palette.danger
+            | IconKind.FlagCheckered -> Palette.warning
+            | _ -> Palette.textMuted
+
+        hstack
+            [ widthFill
+              gap 10f
+              paddingHorizontal 14f
+              paddingVertical 10f
+              align Align.Start
+              background (fill (color.WithOpacity 0.04f))
+              borderBottom (stroke Palette.border) ]
+            [ UiIcons.draw note.Icon 16f color
+              vstack
+                  [ flex 1f; gap 2f ]
+                  [ Ui.bold 12f Palette.textMain note.Title [ textWrap true ]
+                    if note.Body <> "" then
+                        Ui.body 11f Palette.textMuted note.Body [ textWrap true ] ]
+              hstack
+                  [ paddingHorizontal 4f
+                    paddingVertical 2f
+                    cursor Fenix.Platform.Cursor.Hand
+                    tooltip (tr TranslationKey.HomeDismissNotification)
+                    onClick (fun () -> dispatch (NotificationMsg(DismissNotification note.Id))) ]
+                  [ UiIcons.draw IconKind.Close 11f Palette.textMuted ] ]
+
+    let private notificationsPanel (state: State) (dispatch: Msg -> unit) : Element =
+        let notes = state.Notifications
+
+        let trailing: Element list =
+            if notes.IsEmpty then
+                []
+            else
+                [ Ui.countBadge notes.Length
+                  linkLabel (tr TranslationKey.ClearAll) (fun () -> dispatch (NotificationMsg DismissAll)) ]
+
+        let body: Element =
+            if notes.IsEmpty then
+                emptyLine (tr TranslationKey.NoNotifications)
+            else
+                ScrollContainer.create
+                    (Palette.uiTheme ())
+                    [ widthFill; maxHeight 260f ]
+                    [ vstack [ widthFill ] [ for note in notes -> notificationRow dispatch note ] ]
+
+        Ui.panelCard
+            (panelHeader IconKind.InformationOutline (tr TranslationKey.Notifications) trailing)
+            (vstack [ widthFill ] [ body ])
+
+    /// Competition picker, the selected league's table, its profile and recent results on the left; upcoming
+    /// fixtures and notifications on the right.
+    let private bodyColumns (state: State) (gs: GameState) (dispatch: Msg -> unit) : Element =
+        hstack
+            [ widthFill; gap 20f; align Align.Start ]
+            [ vstack
+                  [ flex 1.6f; gap 16f ]
+                  [ hstack
+                        [ widthFill; gap 12f; align Align.Start ]
+                        [ vstack
+                              [ width 190f; shrink 0f ]
+                              [ competitionPicker (competitionGroups gs) state.SelectedLeagueId dispatch ]
+                          vstack
+                              [ flex 1f; gap 16f ]
+                              [ standingsPanel gs state.SelectedLeagueId
+                                leagueProfilePanel gs state.SelectedLeagueId
+                                recentResultsPanel (recentResults gs 5) ] ] ]
+              vstack
+                  [ flex 1f; gap 16f ]
+                  [ upcomingPanel gs (upcomingFixtures gs 5); notificationsPanel state dispatch ] ]
+
+    let private userStanding (gs: GameState) (leagueId: CompetitionId) =
+        gs.Competitions.TryFind leagueId
+        |> Option.bind (fun competition ->
+            let sorted = Competition.rankedStandings competition |> List.indexed
+
+            sorted
+            |> List.tryFind (fun (_, (clubId, _)) -> clubId = gs.UserClubId)
+            |> Option.map (fun (index, (_, standing)) -> index + 1, sorted.Length, standing))
+
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
-            let compact = compactViewport ()
-            let userTeam = gs.Clubs[gs.UserClubId]
-
-            let upcomingFixtures = HomePresenter.getUpcomingFixtures gs 5
-            let recentResults = HomePresenter.getRecentResults gs 5
-            let userStanding = HomePresenter.getUserStanding gs selectedLeagueId
-            let groups = HomePresenter.getGroupedCompetitions gs
-
             let pos, total, standing =
-                match userStanding with
+                match userStanding gs state.SelectedLeagueId with
                 | Some(p, t, s) -> Some p, Some t, Some s
                 | None -> None, None, None
 
-            let bodyColumns: IView =
-                if compact then
-                    StackPanel.create
-                        [ StackPanel.spacing 16.0
-                          StackPanel.children
-                              [ competitionPicker groups selectedLeagueId onLeagueChange
-                                standingsPanel gs selectedLeagueId
-                                leagueProfilePanel gs selectedLeagueId
-                                recentResultsPanel recentResults
-                                upcomingPanel upcomingFixtures gs
-                                notificationsPanel state.Notifications dispatch ] ]
-                    :> IView
-                else
-                    Grid.create
-                        [ Grid.columnDefinitions "1.6*, 20, 1*"
-                          Grid.children
-                              [ Grid.create
-                                    [ Grid.column 0
-                                      Grid.columnDefinitions "190, 12, *"
-                                      Grid.children
-                                          [ Border.create
-                                                [ Grid.column 0
-                                                  Border.verticalAlignment VerticalAlignment.Top
-                                                  Border.child (
-                                                      competitionPicker groups selectedLeagueId onLeagueChange
-                                                  ) ]
-                                            StackPanel.create
-                                                [ Grid.column 2
-                                                  StackPanel.spacing 16.0
-                                                  StackPanel.children
-                                                      [ standingsPanel gs selectedLeagueId
-                                                        leagueProfilePanel gs selectedLeagueId
-                                                        recentResultsPanel recentResults ] ] ] ]
-                                StackPanel.create
-                                    [ Grid.column 2
-                                      StackPanel.spacing 16.0
-                                      StackPanel.children
-                                          [ upcomingPanel upcomingFixtures gs
-                                            notificationsPanel state.Notifications dispatch ] ] ] ]
-                    :> IView
-
-            ScrollViewer.create
-                [ ScrollViewer.content (
-                      StackPanel.create
-                          [ StackPanel.margin (24.0, 12.0, 24.0, 28.0)
-                            StackPanel.spacing 16.0
-                            StackPanel.children
-                                [ CareerJourney.home state dispatch
-                                  clubPulsePanel gs dispatch
-                                  inboxPreview gs dispatch
-                                  worldPanel gs dispatch
-                                  summaryBar compact userTeam pos total standing
-                                  bodyColumns ] ]
-                  ) ]
-        | _ -> Border.create [] :> IView
+            Ui.scrollPage
+                [ careerJourney state gs dispatch
+                  clubPulsePanel gs dispatch
+                  inboxPreview gs dispatch
+                  worldPanel gs dispatch
+                  summaryBar gs pos total standing
+                  bodyColumns state gs dispatch ]
+        | _ -> vstack [] []

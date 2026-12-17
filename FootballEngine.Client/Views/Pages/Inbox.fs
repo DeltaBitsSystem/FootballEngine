@@ -1,56 +1,57 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
 open System
-open Avalonia.Controls
-open Avalonia.Controls.Primitives
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open Fenix.Core
+open Fenix.Dsl
+open Fenix.Dsl.Props
 open FootballEngine
-open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
+open FootballEngine.AppTypes
 open FootballEngine.Domain
-open FootballEngine.Components
-open FootballEngine.Icons
 open FootballEngine.Routing
+open FootballEngine.Views.Ui
 
-module InboxPresenter =
-    let categoryIcon (category: InboxMessageCategory) =
+module InboxView =
+
+    let private categoryColor (category: InboxMessageCategory) =
         match category with
-        | Development -> IconName.school
-        | Transfer -> ClubIcon.transfer
-        | BoardUpdate -> IconName.bullhorn
-        | MatchReport -> MatchEvent.goal
-        | InjuryMessage -> PlayerIcon.injured
-        | Contract -> IconName.fileDocumentEdit
-        | Situation -> IconName.decision
+        | Development -> Palette.accent
+        | Transfer -> Palette.success
+        | BoardUpdate -> Palette.warning
+        | MatchReport -> Palette.accentAlt
+        | InjuryMessage -> Palette.danger
+        | Contract -> Palette.textMuted
+        | Situation -> Palette.hot
 
-    let categoryColor (category: InboxMessageCategory) =
+    let private categoryIcon (category: InboxMessageCategory) =
         match category with
-        | Development -> Theme.Accent
-        | Transfer -> Theme.Success
-        | BoardUpdate -> Theme.Warning
-        | MatchReport -> Theme.AccentAlt
-        | InjuryMessage -> Theme.Danger
-        | Contract -> Theme.TextMuted
-        | Situation -> Theme.Hot
+        | Development -> IconKind.School
+        | Transfer -> IconKind.HandshakeOutline
+        | BoardUpdate -> IconKind.Bullhorn
+        | MatchReport -> IconKind.Soccer
+        | InjuryMessage -> IconKind.HeartPulse
+        | Contract -> IconKind.FileDocumentEditOutline
+        | Situation -> IconKind.HelpCircleOutline
 
-    let categoryLabel (category: InboxMessageCategory) =
-        match category with
-        | Development -> "DEVELOPMENT"
-        | Transfer -> "TRANSFER"
-        | BoardUpdate -> "BOARD"
-        | MatchReport -> "MATCH"
-        | InjuryMessage -> "INJURY"
-        | Contract -> "CONTRACT"
-        | Situation -> "DECISION"
+    let private categoryLabel (category: InboxMessageCategory) =
+        let key =
+            match category with
+            | Development -> TranslationKey.CategoryDevelopment
+            | Transfer -> TranslationKey.CategoryTransfer
+            | BoardUpdate -> TranslationKey.CategoryBoard
+            | MatchReport -> TranslationKey.CategoryMatch
+            | InjuryMessage -> TranslationKey.CategoryInjury
+            | Contract -> TranslationKey.CategoryContract
+            | Situation -> TranslationKey.InboxCategorySituation
 
-    let situationOf (gs: GameState) (message: InboxMessage) : Situation option =
-        gs.Situations |> List.tryFind (fun s -> s.MessageId = message.Id)
+        Localization.resolve key []
+
+    let private situationOf (gs: GameState) (message: InboxMessage) : Situation option =
+        gs.Situations
+        |> List.tryFind (fun situation -> situation.MessageId = message.Id)
 
     /// The subject and body a situation is written with; names come from the world, the words are the client's.
-    let situationText (gs: GameState) (situation: Situation) : string * string =
+    let private situationText (gs: GameState) (situation: Situation) : string * string =
         let subject, body =
             match situation.Kind with
             | SituationKind.WageDemand _ -> TranslationKey.SituationWageSubject, TranslationKey.SituationWageBody
@@ -70,7 +71,7 @@ module InboxPresenter =
 
         Localization.resolve subject parameters, Localization.resolve body parameters
 
-    let choiceLabel (choice: SituationChoice) : string =
+    let private choiceLabel (choice: SituationChoice) : string =
         let key =
             match choice with
             | SituationChoice.RaiseSalary -> TranslationKey.ChoiceRaiseSalary
@@ -91,497 +92,206 @@ module InboxPresenter =
 
         Localization.resolve key []
 
-    let getMessageList (state: State) =
-        match state.Mode with
-        | InGame(gs, _) -> InboxSlice.Query.filteredMessages gs state.Inbox
-        | _ -> []
+    let private areaOf (category: InboxMessageCategory) : TranslationKey * Route =
+        match category with
+        | Transfer -> TranslationKey.TransferMarket, Route.Transfers TransferRoute.Market
+        | InjuryMessage
+        | Contract -> TranslationKey.Squad, Route.Squad SquadRoute.All
+        | Development -> TranslationKey.Training, Route.Training TrainingRoute.Overview
+        | MatchReport -> TranslationKey.Calendar, Route.Calendar
+        | BoardUpdate
+        | Situation -> TranslationKey.Today, Route.Home
 
-    let getSelectedMessage (state: State) =
-        match state.Mode with
-        | InGame(gs, _) ->
-            match state.Inbox.SelectedMessageId with
-            | Some id -> gs.Inbox |> List.tryFind (fun m -> m.Id = id)
-            | None -> None
-        | _ -> None
+    let private hasOpenAction (message: InboxMessage) =
+        message.RequiresAction && message.ActionTaken <> Some true
 
-module Inbox =
+    let private listRow (message: InboxMessage) (selected: bool) (currentDate: DateTime) (dispatch: Msg -> unit) =
+        let color = categoryColor message.Category
+        let unread = not message.IsRead
 
-    let private messageListItem (message: InboxMessage) (isSelected: bool) (currentDate: DateTime) dispatch =
-        let categoryColor = InboxPresenter.categoryColor message.Category
-        let categoryIcon = InboxPresenter.categoryIcon message.Category
-        let dateStr = Formatters.relativeDate message.Date currentDate
-
-        let hasAction =
-            message.RequiresAction
-            && (message.ActionTaken.IsNone || message.ActionTaken = Some false)
-
-        Button.create
-            [ Button.background (SelectionStyle.rowBgColor isSelected categoryColor)
-              Button.borderBrush (SelectionStyle.rowBorderColor isSelected (Theme.withAlpha "60" categoryColor))
-              Button.borderThickness (2.0, 0.0, 0.0, 1.0)
-              Button.padding 0.0
-              Button.horizontalAlignment HorizontalAlignment.Stretch
-              Button.horizontalContentAlignment HorizontalAlignment.Stretch
-              Button.onClick (fun _ -> dispatch (InboxMsg(InboxMsg.SelectMessage message.Id)))
-              Button.content (
-                  Grid.create
-                      [ Grid.columnDefinitions (ColumnDefs.toGridString ColumnDefs.inboxListCols)
-                        Grid.rowDefinitions "Auto, Auto"
-                        Grid.margin (12.0, 10.0)
-                        Grid.children
-                            [ Border.create
-                                  [ Grid.column 0
-                                    Grid.rowSpan 2
-                                    Border.background (Theme.withAlpha "20" categoryColor)
-                                    Border.cornerRadius 8.0
-                                    Border.padding 8.0
-                                    Border.margin (0.0, 0.0, 10.0, 0.0)
-                                    Border.verticalAlignment VerticalAlignment.Center
-                                    Border.child (Icons.iconSm categoryIcon categoryColor) ]
-
-                              StackPanel.create
-                                  [ Grid.column 1
-                                    Grid.row 0
-                                    StackPanel.orientation Orientation.Vertical
-                                    StackPanel.spacing 6.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text message.Subject
-                                                TextBlock.fontSize 12.0
-                                                TextBlock.fontWeight (
-                                                    if not message.IsRead then
-                                                        FontWeight.SemiBold
-                                                    else
-                                                        FontWeight.Normal
-                                                )
-                                                TextBlock.foreground (
-                                                    if not message.IsRead then Theme.TextMain else Theme.TextSub
-                                                )
-                                                TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
-                                          if hasAction then
-                                              Border.create
-                                                  [ Border.background (Theme.withAlpha "25" Theme.Warning)
-                                                    Border.borderBrush (Theme.withAlpha "60" Theme.Warning)
-                                                    Border.borderThickness 1.0
-                                                    Border.cornerRadius 3.0
-                                                    Border.padding (5.0, 1.0)
-                                                    Border.child (
-                                                        TextBlock.create
-                                                            [ TextBlock.text (
-                                                                  Localization.resolve TranslationKey.InboxDecisions []
-                                                              )
-                                                              TextBlock.fontSize 8.0
-                                                              TextBlock.fontWeight FontWeight.Bold
-                                                              TextBlock.foreground Theme.Warning ]
-                                                    ) ]
-                                              :> IView
-                                          else
-                                              TextBlock.create [ TextBlock.text "" ] :> IView ] ]
-
-                              StackPanel.create
-                                  [ Grid.column 2
-                                    Grid.row 0
-                                    StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 6.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ if not message.IsRead then
-                                              Border.create
-                                                  [ Border.width 7.0
-                                                    Border.height 7.0
-                                                    Border.cornerRadius 3.5
-                                                    Border.background categoryColor
-                                                    Border.verticalAlignment VerticalAlignment.Center ]
-                                              :> IView
-                                          else
-                                              TextBlock.create [ TextBlock.text "" ] :> IView
-                                          TextBlock.create
-                                              [ TextBlock.text dateStr
-                                                TextBlock.fontSize 10.0
-                                                TextBlock.foreground Theme.TextMuted
-                                                TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-
-                              TextBlock.create
-                                  [ Grid.column 1
-                                    Grid.row 1
-                                    Grid.columnSpan 2
-                                    TextBlock.text message.Body
-                                    TextBlock.fontSize 10.0
-                                    TextBlock.foreground Theme.TextMuted
-                                    TextBlock.textTrimming TextTrimming.CharacterEllipsis
-                                    TextBlock.margin (0.0, 3.0, 0.0, 0.0) ] ] ]
-              ) ]
-        |> View.withKey $"inbox-{MessageId.value message.Id}"
-        :> IView
+        hstack
+            [ widthFill
+              padding 12f
+              gap 10f
+              cornerRadius 8f
+              align Align.Start
+              background (
+                  fill (
+                      if selected then
+                          color.WithOpacity 0.12f
+                      else
+                          Color.Transparent
+                  )
+              )
+              borderBottom (stroke Palette.border)
+              cursor Fenix.Platform.Cursor.Hand
+              onClick (fun () -> dispatch (InboxMsg(InboxMsg.SelectMessage message.Id))) ]
+            [ hstack
+                  [ width 3f
+                    height 34f
+                    cornerRadius 2f
+                    background (fill (if selected then color else Color.Transparent)) ]
+                  []
+              hstack
+                  [ width 30f
+                    height 30f
+                    cornerRadius 8f
+                    shrink 0f
+                    align Align.Center
+                    justify Justify.Center
+                    background (fill (color.WithOpacity 0.14f)) ]
+                  [ UiIcons.draw (categoryIcon message.Category) 16f color ]
+              vstack
+                  [ gap 3f; width 292f; overflow Overflow.Hidden ]
+                  [ hstack
+                        [ widthFill; gap 6f; align Align.Center ]
+                        [ label
+                              (if unread then
+                                   Palette.bodyBold 12.5f Palette.textMain
+                               else
+                                   Palette.body 12.5f Palette.textSub)
+                              message.Subject
+                              [ grow 1f; textMaxLines 1 ]
+                          if hasOpenAction message then
+                              Ui.badge (Localization.resolve TranslationKey.InboxDecisions []) Palette.warning
+                          if unread then
+                              hstack [ width 7f; height 7f; cornerRadius 4f; shrink 0f; background (fill color) ] []
+                          label
+                              (Palette.body 10.5f Palette.textDim)
+                              (Formatters.relativeDate message.Date currentDate)
+                              [ shrink 0f ] ]
+                    Ui.body 11f Palette.textMuted message.Body [ textMaxLines 1; widthFill ] ] ]
 
     let private messageList
         (messages: InboxMessage list)
         (selectedId: MessageId option)
         (currentDate: DateTime)
-        dispatch
-        =
-        let unreadCount = messages |> List.filter (fun m -> not m.IsRead) |> List.length
+        (dispatch: Msg -> unit)
+        : Element =
+        Ui.card
+            [ width 400f; shrink 0f; padding 8f; gap 2f ]
+            [ for message in messages -> listRow message (selectedId = Some message.Id) currentDate dispatch ]
 
-        let header =
-            Border.create
-                [ Border.padding (14.0, 11.0)
-                  Border.borderBrush Theme.Border
+    let private detail (game: GameState) (message: InboxMessage) (dispatch: Msg -> unit) : Element =
+        let color = categoryColor message.Category
+        let hasAction = hasOpenAction message
+        let found = situationOf game message
+        let situation = found |> Option.filter SituationRules.isOpen
 
-                  Border.child (
-                      Grid.create
-                          [ Grid.columnDefinitions "*, Auto"
-                            Grid.children
-                                [ StackPanel.create
-                                      [ StackPanel.orientation Orientation.Horizontal
-                                        StackPanel.spacing 6.0
-                                        StackPanel.verticalAlignment VerticalAlignment.Center
-                                        StackPanel.children
-                                            [ Icons.icon IconName.inbox 18.0 Theme.Accent
-                                              UI.display
-                                                  (Localization.resolve TranslationKey.InboxTitle [])
-                                                  22.0
-                                                  Theme.TextMain ] ]
-                                  if unreadCount > 0 then
-                                      Border.create
-                                          [ Grid.column 1
-                                            Border.background Theme.Accent
+        let subject, body =
+            match found with
+            | Some situationFound -> situationText game situationFound
+            | None -> message.Subject, message.Body
 
+        let areaKey, areaRoute = areaOf message.Category
 
-                                            Border.verticalAlignment VerticalAlignment.Center
-                                            Border.child (
-                                                TextBlock.create
-                                                    [ TextBlock.text $"{unreadCount} unread"
-                                                      TextBlock.fontSize 9.0
-                                                      TextBlock.fontWeight FontWeight.Bold
-                                                      TextBlock.foreground Theme.BgSidebar ]
-                                            ) ]
-                                      :> IView
-                                  else
-                                      TextBlock.create [ Grid.column 1; TextBlock.text "" ] :> IView ] ]
-                  ) ]
-            :> IView
+        Ui.card
+            [ flex 1f; padding 22f; gap 12f ]
+            [ hstack
+                  [ widthFill; gap 12f; align Align.Start ]
+                  [ vstack
+                        [ gap 10f; flex 1f ]
+                        [ Ui.badge (categoryLabel message.Category) color
+                          label (Palette.display 22f Palette.textMain) subject [ textWrap true ]
+                          hstack
+                              [ gap 8f; align Align.Center ]
+                              [ UiIcons.draw (categoryIcon message.Category) 14f color
+                                Ui.bold 11f Palette.textSub message.From []
+                                Ui.body 11f Palette.textMuted "·" []
+                                Ui.body 11f Palette.textMuted (Formatters.relativeDate message.Date game.CurrentDate) [] ] ]
+                    if hasAction && situation.IsNone then
+                        hstack
+                            [ tooltip (Localization.resolve TranslationKey.MarkReviewedHint []) ]
+                            [ Ui.primaryButton (Localization.resolve TranslationKey.MarkReviewed []) None (fun () ->
+                                  dispatch (InboxMsg(InboxMsg.MarkActionTaken message.Id))) ] ]
+              Ui.divider
+              Ui.body 14f Palette.textSub body [ textWrap true; widthFill ]
+              match situation with
+              | Some open' ->
+                  Ui.divider
 
-        let body =
-            if messages.IsEmpty then
-                Border.create
-                    [ Border.child (
-                          StackPanel.create
-                              [ StackPanel.horizontalAlignment HorizontalAlignment.Center
-                                StackPanel.children
-                                    [ Icons.icon IconName.inboxArrowDown 36.0 (Theme.withAlpha "80" Theme.TextMuted)
-                                      TextBlock.create
-                                          [ TextBlock.text "No messages yet"
-                                            TextBlock.fontSize 13.0
-                                            TextBlock.foreground Theme.TextMuted
-                                            TextBlock.horizontalAlignment HorizontalAlignment.Center ]
-                                      TextBlock.create
-                                          [ TextBlock.text "Messages will appear here as\nyour season progresses"
-                                            TextBlock.fontSize 10.0
-                                            TextBlock.foreground (Theme.withAlpha "80" Theme.TextMuted)
-                                            TextBlock.textAlignment TextAlignment.Center
-                                            TextBlock.horizontalAlignment HorizontalAlignment.Center ] ] ]
-                      ) ]
-                :> IView
-            else
-                ScrollViewer.create
-                    [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-                      ScrollViewer.content (
-                          StackPanel.create
-                              [ StackPanel.children
-                                    [ for msg in messages do
-                                          messageListItem msg (selectedId = Some msg.Id) currentDate dispatch ] ]
-                      ) ]
-                :> IView
+                  hstack
+                      [ gap 10f; wrap Wrap ]
+                      [ for choice in open'.Options ->
+                            Ui.secondaryButton (choiceLabel choice) None (fun () ->
+                                dispatch (InboxMsg(InboxMsg.AnswerSituation(open'.Id, choice)))) ]
+              | None -> ()
+              Ui.divider
+              hstack
+                  [ gap 10f; wrap Wrap ]
+                  [ Ui.secondaryButton
+                        (Localization.resolve TranslationKey.ReviewArea [ "area", Localization.resolve areaKey [] ])
+                        None
+                        (fun () -> dispatch (Navigate areaRoute)) ] ]
 
-        UI.panelCard header body
+    let private noSelection: Element =
+        Ui.card
+            [ flex 1f; padding 24f ]
+            [ Ui.emptyState
+                  IconKind.EmailOutline
+                  (Localization.resolve TranslationKey.InboxSelectMessage [])
+                  (Localization.resolve TranslationKey.InboxSelectMessageHint []) ]
 
-    let private messageDetail (game: GameState option) (message: InboxMessage option) (currentDate: DateTime) dispatch =
-        match message with
-        | None ->
-            Border.create
-                [ Border.background Theme.BgCard
-                  Border.borderBrush Theme.Border
-                  Border.borderThickness 1.0
-                  Border.cornerRadius 10.0
-                  Border.child (
-                      StackPanel.create
-                          [ StackPanel.spacing 12.0
-                            StackPanel.horizontalAlignment HorizontalAlignment.Center
-                            StackPanel.verticalAlignment VerticalAlignment.Center
-                            StackPanel.children
-                                [ Icons.icon IconName.mailOpen 44.0 (Theme.withAlpha "60" Theme.TextMuted)
-                                  TextBlock.create
-                                      [ TextBlock.text "Select a message"
-                                        TextBlock.fontSize 14.0
-                                        TextBlock.fontWeight FontWeight.SemiBold
-                                        TextBlock.foreground Theme.TextMuted
-                                        TextBlock.horizontalAlignment HorizontalAlignment.Center ]
-                                  TextBlock.create
-                                      [ TextBlock.text "Choose a message from the list to read it"
-                                        TextBlock.fontSize 11.0
-                                        TextBlock.foreground (Theme.withAlpha "80" Theme.TextMuted)
-                                        TextBlock.horizontalAlignment HorizontalAlignment.Center ] ] ]
-                  ) ]
-            :> IView
+    let view (state: State) (dispatch: Msg -> unit) : Element =
+        match state.Mode with
+        | InGame(gs, _) ->
+            let messages = InboxSlice.Query.filteredMessages gs state.Inbox
 
-        | Some msg ->
-            let categoryColor = InboxPresenter.categoryColor msg.Category
-            let categoryIcon = InboxPresenter.categoryIcon msg.Category
-            let categoryLabel = InboxPresenter.categoryLabel msg.Category
-            let dateStr = Formatters.relativeDate msg.Date currentDate
+            let selected =
+                InboxSlice.Query.selectedMessage gs state.Inbox
+                |> Option.orElse (List.tryHead messages)
 
-            let hasAction =
-                msg.RequiresAction && (msg.ActionTaken.IsNone || msg.ActionTaken = Some false)
+            let selectedId = selected |> Option.map _.Id
 
-            let found = game |> Option.bind (fun gs -> InboxPresenter.situationOf gs msg)
+            let unreadCount =
+                messages |> List.filter (fun message -> not message.IsRead) |> List.length
 
-            let situation = found |> Option.filter SituationRules.isOpen
+            let unreadContext =
+                if unreadCount > 0 then
+                    Some(Localization.resolve TranslationKey.InboxUnreadCount [ "count", string unreadCount ])
+                else
+                    None
 
-            let subject, body =
-                match game, found with
-                | Some gs, Some situationFound -> InboxPresenter.situationText gs situationFound
-                | _ -> msg.Subject, msg.Body
+            let filterButton (text: string) (active: bool) (action: unit -> unit) : Element =
+                if active then
+                    Ui.primaryButton text None action
+                else
+                    Ui.secondaryButton text None action
 
-            let area, route =
-                match msg.Category with
-                | Transfer -> TranslationKey.TransferMarket, Route.Transfers TransferRoute.Market
-                | InjuryMessage
-                | Contract -> TranslationKey.Squad, Route.Squad SquadRoute.All
-                | Development -> TranslationKey.Training, Route.Training TrainingRoute.Overview
-                | MatchReport -> TranslationKey.Calendar, Route.Calendar
-                | BoardUpdate -> TranslationKey.Today, Route.Home
-                | Situation -> TranslationKey.Today, Route.Home
+            let allActive = not state.Inbox.RequiresActionOnly && not state.Inbox.UnreadOnly
 
-            let choiceBar: IView =
-                match situation with
-                | Some open' ->
-                    Border.create
-                        [ DockPanel.dock Dock.Bottom
-                          Border.padding (20.0, 12.0)
-                          Border.borderBrush Theme.Border
-                          Border.borderThickness (0.0, 1.0, 0.0, 0.0)
-                          Border.child (
-                              StackPanel.create
-                                  [ StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 8.0
-                                    StackPanel.children
-                                        [ for choice in open'.Options do
-                                              UI.secondaryButton
-                                                  (InboxPresenter.choiceLabel choice)
-                                                  None
-                                                  UI.ControlState.Default
-                                                  (fun _ -> dispatch (InboxMsg(AnswerSituation(open'.Id, choice)))) ] ]
-                          ) ]
-                    :> IView
-                | None -> TextBlock.create [ TextBlock.text "" ] :> IView
+            let content =
+                if messages.IsEmpty then
+                    Ui.card
+                        [ widthFill ]
+                        [ Ui.emptyState
+                              IconKind.InboxArrowDown
+                              (Localization.resolve TranslationKey.NoMessagesInFilter [])
+                              (Localization.resolve TranslationKey.ClearFilters []) ]
+                else
+                    hstack
+                        [ gap 16f; align Align.Start; widthFill ]
+                        [ messageList messages selectedId gs.CurrentDate dispatch
+                          match selected with
+                          | Some message -> detail gs message dispatch
+                          | None -> noSelection ]
 
-            Border.create
-                [ Border.background Theme.BgCard
-                  Border.borderBrush Theme.Border
-                  Border.borderThickness 1.0
-                  Border.cornerRadius 10.0
-                  Border.clipToBounds true
-                  Border.child (
-                      DockPanel.create
-                          [ DockPanel.lastChildFill true
-                            DockPanel.children
-                                [ Border.create
-                                      [ DockPanel.dock Dock.Top
-                                        Border.padding (20.0, 16.0)
-                                        Border.borderBrush Theme.Border
-                                        Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                                        Border.child (
-                                            StackPanel.create
-                                                [ StackPanel.spacing 10.0
-                                                  StackPanel.children
-                                                      [ Border.create
-                                                            [ Border.background (Theme.withAlpha "20" categoryColor)
-                                                              Border.cornerRadius 3.0
-                                                              Border.padding (6.0, 2.0)
-                                                              Border.horizontalAlignment HorizontalAlignment.Left
-                                                              Border.child (
-                                                                  TextBlock.create
-                                                                      [ TextBlock.text categoryLabel
-                                                                        TextBlock.fontSize 9.0
-                                                                        TextBlock.fontWeight FontWeight.Bold
-                                                                        TextBlock.foreground categoryColor ]
-                                                              ) ]
-                                                        TextBlock.create
-                                                            [ TextBlock.text subject
-                                                              TextBlock.fontSize 16.0
-                                                              TextBlock.fontWeight FontWeight.Bold
-                                                              TextBlock.foreground Theme.TextMain
-                                                              TextBlock.textWrapping TextWrapping.Wrap ]
-                                                        Grid.create
-                                                            [ Grid.columnDefinitions "*, Auto"
-                                                              Grid.children
-                                                                  [ StackPanel.create
-                                                                        [ StackPanel.orientation Orientation.Horizontal
-                                                                          StackPanel.spacing 10.0
-                                                                          StackPanel.verticalAlignment
-                                                                              VerticalAlignment.Center
-                                                                          StackPanel.children
-                                                                              [ Icons.iconSm categoryIcon categoryColor
-                                                                                TextBlock.create
-                                                                                    [ TextBlock.text msg.From
-                                                                                      TextBlock.fontSize 11.0
-                                                                                      TextBlock.fontWeight
-                                                                                          FontWeight.SemiBold
-                                                                                      TextBlock.foreground Theme.TextSub ]
-                                                                                TextBlock.create
-                                                                                    [ TextBlock.text "·"
-                                                                                      TextBlock.fontSize 11.0
-                                                                                      TextBlock.foreground
-                                                                                          Theme.TextMuted ]
-                                                                                TextBlock.create
-                                                                                    [ TextBlock.text dateStr
-                                                                                      TextBlock.fontSize 11.0
-                                                                                      TextBlock.foreground
-                                                                                          Theme.TextMuted ] ] ]
-                                                                    if hasAction && situation.IsNone then
-                                                                        Button.create
-                                                                            [ Grid.column 1
-                                                                              Button.background Theme.Success
-                                                                              Button.foreground Theme.BgSidebar
-                                                                              Button.borderThickness 0.0
-                                                                              Button.padding (14.0, 7.0)
-                                                                              Button.cornerRadius 6.0
-                                                                              Button.fontSize 11.0
-                                                                              Button.fontWeight FontWeight.SemiBold
-                                                                              Button.content (
-                                                                                  Localization.resolve
-                                                                                      TranslationKey.MarkReviewed
-                                                                                      []
-                                                                              )
-                                                                              ToolTip.tip (
-                                                                                  Localization.resolve
-                                                                                      TranslationKey.MarkReviewedHint
-                                                                                      []
-                                                                              )
-                                                                              Button.onClick (fun _ ->
-                                                                                  dispatch (
-                                                                                      InboxMsg(MarkActionTaken msg.Id)
-                                                                                  )) ]
-                                                                        :> IView
-                                                                    else
-                                                                        TextBlock.create
-                                                                            [ Grid.column 1; TextBlock.text "" ]
-                                                                        :> IView ] ] ] ]
-                                        ) ]
-
-                                  Border.create
-                                      [ DockPanel.dock Dock.Bottom
-                                        Border.padding (20.0, 12.0)
-                                        Border.child (
-                                            UI.secondaryButton
-                                                (Localization.resolve
-                                                    TranslationKey.ReviewArea
-                                                    [ "area", Localization.resolve area [] ])
-                                                None
-                                                UI.ControlState.Default
-                                                (fun _ -> dispatch (Navigate route))
-                                        ) ]
-
-                                  choiceBar
-                                  ScrollViewer.create
-                                      [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-                                        ScrollViewer.content (
-                                            Border.create
-                                                [ Border.padding (20.0, 16.0)
-                                                  Border.child (
-                                                      TextBlock.create
-                                                          [ TextBlock.text body
-                                                            TextBlock.fontSize 12.0
-                                                            TextBlock.lineHeight 20.0
-                                                            TextBlock.foreground Theme.TextMain
-                                                            TextBlock.textWrapping TextWrapping.Wrap ]
-                                                  ) ]
-                                        ) ] ] ]
-                  ) ]
-            :> IView
-
-    let inboxView (state: State) dispatch : IView =
-        let messages = InboxPresenter.getMessageList state
-
-        let selectedMessage =
-            InboxPresenter.getSelectedMessage state
-            |> Option.orElseWith (fun () -> List.tryHead messages)
-
-        let selectedId = selectedMessage |> Option.map _.Id
-
-        let game =
-            match state.Mode with
-            | InGame(gs, _) -> Some gs
-            | _ -> None
-
-        let currentDate =
-            match state.Mode with
-            | InGame(gs, _) -> gs.CurrentDate
-            | _ -> DateTime.Now
-
-        // Empty inbox gets one centered state: the list/detail split only makes sense
-        // once there is something to select.
-        let content =
-            if messages.IsEmpty then
-                UI.emptyState
-                    IconName.inboxArrowDown
-                    (Localization.resolve TranslationKey.NoMessagesInFilter [])
-                    (Localization.resolve TranslationKey.ClearFilters [])
-            else
-                Grid.create
-                    [ Grid.columnDefinitions "320, *"
-                      Grid.children
-                          [ Border.create
-                                [ Grid.column 0
-                                  Border.borderBrush Theme.Border
-                                  Border.borderThickness (0.0, 0.0, 1.0, 0.0)
-                                  Border.child (messageList messages selectedId currentDate dispatch) ]
-
-                            Border.create
-                                [ Grid.column 1
-                                  Border.padding (16.0, 16.0)
-                                  Border.child (messageDetail game selectedMessage currentDate dispatch) ] ] ]
-                :> IView
-
-        let filter label selected action =
-            Border.create
-                [ Border.margin (0.0, 0.0, 6.0, 0.0)
-                  Border.child (UI.tabButton label selected (fun _ -> action ())) ]
-            :> IView
-
-        DockPanel.create
-            [ DockPanel.lastChildFill true
-              DockPanel.children
-                  [ Border.create
-                        [ DockPanel.dock Dock.Top
-                          Border.background Theme.BgSidebar
-                          Border.borderBrush Theme.Border
-                          Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                          Border.padding (16.0, 10.0)
-                          Border.child (
-                              WrapPanel.create
-                                  [ WrapPanel.children
-                                        [ filter
-                                              (Localization.resolve TranslationKey.InboxAll [])
-                                              (not state.Inbox.RequiresActionOnly && not state.Inbox.UnreadOnly)
-                                              (fun () ->
-                                                  dispatch (InboxMsg(SetRequiresActionOnly false))
-                                                  dispatch (InboxMsg(SetUnreadOnly false))
-                                                  dispatch (InboxMsg(SetCategoryFilter AllInboxCategories)))
-                                          filter
-                                              (Localization.resolve TranslationKey.InboxDecisions [])
-                                              state.Inbox.RequiresActionOnly
-                                              (fun () ->
-                                                  dispatch (
-                                                      InboxMsg(
-                                                          SetRequiresActionOnly(not state.Inbox.RequiresActionOnly)
-                                                      )
-                                                  ))
-                                          filter
-                                              (Localization.resolve TranslationKey.InboxUnread [])
-                                              state.Inbox.UnreadOnly
-                                              (fun () -> dispatch (InboxMsg(SetUnreadOnly(not state.Inbox.UnreadOnly)))) ] ]
-                          ) ]
-                    content ] ]
-        :> IView
+            Ui.scrollPage
+                [ Ui.pageHeader (Localization.resolve TranslationKey.InboxTitle []) unreadContext None []
+                  hstack
+                      [ gap 8f; wrap Wrap; paddingBottom 4f ]
+                      [ filterButton (Localization.resolve TranslationKey.InboxAll []) allActive (fun () ->
+                            dispatch (InboxMsg(InboxMsg.SetRequiresActionOnly false))
+                            dispatch (InboxMsg(InboxMsg.SetUnreadOnly false))
+                            dispatch (InboxMsg(InboxMsg.SetCategoryFilter AllInboxCategories)))
+                        filterButton
+                            (Localization.resolve TranslationKey.InboxDecisions [])
+                            state.Inbox.RequiresActionOnly
+                            (fun () ->
+                                dispatch (InboxMsg(InboxMsg.SetRequiresActionOnly(not state.Inbox.RequiresActionOnly))))
+                        filterButton
+                            (Localization.resolve TranslationKey.InboxUnread [])
+                            state.Inbox.UnreadOnly
+                            (fun () -> dispatch (InboxMsg(InboxMsg.SetUnreadOnly(not state.Inbox.UnreadOnly)))) ]
+                  content ]
+        | _ -> vstack [] []

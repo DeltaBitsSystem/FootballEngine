@@ -1,50 +1,32 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
 open System
-open Avalonia.Controls
-open Avalonia.Controls.Primitives
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open Fenix.Core
+open Fenix.Controls
+open Fenix.Dsl
+open Fenix.Dsl.Props
 open FootballEngine
-open FootballEngine.Domain
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
-open FootballEngine.Icons
-open FootballEngine.Components
+open FootballEngine.Domain
+open FootballEngine.Core.Match
 open FootballEngine.World.Phases
+open FootballEngine.Routing
+open FootballEngine.Views.Ui
 
-module TrainingPresenter =
+module TrainingView =
 
     let private tr key = Localization.resolve key []
 
-    type EmphasisOption =
-        { Emphasis: TeamEmphasis
-          Icon: Material.Icons.MaterialIconKind
-          Description: TranslationKey }
+    let private emphasisOptions: (TeamEmphasis * IconKind * TranslationKey) list =
+        [ EmHighPress, IconKind.LightningBolt, TranslationKey.TrainingEmphasisHighPressHint
+          EmPossession, IconKind.Refresh, TranslationKey.TrainingEmphasisPossessionHint
+          EmAttack, IconKind.TrendingUp, TranslationKey.TrainingEmphasisAttackHint
+          EmDefense, IconKind.ShieldOutline, TranslationKey.TrainingEmphasisDefenseHint
+          EmSetPieces, IconKind.FlagOutline, TranslationKey.TrainingEmphasisSetPiecesHint
+          EmRecovery, IconKind.BatteryCharging, TranslationKey.TrainingEmphasisRecoveryHint ]
 
-    let emphasisOptions: EmphasisOption list =
-        [ { Emphasis = EmHighPress
-            Icon = Material.Icons.MaterialIconKind.LightningBolt
-            Description = TranslationKey.TrainingEmphasisHighPressHint }
-          { Emphasis = EmPossession
-            Icon = Material.Icons.MaterialIconKind.Refresh
-            Description = TranslationKey.TrainingEmphasisPossessionHint }
-          { Emphasis = EmAttack
-            Icon = Material.Icons.MaterialIconKind.TrendingUp
-            Description = TranslationKey.TrainingEmphasisAttackHint }
-          { Emphasis = EmDefense
-            Icon = Material.Icons.MaterialIconKind.ShieldOutline
-            Description = TranslationKey.TrainingEmphasisDefenseHint }
-          { Emphasis = EmSetPieces
-            Icon = Material.Icons.MaterialIconKind.FlagOutline
-            Description = TranslationKey.TrainingEmphasisSetPiecesHint }
-          { Emphasis = EmRecovery
-            Icon = Material.Icons.MaterialIconKind.BatteryCharging
-            Description = TranslationKey.TrainingEmphasisRecoveryHint } ]
-
-    let groupName (g: AttributeGroup) : string =
+    let private groupName (g: AttributeGroup) : string =
         tr (
             match g with
             | AttributeGroup.Finishing -> TranslationKey.TrainingGroupFinishing
@@ -56,7 +38,17 @@ module TrainingPresenter =
             | AttributeGroup.Goalkeeping -> TranslationKey.TrainingGroupGoalkeeping
         )
 
-    let emphasisName (e: TeamEmphasis) : string =
+    let private groupIcon (g: AttributeGroup) : IconKind =
+        match g with
+        | AttributeGroup.Finishing -> IconKind.Soccer
+        | AttributeGroup.Creation -> IconKind.Brain
+        | AttributeGroup.Technique -> IconKind.StarOutline
+        | AttributeGroup.Defending -> IconKind.ShieldOutline
+        | AttributeGroup.Physical -> IconKind.RunFast
+        | AttributeGroup.Mental -> IconKind.HeadCogOutline
+        | AttributeGroup.Goalkeeping -> IconKind.Glove
+
+    let private emphasisName (e: TeamEmphasis) : string =
         tr (
             match e with
             | EmHighPress -> TranslationKey.TrainingEmphasisHighPress
@@ -67,51 +59,48 @@ module TrainingPresenter =
             | EmRecovery -> TranslationKey.TrainingEmphasisRecovery
         )
 
-    let planName (plan: IndividualPlan) : string =
+    let private planName (plan: IndividualPlan) : string =
         match plan with
         | Develop g -> Localization.resolve TranslationKey.TrainingPlanDevelop [ "group", groupName g ]
         | Perform -> tr TranslationKey.TrainingPlanPerform
         | Rest -> tr TranslationKey.TrainingPlanRest
 
-    let targetName (target: TrainingPhaseEngine.TrainingTarget) : string =
-        match target with
-        | TrainingPhaseEngine.TargetGroup g -> groupName g
-        | TrainingPhaseEngine.TargetSharpness -> tr TranslationKey.TrainingTargetSharpness
-        | TrainingPhaseEngine.TargetRecovery -> tr TranslationKey.TrainingTargetRecovery
-
-    let groupIcon (g: AttributeGroup) : Material.Icons.MaterialIconKind =
-        match g with
-        | AttributeGroup.Finishing -> Material.Icons.MaterialIconKind.Soccer
-        | AttributeGroup.Creation -> Material.Icons.MaterialIconKind.Brain
-        | AttributeGroup.Technique -> Material.Icons.MaterialIconKind.StarOutline
-        | AttributeGroup.Defending -> Material.Icons.MaterialIconKind.ShieldOutline
-        | AttributeGroup.Physical -> Material.Icons.MaterialIconKind.RunFast
-        | AttributeGroup.Mental -> Material.Icons.MaterialIconKind.HeadCogOutline
-        | AttributeGroup.Goalkeeping -> Material.Icons.MaterialIconKind.Glove
-
-    let planIcon (plan: IndividualPlan) : Material.Icons.MaterialIconKind =
-        match plan with
-        | Develop _ -> Material.Icons.MaterialIconKind.TrendingUp
-        | Perform -> Material.Icons.MaterialIconKind.PlayCircleOutline
-        | Rest -> Material.Icons.MaterialIconKind.BatteryCharging
-
-    let planColor (plan: IndividualPlan) : string =
-        match plan with
-        | Develop _ -> Theme.Accent
-        | Perform -> Theme.AccentAlt
-        | Rest -> Theme.Success
-
-    let planDescription (plan: IndividualPlan) : string =
+    let private planDescription (plan: IndividualPlan) : string =
         match plan with
         | Develop _ -> tr TranslationKey.TrainingPlanDevelopHint
         | Perform -> tr TranslationKey.TrainingPlanPerformHint
         | Rest -> tr TranslationKey.TrainingPlanRestHint
 
-    let batteryColor (v: int) : string =
-        if v >= 70 then Theme.Success
-        elif v >= 45 then Theme.Warning
-        else Theme.Danger
+    let private planIcon (plan: IndividualPlan) : IconKind =
+        match plan with
+        | Develop _ -> IconKind.TrendingUp
+        | Perform -> IconKind.PlayCircleOutline
+        | Rest -> IconKind.BatteryCharging
 
+    let private planColor (plan: IndividualPlan) : Color =
+        match plan with
+        | Develop _ -> Palette.accent
+        | Perform -> Palette.accentAlt
+        | Rest -> Palette.success
+
+    let private targetName (target: TrainingPhaseEngine.TrainingTarget) : string =
+        match target with
+        | TrainingPhaseEngine.TargetGroup g -> groupName g
+        | TrainingPhaseEngine.TargetSharpness -> tr TranslationKey.TrainingTargetSharpness
+        | TrainingPhaseEngine.TargetRecovery -> tr TranslationKey.TrainingTargetRecovery
+
+    // Thresholds mirror the match-day warnings: below 45 is a real risk, 70 and up is fine.
+    let private batteryColor (v: int) : Color =
+        if v >= 70 then Palette.success
+        elif v >= 45 then Palette.warning
+        else Palette.danger
+
+    let private planChipText (p: Player) : string * Color =
+        match TrainingPlans.effectivePlan p with
+        | None -> tr TranslationKey.TrainingPlanRehab, Palette.warning
+        | Some plan -> planName plan, planColor plan
+
+    // Goalkeepers first, then defence, midfield and attack; the order is the squad's reading order.
     let private unitOf (pos: Position) : int * TranslationKey =
         match pos with
         | GK -> 0, TranslationKey.TrainingUnitGoalkeepers
@@ -129,31 +118,20 @@ module TrainingPresenter =
         | AML -> 2, TranslationKey.TrainingUnitMidfielders
         | ST -> 3, TranslationKey.TrainingUnitAttackers
 
-    let groupedByUnit (squad: Player list) : (string * Player list) list =
+    let private groupedByUnit (squad: Player list) : (string * Player list) list =
         squad
         |> List.groupBy (fun p -> unitOf p.Position)
         |> List.sortBy fst
-        |> List.map (fun ((_, label), ps) -> (tr label).ToUpperInvariant(), ps |> List.sortByDescending _.CurrentSkill)
+        |> List.map (fun ((_, labelKey), ps) ->
+            (tr labelKey).ToUpperInvariant(), ps |> List.sortByDescending _.CurrentSkill)
 
-    let planChipText (p: Player) : string * string =
-        match TrainingPlans.effectivePlan p with
-        | None -> tr TranslationKey.TrainingPlanRehab, Theme.Warning
-        | Some plan -> planName plan, planColor plan
-
-    type RowCtx =
-        { Cfg: Core.Match.TrainingConfig
-          Date: DateTime
-          Tilt: AttributeGroup option
-          Recovery: bool
-          Ratings: TrainingPhaseEngine.CoachRatings
-          Xi: Set<PlayerId> }
-
-    let lineupIds (gs: GameState) : Set<PlayerId> =
+    let private lineupIds (gs: GameState) : Set<PlayerId> =
         GameState.getLineup gs.UserClubId gs
         |> Option.map (fun lu -> lu.Slots |> List.choose _.PlayerId |> Set.ofList)
         |> Option.defaultValue Set.empty
 
-    let congestedFixtures (gs: GameState) : int =
+    // Two or more fixtures inside a week is the threshold the congestion warning uses.
+    let private congestedFixtures (gs: GameState) : int =
         let horizon = gs.CurrentDate.Date.AddDays(7.0)
 
         gs.Competitions
@@ -166,97 +144,80 @@ module TrainingPresenter =
             && f.ScheduledDate.Date <= horizon)
         |> Seq.length
 
+    type private RowCtx =
+        { Cfg: Core.Match.TrainingConfig
+          Date: DateTime
+          Tilt: AttributeGroup option
+          Recovery: bool
+          Ratings: TrainingPhaseEngine.CoachRatings
+          Xi: Set<PlayerId> }
 
-module Training =
+    let private miniBar (value: int) (color: Color) (barWidth: float32) (barHeight: float32) : Element =
+        Ui.progressBar (float32 value) 100f color [ width barWidth; height barHeight; shrink 0f ]
 
-    let private tr key = Localization.resolve key []
+    let private sectionLabel (text: string) : Element =
+        Ui.eyebrowColor text Palette.textDim [ paddingBottom 8f ]
 
-    let private sectionLabel (text: string) =
-        TextBlock.create
-            [ TextBlock.text text
-              TextBlock.fontSize 10.0
-              TextBlock.fontWeight FontWeight.Black
-              TextBlock.foreground Theme.TextDim
-              TextBlock.margin (0.0, 0.0, 0.0, 8.0) ]
+    let private emphasisChip
+        (gs: GameState)
+        (emphasis: TeamEmphasis)
+        (icon: IconKind)
+        (hint: TranslationKey)
+        (dispatch: Msg -> unit)
+        : Element =
+        let isSelected = gs.TeamEmphasis = emphasis
 
-    let private miniBar (value: int) (color: string) (width: float) =
-        ProgressBar.create
-            [ ProgressBar.minimum 0.0
-              ProgressBar.maximum 100.0
-              ProgressBar.value (float value)
-              ProgressBar.height 4.0
-              ProgressBar.width width
-              ProgressBar.cornerRadius 2.0
-              ProgressBar.background Theme.BgElevated
-              ProgressBar.foreground color
-              ProgressBar.verticalAlignment VerticalAlignment.Center ]
-
-    let private emphasisChip (opt: TrainingPresenter.EmphasisOption) (isSelected: bool) (onSelect: unit -> unit) =
         let color =
-            if opt.Emphasis = EmRecovery then
-                Theme.Success
+            if emphasis = EmRecovery then
+                Palette.success
             else
-                Theme.Accent
+                Palette.accent
 
-        Border.create
-            [ Border.background (
-                  if isSelected then
-                      Theme.withAlpha "18" color
-                  else
-                      Theme.BgCard
+        hstack
+            [ background (
+                  fill (
+                      if isSelected then
+                          color.WithOpacity 0.09f
+                      else
+                          Palette.bgCard
+                  )
               )
-              Border.borderBrush (if isSelected then color else Theme.Border)
-              Border.borderThickness (if isSelected then 1.5 else 1.0)
-              Border.cornerRadius 8.0
-              Border.padding (12.0, 8.0)
-              Border.margin (0.0, 0.0, 8.0, 0.0)
-              Border.cursor FootballEngine.Components.UI.handCursor
-              Border.onPointerReleased (fun _ -> onSelect ())
-              Border.child (
-                  StackPanel.create
-                      [ StackPanel.orientation Orientation.Horizontal
-                        StackPanel.spacing 8.0
-                        StackPanel.verticalAlignment VerticalAlignment.Center
-                        StackPanel.children
-                            [ Icons.iconSm opt.Icon (if isSelected then color else Theme.TextMuted)
-                              StackPanel.create
-                                  [ StackPanel.spacing 0.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text (TrainingPresenter.emphasisName opt.Emphasis)
-                                                TextBlock.fontSize 11.0
-                                                TextBlock.fontWeight FontWeight.Bold
-                                                TextBlock.foreground (if isSelected then color else Theme.TextMain) ]
-                                          TextBlock.create
-                                              [ TextBlock.text (tr opt.Description)
-                                                TextBlock.fontSize 9.0
-                                                TextBlock.foreground Theme.TextDim ] ] ] ] ]
-              ) ]
-        |> View.withKey $"emph-{opt.Emphasis}"
-        :> IView
+              border (stroke (if isSelected then color else Palette.border))
+              cornerRadius 8f
+              paddingHorizontal 12f
+              paddingVertical 8f
+              gap 8f
+              align Align.Center
+              cursor Fenix.Platform.Cursor.Hand
+              onClick (fun () -> dispatch (TrainingMsg(TrainingMsg.SetTeamEmphasis emphasis))) ]
+            [ UiIcons.draw icon 16f (if isSelected then color else Palette.textMuted)
+              vstack
+                  [ gap 1f ]
+                  [ label
+                        (Palette.bodyBold 11.5f (if isSelected then color else Palette.textMain))
+                        (emphasisName emphasis)
+                        []
+                    label (Palette.body 9.5f Palette.textDim) (tr hint) [] ] ]
 
-    let private emphasisStrip (gs: GameState) (squad: Player list) (dispatch: Msg -> unit) : IView =
+    let private emphasisStrip (gs: GameState) (squad: Player list) (dispatch: Msg -> unit) : Element =
         let nextText =
-            match HomePresenter.getNextMatch gs with
+            match GameState.getUserNextFixture gs with
             | None -> tr TranslationKey.TrainingNoFixture
-            | Some m ->
+            | Some(_, fixture) ->
                 Localization.resolve
                     TranslationKey.TrainingNextFixture
-                    [ "home", m.LocalName; "away", m.VisitName; "date", m.Date.ToString("dd MMM") ]
+                    [ "home", Formatters.clubName gs fixture.HomeClubId
+                      "away", Formatters.clubName gs fixture.AwayClubId
+                      "date", Formatters.shortDate fixture.ScheduledDate ]
 
-        let avgCond =
+        let average (value: Player -> int) =
             if squad.IsEmpty then
                 0
             else
-                squad |> List.averageBy (fun p -> float p.Fitness.Condition) |> int
+                squad |> List.averageBy (fun p -> float (value p)) |> int
 
-        let avgFit =
-            if squad.IsEmpty then
-                0
-            else
-                squad |> List.averageBy (fun p -> float p.Fitness.MatchFitness) |> int
-
+        let avgCond = average (fun p -> p.Fitness.Condition)
+        let avgFit = average (fun p -> p.Fitness.MatchFitness)
         let tired = squad |> List.filter (fun p -> p.Fitness.Condition < 65) |> List.length
         let injured = squad |> List.filter TrainingPlans.isRehab |> List.length
         let ratings = TrainingPhaseEngine.coachingOf gs gs.UserClubId
@@ -266,9 +227,8 @@ module Training =
             |> List.filter Staff.isCoachingRole
             |> List.length
 
-        let congestion = TrainingPresenter.congestedFixtures gs
-
-        let xi = TrainingPresenter.lineupIds gs
+        let congestion = congestedFixtures gs
+        let xi = lineupIds gs
 
         let xiFresh =
             squad
@@ -277,393 +237,240 @@ module Training =
                 | [] -> None
                 | starters -> Some(starters |> List.averageBy (fun p -> float p.Fitness.Condition) |> int)
 
+        let stateLine =
+            label
+                (Palette.bodyBold 11f Palette.textMuted)
+                (Localization.resolve
+                    TranslationKey.TrainingSquadState
+                    [ "condition", string avgCond
+                      "fitness", string avgFit
+                      "tired", string tired
+                      "out", string injured ])
+                []
+
+        let staffLine =
+            label
+                (Palette.body 11f Palette.textDim)
+                (Localization.resolve
+                    TranslationKey.TrainingStaffLine
+                    [ "coaches", string coachCount
+                      "youth", string ratings.Youngsters
+                      "fitness", string ratings.Fitness
+                      "physio", string ratings.Physio ])
+                []
+
+        let xiLine =
+            match xiFresh with
+            | Some value ->
+                [ label
+                      (Palette.bodyBold 11f (batteryColor value))
+                      (Localization.resolve TranslationKey.TrainingXiFreshness [ "value", string value ])
+                      [] ]
+            | None -> []
+
         let congestionBanner =
             if congestion >= 2 then
-                Border.create
-                    [ Border.background (Theme.withAlpha "15" Theme.Warning)
-                      Border.borderBrush (Theme.withAlpha "40" Theme.Warning)
-                      Border.borderThickness 1.0
-                      Border.cornerRadius 8.0
-                      Border.padding (12.0, 8.0)
-                      Border.child (
-                          TextBlock.create
-                              [ TextBlock.text (
-                                    Localization.resolve TranslationKey.TrainingCongested [ "count", string congestion ]
-                                )
-                                TextBlock.fontSize 11.0
-                                TextBlock.fontWeight FontWeight.SemiBold
-                                TextBlock.foreground Theme.Warning ]
-                      ) ]
-                :> IView
+                [ hstack
+                      [ widthFill
+                        paddingHorizontal 12f
+                        paddingVertical 8f
+                        cornerRadius 8f
+                        background (fill (Palette.warning.WithOpacity 0.08f))
+                        border (stroke (Palette.warning.WithOpacity 0.25f)) ]
+                      [ label
+                            (Palette.bodyBold 11f Palette.warning)
+                            (Localization.resolve TranslationKey.TrainingCongested [ "count", string congestion ])
+                            [ textWrap true ] ] ]
             else
-                Border.create [ Border.height 0.0 ] :> IView
+                []
 
-        Border.create
-            [ Border.background Theme.BgSidebar
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.padding (20.0, 12.0)
-              Border.child (
-                  StackPanel.create
-                      [ StackPanel.spacing 10.0
-                        StackPanel.children
-                            [ StackPanel.create
-                                  [ StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 12.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text (
-                                                    (Localization.resolve TranslationKey.TrainingEmphasis [])
-                                                        .ToUpperInvariant()
-                                                )
-                                                TextBlock.fontSize 14.0
-                                                TextBlock.fontWeight FontWeight.Bold
-                                                TextBlock.foreground Theme.TextMain
-                                                TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                          TextBlock.create
-                                              [ TextBlock.text nextText
-                                                TextBlock.fontSize 11.0
-                                                TextBlock.foreground Theme.TextDim
-                                                TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                          TextBlock.create
-                                              [ TextBlock.text (
-                                                    Localization.resolve
-                                                        TranslationKey.TrainingSquadState
-                                                        [ "condition", string avgCond
-                                                          "fitness", string avgFit
-                                                          "tired", string tired
-                                                          "out", string injured ]
-                                                )
-                                                TextBlock.fontSize 11.0
-                                                TextBlock.fontWeight FontWeight.SemiBold
-                                                TextBlock.foreground Theme.TextMuted
-                                                TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                          TextBlock.create
-                                              [ TextBlock.text (
-                                                    Localization.resolve
-                                                        TranslationKey.TrainingStaffLine
-                                                        [ "coaches", string coachCount
-                                                          "youth", string ratings.Youngsters
-                                                          "fitness", string ratings.Fitness
-                                                          "physio", string ratings.Physio ]
-                                                )
-                                                TextBlock.fontSize 11.0
-                                                TextBlock.foreground Theme.TextDim
-                                                TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                          if xiFresh.IsSome then
-                                              TextBlock.create
-                                                  [ TextBlock.text (
-                                                        Localization.resolve
-                                                            TranslationKey.TrainingXiFreshness
-                                                            [ "value", string xiFresh.Value ]
-                                                    )
-                                                    TextBlock.fontSize 11.0
-                                                    TextBlock.fontWeight FontWeight.SemiBold
-                                                    TextBlock.foreground (TrainingPresenter.batteryColor xiFresh.Value)
-                                                    TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-                              congestionBanner
-                              ScrollViewer.create
-                                  [ ScrollViewer.horizontalScrollBarVisibility ScrollBarVisibility.Auto
-                                    ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Disabled
-                                    ScrollViewer.content (
-                                        StackPanel.create
-                                            [ StackPanel.orientation Orientation.Horizontal
-                                              StackPanel.children
-                                                  [ for opt in TrainingPresenter.emphasisOptions do
-                                                        emphasisChip opt (gs.TeamEmphasis = opt.Emphasis) (fun () ->
-                                                            dispatch (
-                                                                TrainingMsg(TrainingMsg.SetTeamEmphasis opt.Emphasis)
-                                                            )) ] ]
-                                    ) ] ] ]
-              ) ]
-        :> IView
+        let chips =
+            emphasisOptions
+            |> List.map (fun (emphasis, icon, hint) -> emphasisChip gs emphasis icon hint dispatch)
 
-    let private playerRow
-        (ctx: TrainingPresenter.RowCtx)
-        (p: Player)
-        (isSelected: bool)
-        (onClick: unit -> unit)
-        : IView =
-        let chipText, chipColor = TrainingPresenter.planChipText p
-        let condColor = TrainingPresenter.batteryColor p.Fitness.Condition
-        let isXi = ctx.Xi.Contains p.Id
+        vstack
+            [ widthFill
+              shrink 0f
+              gap 10f
+              paddingHorizontal 20f
+              paddingVertical 12f
+              background (fill Palette.bgSidebar)
+              borderBottom (stroke Palette.border) ]
+            ([ hstack
+                   [ widthFill; gap 14f; align Align.Center; wrap Wrap ]
+                   ([ label
+                          (Palette.bodyBold 14f Palette.textMain)
+                          ((tr TranslationKey.TrainingEmphasis).ToUpperInvariant())
+                          []
+                      label (Palette.body 11f Palette.textDim) nextText [] ]
+                    @ [ stateLine; staffLine ]
+                    @ xiLine)
+               yield! congestionBanner
+               hstack [ widthFill; gap 8f; wrap Wrap ] chips ])
 
-        let gap = max 0 (p.PotentialSkill - p.CurrentSkill)
+    let private unitTag (text: string) (color: Color) : Element = Ui.badge text color
+
+    let private playerRow (ctx: RowCtx) (p: Player) (isSelected: bool) (dispatch: Msg -> unit) : Element =
+        let chipText, chipColor = planChipText p
+        let condColor = batteryColor p.Fitness.Condition
+        let fitColor = batteryColor p.Fitness.MatchFitness
+        let potentialGap = max 0 (p.PotentialSkill - p.CurrentSkill)
 
         let risk =
             (TrainingPhaseEngine.previewWith ctx.Cfg ctx.Date ctx.Tilt ctx.Recovery ctx.Ratings p).InjuryPct
 
-        Border.create
-            [ Border.background (
-                  if isSelected then
-                      SelectionStyle.rowBg true
-                  else
-                      "transparent"
+        let tags =
+            [ if ctx.Xi.Contains p.Id then
+                  unitTag "XI" Palette.accentAlt
+              label
+                  (Palette.body 10f Palette.textMuted)
+                  (Localization.resolve TranslationKey.TrainingAge [ "age", string (Player.age ctx.Date p) ])
+                  []
+              unitTag chipText chipColor
+              if risk > 2.0 then
+                  label
+                      (Palette.bodyBold 9f Palette.danger)
+                      (Localization.resolve TranslationKey.TrainingInjuryRisk [ "value", sprintf "%.1f%%" risk ])
+                      [] ]
+
+        hstack
+            [ widthFill
+              height 52f
+              paddingRight 14f
+              gap 12f
+              align Align.Center
+              background (
+                  fill (
+                      if isSelected then
+                          Palette.bgCardHover
+                      else
+                          Color.Transparent
+                  )
               )
-              Border.borderBrush (if isSelected then Theme.Accent else "transparent")
-              Border.borderThickness (3.0, 0.0, 0.0, 0.0)
-              Border.padding (14.0, 9.0)
-              Border.cursor FootballEngine.Components.UI.handCursor
-              Border.onPointerReleased (fun _ -> onClick ())
-              Border.child (
-                  Grid.create
-                      [ Grid.columnDefinitions "Auto, *, Auto, Auto, Auto"
-                        Grid.children
-                            [ UI.positionBadge p.Position
-                              |> fun b ->
-                                  Border.create
-                                      [ Grid.column 0
-                                        Border.margin (0.0, 0.0, 12.0, 0.0)
-                                        Border.verticalAlignment VerticalAlignment.Center
-                                        Border.child b ]
-                              StackPanel.create
-                                  [ Grid.column 1
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.spacing 2.0
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text p.Name
-                                                TextBlock.foreground Theme.TextMain
-                                                TextBlock.fontSize 13.0
-                                                TextBlock.fontWeight FontWeight.SemiBold ]
-                                          StackPanel.create
-                                              [ StackPanel.orientation Orientation.Horizontal
-                                                StackPanel.spacing 6.0
-                                                StackPanel.children
-                                                    [ if isXi then
-                                                          Border.create
-                                                              [ Border.background (Theme.withAlpha "18" Theme.AccentAlt)
-                                                                Border.cornerRadius 4.0
-                                                                Border.padding (6.0, 1.0)
-                                                                Border.child (
-                                                                    TextBlock.create
-                                                                        [ TextBlock.text "XI"
-                                                                          TextBlock.fontSize 9.0
-                                                                          TextBlock.fontWeight FontWeight.Black
-                                                                          TextBlock.foreground Theme.AccentAlt ]
-                                                                ) ]
-                                                      TextBlock.create
-                                                          [ TextBlock.text (
-                                                                Localization.resolve
-                                                                    TranslationKey.TrainingAge
-                                                                    [ "age", string (Player.age ctx.Date p) ]
-                                                            )
-                                                            TextBlock.fontSize 10.0
-                                                            TextBlock.foreground Theme.TextMuted ]
-                                                      Border.create
-                                                          [ Border.background (Theme.withAlpha "15" chipColor)
-                                                            Border.cornerRadius 4.0
-                                                            Border.padding (6.0, 1.0)
-                                                            Border.child (
-                                                                TextBlock.create
-                                                                    [ TextBlock.text chipText
-                                                                      TextBlock.fontSize 9.0
-                                                                      TextBlock.fontWeight FontWeight.Bold
-                                                                      TextBlock.foreground chipColor ]
-                                                            ) ]
-                                                      if risk > 2.0 then
-                                                          TextBlock.create
-                                                              [ TextBlock.text (
-                                                                    Localization.resolve
-                                                                        TranslationKey.TrainingInjuryRisk
-                                                                        [ "value", sprintf "%.1f%%" risk ]
-                                                                )
-                                                                TextBlock.fontSize 9.0
-                                                                TextBlock.fontWeight FontWeight.Bold
-                                                                TextBlock.foreground Theme.Danger ] ] ] ] ]
-                              StackPanel.create
-                                  [ Grid.column 2
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.spacing 3.0
-                                    StackPanel.margin (12.0, 0.0, 0.0, 0.0)
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text (
-                                                    Localization.resolve
-                                                        TranslationKey.TrainingCondition
-                                                        [ "value", string p.Fitness.Condition ]
-                                                )
-                                                TextBlock.fontSize 9.0
-                                                TextBlock.fontWeight FontWeight.Bold
-                                                TextBlock.foreground condColor
-                                                TextBlock.horizontalAlignment HorizontalAlignment.Right ]
-                                          miniBar p.Fitness.Condition condColor 90.0 ] ]
-                              TextBlock.create
-                                  [ Grid.column 3
-                                    TextBlock.text (sprintf "%d%%" p.Fitness.MatchFitness)
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.fontWeight FontWeight.Bold
-                                    TextBlock.foreground (TrainingPresenter.batteryColor p.Fitness.MatchFitness)
-                                    TextBlock.verticalAlignment VerticalAlignment.Center
-                                    TextBlock.margin (12.0, 0.0, 0.0, 0.0) ]
-                              TextBlock.create
-                                  [ Grid.column 4
-                                    TextBlock.text (if gap = 0 then tr TranslationKey.TrainingMax else $"+{gap}")
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.fontWeight FontWeight.Bold
-                                    TextBlock.foreground (if gap = 0 then Theme.TextDim else Theme.Accent)
-                                    TextBlock.verticalAlignment VerticalAlignment.Center
-                                    TextBlock.margin (12.0, 0.0, 0.0, 0.0) ] ] ]
-              ) ]
-        |> View.withKey $"tr-{int p.Id}"
-        :> IView
+              cursor Fenix.Platform.Cursor.Hand
+              onClick (fun () -> dispatch (TrainingMsg(TrainingMsg.SelectPlayer p.Id))) ]
+            [ hstack
+                  [ width 3f
+                    height 52f
+                    background (fill (if isSelected then Palette.accent else Color.Transparent)) ]
+                  []
+              hstack [ width 44f; align Align.Center ] [ Ui.positionBadge p.Position ]
+              vstack
+                  [ flex 1f; gap 3f; shrink 1f ]
+                  [ label (Palette.bodyBold 13f Palette.textMain) p.Name [ textMaxLines 1 ]
+                    hstack [ gap 6f; align Align.Center; wrap Wrap ] tags ]
+              vstack
+                  [ width 100f; gap 3f ]
+                  [ label
+                        (Palette.bodyBold 9f condColor)
+                        (Localization.resolve TranslationKey.TrainingCondition [ "value", string p.Fitness.Condition ])
+                        []
+                    miniBar p.Fitness.Condition condColor 90f 4f ]
+              label
+                  (Palette.bodyBold 11f fitColor)
+                  (sprintf "%d%%" p.Fitness.MatchFitness)
+                  [ width 44f; textAlign TextAlign.Right ]
+              label
+                  (Palette.bodyBold 11f (if potentialGap = 0 then Palette.textDim else Palette.accent))
+                  (if potentialGap = 0 then
+                       tr TranslationKey.TrainingMax
+                   else
+                       $"+{potentialGap}")
+                  [ width 44f; textAlign TextAlign.Right ] ]
 
-    let private groupHeader (label: string) =
-        Grid.create
-            [ Grid.columnDefinitions "auto, *"
-              Grid.margin (14.0, 10.0, 14.0, 4.0)
-              Grid.children
-                  [ Border.create
-                        [ Grid.column 0
-                          Border.background Theme.Accent
-                          Border.cornerRadius 3.0
-                          Border.width 3.0
-                          Border.margin (0.0, 0.0, 8.0, 0.0) ]
-                    TextBlock.create
-                        [ Grid.column 1
-                          TextBlock.text label
-                          TextBlock.fontSize 10.0
-                          TextBlock.fontWeight FontWeight.Black
-                          TextBlock.foreground Theme.Accent
-                          TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-        :> IView
+    let private groupHeader (labelText: string) : Element =
+        hstack
+            [ widthFill
+              gap 8f
+              paddingHorizontal 14f
+              paddingTop 12f
+              paddingBottom 4f
+              align Align.Center ]
+            [ hstack [ width 3f; height 12f; cornerRadius 2f; background (fill Palette.accent) ] []
+              label (Palette.bodyBold 10f Palette.accent) labelText [] ]
 
-    let private planButton (plan: IndividualPlan) (isSelected: bool) (isRehab: bool) (onSelect: unit -> unit) : IView =
-        let color = TrainingPresenter.planColor plan
+    let private planCard
+        (props: Prop list)
+        (plan: IndividualPlan)
+        (isSelected: bool)
+        (isRehab: bool)
+        (onSelect: unit -> unit)
+        : Element =
+        let color = planColor plan
 
-        Border.create
-            [ Border.background (
-                  if isSelected then
-                      Theme.withAlpha "15" color
-                  else
-                      Theme.BgCard
+        hstack
+            ([ background (
+                   fill (
+                       if isSelected then
+                           color.WithOpacity 0.09f
+                       else
+                           Palette.bgCard
+                   )
+               )
+               border (stroke (if isSelected then color else Palette.border))
+               cornerRadius 10f
+               paddingHorizontal 12f
+               paddingVertical 10f
+               gap 10f
+               align Align.Center
+               opacity (if isRehab then 0.85f else 1f)
+               cursor Fenix.Platform.Cursor.Hand
+               onClick onSelect ]
+             @ props)
+            [ hstack
+                  [ background (fill (color.WithOpacity 0.09f)); cornerRadius 8f; padding 8f ]
+                  [ UiIcons.draw (planIcon plan) 16f color ]
+              vstack
+                  [ gap 1f; flex 1f ]
+                  [ label (Palette.bodyBold 12f (if isSelected then color else Palette.textMain)) (planName plan) []
+                    label (Palette.body 10f Palette.textMuted) (planDescription plan) [ textWrap true ] ] ]
+
+    let private groupChip (g: AttributeGroup) (isSelected: bool) (onSelect: unit -> unit) : Element =
+        let color = Palette.accent
+
+        hstack
+            [ background (
+                  fill (
+                      if isSelected then
+                          color.WithOpacity 0.09f
+                      else
+                          Palette.bgCard
+                  )
               )
-              Border.borderBrush (if isSelected then color else Theme.Border)
-              Border.borderThickness (if isSelected then 1.5 else 1.0)
-              Border.cornerRadius 10.0
-              Border.padding (12.0, 10.0)
-              Border.cursor FootballEngine.Components.UI.handCursor
-              Border.opacity (if isRehab then 0.85 else 1.0)
-              Border.onPointerReleased (fun _ -> onSelect ())
-              Border.child (
-                  StackPanel.create
-                      [ StackPanel.orientation Orientation.Horizontal
-                        StackPanel.spacing 10.0
-                        StackPanel.verticalAlignment VerticalAlignment.Center
-                        StackPanel.children
-                            [ Border.create
-                                  [ Border.background (Theme.withAlpha "18" color)
-                                    Border.cornerRadius 8.0
-                                    Border.padding 8.0
-                                    Border.child (Icons.iconSm (TrainingPresenter.planIcon plan) color) ]
-                              StackPanel.create
-                                  [ StackPanel.spacing 1.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text (TrainingPresenter.planName plan)
-                                                TextBlock.fontSize 12.0
-                                                TextBlock.fontWeight FontWeight.Bold
-                                                TextBlock.foreground (if isSelected then color else Theme.TextMain) ]
-                                          TextBlock.create
-                                              [ TextBlock.text (TrainingPresenter.planDescription plan)
-                                                TextBlock.fontSize 10.0
-                                                TextBlock.foreground Theme.TextMuted ] ] ] ] ]
-              ) ]
-        |> View.withKey $"plan-{plan}"
-        :> IView
+              border (stroke (if isSelected then color else Palette.border))
+              cornerRadius 8f
+              paddingHorizontal 10f
+              paddingVertical 7f
+              gap 6f
+              align Align.Center
+              cursor Fenix.Platform.Cursor.Hand
+              onClick onSelect ]
+            [ UiIcons.draw (groupIcon g) 14f (if isSelected then color else Palette.textMuted)
+              label (Palette.bodyBold 11f (if isSelected then color else Palette.textMain)) (groupName g) [] ]
 
-    let private groupChip (g: AttributeGroup) (isSelected: bool) (onSelect: unit -> unit) =
-        let color = Theme.Accent
+    let private batteryRow (labelText: string) (value: int) : Element =
+        let color = batteryColor value
 
-        Border.create
-            [ Border.background (
-                  if isSelected then
-                      Theme.withAlpha "18" color
-                  else
-                      Theme.BgCard
-              )
-              Border.borderBrush (if isSelected then color else Theme.Border)
-              Border.borderThickness (if isSelected then 1.5 else 1.0)
-              Border.cornerRadius 8.0
-              Border.padding (10.0, 7.0)
-              Border.margin (0.0, 0.0, 6.0, 6.0)
-              Border.cursor FootballEngine.Components.UI.handCursor
-              Border.onPointerReleased (fun _ -> onSelect ())
-              Border.child (
-                  StackPanel.create
-                      [ StackPanel.orientation Orientation.Horizontal
-                        StackPanel.spacing 6.0
-                        StackPanel.verticalAlignment VerticalAlignment.Center
-                        StackPanel.children
-                            [ Icons.iconSm
-                                  (TrainingPresenter.groupIcon g)
-                                  (if isSelected then color else Theme.TextMuted)
-                              TextBlock.create
-                                  [ TextBlock.text (TrainingPresenter.groupName g)
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.fontWeight FontWeight.SemiBold
-                                    TextBlock.foreground (if isSelected then color else Theme.TextMain) ] ] ]
-              ) ]
-        |> View.withKey $"grp-{g}"
-        :> IView
+        vstack
+            [ widthFill; gap 4f; paddingBottom 10f ]
+            [ hstack
+                  [ gap 6f; align Align.Center ]
+                  [ label (Palette.bodyBold 10f Palette.textMuted) labelText []
+                    label (Palette.bodyBold 12f color) (string value) [] ]
+              miniBar value color 340f 6f ]
 
-    let private batteryRow (label: string) (value: int) =
-        let color = TrainingPresenter.batteryColor value
-
-        StackPanel.create
-            [ StackPanel.spacing 4.0
-              StackPanel.margin (0.0, 0.0, 0.0, 10.0)
-              StackPanel.children
-                  [ StackPanel.create
-                        [ StackPanel.orientation Orientation.Horizontal
-                          StackPanel.children
-                              [ TextBlock.create
-                                    [ TextBlock.text label
-                                      TextBlock.fontSize 10.0
-                                      TextBlock.fontWeight FontWeight.Bold
-                                      TextBlock.foreground Theme.TextMuted ]
-                                TextBlock.create
-                                    [ TextBlock.text $"  {value}"
-                                      TextBlock.fontSize 12.0
-                                      TextBlock.fontWeight FontWeight.Black
-                                      TextBlock.foreground color ] ] ]
-                    ProgressBar.create
-                        [ ProgressBar.minimum 0.0
-                          ProgressBar.maximum 100.0
-                          ProgressBar.value (float value)
-                          ProgressBar.height 6.0
-                          ProgressBar.cornerRadius 3.0
-                          ProgressBar.background Theme.BgElevated
-                          ProgressBar.foreground color ] ] ]
-        :> IView
-
-    let private previewStat (label: string) (value: string) (color: string) =
-        StackPanel.create
-            [ StackPanel.spacing 2.0
-              StackPanel.horizontalAlignment HorizontalAlignment.Center
-              StackPanel.children
-                  [ TextBlock.create
-                        [ TextBlock.text value
-                          TextBlock.fontSize 15.0
-                          TextBlock.fontWeight FontWeight.Black
-                          TextBlock.foreground color
-                          TextBlock.horizontalAlignment HorizontalAlignment.Center ]
-                    TextBlock.create
-                        [ TextBlock.text label
-                          TextBlock.fontSize 9.0
-                          TextBlock.fontWeight FontWeight.Bold
-                          TextBlock.foreground Theme.TextDim
-                          TextBlock.horizontalAlignment HorizontalAlignment.Center ] ] ]
-        :> IView
+    let private previewStat (labelText: string) (value: string) (color: Color) : Element =
+        vstack
+            [ gap 2f; flex 1f; align Align.Center ]
+            [ label (Palette.display 15f color) value [ textAlign TextAlign.Center ]
+              label (Palette.bodyBold 9f Palette.textDim) labelText [ textAlign TextAlign.Center ] ]
 
     let private detailPanel
         (gs: GameState)
         (cfg: Core.Match.TrainingConfig)
         (player: Player)
         (dispatch: Msg -> unit)
-        : IView =
+        : Element =
         let rehab = TrainingPlans.isRehab player
         let storedPlan = player.TrainingPlan
         let tilt = Training.tiltOf gs.TeamEmphasis
@@ -673,331 +480,200 @@ module Training =
         let prev =
             TrainingPhaseEngine.previewWith cfg gs.CurrentDate tilt recoveryWeek ratings player
 
-
         let rehabBanner =
             match player.Status with
             | Injured(sev, until) ->
                 let days = max 0 (int (until - gs.CurrentDate).TotalDays)
 
-                Border.create
-                    [ Border.background (Theme.withAlpha "15" Theme.Warning)
-                      Border.borderBrush (Theme.withAlpha "40" Theme.Warning)
-                      Border.borderThickness 1.0
-                      Border.cornerRadius 8.0
-                      Border.padding (12.0, 10.0)
-                      Border.margin (0.0, 0.0, 0.0, 12.0)
-                      Border.child (
-                          StackPanel.create
-                              [ StackPanel.orientation Orientation.Horizontal
-                                StackPanel.spacing 10.0
-                                StackPanel.verticalAlignment VerticalAlignment.Center
-                                StackPanel.children
-                                    [ Icons.iconSm IconName.ambulance Theme.Warning
-                                      StackPanel.create
-                                          [ StackPanel.spacing 1.0
-                                            StackPanel.children
-                                                [ TextBlock.create
-                                                      [ TextBlock.text (
-                                                            Localization.resolve
-                                                                TranslationKey.TrainingRehabBanner
-                                                                [ "severity", string sev; "days", string days ]
-                                                        )
-                                                        TextBlock.fontSize 11.0
-                                                        TextBlock.fontWeight FontWeight.Bold
-                                                        TextBlock.foreground Theme.Warning ]
-                                                  TextBlock.create
-                                                      [ TextBlock.text (tr TranslationKey.TrainingRehabResume)
-                                                        TextBlock.fontSize 10.0
-                                                        TextBlock.foreground Theme.TextMuted ] ] ] ] ]
-                      ) ]
-                :> IView
-            | _ -> Border.create [ Border.height 0.0 ] :> IView
+                [ Ui.banner
+                      BannerLevel.Warning
+                      (Localization.resolve
+                          TranslationKey.TrainingRehabBanner
+                          [ "severity", string sev; "days", string days ])
+                      (tr TranslationKey.TrainingRehabResume)
+                      IconKind.Ambulance ]
+            | _ -> []
+
+        let isDevelop =
+            match storedPlan with
+            | Develop _ -> true
+            | _ -> false
+
+        // The develop card keeps the original's label (Physical), while the plan it stores follows the target chips below.
+        let developOrCurrent () =
+            match storedPlan with
+            | Develop g -> g
+            | _ ->
+                TrainingPlans.groupsFor player.Position
+                |> List.tryHead
+                |> Option.defaultValue AttributeGroup.Physical
+
+        let planGrid =
+            vstack
+                [ widthFill; gap 8f ]
+                [ hstack
+                      [ widthFill; gap 8f ]
+                      [ planCard [ flex 1f ] (Develop AttributeGroup.Physical) isDevelop rehab (fun () ->
+                            dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Develop(developOrCurrent ())))))
+                        planCard [ flex 1f ] Perform (storedPlan = Perform) rehab (fun () ->
+                            dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Perform)))) ]
+                  planCard [ widthFill ] Rest (storedPlan = Rest) rehab (fun () ->
+                      dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Rest)))) ]
 
         let targetChips =
             match storedPlan with
             | Develop _ ->
-                StackPanel.create
-                    [ StackPanel.spacing 0.0
-                      StackPanel.margin (0.0, 12.0, 0.0, 0.0)
-                      StackPanel.children
-                          [ sectionLabel (tr TranslationKey.TrainingTargetArea)
-                            WrapPanel.create
-                                [ WrapPanel.children
-                                      [ for g in TrainingPlans.groupsFor player.Position do
-                                            groupChip g (storedPlan = Develop g) (fun () ->
-                                                dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Develop g)))) ] ] ] ]
-                :> IView
-            | _ -> Border.create [ Border.height 0.0 ] :> IView
+                [ vstack
+                      [ widthFill; paddingTop 12f ]
+                      [ sectionLabel (tr TranslationKey.TrainingTargetArea)
+                        hstack
+                            [ widthFill; gap 6f; wrap Wrap ]
+                            [ for g in TrainingPlans.groupsFor player.Position ->
+                                  groupChip g (storedPlan = Develop g) (fun () ->
+                                      dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Develop g)))) ] ] ]
+            | _ -> []
 
-        ScrollViewer.create
-            [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-              ScrollViewer.content (
-                  StackPanel.create
-                      [ StackPanel.margin (20.0, 18.0)
-                        StackPanel.spacing 0.0
-                        StackPanel.children
-                            [ TextBlock.create
-                                  [ TextBlock.text player.Name
-                                    TextBlock.fontSize 17.0
-                                    TextBlock.fontWeight FontWeight.Black
-                                    TextBlock.foreground Theme.TextMain ]
-                              TextBlock.create
-                                  [ TextBlock.text (
-                                        Localization.resolve
-                                            TranslationKey.TrainingPlayerLine
-                                            [ "position", $"%A{player.Position}"
-                                              "age", string (Player.age gs.CurrentDate player)
-                                              "ca", string player.CurrentSkill
-                                              "pa", string player.PotentialSkill ]
-                                    )
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.foreground Theme.TextMuted
-                                    TextBlock.margin (0.0, 2.0, 0.0, 14.0) ]
-                              rehabBanner
-                              batteryRow (tr TranslationKey.TrainingBatteryCondition) player.Fitness.Condition
-                              batteryRow (tr TranslationKey.TrainingBatterySharpness) player.Fitness.MatchFitness
-                              batteryRow
-                                  (tr TranslationKey.TrainingBatteryPotential)
-                                  (if player.PotentialSkill = 0 then
-                                       0
-                                   else
-                                       player.CurrentSkill * 100 / player.PotentialSkill)
-                              sectionLabel (tr TranslationKey.TrainingWeeklyPlan)
-                              Grid.create
-                                  [ Grid.columnDefinitions "*, *"
-                                    Grid.rowDefinitions "Auto, Auto"
-                                    Grid.children
-                                        [ Border.create
-                                              [ Grid.column 0
-                                                Grid.row 0
-                                                Border.margin (0.0, 0.0, 6.0, 6.0)
-                                                Border.child (
-                                                    planButton
-                                                        (Develop(Physical))
-                                                        (match storedPlan with
-                                                         | Develop _ -> true
-                                                         | _ -> false)
-                                                        rehab
-                                                        (fun () ->
-                                                            let g =
-                                                                match storedPlan with
-                                                                | Develop g -> g
-                                                                | _ ->
-                                                                    TrainingPlans.groupsFor player.Position
-                                                                    |> List.tryHead
-                                                                    |> Option.defaultValue Physical
+        let previewInjuryColor =
+            if prev.InjuryPct > 2.0 then
+                Palette.danger
+            else
+                Palette.textMuted
 
-                                                            dispatch (
-                                                                TrainingMsg(TrainingMsg.SetPlan(player.Id, Develop g))
-                                                            ))
-                                                ) ]
-                                          Border.create
-                                              [ Grid.column 1
-                                                Grid.row 0
-                                                Border.margin (6.0, 0.0, 0.0, 6.0)
-                                                Border.child (
-                                                    planButton Perform (storedPlan = Perform) rehab (fun () ->
-                                                        dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Perform))))
-                                                ) ]
-                                          Border.create
-                                              [ Grid.column 0
-                                                Grid.row 1
-                                                Grid.columnSpan 2
-                                                Border.child (
-                                                    planButton Rest (storedPlan = Rest) rehab (fun () ->
-                                                        dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Rest))))
-                                                ) ] ] ]
-                              targetChips
-                              Border.create
-                                  [ Border.background Theme.BgCard
-                                    Border.borderBrush Theme.Border
-                                    Border.borderThickness 1.0
-                                    Border.cornerRadius 10.0
-                                    Border.padding (14.0, 12.0)
-                                    Border.margin (0.0, 14.0, 0.0, 0.0)
-                                    Border.child (
-                                        StackPanel.create
-                                            [ StackPanel.spacing 10.0
-                                              StackPanel.children
-                                                  [ TextBlock.create
-                                                        [ TextBlock.text (
-                                                              (Localization.resolve TranslationKey.TrainingThisWeek [])
-                                                                  .ToUpperInvariant()
-                                                          )
-                                                          TextBlock.fontSize 12.0
-                                                          TextBlock.fontWeight FontWeight.Black
-                                                          TextBlock.foreground Theme.TextDim ]
-                                                    Grid.create
-                                                        // The target is a word (Maintenance, Mantenimiento) where the
-                                                        // others are short numbers, so it takes the space they leave.
-                                                        [ Grid.columnDefinitions "Auto, *, Auto, Auto"
-                                                          Grid.children
-                                                              [ Border.create
-                                                                    [ Grid.column 0
-                                                                      Border.margin (6.0, 0.0)
-                                                                      Border.child (
-                                                                          previewStat
-                                                                              (tr TranslationKey.TrainingPreviewGrowth)
-                                                                              (sprintf "%.0f%%" prev.GrowthPct)
-                                                                              Theme.Accent
-                                                                      ) ]
-                                                                Border.create
-                                                                    [ Grid.column 1
-                                                                      Border.margin (6.0, 0.0)
-                                                                      Border.child (
-                                                                          previewStat
-                                                                              (tr TranslationKey.TrainingPreviewTarget)
-                                                                              (TrainingPresenter.targetName prev.Target)
-                                                                              Theme.TextMain
-                                                                      ) ]
-                                                                Border.create
-                                                                    [ Grid.column 2
-                                                                      Border.margin (6.0, 0.0)
-                                                                      Border.child (
-                                                                          previewStat
-                                                                              (tr
-                                                                                  TranslationKey.TrainingPreviewCondition)
-                                                                              (if prev.ConditionDelta >= 0 then
-                                                                                   $"+{prev.ConditionDelta}"
-                                                                               else
-                                                                                   string prev.ConditionDelta)
-                                                                              (TrainingPresenter.batteryColor (
-                                                                                  max
-                                                                                      0
-                                                                                      (min
-                                                                                          100
-                                                                                          (player.Fitness.Condition
-                                                                                           + prev.ConditionDelta))
-                                                                              ))
-                                                                      ) ]
-                                                                Border.create
-                                                                    [ Grid.column 3
-                                                                      Border.margin (6.0, 0.0)
-                                                                      Border.child (
-                                                                          previewStat
-                                                                              (tr TranslationKey.TrainingPreviewInjury)
-                                                                              (sprintf "%.1f%%" prev.InjuryPct)
-                                                                              (if prev.InjuryPct > 2.0 then
-                                                                                   Theme.Danger
-                                                                               else
-                                                                                   Theme.TextMuted)
-                                                                      ) ] ] ] ] ]
-                                    ) ] ] ]
-              ) ]
-        :> IView
+        let previewCondition =
+            let delta = prev.ConditionDelta
+            let deltaText = if delta >= 0 then $"+{delta}" else string delta
+            let resulting = max 0 (min 100 (player.Fitness.Condition + delta))
+            deltaText, batteryColor resulting
 
-    let private bulkBar (dispatch: Msg -> unit) =
-        let bulkButton (label: string) (rule: TrainingRule) =
-            Button.create
-                [ Button.content label
-                  Button.fontSize 10.0
-                  Button.padding (10.0, 6.0)
-                  Button.margin (0.0, 0.0, 6.0, 0.0)
-                  Button.background Theme.BgCard
-                  Button.borderBrush Theme.Border
-                  Button.borderThickness 1.0
-                  Button.cornerRadius 6.0
-                  Button.foreground Theme.TextSub
-                  Button.cursor FootballEngine.Components.UI.handCursor
-                  Button.onClick (fun _ -> dispatch (TrainingMsg(TrainingMsg.BulkApply rule))) ]
-            :> IView
+        let conditionText, conditionColor = previewCondition
 
-        StackPanel.create
-            [ StackPanel.orientation Orientation.Horizontal
-              StackPanel.margin (14.0, 12.0, 14.0, 4.0)
-              StackPanel.children
-                  [ bulkButton (tr TranslationKey.TrainingBulkU21) U21Develop
-                    bulkButton (tr TranslationKey.TrainingBulkTired) RestTired
-                    bulkButton (tr TranslationKey.TrainingBulkStarters) RestStarters
-                    bulkButton (tr TranslationKey.TrainingBulkAll) AllPerform ] ]
-        :> IView
+        let thisWeek =
+            Ui.card
+                [ widthFill; paddingHorizontal 14f; paddingVertical 12f; gap 10f ]
+                [ label
+                      (Palette.bodyBold 12f Palette.textDim)
+                      ((tr TranslationKey.TrainingThisWeek).ToUpperInvariant())
+                      []
+                  hstack
+                      [ widthFill; gap 6f ]
+                      [ previewStat
+                            (tr TranslationKey.TrainingPreviewGrowth)
+                            (sprintf "%.0f%%" prev.GrowthPct)
+                            Palette.accent
+                        previewStat (tr TranslationKey.TrainingPreviewTarget) (targetName prev.Target) Palette.textMain
+                        previewStat (tr TranslationKey.TrainingPreviewCondition) conditionText conditionColor
+                        previewStat
+                            (tr TranslationKey.TrainingPreviewInjury)
+                            (sprintf "%.1f%%" prev.InjuryPct)
+                            previewInjuryColor ] ]
 
-    let trainingView (state: State) (dispatch: Msg -> unit) : IView =
+        let potential =
+            if player.PotentialSkill = 0 then
+                0
+            else
+                player.CurrentSkill * 100 / player.PotentialSkill
+
+        ScrollContainer.create
+            (Palette.uiTheme ())
+            [ widthFill; heightFill ]
+            [ vstack
+                  [ widthFill; gap 12f; padding 20f ]
+                  ([ label (Palette.display 22f Palette.textMain) player.Name []
+                     label
+                         (Palette.body 11f Palette.textMuted)
+                         (Localization.resolve
+                             TranslationKey.TrainingPlayerLine
+                             [ "position", string player.Position
+                               "age", string (Player.age gs.CurrentDate player)
+                               "ca", string player.CurrentSkill
+                               "pa", string player.PotentialSkill ])
+                         [] ]
+                   @ rehabBanner
+                   @ [ batteryRow (tr TranslationKey.TrainingBatteryCondition) player.Fitness.Condition
+                       batteryRow (tr TranslationKey.TrainingBatterySharpness) player.Fitness.MatchFitness
+                       batteryRow (tr TranslationKey.TrainingBatteryPotential) potential
+                       sectionLabel (tr TranslationKey.TrainingWeeklyPlan)
+                       planGrid ]
+                   @ targetChips
+                   @ [ thisWeek ]) ]
+
+    let private bulkBar (dispatch: Msg -> unit) : Element =
+        let bulkButton (labelText: string) (rule: TrainingRule) =
+            Ui.secondaryButton labelText None (fun () -> dispatch (TrainingMsg(TrainingMsg.BulkApply rule)))
+
+        hstack
+            [ widthFill
+              shrink 0f
+              gap 6f
+              paddingHorizontal 14f
+              paddingTop 12f
+              paddingBottom 4f
+              wrap Wrap ]
+            [ bulkButton (tr TranslationKey.TrainingBulkU21) U21Develop
+              bulkButton (tr TranslationKey.TrainingBulkTired) RestTired
+              bulkButton (tr TranslationKey.TrainingBulkStarters) RestStarters
+              bulkButton (tr TranslationKey.TrainingBulkAll) AllPerform ]
+
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
             let cfg =
-                (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings))
-                    .Training
+                (WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings)).Training
 
-            let squad =
-                GameState.getSquad gs.UserClubId gs
-                |> List.sortBy (fun p -> PlayerPresenter.positionSortKey p.Position, -p.CurrentSkill)
+            let squad = TrainingSlice.Query.sortedSquad gs
+            let groups = groupedByUnit squad
+            let selected = TrainingSlice.Query.selectedPlayer gs state.Training
 
-            let groups = TrainingPresenter.groupedByUnit squad
-
+            // With nothing selected the panel opens on the first player of the list, as the original does.
             let effectivePlayer =
-                state.Training.SelectedPlayer
-                |> Option.bind (fun id -> gs.Players |> Map.tryFind id)
+                selected
                 |> Option.orElseWith (fun () -> groups |> List.tryPick (fun (_, ps) -> List.tryHead ps))
 
-            let effectiveSelectedId = effectivePlayer |> Option.map _.Id
+            let selectedId = effectivePlayer |> Option.map _.Id
 
-            let rowCtx: TrainingPresenter.RowCtx =
+            let rowCtx: RowCtx =
                 { Cfg = cfg
                   Date = gs.CurrentDate
                   Tilt = Training.tiltOf gs.TeamEmphasis
                   Recovery = gs.TeamEmphasis = EmRecovery
                   Ratings = TrainingPhaseEngine.coachingOf gs gs.UserClubId
-                  Xi = TrainingPresenter.lineupIds gs }
+                  Xi = lineupIds gs }
 
-            Grid.create
-                [ Grid.rowDefinitions "Auto, *"
-                  Grid.background Theme.BgMain
-                  Grid.children
-                      [ Border.create [ Grid.row 0; Border.child (emphasisStrip gs squad dispatch) ]
-                        Grid.create
-                            [ Grid.row 1
-                              Grid.columnDefinitions "*, 400"
-                              Grid.children
-                                  [ Border.create
-                                        [ Grid.column 0
-                                          Border.borderBrush Theme.Border
-                                          Border.borderThickness (0.0, 0.0, 1.0, 0.0)
-                                          Border.child (
-                                              Grid.create
-                                                  [ Grid.rowDefinitions "Auto, *"
-                                                    Grid.children
-                                                        [ Border.create [ Grid.row 0; Border.child (bulkBar dispatch) ]
-                                                          ScrollViewer.create
-                                                              [ Grid.row 1
-                                                                ScrollViewer.verticalScrollBarVisibility
-                                                                    ScrollBarVisibility.Auto
-                                                                ScrollViewer.content (
-                                                                    StackPanel.create
-                                                                        [ StackPanel.spacing 0.0
-                                                                          StackPanel.children
-                                                                              [ for label, players in groups do
-                                                                                    groupHeader label
+            let listColumn =
+                vstack
+                    [ widthFill; heightFill; grow 1f ]
+                    [ bulkBar dispatch
+                      ScrollContainer.create
+                          (Palette.uiTheme ())
+                          [ widthFill; heightFill; grow 1f ]
+                          [ vstack
+                                [ widthFill; gap 0f ]
+                                [ for label, players in groups do
+                                      groupHeader label
 
-                                                                                    for p in players do
-                                                                                        playerRow
-                                                                                            rowCtx
-                                                                                            p
-                                                                                            (effectiveSelectedId = Some
-                                                                                                p.Id)
-                                                                                            (fun () ->
-                                                                                                dispatch (
-                                                                                                    TrainingMsg(
-                                                                                                        TrainingMsg.SelectPlayer
-                                                                                                            p.Id
-                                                                                                    )
-                                                                                                )) ] ]
-                                                                ) ] ] ]
-                                          ) ]
-                                    Border.create
-                                        [ Grid.column 1
-                                          Border.background Theme.BgSidebar
-                                          Border.borderBrush Theme.Border
-                                          Border.borderThickness (1.0, 0.0, 0.0, 0.0)
-                                          Border.child (
-                                              match effectivePlayer with
-                                              | Some player -> detailPanel gs cfg player dispatch
-                                              | None ->
-                                                  UI.emptyState
-                                                      IconName.squad
-                                                      (tr TranslationKey.TrainingSelectPlayer)
-                                                      (tr TranslationKey.TrainingSelectPlayerHint)
-                                          ) ] ] ] ] ]
-            |> View.withKey $"training-{effectiveSelectedId}-{gs.TeamEmphasis}"
-            :> IView
-        | _ -> Border.create [] :> IView
+                                      for p in players do
+                                          playerRow rowCtx p (selectedId = Some p.Id) dispatch ] ] ]
+
+            let detailColumn =
+                match effectivePlayer with
+                | Some player -> detailPanel gs cfg player dispatch
+                | None ->
+                    Ui.emptyState
+                        IconKind.AccountGroupOutline
+                        (tr TranslationKey.TrainingSelectPlayer)
+                        (tr TranslationKey.TrainingSelectPlayerHint)
+
+            vstack
+                [ widthFill; heightFill ]
+                [ emphasisStrip gs squad dispatch
+                  hstack
+                      [ widthFill; heightFill; grow 1f ]
+                      [ listColumn
+                        vstack
+                            [ width 400f
+                              heightFill
+                              shrink 0f
+                              background (fill Palette.bgSidebar)
+                              borderLeft (stroke Palette.border) ]
+                            [ detailColumn ] ] ]
+        | _ -> Ui.loadingState (tr TranslationKey.Loading)

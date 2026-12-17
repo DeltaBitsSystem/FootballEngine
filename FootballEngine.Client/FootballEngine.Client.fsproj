@@ -4,167 +4,61 @@
         <OutputType>WinExe</OutputType>
         <TargetFramework>net11.0</TargetFramework>
         <OtherFlags>--warnon:1182</OtherFlags>
+        <UseFenixPackages Condition="'$(UseFenixPackages)' == ''">false</UseFenixPackages>
     </PropertyGroup>
 
     <ItemGroup>
 
-        <Compile Include="Database\JsonCodec.fs"/>
-        <Compile Include="Database\SaveMigrations.fs"/>
-        <Compile Include="Database\SnapshotRepository.fs"/>
-        <Compile Include="Settings\SettingsStorage.fs"/>
-        <Compile Include="AppState\Icons.fs"/>
-        <Compile Include="Routing\Route.fs"/>
-        <Compile Include="AppState\ModEditorTypes.fs"/>
-        <Compile Include="AppState\ExecutionRandomness.fs"/>
-        <Compile Include="Match3D\ViewerCamera.fs"/>
-        <Compile Include="Match3D\GpuDiagnostics.fs"/>
-        <Compile Include="Match3D\ViewerQualitySelection.fs"/>
-        <Compile Include="AppState\Types.fs"/>
-        <Compile Include="AppState\Msg.fs"/>
-        <Compile Include="Animation\Contracts.fs"/>
-        <Compile Include="Animation\Config.fs"/>
-        <Compile Include="Animation\MotionInput.fs"/>
-        <Compile Include="Animation\Trajectory.fs"/>
-        <Compile Include="Animation\SupportPlanner.fs"/>
-        <Compile Include="Animation\TaskPlanner.fs"/>
-        <Compile Include="Animation\RigDefinition.fs"/>
-        <Compile Include="Animation\MotionDatabase.fs"/>
-        <Compile Include="Animation\BodyPose.fs"/>
-        <Compile Include="Animation\ConstraintSolve.fs"/>
-        <Compile Include="Animation\BodyFall.fs"/>
-        <Compile Include="Animation\PoseEvaluation.fs"/>
-        <Compile Include="Animation\MotionMatching.fs"/>
-        <Compile Include="Animation\MotionValidation.fs"/>
-        <Compile Include="Animation\MotionRuntime.fs"/>
-        <Compile Include="Animation\MotionCheckpointCodec.fs"/>
-        <Compile Include="Animation\MotionIdentity.fs"/>
-        <Compile Include="Animation\MotionCheckpointArchive.fs"/>
-        <Compile Include="Animation\MotionReconstruction.fs"/>
-        <Compile Include="Animation\MotionReplay.fs"/>
-        <Compile Include="AppState\MatchPresentation.fs"/>
-        <Compile Include="AppState\MatchObservationArchive.fs"/>
-        <Compile Include="AppState\KeyMoments.fs"/>
-        <Compile Include="AppState\ReplayMoments.fs"/>
-        <Compile Include="AppState\MatchRuntime.fs"/>
-        <Compile Include="AppState\ModEditorPackage.fs"/>
         <Compile Include="Shots\Shots.fs"/>
-        <Compile Include="Views\Shared\DslExtensions.fs"/>
-        <Compile Include="Views\Shared\Localization.fs"/>
-        <Compile Include="Views\Shared\CausePhrases.fs"/>
-        <Compile Include="Views\Theme.fs"/>
-        <Compile Include="Views\Shared\ClubIdentity.fs"/>
-        <Compile Include="Views\Shared\Formatters.fs"/>
-        <Compile Include="Views\Shared\NewsText.fs"/>
-        <Compile Include="AppState\Projections.fs"/>
-        <Compile Include="AppState\RivalCoachPresenter.fs"/>
-        <Compile Include="Views\Shared\PlayerPresenter.fs"/>
-        <Compile Include="Views\Shared\ColumnDefs.fs"/>
-        <Compile Include="Views\Shared\SelectionStyle.fs"/>
-        <Compile Include="AppState\Slices\SquadSlice.fs"/>
-        <Compile Include="AppState\Slices\TacticsSlice.fs"/>
-        <Compile Include="AppState\Slices\TrainingSlice.fs"/>
-        <Compile Include="AppState\Slices\FinanceSlice.fs"/>
-        <Compile Include="AppState\Slices\InboxSlice.fs"/>
-        <Compile Include="AppState\Slices\CalendarSlice.fs"/>
-        <Compile Include="AppState\Slices\MatchSlice.fs"/>
-        <Compile Include="AppState\Slices\ScoutingSlice.fs"/>
-        <Compile Include="AppState\Slices\SettingsSlice.fs"/>
-        <Compile Include="AppState\CareerFlow.fs"/>
-        <Compile Include="AppState\UpdateSetup.fs"/>
-        <Compile Include="AppState\UpdateSim.fs"/>
-        <Compile Include="AppState\UpdateTransfer.fs"/>
-        <Compile Include="AppState\UpdateModEditor.fs"/>
-        <Compile Include="AppState\AppState.fs"/>
-        <Compile Include="Views\Components\UI.fs"/>
-        <Compile Include="Views\Components\PlayerView.fs"/>
-        <Compile Include="Views\Components\Display.fs"/>
-        <Compile Include="Views\Components\MatchReportView.fs"/>
-        <Compile Include="Views\Components\CareerJourney.fs"/>
-        <Compile Include="Views\Components\Sidebar.fs"/>
-        <Compile Include="Views\Components\Header.fs"/>
-        <Compile Include="Views\Components\FootballPitch.fs"/>
-        <Compile Include="Views\Components\MatchVisualTypes.fs"/>
-        <Compile Include="Views\Components\MatchCamera.fs"/>
-        <Compile Include="Views\Components\MatchProjection.fs"/>
-        <Compile Include="Match3D\StadiumLayout.fs"/>
-        <Compile Include="Match3D\ViewerMesh.fs"/>
-        <Compile Include="Match3D\PitchMarkings.fs"/>
-        <Compile Include="Match3D\AthleteMaterial.fs"/>
-        <Compile Include="Match3D\AthleteDress.fs"/>
-        <Compile Include="Match3D\CharacterAsset.fs"/>
-        <Compile Include="Match3D\Scene\SceneTypes.fs"/>
-        <Compile Include="Match3D\MatchDress.fs"/>
-        <Compile Include="Match3D\Showcase.fs"/>
-        <Compile Include="Match3D\MotionPalette.fs"/>
-        <Compile Include="Match3D\SurfaceTexturePack.fs"/>
-        <Compile Include="Match3D\HdrLighting.fs"/>
-        <Compile Include="Match3D\StadiumEnvironment.fs"/>
-        <Compile Include="Match3D\ViewerQuality.fs"/>
-        <Compile Include="Match3D\Scene\SceneBuilder.fs"/>
-        <Compile Include="Match3D\Scene\UniformLayout.fs"/>
-        <Compile Include="Match3D\Scene\DrawList.fs"/>
-        <Compile Include="Match3D\StadiumKit.fs"/>
-        <Compile Include="Match3D\Boards\BoardRuns.fs"/>
-        <Compile Include="Match3D\Boards\BoardContent.fs"/>
-        <Compile Include="Match3D\StadiumGeometry.fs"/>
-        <Compile Include="Match3D\Boards\BoardArt.fs"/>
-        <Compile Include="Match3D\Frame\FramePlan.fs"/>
-        <Compile Include="Match3D\Gpu\GpuError.fs"/>
-        <Compile Include="Match3D\Gpu\GpuContext.fs"/>
-        <Compile Include="Match3D\Gpu\GpuResources.fs"/>
-        <Compile Include="Match3D\Gpu\PipelineCache.fs"/>
-        <Compile Include="Match3D\Gpu\ShaderLibrary.fs"/>
-        <Compile Include="Match3D\DirectionalShadowPass.fs"/>
-        <Compile Include="Match3D\ProceduralScenePass.fs"/>
-        <Compile Include="Match3D\HdrOutputPass.fs"/>
-        <Compile Include="Match3D\MatchHudInvalidation.fs"/>
-        <Compile Include="Match3D\PlayReading.fs"/>
-        <Compile Include="Match3D\MatchHudRenderer.fs"/>
-        <Compile Include="Match3D\PlayReadingOverlay.fs"/>
-        <Compile Include="Match3D\ViewerAssets.fs"/>
-        <Compile Include="Match3D\Systems\ViewerSystems.fs"/>
-        <Compile Include="Match3D\Systems\StadiumSystem.fs"/>
-        <Compile Include="Match3D\Systems\GoalNetPhysics.fs"/>
-        <Compile Include="Match3D\Frame\RenderTargets.fs"/>
-        <Compile Include="Match3D\Frame\SceneResources.fs"/>
-        <Compile Include="Match3D\Frame\HudOverlay.fs"/>
-        <Compile Include="Match3D\Frame\FramePacing.fs"/>
-        <Compile Include="Match3D\Frame\FrameEncoder.fs"/>
-        <Compile Include="Match3D\Platform\X11ChildWindow.fs"/>
-        <Compile Include="Match3D\WebGpuStadiumRenderer.fs"/>
-        <Compile Include="Match3D\MatchPitchNative.fs"/>
-        <Compile Include="Match3D\PresentationLoop.fs"/>
-        <Compile Include="Match3D\RenderWorker.fs"/>
-        <Compile Include="Views\MatchPitch\MatchPitchControl.fs"/>
-        <Compile Include="Views\Components\EventTimeline.fs"/>
-        <Compile Include="Views\Components\ReplayTimeline.fs"/>
-        <Compile Include="Views\Components\CommentaryOverlay.fs"/>
-        <Compile Include="Views\Components\MatchEvidenceInspector.fs"/>
-        <Compile Include="Views\Components\MatchViewer.fs"/>
-        <Compile Include="Views\Pages\Loading.fs"/>
-        <Compile Include="Views\Pages\Setup.fs"/>
+        <Compile Include="Views\Ui\IconData.fs"/>
+        <Compile Include="Views\Ui\Palette.fs"/>
+        <Compile Include="Views\Ui\Icons.fs"/>
+        <Compile Include="Views\Ui\Components.fs"/>
+        <Compile Include="Views\Navigation.fs"/>
+        <Compile Include="Views\Pages\Placeholder.fs"/>
+        <Compile Include="Views\Pages\Home.fs"/>
+        <Compile Include="Views\Pages\Squad.fs"/>
+        <Compile Include="Views\Pages\Tactics.fs"/>
+        <Compile Include="Views\Pages\Inbox.fs"/>
+        <Compile Include="Views\Pages\Calendar.fs"/>
         <Compile Include="Views\Pages\News.fs"/>
         <Compile Include="Views\Pages\Board.fs"/>
-        <Compile Include="Views\Pages\Jobs.fs"/>
-        <Compile Include="Views\Pages\Home.fs"/>
-        <Compile Include="Views\Pages\Calendar.fs"/>
-        <Compile Include="Views\Pages\Inbox.fs"/>
-        <Compile Include="Views\Pages\Squad.fs"/>
-        <Compile Include="Views\Pages\Tactic.fs"/>
-        <Compile Include="Views\Pages\Training.fs"/>
         <Compile Include="Views\Pages\Finances.fs"/>
+        <Compile Include="Views\Pages\Training.fs"/>
         <Compile Include="Views\Pages\Scouting.fs"/>
-        <Compile Include="Views\Pages\Transfer.fs"/>
-        <Compile Include="Views\Pages\ModEditor.fs"/>
-        <Compile Include="Views\Pages\SettingsWidgets.fs"/>
-        <Compile Include="Views\Pages\SettingsCards.fs"/>
-        <Compile Include="Views\Pages\SettingsAdvanced.fs"/>
+        <Compile Include="Views\Pages\Setup.fs"/>
+        <Compile Include="Views\Pages\Transfers.fs"/>
         <Compile Include="Views\Pages\Settings.fs"/>
+        <Compile Include="Views\Pages\ModEditor.fs"/>
+        <Compile Include="Views\Pages\Jobs.fs"/>
+        <Compile Include="Views\Pages\MatchView.fs"/>
+        <Compile Include="Views\Shell.fs"/>
+        <Compile Include="Views.fs"/>
+        <Compile Include="Shots\ShotsRunner.fs"/>
+        <Compile Include="Shots\LiveSmoke.fs"/>
+        <Compile Include="Shots\StartSmoke.fs"/>
+        <Compile Include="Shots\LoadSmoke.fs"/>
+        <Compile Include="Shots\AdvanceSmoke.fs"/>
         <Compile Include="Program.fs"/>
     </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\FootballEngine.Core\FootballEngine.Core.fsproj"/>
+        <ProjectReference Include="..\FootballEngine.App\FootballEngine.App.fsproj"/>
+        <ProjectReference Include="..\FootballEngine.Match3D\FootballEngine.Match3D.fsproj"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">
+        <ProjectReference Include="..\external\Fenix\src\Packages\Fenix.Desktop\Fenix.Desktop.fsproj"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(UseFenixPackages)' == 'true'">
+        <PackageReference Include="Fenix.Desktop"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="FsToolkit.ErrorHandling"/>
+        <PackageReference Include="FSharp.SystemTextJson"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -172,37 +66,22 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
             <Link>Data\%(RecursiveDir)%(Filename)%(Extension)</Link>
         </Content>
-        <AvaloniaResource Include="Assets\Fonts\*.ttf"/>
-        <AvaloniaResource Include="Assets\Icons\football-engine.png"/>
+        <Content Include="Assets\Fonts\*.ttf">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+            <Link>Assets\Fonts\%(Filename)%(Extension)</Link>
+        </Content>
         <Content Include="Assets\MatchViewer\Surfaces\*.bin;Assets\MatchViewer\Surfaces\manifest.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <Content Include="Assets\MatchViewer\Lighting\*.bin;Assets\MatchViewer\Lighting\manifest.json;Match3D\Shaders\*.wgsl">
+        <Content Include="Assets\MatchViewer\Lighting\*.bin;Assets\MatchViewer\Lighting\manifest.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <Content Include="Assets\MatchViewer\stadium.environment.json;Assets\MatchViewer\StadiumKit\kit.json;Assets\MatchViewer\StadiumKit\stadium-kit.glb;Assets\MatchViewer\StadiumKit\Textures\*.png;Assets\MatchViewer\Boards\boards.json;Assets\Fonts\BarlowCondensed-ExtraBold.ttf;Assets\Fonts\BarlowCondensed-SemiBold.ttf">
+        <Content Include="Assets\MatchViewer\stadium.environment.json;Assets\MatchViewer\StadiumKit\kit.json;Assets\MatchViewer\StadiumKit\stadium-kit.glb;Assets\MatchViewer\StadiumKit\Textures\*.png;Assets\MatchViewer\Boards\boards.json">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <Content Include="Assets\MatchViewer\player.glb;Assets\MatchViewer\player-motion.json;Assets\MatchViewer\motion-db.bin;Assets\MatchViewer\crowd.bin;Assets\MatchViewer\player-albedo*.png;Assets\MatchViewer\player-normal-roughness*.png">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-    </ItemGroup>
-
-    <ItemGroup>
-        <PackageReference Include="Avalonia.Desktop"/>
-        <PackageReference Include="Avalonia.Fonts.Inter"/>
-        <PackageReference Include="Avalonia.FuncUI"/>
-        <PackageReference Include="Avalonia.FuncUI.Elmish"/>
-        <PackageReference Include="Avalonia.Skia"/>
-        <PackageReference Include="Avalonia.Themes.Fluent"/>
-        <PackageReference Include="Elmish"/>
-        <PackageReference Include="FsToolkit.ErrorHandling"/>
-        <PackageReference Include="Material.Icons.Avalonia"/>
-        <PackageReference Include="SharpGLTF.Core"/>
-        <PackageReference Include="Silk.NET.WebGPU"/>
-        <PackageReference Include="Silk.NET.WebGPU.Native.WGPU"/>
-        <PackageReference Include="sqlite-net-pcl"/>
-        <PackageReference Include="FSharp.SystemTextJson"/>
     </ItemGroup>
 
 </Project>

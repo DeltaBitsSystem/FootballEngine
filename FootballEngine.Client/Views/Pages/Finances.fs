@@ -1,70 +1,182 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
-open Avalonia.Controls
-open Avalonia.Controls.Primitives
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open System
+open Fenix.Core
+open Fenix.Dsl
+open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
-open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
+open FootballEngine.AppTypes
 open FootballEngine.Domain
-open FootballEngine.Components
-open FootballEngine.Icons
+open FootballEngine.Views.Ui
 
-module Finances =
-    let private money value = Formatters.money value
+module FinancesView =
 
     let private tr key = Localization.resolve key []
 
-    let private stat (label: TranslationKey) value (detail: TranslationKey) =
-        Border.create
-            [ Border.margin (0.0, 0.0, 12.0, 12.0)
-              Border.child (UI.iconStatCard (tr label) (money value) ClubIcon.finances (tr detail)) ]
-        :> IView
+    let private statCard (titleKey: TranslationKey) (value: Money) (detail: TranslationKey) : Element =
+        Ui.card
+            [ flex 1f; padding 18f; gap 6f ]
+            [ hstack
+                  [ gap 8f; align Align.Center ]
+                  [ UiIcons.draw IconKind.CurrencyUsd 16f Palette.accent
+                    Ui.eyebrowColor (tr titleKey) Palette.textMuted [] ]
+              label (Palette.display 26f Palette.textMain) (Formatters.money value) []
+              Ui.body 11.5f Palette.textDim (tr detail) [] ]
 
-    let private ledgerRow (entry: LedgerEntry) =
-        let direction, color =
-            if entry.Debits |> List.exists (fun p -> p.Account = CashAccount) then
-                TranslationKey.LedgerIncome, Theme.Success
-            elif entry.Credits |> List.exists (fun p -> p.Account = CashAccount) then
-                TranslationKey.LedgerExpense, Theme.Hot
-            else
-                TranslationKey.LedgerCommitment, Theme.AccentAlt
+    let private fact (titleKey: TranslationKey) (value: string) : Element =
+        hstack
+            [ paddingHorizontal 12f
+              paddingVertical 7f
+              cornerRadius 4f
+              background (fill Palette.bgElevated)
+              border (stroke Palette.border) ]
+            [ label (Palette.body 12.5f Palette.textSub) $"{tr titleKey}: {value}" [] ]
 
-        Border.create
-            [ Border.padding (20.0, 12.0)
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 1.0, 0.0, 0.0)
-              Border.child (
-                  Grid.create
-                      // The kind column fits the longest badge, COMMITMENT or COMPROMISO, so no badge is clipped.
-                      [ Grid.columnDefinitions "110, 160, *, 140"
-                        Grid.children
-                            [ TextBlock.create
-                                  [ Grid.column 0
-                                    TextBlock.text (entry.Date.ToString("dd/MM/yyyy"))
-                                    TextBlock.verticalAlignment VerticalAlignment.Center
-                                    TextBlock.foreground Theme.TextMuted ]
-                              Border.create
-                                  [ Grid.column 1
-                                    Border.horizontalAlignment HorizontalAlignment.Left
-                                    Border.child (UI.badge ((tr direction).ToUpperInvariant()) color) ]
-                              TextBlock.create
-                                  [ Grid.column 2
-                                    TextBlock.text entry.Cause
-                                    TextBlock.verticalAlignment VerticalAlignment.Center
-                                    TextBlock.textTrimming TextTrimming.CharacterEllipsis
-                                    TextBlock.foreground Theme.TextMain ]
-                              Border.create
-                                  [ Grid.column 3
-                                    Border.horizontalAlignment HorizontalAlignment.Right
-                                    Border.child (UI.display (money entry.Amount) 22.0 Theme.TextMain) ] ] ]
-              ) ]
-        :> IView
+    /// The three directions a ledger entry can read as, judged by whether it moves cash.
+    type private Direction =
+        | Income
+        | Expense
+        | Commitment
 
-    let view (state: State) (_dispatch: Msg -> unit) =
+    let private directionOf (entry: LedgerEntry) : Direction =
+        if entry.Debits |> List.exists (fun posting -> posting.Account = CashAccount) then
+            Income
+        elif entry.Credits |> List.exists (fun posting -> posting.Account = CashAccount) then
+            Expense
+        else
+            Commitment
+
+    let private directionStyle (direction: Direction) : TranslationKey * Color =
+        match direction with
+        | Income -> TranslationKey.LedgerIncome, Palette.success
+        | Expense -> TranslationKey.LedgerExpense, Palette.hot
+        | Commitment -> TranslationKey.LedgerCommitment, Palette.accentAlt
+
+    let private filterMatches (filter: FinanceLedgerFilter) (entry: LedgerEntry) : bool =
+        match filter with
+        | AllLedgerEntries -> true
+        | IncomeEntries -> directionOf entry = Income
+        | ExpenseEntries -> directionOf entry = Expense
+        | CommitmentEntries -> directionOf entry = Commitment
+
+    let private sortEntries (sort: FinanceLedgerSort) (entries: LedgerEntry list) : LedgerEntry list =
+        match sort with
+        | NewestLedgerFirst -> entries |> List.sortByDescending _.Id
+        | OldestLedgerFirst -> entries |> List.sortBy _.Id
+        | LargestLedgerFirst -> entries |> List.sortByDescending (fun entry -> Money.toDecimal entry.Amount)
+        | SmallestLedgerFirst -> entries |> List.sortBy (fun entry -> Money.toDecimal entry.Amount)
+
+    let private accountLabel (account: FinancialAccount) : string =
+        match account with
+        | CashAccount -> tr TranslationKey.FinanceAccountCash
+        | TransferBudgetAccount -> tr TranslationKey.FinanceAccountTransfers
+        | WageBudgetAccount -> tr TranslationKey.FinanceAccountWages
+        | ExpenseAccount name -> name
+        | RevenueAccount name -> name
+        | PayablesAccount -> tr TranslationKey.FinanceAccountPayables
+
+    let private obligationStyle (state: ObligationState) : TranslationKey * Color =
+        match state with
+        | ObligationOverdue -> TranslationKey.ObligationOverdue, Palette.danger
+        | ObligationAccrued -> TranslationKey.ObligationAccrued, Palette.warning
+        | _ -> TranslationKey.ObligationCommitted, Palette.accentAlt
+
+    let private textButton (labelText: string) (active: bool) (action: unit -> unit) : Element =
+        if active then
+            Ui.primaryButton labelText None action
+        else
+            Ui.secondaryButton labelText None action
+
+    let private obligationRow (obligation: FinancialObligation) : Element =
+        let stateKey, color = obligationStyle obligation.State
+
+        hstack
+            [ widthFill
+              paddingHorizontal 20f
+              paddingVertical 10f
+              gap 14f
+              align Align.Center
+              borderBottom (stroke Palette.border) ]
+            [ vstack
+                  [ gap 3f; flex 1f ]
+                  [ label (Palette.bodyBold 13f Palette.textMain) obligation.Counterparty [ textMaxLines 1 ]
+                    label (Palette.body 12f Palette.textSub) obligation.Description [ textMaxLines 1 ]
+                    label
+                        (Palette.body 11f Palette.textDim)
+                        (Localization.resolve
+                            TranslationKey.FinanceDue
+                            [ "date", Formatters.fullDate obligation.DueDate ])
+                        [] ]
+              Ui.chip (tr stateKey) color (color.WithOpacity 0.16f) color
+              label
+                  (Palette.display 20f Palette.textMain)
+                  (Formatters.money obligation.Amount)
+                  [ width 140f; textAlign TextAlign.Right ] ]
+
+    let private ledgerRow (state: State) (entry: LedgerEntry) (dispatch: Msg -> unit) : Element =
+        let direction, color = directionStyle (directionOf entry)
+        let selected = state.Finance.SelectedOperationId = Some entry.OperationId
+
+        hstack
+            [ widthFill
+              height 42f
+              paddingHorizontal 20f
+              gap 0f
+              align Align.Center
+              borderBottom (stroke Palette.border)
+              background (fill (if selected then Palette.bgCardHover else Color.Transparent))
+              cursor Fenix.Platform.Cursor.Hand
+              onClick (fun () ->
+                  dispatch (FinanceMsg(FinanceMsg.SelectOperation(if selected then None else Some entry.OperationId)))) ]
+            [ label (Palette.body 11.5f Palette.textMuted) (entry.Date.ToString "dd/MM/yyyy") [ width 110f ]
+              hstack [ width 160f ] [ Ui.chip (tr direction) color (color.WithOpacity 0.16f) color ]
+              label (Palette.body 12.5f Palette.textMain) entry.Cause [ flex 1f; textMaxLines 1 ]
+              label
+                  (Palette.display 20f Palette.textMain)
+                  (Formatters.money entry.Amount)
+                  [ width 140f; textAlign TextAlign.Right ] ]
+
+    let private postingRow (heading: string) (postings: LedgerPosting list) : Element =
+        vstack
+            [ widthFill; gap 4f ]
+            [ Ui.eyebrowColor heading Palette.textDim []
+              for posting in postings do
+                  hstack
+                      [ widthFill; gap 12f ]
+                      [ label
+                            (Palette.body 12.5f Palette.textSub)
+                            (accountLabel posting.Account)
+                            [ flex 1f; textMaxLines 1 ]
+                        label
+                            (Palette.bodyBold 12.5f Palette.textMain)
+                            (Formatters.money posting.Amount)
+                            [ textAlign TextAlign.Right ] ] ]
+
+    /// The postings of the selected operation, so a ledger line shows which accounts it moved.
+    let private operationDetail (entries: LedgerEntry list) (counterpartyOf: LedgerEntry -> string option) : Element =
+        match entries with
+        | [] -> Element.Default
+        | entry :: _ ->
+            Ui.card
+                [ widthFill; padding 20f; gap 12f ]
+                [ Ui.eyebrowColor (tr TranslationKey.FinanceOperationDetail) Palette.textDim []
+                  label (Palette.bodyBold 14f Palette.textMain) entry.Cause [ textWrap true ]
+                  match counterpartyOf entry with
+                  | Some name ->
+                      Ui.body
+                          12f
+                          Palette.textSub
+                          (Localization.resolve TranslationKey.FinanceCounterparty [ "name", name ])
+                          []
+                  | None -> ()
+                  hstack
+                      [ widthFill; gap 24f; align Align.Start ]
+                      [ vstack [ flex 1f; gap 6f ] [ postingRow (tr TranslationKey.FinancePostingDebit) entry.Debits ]
+                        vstack [ flex 1f; gap 6f ] [ postingRow (tr TranslationKey.FinancePostingCredit) entry.Credits ] ] ]
+
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
             let club = gs.Clubs[gs.UserClubId]
@@ -73,79 +185,114 @@ module Finances =
 
             let obligations =
                 finance.Obligations
-                |> List.filter (fun o -> o.State <> ObligationPaid && o.State <> ObligationCancelled)
+                |> List.filter (fun obligation ->
+                    obligation.State <> ObligationPaid && obligation.State <> ObligationCancelled)
 
-            let rows = finance.Ledger |> List.sortByDescending _.Id |> List.truncate 12
+            let rows =
+                finance.Ledger
+                |> List.filter (filterMatches state.Finance.LedgerFilter)
+                |> sortEntries state.Finance.LedgerSort
+                |> List.truncate 12
 
-            let fact (label: TranslationKey) (value: string) =
-                Border.create
-                    [ Border.background Theme.BgElevated
-                      Border.borderBrush Theme.Border
-                      Border.borderThickness 1.0
-                      Border.cornerRadius Theme.RadiusSm
-                      Border.padding (12.0, 7.0)
-                      Border.margin (0.0, 0.0, 10.0, 10.0)
-                      Border.child (
-                          TextBlock.create
-                              [ TextBlock.text $"{tr label}: {value}"
-                                TextBlock.fontSize 13.0
-                                TextBlock.foreground Theme.TextSub ]
-                      ) ]
-                :> IView
+            let selectedEntries =
+                match state.Finance.SelectedOperationId with
+                | None -> []
+                | Some operationId -> finance.Ledger |> List.filter (fun entry -> entry.OperationId = operationId)
 
-            ScrollViewer.create
-                [ ScrollViewer.horizontalScrollBarVisibility Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
-                  ScrollViewer.content (
-                      StackPanel.create
-                          [ StackPanel.margin (32.0, 8.0, 32.0, 32.0)
-                            StackPanel.spacing 14.0
-                            StackPanel.children
-                                [ StackPanel.create
-                                      [ StackPanel.spacing 6.0
-                                        StackPanel.children
-                                            [ UI.display (tr TranslationKey.FinanceTitle) 44.0 Theme.TextMain
-                                              TextBlock.create
-                                                  [ TextBlock.text (tr TranslationKey.FinanceSubtitle)
-                                                    TextBlock.fontSize 14.0
-                                                    TextBlock.foreground Theme.TextMuted ] ] ]
-                                  UniformGrid.create
-                                      [ UniformGrid.columns 4
-                                        UniformGrid.children
-                                            [ stat TranslationKey.FinanceCash finance.Cash TranslationKey.FinanceCashSub
-                                              stat
-                                                  TranslationKey.FinanceTransfers
-                                                  (Finance.availableForTransfers finance)
-                                                  TranslationKey.FinanceTransfersSub
-                                              stat
-                                                  TranslationKey.FinanceWages
-                                                  finance.WageCommitment
-                                                  TranslationKey.FinanceWagesSub
-                                              stat
-                                                  TranslationKey.FinanceForecast
-                                                  forecast.ExpectedCash
-                                                  TranslationKey.FinanceForecastSub ] ]
-                                  WrapPanel.create
-                                      [ WrapPanel.children
-                                            [ fact
-                                                  TranslationKey.FinanceReservations
-                                                  (string finance.Reservations.Length)
-                                              fact TranslationKey.FinanceObligations (string obligations.Length)
-                                              fact TranslationKey.FinanceDebt (money finance.Debt) ] ]
-                                  UI.panelCard
-                                      (UI.sectionHeader ClubIcon.finances (tr TranslationKey.FinanceLedger))
-                                      (if rows.IsEmpty then
-                                           Border.create
-                                               [ Border.padding (20.0, 4.0, 20.0, 20.0)
-                                                 Border.child (
-                                                     TextBlock.create
-                                                         [ TextBlock.text (tr TranslationKey.FinanceLedgerEmpty)
-                                                           TextBlock.fontSize 14.0
-                                                           TextBlock.foreground Theme.TextMuted ]
-                                                 ) ]
-                                           :> IView
-                                       else
-                                           StackPanel.create [ StackPanel.children (rows |> List.map ledgerRow) ]
-                                           :> IView) ] ]
-                  ) ]
-            :> IView
-        | _ -> TextBlock.create [ TextBlock.text (tr TranslationKey.NoCareerLoaded) ] :> IView
+            let counterpartyOf (entry: LedgerEntry) = entry.Counterparty
+
+            let setFilter filter =
+                dispatch (FinanceMsg(FinanceMsg.SetLedgerFilter filter))
+
+            let setSort sort =
+                dispatch (FinanceMsg(FinanceMsg.SetLedgerSort sort))
+
+            Ui.scrollPage
+                [ Ui.pageHeader (tr TranslationKey.FinanceTitle) (Some(tr TranslationKey.FinanceSubtitle)) None []
+                  hstack
+                      [ widthFill; gap 12f ]
+                      [ statCard TranslationKey.FinanceCash finance.Cash TranslationKey.FinanceCashSub
+                        statCard
+                            TranslationKey.FinanceTransfers
+                            (Finance.availableForTransfers finance)
+                            TranslationKey.FinanceTransfersSub
+                        statCard TranslationKey.FinanceWages finance.WageCommitment TranslationKey.FinanceWagesSub
+                        statCard TranslationKey.FinanceForecast forecast.ExpectedCash TranslationKey.FinanceForecastSub ]
+                  hstack
+                      [ widthFill; gap 10f; wrap Wrap ]
+                      [ fact TranslationKey.FinanceReservations (string finance.Reservations.Length)
+                        fact TranslationKey.FinanceObligations (string obligations.Length)
+                        fact TranslationKey.FinanceDebt (Formatters.money finance.Debt) ]
+                  Toggle.create state.Finance.ShowObligations (tr TranslationKey.FinanceShowObligations) [] (fun _ ->
+                      dispatch (FinanceMsg FinanceMsg.ToggleObligations))
+                  if state.Finance.ShowObligations then
+                      Ui.card
+                          [ widthFill ]
+                          [ hstack
+                                [ widthFill
+                                  paddingHorizontal 20f
+                                  height 42f
+                                  align Align.Center
+                                  background (fill Palette.bgElevated) ]
+                                [ Ui.eyebrowColor (tr TranslationKey.FinanceObligationsTitle) Palette.textMuted [] ]
+                            if obligations.IsEmpty then
+                                Ui.emptyState
+                                    IconKind.CurrencyUsd
+                                    (tr TranslationKey.FinanceObligationsTitle)
+                                    (tr TranslationKey.FinanceNoObligations)
+                            else
+                                vstack [ widthFill ] [ for obligation in obligations -> obligationRow obligation ] ]
+                  Ui.card
+                      [ widthFill ]
+                      [ vstack
+                            [ widthFill
+                              paddingHorizontal 20f
+                              paddingVertical 10f
+                              gap 10f
+                              background (fill Palette.bgElevated) ]
+                            [ Ui.eyebrowColor (tr TranslationKey.FinanceLedger) Palette.textMuted []
+                              hstack
+                                  [ gap 8f; wrap Wrap ]
+                                  [ textButton
+                                        (tr TranslationKey.FinanceFilterAll)
+                                        (state.Finance.LedgerFilter = AllLedgerEntries)
+                                        (fun () -> setFilter AllLedgerEntries)
+                                    textButton
+                                        (tr TranslationKey.LedgerIncome)
+                                        (state.Finance.LedgerFilter = IncomeEntries)
+                                        (fun () -> setFilter IncomeEntries)
+                                    textButton
+                                        (tr TranslationKey.LedgerExpense)
+                                        (state.Finance.LedgerFilter = ExpenseEntries)
+                                        (fun () -> setFilter ExpenseEntries)
+                                    textButton
+                                        (tr TranslationKey.LedgerCommitment)
+                                        (state.Finance.LedgerFilter = CommitmentEntries)
+                                        (fun () -> setFilter CommitmentEntries) ]
+                              hstack
+                                  [ gap 8f; wrap Wrap ]
+                                  [ textButton
+                                        (tr TranslationKey.FinanceSortNewest)
+                                        (state.Finance.LedgerSort = NewestLedgerFirst)
+                                        (fun () -> setSort NewestLedgerFirst)
+                                    textButton
+                                        (tr TranslationKey.FinanceSortOldest)
+                                        (state.Finance.LedgerSort = OldestLedgerFirst)
+                                        (fun () -> setSort OldestLedgerFirst)
+                                    textButton
+                                        (tr TranslationKey.FinanceSortLargest)
+                                        (state.Finance.LedgerSort = LargestLedgerFirst)
+                                        (fun () -> setSort LargestLedgerFirst)
+                                    textButton
+                                        (tr TranslationKey.FinanceSortSmallest)
+                                        (state.Finance.LedgerSort = SmallestLedgerFirst)
+                                        (fun () -> setSort SmallestLedgerFirst) ] ]
+                        if rows.IsEmpty then
+                            Ui.emptyState
+                                IconKind.CurrencyUsd
+                                (tr TranslationKey.FinanceLedger)
+                                (tr TranslationKey.FinanceLedgerEmpty)
+                        else
+                            vstack [ widthFill ] [ for entry in rows -> ledgerRow state entry dispatch ] ]
+                  operationDetail selectedEntries counterpartyOf ]
+        | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

@@ -1,150 +1,415 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
 open System
-open Avalonia.Controls
-open Avalonia.Controls.Primitives
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open Fenix.Core
+open Fenix.Dsl
+open Fenix.Dsl.Props
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
-open FootballEngine.Components
+open FootballEngine.Views.Ui
 
-open FootballEngine.Icons
+module SquadView =
 
+    let private tr key = Localization.resolve key []
 
-module SquadPresenter =
-
-    type TeamStatsVM =
-        { TotalValue: string
-          AvgSkill: string
-          TotalWages: string
-          SquadSize: string }
-
-    let getTeamStats (players: Player list) =
-        let totalValue = players |> List.sumBy (fun p -> Player.playerValue p.CurrentSkill)
-
-        let totalWages =
-            players
-            |> List.sumBy (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>)
-
-        let avgSkill =
-            if players.IsEmpty then
-                0.0
-            else
-                players |> List.averageBy (fun p -> float p.CurrentSkill)
-
-        { TotalValue = $"€{int (totalValue / 1_000_000m<eur>)}M"
-          AvgSkill = $"%.0f{avgSkill}"
-          TotalWages = $"€{totalWages / 1_000_000m:N1}M"
-          SquadSize = string players.Length }
-
-    let private positionLine (pos: Position) =
-        match pos with
-        | GK -> 0, TranslationKey.LineGoalkeepers
+    /// Groups the squad by line (goalkeepers, defenders, midfielders, attackers). Attacking midfielders
+    /// count as midfielders, as they did in the Avalonia squad.
+    let private lineOf (position: Position) : int =
+        match position with
+        | GK -> 0
         | DR
         | DC
         | DL
         | WBR
-        | WBL -> 1, TranslationKey.LineDefenders
+        | WBL -> 1
         | DM
         | MC
         | MR
         | ML
         | AMR
         | AMC
-        | AML -> 2, TranslationKey.LineMidfielders
-        | ST -> 3, TranslationKey.LineAttackers
+        | AML -> 2
+        | ST -> 3
 
-    let getSortedPlayers (players: Player list) (currentDate: DateTime) (sortBy: SortField) =
-        match sortBy with
-        | ByName -> players |> List.sortBy _.Name
-        | ByCA -> players |> List.sortByDescending _.CurrentSkill
-        | ByAge -> players |> List.sortBy (fun p -> Player.age currentDate p)
-        | ByValue -> players |> List.sortByDescending (fun p -> Player.playerValue p.CurrentSkill)
-        | ByPosition -> players |> List.sortBy (fun p -> fst (positionLine p.Position), -p.CurrentSkill)
+    let private lineLabel (line: int) : TranslationKey =
+        match line with
+        | 0 -> TranslationKey.LineGoalkeepers
+        | 1 -> TranslationKey.LineDefenders
+        | 2 -> TranslationKey.LineMidfielders
+        | _ -> TranslationKey.LineAttackers
 
-    let getGroupedPlayers (players: Player list) (currentDate: DateTime) (sortBy: SortField) =
+    let private groupedPlayers
+        (players: Player list)
+        (currentDate: DateTime)
+        (sortBy: SortField)
+        : (TranslationKey option * Player list) list =
         match sortBy with
-        | ByName
-        | ByCA
-        | ByAge
-        | ByValue -> [ None, getSortedPlayers players currentDate sortBy ]
-        | ByPosition ->
+        | SortField.ByName -> [ None, players |> List.sortBy _.Name ]
+        | SortField.ByCA -> [ None, players |> List.sortByDescending _.CurrentSkill ]
+        | SortField.ByAge -> [ None, players |> List.sortBy (fun p -> Player.age currentDate p) ]
+        | SortField.ByValue -> [ None, players |> List.sortByDescending (fun p -> Player.playerValue p.CurrentSkill) ]
+        | SortField.ByPosition ->
             players
-            |> List.groupBy (fun p -> positionLine p.Position)
+            |> List.groupBy (fun p -> lineOf p.Position)
             |> List.sortBy fst
-            |> List.map (fun ((_, label), ps) ->
-                Some(Localization.resolve label []), ps |> List.sortByDescending _.CurrentSkill)
+            |> List.map (fun (line, group) -> Some(lineLabel line), group |> List.sortByDescending _.CurrentSkill)
 
+    let private conditionColor (value: int) : Color =
+        if value >= 75 then Palette.accent
+        elif value >= 55 then Palette.warning
+        else Palette.hot
 
-module Squad =
+    let private moraleColor (value: int) : Color =
+        if value > 72 then Palette.success
+        elif value > 45 then Palette.warning
+        else Palette.danger
 
-    let private tr key = Localization.resolve key []
+    let private positionTint (position: Position) : Color =
+        match position with
+        | GK -> Palette.warning
+        | DC
+        | DL
+        | DR
+        | WBL
+        | WBR -> Palette.accentAlt
+        | DM
+        | MC
+        | ML
+        | MR -> Palette.success
+        | AMC
+        | AML
+        | AMR
+        | ST -> Palette.hot
 
-    let private sortPill (label: string) (isActive: bool) onClick : IView =
-        Border.create
-            [ Border.margin (0.0, 0.0, 8.0, 8.0)
-              Border.child (UI.tabButton label isActive onClick) ]
-        :> IView
+    let private meter (fraction: float32) (color: Color) (trackWidth: float32 option) : Element =
+        let widthProp =
+            match trackWidth with
+            | Some value -> [ width value; shrink 0f ]
+            | None -> [ flex 1f ]
 
-    let private lineHeader (label: string) : IView =
-        Border.create
-            [ Border.background Theme.BgElevated
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.padding (14.0, 7.0)
-              Border.child (UI.eyebrow label Theme.TextDim) ]
-        :> IView
+        Ui.progressBar fraction 1f color ([ height 6f ] @ widthProp)
 
-    let squadView (state: State) dispatch =
+    let private statusBadges (player: Player) : Element list =
+        match player.Status with
+        | Injured(severity, _) ->
+            let color =
+                match severity with
+                | Minor
+                | Moderate -> Palette.warning
+                | _ -> Palette.danger
+
+            [ Ui.badge (tr TranslationKey.StatusInjured) color ]
+        | Suspended days ->
+            [ Ui.badge (Localization.resolve TranslationKey.StatusSuspended [ "days", string days ]) Palette.warning ]
+        | Available -> []
+
+    /// A dense squad row: position chip, who, how fit, value and current level.
+    let private rowView
+        (player: Player)
+        (currentDate: DateTime)
+        (selected: bool)
+        (dragged: bool)
+        (onSelect: unit -> unit)
+        : Element =
+        hstack
+            [ widthFill
+              paddingHorizontal 14f
+              paddingVertical 8f
+              gap 12f
+              align Align.Center
+              background (fill (if selected then Palette.bgCardHover else Color.Transparent))
+              borderBottom (stroke (if dragged then Palette.accentAlt else Palette.border))
+              cursor Fenix.Platform.Cursor.Hand
+              onClick onSelect ]
+            [ hstack
+                  [ width 3f
+                    height 36f
+                    cornerRadius 2f
+                    shrink 0f
+                    background (fill (if selected then Palette.accent else Color.Transparent)) ]
+                  []
+              hstack [ width 54f; shrink 0f; align Align.Center ] [ Ui.positionBadge player.Position ]
+              vstack
+                  [ gap 2f; flex 1f ]
+                  [ hstack
+                        [ gap 8f; align Align.Center ]
+                        (label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
+                         :: statusBadges player)
+                    label
+                        (Palette.body 12f Palette.textMuted)
+                        (Localization.resolve
+                            TranslationKey.PlayerAgeMorale
+                            [ "age", string (Player.age currentDate player)
+                              "morale", string player.Mood.Morale ])
+                        [ textMaxLines 1 ] ]
+              vstack
+                  [ gap 4f; width 110f; shrink 0f ]
+                  [ label (Palette.body 11f Palette.textMuted) $"{player.Fitness.Condition}%%" []
+                    meter
+                        (float32 player.Fitness.Condition / 100f)
+                        (conditionColor player.Fitness.Condition)
+                        (Some 110f) ]
+              label
+                  (Palette.body 12.5f Palette.textSub)
+                  $"€{int (Player.playerValue player.CurrentSkill / 1_000_000m<eur>)}M"
+                  [ width 70f; shrink 0f; textAlign TextAlign.Right ]
+              Ui.displayColor (string player.CurrentSkill) 24.0 Palette.textMain [ width 48f; shrink 0f ] ]
+
+    let private lineHeader (line: TranslationKey) : Element =
+        hstack
+            [ widthFill
+              paddingHorizontal 14f
+              paddingVertical 7f
+              background (fill Palette.bgElevated)
+              borderBottom (stroke Palette.border) ]
+            [ Ui.eyebrowColor (tr line) Palette.textDim [] ]
+
+    let private figure (labelKey: TranslationKey) (value: string) (color: Color) : Element =
+        vstack
+            [ background (fill Palette.bgElevated)
+              cornerRadius 8f
+              paddingHorizontal 12f
+              paddingVertical 10f
+              gap 2f
+              minWidth 120f ]
+            [ label (Palette.body 12f Palette.textMuted) (tr labelKey) []
+              Ui.displayColor value 26.0 color [] ]
+
+    let private moraleCauseText (cause: MoraleCause) : string =
+        match cause with
+        | MoraleCause.MatchWin -> tr TranslationKey.MoraleCauseMatchWin
+        | MoraleCause.MatchDraw -> tr TranslationKey.MoraleCauseMatchDraw
+        | MoraleCause.MatchLoss -> tr TranslationKey.MoraleCauseMatchLoss
+        | MoraleCause.DerbyWin -> tr TranslationKey.MoraleCauseDerbyWin
+        | MoraleCause.DerbyLoss -> tr TranslationKey.MoraleCauseDerbyLoss
+        | MoraleCause.ScoredGoal -> tr TranslationKey.MoraleCauseScoredGoal
+        | MoraleCause.Unrest UnrestReason.LackOfMinutes -> tr TranslationKey.MoraleCauseUnrestMinutes
+        | MoraleCause.Unrest UnrestReason.BiggerClubInterest -> tr TranslationKey.MoraleCauseUnrestInterest
+        | MoraleCause.Unrest UnrestReason.ContractStalled -> tr TranslationKey.MoraleCauseUnrestContract
+        | MoraleCause.PromiseKept -> tr TranslationKey.MoraleCausePromiseKept
+        | MoraleCause.PromiseBroken -> tr TranslationKey.MoraleCausePromiseBroken
+        | MoraleCause.WageRaised -> tr TranslationKey.MoraleCauseWageRaised
+        | MoraleCause.WageRefused -> tr TranslationKey.MoraleCauseWageRefused
+        | MoraleCause.LeaveGranted -> tr TranslationKey.MoraleCauseLeaveGranted
+        | MoraleCause.LeaveRefused -> tr TranslationKey.MoraleCauseLeaveRefused
+        | MoraleCause.PromotedToFirstTeam -> tr TranslationKey.MoraleCausePromoted
+        | MoraleCause.PlayingTimePromised -> tr TranslationKey.MoraleCausePlayingTimePromised
+        | MoraleCause.SquadRoleExplained -> tr TranslationKey.MoraleCauseSquadRoleExplained
+        | MoraleCause.SignedForClub -> tr TranslationKey.MoraleCauseSignedForClub
+        | MoraleCause.LoanMove -> tr TranslationKey.MoraleCauseLoanMove
+        | MoraleCause.NewSeason -> tr TranslationKey.MoraleCauseNewSeason
+        | MoraleCause.TransferBlocked -> tr TranslationKey.MoraleCauseTransferBlocked
+
+    /// An open promise to this player, shown above the stats so the manager remembers what was agreed.
+    let private promiseBanner (player: Player) (situations: Situation list) : Element option =
+        situations
+        |> List.tryPick (fun situation ->
+            match situation.FollowUp with
+            | Some(PromiseDue(pid, _, due)) when pid = player.Id ->
+                Some(Localization.resolve TranslationKey.ActivePromiseWage [ "date", due.ToString("dd MMM yyyy") ])
+            | Some(PlayingTimePromiseDue(pid, _, due)) when pid = player.Id ->
+                Some(Localization.resolve TranslationKey.ActivePromiseMinutes [ "date", due.ToString("dd MMM yyyy") ])
+            | _ -> None)
+        |> Option.map (fun description ->
+            vstack
+                [ widthFill
+                  gap 3f
+                  padding 12f
+                  cornerRadius 6f
+                  background (fill (Palette.warning.WithOpacity 0.11f))
+                  border (stroke (Palette.warning.WithOpacity 0.6f)) ]
+                [ Ui.eyebrowColor (tr TranslationKey.ActivePromiseTitle) Palette.warning []
+                  Ui.bold 13f Palette.textMain description [ textWrap true ] ])
+
+    let private moraleHistory (player: Player) : Element =
+        vstack
+            [ widthFill
+              gap 6f
+              padding 12f
+              cornerRadius 6f
+              background (fill Palette.bgElevated)
+              border (stroke Palette.border) ]
+            [ Ui.eyebrowColor (tr TranslationKey.MoraleHistoryTitle) (moraleColor player.Mood.Morale) []
+              if player.Mood.RecentEvents.IsEmpty then
+                  Ui.body 12f Palette.textMuted (tr TranslationKey.MoraleHistoryEmpty) []
+              else
+                  for ev in player.Mood.RecentEvents do
+                      let signColor = if ev.Delta >= 0 then Palette.success else Palette.danger
+                      let deltaText = if ev.Delta > 0 then $"+{ev.Delta}" else string ev.Delta
+
+                      hstack
+                          [ widthFill; gap 8f; align Align.Center ]
+                          [ label (Palette.bodyBold 12f signColor) deltaText [ width 36f; shrink 0f ]
+                            label
+                                (Palette.body 12f Palette.textSub)
+                                (moraleCauseText ev.Cause)
+                                [ flex 1f; textMaxLines 1 ]
+                            label (Palette.body 11f Palette.textMuted) (ev.Date.ToString "dd MMM") [ shrink 0f ] ] ]
+
+    type private StatGroup =
+        { Title: TranslationKey
+          Color: Color
+          Stats: (TranslationKey * int) list }
+
+    let private statGroupsFor (p: Player) : StatGroup list =
+        let physical =
+            { Title = TranslationKey.AttrGroupPhysical
+              Color = Palette.accentAlt
+              Stats =
+                [ TranslationKey.AttrAcceleration, p.Physical.Acceleration
+                  TranslationKey.AttrPace, p.Physical.Pace
+                  TranslationKey.AttrAgility, p.Physical.Agility
+                  TranslationKey.AttrBalance, p.Physical.Balance
+                  TranslationKey.AttrJumpingReach, p.Physical.JumpingReach
+                  TranslationKey.AttrStamina, p.Physical.Stamina
+                  TranslationKey.AttrStrength, p.Physical.Strength ] }
+
+        let mental =
+            { Title = TranslationKey.AttrGroupMental
+              Color = Palette.success
+              Stats =
+                [ TranslationKey.AttrAggression, p.Mental.Aggression
+                  TranslationKey.AttrComposure, p.Mental.Composure
+                  TranslationKey.AttrConcentration, p.Mental.Concentration
+                  TranslationKey.AttrVision, p.Mental.Vision
+                  TranslationKey.AttrPositioning, p.Mental.Positioning
+                  TranslationKey.AttrBravery, p.Mental.Bravery
+                  TranslationKey.AttrWorkRate, p.Mental.WorkRate
+                  TranslationKey.AttrLeadership, p.Mental.Leadership ] }
+
+        let technical =
+            { Title = TranslationKey.AttrGroupTechnical
+              Color = Palette.hot
+              Stats =
+                [ TranslationKey.AttrFinishing, p.Technical.Finishing
+                  TranslationKey.AttrLongShots, p.Technical.LongShots
+                  TranslationKey.AttrDribbling, p.Technical.Dribbling
+                  TranslationKey.AttrBallControl, p.Technical.BallControl
+                  TranslationKey.AttrPassing, p.Technical.Passing
+                  TranslationKey.AttrCrossing, p.Technical.Crossing
+                  TranslationKey.AttrTackling, p.Technical.Tackling
+                  TranslationKey.AttrMarking, p.Technical.Marking
+                  TranslationKey.AttrHeading, p.Technical.Heading
+                  TranslationKey.AttrFreeKick, p.Technical.FreeKick
+                  TranslationKey.AttrPenalty, p.Technical.Penalty ] }
+
+        let goalkeeping =
+            { Title = TranslationKey.AttrGroupGoalkeeping
+              Color = Palette.warning
+              Stats =
+                [ TranslationKey.AttrReflexes, p.Goalkeeping.Reflexes
+                  TranslationKey.AttrHandling, p.Goalkeeping.Handling
+                  TranslationKey.AttrKicking, p.Goalkeeping.Kicking
+                  TranslationKey.AttrOneOnOne, p.Goalkeeping.OneOnOne
+                  TranslationKey.AttrAerialReach, p.Goalkeeping.AerialReach ] }
+
+        if p.Position = GK then
+            [ goalkeeping; physical; mental ]
+        else
+            [ technical; physical; mental ]
+
+    let private statRow (labelKey: TranslationKey) (value: int) (color: Color) : Element =
+        let fraction = float32 value / 20f
+        let barColor = if value >= 16 then Palette.accent else color
+
+        hstack
+            [ widthFill; gap 12f; align Align.Center; paddingVertical 4f ]
+            [ label (Palette.body 13.5f Palette.textSub) (tr labelKey) [ width 130f; shrink 0f ]
+              meter fraction barColor None
+              Ui.displayColor (string value) 20.0 Palette.textMain [ width 34f; shrink 0f; textAlign TextAlign.Right ] ]
+
+    let private detailPanel
+        (player: Player option)
+        (currentDate: DateTime)
+        (clubKit: ClubKit)
+        (situations: Situation list)
+        : Element =
+        match player with
+        | None ->
+            Ui.card
+                [ width 420f; shrink 0f; padding 24f ]
+                [ Ui.emptyState
+                      IconKind.AccountGroupOutline
+                      (tr TranslationKey.SelectPlayer)
+                      (tr TranslationKey.SelectPlayerHint) ]
+        | Some p ->
+            let kit = if p.Position = GK then ClubIdentity.keeperKit else clubKit
+            let tint = positionTint p.Position
+
+            Ui.card
+                [ width 420f; shrink 0f; overflow Overflow.Hidden ]
+                [ vstack
+                      [ widthFill
+                        gap 14f
+                        padding 20f
+                        background (fill Palette.bgElevated)
+                        borderBottom (stroke tint) ]
+                      [ hstack
+                            [ gap 16f; align Align.Center ]
+                            [ Ui.shirt kit p.Look.ShirtNumber 64f
+                              vstack
+                                  [ gap 6f; flex 1f ]
+                                  [ Ui.displayColor p.Name 26.0 Palette.textMain [ textWrap true ]
+                                    hstack
+                                        [ gap 8f; align Align.Center ]
+                                        [ Ui.positionBadge p.Position
+                                          label
+                                              (Palette.body 13f Palette.textSub)
+                                              (Localization.resolve
+                                                  TranslationKey.PlayerAgeMorale
+                                                  [ "age", string (Player.age currentDate p)
+                                                    "morale", string p.Mood.Morale ])
+                                              [] ] ] ]
+                        hstack
+                            [ gap 8f; wrap Wrap ]
+                            [ figure TranslationKey.PlayerLevel (string p.CurrentSkill) Palette.textMain
+                              figure TranslationKey.PlayerPotential (string p.PotentialSkill) Palette.accent
+                              figure
+                                  TranslationKey.PlayerCondition
+                                  $"{p.Fitness.Condition}%%"
+                                  (conditionColor p.Fitness.Condition)
+                              figure TranslationKey.PlayerMatchFitness $"{p.Fitness.MatchFitness}%%" Palette.textMain
+                              figure
+                                  TranslationKey.PlayerContract
+                                  (Player.contractOf p
+                                   |> Option.map (_.ExpiryYear >> string)
+                                   |> Option.defaultValue "—")
+                                  Palette.textMain ] ]
+                  vstack
+                      [ widthFill; gap 4f; padding 20f ]
+                      [ match promiseBanner p situations with
+                        | Some banner -> banner
+                        | None -> ()
+                        moraleHistory p
+                        for group in statGroupsFor p do
+                            Ui.eyebrowColor (tr group.Title) group.Color [ paddingTop 14f; paddingBottom 4f ]
+
+                            for statKey, value in group.Stats do
+                                statRow statKey value group.Color ] ]
+
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
             let squad = GameState.getSquad gs.UserClubId gs
-            let stats = SquadPresenter.getTeamStats squad
-
-            let groups =
-                SquadPresenter.getGroupedPlayers squad gs.CurrentDate state.Squad.SortBy
-
-            let clubKit = ClubIdentity.kitOf gs gs.UserClubId
-
             let sort = state.Squad.SortBy
 
-            let setSort field =
-                fun _ -> dispatch (SquadMsg(SquadMsg.SetSort field))
+            let totalValue = squad |> List.sumBy (fun p -> Player.playerValue p.CurrentSkill)
 
-            let header =
-                DockPanel.create
-                    [ DockPanel.lastChildFill false
-                      DockPanel.margin (0.0, 0.0, 0.0, 12.0)
-                      DockPanel.children
-                          [ StackPanel.create
-                                [ DockPanel.dock Dock.Left
-                                  StackPanel.spacing 6.0
-                                  StackPanel.children
-                                      [ UI.display (tr TranslationKey.SquadTitle) 44.0 Theme.TextMain
-                                        TextBlock.create
-                                            [ TextBlock.text (
-                                                  Localization.resolve
-                                                      TranslationKey.SquadSummary
-                                                      [ "count", stats.SquadSize
-                                                        "value", stats.TotalValue
-                                                        "wages", stats.TotalWages ]
-                                              )
-                                              TextBlock.fontSize 14.0
-                                              TextBlock.foreground Theme.TextMuted ] ] ]
-                            WrapPanel.create
-                                [ DockPanel.dock Dock.Right
-                                  WrapPanel.verticalAlignment VerticalAlignment.Bottom
-                                  WrapPanel.children
-                                      [ sortPill (tr TranslationKey.SortByLine) (sort = ByPosition) (setSort ByPosition)
-                                        sortPill (tr TranslationKey.SortBySkill) (sort = ByCA) (setSort ByCA)
-                                        sortPill (tr TranslationKey.SortByAge) (sort = ByAge) (setSort ByAge)
-                                        sortPill (tr TranslationKey.SortByValue) (sort = ByValue) (setSort ByValue)
-                                        sortPill (tr TranslationKey.SortByName) (sort = ByName) (setSort ByName) ] ] ] ]
+            let totalWages =
+                squad
+                |> List.sumBy (fun p -> Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>)
+
+            let summary =
+                Localization.resolve
+                    TranslationKey.SquadSummary
+                    [ "count", string squad.Length
+                      "value", $"€{int (totalValue / 1_000_000m<eur>)}M"
+                      "wages", $"€{totalWages / 1_000_000m:N1}M" ]
+
+            let groups = groupedPlayers squad gs.CurrentDate sort
+            let clubKit = ClubIdentity.kitOf gs gs.UserClubId
 
             let selected =
                 state.Squad.SelectedPlayer
@@ -153,48 +418,43 @@ module Squad =
 
             let selectedId = selected |> Option.map _.Id
 
-            let list =
-                Border.create
-                    [ Border.background Theme.BgCard
-                      Border.borderBrush Theme.Border
-                      Border.borderThickness 1.0
-                      Border.cornerRadius Theme.RadiusLg
-                      Border.clipToBounds true
-                      Border.child (
-                          ScrollViewer.create
-                              [ ScrollViewer.verticalScrollBarVisibility ScrollBarVisibility.Auto
-                                ScrollViewer.content (
-                                    StackPanel.create
-                                        [ StackPanel.children
-                                              [ for label, players in groups do
-                                                    match label with
-                                                    | Some text -> lineHeader text
-                                                    | None -> ()
+            let sortButton (target: SortField) (key: TranslationKey) : Element =
+                let text = tr key
 
-                                                    for player in players do
-                                                        let isSelected = selectedId = Some player.Id
+                if sort = target then
+                    Ui.primaryButton text None (fun () -> dispatch (SquadMsg(SquadMsg.SetSort target)))
+                else
+                    Ui.secondaryButton text None (fun () -> dispatch (SquadMsg(SquadMsg.SetSort target)))
 
-                                                        PlayerView.row
-                                                            player
-                                                            gs.CurrentDate
-                                                            isSelected
-                                                            (state.Squad.DraggedPlayer = Some player.Id)
-                                                            (fun () ->
-                                                                dispatch (SquadMsg(SquadMsg.SelectPlayer player.Id)))
-                                                        |> View.withKey (string (int player.Id)) ] ]
-                                ) ]
-                      ) ]
+            let rows =
+                groups
+                |> List.collect (fun (line, players) ->
+                    let header = line |> Option.map lineHeader |> Option.toList
 
-            Grid.create
-                [ Grid.columnDefinitions "*, 20, 420"
-                  Grid.rowDefinitions "Auto, *"
-                  Grid.margin (24.0, 10.0, 24.0, 24.0)
-                  Grid.children
-                      [ Border.create [ Grid.row 0; Grid.columnSpan 3; Border.child header ]
-                        Border.create [ Grid.row 1; Grid.column 0; Border.child list ]
-                        Border.create
-                            [ Grid.row 1
-                              Grid.column 2
-                              Border.child (PlayerView.detail selected gs.CurrentDate clubKit gs.Situations) ] ] ]
-            :> IView
-        | _ -> Border.create [] :> IView
+                    let playerRows =
+                        players
+                        |> List.map (fun player ->
+                            rowView
+                                player
+                                gs.CurrentDate
+                                (selectedId = Some player.Id)
+                                (state.Squad.DraggedPlayer = Some player.Id)
+                                (fun () -> dispatch (SquadMsg(SquadMsg.SelectPlayer player.Id))))
+
+                    header @ playerRows)
+
+            Ui.scrollPage
+                [ Ui.pageHeader
+                      (tr TranslationKey.SquadTitle)
+                      (Some summary)
+                      None
+                      [ sortButton SortField.ByPosition TranslationKey.SortByLine
+                        sortButton SortField.ByCA TranslationKey.SortBySkill
+                        sortButton SortField.ByAge TranslationKey.SortByAge
+                        sortButton SortField.ByValue TranslationKey.SortByValue
+                        sortButton SortField.ByName TranslationKey.SortByName ]
+                  hstack
+                      [ gap 20f; align Align.Start; widthFill ]
+                      [ Ui.card [ flex 1f; overflow Overflow.Hidden ] rows
+                        detailPanel selected gs.CurrentDate clubKit gs.Situations ] ]
+        | _ -> vstack [] []

@@ -1,31 +1,31 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
 open System
 open System.Text.RegularExpressions
-open Avalonia
-open Avalonia.Controls
-open Avalonia.Controls.Primitives
-open Avalonia.FuncUI
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open Fenix.Core
+open Fenix.Dsl
+open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Data
 open FootballEngine.Domain
 open FootballEngine.ModEditorTypes
-open FootballEngine.Icons
-open FootballEngine.Components
+open FootballEngine.Views.Ui
 
-module ModEditor =
+module ModEditorView =
 
-    // ─── Language and small building blocks ───────────────────────────────────
+    let private tr (key: TranslationKey) = Localization.resolve key []
 
-    let private t (es: string) (en: string) =
-        if Localization.active () = Locale.Es then es else en
+    let private trp (key: TranslationKey) (parameters: (string * string) list) = Localization.resolve key parameters
 
+    let private countOf (n: int) (one: TranslationKey) (many: TranslationKey) =
+        trp (if n = 1 then one else many) [ "count", string n ]
+
+    // ─── Option lists ─────────────────────────────────────────────────────────
+
+    // Stored values stay the package's English tokens; only the label follows the language.
     let private positions =
         [ "GK"
           "DC"
@@ -42,29 +42,28 @@ module ModEditor =
           "AMC"
           "ST" ]
 
-    // Stored values stay the package's English tokens; only the label follows the language.
     let private feet () =
-        [ "Auto", t "Auto" "Auto"
-          "Right", t "Diestro" "Right"
-          "Left", t "Zurdo" "Left"
-          "Both", t "Ambidiestro" "Both" ]
+        [ "Auto", tr TranslationKey.ModEditorFootAuto
+          "Right", tr TranslationKey.ModEditorFootRight
+          "Left", tr TranslationKey.ModEditorFootLeft
+          "Both", tr TranslationKey.ModEditorFootBoth ]
 
     let private patterns () =
-        [ Plain, t "Liso" "Plain"
-          Stripes, t "Rayas" "Stripes"
-          Hoops, t "Aros" "Hoops"
-          Halves, t "Mitades" "Halves"
-          Sash, t "Banda" "Sash" ]
+        [ Plain, tr TranslationKey.ModEditorPatternPlain
+          Stripes, tr TranslationKey.ModEditorPatternStripes
+          Hoops, tr TranslationKey.ModEditorPatternHoops
+          Halves, tr TranslationKey.ModEditorPatternHalves
+          Sash, tr TranslationKey.ModEditorPatternSash ]
 
     let private legOptions () =
-        [ "SingleLeg", t "Partido único" "Single match"
-          "TwoLegs", t "Ida y vuelta" "Two legs" ]
+        [ "SingleLeg", tr TranslationKey.ModEditorLegSingle
+          "TwoLegs", tr TranslationKey.ModEditorLegTwo ]
 
     let private tieResolutions () =
-        [ "ExtraTimeThenPenalties", t "Alargue y penales" "Extra time, then penalties"
-          "PenaltiesOnly", t "Penales" "Penalties"
-          "ReplayAtNeutral", t "Desempate en cancha neutral" "Replay at a neutral ground"
-          "AwayGoals", t "Gol de visitante" "Away goals" ]
+        [ "ExtraTimeThenPenalties", tr TranslationKey.ModEditorTieExtraTime
+          "PenaltiesOnly", tr TranslationKey.ModEditorTiePenalties
+          "ReplayAtNeutral", tr TranslationKey.ModEditorTieReplay
+          "AwayGoals", tr TranslationKey.ModEditorTieAwayGoals ]
 
     let private confederations = [ "UEFA"; "CONMEBOL"; "CONCACAF"; "CAF"; "AFC"; "OFC" ]
 
@@ -85,11 +84,11 @@ module ModEditor =
 
     // Canonical values per tier sit inside the ranges the label reads back, so a picked tier shows as picked.
     let private reputationTiers () =
-        [ 2000, t "Modesto" "Modest"
-          4000, t "Establecido" "Established"
-          6000, t "Grande nacional" "National force"
-          7500, t "Continental" "Continental"
-          9000, t "Gigante" "Giant" ]
+        [ 2000, tr TranslationKey.ModEditorTierModest
+          4000, tr TranslationKey.ModEditorTierEstablished
+          6000, tr TranslationKey.ModEditorTierNational
+          7500, tr TranslationKey.ModEditorTierContinental
+          9000, tr TranslationKey.ModEditorTierGiant ]
 
     let private tierOf (reputation: int) =
         match reputation with
@@ -111,222 +110,12 @@ module ModEditor =
         | "ST" -> 3
         | _ -> 2
 
+    // Info has no palette role of its own, so the secondary accent stands in for it.
     let private lines () =
-        [ t "ARQ" "GK", Theme.Warning
-          t "DEF" "DEF", Theme.Info
-          t "MED" "MID", Theme.Success
-          t "DEL" "ATT", Theme.Danger ]
-
-    let private caption (text: string) =
-        TextBlock.create
-            [ TextBlock.text (text.ToUpperInvariant())
-              TextBlock.fontSize 10.0
-              TextBlock.fontWeight FontWeight.SemiBold
-              TextBlock.foreground Theme.TextSub ]
-
-    let private hint (text: string) =
-        TextBlock.create
-            [ TextBlock.text text
-              TextBlock.fontSize 11.0
-              TextBlock.foreground Theme.TextMuted
-              TextBlock.textWrapping TextWrapping.Wrap ]
-
-    let private field (label: string) (input: IView) : IView =
-        StackPanel.create [ StackPanel.spacing 4.0; StackPanel.children [ caption label; input ] ]
-
-    let private fieldWithHint (label: string) (help: string) (input: IView) : IView =
-        StackPanel.create
-            [ StackPanel.spacing 4.0
-              StackPanel.children [ caption label; input; hint help ] ]
-
-    let private columns (spec: string) (views: IView list) : IView =
-        Grid.create
-            [ Grid.columnDefinitions spec
-              Grid.children (
-                  views
-                  |> List.mapi (fun index view -> Border.create [ Grid.column (index * 2); Border.child view ] :> IView)
-              ) ]
-
-    // Handlers come before values: when a control is re-bound to another club or player, the new
-    // handler must already be attached when the new value lands, or the old entity receives it.
-    let private textInput (value: string) (placeholder: string) (onChange: string -> unit) : IView =
-        TextBox.create
-            [ TextBox.onTextChanged (onChange, SubPatchOptions.Always)
-              TextBox.text value
-              TextBox.placeholderText placeholder ]
-
-    let private intInput (value: int) (minimum: int) (maximum: int) (onChange: int -> unit) : IView =
-        NumericUpDown.create
-            [ NumericUpDown.onValueChanged (
-                  (fun next ->
-                      next
-                      |> Option.ofNullable
-                      |> Option.map int
-                      |> Option.iter (fun value -> onChange (Math.Clamp(value, minimum, maximum)))),
-                  SubPatchOptions.Always
-              )
-              NumericUpDown.minimum (decimal minimum)
-              NumericUpDown.maximum (decimal maximum)
-              NumericUpDown.formatString "0"
-              NumericUpDown.value (decimal value) ]
-
-    let private compactIntInput (value: int) (minimum: int) (maximum: int) (onChange: int -> unit) : IView =
-        NumericUpDown.create
-            [ NumericUpDown.onValueChanged (
-                  (fun next ->
-                      next
-                      |> Option.ofNullable
-                      |> Option.map int
-                      |> Option.iter (fun value -> onChange (Math.Clamp(value, minimum, maximum)))),
-                  SubPatchOptions.Always
-              )
-              NumericUpDown.showButtonSpinner false
-              NumericUpDown.minimum (decimal minimum)
-              NumericUpDown.maximum (decimal maximum)
-              NumericUpDown.formatString "0"
-              NumericUpDown.value (decimal value) ]
-
-    let private select (items: string list) (selected: string) (onChange: string -> unit) : IView =
-        ComboBox.create
-            [ ComboBox.onSelectedItemChanged (
-                  (fun item ->
-                      match item with
-                      | :? string as value when value <> selected -> onChange value
-                      | _ -> ()),
-                  SubPatchOptions.Always
-              )
-              ComboBox.dataItems items
-              ComboBox.selectedItem selected
-              ComboBox.horizontalAlignment HorizontalAlignment.Stretch ]
-
-    let private labeledSelect (items: (string * string) list) (selected: string) (onChange: string -> unit) : IView =
-        let label =
-            items
-            |> List.tryFind (fun (value, _) -> value = selected)
-            |> Option.map snd
-            |> Option.defaultValue selected
-
-        select (items |> List.map snd) label (fun chosen ->
-            items
-            |> List.tryFind (fun (_, text) -> text = chosen)
-            |> Option.iter (fun (value, _) -> onChange value))
-
-    let private iconButton (icon: Material.Icons.MaterialIconKind) (tip: string) (isEnabled: bool) onClick : IView =
-        Button.create
-            [ Button.onClick onClick
-              Button.isEnabled isEnabled
-              Button.background "Transparent"
-              Button.borderBrush Theme.Border
-              Button.borderThickness 1.0
-              Button.cornerRadius Theme.RadiusSm
-              Button.padding (8.0, 6.0)
-              ToolTip.tip tip
-              Button.content (Icons.iconSm icon (if isEnabled then Theme.TextSub else Theme.TextDim)) ]
-
-    let private removeButton (tip: string) onClick : IView =
-        Button.create
-            [ Button.onClick onClick
-              Button.background "Transparent"
-              Button.borderThickness 0.0
-              Button.padding (6.0, 4.0)
-              ToolTip.tip tip
-              Button.content (Icons.iconSm IconName.close Theme.Danger) ]
-
-    let private actionButton
-        (isPrimary: bool)
-        (label: string)
-        (icon: Material.Icons.MaterialIconKind option)
-        onClick
-        : IView =
-        let foreground = if isPrimary then Theme.BgSidebar else Theme.TextMain
-
-        Button.create
-            [ Button.onClick onClick
-              Button.background (if isPrimary then Theme.Accent else "Transparent")
-              Button.borderBrush (if isPrimary then Theme.Accent else Theme.Border)
-              Button.borderThickness 1.0
-              Button.cornerRadius Theme.RadiusMd
-              Button.padding (12.0, 6.0)
-              Button.verticalAlignment VerticalAlignment.Center
-              Button.content (
-                  StackPanel.create
-                      [ StackPanel.orientation Orientation.Horizontal
-                        StackPanel.spacing 6.0
-                        StackPanel.children
-                            [ match icon with
-                              | Some kind -> Icons.iconSm kind foreground
-                              | None -> ()
-                              TextBlock.create
-                                  [ TextBlock.text label
-                                    TextBlock.fontSize 12.0
-                                    TextBlock.fontWeight (if isPrimary then FontWeight.Bold else FontWeight.SemiBold)
-                                    TextBlock.foreground foreground ] ] ]
-              ) ]
-
-    let private pillButton (label: string) (isActive: bool) onClick : IView =
-        Button.create
-            [ Button.onClick onClick
-              Button.background (if isActive then Theme.AccentLight else "Transparent")
-              Button.borderBrush (
-                  if isActive then
-                      Theme.withAlpha "77" Theme.Accent
-                  else
-                      Theme.Border
-              )
-              Button.borderThickness 1.0
-              Button.cornerRadius Theme.RadiusPill
-              Button.padding (14.0, 5.0)
-              Button.margin (0.0, 0.0, 6.0, 0.0)
-              Button.content (
-                  TextBlock.create
-                      [ TextBlock.text label
-                        TextBlock.fontSize 12.0
-                        TextBlock.fontWeight (if isActive then FontWeight.Bold else FontWeight.Normal)
-                        TextBlock.foreground (if isActive then Theme.Accent else Theme.TextSub) ]
-              ) ]
-
-    let private card (content: IView) : IView =
-        Border.create
-            [ Border.background Theme.BgCard
-              Border.borderBrush Theme.Border
-              Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusLg
-              Border.padding 16.0
-              Border.child content ]
-
-    let private sectionTitle (title: string) (detail: string) : IView =
-        StackPanel.create
-            [ StackPanel.spacing 2.0
-              StackPanel.children
-                  [ TextBlock.create
-                        [ TextBlock.text title
-                          TextBlock.fontSize 16.0
-                          TextBlock.fontWeight FontWeight.Bold
-                          TextBlock.foreground Theme.TextMain ]
-                    if detail <> "" then
-                        hint detail ] ]
-
-    let private chip (label: string) (color: string) : IView =
-        Border.create
-            [ Border.background (Theme.withAlpha "18" color)
-              Border.borderBrush (Theme.withAlpha "55" color)
-              Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusPill
-              Border.padding (9.0, 3.0)
-              Border.verticalAlignment VerticalAlignment.Center
-              Border.child (
-                  TextBlock.create
-                      [ TextBlock.text label
-                        TextBlock.fontSize 10.0
-                        TextBlock.fontWeight FontWeight.Bold
-                        TextBlock.foreground color ]
-              ) ]
-
-    let private count (n: int) (singularEs: string) (pluralEs: string) (singularEn: string) (pluralEn: string) =
-        if n = 1 then
-            t $"1 {singularEs}" $"1 {singularEn}"
-        else
-            t $"{n} {pluralEs}" $"{n} {pluralEn}"
+        [ tr TranslationKey.ModEditorLineGoalkeeper, Palette.warning
+          tr TranslationKey.ModEditorLineDefence, Palette.accentAlt
+          tr TranslationKey.ModEditorLineMidfield, Palette.success
+          tr TranslationKey.ModEditorLineAttack, Palette.danger ]
 
     let private isHexColor (value: string) =
         not (isNull value) && Regex.IsMatch(value, "^#[0-9A-Fa-f]{6}$")
@@ -349,50 +138,6 @@ module ModEditor =
                 | _ -> Plain }
         | _ -> ClubIdentity.generatedKit club.Name
 
-    let private countBadge (text: string) (isActive: bool) : IView =
-        TextBlock.create
-            [ DockPanel.dock Dock.Right
-              TextBlock.text text
-              TextBlock.fontSize 10.0
-              TextBlock.fontWeight FontWeight.SemiBold
-              TextBlock.foreground (if isActive then Theme.Accent else Theme.TextFaint)
-              TextBlock.verticalAlignment VerticalAlignment.Center ]
-
-    /// A full-width row button used by every list in the editor, so selection looks the same everywhere.
-    let private rowButton (isActive: bool) ((horizontal, vertical): float * float) (content: IView) onClick : IView =
-        Button.create
-            [ Button.onClick onClick
-              Button.background (if isActive then Theme.AccentLight else "Transparent")
-              Button.borderThickness 0.0
-              Button.cornerRadius Theme.RadiusSm
-              Button.padding (horizontal, vertical)
-              Button.horizontalAlignment HorizontalAlignment.Stretch
-              Button.horizontalContentAlignment HorizontalAlignment.Stretch
-              Button.content content ]
-
-    let private groupCaption (text: string) (action: IView option) : IView =
-        DockPanel.create
-            [ DockPanel.margin (8.0, 14.0, 4.0, 4.0)
-              DockPanel.children
-                  [ match action with
-                    | Some view -> Border.create [ DockPanel.dock Dock.Right; Border.child view ]
-                    | None -> ()
-                    TextBlock.create
-                        [ TextBlock.text (text.ToUpperInvariant())
-                          TextBlock.fontSize 10.0
-                          TextBlock.fontWeight FontWeight.Bold
-                          TextBlock.foreground Theme.TextFaint
-                          TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-
-    let private smallAddButton (tip: string) onClick : IView =
-        Button.create
-            [ Button.onClick onClick
-              Button.background "Transparent"
-              Button.borderThickness 0.0
-              Button.padding (4.0, 2.0)
-              ToolTip.tip tip
-              Button.content (Icons.iconSm IconName.add Theme.Accent) ]
-
     let private kitDtoOf (kit: ClubKit) : ClubKitDto =
         { Primary = kit.Primary
           Secondary = kit.Secondary
@@ -402,7 +147,7 @@ module ModEditor =
     let private leagueName (country: CountryDataDto) (level: int) =
         country.LeagueNames
         |> List.tryItem level
-        |> Option.defaultValue (t $"División {level + 1}" $"Division {level + 1}")
+        |> Option.defaultWith (fun () -> trp TranslationKey.ModEditorDivisionName [ "n", string (level + 1) ])
 
     let private newCountryCode (countries: Map<string, CountryDataDto>) =
         [ for first in 'A' .. 'Z' do
@@ -411,600 +156,684 @@ module ModEditor =
         |> List.tryFind (fun code -> not (countries |> Map.containsKey code))
         |> Option.defaultValue "ZZZ"
 
+    // ─── Building blocks ──────────────────────────────────────────────────────
+
+    let private hint (text: string) : Element =
+        Ui.body 11.5f Palette.textMuted text [ textWrap true ]
+
+    let private caption (text: string) : Element = Ui.eyebrowColor text Palette.textSub []
+
+    let private sectionTitle (title: string) (detail: string) : Element =
+        vstack
+            [ gap 2f; widthFill ]
+            [ Ui.bold 16f Palette.textMain title []
+              if detail <> "" then
+                  hint detail ]
+
+    let private card (children: Element list) : Element =
+        vstack
+            [ widthFill
+              gap 12f
+              padding 16f
+              background (fill Palette.bgCard)
+              border (stroke Palette.border)
+              cornerRadius 10f ]
+            children
+
+    let private field (labelText: string) (input: Element) : Element =
+        vstack [ widthFill; gap 4f ] [ caption labelText; input ]
+
+    let private fieldWithHint (labelText: string) (help: string) (input: Element) : Element =
+        vstack [ widthFill; gap 4f ] [ caption labelText; input; hint help ]
+
+    /// Columns share one row; a fixed cell keeps its width, a flex cell takes its weight of what is left.
+    let private fixedCell (cellWidth: float32) (content: Element) : Element =
+        vstack [ width cellWidth; shrink 0f ] [ content ]
+
+    let private flexCell (weight: float32) (content: Element) : Element =
+        vstack [ flex weight; minWidth 0f ] [ content ]
+
+    let private row (spacing: float32) (cells: Element list) : Element =
+        hstack [ widthFill; gap spacing; align Align.Start ] cells
+
+    let private textInput (value: string) (placeholder: string) (onChange: string -> unit) : Element =
+        TextInput.create (Palette.uiTheme ()) value placeholder [ widthFill; height 36f ] onChange
+
+    let private intInput
+        (value: int)
+        (minimum: int)
+        (maximum: int)
+        (props: Prop list)
+        (onChange: int -> unit)
+        : Element =
+        NumberInput.createInt value minimum maximum 1 ([ widthFill ] @ props) (fun parsed ->
+            if parsed <> value then
+                onChange parsed)
+
+    /// Options are (stored value, label); the dropdown shows labels and reports the stored value back.
+    let private select (items: (string * string) list) (selected: string) (onChange: string -> unit) : Element =
+        let choices = items |> List.map (fun (value, labelText) -> labelText, value)
+        Choice.create choices (Some selected) "" [ widthFill; height 36f ] onChange
+
+    let private plainSelect (items: string list) (selected: string) (onChange: string -> unit) : Element =
+        select (items |> List.map (fun item -> item, item)) selected onChange
+
+    let private iconButton (kind: IconKind) (tip: string) (isEnabled: bool) (action: unit -> unit) : Element =
+        hstack
+            ([ width 34f
+               height 34f
+               cornerRadius 6f
+               border (stroke Palette.border)
+               align Align.Center
+               justify Justify.Center
+               tooltip tip ]
+             @ (if isEnabled then
+                    [ cursor Fenix.Platform.Cursor.Hand; onClick action ]
+                else
+                    [ enabled false ]))
+            [ UiIcons.draw kind 16f (if isEnabled then Palette.textSub else Palette.textDim) ]
+
+    let private removeButton (tip: string) (action: unit -> unit) : Element =
+        hstack
+            [ width 32f
+              height 32f
+              align Align.Center
+              justify Justify.Center
+              tooltip tip
+              cursor Fenix.Platform.Cursor.Hand
+              onClick action ]
+            [ UiIcons.draw IconKind.Close 15f Palette.danger ]
+
+    let private smallAddButton (tip: string) (action: unit -> unit) : Element =
+        hstack
+            [ width 24f
+              height 24f
+              align Align.Center
+              justify Justify.Center
+              tooltip tip
+              cursor Fenix.Platform.Cursor.Hand
+              onClick action ]
+            [ UiIcons.draw IconKind.Plus 14f Palette.accent ]
+
+    let private pill (labelText: string) (isActive: bool) (action: unit -> unit) : Element =
+        hstack
+            [ height 28f
+              paddingHorizontal 14f
+              cornerRadius 999f
+              align Align.Center
+              alignSelf Align.Start
+              background (
+                  fill (
+                      if isActive then
+                          Palette.accent.WithOpacity 0.14f
+                      else
+                          Color.Transparent
+                  )
+              )
+              border (
+                  stroke (
+                      if isActive then
+                          Palette.accent.WithOpacity 0.47f
+                      else
+                          Palette.border
+                  )
+              )
+              cursor Fenix.Platform.Cursor.Hand
+              onClick action ]
+            [ Ui.label
+                  (if isActive then
+                       Palette.bodyBold 12f Palette.accent
+                   else
+                       Palette.body 12f Palette.textSub)
+                  labelText
+                  [] ]
+
+    /// A full-width row button used by every list in the editor, so selection looks the same everywhere.
+    let private rowButton
+        (isActive: bool)
+        (horizontal: float32)
+        (vertical: float32)
+        (content: Element)
+        action
+        : Element =
+        hstack
+            [ widthFill
+              paddingHorizontal horizontal
+              paddingVertical vertical
+              cornerRadius 6f
+              align Align.Center
+              background (
+                  fill (
+                      if isActive then
+                          Palette.accent.WithOpacity 0.12f
+                      else
+                          Color.Transparent
+                  )
+              )
+              cursor Fenix.Platform.Cursor.Hand
+              onClick action ]
+            [ content ]
+
+    let private countText (text: string) (isActive: bool) : Element =
+        Ui.label
+            (Palette.bodyBold 10.5f (if isActive then Palette.accent else Palette.textFaint))
+            text
+            [ alignSelf Align.Center ]
+
+    let private groupCaption (text: string) (action: Element option) : Element =
+        hstack
+            [ widthFill
+              align Align.Center
+              paddingLeft 8f
+              paddingRight 4f
+              paddingTop 14f
+              paddingBottom 4f ]
+            [ Ui.label (Palette.bodyBold 10f Palette.textFaint) (text.ToUpperInvariant()) [ flex 1f; textMaxLines 1 ]
+              match action with
+              | Some view -> view
+              | None -> () ]
+
+    let private chipOf (labelText: string) (color: Color) : Element =
+        Ui.chip labelText color (color.WithOpacity 0.09f) (color.WithOpacity 0.33f)
+
+    let private actionButton (isPrimary: bool) (labelText: string) (icon: IconKind option) (action: unit -> unit) =
+        if isPrimary then
+            Ui.primaryButton labelText icon action
+        else
+            Ui.secondaryButton labelText icon action
+
+    let private lineBadge (position: string) : Element =
+        let labelText, color = lines () |> List.item (lineOf position)
+
+        // A plain box, not the kit chip: the chip's padding would cut a three-letter label in 40 px.
+        fixedCell
+            40f
+            (hstack
+                [ width 36f
+                  height 22f
+                  cornerRadius 4f
+                  align Align.Center
+                  justify Justify.Center
+                  background (fill (color.WithOpacity 0.15f)) ]
+                [ Ui.label (Palette.bodyBold 9.5f color) labelText [ textAlign TextAlign.Center ] ])
+
+    /// The scroll area every tab shares, so each one scrolls on its own and keeps the same padding.
+    let private scrollArea (horizontal: float32) (vertical: float32) (children: Element list) : Element =
+        ScrollContainer.create
+            (Palette.uiTheme ())
+            [ widthFill; heightFill; flex 1f ]
+            [ vstack [ widthFill; gap 14f; paddingHorizontal horizontal; paddingVertical vertical ] children ]
+
+    let private checkRow (icon: IconKind) (color: Color) (title: string) (detail: string) : Element =
+        hstack
+            [ widthFill; gap 12f; align Align.Start ]
+            [ UiIcons.draw icon 18f color
+              vstack
+                  [ gap 2f; flex 1f ]
+                  [ Ui.bold 13f Palette.textMain title []
+                    if detail <> "" then
+                        hint detail ] ]
+
+    let private openSection (state: ModEditorState) (dispatch: Msg -> unit) (code: string) (subTab: ModEditorSubTab) =
+        dispatch (ModEditorMsg(SetTab ModEditorTab.World))
+
+        if state.SelectedCountryCode <> Some code then
+            dispatch (ModEditorMsg(SelectCountry(Some code)))
+
+        dispatch (ModEditorMsg(SetSubTab subTab))
+
     // ─── Start: library ───────────────────────────────────────────────────────
 
     let private actionCard
-        (icon: Material.Icons.MaterialIconKind)
+        (icon: IconKind)
         (title: string)
         (description: string)
         (isPrimary: bool)
-        onClick
-        : IView =
-        Button.create
-            [ Button.onClick onClick
-              Button.background (if isPrimary then Theme.AccentLight else Theme.BgCard)
-              Button.borderBrush (
-                  if isPrimary then
-                      Theme.withAlpha "77" Theme.Accent
-                  else
-                      Theme.Border
-              )
-              Button.borderThickness 1.0
-              Button.cornerRadius Theme.RadiusLg
-              Button.padding 18.0
-              Button.width 300.0
-              Button.height 128.0
-              Button.margin (0.0, 0.0, 12.0, 0.0)
-              Button.horizontalContentAlignment HorizontalAlignment.Left
-              Button.verticalContentAlignment VerticalAlignment.Top
-              Button.content (
-                  StackPanel.create
-                      [ StackPanel.spacing 8.0
-                        StackPanel.children
-                            [ Icons.iconLg icon Theme.Accent
-                              TextBlock.create
-                                  [ TextBlock.text title
-                                    TextBlock.fontSize 15.0
-                                    TextBlock.fontWeight FontWeight.Bold
-                                    TextBlock.foreground Theme.TextMain ]
-                              TextBlock.create
-                                  [ TextBlock.text description
-                                    TextBlock.fontSize 11.0
-                                    TextBlock.foreground Theme.TextMuted
-                                    TextBlock.textWrapping TextWrapping.Wrap ] ] ]
-              ) ]
+        (isEnabled: bool)
+        (action: unit -> unit)
+        : Element =
+        hstack
+            ([ width 300f
+               height 128f
+               padding 18f
+               cornerRadius 10f
+               align Align.Start
+               background (
+                   fill (
+                       if isPrimary then
+                           Palette.accent.WithOpacity 0.12f
+                       else
+                           Palette.bgCard
+                   )
+               )
+               border (
+                   stroke (
+                       if isPrimary then
+                           Palette.accent.WithOpacity 0.47f
+                       else
+                           Palette.border
+                   )
+               ) ]
+             @ (if isEnabled then
+                    [ cursor Fenix.Platform.Cursor.Hand; onClick action ]
+                else
+                    [ enabled false ]))
+            [ vstack
+                  [ widthFill; gap 8f ]
+                  [ UiIcons.draw icon 24f Palette.accent
+                    Ui.label (Palette.bodyBold 15f Palette.textMain) title []
+                    Ui.label (Palette.body 11f Palette.textMuted) description [ textWrap true ] ] ]
 
     let private librarySummary (entry: LibraryEntry) =
         if entry.Countries = 0 then
-            t $"{entry.Competitions} competiciones internacionales" $"{entry.Competitions} international competitions"
+            trp TranslationKey.ModEditorSummaryCompetitions [ "count", string entry.Competitions ]
         else
             // A zero player count is the normal case for generated squads and only adds noise.
-            [ t $"{entry.Clubs} clubes" $"{entry.Clubs} clubs"
+            [ trp TranslationKey.ModEditorSummaryClubs [ "count", string entry.Clubs ]
               if entry.Countries > 1 then
-                  t $"{entry.Countries} países" $"{entry.Countries} countries"
+                  trp TranslationKey.ModEditorSummaryCountries [ "count", string entry.Countries ]
               if entry.Players > 0 then
-                  t $"{entry.Players} jugadores" $"{entry.Players} players"
+                  trp TranslationKey.ModEditorSummaryPlayers [ "count", string entry.Players ]
               if entry.Competitions > 0 then
-                  t $"{entry.Competitions} copas" $"{entry.Competitions} cups" ]
+                  trp TranslationKey.ModEditorSummaryCups [ "count", string entry.Competitions ] ]
             |> String.concat " · "
 
     /// The whole tile is the action: one click opens the package, with the verb shown on the tile itself.
-    let private libraryTile (entry: LibraryEntry) (verb: string) onClick : IView =
+    let private libraryTile (entry: LibraryEntry) (verb: string) (action: unit -> unit) : Element =
         let code =
             match entry.CountryNames with
             | [ (code, _) ] -> code
             | _ when entry.Countries = 0 -> "INT"
             | _ -> "MOD"
 
-        Button.create
-            [ Button.onClick onClick
-              Button.background Theme.BgCard
-              Button.borderBrush Theme.Border
-              Button.borderThickness 1.0
-              Button.cornerRadius Theme.RadiusMd
-              Button.padding (14.0, 12.0)
-              Button.width 260.0
-              Button.margin (0.0, 0.0, 10.0, 10.0)
-              Button.horizontalContentAlignment HorizontalAlignment.Stretch
-              ToolTip.tip $"{entry.ModId} · v{entry.Version}"
-              Button.content (
-                  DockPanel.create
-                      [ DockPanel.children
-                            [ Border.create
-                                  [ DockPanel.dock Dock.Left
-                                    Border.width 42.0
-                                    Border.height 42.0
-                                    Border.cornerRadius Theme.RadiusSm
-                                    Border.background Theme.BgElevated
-                                    Border.margin (0.0, 0.0, 12.0, 0.0)
-                                    Border.child (
-                                        TextBlock.create
-                                            [ TextBlock.text code
-                                              TextBlock.fontSize 11.0
-                                              TextBlock.fontWeight FontWeight.Black
-                                              TextBlock.foreground Theme.Accent
-                                              TextBlock.horizontalAlignment HorizontalAlignment.Center
-                                              TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                    ) ]
-                              StackPanel.create
-                                  [ StackPanel.spacing 2.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text entry.Title
-                                                TextBlock.fontSize 14.0
-                                                TextBlock.fontWeight FontWeight.SemiBold
-                                                TextBlock.foreground Theme.TextMain
-                                                TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
-                                          TextBlock.create
-                                              [ TextBlock.text (librarySummary entry)
-                                                TextBlock.fontSize 11.0
-                                                TextBlock.foreground Theme.TextMuted
-                                                TextBlock.textTrimming TextTrimming.CharacterEllipsis ]
-                                          TextBlock.create
-                                              [ TextBlock.text verb
-                                                TextBlock.fontSize 11.0
-                                                TextBlock.fontWeight FontWeight.SemiBold
-                                                TextBlock.foreground Theme.Accent ] ] ] ] ]
-              ) ]
+        hstack
+            [ width 260f
+              paddingHorizontal 14f
+              paddingVertical 12f
+              gap 12f
+              cornerRadius 10f
+              align Align.Center
+              background (fill Palette.bgCard)
+              border (stroke Palette.border)
+              tooltip $"{entry.ModId} · v{entry.Version}"
+              cursor Fenix.Platform.Cursor.Hand
+              onClick action ]
+            [ hstack
+                  [ width 42f
+                    height 42f
+                    shrink 0f
+                    cornerRadius 6f
+                    align Align.Center
+                    justify Justify.Center
+                    background (fill Palette.bgElevated) ]
+                  [ Ui.label (Palette.bodyBold 11f Palette.accent) code [ textAlign TextAlign.Center ] ]
+              vstack
+                  [ gap 2f; flex 1f; minWidth 0f ]
+                  [ Ui.label (Palette.bodyBold 14f Palette.textMain) entry.Title [ textMaxLines 1 ]
+                    Ui.label (Palette.body 11f Palette.textMuted) (librarySummary entry) [ textMaxLines 1 ]
+                    Ui.label (Palette.bodyBold 11f Palette.accent) verb [] ] ]
 
-    let private librarySection (title: string) (detail: string) (tiles: IView list) (empty: string) : IView =
-        StackPanel.create
-            [ StackPanel.spacing 10.0
-              StackPanel.children
-                  [ sectionTitle title detail
-                    if tiles.IsEmpty then
-                        hint empty
-                    else
-                        WrapPanel.create [ WrapPanel.children tiles ] ] ]
+    let private librarySection (title: string) (detail: string) (tiles: Element list) (empty: string) : Element =
+        vstack
+            [ gap 10f; widthFill ]
+            [ sectionTitle title detail
+              if tiles.IsEmpty then
+                  if empty <> "" then
+                      hint empty
+              else
+                  hstack [ widthFill; wrap Wrap.Wrap; gap 10f ] tiles ]
 
-    let private startView (state: ModEditorState) dispatch : IView =
+    let private startView (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let userMods = state.Library |> List.filter (fun entry -> not entry.IsBuiltin)
         let baseWorld = state.Library |> List.filter _.IsBuiltin
 
-        StackPanel.create
-            [ StackPanel.spacing 28.0
-              StackPanel.maxWidth 1100.0
-              StackPanel.children
-                  [ StackPanel.create
-                        [ StackPanel.spacing 4.0
-                          StackPanel.children
-                              [ TextBlock.create
-                                    [ TextBlock.text (t "Taller de mods" "Mod workshop")
-                                      TextBlock.fontSize 26.0
-                                      TextBlock.fontWeight FontWeight.Black
-                                      TextBlock.foreground Theme.TextMain ]
-                                hint (
-                                    t
-                                        "Creá tu propio mundo: países, ligas, clubes, camisetas y jugadores. Lo que publiques se juega en tu próxima carrera."
-                                        "Build your own world: countries, leagues, clubs, kits and players. What you publish is played in your next career."
-                                ) ] ]
+        vstack
+            [ widthFill; gap 28f; maxWidth 1100f ]
+            [ vstack
+                  [ gap 4f; widthFill ]
+                  [ Ui.label (Palette.display 26f Palette.textMain) (tr TranslationKey.ModEditorWorkshopTitle) []
+                    hint (tr TranslationKey.ModEditorWorkshopIntro) ]
 
-                    match state.LibraryError with
-                    | Some error -> UI.statusBanner Theme.Warning IconName.warning error
-                    | None -> ()
+              match state.LibraryError with
+              | Some error -> Ui.banner Ui.BannerLevel.Warning error "" IconKind.AlertOutline
+              | None -> ()
 
-                    StackPanel.create
-                        [ StackPanel.orientation Orientation.Horizontal
-                          StackPanel.children
-                              [ if state.HasDraft then
-                                    actionCard
-                                        IconName.fileDocumentEdit
-                                        (t "Seguir con el borrador" "Continue draft")
-                                        (t "Volvé exactamente a donde lo dejaste." "Pick up exactly where you left off.")
-                                        true
-                                        (fun _ -> dispatch (ModEditorMsg ResumeDraft))
-                                actionCard
-                                    IconName.add
-                                    (t "Mundo nuevo" "New world")
-                                    (t
-                                        "Empezá de cero y armá países, ligas y clubes propios."
-                                        "Start from scratch with your own countries, leagues and clubs.")
-                                    (not state.HasDraft)
-                                    (fun _ -> dispatch (ModEditorMsg NewMod)) ] ]
+              hstack
+                  [ gap 12f; wrap Wrap.Wrap ]
+                  [ if state.HasDraft then
+                        actionCard
+                            IconKind.FileDocumentEditOutline
+                            (tr TranslationKey.ModEditorResumeTitle)
+                            (tr TranslationKey.ModEditorResumeDescription)
+                            true
+                            true
+                            (fun () -> dispatch (ModEditorMsg ResumeDraft))
+                    actionCard
+                        IconKind.Plus
+                        (tr TranslationKey.ModEditorNewWorldTitle)
+                        (tr TranslationKey.ModEditorNewWorldDescription)
+                        false
+                        (not state.HasDraft)
+                        (fun () -> dispatch (ModEditorMsg NewMod)) ]
 
-                    librarySection
-                        (t "Tus mods" "Your mods")
-                        (t
-                            "Paquetes en la carpeta Mods. Al publicarlos de nuevo se reemplaza la versión instalada."
-                            "Packages in the Mods folder. Publishing again replaces the installed version.")
-                        [ for entry in userMods do
-                              libraryTile entry (t "Editar →" "Edit →") (fun _ ->
-                                  dispatch (ModEditorMsg(OpenPackage(entry.Path, false)))) ]
-                        (t
-                            "Todavía no publicaste ningún mod. Lo que publiques aparece acá."
-                            "You have not published a mod yet. What you publish shows up here.")
+              librarySection
+                  (tr TranslationKey.ModEditorYourModsTitle)
+                  (tr TranslationKey.ModEditorYourModsDetail)
+                  [ for entry in userMods ->
+                        libraryTile entry (tr TranslationKey.ModEditorEditVerb) (fun () ->
+                            dispatch (ModEditorMsg(OpenPackage(entry.Path, false)))) ]
+                  (tr TranslationKey.ModEditorNoModsYet)
 
-                    librarySection
-                        (t "Editar una copia del mundo base" "Edit a copy of the base world")
-                        (t
-                            "El original queda intacto: tu mod lo reemplaza mientras esté activo."
-                            "The original stays intact: your mod overrides it while active.")
-                        [ for entry in baseWorld do
-                              libraryTile entry (t "Editar una copia →" "Edit a copy →") (fun _ ->
-                                  dispatch (ModEditorMsg(OpenPackage(entry.Path, true)))) ]
-                        "" ] ]
+              librarySection
+                  (tr TranslationKey.ModEditorBaseCopyTitle)
+                  (tr TranslationKey.ModEditorBaseCopyDetail)
+                  [ for entry in baseWorld ->
+                        libraryTile entry (tr TranslationKey.ModEditorBaseCopyVerb) (fun () ->
+                            dispatch (ModEditorMsg(OpenPackage(entry.Path, true)))) ]
+                  "" ]
 
     // ─── Header and navigation ────────────────────────────────────────────────
 
-    let private statusOf (state: ModEditorState) =
+    let private statusOf (state: ModEditorState) : string * Color =
         match state.PublishStatus with
-        | Published _ when not state.IsDirty -> t "Publicado" "Published", Theme.Success
-        | PublishFailed _ -> t "Falló la publicación" "Publish failed", Theme.Danger
-        | _ when state.IsDirty -> t "Borrador guardado · sin publicar" "Draft saved · not published", Theme.Warning
-        | _ -> t "Sin cambios" "No changes", Theme.TextMuted
+        | Published _ when not state.IsDirty -> tr TranslationKey.ModEditorStatusPublished, Palette.success
+        | PublishFailed _ -> tr TranslationKey.ModEditorStatusPublishFailed, Palette.danger
+        | _ when state.IsDirty -> tr TranslationKey.ModEditorStatusDraft, Palette.warning
+        | _ -> tr TranslationKey.ModEditorStatusNoChanges, Palette.textMuted
 
-    let private header (state: ModEditorState) dispatch : IView =
+    let private header (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let manifest = state.Document.Manifest
         let status, statusColor = statusOf state
         let errors = if state.Validated then state.Errors.Length else 0
 
-        Border.create
-            [ DockPanel.dock Dock.Top
-              Border.background Theme.BgSidebar
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.padding (16.0, 10.0)
-              Border.child (
-                  DockPanel.create
-                      [ DockPanel.children
-                            [ StackPanel.create
-                                  [ DockPanel.dock Dock.Right
-                                    StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 6.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ iconButton
-                                              Material.Icons.MaterialIconKind.Undo
-                                              (t "Deshacer" "Undo")
-                                              (not state.Past.IsEmpty)
-                                              (fun _ -> dispatch (ModEditorMsg UndoMod))
-                                          iconButton
-                                              Material.Icons.MaterialIconKind.Redo
-                                              (t "Rehacer" "Redo")
-                                              (not state.Future.IsEmpty)
-                                              (fun _ -> dispatch (ModEditorMsg RedoMod))
-                                          Border.create [ Border.width 6.0 ]
-                                          Button.create
-                                              [ Button.onClick (fun _ -> dispatch (ModEditorMsg(SetTab Publish)))
-                                                Button.background Theme.Accent
-                                                Button.borderThickness 0.0
-                                                Button.cornerRadius Theme.RadiusMd
-                                                Button.padding (14.0, 7.0)
-                                                Button.content (
-                                                    StackPanel.create
-                                                        [ StackPanel.orientation Orientation.Horizontal
-                                                          StackPanel.spacing 6.0
-                                                          StackPanel.children
-                                                              [ Icons.iconSm
-                                                                    Material.Icons.MaterialIconKind.Upload
-                                                                    Theme.OnAccent
-                                                                TextBlock.create
-                                                                    [ TextBlock.text (t "Publicar" "Publish")
-                                                                      TextBlock.fontSize 12.0
-                                                                      TextBlock.fontWeight FontWeight.Bold
-                                                                      TextBlock.foreground Theme.OnAccent
-                                                                      TextBlock.verticalAlignment
-                                                                          VerticalAlignment.Center ]
-                                                                if errors > 0 then
-                                                                    Border.create
-                                                                        [ Border.background Theme.Danger
-                                                                          Border.cornerRadius Theme.RadiusPill
-                                                                          Border.padding (6.0, 0.0)
-                                                                          Border.child (
-                                                                              TextBlock.create
-                                                                                  [ TextBlock.text (string errors)
-                                                                                    TextBlock.fontSize 10.0
-                                                                                    TextBlock.fontWeight FontWeight.Bold
-                                                                                    TextBlock.foreground "#FFFFFF" ]
-                                                                          ) ] ] ]
-                                                ) ] ] ]
-                              StackPanel.create
-                                  [ StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 10.0
-                                    StackPanel.children
-                                        [ actionButton false (t "Biblioteca" "Library") (Some IconName.back) (fun _ ->
-                                              dispatch (ModEditorMsg CloseDocument))
-                                          TextBlock.create
-                                              [ TextBlock.text "/"
-                                                TextBlock.fontSize 16.0
-                                                TextBlock.foreground Theme.TextFaint
-                                                TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                          StackPanel.create
-                                              [ StackPanel.spacing 1.0
-                                                StackPanel.verticalAlignment VerticalAlignment.Center
-                                                StackPanel.children
-                                                    [ TextBlock.create
-                                                          [ TextBlock.text (
-                                                                if String.IsNullOrWhiteSpace manifest.Name then
-                                                                    t "Mod sin nombre" "Untitled mod"
-                                                                else
-                                                                    manifest.Name
-                                                            )
-                                                            TextBlock.fontSize 16.0
-                                                            TextBlock.fontWeight FontWeight.Bold
-                                                            TextBlock.foreground Theme.TextMain ]
-                                                      TextBlock.create
-                                                          [ TextBlock.text $"{manifest.Id} · v{manifest.Version}"
-                                                            TextBlock.fontSize 10.0
-                                                            TextBlock.foreground Theme.TextDim ] ] ]
-                                          chip status statusColor ] ] ] ]
-              ) ]
+        let title =
+            if String.IsNullOrWhiteSpace manifest.Name then
+                tr TranslationKey.ModEditorUntitledMod
+            else
+                manifest.Name
 
-    let private navItem (isActive: bool) icon (label: string) (count: string) onClick : IView =
+        hstack
+            [ widthFill
+              align Align.Center
+              shrink 0f
+              paddingHorizontal 16f
+              paddingVertical 10f
+              background (fill Palette.bgSidebar)
+              borderBottom (stroke Palette.border) ]
+            [ hstack
+                  [ gap 10f; align Align.Center; flex 1f ]
+                  [ Ui.secondaryButton (tr TranslationKey.ModEditorLibrary) (Some IconKind.ArrowLeft) (fun () ->
+                        dispatch (ModEditorMsg CloseDocument))
+                    Ui.label (Palette.body 16f Palette.textFaint) "/" []
+                    vstack
+                        [ gap 1f ]
+                        [ Ui.label (Palette.bodyBold 16f Palette.textMain) title [ textMaxLines 1 ]
+                          Ui.label (Palette.body 10f Palette.textDim) $"{manifest.Id} · v{manifest.Version}" [] ]
+                    Ui.badge status statusColor ]
+              hstack
+                  [ gap 6f; shrink 0f; align Align.Center ]
+                  [ iconButton IconKind.Undo (tr TranslationKey.ModEditorUndo) (not state.Past.IsEmpty) (fun () ->
+                        dispatch (ModEditorMsg UndoMod))
+                    iconButton IconKind.Redo (tr TranslationKey.ModEditorRedo) (not state.Future.IsEmpty) (fun () ->
+                        dispatch (ModEditorMsg RedoMod))
+                    hstack [ width 6f ] []
+                    hstack
+                        [ height 40f
+                          paddingHorizontal 14f
+                          gap 6f
+                          cornerRadius 8f
+                          align Align.Center
+                          background (fill Palette.accent)
+                          cursor Fenix.Platform.Cursor.Hand
+                          onClick (fun () -> dispatch (ModEditorMsg(SetTab ModEditorTab.Publish))) ]
+                        [ UiIcons.draw IconKind.Upload 14f Palette.onAccent
+                          Ui.label (Palette.bodyBold 12f Palette.onAccent) (tr TranslationKey.ModEditorPublish) []
+                          if errors > 0 then
+                              hstack
+                                  [ background (fill Palette.danger)
+                                    cornerRadius 999f
+                                    paddingHorizontal 6f
+                                    height 16f
+                                    align Align.Center ]
+                                  [ Ui.label (Palette.bodyBold 10f Palette.textMain) (string errors) [] ] ] ] ]
+
+    let private navItem (isActive: bool) (icon: IconKind) (labelText: string) (count: string) (action: unit -> unit) =
         rowButton
             isActive
-            (10.0, 8.0)
-            (DockPanel.create
-                [ DockPanel.children
-                      [ if count <> "" then
-                            countBadge count isActive
-                        StackPanel.create
-                            [ StackPanel.orientation Orientation.Horizontal
-                              StackPanel.spacing 10.0
-                              StackPanel.children
-                                  [ Icons.iconSm icon (if isActive then Theme.Accent else Theme.TextSub)
-                                    TextBlock.create
-                                        [ TextBlock.text label
-                                          TextBlock.fontSize 13.0
-                                          TextBlock.fontWeight (
-                                              if isActive then FontWeight.SemiBold else FontWeight.Normal
-                                          )
-                                          TextBlock.foreground (if isActive then Theme.Accent else Theme.TextMain) ] ] ] ] ])
-            onClick
+            10f
+            8f
+            (hstack
+                [ widthFill; gap 10f; align Align.Center ]
+                [ UiIcons.draw icon 15f (if isActive then Palette.accent else Palette.textSub)
+                  Ui.label
+                      (if isActive then
+                           Palette.bodyBold 13f Palette.accent
+                       else
+                           Palette.body 13f Palette.textMain)
+                      labelText
+                      [ flex 1f; textMaxLines 1 ]
+                  if count <> "" then
+                      countText count isActive ])
+            action
+
+    let private countryItem (state: ModEditorState) (dispatch: Msg -> unit) (country: CountryDataDto) : Element =
+        let code = country.Country.Code
+
+        let isOpen =
+            state.SelectedCountryCode = Some code && state.ActiveTab = ModEditorTab.World
+
+        let isOverride = state.Document.Sources |> Map.containsKey code
+
+        let section (subTab: ModEditorSubTab) (labelText: string) (count: string) : Element =
+            let isActive = isOpen && state.ActiveSubTab = subTab
+
+            rowButton
+                isActive
+                10f
+                6f
+                (hstack
+                    [ widthFill; gap 6f; align Align.Center ]
+                    [ Ui.label
+                          (if isActive then
+                               Palette.bodyBold 12f Palette.accent
+                           else
+                               Palette.body 12f Palette.textSub)
+                          labelText
+                          [ flex 1f; textMaxLines 1 ]
+                      if count <> "" then
+                          countText count isActive ])
+                (fun () -> openSection state dispatch code subTab)
+
+        vstack
+            [ widthFill; gap 1f ]
+            [ rowButton
+                  false
+                  10f
+                  7f
+                  (hstack
+                      [ widthFill; gap 8f; align Align.Center ]
+                      [ UiIcons.draw
+                            (if isOpen then
+                                 IconKind.ChevronDown
+                             else
+                                 IconKind.ChevronRight)
+                            13f
+                            Palette.textFaint
+                        Ui.label (Palette.bodyBold 11f Palette.accent) code []
+                        Ui.label
+                            (Palette.bodyBold 13f Palette.textMain)
+                            country.Country.Name
+                            [ flex 1f; textMaxLines 1 ]
+                        if isOverride then
+                            hstack
+                                [ tooltip (tr TranslationKey.ModEditorBaseCopyTip) ]
+                                [ UiIcons.draw IconKind.FileDocumentEditOutline 13f Palette.textFaint ] ])
+                  (fun () ->
+                      if isOpen then
+                          dispatch (ModEditorMsg(SelectCountry None))
+                      else
+                          openSection state dispatch code state.ActiveSubTab)
+              if isOpen then
+                  hstack
+                      [ widthFill; paddingLeft 17f; paddingBottom 6f ]
+                      [ vstack
+                            [ widthFill; gap 1f; paddingLeft 6f; borderLeft (stroke Palette.border) ]
+                            [ section
+                                  ModEditorSubTab.Clubs
+                                  (tr TranslationKey.ModEditorClubs)
+                                  (string country.Clubs.Length)
+                              section
+                                  ModEditorSubTab.Leagues
+                                  (tr TranslationKey.ModEditorLeagues)
+                                  (string country.LeagueNames.Length)
+                              section
+                                  ModEditorSubTab.Cups
+                                  (tr TranslationKey.ModEditorCups)
+                                  (string country.Cups.Length)
+                              section ModEditorSubTab.NamePool (tr TranslationKey.ModEditorNames) ""
+                              section ModEditorSubTab.General (tr TranslationKey.ModEditorCountry) "" ] ] ]
 
     /// One outline for the whole mod: countries expand into their sections, so there is a single place to navigate.
-    let private outline (state: ModEditorState) dispatch : IView =
+    let private outline (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let importable =
             state.Library
             |> List.collect (fun entry ->
                 entry.CountryNames
                 |> List.filter (fun (code, _) -> not (state.Document.Countries |> Map.containsKey code))
-                |> List.map (fun (code, name) -> $"{code} · {name} ({entry.Title})", (entry.Path, code)))
+                |> List.map (fun (code, name) ->
+                    trp TranslationKey.ModEditorImportLabel [ "code", code; "name", name; "mod", entry.Title ],
+                    (entry.Path, code)))
 
-        let openSection code subTab =
-            dispatch (ModEditorMsg(SetTab World))
+        let importControl: Element list =
+            if importable.IsEmpty then
+                []
+            else
+                let placeholder = tr TranslationKey.ModEditorImportPlaceholder
 
-            if state.SelectedCountryCode <> Some code then
-                dispatch (ModEditorMsg(SelectCountry(Some code)))
+                [ Choice.create importable None placeholder [ widthFill; paddingTop 6f ] (fun (path, code) ->
+                      dispatch (ModEditorMsg(ImportCountry(path, code)))) ]
 
-            dispatch (ModEditorMsg(SetSubTab subTab))
+        let addCountry =
+            smallAddButton (tr TranslationKey.ModEditorNewCountry) (fun () ->
+                let code = newCountryCode state.Document.Countries
 
-        let countryItem (country: CountryDataDto) : IView =
-            let code = country.Country.Code
-            let isOpen = state.SelectedCountryCode = Some code && state.ActiveTab = World
-            let isOverride = state.Document.Sources |> Map.containsKey code
+                dispatch (
+                    ModEditorMsg(
+                        AddCountry(UpdateModEditor.createEmptyCountry code (tr TranslationKey.ModEditorNewCountry))
+                    )
+                )
 
-            let section subTab (label: string) (count: string) : IView =
-                let isActive = isOpen && state.ActiveSubTab = subTab
+                openSection state dispatch code ModEditorSubTab.General)
 
-                rowButton
-                    isActive
-                    (10.0, 6.0)
-                    (DockPanel.create
-                        [ DockPanel.children
-                              [ if count <> "" then
-                                    countBadge count isActive
-                                TextBlock.create
-                                    [ TextBlock.text label
-                                      TextBlock.fontSize 12.0
-                                      TextBlock.fontWeight (if isActive then FontWeight.SemiBold else FontWeight.Normal)
-                                      TextBlock.foreground (if isActive then Theme.Accent else Theme.TextSub) ] ] ])
-                    (fun _ -> openSection code subTab)
-
-            StackPanel.create
-                [ StackPanel.spacing 1.0
-                  StackPanel.children
-                      [ rowButton
-                            false
-                            (10.0, 7.0)
-                            (DockPanel.create
-                                [ DockPanel.children
-                                      [ if isOverride then
-                                            Border.create
-                                                [ DockPanel.dock Dock.Right
-                                                  ToolTip.tip (t "Copia del mundo base" "Copy of the base world")
-                                                  Border.child (Icons.iconSm IconName.fileDocumentEdit Theme.TextFaint) ]
-                                        StackPanel.create
-                                            [ StackPanel.orientation Orientation.Horizontal
-                                              StackPanel.spacing 8.0
-                                              StackPanel.children
-                                                  [ Icons.iconSm
-                                                        (if isOpen then IconName.expand else Nav.next)
-                                                        Theme.TextFaint
-                                                    TextBlock.create
-                                                        [ TextBlock.text code
-                                                          TextBlock.fontSize 11.0
-                                                          TextBlock.fontWeight FontWeight.Black
-                                                          TextBlock.foreground Theme.Accent
-                                                          TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                                    TextBlock.create
-                                                        [ TextBlock.text country.Country.Name
-                                                          TextBlock.fontSize 13.0
-                                                          TextBlock.fontWeight FontWeight.SemiBold
-                                                          TextBlock.foreground Theme.TextMain
-                                                          TextBlock.verticalAlignment VerticalAlignment.Center ] ] ] ] ])
-                            (fun _ ->
-                                if isOpen then
-                                    dispatch (ModEditorMsg(SelectCountry None))
-                                else
-                                    openSection code state.ActiveSubTab)
-                        if isOpen then
-                            Border.create
-                                [ Border.margin (17.0, 0.0, 0.0, 6.0)
-                                  Border.padding (6.0, 0.0, 0.0, 0.0)
-                                  Border.borderBrush Theme.Border
-                                  Border.borderThickness (1.0, 0.0, 0.0, 0.0)
-                                  Border.child (
-                                      StackPanel.create
-                                          [ StackPanel.spacing 1.0
-                                            StackPanel.children
-                                                [ section Clubs (t "Clubes" "Clubs") (string country.Clubs.Length)
-                                                  section
-                                                      Leagues
-                                                      (t "Ligas" "Leagues")
-                                                      (string country.LeagueNames.Length)
-                                                  section Cups (t "Copas" "Cups") (string country.Cups.Length)
-                                                  section NamePool (t "Nombres" "Names") ""
-                                                  section General (t "País" "Country") "" ] ]
-                                  ) ] ] ]
-
-        Border.create
-            [ DockPanel.dock Dock.Left
-              Border.width 236.0
-              Border.background Theme.BgSidebar
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 1.0, 0.0)
-              Border.child (
-                  ScrollViewer.create
-                      [ ScrollViewer.content (
-                            StackPanel.create
-                                [ StackPanel.margin 10.0
-                                  StackPanel.spacing 1.0
-                                  StackPanel.children
-                                      [ navItem
-                                            (state.ActiveTab = Details)
-                                            IconName.info
-                                            (t "Datos del mod" "Mod details")
-                                            ""
-                                            (fun _ -> dispatch (ModEditorMsg(SetTab Details)))
-                                        groupCaption
-                                            (t "Países" "Countries")
-                                            (Some(
-                                                smallAddButton (t "País nuevo" "New country") (fun _ ->
-                                                    let code = newCountryCode state.Document.Countries
-
-                                                    dispatch (
-                                                        ModEditorMsg(
-                                                            AddCountry(
-                                                                UpdateModEditor.createEmptyCountry
-                                                                    code
-                                                                    (t "País nuevo" "New country")
-                                                            )
-                                                        )
-                                                    )
-
-                                                    openSection code General)
-                                            ))
-                                        if state.Document.Countries.IsEmpty then
-                                            TextBlock.create
-                                                [ TextBlock.text (
-                                                      t
-                                                          "Sin países. Creá uno con + o traé uno instalado."
-                                                          "No countries. Create one with + or bring in an installed one."
-                                                  )
-                                                  TextBlock.fontSize 11.0
-                                                  TextBlock.foreground Theme.TextMuted
-                                                  TextBlock.textWrapping TextWrapping.Wrap
-                                                  TextBlock.margin (8.0, 2.0, 8.0, 6.0) ]
-                                        for country in state.Document.Countries.Values do
-                                            countryItem country
-                                        if not importable.IsEmpty then
-                                            ComboBox.create
-                                                [ ComboBox.onSelectedItemChanged (
-                                                      (fun item ->
-                                                          match item with
-                                                          | :? string as label ->
-                                                              importable
-                                                              |> List.tryFind (fun (text, _) -> text = label)
-                                                              |> Option.iter (fun (_, (path, code)) ->
-                                                                  dispatch (ModEditorMsg(ImportCountry(path, code))))
-                                                          | _ -> ()),
-                                                      SubPatchOptions.Always
-                                                  )
-                                                  ComboBox.placeholderText (
-                                                      t "+ Traer un país instalado" "+ Bring in an installed country"
-                                                  )
-                                                  ComboBox.dataItems (importable |> List.map fst)
-                                                  ComboBox.fontSize 12.0
-                                                  ComboBox.margin (0.0, 6.0, 0.0, 0.0)
-                                                  ComboBox.horizontalAlignment HorizontalAlignment.Stretch ]
-                                        groupCaption (t "Torneos" "Tournaments") None
-                                        navItem
-                                            (state.ActiveTab = International)
-                                            IconName.league
-                                            (t "Internacional" "International")
-                                            (string state.Document.InternationalComps.Length)
-                                            (fun _ -> dispatch (ModEditorMsg(SetTab International))) ] ]
-                        ) ]
-              ) ]
+        vstack
+            [ width 236f
+              heightFill
+              shrink 0f
+              background (fill Palette.bgSidebar)
+              borderRight (stroke Palette.border) ]
+            [ ScrollContainer.create
+                  (Palette.uiTheme ())
+                  [ widthFill; heightFill; flex 1f ]
+                  [ vstack
+                        [ widthFill; gap 1f; padding 10f ]
+                        ([ navItem
+                               (state.ActiveTab = ModEditorTab.Details)
+                               IconKind.InformationOutline
+                               (tr TranslationKey.ModEditorModDetails)
+                               ""
+                               (fun () -> dispatch (ModEditorMsg(SetTab ModEditorTab.Details)))
+                           groupCaption (tr TranslationKey.ModEditorCountries) (Some addCountry) ]
+                         @ (if state.Document.Countries.IsEmpty then
+                                [ Ui.body
+                                      11f
+                                      Palette.textMuted
+                                      (tr TranslationKey.ModEditorNoCountries)
+                                      [ textWrap true; paddingHorizontal 8f; paddingBottom 6f ] ]
+                            else
+                                [])
+                         @ [ for country in state.Document.Countries.Values -> countryItem state dispatch country ]
+                         @ importControl
+                         @ [ groupCaption (tr TranslationKey.ModEditorTournaments) None
+                             navItem
+                                 (state.ActiveTab = ModEditorTab.International)
+                                 IconKind.Trophy
+                                 (tr TranslationKey.ModEditorInternational)
+                                 (string state.Document.InternationalComps.Length)
+                                 (fun () -> dispatch (ModEditorMsg(SetTab ModEditorTab.International))) ]) ] ]
 
     // ─── Details ──────────────────────────────────────────────────────────────
 
-    let private detailsTab (state: ModEditorState) dispatch : IView =
+    let private detailsTab (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let manifest = state.Document.Manifest
 
         let edit fieldName (updater: ModManifestDto -> ModManifestDto) =
             dispatch (ModEditorMsg(UpdateManifest(fieldName, updater)))
 
-        let splitLines (text: string) =
+        // Commas and line breaks both separate entries, so a list typed on one line reads the same as one per line.
+        let splitList (text: string) =
             text.Split([| '\n'; '\r'; ',' |], StringSplitOptions.RemoveEmptyEntries)
             |> Array.map _.Trim()
             |> Array.filter ((<>) "")
             |> Array.distinct
             |> Array.toList
 
-        StackPanel.create
-            [ StackPanel.spacing 16.0
-              StackPanel.children
-                  [ sectionTitle
-                        (t "Datos del mod" "Mod details")
-                        (t
-                            "Cómo se presenta tu mod en la lista de mods del juego."
-                            "How your mod appears in the game's mod list.")
-                    card (
-                        StackPanel.create
-                            [ StackPanel.spacing 14.0
-                              StackPanel.children
-                                  [ columns
-                                        "*, 16, *"
-                                        [ field
-                                              (t "Nombre" "Name")
-                                              (textInput manifest.Name "My World" (fun value ->
-                                                  edit "name" (fun m -> { m with Name = value })))
-                                          field
-                                              (t "Autor" "Author")
-                                              (textInput manifest.Author (t "Tu nombre" "Your name") (fun value ->
-                                                  edit "author" (fun m -> { m with Author = value }))) ]
-                                    columns
-                                        "*, 16, *"
-                                        [ fieldWithHint
-                                              (t "Identificador" "Package ID")
-                                              (t
-                                                  "Único y estable: si lo cambiás, el juego lo trata como otro mod."
-                                                  "Unique and stable: changing it makes the game treat it as another mod.")
-                                              (textInput manifest.Id "community.my-world" (fun value ->
-                                                  edit "id" (fun m -> { m with Id = value.Trim() })))
-                                          fieldWithHint
-                                              (t "Versión" "Version")
-                                              (t "Subila cuando publiques cambios." "Raise it when you publish changes.")
-                                              (textInput manifest.Version "1.0.0" (fun value ->
-                                                  edit "version" (fun m -> { m with Version = value.Trim() }))) ]
-                                    field
-                                        (t "Descripción" "Description")
-                                        (TextBox.create
-                                            [ TextBox.onTextChanged (
-                                                  (fun value ->
-                                                      edit "description" (fun m -> { m with Description = value })),
-                                                  SubPatchOptions.Always
-                                              )
-                                              TextBox.text manifest.Description
-                                              TextBox.acceptsReturn true
-                                              TextBox.textWrapping TextWrapping.Wrap
-                                              TextBox.height 90.0 ]) ] ]
-                    )
-                    Expander.create
-                        [ Expander.header (t "Opciones avanzadas" "Advanced options")
-                          Expander.horizontalAlignment HorizontalAlignment.Stretch
-                          Expander.content (
-                              StackPanel.create
-                                  [ StackPanel.spacing 14.0
-                                    StackPanel.margin (0.0, 8.0, 0.0, 0.0)
-                                    StackPanel.children
-                                        [ fieldWithHint
-                                              (t "Prioridad de carga" "Load priority")
-                                              (t
-                                                  "Entre mods que no dependen entre sí, el número más alto se carga después."
-                                                  "Between mods that do not depend on each other, the higher number loads later.")
-                                              (intInput manifest.Priority 0 10000 (fun value ->
-                                                  edit "priority" (fun m -> { m with Priority = value })))
-                                          fieldWithHint
-                                              (t "Dependencias extra" "Extra dependencies")
-                                              (t
-                                                  "Identificadores de otros mods, uno por línea. Los mods que tu mod modifica se agregan solos."
-                                                  "Other mod IDs, one per line. Mods yours overrides are added automatically.")
-                                              (TextBox.create
-                                                  [ TextBox.onTextChanged (
-                                                        (fun text ->
-                                                            edit "dependencies" (fun m ->
-                                                                { m with
-                                                                    Dependencies = splitLines text })),
-                                                        SubPatchOptions.Always
-                                                    )
-                                                    TextBox.text (String.concat "\n" manifest.Dependencies)
-                                                    TextBox.acceptsReturn true
-                                                    TextBox.height 70.0 ]) ] ]
-                          ) ] ] ]
+        scrollArea
+            28f
+            24f
+            [ sectionTitle (tr TranslationKey.ModEditorModDetails) (tr TranslationKey.ModEditorDetailsIntro)
+              card
+                  [ row
+                        16f
+                        [ flexCell
+                              1f
+                              (field
+                                  (tr TranslationKey.ModEditorName)
+                                  (textInput manifest.Name (tr TranslationKey.ModEditorWorldPlaceholder) (fun value ->
+                                      edit "name" (fun m -> { m with Name = value }))))
+                          flexCell
+                              1f
+                              (field
+                                  (tr TranslationKey.ModEditorAuthor)
+                                  (textInput
+                                      manifest.Author
+                                      (tr TranslationKey.ModEditorAuthorPlaceholder)
+                                      (fun value -> edit "author" (fun m -> { m with Author = value })))) ]
+                    row
+                        16f
+                        [ flexCell
+                              1f
+                              (fieldWithHint
+                                  (tr TranslationKey.ModEditorPackageId)
+                                  (tr TranslationKey.ModEditorPackageIdHelp)
+                                  (textInput manifest.Id "community.my-world" (fun value ->
+                                      edit "id" (fun m -> { m with Id = value.Trim() }))))
+                          flexCell
+                              1f
+                              (fieldWithHint
+                                  (tr TranslationKey.ModEditorVersion)
+                                  (tr TranslationKey.ModEditorVersionHelp)
+                                  (textInput manifest.Version "1.0.0" (fun value ->
+                                      edit "version" (fun m -> { m with Version = value.Trim() })))) ]
+                    field
+                        (tr TranslationKey.ModEditorDescription)
+                        (TextArea.create manifest.Description "" [ widthFill; height 78f ] (fun value ->
+                            edit "description" (fun m -> { m with Description = value }))) ]
+              Expander.keyed
+                  "modeditor.advanced"
+                  false
+                  (tr TranslationKey.ModEditorAdvancedOptions)
+                  (card
+                      [ fieldWithHint
+                            (tr TranslationKey.ModEditorLoadPriority)
+                            (tr TranslationKey.ModEditorLoadPriorityHelp)
+                            (intInput manifest.Priority 0 10000 [ width 160f ] (fun value ->
+                                edit "priority" (fun m -> { m with Priority = value })))
+                        fieldWithHint
+                            (tr TranslationKey.ModEditorExtraDependencies)
+                            (tr TranslationKey.ModEditorExtraDependenciesHelp)
+                            (textInput (String.concat ", " manifest.Dependencies) "" (fun text ->
+                                edit "dependencies" (fun m -> { m with Dependencies = splitList text }))) ])
+                  [ widthFill ] ]
 
     // ─── World: country sections ──────────────────────────────────────────────
 
@@ -1014,7 +843,7 @@ module ModEditor =
         | Some culture -> culture
         | None -> FootballEngine.Data.JsonConverters.cultureToDto PlayingCulture.neutral
 
-    let private cultureEditor (country: CountryDataDto) edit : IView =
+    let private cultureEditor (country: CountryDataDto) edit : Element =
         let culture = cultureOf country
 
         let weights =
@@ -1027,13 +856,13 @@ module ModEditor =
             { c with
                 Culture = Some(change (cultureOf c)) }
 
-        let weightField (philosophy: Philosophy) : IView =
+        let weightField (philosophy: Philosophy) : Element =
             let current =
                 weights |> Map.tryFind (Philosophy.code philosophy) |> Option.defaultValue 0
 
             field
-                (Localization.resolve (TacticsText.philosophy philosophy) [])
-                (select [ for w in 0..5 -> string w ] (string current) (fun value ->
+                (tr (TacticsText.philosophy philosophy))
+                (select [ for w in 0..5 -> string w, string w ] (string current) (fun value ->
                     edit
                         $"culture:{Philosophy.code philosophy}"
                         (setCulture (fun c ->
@@ -1045,107 +874,111 @@ module ModEditor =
                                          c.Philosophies)
                                     |> Map.add (Philosophy.code philosophy) (int value) }))))
 
-        let shiftField (label: string) (current: int) (change: int -> PlayingCultureDto -> PlayingCultureDto) : IView =
+        let shiftField (labelText: string) (current: int) (change: int -> PlayingCultureDto -> PlayingCultureDto) =
             field
-                label
+                labelText
                 (select
-                    [ for v in -PlayingCulture.MaxShift .. PlayingCulture.MaxShift -> sprintf "%+d" v ]
+                    [ for v in -PlayingCulture.MaxShift .. PlayingCulture.MaxShift -> sprintf "%+d" v, sprintf "%+d" v ]
                     (sprintf "%+d" current)
-                    (fun value -> edit $"culture:{label}" (setCulture (change (int value)))))
+                    (fun value -> edit $"culture:{labelText}" (setCulture (change (int value)))))
 
-        StackPanel.create
-            [ StackPanel.spacing 12.0
-              StackPanel.children
-                  [ sectionTitle
-                        (t "Cultura futbolística" "Football culture")
-                        (t
-                            "Qué filosofías aprenden sus entrenadores, en proporción a su peso, y qué cualidades forman sus canteras."
-                            "Which philosophies its coaches learn, in proportion to their weight, and which qualities its academies develop.")
-                    columns
-                        "*, 12, *, 12, *, 12, *, 12, *, 12, *"
-                        [ for philosophy in Philosophy.all -> weightField philosophy ]
-                    columns
-                        "*, 12, *, 12, *, 12, *"
-                        [ shiftField (t "Técnica" "Technique") culture.Technique (fun v c -> { c with Technique = v })
-                          shiftField (t "Físico" "Physique") culture.Physique (fun v c -> { c with Physique = v })
-                          shiftField (t "Velocidad" "Pace") culture.Pace (fun v c -> { c with Pace = v })
-                          shiftField (t "Defensa" "Defending") culture.Defending (fun v c -> { c with Defending = v }) ] ] ]
+        vstack
+            [ widthFill; gap 12f ]
+            [ sectionTitle (tr TranslationKey.ModEditorFootballCulture) (tr TranslationKey.ModEditorFootballCultureHelp)
+              row 12f [ for philosophy in Philosophy.all -> flexCell 1f (weightField philosophy) ]
+              row
+                  12f
+                  [ flexCell
+                        1f
+                        (shiftField (tr TranslationKey.ModEditorTechnique) culture.Technique (fun v c ->
+                            { c with Technique = v }))
+                    flexCell
+                        1f
+                        (shiftField (tr TranslationKey.ModEditorPhysique) culture.Physique (fun v c ->
+                            { c with Physique = v }))
+                    flexCell
+                        1f
+                        (shiftField (tr TranslationKey.ModEditorPace) culture.Pace (fun v c -> { c with Pace = v }))
+                    flexCell
+                        1f
+                        (shiftField (tr TranslationKey.ModEditorDefending) culture.Defending (fun v c ->
+                            { c with Defending = v })) ] ]
 
-    let private generalSection (state: ModEditorState) (country: CountryDataDto) dispatch : IView =
+    let private generalSection (state: ModEditorState) (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
         let code = country.Country.Code
         let isOverride = state.Document.Sources |> Map.containsKey code
 
         let edit fieldName updater =
             dispatch (ModEditorMsg(EditCountry(code, fieldName, updater)))
 
-        StackPanel.create
-            [ StackPanel.spacing 14.0
-              StackPanel.children
-                  [ card (
-                        columns
-                            "2*, 16, *, 16, *"
-                            [ field
-                                  (t "Nombre" "Name")
+        vstack
+            [ widthFill; gap 14f ]
+            [ card
+                  [ row
+                        16f
+                        [ flexCell
+                              2f
+                              (field
+                                  (tr TranslationKey.ModEditorName)
                                   (textInput country.Country.Name "" (fun value ->
                                       edit "name" (fun c ->
                                           { c with
-                                              Country = { c.Country with Name = value } })))
-                              fieldWithHint
-                                  (t "Código" "Code")
+                                              Country = { c.Country with Name = value } }))))
+                          flexCell
+                              1f
+                              (fieldWithHint
+                                  (tr TranslationKey.ModEditorCode)
                                   (if isOverride then
-                                       t
-                                           "Fijo: identifica al país que reemplazás."
-                                           "Fixed: it identifies the country you override."
+                                       tr TranslationKey.ModEditorCodeFixedHelp
                                    else
-                                       t "Tres letras, único." "Three letters, unique.")
-                                  (TextBox.create
-                                      [ TextBox.onTextChanged (
-                                            (fun value ->
-                                                let value = value.Trim().ToUpperInvariant()
+                                       tr TranslationKey.ModEditorCodeHelp)
+                                  (TextInput.create
+                                      (Palette.uiTheme ())
+                                      code
+                                      ""
+                                      [ widthFill
+                                        height 36f
+                                        if isOverride then
+                                            enabled false ]
+                                      (fun value ->
+                                          let value = value.Trim().ToUpperInvariant()
 
-                                                if value.Length = 3 then
-                                                    edit "code" (fun c ->
-                                                        { c with
-                                                            Country = { c.Country with Code = value } })),
-                                            SubPatchOptions.Always
-                                        )
-                                        TextBox.text code
-                                        TextBox.maxLength 3
-                                        TextBox.isEnabled (not isOverride) ])
-                              field
-                                  (t "Confederación" "Confederation")
-                                  (select confederations country.Country.Confederation (fun value ->
+                                          if value.Length = 3 && not isOverride then
+                                              edit "code" (fun c ->
+                                                  { c with
+                                                      Country = { c.Country with Code = value } }))))
+                          flexCell
+                              1f
+                              (field
+                                  (tr TranslationKey.ModEditorConfederation)
+                                  (plainSelect confederations country.Country.Confederation (fun value ->
                                       edit "confederation" (fun c ->
                                           { c with
-                                              Country = { c.Country with Confederation = value } }))) ]
-                    )
-                    card (cultureEditor country edit)
-                    // Removal is kept apart from the fields so it is never hit while editing them.
-                    card (
-                        DockPanel.create
-                            [ DockPanel.children
-                                  [ Border.create
-                                        [ DockPanel.dock Dock.Right
-                                          Border.child (
-                                              actionButton
-                                                  false
-                                                  (t "Quitar país" "Remove country")
-                                                  (Some Material.Icons.MaterialIconKind.TrashCanOutline)
-                                                  (fun _ -> dispatch (ModEditorMsg(RemoveCountry code)))
-                                          ) ]
-                                    sectionTitle
-                                        (t "Quitar este país del mod" "Remove this country from the mod")
-                                        (if isOverride then
-                                             t
-                                                 "El país original del juego vuelve a usarse."
-                                                 "The game's original country is used again."
-                                         else
-                                             t
-                                                 "Se borran sus ligas, clubes y jugadores. Podés deshacerlo."
-                                                 "Its leagues, clubs and players are deleted. You can undo it.") ] ]
-                    ) ] ]
+                                              Country = { c.Country with Confederation = value } })))) ] ]
+              card [ cultureEditor country edit ]
+              // Removal sits apart from the fields so it is never hit by accident while editing them.
+              card
+                  [ row
+                        16f
+                        [ flexCell
+                              1f
+                              (vstack
+                                  [ gap 2f ]
+                                  [ Ui.bold 13f Palette.textMain (tr TranslationKey.ModEditorRemoveCountryTitle) []
+                                    hint (
+                                        if isOverride then
+                                            tr TranslationKey.ModEditorRemoveCountryOverride
+                                        else
+                                            tr TranslationKey.ModEditorRemoveCountryNew
+                                    ) ])
+                          fixedCell
+                              200f
+                              (Ui.secondaryButton
+                                  (tr TranslationKey.ModEditorRemoveCountry)
+                                  (Some IconKind.TrashCanOutline)
+                                  (fun () -> dispatch (ModEditorMsg(RemoveCountry code)))) ] ] ]
 
-    let private leaguesSection (country: CountryDataDto) dispatch : IView =
+    let private leaguesSection (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
         let code = country.Country.Code
 
         let update updater =
@@ -1163,156 +996,139 @@ module ModEditor =
         let removeAt index (values: 'a list) =
             values |> List.indexed |> List.filter (fun (j, _) -> j <> index) |> List.map snd
 
-        let spec = "40, 12, *, 12, 96, 12, 96, 12, 80, 12, 32"
+        vstack
+            [ widthFill; gap 8f ]
+            [ hint (tr TranslationKey.ModEditorPyramidHelp)
+              row
+                  12f
+                  [ fixedCell 40f (caption (tr TranslationKey.ModEditorLevel))
+                    flexCell 1f (caption (tr TranslationKey.ModEditorLeague))
+                    fixedCell 96f (caption (tr TranslationKey.ModEditorWinPoints))
+                    fixedCell 96f (caption (tr TranslationKey.ModEditorDrawPoints))
+                    fixedCell 80f (caption (tr TranslationKey.ModEditorClubsHeader))
+                    fixedCell 32f (Ui.label (Palette.body 10f Palette.textFaint) "" []) ]
+              for index in 0 .. country.LeagueNames.Length - 1 do
+                  let rule =
+                      country.LeagueRules
+                      |> List.tryItem index
+                      |> Option.defaultWith (fun () -> UpdateModEditor.createEmptyLeague "")
 
-        StackPanel.create
-            [ StackPanel.spacing 8.0
-              StackPanel.children
-                  [ hint (
-                        t
-                            "La pirámide de arriba hacia abajo: el nivel 1 es la máxima categoría. Cada club elige su división en Clubes."
-                            "The pyramid from top to bottom: level 1 is the top flight. Each club picks its division under Clubs."
-                    )
-                    Border.create
-                        [ Border.padding (16.0, 4.0)
-                          Border.child (
-                              columns
-                                  spec
-                                  [ caption (t "Nivel" "Level")
-                                    caption (t "Liga" "League")
-                                    caption (t "Pts. victoria" "Win pts")
-                                    caption (t "Pts. empate" "Draw pts")
-                                    caption (t "Clubes" "Clubs")
-                                    TextBlock.create [] ]
-                          ) ]
-                    for index in 0 .. country.LeagueNames.Length - 1 do
-                        let rule =
-                            country.LeagueRules
-                            |> List.tryItem index
-                            |> Option.defaultValue (UpdateModEditor.createEmptyLeague "")
+                  let clubs =
+                      country.Clubs
+                      |> List.filter (fun club -> club.LeagueLevel = index)
+                      |> List.length
 
-                        let clubs =
-                            country.Clubs
-                            |> List.filter (fun club -> club.LeagueLevel = index)
-                            |> List.length
+                  hstack
+                      [ widthFill
+                        paddingHorizontal 16f
+                        paddingVertical 10f
+                        cornerRadius 8f
+                        gap 12f
+                        align Align.Center
+                        background (fill Palette.bgCard)
+                        border (stroke Palette.border) ]
+                      [ fixedCell
+                            40f
+                            (hstack
+                                [ width 30f
+                                  height 30f
+                                  cornerRadius 999f
+                                  align Align.Center
+                                  justify Justify.Center
+                                  background (
+                                      fill (
+                                          if index = 0 then
+                                              Palette.accent.WithOpacity 0.12f
+                                          else
+                                              Palette.bgElevated
+                                      )
+                                  ) ]
+                                [ Ui.label
+                                      (Palette.bodyBold 12f (if index = 0 then Palette.accent else Palette.textSub))
+                                      (string (index + 1))
+                                      [ textAlign TextAlign.Center ] ])
+                        flexCell
+                            1f
+                            (textInput country.LeagueNames.[index] "" (fun value ->
+                                edit index "name" (fun c ->
+                                    { c with
+                                        LeagueNames =
+                                            c.LeagueNames |> List.mapi (fun j n -> if j = index then value else n) })))
+                        fixedCell
+                            96f
+                            (intInput rule.PointsForWin 0 10 [] (fun value ->
+                                edit index "win" (setRule index (fun r -> { r with PointsForWin = value }))))
+                        fixedCell
+                            96f
+                            (intInput rule.PointsForDraw 0 10 [] (fun value ->
+                                edit index "draw" (setRule index (fun r -> { r with PointsForDraw = value }))))
+                        fixedCell
+                            80f
+                            (Ui.label
+                                (Palette.bodyBold 15f (if clubs = 0 then Palette.warning else Palette.textMain))
+                                (string clubs)
+                                [])
+                        fixedCell
+                            32f
+                            (removeButton (tr TranslationKey.ModEditorRemoveLeague) (fun () ->
+                                update (fun c ->
+                                    { c with
+                                        LeagueNames = removeAt index c.LeagueNames
+                                        LeagueRules = removeAt index c.LeagueRules }))) ]
+              hstack
+                  [ gap 10f; align Align.Start ]
+                  [ actionButton true (tr TranslationKey.ModEditorAddDivision) (Some IconKind.Plus) (fun () ->
+                        update (fun c ->
+                            let name =
+                                trp TranslationKey.ModEditorDivisionName [ "n", string (c.LeagueNames.Length + 1) ]
 
-                        Border.create
-                            [ Border.background Theme.BgCard
-                              Border.borderBrush Theme.Border
-                              Border.borderThickness 1.0
-                              Border.cornerRadius Theme.RadiusMd
-                              Border.padding (16.0, 10.0)
-                              Border.child (
-                                  columns
-                                      spec
-                                      [ Border.create
-                                            [ Border.width 30.0
-                                              Border.height 30.0
-                                              Border.cornerRadius Theme.RadiusPill
-                                              Border.background (
-                                                  if index = 0 then Theme.AccentLight else Theme.BgElevated
-                                              )
-                                              Border.horizontalAlignment HorizontalAlignment.Left
-                                              Border.child (
-                                                  TextBlock.create
-                                                      [ TextBlock.text (string (index + 1))
-                                                        TextBlock.fontWeight FontWeight.Black
-                                                        TextBlock.foreground (
-                                                            if index = 0 then Theme.Accent else Theme.TextSub
-                                                        )
-                                                        TextBlock.horizontalAlignment HorizontalAlignment.Center
-                                                        TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                              ) ]
-                                        textInput country.LeagueNames.[index] "" (fun value ->
-                                            edit index "name" (fun c ->
-                                                { c with
-                                                    LeagueNames =
-                                                        c.LeagueNames
-                                                        |> List.mapi (fun j n -> if j = index then value else n) }))
-                                        compactIntInput rule.PointsForWin 0 10 (fun value ->
-                                            edit index "win" (setRule index (fun r -> { r with PointsForWin = value })))
-                                        compactIntInput rule.PointsForDraw 0 10 (fun value ->
-                                            edit
-                                                index
-                                                "draw"
-                                                (setRule index (fun r -> { r with PointsForDraw = value })))
-                                        TextBlock.create
-                                            [ TextBlock.text (string clubs)
-                                              TextBlock.fontSize 15.0
-                                              TextBlock.fontWeight FontWeight.Bold
-                                              TextBlock.foreground (if clubs = 0 then Theme.Warning else Theme.TextMain)
-                                              TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                        removeButton (t "Quitar liga" "Remove league") (fun _ ->
-                                            update (fun c ->
-                                                { c with
-                                                    LeagueNames = removeAt index c.LeagueNames
-                                                    LeagueRules = removeAt index c.LeagueRules })) ]
-                              ) ]
-                    StackPanel.create
-                        [ StackPanel.orientation Orientation.Horizontal
-                          StackPanel.margin (0.0, 6.0, 0.0, 0.0)
-                          StackPanel.children
-                              [ actionButton true (t "Agregar división" "Add division") (Some IconName.add) (fun _ ->
-                                    update (fun c ->
-                                        let name =
-                                            t
-                                                $"División {c.LeagueNames.Length + 1}"
-                                                $"Division {c.LeagueNames.Length + 1}"
-
-                                        { c with
-                                            LeagueNames = c.LeagueNames @ [ name ]
-                                            LeagueRules = c.LeagueRules @ [ UpdateModEditor.createEmptyLeague name ] })) ] ] ] ]
+                            { c with
+                                LeagueNames = c.LeagueNames @ [ name ]
+                                LeagueRules = c.LeagueRules @ [ UpdateModEditor.createEmptyLeague name ] })) ] ]
 
     // ─── World: clubs and players ─────────────────────────────────────────────
 
-    let private addClub (country: CountryDataDto) (level: int) dispatch =
+    let private addClub (country: CountryDataDto) (level: int) (dispatch: Msg -> unit) =
         dispatch (
             ModEditorMsg(
                 UpdateCountry(
                     country.Country.Code,
                     fun c ->
                         { c with
-                            Clubs = c.Clubs @ [ UpdateModEditor.createEmptyClub (t "Club nuevo" "New club") level ] }
+                            Clubs =
+                                c.Clubs
+                                @ [ UpdateModEditor.createEmptyClub (tr TranslationKey.ModEditorNewClub) level ] }
                 )
             )
         )
 
         dispatch (ModEditorMsg(SelectEditorClub(Some country.Clubs.Length)))
 
-    let private clubList (state: ModEditorState) (country: CountryDataDto) dispatch : IView =
+    let private clubList (state: ModEditorState) (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
         let query = state.SearchQuery.Trim().ToLowerInvariant()
 
-        let clubButton index (club: ClubEntryDto) : IView =
+        let clubButton (index: int) (club: ClubEntryDto) : Element =
             let isSelected = state.SelectedClubIndex = Some index
 
             rowButton
                 isSelected
-                (8.0, 6.0)
-                (DockPanel.create
-                    [ DockPanel.children
-                          [ if not club.Players.IsEmpty then
-                                Border.create
-                                    [ DockPanel.dock Dock.Right
-                                      ToolTip.tip (t "Jugadores definidos" "Defined players")
-                                      Border.child (countBadge (string club.Players.Length) isSelected) ]
-                            StackPanel.create
-                                [ StackPanel.orientation Orientation.Horizontal
-                                  StackPanel.spacing 9.0
-                                  StackPanel.children
-                                      [ UI.crest (kitOf club) 20.0
-                                        TextBlock.create
-                                            [ TextBlock.text club.Name
-                                              TextBlock.fontSize 13.0
-                                              TextBlock.fontWeight (
-                                                  if isSelected then
-                                                      FontWeight.SemiBold
-                                                  else
-                                                      FontWeight.Normal
-                                              )
-                                              TextBlock.foreground (if isSelected then Theme.Accent else Theme.TextMain)
-                                              TextBlock.textTrimming TextTrimming.CharacterEllipsis
-                                              TextBlock.verticalAlignment VerticalAlignment.Center ] ] ] ] ])
-                (fun _ -> dispatch (ModEditorMsg(SelectEditorClub(Some index))))
+                8f
+                6f
+                (hstack
+                    [ widthFill; gap 9f; align Align.Center ]
+                    [ Ui.crest (kitOf club) 20f
+                      Ui.label
+                          (if isSelected then
+                               Palette.bodyBold 13f Palette.accent
+                           else
+                               Palette.body 13f Palette.textMain)
+                          club.Name
+                          [ flex 1f; textMaxLines 1 ]
+                      if not club.Players.IsEmpty then
+                          hstack
+                              [ tooltip (tr TranslationKey.ModEditorDefinedPlayers) ]
+                              [ countText (string club.Players.Length) isSelected ] ])
+                (fun () -> dispatch (ModEditorMsg(SelectEditorClub(Some index))))
 
         let levels =
             country.Clubs
@@ -1321,82 +1137,66 @@ module ModEditor =
             |> List.distinct
             |> List.sort
 
-        Border.create
-            [ DockPanel.dock Dock.Left
-              Border.width 270.0
-              Border.background Theme.BgSubtle
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 1.0, 0.0)
-              Border.child (
-                  DockPanel.create
-                      [ DockPanel.children
-                            [ Border.create
-                                  [ DockPanel.dock Dock.Top
-                                    Border.padding (10.0, 10.0, 10.0, 0.0)
-                                    Border.child (
-                                        TextBox.create
-                                            [ TextBox.onTextChanged (
-                                                  (fun text -> dispatch (ModEditorMsg(SearchMod text))),
-                                                  SubPatchOptions.Always
-                                              )
-                                              TextBox.text state.SearchQuery
-                                              TextBox.placeholderText (t "Buscar club..." "Search club...") ]
-                                    ) ]
-                              ScrollViewer.create
-                                  [ ScrollViewer.content (
-                                        StackPanel.create
-                                            [ StackPanel.margin (6.0, 0.0, 6.0, 12.0)
-                                              StackPanel.spacing 1.0
-                                              StackPanel.children
-                                                  [ for level in levels do
-                                                        let clubs =
-                                                            country.Clubs
-                                                            |> List.indexed
-                                                            |> List.filter (fun (_, club) ->
-                                                                club.LeagueLevel = level
-                                                                && (query = ""
-                                                                    || club.Name.ToLowerInvariant().Contains query))
+        vstack
+            [ width 270f
+              heightFill
+              shrink 0f
+              background (fill Palette.bgSubtle)
+              borderRight (stroke Palette.border) ]
+            [ hstack
+                  [ widthFill; paddingHorizontal 10f; paddingTop 10f; shrink 0f ]
+                  [ TextInput.create
+                        (Palette.uiTheme ())
+                        state.SearchQuery
+                        (tr TranslationKey.ModEditorSearchClub)
+                        [ widthFill; height 34f ]
+                        (fun text -> dispatch (ModEditorMsg(SearchMod text))) ]
+              ScrollContainer.create
+                  (Palette.uiTheme ())
+                  [ widthFill; heightFill; flex 1f ]
+                  [ vstack
+                        [ widthFill; gap 1f; paddingHorizontal 6f; paddingBottom 12f ]
+                        [ for level in levels do
+                              let clubs =
+                                  country.Clubs
+                                  |> List.indexed
+                                  |> List.filter (fun (_, club) ->
+                                      club.LeagueLevel = level
+                                      && (query = "" || club.Name.ToLowerInvariant().Contains query))
 
-                                                        groupCaption
-                                                            $"{leagueName country level} · {clubs.Length}"
-                                                            (Some(
-                                                                smallAddButton
-                                                                    (t
-                                                                        $"Club nuevo en {leagueName country level}"
-                                                                        $"New club in {leagueName country level}")
-                                                                    (fun _ -> addClub country level dispatch)
-                                                            ))
+                              let divisionText = leagueName country level
 
-                                                        if clubs.IsEmpty && query = "" then
-                                                            TextBlock.create
-                                                                [ TextBlock.text (
-                                                                      t
-                                                                          "Sin clubes: agregá con +"
-                                                                          "No clubs: add with +"
-                                                                  )
-                                                                  TextBlock.fontSize 11.0
-                                                                  TextBlock.foreground Theme.TextFaint
-                                                                  TextBlock.margin (10.0, 0.0, 0.0, 4.0) ]
-                                                        else
-                                                            for index, club in clubs do
-                                                                clubButton index club ] ]
-                                    ) ] ] ]
-              ) ]
+                              groupCaption
+                                  $"{divisionText} · {clubs.Length}"
+                                  (Some(
+                                      smallAddButton
+                                          (trp TranslationKey.ModEditorNewClubIn [ "division", divisionText ])
+                                          (fun () -> addClub country level dispatch)
+                                  ))
 
-    let private swatchButton (color: string) (isSelected: bool) onClick : IView =
-        Button.create
-            [ Button.onClick onClick
-              Button.background color
-              Button.width 22.0
-              Button.height 22.0
-              Button.padding 0.0
-              Button.margin (0.0, 0.0, 6.0, 0.0)
-              Button.cornerRadius Theme.RadiusXs
-              Button.borderBrush (if isSelected then Theme.Accent else Theme.BorderLight)
-              Button.borderThickness (if isSelected then 2.0 else 1.0)
-              ToolTip.tip color ]
+                              if clubs.IsEmpty && query = "" then
+                                  Ui.label
+                                      (Palette.body 11f Palette.textFaint)
+                                      (tr TranslationKey.ModEditorNoClubsHint)
+                                      [ paddingLeft 10f; paddingBottom 4f ]
+                              else
+                                  for index, club in clubs do
+                                      clubButton index club ] ] ]
 
-    let private kitEditor (club: ClubEntryDto) (edit: string -> (ClubEntryDto -> ClubEntryDto) -> unit) : IView =
+    let private swatchButton (color: string) (isSelected: bool) (action: unit -> unit) : Element =
+        hstack
+            [ width 22f
+              height 22f
+              shrink 0f
+              cornerRadius 4f
+              background (fill (Palette.color color))
+              border (stroke (if isSelected then Palette.accent else Palette.borderLight))
+              tooltip color
+              cursor Fenix.Platform.Cursor.Hand
+              onClick action ]
+            []
+
+    let private kitEditor (club: ClubEntryDto) (edit: string -> (ClubEntryDto -> ClubEntryDto) -> unit) : Element =
         let kit = kitOf club
 
         let setKit fieldName (updater: ClubKitDto -> ClubKitDto) =
@@ -1404,120 +1204,103 @@ module ModEditor =
                 { c with
                     Kit = Some(updater (kitDtoOf (kitOf c))) })
 
-        let colorRow fieldName (label: string) (value: string) (apply: string -> ClubKitDto -> ClubKitDto) : IView =
-            StackPanel.create
-                [ StackPanel.spacing 6.0
-                  StackPanel.children
-                      [ caption label
-                        StackPanel.create
-                            [ StackPanel.orientation Orientation.Horizontal
-                              StackPanel.children
-                                  [ for swatch in swatches do
-                                        swatchButton
-                                            swatch
-                                            (String.Equals(swatch, value, StringComparison.OrdinalIgnoreCase))
-                                            (fun _ -> setKit fieldName (apply swatch))
-                                    TextBox.create
-                                        [ TextBox.onTextChanged (
-                                              (fun text ->
-                                                  let text = text.Trim()
-                                                  let text = if text.StartsWith "#" then text else "#" + text
+        let colorRow
+            fieldName
+            (labelText: string)
+            (value: string)
+            (apply: string -> ClubKitDto -> ClubKitDto)
+            : Element =
+            vstack
+                [ gap 6f; widthFill ]
+                [ caption labelText
+                  // Wrapping keeps the hex field whole when the swatches fill the row.
+                  hstack
+                      [ gap 6f; align Align.Center; wrap Wrap.Wrap; widthFill ]
+                      [ for swatch in swatches do
+                            swatchButton
+                                swatch
+                                (String.Equals(swatch, value, StringComparison.OrdinalIgnoreCase))
+                                (fun () -> setKit fieldName (apply swatch))
+                        TextInput.create (Palette.uiTheme ()) value "#RRGGBB" [ width 110f; height 34f ] (fun text ->
+                            let text = text.Trim()
+                            let text = if text.StartsWith "#" then text else "#" + text
 
-                                                  if isHexColor text then
-                                                      setKit fieldName (apply (text.ToUpperInvariant()))),
-                                              SubPatchOptions.Always
-                                          )
-                                          TextBox.text value
-                                          TextBox.width 92.0
-                                          TextBox.fontSize 12.0
-                                          TextBox.margin (4.0, 0.0, 0.0, 0.0)
-                                          TextBox.maxLength 7 ] ] ] ] ]
+                            if isHexColor text then
+                                setKit fieldName (apply (text.ToUpperInvariant()))) ] ]
 
-        let patternButton (pattern: KitPattern, label: string) : IView =
+        let patternButton (pattern: KitPattern, labelText: string) : Element =
             let isActive = kit.Pattern = pattern
 
-            Button.create
-                [ Button.onClick (fun _ -> setKit "kit-pattern" (fun k -> { k with Pattern = string pattern }))
-                  Button.background (if isActive then Theme.AccentLight else "Transparent")
-                  Button.borderBrush (
-                      if isActive then
-                          Theme.withAlpha "77" Theme.Accent
-                      else
-                          Theme.Border
+            vstack
+                [ width 96f
+                  paddingHorizontal 10f
+                  paddingVertical 6f
+                  gap 4f
+                  align Align.Center
+                  cornerRadius 8f
+                  background (
+                      fill (
+                          if isActive then
+                              Palette.accent.WithOpacity 0.12f
+                          else
+                              Color.Transparent
+                      )
                   )
-                  Button.borderThickness 1.0
-                  Button.cornerRadius Theme.RadiusMd
-                  Button.padding (10.0, 6.0)
-                  Button.margin (0.0, 0.0, 8.0, 0.0)
-                  Button.content (
-                      StackPanel.create
-                          [ StackPanel.spacing 4.0
-                            StackPanel.children
-                                [ Border.create
-                                      [ Border.horizontalAlignment HorizontalAlignment.Center
-                                        Border.child (UI.shirt { kit with Pattern = pattern } "" 34.0 Theme.Border 1.0) ]
-                                  TextBlock.create
-                                      [ TextBlock.text label
-                                        TextBlock.fontSize 11.0
-                                        TextBlock.fontWeight (if isActive then FontWeight.Bold else FontWeight.Normal)
-                                        TextBlock.foreground (if isActive then Theme.Accent else Theme.TextSub)
-                                        TextBlock.horizontalAlignment HorizontalAlignment.Center ] ] ]
-                  ) ]
+                  border (
+                      stroke (
+                          if isActive then
+                              Palette.accent.WithOpacity 0.47f
+                          else
+                              Palette.border
+                      )
+                  )
+                  cursor Fenix.Platform.Cursor.Hand
+                  onClick (fun () -> setKit "kit-pattern" (fun k -> { k with Pattern = string pattern })) ]
+                [ Ui.shirt { kit with Pattern = pattern } None 34f
+                  Ui.label
+                      (if isActive then
+                           Palette.bodyBold 11f Palette.accent
+                       else
+                           Palette.body 11f Palette.textSub)
+                      labelText
+                      [ textAlign TextAlign.Center ] ]
 
-        StackPanel.create
-            [ StackPanel.spacing 14.0
-              StackPanel.children
-                  [ sectionTitle
-                        (t "Camiseta" "Kit")
-                        (if club.Kit.IsNone then
-                             t
-                                 "Automática según el nombre. Elegí un color o un diseño para fijarla."
-                                 "Automatic from the name. Pick a colour or a pattern to fix it."
-                         else
-                             "")
-                    colorRow "kit-primary" (t "Color principal" "Main colour") kit.Primary (fun value k ->
-                        { k with Primary = value })
-                    colorRow "kit-secondary" (t "Color secundario" "Second colour") kit.Secondary (fun value k ->
-                        { k with Secondary = value })
-                    StackPanel.create
-                        [ StackPanel.spacing 6.0
-                          StackPanel.children
-                              [ caption (t "Diseño" "Pattern")
-                                StackPanel.create
-                                    [ StackPanel.orientation Orientation.Horizontal
-                                      StackPanel.children
-                                          [ for option in patterns () do
-                                                patternButton option ] ] ] ] ] ]
+        vstack
+            [ widthFill; gap 14f ]
+            [ sectionTitle
+                  (tr TranslationKey.ModEditorKit)
+                  (if club.Kit.IsNone then
+                       tr TranslationKey.ModEditorKitAutoHelp
+                   else
+                       "")
+              row
+                  16f
+                  [ flexCell
+                        1f
+                        (colorRow "kit-primary" (tr TranslationKey.ModEditorMainColour) kit.Primary (fun value k ->
+                            { k with Primary = value }))
+                    flexCell
+                        1f
+                        (colorRow
+                            "kit-secondary"
+                            (tr TranslationKey.ModEditorSecondColour)
+                            kit.Secondary
+                            (fun value k -> { k with Secondary = value })) ]
+              vstack
+                  [ widthFill; gap 6f ]
+                  [ caption (tr TranslationKey.ModEditorPattern)
+                    hstack [ gap 8f; wrap Wrap.Wrap ] [ for option in patterns () -> patternButton option ] ] ]
 
-    let private lineBadge (position: string) : IView =
-        let label, color = lines () |> List.item (lineOf position)
-
-        Border.create
-            [ Border.background (Theme.withAlpha "26" color)
-              Border.cornerRadius Theme.RadiusXs
-              Border.height 26.0
-              Border.verticalAlignment VerticalAlignment.Center
-              Border.child (
-                  TextBlock.create
-                      [ TextBlock.text label
-                        TextBlock.fontSize 10.0
-                        TextBlock.fontWeight FontWeight.Black
-                        TextBlock.foreground color
-                        TextBlock.horizontalAlignment HorizontalAlignment.Center
-                        TextBlock.verticalAlignment VerticalAlignment.Center ]
-              ) ]
-
+    /// Players are edited in place; the table columns are fixed so the header and every row line up.
     let private playerTable
         (state: ModEditorState)
         (code: string)
-        (clubIndex: int)
         (club: ClubEntryDto)
         (edit: string -> (ClubEntryDto -> ClubEntryDto) -> unit)
         (update: (ClubEntryDto -> ClubEntryDto) -> unit)
-        dispatch
-        : IView =
+        (dispatch: Msg -> unit)
+        : Element =
         let query = state.PlayerQuery.Trim().ToLowerInvariant()
-        let spec = "40, 8, 3*, 8, 84, 8, 56, 8, 56, 8, 56, 8, 116, 8, 60, 8, 32"
 
         let setPlayer index (updater: PlayerEntryDto -> PlayerEntryDto) (c: ClubEntryDto) =
             { c with
@@ -1526,80 +1309,77 @@ module ModEditor =
         let editPlayer index fieldName updater =
             edit $"player:{index}:{fieldName}" (setPlayer index updater)
 
-        let ratingInput (value: int) onChange : IView =
+        let ratingInput (value: int) (onChange: int -> unit) : Element =
             let color =
                 match value with
-                | v when v >= 80 -> Theme.Success
-                | v when v >= 65 -> Theme.TextMain
-                | _ -> Theme.TextMuted
+                | v when v >= 80 -> Palette.success
+                | v when v >= 65 -> Palette.textMain
+                | _ -> Palette.textMuted
 
-            NumericUpDown.create
-                [ NumericUpDown.onValueChanged (
-                      (fun next ->
-                          next
-                          |> Option.ofNullable
-                          |> Option.map int
-                          |> Option.iter (fun value -> onChange (Math.Clamp(value, 1, 100)))),
-                      SubPatchOptions.Always
-                  )
-                  NumericUpDown.showButtonSpinner false
-                  NumericUpDown.minimum 1M
-                  NumericUpDown.maximum 100M
-                  NumericUpDown.formatString "0"
-                  NumericUpDown.foreground color
-                  NumericUpDown.fontWeight FontWeight.Bold
-                  NumericUpDown.value (decimal value) ]
+            intInput value 1 100 [ width 56f; textStyle (Palette.bodyBold 12f color) ] onChange
 
-        let row index (player: PlayerEntryDto) : IView =
-            Border.create
-                [ Border.borderBrush Theme.Border
-                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                  Border.padding (0.0, 5.0)
-                  Border.child (
-                      columns
-                          spec
-                          [ lineBadge player.Position
-                            textInput player.Name (t "Nombre y apellido" "Full name") (fun value ->
-                                editPlayer index "name" (fun p -> { p with Name = value }))
-                            select positions player.Position (fun value ->
-                                editPlayer index "position" (fun p -> { p with Position = value }))
-                            compactIntInput player.Age 15 45 (fun value ->
-                                editPlayer index "age" (fun p -> { p with Age = value }))
-                            ratingInput player.Rating (fun value ->
-                                editPlayer index "rating" (fun p ->
-                                    { p with
-                                        Rating = value
-                                        Potential = max value p.Potential }))
-                            ratingInput player.Potential (fun value ->
-                                editPlayer index "potential" (fun p ->
-                                    { p with
-                                        Potential = max value p.Rating }))
-                            labeledSelect (feet ()) (player.PreferredFoot |> Option.defaultValue "Auto") (fun value ->
-                                editPlayer index "foot" (fun p ->
-                                    { p with
-                                        PreferredFoot = (if value = "Auto" then None else Some value) }))
-                            TextBox.create
-                                [ TextBox.onTextChanged (
-                                      (fun value ->
-                                          let value = value.Trim().ToUpperInvariant()
+        let playerRow (index: int) (player: PlayerEntryDto) : Element =
+            hstack
+                [ widthFill
+                  paddingVertical 5f
+                  gap 8f
+                  align Align.Center
+                  borderBottom (stroke Palette.border) ]
+                [ lineBadge player.Position
+                  flexCell
+                      3f
+                      (textInput player.Name (tr TranslationKey.ModEditorFullName) (fun value ->
+                          editPlayer index "name" (fun p -> { p with Name = value })))
+                  fixedCell
+                      84f
+                      (plainSelect positions player.Position (fun value ->
+                          editPlayer index "position" (fun p -> { p with Position = value })))
+                  fixedCell
+                      56f
+                      (intInput player.Age 15 45 [] (fun value ->
+                          editPlayer index "age" (fun p -> { p with Age = value })))
+                  fixedCell
+                      56f
+                      (ratingInput player.Rating (fun value ->
+                          editPlayer index "rating" (fun p ->
+                              { p with
+                                  Rating = value
+                                  Potential = max value p.Potential })))
+                  fixedCell
+                      56f
+                      (ratingInput player.Potential (fun value ->
+                          editPlayer index "potential" (fun p ->
+                              { p with
+                                  Potential = max value p.Rating })))
+                  fixedCell
+                      116f
+                      (select (feet ()) (player.PreferredFoot |> Option.defaultValue "Auto") (fun value ->
+                          editPlayer index "foot" (fun p ->
+                              { p with
+                                  PreferredFoot = (if value = "Auto" then None else Some value) })))
+                  fixedCell
+                      60f
+                      (TextInput.create
+                          (Palette.uiTheme ())
+                          (player.Nationality |> Option.defaultValue "")
+                          code
+                          [ widthFill; height 36f ]
+                          (fun value ->
+                              let value = value.Trim().ToUpperInvariant()
 
-                                          editPlayer index "nationality" (fun p ->
-                                              { p with
-                                                  Nationality = (if value = "" then None else Some value) })),
-                                      SubPatchOptions.Always
-                                  )
-                                  TextBox.text (player.Nationality |> Option.defaultValue "")
-                                  TextBox.placeholderText code
-                                  TextBox.maxLength 3 ]
-                            removeButton (t "Quitar jugador" "Remove player") (fun _ ->
-                                update (fun c ->
-                                    { c with
-                                        Players =
-                                            c.Players
-                                            |> List.indexed
-                                            |> List.filter (fun (j, _) -> j <> index)
-                                            |> List.map snd })) ]
-                  ) ]
+                              editPlayer index "nationality" (fun p ->
+                                  { p with
+                                      Nationality = (if value = "" then None else Some value) })))
+                  fixedCell
+                      32f
+                      (removeButton (tr TranslationKey.ModEditorRemovePlayer) (fun () ->
+                          update (fun c ->
+                              { c with
+                                  Players =
+                                      c.Players
+                                      |> List.indexed
+                                      |> List.filter (fun (j, _) -> j <> index)
+                                      |> List.map snd }))) ]
 
         let visible =
             club.Players
@@ -1608,143 +1388,92 @@ module ModEditor =
 
         let lineCounts =
             lines ()
-            |> List.mapi (fun line (label, color) ->
+            |> List.mapi (fun line (labelText, color) ->
                 let count =
                     club.Players |> List.filter (fun p -> lineOf p.Position = line) |> List.length
 
-                chip $"{label} {count}" (if count = 0 then Theme.TextFaint else color))
+                chipOf $"{labelText} {count}" (if count = 0 then Palette.textFaint else color))
 
-        StackPanel.create
-            [ StackPanel.spacing 10.0
-              StackPanel.children
-                  [ DockPanel.create
-                        [ DockPanel.children
-                              [ StackPanel.create
-                                    [ DockPanel.dock Dock.Right
-                                      StackPanel.orientation Orientation.Horizontal
-                                      StackPanel.spacing 8.0
-                                      StackPanel.verticalAlignment VerticalAlignment.Top
-                                      StackPanel.children
-                                          [ if club.Players.Length > 6 then
-                                                TextBox.create
-                                                    [ TextBox.onTextChanged (
-                                                          (fun text -> dispatch (ModEditorMsg(SearchPlayers text))),
-                                                          SubPatchOptions.Always
-                                                      )
-                                                      TextBox.text state.PlayerQuery
-                                                      TextBox.width 180.0
-                                                      TextBox.placeholderText (t "Buscar jugador..." "Search player...") ]
-                                            actionButton true (t "Jugador" "Player") (Some IconName.add) (fun _ ->
-                                                let missing =
-                                                    positions
-                                                    |> List.tryFind (fun position ->
-                                                        not (
-                                                            club.Players
-                                                            |> List.exists (fun p -> p.Position = position)
-                                                        ))
-                                                    |> Option.defaultValue "MC"
+        vstack
+            [ widthFill; gap 10f ]
+            [ hstack
+                  [ widthFill; gap 8f; align Align.Start ]
+                  [ vstack
+                        [ widthFill; gap 6f; flex 1f ]
+                        [ sectionTitle
+                              (tr TranslationKey.ModEditorSquad)
+                              (trp TranslationKey.ModEditorSquadDefined [ "count", string club.Players.Length ])
+                          hstack [ gap 6f; wrap Wrap.Wrap ] lineCounts ]
+                    if club.Players.Length > 6 then
+                        TextInput.create
+                            (Palette.uiTheme ())
+                            state.PlayerQuery
+                            (tr TranslationKey.ModEditorSearchPlayer)
+                            [ width 180f; height 34f ]
+                            (fun text -> dispatch (ModEditorMsg(SearchPlayers text)))
+                    actionButton true (tr TranslationKey.ModEditorPlayer) (Some IconKind.Plus) (fun () ->
+                        let missing =
+                            positions
+                            |> List.tryFind (fun position ->
+                                not (club.Players |> List.exists (fun p -> p.Position = position)))
+                            |> Option.defaultValue "MC"
 
-                                                update (fun c ->
-                                                    { c with
-                                                        Players =
-                                                            c.Players
-                                                            @ [ UpdateModEditor.createEmptyPlayer
-                                                                    (t "Jugador nuevo" "New player")
-                                                                    missing ] })) ] ]
-                                StackPanel.create
-                                    [ StackPanel.spacing 6.0
-                                      StackPanel.children
-                                          [ sectionTitle
-                                                (t "Plantel" "Squad")
-                                                (t
-                                                    $"{club.Players.Length} definidos a mano. Lo que falte se genera al empezar la carrera."
-                                                    $"{club.Players.Length} defined by hand. Whatever is missing is generated when a career starts.")
-                                            StackPanel.create
-                                                [ StackPanel.orientation Orientation.Horizontal
-                                                  StackPanel.spacing 6.0
-                                                  StackPanel.children lineCounts ] ] ] ] ]
-                    if not club.Players.IsEmpty then
-                        columns
-                            spec
-                            [ TextBlock.create []
-                              caption (t "Nombre" "Name")
-                              caption (t "Puesto" "Pos")
-                              caption (t "Edad" "Age")
-                              caption (t "Media" "Rating")
-                              caption (t "Potencial" "Potential")
-                              caption (t "Pie" "Foot")
-                              caption (t "Nac." "Nat.")
-                              TextBlock.create [] ]
-                    for index, player in visible do
-                        row index player
+                        update (fun c ->
+                            { c with
+                                Players =
+                                    c.Players
+                                    @ [ UpdateModEditor.createEmptyPlayer
+                                            (tr TranslationKey.ModEditorNewPlayer)
+                                            missing ] })) ]
+              if not club.Players.IsEmpty then
+                  row
+                      12f
+                      [ fixedCell 40f (Ui.label (Palette.body 10f Palette.textFaint) "" [])
+                        flexCell 3f (caption (tr TranslationKey.ModEditorNameHeader))
+                        fixedCell 84f (caption (tr TranslationKey.ModEditorPos))
+                        fixedCell 56f (caption (tr TranslationKey.ModEditorAge))
+                        fixedCell 56f (caption (tr TranslationKey.ModEditorRating))
+                        fixedCell 56f (caption (tr TranslationKey.ModEditorPotential))
+                        fixedCell 116f (caption (tr TranslationKey.ModEditorFoot))
+                        fixedCell 60f (caption (tr TranslationKey.ModEditorNat))
+                        fixedCell 32f (Ui.label (Palette.body 10f Palette.textFaint) "" []) ]
+              for index, player in visible do
+                  playerRow index player
 
-                    Expander.create
-                        [ Expander.header (
-                              StackPanel.create
-                                  [ StackPanel.orientation Orientation.Horizontal
-                                    StackPanel.spacing 8.0
-                                    StackPanel.children
-                                        [ Icons.iconSm Material.Icons.MaterialIconKind.ContentPaste Theme.TextSub
-                                          TextBlock.create
-                                              [ TextBlock.text (
-                                                    t
-                                                        "Pegar un plantel desde una planilla"
-                                                        "Paste a squad from a spreadsheet"
-                                                )
-                                                TextBlock.fontSize 12.0
-                                                TextBlock.foreground Theme.TextSub ] ] ]
-                          )
-                          Expander.horizontalAlignment HorizontalAlignment.Stretch
-                          Expander.content (
-                              StackPanel.create
-                                  [ StackPanel.spacing 8.0
-                                    StackPanel.children
-                                        [ hint (
-                                              t
-                                                  "Un jugador por línea: nombre, puesto, edad, media, potencial, pie, nacionalidad. Separá con tabulación, punto y coma o coma; los últimos tres son opcionales."
-                                                  "One player per line: name, position, age, rating, potential, foot, nationality. Separate with tab, semicolon or comma; the last three are optional."
-                                          )
-                                          TextBox.create
-                                              [ TextBox.onTextChanged (
-                                                    (fun text -> dispatch (ModEditorMsg(SetSquadPaste text))),
-                                                    SubPatchOptions.Always
-                                                )
-                                                TextBox.text state.SquadPaste
-                                                TextBox.acceptsReturn true
-                                                TextBox.height 120.0
-                                                TextBox.fontFamily "monospace"
-                                                TextBox.placeholderText "Lionel Ejemplo; ST; 24; 82; 90; Zurdo; ARG" ]
-                                          StackPanel.create
-                                              [ StackPanel.orientation Orientation.Horizontal
-                                                StackPanel.spacing 10.0
-                                                StackPanel.children
-                                                    [ actionButton
-                                                          true
-                                                          (t "Agregar al plantel" "Add to squad")
-                                                          (Some IconName.add)
-                                                          (fun _ ->
-                                                              dispatch (ModEditorMsg(ImportSquad(code, clubIndex))))
-                                                      match state.SquadPasteReport with
-                                                      | Some report ->
-                                                          TextBlock.create
-                                                              [ TextBlock.text (
-                                                                    t
-                                                                        $"Jugadores agregados: {report}. Las líneas sin nombre, puesto válido, edad y media se saltean."
-                                                                        $"Players added: {report}. Lines without a name, valid position, age and rating are skipped."
-                                                                )
-                                                                TextBlock.fontSize 11.0
-                                                                TextBlock.foreground Theme.TextMuted
-                                                                TextBlock.verticalAlignment VerticalAlignment.Center ]
-                                                      | None -> () ] ] ] ]
-                          ) ] ] ]
+              Expander.keyed
+                  "modeditor.paste-squad"
+                  false
+                  (tr TranslationKey.ModEditorPasteSquad)
+                  (vstack
+                      [ widthFill; gap 8f; paddingTop 6f ]
+                      [ hint (tr TranslationKey.ModEditorPasteHelp)
+                        TextArea.create
+                            state.SquadPaste
+                            (tr TranslationKey.ModEditorPastePlaceholder)
+                            [ widthFill; height 110f ]
+                            (fun text -> dispatch (ModEditorMsg(SetSquadPaste text)))
+                        hstack
+                            [ gap 10f; align Align.Center ]
+                            [ actionButton true (tr TranslationKey.ModEditorAddToSquad) (Some IconKind.Plus) (fun () ->
+                                  dispatch (
+                                      ModEditorMsg(ImportSquad(code, state.SelectedClubIndex |> Option.defaultValue 0))
+                                  ))
+                              match state.SquadPasteReport with
+                              | Some report ->
+                                  Ui.label
+                                      (Palette.body 11f Palette.textMuted)
+                                      (trp TranslationKey.ModEditorPasteReport [ "report", report ])
+                                      []
+                              | None -> () ] ])
+                  [ widthFill ] ]
 
     let private clubEditor
         (country: CountryDataDto)
         (index: int)
         (club: ClubEntryDto)
         (state: ModEditorState)
-        dispatch
-        : IView =
+        (dispatch: Msg -> unit)
+        : Element =
         let code = country.Country.Code
 
         let setClub (updater: ClubEntryDto -> ClubEntryDto) (c: CountryDataDto) =
@@ -1761,131 +1490,92 @@ module ModEditor =
             [ 0 .. max (country.LeagueNames.Length - 1) club.LeagueLevel ]
             |> List.map (fun level -> leagueName country level)
 
-        let reputationPill (value: int option) (label: string) : IView =
+        let reputationPill (value: int option) (labelText: string) : Element =
             let isActive =
                 match club.Reputation, value with
                 | None, None -> true
                 | Some current, Some tier -> tierOf current = tier
                 | _ -> false
 
-            pillButton label isActive (fun _ -> edit "reputation" (fun c -> { c with Reputation = value }))
+            pill labelText isActive (fun () -> edit "reputation" (fun c -> { c with Reputation = value }))
 
-        let identityPill (value: Philosophy option) (label: string) : IView =
+        let identityPill (value: Philosophy option) (labelText: string) : Element =
             let current = club.Identity |> Option.bind Philosophy.tryParse
 
-            pillButton label (current = value) (fun _ ->
+            pill labelText (current = value) (fun () ->
                 edit "identity" (fun c ->
                     { c with
                         Identity = value |> Option.map Philosophy.code }))
 
-        StackPanel.create
-            [ StackPanel.spacing 14.0
-              StackPanel.maxWidth 1100.0
-              StackPanel.children
-                  [ card (
-                        DockPanel.create
-                            [ DockPanel.children
-                                  [ Border.create
-                                        [ DockPanel.dock Dock.Left
-                                          Border.margin (0.0, 0.0, 20.0, 0.0)
-                                          Border.verticalAlignment VerticalAlignment.Top
-                                          Border.child (UI.shirt (kitOf club) "" 104.0 Theme.Border 1.0) ]
-                                    Border.create
-                                        [ DockPanel.dock Dock.Right
-                                          Border.verticalAlignment VerticalAlignment.Top
-                                          Border.child (
-                                              iconButton
-                                                  Material.Icons.MaterialIconKind.TrashCanOutline
-                                                  (t "Borrar club (se puede deshacer)" "Delete club (can be undone)")
-                                                  true
-                                                  (fun _ ->
-                                                      dispatch (ModEditorMsg(SelectEditorClub None))
+        vstack
+            [ widthFill; gap 14f; maxWidth 1100f ]
+            [ card
+                  [ hstack
+                        [ widthFill; gap 20f; align Align.Start ]
+                        [ Ui.crest (kitOf club) 104f
+                          vstack
+                              [ widthFill; gap 12f; flex 1f ]
+                              [ row
+                                    16f
+                                    [ flexCell
+                                          2f
+                                          (field
+                                              (tr TranslationKey.ModEditorName)
+                                              (textInput club.Name "" (fun value ->
+                                                  edit "name" (fun c -> { c with Name = value }))))
+                                      flexCell
+                                          1f
+                                          (field
+                                              (tr TranslationKey.ModEditorDivision)
+                                              (plainSelect divisions (leagueName country club.LeagueLevel) (fun value ->
+                                                  match divisions |> List.tryFindIndex ((=) value) with
+                                                  | Some level ->
+                                                      edit "division" (fun c -> { c with LeagueLevel = level })
+                                                  | None -> ()))) ]
+                                vstack
+                                    [ widthFill; gap 6f ]
+                                    [ caption (tr TranslationKey.ModEditorReputation)
+                                      hstack
+                                          [ widthFill; gap 6f; wrap Wrap.Wrap ]
+                                          [ reputationPill None (tr TranslationKey.ModEditorAutomatic)
+                                            for value, labelText in reputationTiers () do
+                                                reputationPill (Some value) labelText ]
+                                      hint (
+                                          if club.Reputation.IsNone then
+                                              tr TranslationKey.ModEditorReputationAuto
+                                          else
+                                              tr TranslationKey.ModEditorReputationManual
+                                      ) ]
+                                vstack
+                                    [ widthFill; gap 6f ]
+                                    [ caption (tr TranslationKey.ModEditorIdentity)
+                                      hstack
+                                          [ widthFill; gap 6f; wrap Wrap.Wrap ]
+                                          [ identityPill None (tr TranslationKey.ModEditorNone)
+                                            for philosophy in Philosophy.all do
+                                                identityPill (Some philosophy) (tr (TacticsText.philosophy philosophy)) ]
+                                      hint (tr TranslationKey.ModEditorIdentityHelp) ] ]
+                          iconButton IconKind.TrashCanOutline (tr TranslationKey.ModEditorDeleteClub) true (fun () ->
+                              dispatch (ModEditorMsg(SelectEditorClub None))
 
-                                                      dispatch (
-                                                          ModEditorMsg(
-                                                              UpdateCountry(
-                                                                  code,
-                                                                  fun c ->
-                                                                      { c with
-                                                                          Clubs =
-                                                                              c.Clubs
-                                                                              |> List.indexed
-                                                                              |> List.filter (fun (j, _) -> j <> index)
-                                                                              |> List.map snd }
-                                                              )
-                                                          )
-                                                      ))
-                                          ) ]
-                                    StackPanel.create
-                                        [ StackPanel.spacing 12.0
-                                          StackPanel.margin (0.0, 0.0, 12.0, 0.0)
-                                          StackPanel.children
-                                              [ columns
-                                                    "2*, 16, *"
-                                                    [ field
-                                                          (t "Nombre" "Name")
-                                                          (TextBox.create
-                                                              [ TextBox.onTextChanged (
-                                                                    (fun value ->
-                                                                        edit "name" (fun c -> { c with Name = value })),
-                                                                    SubPatchOptions.Always
-                                                                )
-                                                                TextBox.text club.Name
-                                                                TextBox.fontSize 16.0
-                                                                TextBox.fontWeight FontWeight.Bold ])
-                                                      field
-                                                          (t "División" "Division")
-                                                          (select
-                                                              divisions
-                                                              (leagueName country club.LeagueLevel)
-                                                              (fun value ->
-                                                                  match divisions |> List.tryFindIndex ((=) value) with
-                                                                  | Some level ->
-                                                                      edit "division" (fun c ->
-                                                                          { c with LeagueLevel = level })
-                                                                  | None -> ())) ]
-                                                StackPanel.create
-                                                    [ StackPanel.spacing 6.0
-                                                      StackPanel.children
-                                                          [ caption (t "Reputación" "Reputation")
-                                                            WrapPanel.create
-                                                                [ WrapPanel.children
-                                                                      [ reputationPill None (t "Automática" "Automatic")
-                                                                        for value, label in reputationTiers () do
-                                                                            reputationPill (Some value) label ] ]
-                                                            hint (
-                                                                if club.Reputation.IsNone then
-                                                                    t
-                                                                        "Automática: sale de su división y su lugar en la tabla."
-                                                                        "Automatic: it follows its division and league standing."
-                                                                else
-                                                                    t
-                                                                        "Pesa en fichajes, presupuesto y lo que esperan los hinchas."
-                                                                        "It weighs on transfers, budget and what fans expect."
-                                                            ) ] ]
-                                                StackPanel.create
-                                                    [ StackPanel.spacing 6.0
-                                                      StackPanel.children
-                                                          [ caption (t "Identidad" "Identity")
-                                                            WrapPanel.create
-                                                                [ WrapPanel.children
-                                                                      [ identityPill None (t "Ninguna" "None")
-                                                                        for philosophy in Philosophy.all do
-                                                                            identityPill
-                                                                                (Some philosophy)
-                                                                                (Localization.resolve
-                                                                                    (TacticsText.philosophy philosophy)
-                                                                                    []) ] ]
-                                                            hint (
-                                                                t
-                                                                    "Los entrenadores que salen del club tienden a jugar así."
-                                                                    "Coaches who come through the club lean to this football."
-                                                            ) ] ] ] ] ] ]
-                    )
-                    card (kitEditor club edit)
-                    card (playerTable state code index club edit update dispatch) ] ]
+                              dispatch (
+                                  ModEditorMsg(
+                                      UpdateCountry(
+                                          code,
+                                          fun c ->
+                                              { c with
+                                                  Clubs =
+                                                      c.Clubs
+                                                      |> List.indexed
+                                                      |> List.filter (fun (j, _) -> j <> index)
+                                                      |> List.map snd }
+                                      )
+                                  )
+                              )) ] ]
+              card [ kitEditor club edit ]
+              card [ playerTable state code club edit update dispatch ] ]
 
-    let private cupsSection (country: CountryDataDto) dispatch : IView =
+    let private cupsSection (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
         let code = country.Country.Code
 
         // Knockout cups are the common case and get plain controls; any other format string written
@@ -1898,298 +1588,261 @@ module ModEditor =
             else
                 None
 
-        StackPanel.create
-            [ StackPanel.spacing 10.0
-              StackPanel.children
-                  [ hint (
-                        t
-                            "Copas por eliminación directa entre los clubes del país."
-                            "Knockout cups between the country's clubs."
-                    )
-                    for index in 0 .. country.Cups.Length - 1 do
-                        let cup = country.Cups.[index]
+        vstack
+            [ widthFill; gap 10f ]
+            [ hint (tr TranslationKey.ModEditorCupsHelp)
+              for index in 0 .. country.Cups.Length - 1 do
+                  let cup = country.Cups.[index]
 
-                        let editCup updater =
-                            dispatch (ModEditorMsg(UpdateCup(code, index, updater)))
+                  let editCup updater =
+                      dispatch (ModEditorMsg(UpdateCup(code, index, updater)))
 
-                        card (
-                            DockPanel.create
-                                [ DockPanel.children
-                                      [ Border.create
-                                            [ DockPanel.dock Dock.Right
-                                              Border.verticalAlignment VerticalAlignment.Bottom
-                                              Border.margin (8.0, 0.0, 0.0, 0.0)
-                                              Border.child (
-                                                  removeButton (t "Quitar copa" "Remove cup") (fun _ ->
-                                                      dispatch (ModEditorMsg(RemoveCup(code, index))))
-                                              ) ]
-                                        match knockout cup.Format with
-                                        | Some(legs, resolution) ->
-                                            columns
-                                                "2*, 16, *, 16, *"
-                                                [ field
-                                                      (t "Copa" "Cup")
-                                                      (textInput cup.Name "" (fun value ->
-                                                          editCup (fun c -> { c with Name = value })))
-                                                  field
-                                                      (t "Llaves" "Ties")
-                                                      (labeledSelect (legOptions ()) legs (fun value ->
-                                                          editCup (fun c ->
-                                                              { c with
-                                                                  Format = $"SK:{value}:{resolution}" })))
-                                                  field
-                                                      (t "Si hay empate" "If level")
-                                                      (labeledSelect (tieResolutions ()) resolution (fun value ->
-                                                          editCup (fun c -> { c with Format = $"SK:{legs}:{value}" }))) ]
-                                        | None ->
-                                            columns
-                                                "2*, 16, 2*"
-                                                [ field
-                                                      (t "Copa" "Cup")
-                                                      (textInput cup.Name "" (fun value ->
-                                                          editCup (fun c -> { c with Name = value })))
-                                                  fieldWithHint
-                                                      (t "Formato" "Format")
-                                                      (t
-                                                          "Formato avanzado escrito a mano."
-                                                          "Hand-written advanced format.")
-                                                      (textInput cup.Format "" (fun value ->
-                                                          editCup (fun c -> { c with Format = value }))) ] ] ]
-                        )
-                    StackPanel.create
-                        [ StackPanel.orientation Orientation.Horizontal
-                          StackPanel.children
-                              [ actionButton true (t "Agregar copa" "Add cup") (Some IconName.add) (fun _ ->
-                                    dispatch (
-                                        ModEditorMsg(
-                                            AddCup(
-                                                code,
-                                                { Name = t "Copa nacional" "National cup"
-                                                  Format = "SK:SingleLeg:ExtraTimeThenPenalties" }
-                                            )
-                                        )
-                                    )) ] ] ] ]
+                  card
+                      [ hstack
+                            [ widthFill; gap 12f; align Align.Start ]
+                            [ flexCell
+                                  1f
+                                  (match knockout cup.Format with
+                                   | Some(legs, resolution) ->
+                                       row
+                                           16f
+                                           [ flexCell
+                                                 2f
+                                                 (field
+                                                     (tr TranslationKey.ModEditorCup)
+                                                     (textInput cup.Name "" (fun value ->
+                                                         editCup (fun c -> { c with Name = value }))))
+                                             flexCell
+                                                 1f
+                                                 (field
+                                                     (tr TranslationKey.ModEditorTies)
+                                                     (select (legOptions ()) legs (fun value ->
+                                                         editCup (fun c ->
+                                                             { c with
+                                                                 Format = $"SK:{value}:{resolution}" }))))
+                                             flexCell
+                                                 1f
+                                                 (field
+                                                     (tr TranslationKey.ModEditorIfLevel)
+                                                     (select (tieResolutions ()) resolution (fun value ->
+                                                         editCup (fun c -> { c with Format = $"SK:{legs}:{value}" })))) ]
+                                   | None ->
+                                       row
+                                           16f
+                                           [ flexCell
+                                                 2f
+                                                 (field
+                                                     (tr TranslationKey.ModEditorCup)
+                                                     (textInput cup.Name "" (fun value ->
+                                                         editCup (fun c -> { c with Name = value }))))
+                                             flexCell
+                                                 2f
+                                                 (fieldWithHint
+                                                     (tr TranslationKey.ModEditorFormat)
+                                                     (tr TranslationKey.ModEditorFormatHelp)
+                                                     (textInput cup.Format "" (fun value ->
+                                                         editCup (fun c -> { c with Format = value })))) ])
+                              removeButton (tr TranslationKey.ModEditorRemoveCup) (fun () ->
+                                  dispatch (ModEditorMsg(RemoveCup(code, index)))) ] ]
+              hstack
+                  [ gap 10f; align Align.Start ]
+                  [ actionButton true (tr TranslationKey.ModEditorAddCup) (Some IconKind.Plus) (fun () ->
+                        dispatch (
+                            ModEditorMsg(
+                                AddCup(
+                                    code,
+                                    { Name = tr TranslationKey.ModEditorDefaultCupName
+                                      Format = "SK:SingleLeg:ExtraTimeThenPenalties" }
+                                )
+                            )
+                        )) ] ]
 
-    let private namesSection (country: CountryDataDto) dispatch : IView =
+    let private namesSection (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
         let code = country.Country.Code
 
-        let lines (text: string) =
-            text.Split([| '\n'; '\r' |], StringSplitOptions.RemoveEmptyEntries)
+        let entries (text: string) =
+            text.Split([| '\n'; '\r'; ',' |], StringSplitOptions.RemoveEmptyEntries)
             |> Array.map _.Trim()
             |> Array.filter ((<>) "")
             |> Array.toList
 
         let column
-            fieldName
+            (fieldName: string)
             (title: string)
             (values: string list)
             (apply: string list -> NamePoolDto -> NamePoolDto)
-            : IView =
-            card (
-                StackPanel.create
-                    [ StackPanel.spacing 8.0
-                      StackPanel.children
-                          [ sectionTitle $"{title} · {values.Length}" ""
-                            TextBox.create
-                                [ TextBox.onTextChanged (
-                                      (fun text ->
-                                          dispatch (
-                                              ModEditorMsg(
-                                                  EditCountry(
-                                                      code,
-                                                      fieldName,
-                                                      fun c ->
-                                                          { c with
-                                                              Names = apply (lines text) c.Names }
-                                                  )
-                                              )
-                                          )),
-                                      SubPatchOptions.Always
-                                  )
-                                  TextBox.text (String.concat "\n" values)
-                                  TextBox.acceptsReturn true
-                                  TextBox.height 420.0 ] ] ]
-            )
+            =
+            card
+                [ sectionTitle $"{title} · {values.Length}" ""
+                  TextArea.create (String.concat "\n" values) "" [ widthFill; height 180f ] (fun text ->
+                      dispatch (
+                          ModEditorMsg(
+                              EditCountry(
+                                  code,
+                                  fieldName,
+                                  fun c ->
+                                      { c with
+                                          Names = apply (entries text) c.Names }
+                              )
+                          )
+                      )) ]
 
-        StackPanel.create
-            [ StackPanel.spacing 10.0
-              StackPanel.children
-                  [ hint (
-                        t
-                            "Con estos nombres se generan los jugadores que no definiste a mano. Uno por línea."
-                            "Players you did not define by hand are generated from these names. One per line."
-                    )
-                    columns
-                        "*, 16, *"
-                        [ column "first-names" (t "Nombres" "First names") country.Names.FirstNames (fun names pool ->
-                              { pool with FirstNames = names })
-                          column "last-names" (t "Apellidos" "Last names") country.Names.LastNames (fun names pool ->
-                              { pool with LastNames = names }) ] ] ]
+        vstack
+            [ widthFill; gap 10f ]
+            [ hint (tr TranslationKey.ModEditorNamesHelp)
+              row
+                  16f
+                  [ flexCell
+                        1f
+                        (column
+                            "first-names"
+                            (tr TranslationKey.ModEditorFirstNames)
+                            country.Names.FirstNames
+                            (fun names pool -> { pool with FirstNames = names }))
+                    flexCell
+                        1f
+                        (column
+                            "last-names"
+                            (tr TranslationKey.ModEditorLastNames)
+                            country.Names.LastNames
+                            (fun names pool -> { pool with LastNames = names })) ] ]
 
-    let private countryHeader (state: ModEditorState) (country: CountryDataDto) : IView =
+    let private countryHeader (state: ModEditorState) (country: CountryDataDto) : Element =
         let source = state.Document.Sources |> Map.tryFind country.Country.Code
         let players = country.Clubs |> List.sumBy _.Players.Length
 
         let section =
             match state.ActiveSubTab with
-            | Clubs -> t "Clubes" "Clubs"
-            | Leagues -> t "Ligas" "Leagues"
-            | Cups -> t "Copas" "Cups"
-            | NamePool -> t "Nombres" "Names"
-            | General -> t "País" "Country"
+            | ModEditorSubTab.Clubs -> tr TranslationKey.ModEditorClubs
+            | ModEditorSubTab.Leagues -> tr TranslationKey.ModEditorLeagues
+            | ModEditorSubTab.Cups -> tr TranslationKey.ModEditorCups
+            | ModEditorSubTab.NamePool -> tr TranslationKey.ModEditorNames
+            | ModEditorSubTab.General -> tr TranslationKey.ModEditorCountry
 
-        Border.create
-            [ DockPanel.dock Dock.Top
-              Border.borderBrush Theme.Border
-              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-              Border.padding (24.0, 14.0)
-              Border.child (
-                  DockPanel.create
-                      [ DockPanel.children
-                            [ match source with
-                              | Some source ->
-                                  Border.create
-                                      [ DockPanel.dock Dock.Right
-                                        Border.verticalAlignment VerticalAlignment.Center
-                                        Border.child (
-                                            chip (t $"Copia de {source.ModId}" $"Copy of {source.ModId}") Theme.Info
-                                        ) ]
-                              | None -> ()
-                              StackPanel.create
-                                  [ StackPanel.spacing 2.0
-                                    StackPanel.children
-                                        [ StackPanel.create
-                                              [ StackPanel.orientation Orientation.Horizontal
-                                                StackPanel.spacing 8.0
-                                                StackPanel.children
-                                                    [ TextBlock.create
-                                                          [ TextBlock.text country.Country.Name
-                                                            TextBlock.fontSize 18.0
-                                                            TextBlock.fontWeight FontWeight.Bold
-                                                            TextBlock.foreground Theme.TextMain ]
-                                                      TextBlock.create
-                                                          [ TextBlock.text $"› {section}"
-                                                            TextBlock.fontSize 18.0
-                                                            TextBlock.foreground Theme.TextFaint ] ] ]
-                                          hint (
-                                              [ count
-                                                    country.LeagueNames.Length
-                                                    "división"
-                                                    "divisiones"
-                                                    "division"
-                                                    "divisions"
-                                                count country.Clubs.Length "club" "clubes" "club" "clubs"
-                                                count
-                                                    players
-                                                    "jugador definido"
-                                                    "jugadores definidos"
-                                                    "defined player"
-                                                    "defined players"
-                                                count country.Cups.Length "copa" "copas" "cup" "cups" ]
-                                              |> String.concat " · "
-                                          ) ] ] ] ]
-              ) ]
+        let summary =
+            [ countOf
+                  country.LeagueNames.Length
+                  TranslationKey.ModEditorDivisionOne
+                  TranslationKey.ModEditorDivisionMany
+              countOf country.Clubs.Length TranslationKey.ModEditorClubOne TranslationKey.ModEditorClubMany
+              countOf players TranslationKey.ModEditorDefinedPlayerOne TranslationKey.ModEditorDefinedPlayerMany
+              countOf country.Cups.Length TranslationKey.ModEditorCupOne TranslationKey.ModEditorCupMany ]
+            |> String.concat " · "
 
-    let private worldTab (state: ModEditorState) dispatch : IView =
+        hstack
+            [ widthFill
+              align Align.Center
+              shrink 0f
+              paddingHorizontal 24f
+              paddingVertical 14f
+              borderBottom (stroke Palette.border) ]
+            [ vstack
+                  [ gap 2f; flex 1f ]
+                  [ hstack
+                        [ gap 8f; align Align.Center ]
+                        [ Ui.label (Palette.display 18f Palette.textMain) country.Country.Name []
+                          Ui.label (Palette.display 18f Palette.textFaint) $"› {section}" [] ]
+                    hint summary ]
+              match source with
+              | Some source -> chipOf (trp TranslationKey.ModEditorCopyOf [ "mod", source.ModId ]) Palette.accentAlt
+              | None -> () ]
+
+    let private worldTab (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let selected =
             state.SelectedCountryCode
             |> Option.bind (fun code -> state.Document.Countries |> Map.tryFind code)
 
-        let scroll (content: IView) : IView =
-            ScrollViewer.create [ ScrollViewer.padding (24.0, 20.0); ScrollViewer.content content ]
-
         match selected with
         | None ->
-            scroll (
-                UI.emptyState
-                    IconName.home
-                    (t "Elegí o creá un país" "Pick or create a country")
-                    (t
-                        "Un país tiene divisiones, clubes, copas y los nombres de sus jugadores."
-                        "A country holds divisions, clubs, cups and its players' names.")
-            )
+            scrollArea
+                28f
+                24f
+                [ Ui.emptyState
+                      IconKind.HomeOutline
+                      (tr TranslationKey.ModEditorPickCountry)
+                      (tr TranslationKey.ModEditorPickCountryHelp) ]
         | Some country ->
-            let body: IView =
+            let body: Element =
                 match state.ActiveSubTab with
-                | Clubs ->
+                | ModEditorSubTab.Clubs ->
                     let club =
                         state.SelectedClubIndex
                         |> Option.bind (fun index ->
                             country.Clubs |> List.tryItem index |> Option.map (fun club -> index, club))
 
-                    DockPanel.create
-                        [ DockPanel.children
-                              [ clubList state country dispatch
-                                scroll (
-                                    match club with
-                                    | Some(index, club) -> clubEditor country index club state dispatch
-                                    | None ->
-                                        UI.emptyState
-                                            IconName.squad
-                                            (t "Elegí un club" "Pick a club")
-                                            (t
-                                                "Editá su nombre, división, camiseta y plantel."
-                                                "Edit its name, division, kit and squad.")
-                                ) ] ]
-                | Leagues -> scroll (leaguesSection country dispatch)
-                | Cups -> scroll (cupsSection country dispatch)
-                | NamePool -> scroll (namesSection country dispatch)
-                | General -> scroll (generalSection state country dispatch)
+                    hstack
+                        [ widthFill; heightFill; flex 1f; align Align.Start ]
+                        [ clubList state country dispatch
+                          match club with
+                          | Some(index, club) -> scrollArea 24f 20f [ clubEditor country index club state dispatch ]
+                          | None ->
+                              scrollArea
+                                  24f
+                                  20f
+                                  [ Ui.emptyState
+                                        IconKind.SoccerField
+                                        (tr TranslationKey.ModEditorPickClub)
+                                        (tr TranslationKey.ModEditorPickClubHelp) ] ]
+                | ModEditorSubTab.Leagues -> scrollArea 24f 20f [ leaguesSection country dispatch ]
+                | ModEditorSubTab.Cups -> scrollArea 24f 20f [ cupsSection country dispatch ]
+                | ModEditorSubTab.NamePool -> scrollArea 24f 20f [ namesSection country dispatch ]
+                | ModEditorSubTab.General -> scrollArea 24f 20f [ generalSection state country dispatch ]
 
-            DockPanel.create [ DockPanel.children [ countryHeader state country; body ] ]
+            vstack [ widthFill; heightFill; flex 1f ] [ countryHeader state country; body ]
 
     // ─── International ────────────────────────────────────────────────────────
 
-    let private internationalTab (state: ModEditorState) dispatch : IView =
+    let private internationalTab (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let comps = state.Document.InternationalComps
 
-        StackPanel.create
-            [ StackPanel.spacing 12.0
-              StackPanel.children
-                  [ sectionTitle
-                        (t "Competiciones internacionales" "International competitions")
-                        (t
-                            "Torneos entre clubes de distintos países. El formato sigue la sintaxis del juego; Publicar te avisa si algo no es válido."
-                            "Tournaments between clubs from different countries. The format follows the game's syntax; Publish tells you if something is invalid.")
-                    for index in 0 .. comps.Length - 1 do
-                        let comp = comps.[index]
+        scrollArea
+            28f
+            24f
+            [ sectionTitle
+                  (tr TranslationKey.ModEditorInternationalTitle)
+                  (tr TranslationKey.ModEditorInternationalHelp)
+              for index in 0 .. comps.Length - 1 do
+                  let comp = comps.[index]
 
-                        let edit updater =
-                            dispatch (ModEditorMsg(UpdateInternationalComp(index, updater)))
+                  let edit updater =
+                      dispatch (ModEditorMsg(UpdateInternationalComp(index, updater)))
 
-                        card (
-                            DockPanel.create
-                                [ DockPanel.children
-                                      [ Border.create
-                                            [ DockPanel.dock Dock.Right
-                                              Border.verticalAlignment VerticalAlignment.Bottom
-                                              Border.child (
-                                                  removeButton (t "Quitar" "Remove") (fun _ ->
-                                                      dispatch (ModEditorMsg(RemoveInternationalComp index)))
-                                              ) ]
-                                        columns
-                                            "2*, 16, *, 16, 2*"
-                                            [ field
-                                                  (t "Nombre" "Name")
-                                                  (textInput comp.Name "" (fun value ->
-                                                      edit (fun c -> { c with Name = value })))
-                                              field
-                                                  (t "Confederación" "Confederation")
-                                                  (select
-                                                      confederations
-                                                      (comp.Confederation |> Option.defaultValue "UEFA")
-                                                      (fun value ->
-                                                          edit (fun c -> { c with Confederation = Some value })))
-                                              field
-                                                  (t "Formato" "Format")
-                                                  (textInput comp.Format "" (fun value ->
-                                                      edit (fun c -> { c with Format = value }))) ] ] ]
-                        )
-                    actionButton true (t "Agregar competición" "Add competition") (Some IconName.add) (fun _ ->
+                  card
+                      [ hstack
+                            [ widthFill; gap 12f; align Align.Start ]
+                            [ flexCell
+                                  1f
+                                  (row
+                                      16f
+                                      [ flexCell
+                                            2f
+                                            (field
+                                                (tr TranslationKey.ModEditorName)
+                                                (textInput comp.Name "" (fun value ->
+                                                    edit (fun c -> { c with Name = value }))))
+                                        flexCell
+                                            1f
+                                            (field
+                                                (tr TranslationKey.ModEditorConfederation)
+                                                (plainSelect
+                                                    confederations
+                                                    (comp.Confederation |> Option.defaultValue "UEFA")
+                                                    (fun value -> edit (fun c -> { c with Confederation = Some value }))))
+                                        flexCell
+                                            2f
+                                            (field
+                                                (tr TranslationKey.ModEditorFormat)
+                                                (textInput comp.Format "" (fun value ->
+                                                    edit (fun c -> { c with Format = value })))) ])
+                              removeButton (tr TranslationKey.ModEditorRemove) (fun () ->
+                                  dispatch (ModEditorMsg(RemoveInternationalComp index))) ] ]
+              hstack
+                  [ gap 10f; align Align.Start ]
+                  [ actionButton true (tr TranslationKey.ModEditorAddCompetition) (Some IconKind.Plus) (fun () ->
                         dispatch (
                             ModEditorMsg(
                                 AddInternationalComp
-                                    { Name = t "Copa continental" "Continental cup"
+                                    { Name = tr TranslationKey.ModEditorDefaultCompName
                                       Confederation = Some "UEFA"
                                       Format = "SK:TwoLegs:ExtraTimeThenPenalties"
                                       Qualification = [] }
@@ -2224,7 +1877,7 @@ module ModEditor =
 
         code |> Option.map (fun code -> code, club)
 
-    let private diagnosticCard (state: ModEditorState) (diagnostic: ModDiagnostic) dispatch : IView =
+    let private diagnosticCard (state: ModEditorState) (diagnostic: ModDiagnostic) (dispatch: Msg -> unit) : Element =
         let target = diagnosticTarget state diagnostic
 
         let location =
@@ -2232,75 +1885,35 @@ module ModEditor =
             |> List.choose id
             |> String.concat " · "
 
-        Border.create
-            [ Border.background (Theme.withAlpha "14" Theme.Danger)
-              Border.borderBrush (Theme.withAlpha "66" Theme.Danger)
-              Border.borderThickness 1.0
-              Border.cornerRadius Theme.RadiusMd
-              Border.padding (14.0, 10.0)
-              Border.child (
-                  DockPanel.create
-                      [ DockPanel.children
-                            [ match target with
-                              | Some(code, club) ->
-                                  Border.create
-                                      [ DockPanel.dock Dock.Right
-                                        Border.verticalAlignment VerticalAlignment.Center
-                                        Border.child (
-                                            actionButton false (t "Ir" "Go to") (Some IconName.next) (fun _ ->
-                                                dispatch (ModEditorMsg(SetTab World))
-                                                dispatch (ModEditorMsg(SelectCountry(Some code)))
+        hstack
+            [ widthFill
+              gap 12f
+              padding 14f
+              cornerRadius 8f
+              align Align.Center
+              background (fill (Palette.danger.WithOpacity 0.08f))
+              border (stroke (Palette.danger.WithOpacity 0.4f)) ]
+            [ vstack
+                  [ gap 3f; flex 1f ]
+                  [ Ui.label (Palette.bodyBold 13f Palette.textMain) diagnostic.Message [ textWrap true ]
+                    if diagnostic.SuggestedAction <> "" then
+                        hint diagnostic.SuggestedAction
+                    if location <> "" then
+                        Ui.label (Palette.body 10f Palette.textDim) location [ textWrap true ] ]
+              match target with
+              | Some(code, club) ->
+                  Ui.secondaryButton (tr TranslationKey.ModEditorGo) (Some IconKind.ArrowRight) (fun () ->
+                      dispatch (ModEditorMsg(SetTab ModEditorTab.World))
+                      dispatch (ModEditorMsg(SelectCountry(Some code)))
 
-                                                match club with
-                                                | Some index ->
-                                                    dispatch (ModEditorMsg(SetSubTab Clubs))
-                                                    dispatch (ModEditorMsg(SelectEditorClub(Some index)))
-                                                | None -> dispatch (ModEditorMsg(SetSubTab General)))
-                                        ) ]
-                              | None -> ()
-                              StackPanel.create
-                                  [ StackPanel.spacing 3.0
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text diagnostic.Message
-                                                TextBlock.foreground Theme.TextMain
-                                                TextBlock.fontWeight FontWeight.SemiBold
-                                                TextBlock.textWrapping TextWrapping.Wrap ]
-                                          if diagnostic.SuggestedAction <> "" then
-                                              hint diagnostic.SuggestedAction
-                                          if location <> "" then
-                                              TextBlock.create
-                                                  [ TextBlock.text location
-                                                    TextBlock.fontSize 10.0
-                                                    TextBlock.foreground Theme.TextDim ] ] ] ] ]
-              ) ]
+                      match club with
+                      | Some index ->
+                          dispatch (ModEditorMsg(SetSubTab ModEditorSubTab.Clubs))
+                          dispatch (ModEditorMsg(SelectEditorClub(Some index)))
+                      | None -> dispatch (ModEditorMsg(SetSubTab ModEditorSubTab.General)))
+              | None -> () ]
 
-    let private checkRow
-        (icon: Material.Icons.MaterialIconKind)
-        (color: string)
-        (title: string)
-        (detail: string)
-        : IView =
-        DockPanel.create
-            [ DockPanel.margin (0.0, 4.0)
-              DockPanel.children
-                  [ Border.create
-                        [ DockPanel.dock Dock.Left
-                          Border.margin (0.0, 1.0, 12.0, 0.0)
-                          Border.verticalAlignment VerticalAlignment.Top
-                          Border.child (Icons.iconMd icon color) ]
-                    StackPanel.create
-                        [ StackPanel.spacing 2.0
-                          StackPanel.children
-                              [ TextBlock.create
-                                    [ TextBlock.text title
-                                      TextBlock.fontSize 13.0
-                                      TextBlock.fontWeight FontWeight.SemiBold
-                                      TextBlock.foreground Theme.TextMain ]
-                                if detail <> "" then
-                                    hint detail ] ] ] ]
-
-    let private publishTab (state: ModEditorState) dispatch : IView =
+    let private publishTab (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let document = state.Document
         let manifest = document.Manifest
         let clubs = document.Countries.Values |> Seq.sumBy _.Clubs.Length
@@ -2316,211 +1929,150 @@ module ModEditor =
             [ manifest.Name; manifest.Id; manifest.Version ]
             |> List.forall (String.IsNullOrWhiteSpace >> not)
 
-        let ok = Material.Icons.MaterialIconKind.CheckCircle
-        let bad = Material.Icons.MaterialIconKind.AlertCircle
+        let nothingToPublish =
+            document.Countries.IsEmpty && document.InternationalComps.IsEmpty
 
-        let outcome: IView option =
+        let outcome: Element option =
             match state.PublishStatus with
             | Published(path, true) when not state.IsDirty ->
                 Some(
-                    UI.statusBanner
-                        Theme.Success
-                        IconName.success
-                        (t
-                            $"Publicado y activado: tu próxima carrera ya juega con este mundo. ({IO.Path.GetFileName path})"
-                            $"Published and enabled: your next career already plays with this world. ({IO.Path.GetFileName path})")
+                    Ui.banner
+                        Ui.BannerLevel.Success
+                        (trp TranslationKey.ModEditorPublishedEnabled [ "file", IO.Path.GetFileName path ])
+                        ""
+                        IconKind.CheckCircle
                 )
             | Published(path, false) when not state.IsDirty ->
                 Some(
-                    UI.statusBanner
-                        Theme.Success
-                        IconName.success
-                        (t
-                            $"Publicado en la carpeta Mods ({IO.Path.GetFileName path}). Activalo en Ajustes › Datos para jugarlo."
-                            $"Published to the Mods folder ({IO.Path.GetFileName path}). Enable it under Settings › Data to play it.")
+                    Ui.banner
+                        Ui.BannerLevel.Success
+                        (trp TranslationKey.ModEditorPublishedDisabled [ "file", IO.Path.GetFileName path ])
+                        ""
+                        IconKind.CheckCircle
                 )
-            | PublishFailed error -> Some(UI.statusBanner Theme.Danger IconName.error error)
+            | PublishFailed error -> Some(Ui.banner Ui.BannerLevel.Error error "" IconKind.AlertCircle)
             | _ -> None
 
-        let publishButton (label: string) (isPrimary: bool) enable : IView =
-            Button.create
-                [ Button.onClick (fun _ -> dispatch (ModEditorMsg(PublishMod enable)))
-                  Button.isEnabled canPublish
-                  Button.background (
-                      if not canPublish then Theme.BgElevated
-                      elif isPrimary then Theme.Accent
-                      else "Transparent"
-                  )
-                  Button.borderBrush (
-                      if isPrimary && canPublish then
-                          Theme.Accent
-                      else
-                          Theme.Border
-                  )
-                  Button.borderThickness 1.0
-                  Button.foreground (
-                      if not canPublish then Theme.TextDim
-                      elif isPrimary then Theme.OnAccent
-                      else Theme.TextMain
-                  )
-                  Button.fontWeight FontWeight.Bold
-                  Button.cornerRadius Theme.RadiusMd
-                  Button.padding (18.0, 9.0)
-                  Button.content label ]
+        let publishButton (labelText: string) (isPrimary: bool) (enable: bool) : Element =
+            let buttonState =
+                if canPublish then
+                    Ui.ControlState.Default
+                else
+                    Ui.ControlState.Disabled ""
 
-        StackPanel.create
-            [ StackPanel.spacing 14.0
-              StackPanel.children
-                  [ sectionTitle
-                        (t "Publicar" "Publish")
-                        (t
-                            "Se revisa igual que cuando el juego carga los mods, así no hay sorpresas al empezar una carrera."
-                            "Checked exactly as the game loads mods, so starting a career holds no surprises.")
-                    match outcome with
-                    | Some banner -> banner
-                    | None -> ()
-                    card (
-                        StackPanel.create
-                            [ StackPanel.spacing 6.0
-                              StackPanel.children
-                                  [ if detailsReady then
-                                        checkRow
-                                            ok
-                                            Theme.Success
-                                            (t "Datos del mod completos" "Mod details complete")
-                                            $"{manifest.Name} · {manifest.Id} · v{manifest.Version}"
-                                    else
-                                        checkRow
-                                            bad
-                                            Theme.Warning
-                                            (t "Faltan datos del mod" "Mod details missing")
-                                            (t
-                                                "Completá nombre, identificador y versión en Datos del mod."
-                                                "Fill in name, ID and version under Mod details.")
-                                    checkRow
-                                        (if document.Countries.IsEmpty && document.InternationalComps.IsEmpty then
-                                             bad
-                                         else
-                                             ok)
-                                        (if document.Countries.IsEmpty && document.InternationalComps.IsEmpty then
-                                             Theme.Warning
-                                         else
-                                             Theme.Success)
-                                        (t "Contenido" "Content")
-                                        ([ count document.Countries.Count "país" "países" "country" "countries"
-                                           count clubs "club" "clubes" "club" "clubs"
-                                           count players "jugador" "jugadores" "player" "players"
-                                           count
-                                               document.InternationalComps.Length
-                                               "competición"
-                                               "competiciones"
-                                               "competition"
-                                               "competitions"
-                                           count
-                                               overrides
-                                               "copia del mundo base"
-                                               "copias del mundo base"
-                                               "base-world copy"
-                                               "base-world copies" ]
-                                         |> String.concat " · ")
-                                    if not state.Validated then
-                                        checkRow
-                                            Material.Icons.MaterialIconKind.ProgressClock
-                                            Theme.TextMuted
-                                            (t "Revisando como lo carga el juego..." "Checking as the game loads it...")
-                                            ""
-                                    elif state.Errors.IsEmpty then
-                                        checkRow
-                                            ok
-                                            Theme.Success
-                                            (t "Se carga sin problemas" "Loads without problems")
-                                            (t
-                                                "El juego lo puede cargar y generar un mundo con él."
-                                                "The game can load it and build a world from it.")
-                                    else
-                                        checkRow
-                                            bad
-                                            Theme.Danger
-                                            (t
-                                                $"{state.Errors.Length} problema(s) para resolver"
-                                                $"{state.Errors.Length} issue(s) to fix")
-                                            (t
-                                                "Cada uno lleva al lugar donde se corrige."
-                                                "Each one takes you to where it is fixed.")
+            if isPrimary then
+                Ui.primaryButtonWithState labelText None buttonState (fun () ->
+                    dispatch (ModEditorMsg(PublishMod enable)))
+            else
+                Ui.secondaryButtonWithState labelText None buttonState (fun () ->
+                    dispatch (ModEditorMsg(PublishMod enable)))
 
-                                        StackPanel.create
-                                            [ StackPanel.spacing 8.0
-                                              StackPanel.margin (32.0, 4.0, 0.0, 0.0)
-                                              StackPanel.children
-                                                  [ for diagnostic in state.Errors do
-                                                        diagnosticCard state diagnostic dispatch ] ] ] ]
-                    )
-                    card (
-                        DockPanel.create
-                            [ DockPanel.children
-                                  [ StackPanel.create
-                                        [ DockPanel.dock Dock.Right
-                                          StackPanel.orientation Orientation.Horizontal
-                                          StackPanel.spacing 8.0
-                                          StackPanel.verticalAlignment VerticalAlignment.Center
-                                          StackPanel.children
-                                              [ publishButton (t "Solo publicar" "Publish only") false false
-                                                publishButton (t "Publicar y jugar" "Publish and play") true true ] ]
-                                    StackPanel.create
-                                        [ StackPanel.spacing 3.0
-                                          StackPanel.verticalAlignment VerticalAlignment.Center
-                                          StackPanel.children
-                                              [ TextBlock.create
-                                                    [ TextBlock.text (ModEditorPackage.fileNameFor manifest)
-                                                      TextBlock.fontSize 14.0
-                                                      TextBlock.fontWeight FontWeight.Bold
-                                                      TextBlock.foreground Theme.TextMain ]
-                                                hint (
-                                                    t
-                                                        "\"Publicar y jugar\" lo activa y recarga el contenido."
-                                                        "\"Publish and play\" enables it and reloads content."
-                                                ) ] ] ] ]
-                    ) ] ]
+        vstack
+            [ widthFill; gap 14f ]
+            [ sectionTitle (tr TranslationKey.ModEditorPublish) (tr TranslationKey.ModEditorPublishIntro)
+              match outcome with
+              | Some banner -> banner
+              | None -> ()
+              card
+                  [ if detailsReady then
+                        checkRow
+                            IconKind.CheckCircle
+                            Palette.success
+                            (tr TranslationKey.ModEditorDetailsComplete)
+                            $"{manifest.Name} · {manifest.Id} · v{manifest.Version}"
+                    else
+                        checkRow
+                            IconKind.AlertOutline
+                            Palette.warning
+                            (tr TranslationKey.ModEditorDetailsMissing)
+                            (tr TranslationKey.ModEditorDetailsMissingHelp)
+                    checkRow
+                        (if nothingToPublish then
+                             IconKind.AlertOutline
+                         else
+                             IconKind.CheckCircle)
+                        (if nothingToPublish then
+                             Palette.warning
+                         else
+                             Palette.success)
+                        (tr TranslationKey.ModEditorContent)
+                        ([ countOf
+                               document.Countries.Count
+                               TranslationKey.ModEditorCountryOne
+                               TranslationKey.ModEditorCountryMany
+                           countOf clubs TranslationKey.ModEditorClubOne TranslationKey.ModEditorClubMany
+                           countOf players TranslationKey.ModEditorPlayerOne TranslationKey.ModEditorPlayerMany
+                           countOf
+                               document.InternationalComps.Length
+                               TranslationKey.ModEditorCompetitionOne
+                               TranslationKey.ModEditorCompetitionMany
+                           countOf overrides TranslationKey.ModEditorBaseCopyOne TranslationKey.ModEditorBaseCopyMany ]
+                         |> String.concat " · ")
+                    if not state.Validated then
+                        checkRow IconKind.ProgressClock Palette.textMuted (tr TranslationKey.ModEditorChecking) ""
+                    elif state.Errors.IsEmpty then
+                        checkRow
+                            IconKind.CheckCircle
+                            Palette.success
+                            (tr TranslationKey.ModEditorLoadsClean)
+                            (tr TranslationKey.ModEditorLoadsCleanHelp)
+                    else
+                        checkRow
+                            IconKind.AlertCircle
+                            Palette.danger
+                            (countOf
+                                state.Errors.Length
+                                TranslationKey.ModEditorIssueOne
+                                TranslationKey.ModEditorIssueMany)
+                            (tr TranslationKey.ModEditorIssuesHelp)
+
+                        vstack
+                            [ widthFill; gap 8f; paddingLeft 30f ]
+                            [ for diagnostic in state.Errors do
+                                  diagnosticCard state diagnostic dispatch ] ]
+              card
+                  [ hstack
+                        [ widthFill; gap 16f; align Align.Center ]
+                        [ vstack
+                              [ gap 3f; flex 1f ]
+                              [ Ui.bold 14f Palette.textMain (ModEditorPackage.fileNameFor manifest) []
+                                hint (tr TranslationKey.ModEditorPublishAndPlayHelp) ]
+                          hstack
+                              [ gap 8f; align Align.Center; shrink 0f ]
+                              [ publishButton (tr TranslationKey.ModEditorPublishOnly) false false
+                                publishButton (tr TranslationKey.ModEditorPublishAndPlay) true true ] ] ] ]
 
     // ─── Root ─────────────────────────────────────────────────────────────────
 
-    let view (state: State) dispatch =
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         let editor = state.ModEditor
 
-        if not editor.HasDocument || editor.ActiveTab = Start then
-            DockPanel.create
-                [ DockPanel.children
-                      [ Border.create
-                            [ DockPanel.dock Dock.Top
-                              Border.background Theme.BgSidebar
-                              Border.borderBrush Theme.Border
-                              Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                              Border.padding (20.0, 10.0)
-                              Border.child (
-                                  StackPanel.create
-                                      [ StackPanel.horizontalAlignment HorizontalAlignment.Left
-                                        StackPanel.children
-                                            [ actionButton
-                                                  false
-                                                  (t "Menú principal" "Main menu")
-                                                  (Some IconName.back)
-                                                  (fun _ -> dispatch GoBack) ] ]
-                              ) ]
-                        ScrollViewer.create
-                            [ ScrollViewer.padding (32.0, 28.0)
-                              ScrollViewer.content (startView editor dispatch) ] ] ]
+        if not editor.HasDocument || editor.ActiveTab = ModEditorTab.Start then
+            vstack
+                [ widthFill; heightFill ]
+                [ hstack
+                      [ widthFill
+                        align Align.Center
+                        shrink 0f
+                        paddingHorizontal 20f
+                        paddingVertical 10f
+                        background (fill Palette.bgSidebar)
+                        borderBottom (stroke Palette.border) ]
+                      [ Ui.secondaryButton (tr TranslationKey.ModEditorMainMenu) (Some IconKind.ArrowLeft) (fun () ->
+                            dispatch GoBack) ]
+                  scrollArea 32f 28f [ startView editor dispatch ] ]
         else
-            let content: IView =
+            let content: Element =
                 match editor.ActiveTab with
-                | World -> worldTab editor dispatch
-                | tab ->
-                    ScrollViewer.create
-                        [ ScrollViewer.padding (28.0, 24.0)
-                          ScrollViewer.content (
-                              match tab with
-                              | International -> internationalTab editor dispatch
-                              | Publish -> publishTab editor dispatch
-                              | _ -> detailsTab editor dispatch
-                          ) ]
+                | ModEditorTab.World -> worldTab editor dispatch
+                | ModEditorTab.International -> internationalTab editor dispatch
+                | ModEditorTab.Publish -> scrollArea 28f 24f [ publishTab editor dispatch ]
+                | _ -> detailsTab editor dispatch
 
-            DockPanel.create [ DockPanel.children [ header editor dispatch; outline editor dispatch; content ] ]
+            vstack
+                [ widthFill; heightFill ]
+                [ header editor dispatch
+                  hstack
+                      [ widthFill; heightFill; flex 1f; align Align.Start ]
+                      [ outline editor dispatch
+                        vstack [ widthFill; heightFill; flex 1f; minWidth 0f ] [ content ] ] ]

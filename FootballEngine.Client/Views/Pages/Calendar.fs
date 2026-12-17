@@ -1,17 +1,19 @@
-namespace FootballEngine.Pages
+namespace FootballEngine.Views
 
-open Avalonia.Controls
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
-open Avalonia.Layout
-open Avalonia.Media
+open System
+open Fenix.Core
+open Fenix.Dsl
+open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
-open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
-open FootballEngine.Components
+open FootballEngine.AppTypes
 open FootballEngine.Domain
+open FootballEngine.Core.Match
+open FootballEngine.Views.Ui
 
-module Calendar =
+module CalendarView =
+
     let private tr key = Localization.resolve key []
 
     let private culture () =
@@ -22,167 +24,419 @@ module Calendar =
                 "en-GB"
         )
 
-    let private fixtureCard (gs: GameState) (competition: string) (fixture: MatchFixture) (isNext: bool) : IView =
-        let name id =
-            gs.Clubs |> Map.tryFind id |> Option.map _.Name |> Option.defaultValue "—"
+    /// Every fixture of the career that matches the team, date and competition filters, in the order the view lists them.
+    let private fixtures (state: State) (gs: GameState) : (Competition * MatchFixture) list =
+        let involvesTeam fixture =
+            match state.Calendar.TeamFilter with
+            | MyTeam -> MatchFixture.involves gs.UserClubId fixture
+            | AllTeams -> true
+            | SelectedTeam clubId -> MatchFixture.involves clubId fixture
 
+        let dateAllowed fixture =
+            match state.Calendar.DateFilter with
+            | AllCalendarDates -> true
+            | PastCalendarDates -> MatchFixture.isPlayed fixture
+            | FutureCalendarDates -> MatchFixture.isPending fixture
+
+        let competitionAllowed (competition: Competition) =
+            match state.Calendar.CompetitionFilter with
+            | None -> true
+            | Some id -> competition.Id = id
+
+        let listed =
+            gs.Competitions
+            |> Map.toList
+            |> List.collect (fun (_, competition: Competition) ->
+                competition.Fixtures
+                |> Map.toList
+                |> List.map (fun (_, fixture) -> competition, fixture))
+            |> List.filter (fun (competition, fixture) ->
+                involvesTeam fixture && dateAllowed fixture && competitionAllowed competition)
+
+        match state.Calendar.DateFilter with
+        | PastCalendarDates -> listed |> List.sortByDescending (fun (_, fixture) -> fixture.ScheduledDate)
+        | _ -> listed |> List.sortBy (fun (_, fixture) -> fixture.ScheduledDate)
+
+    /// Competitions the career's club plays in, so the filter lists only what the user can act on.
+    let private userCompetitions (gs: GameState) : Competition list =
+        gs.Competitions
+        |> Map.toList
+        |> List.map snd
+        |> List.filter (fun competition -> competition.ClubIds |> List.contains gs.UserClubId)
+        |> List.sortBy _.Name
+
+    /// Clubs that share a competition with the user's club, the choices of the team filter.
+    let private teamChoices (gs: GameState) : ClubId list =
+        userCompetitions gs
+        |> List.collect _.ClubIds
+        |> List.distinct
+        |> List.sortBy (fun clubId -> Formatters.clubName gs clubId)
+
+    let private selectedTeamIndex (state: State) (teams: ClubId list) =
+        match state.Calendar.TeamFilter with
+        | MyTeam -> 0
+        | AllTeams -> 1
+        | SelectedTeam clubId ->
+            match List.tryFindIndex ((=) clubId) teams with
+            | Some index -> index + 2
+            | None -> 0
+
+    let private filterButton (labelText: string) (active: bool) (action: unit -> unit) : Element =
+        if active then
+            Ui.primaryButton labelText None action
+        else
+            Ui.secondaryButton labelText None action
+
+    let private fixtureScore (fixture: MatchFixture) : string option =
+        match fixture.HomeScore, fixture.AwayScore with
+        | Some home, Some away -> Some $"{home} - {away}"
+        | _ -> None
+
+    /// The agenda row: the day, the two clubs, the competition and the venue, with the score or the next-match mark on the right.
+    let private agendaRow
+        (gs: GameState)
+        (state: State)
+        (nextDate: DateTime option)
+        (competition: Competition, fixture: MatchFixture)
+        (dispatch: Msg -> unit)
+        : Element =
         let isHome = fixture.HomeClubId = gs.UserClubId
+        let isNext = Some fixture.ScheduledDate = nextDate && MatchFixture.isPending fixture
+        let selected = state.Calendar.SelectedFixtureId = Some fixture.Id
 
         let team (clubId: ClubId) =
-            StackPanel.create
-                [ StackPanel.orientation Orientation.Horizontal
-                  StackPanel.spacing 10.0
-                  StackPanel.children
-                      [ UI.crest (ClubIdentity.kitOf gs clubId) 28.0
-                        TextBlock.create
-                            [ TextBlock.text (name clubId)
-                              TextBlock.fontSize 15.0
-                              TextBlock.fontWeight (
-                                  if clubId = gs.UserClubId then
-                                      FontWeight.Bold
-                                  else
-                                      FontWeight.Medium
-                              )
-                              TextBlock.foreground Theme.TextMain
-                              TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-            :> IView
+            hstack
+                [ gap 10f; align Align.Center ]
+                [ Ui.crest (ClubIdentity.kitOf gs clubId) 28f
+                  label
+                      (Palette.bodyBold
+                          14f
+                          (if clubId = gs.UserClubId then
+                               Palette.textMain
+                           else
+                               Palette.textSub))
+                      (Formatters.clubName gs clubId)
+                      [ textMaxLines 1 ] ]
 
-        let outcome: IView =
-            match fixture.HomeScore, fixture.AwayScore with
-            | Some home, Some away -> UI.display $"{home} - {away}" 28.0 Theme.TextMain
-            | _ when isNext -> UI.badge ((tr TranslationKey.FixtureNext).ToUpperInvariant()) Theme.Accent
-            | _ ->
-                TextBlock.create
-                    [ TextBlock.text (tr TranslationKey.FixturePending)
-                      TextBlock.fontSize 13.0
-                      TextBlock.foreground Theme.TextMuted
-                      TextBlock.verticalAlignment VerticalAlignment.Center ]
+        let outcome =
+            match fixtureScore fixture with
+            | Some score -> label (Palette.display 26f Palette.textMain) score []
+            | None when isNext ->
+                Ui.chip (tr TranslationKey.FixtureNext) Palette.accent (Palette.accent.WithOpacity 0.14f) Palette.accent
+            | None -> label (Palette.body 13f Palette.textMuted) (tr TranslationKey.FixturePending) []
 
-        Border.create
-            [ Border.background (if isNext then Theme.BgCardHover else "Transparent")
-              Border.borderBrush (if isNext then Theme.Accent else Theme.Border)
-              Border.borderThickness (
-                  if isNext then
-                      Avalonia.Thickness(3.0, 0.0, 0.0, 1.0)
-                  else
-                      Avalonia.Thickness(0.0, 0.0, 0.0, 1.0)
+        let venue =
+            if isHome then
+                TranslationKey.VenueHome
+            else
+                TranslationKey.VenueAway
+
+        let venueColor = if isHome then Palette.accentAlt else Palette.warning
+
+        hstack
+            [ widthFill
+              paddingVertical 10f
+              paddingHorizontal 16f
+              paddingLeft 18f
+              gap 16f
+              align Align.Center
+              borderBottom (stroke Palette.border)
+              background (
+                  fill (
+                      if isNext || selected then
+                          Palette.bgCardHover
+                      else
+                          Color.Transparent
+                  )
               )
-              Border.padding (16.0, 10.0)
-              Border.child (
-                  Grid.create
-                      [ Grid.columnDefinitions "56, 18, *, 18, Auto, 18, 104"
-                        Grid.children
-                            [ StackPanel.create
-                                  [ Grid.column 0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children
-                                        [ UI.display (fixture.ScheduledDate.ToString("dd")) 26.0 Theme.TextMain
-                                          TextBlock.create
-                                              [ TextBlock.text (fixture.ScheduledDate.ToString("ddd", culture ()))
-                                                TextBlock.fontSize 11.5
-                                                TextBlock.foreground Theme.TextMuted ] ] ]
-                              StackPanel.create
-                                  [ Grid.column 2
-                                    StackPanel.spacing 5.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.children [ team fixture.HomeClubId; team fixture.AwayClubId ] ]
-                              StackPanel.create
-                                  [ Grid.column 4
-                                    StackPanel.spacing 6.0
-                                    StackPanel.verticalAlignment VerticalAlignment.Center
-                                    StackPanel.horizontalAlignment HorizontalAlignment.Right
-                                    StackPanel.children
-                                        [ TextBlock.create
-                                              [ TextBlock.text competition
-                                                TextBlock.fontSize 13.0
-                                                TextBlock.foreground Theme.TextSub
-                                                TextBlock.horizontalAlignment HorizontalAlignment.Right ]
-                                          TextBlock.create
-                                              [ TextBlock.text (
-                                                    tr (
-                                                        if isHome then
-                                                            TranslationKey.VenueHome
-                                                        else
-                                                            TranslationKey.VenueAway
-                                                    )
-                                                )
-                                                TextBlock.fontSize 12.0
-                                                TextBlock.foreground (if isHome then Theme.AccentAlt else Theme.Warning)
-                                                TextBlock.horizontalAlignment HorizontalAlignment.Right ] ] ]
-                              Border.create
-                                  [ Grid.column 6
-                                    Border.horizontalAlignment HorizontalAlignment.Right
-                                    Border.verticalAlignment VerticalAlignment.Center
-                                    Border.child outcome ] ] ]
-              ) ]
-        :> IView
+              cursor Fenix.Platform.Cursor.Hand
+              onClick (fun () ->
+                  dispatch (CalendarMsg(CalendarMsg.SelectFixture(if selected then None else Some fixture.Id)))) ]
+            [ hstack
+                  [ width 4f
+                    height 46f
+                    cornerRadius 2f
+                    background (fill (if isNext then Palette.accent else Color.Transparent)) ]
+                  []
+              vstack
+                  [ width 56f; align Align.Center; gap 0f ]
+                  [ label (Palette.display 26f Palette.textMain) (fixture.ScheduledDate.ToString("dd")) []
+                    label (Palette.body 11.5f Palette.textMuted) (fixture.ScheduledDate.ToString("ddd", culture ())) [] ]
+              vstack [ gap 5f; flex 1f ] [ team fixture.HomeClubId; team fixture.AwayClubId ]
+              vstack
+                  [ gap 6f; align Align.End; width 200f ]
+                  [ label
+                        (Palette.body 13f Palette.textSub)
+                        competition.Name
+                        [ textMaxLines 1; textAlign TextAlign.Right ]
+                    label (Palette.bodyBold 12f venueColor) (tr venue) [ textAlign TextAlign.Right ] ]
+              hstack [ width 120f; justify Justify.End; align Align.Center ] [ outcome ] ]
 
-    let view (state: State) (_dispatch: Msg -> unit) =
+    /// The month grid: six weeks from the first week that holds the first day, so every fixture of the month has a cell.
+    let private monthCell
+        (gs: GameState)
+        (state: State)
+        (month: int)
+        (day: DateTime)
+        (items: (Competition * MatchFixture) list)
+        (dispatch: Msg -> unit)
+        : Element =
+        let inMonth = day.Month = month
+        let shown = items |> List.truncate 2
+        let hidden = items.Length - shown.Length
+
+        vstack
+            [ flex 1f
+              height 104f
+              padding 6f
+              gap 3f
+              overflow Overflow.Hidden
+              background (fill (if inMonth then Palette.bgCard else Palette.bgSubtle))
+              border (stroke Palette.border) ]
+            [ label (Palette.bodyBold 11.5f (if inMonth then Palette.textMain else Palette.textDim)) (string day.Day) []
+              for _, fixture in shown do
+                  let selected = state.Calendar.SelectedFixtureId = Some fixture.Id
+                  let userFixture = MatchFixture.involves gs.UserClubId fixture
+                  let tint = if userFixture then Palette.accent else Palette.textSub
+
+                  hstack
+                      [ widthFill
+                        height 18f
+                        paddingHorizontal 5f
+                        cornerRadius 4f
+                        align Align.Center
+                        background (
+                            fill (
+                                if selected then
+                                    tint.WithOpacity 0.3f
+                                else
+                                    tint.WithOpacity 0.12f
+                            )
+                        )
+                        cursor Fenix.Platform.Cursor.Hand
+                        onClick (fun () ->
+                            dispatch (
+                                CalendarMsg(CalendarMsg.SelectFixture(if selected then None else Some fixture.Id))
+                            )) ]
+                      [ label
+                            (Palette.bodyBold 10f tint)
+                            $"{Formatters.clubName gs fixture.HomeClubId} - {Formatters.clubName gs fixture.AwayClubId}"
+                            [ textMaxLines 1 ] ]
+              if hidden > 0 then
+                  label
+                      (Palette.body 10f Palette.textDim)
+                      (Localization.resolve TranslationKey.CalendarMore [ "count", string hidden ])
+                      [] ]
+
+    let private monthGrid
+        (gs: GameState)
+        (state: State)
+        (fixtureList: (Competition * MatchFixture) list)
+        (dispatch: Msg -> unit)
+        : Element =
+        let anchor = state.Calendar.AnchorMonth |> Option.defaultValue gs.CurrentDate
+        let first = DateTime(anchor.Year, anchor.Month, 1)
+        let culture = culture ()
+        let firstWeekday = culture.DateTimeFormat.FirstDayOfWeek
+        let offset = (int first.DayOfWeek - int firstWeekday + 7) % 7
+        let start = first.AddDays(float -offset)
+
+        let weekdays =
+            [ for index in 0..6 -> culture.DateTimeFormat.AbbreviatedDayNames[(int firstWeekday + index) % 7] ]
+
+        let byDay (day: DateTime) =
+            fixtureList
+            |> List.filter (fun (_, fixture) -> fixture.ScheduledDate.Date = day.Date)
+
+        vstack
+            [ widthFill; gap 0f ]
+            [ hstack
+                  [ widthFill; gap 0f ]
+                  [ for name in weekdays ->
+                        label
+                            (Palette.bodyBold 10.5f Palette.textDim)
+                            (name.ToUpperInvariant())
+                            [ flex 1f; textAlign TextAlign.Center; paddingBottom 6f ] ]
+              for week in 0..5 do
+                  hstack
+                      [ widthFill; gap 0f ]
+                      [ for index in 0..6 do
+                            let day = start.AddDays(float (week * 7 + index))
+                            monthCell gs state anchor.Month day (byDay day) dispatch ] ]
+
+    let private monthBar (anchor: DateTime) (dispatch: Msg -> unit) : Element =
+        hstack
+            [ widthFill; gap 10f; align Align.Center ]
+            [ Ui.iconOnlyButtonTip
+                  IconKind.ChevronLeft
+                  32f
+                  Palette.textSub
+                  (tr TranslationKey.CalendarPreviousMonth)
+                  (fun () -> dispatch (CalendarMsg(CalendarMsg.MoveMonth -1)))
+              label
+                  (Palette.display 22f Palette.textMain)
+                  (anchor.ToString("MMMM yyyy", culture ()).ToUpperInvariant())
+                  []
+              Ui.iconOnlyButtonTip
+                  IconKind.ChevronRight
+                  32f
+                  Palette.textSub
+                  (tr TranslationKey.CalendarNextMonth)
+                  (fun () -> dispatch (CalendarMsg(CalendarMsg.MoveMonth 1))) ]
+
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
-            let fixtures =
+            let rows = fixtures state gs
+
+            let userFixtures =
                 gs.Competitions
                 |> Map.toList
-                |> List.collect (fun (_, comp) -> comp.Fixtures |> Map.toList |> List.map (fun (_, f) -> comp.Name, f))
-                |> List.filter (fun (_, fixture) -> MatchFixture.involves gs.UserClubId fixture)
-                |> List.sortBy (fun (_, fixture) -> fixture.ScheduledDate)
+                |> List.collect (fun (_, competition: Competition) ->
+                    competition.Fixtures |> Map.toList |> List.map snd)
+                |> List.filter (MatchFixture.involves gs.UserClubId)
 
             let nextDate =
-                fixtures
-                |> List.tryFind (fun (_, fixture) -> MatchFixture.isPending fixture)
-                |> Option.map (fun (_, fixture) -> fixture.ScheduledDate)
+                userFixtures
+                |> List.filter MatchFixture.isPending
+                |> List.sortBy _.ScheduledDate
+                |> List.tryHead
+                |> Option.map _.ScheduledDate
 
-            let months =
-                fixtures
-                |> List.groupBy (fun (_, fixture) -> fixture.ScheduledDate.Year, fixture.ScheduledDate.Month)
+            let teams = teamChoices gs
+            let competitions = userCompetitions gs
+            let anchor = state.Calendar.AnchorMonth |> Option.defaultValue gs.CurrentDate
 
-            ScrollViewer.create
-                [ ScrollViewer.horizontalScrollBarVisibility Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled
-                  ScrollViewer.content (
-                      StackPanel.create
-                          [ StackPanel.margin (32.0, 8.0, 32.0, 32.0)
-                            StackPanel.maxWidth 1100.0
-                            StackPanel.children
-                                [ UI.display (tr TranslationKey.CalendarTitle) 44.0 Theme.TextMain
-                                  TextBlock.create
-                                      [ TextBlock.text (
-                                            Localization.resolve
-                                                TranslationKey.CalendarSummary
-                                                [ "season", string gs.Season; "count", string fixtures.Length ]
-                                        )
-                                        TextBlock.fontSize 14.0
-                                        TextBlock.margin (0.0, 6.0, 0.0, 8.0)
-                                        TextBlock.foreground Theme.TextMuted ]
-                                  for (year, month), items in months do
-                                      Border.create
-                                          [ Border.background Theme.BgCard
-                                            Border.borderBrush Theme.Border
-                                            Border.borderThickness 1.0
-                                            Border.cornerRadius Theme.RadiusLg
-                                            Border.clipToBounds true
-                                            Border.margin (0.0, 14.0, 0.0, 0.0)
-                                            Border.child (
-                                                StackPanel.create
-                                                    [ StackPanel.children
-                                                          [ Border.create
-                                                                [ Border.background Theme.BgElevated
-                                                                  Border.borderBrush Theme.Border
-                                                                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                                                                  Border.padding (16.0, 8.0)
-                                                                  Border.child (
-                                                                      UI.eyebrow
-                                                                          (System
-                                                                              .DateTime(year, month, 1)
-                                                                              .ToString("MMMM yyyy", culture ()))
-                                                                          Theme.TextDim
-                                                                  ) ]
-                                                            for competition, fixture in items do
-                                                                fixtureCard
-                                                                    gs
-                                                                    competition
-                                                                    fixture
-                                                                    (Some fixture.ScheduledDate = nextDate) ] ]
-                                            ) ] ] ]
-                  ) ]
-            :> IView
-        | _ -> TextBlock.create [ TextBlock.text (tr TranslationKey.NoCareerLoaded) ] :> IView
+            let teamItems =
+                [ tr TranslationKey.CalendarMyTeam; tr TranslationKey.CalendarAllTeams ]
+                @ (teams |> List.map (fun clubId -> Formatters.clubName gs clubId))
+
+            let competitionItems =
+                tr TranslationKey.CalendarAllCompetitions :: (competitions |> List.map _.Name)
+
+            let competitionIndex =
+                match state.Calendar.CompetitionFilter with
+                | None -> 0
+                | Some id ->
+                    match competitions |> List.tryFindIndex (fun competition -> competition.Id = id) with
+                    | Some index -> index + 1
+                    | None -> 0
+
+            let setView view =
+                dispatch (CalendarMsg(CalendarMsg.SetView view))
+
+            let setDate filter =
+                dispatch (CalendarMsg(CalendarMsg.SetDateFilter filter))
+
+            let body =
+                match state.Calendar.View with
+                | MonthView ->
+                    vstack
+                        [ widthFill; gap 12f ]
+                        [ monthBar anchor dispatch
+                          Ui.card
+                              [ widthFill; overflow Overflow.Hidden ]
+                              [ vstack [ widthFill; padding 10f ] [ monthGrid gs state rows dispatch ] ] ]
+                | AgendaView ->
+                    if rows.IsEmpty then
+                        Ui.card
+                            [ widthFill ]
+                            [ Ui.emptyState
+                                  IconKind.CalendarMonthOutline
+                                  (tr TranslationKey.CalendarNoFixtures)
+                                  (tr TranslationKey.CalendarNoFixturesSub) ]
+                    else
+                        let months =
+                            rows
+                            |> List.groupBy (fun (_, fixture) ->
+                                fixture.ScheduledDate.Year, fixture.ScheduledDate.Month)
+
+                        vstack
+                            [ widthFill; gap 14f ]
+                            [ for (year, month), items in months ->
+                                  Ui.card
+                                      [ widthFill; overflow Overflow.Hidden ]
+                                      [ hstack
+                                            [ widthFill
+                                              paddingHorizontal 16f
+                                              height 40f
+                                              align Align.Center
+                                              background (fill Palette.bgElevated)
+                                              borderBottom (stroke Palette.border) ]
+                                            [ Ui.eyebrowColor
+                                                  (DateTime(year, month, 1).ToString("MMMM yyyy", culture ()))
+                                                  Palette.textDim
+                                                  [] ]
+                                        vstack
+                                            [ widthFill ]
+                                            [ for item in items -> agendaRow gs state nextDate item dispatch ] ] ]
+
+            Ui.scrollPage
+                [ Ui.pageHeader
+                      (tr TranslationKey.CalendarTitle)
+                      (Some(
+                          Localization.resolve
+                              TranslationKey.CalendarSummary
+                              [ "season", string gs.Season; "count", string userFixtures.Length ]
+                      ))
+                      None
+                      []
+                  hstack
+                      [ widthFill; gap 12f; wrap Wrap; align Align.Center ]
+                      [ filterButton (tr TranslationKey.CalendarViewMonth) (state.Calendar.View = MonthView) (fun () ->
+                            setView MonthView)
+                        filterButton
+                            (tr TranslationKey.CalendarViewAgenda)
+                            (state.Calendar.View = AgendaView)
+                            (fun () -> setView AgendaView)
+                        label (Palette.body 12f Palette.textDim) "|" []
+                        filterButton
+                            (tr TranslationKey.CalendarDateFuture)
+                            (state.Calendar.DateFilter = FutureCalendarDates)
+                            (fun () -> setDate FutureCalendarDates)
+                        filterButton
+                            (tr TranslationKey.CalendarDatePast)
+                            (state.Calendar.DateFilter = PastCalendarDates)
+                            (fun () -> setDate PastCalendarDates)
+                        filterButton
+                            (tr TranslationKey.CalendarDateAll)
+                            (state.Calendar.DateFilter = AllCalendarDates)
+                            (fun () -> setDate AllCalendarDates) ]
+                  hstack
+                      [ widthFill; gap 12f; wrap Wrap ]
+                      [ vstack
+                            [ gap 4f; width 300f ]
+                            [ label
+                                  (Palette.bodyBold 10.5f Palette.textMuted)
+                                  ((tr TranslationKey.CalendarTeam).ToUpperInvariant())
+                                  []
+                              ComboBox.create
+                                  (Palette.uiTheme ())
+                                  teamItems
+                                  (selectedTeamIndex state teams)
+                                  [ widthFill; height 38f ]
+                                  (fun index ->
+                                      let filter =
+                                          match index with
+                                          | 0 -> MyTeam
+                                          | 1 -> AllTeams
+                                          | _ -> SelectedTeam teams[index - 2]
+
+                                      dispatch (CalendarMsg(CalendarMsg.SetTeamFilter filter))) ]
+                        vstack
+                            [ gap 4f; width 300f ]
+                            [ label
+                                  (Palette.bodyBold 10.5f Palette.textMuted)
+                                  ((tr TranslationKey.CalendarCompetition).ToUpperInvariant())
+                                  []
+                              ComboBox.create
+                                  (Palette.uiTheme ())
+                                  competitionItems
+                                  competitionIndex
+                                  [ widthFill; height 38f ]
+                                  (fun index ->
+                                      let filter = if index = 0 then None else Some competitions[index - 1].Id
+
+                                      dispatch (CalendarMsg(CalendarMsg.SetCompetitionFilter filter))) ] ]
+                  body ]
+        | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

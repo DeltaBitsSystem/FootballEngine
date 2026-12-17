@@ -1,497 +1,317 @@
-namespace FootballEngine
+module FootballEngine.Program
 
-open Avalonia
-open Avalonia.Controls.ApplicationLifetimes
-open Avalonia.Layout
-open Avalonia.Media
-open Avalonia.Themes.Fluent
-open Avalonia.FuncUI.Hosts
-open Avalonia.Controls
-open Avalonia.FuncUI
-open Avalonia.FuncUI.DSL
-open Avalonia.FuncUI.Types
+open System
+open System.IO
+open Fenix.Desktop
+open Fenix.Elmish
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
-open FootballEngine.Components
-open FootballEngine.Components.Header
-open FootballEngine.Components.Sidebar
-open FootballEngine.Pages
-open FootballEngine.Pages.Home
-open FootballEngine.Pages.Inbox
-open FootballEngine.Pages.Loading.LoadingPage
-open FootballEngine.Pages.Setup.Setup
-open FootballEngine.Pages.Squad
-open FootballEngine.Pages.Tactics
-open FootballEngine.Pages.Training
-open FootballEngine.Pages.Finances
-open FootballEngine.Pages.Scouting
-open FootballEngine.Pages.Transfers
-open FootballEngine.Pages.Calendar
-open FootballEngine.Routing
-
+open FootballEngine.Data
+open FootballEngine.Domain
 open FootballEngine.Settings
+open FootballEngine.Routing
+open FootballEngine.Views
 
-open Material.Icons.Avalonia
+let private loadSettings () =
+    try
+        match SettingsStorage.loadGlobalAsync () |> Async.RunSynchronously with
+        | Ok settings -> settings
+        | Error _ -> GlobalSettings.defaults
+    with _ ->
+        GlobalSettings.defaults
 
-module Views =
-    let private viewportWidth () =
-        match Avalonia.Application.Current with
-        | null -> 1600.0
-        | app ->
-            match app.ApplicationLifetime with
-            | :? IClassicDesktopStyleApplicationLifetime as desktop when not (isNull desktop.MainWindow) ->
-                desktop.MainWindow.ClientSize.Width
-            | _ -> 1600.0
+let private loadResolved (settings: GlobalSettings) =
+    match
+        ModPackageFile.loadInstalledPackages
+            ModPaths.builtinsDir
+            ModPaths.modsDir
+            settings.Data.ActiveMods
+            settings.Data.ModOrder
+    with
+    | Error error ->
+        for diagnostic in error.Diagnostics do
+            eprintfn "[Mods] %s %s" diagnostic.Code diagnostic.Message
 
-    let mainView (state: State) dispatch =
-        let unemployed =
-            match state.Mode with
-            | InGame(_, NotEmployed) -> true
-            | _ -> false
+        None
+    | Ok resolved -> Some resolved
 
-        let content: IView =
-            match state.Navigation.Current with
-            | Route.Loading -> loadingView ()
-            | Route.Setup -> setupView state dispatch
-            // A dismissal can land while a club page is open; without a club, home and those pages are the job hunt.
-            | Route.Home when unemployed -> Jobs.view state dispatch
-            | route when unemployed && Route.requiresEmployment route -> Jobs.view state dispatch
-            | Route.Home ->
-                homeView state state.SelectedLeagueId (fun leagueId -> dispatch (ChangeLeague leagueId)) dispatch
-            | Route.Calendar -> Calendar.view state dispatch
-            | Route.News -> News.view state dispatch
-            | Route.Board -> Board.view state dispatch
-            | Route.Inbox _ -> inboxView state dispatch
-            | Route.Squad _ -> squadView state dispatch
-            | Route.Tactics _ -> tacticView state dispatch
-            | Route.Training _ -> trainingView state dispatch
-            | Route.Scouting _ -> Scouting.scoutingView state dispatch
-            | Route.Transfers _ -> transfersView state dispatch
-            | Route.Finances _ -> Finances.view state dispatch
-            | Route.Settings _ -> Settings.view state dispatch
-            | Route.Match(id, _) when state.Match.PendingResult.IsSome -> CareerJourney.review state id dispatch
-            | Route.Match(id, MatchPhase.Prematch) -> CareerJourney.preparation state id dispatch
-            | Route.Match(id, MatchPhase.Postmatch) -> CareerJourney.review state id dispatch
-            | Route.Match _ -> MatchDayView.view state dispatch
-            | Route.ModEditor -> ModEditor.view state dispatch
+let private demoState (args: string[]) (settings: GlobalSettings) (resolved: ResolvedDataSet) =
+    match
+        Shots.tryParse (Array.append args [| "--shots"; Path.Combine(Path.GetTempPath(), "football-engine-demo") |])
+    with
+    | Some opts ->
+        Shots.Enabled <- true
+        let demo = Shots.buildDemoState opts settings resolved
 
-        let shellVisible =
-            match state.Mode, state.Navigation.Current with
-            | InGame _, (Route.Loading | Route.Setup | Route.ModEditor) -> false
-            // The live match takes the whole window: the pitch is the page and the dock replaces the navigation.
-            | InGame _, Route.Match(_, (MatchPhase.Live | MatchPhase.Replay)) when state.Match.PendingResult.IsNone ->
-                false
-            | _, Route.ModEditor -> false
-            | InGame _, _ -> true
-            | _ -> false
+        { demo with
+            Navigation =
+                { Current = Route.Home
+                  Back = []
+                  Forward = [] } }
+    | None -> failwith "The demo career options could not be built."
 
-        let compactHeader: IView =
-            let clubName =
-                match state.Mode with
-                | InGame(_, NotEmployed) -> Some(Localization.resolve TranslationKey.NoClub [])
-                | InGame(gs, _) -> gs.Clubs |> Map.tryFind gs.UserClubId |> Option.map _.Name
-                | _ -> None
+let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.StadiumScene) =
+    let binding =
+        match state.Match.Live with
+        | Some live ->
+            let runtimeId =
+                state.Match.RuntimeId
+                |> Option.defaultValue (FootballEngine.AppTypes.MatchRuntimeId 0UL)
 
-            Border.create
-                [ DockPanel.dock Dock.Top
-                  Border.height 56.0
-                  Border.background Theme.BgSidebar
-                  Border.borderBrush Theme.Border
-                  Border.borderThickness (0.0, 0.0, 0.0, 1.0)
-                  Border.padding (10.0, 0.0)
-                  Border.child (
-                      DockPanel.create
-                          [ DockPanel.lastChildFill true
-                            DockPanel.children
-                                [ Button.create
-                                      [ DockPanel.dock Dock.Left
-                                        Button.background Theme.BgCard
-                                        Button.borderBrush Theme.BorderLight
-                                        Button.borderThickness 1.0
-                                        Button.cornerRadius Theme.RadiusMd
-                                        Button.padding (10.0, 6.0)
-                                        Button.onClick (fun _ -> dispatch (Navigate Route.Home))
-                                        Button.content (
-                                            TextBlock.create
-                                                [ TextBlock.text (Localization.resolve TranslationKey.Today []) ]
-                                        ) ]
-                                  Button.create
-                                      [ DockPanel.dock Dock.Left
-                                        Button.isEnabled (not state.Navigation.Back.IsEmpty)
-                                        Button.margin (6.0, 0.0)
-                                        Button.onClick (fun _ -> dispatch GoBack)
-                                        Button.content (Localization.resolve TranslationKey.Back []) ]
-                                  Button.create
-                                      [ DockPanel.dock Dock.Right
-                                        Button.isEnabled (
-                                            not state.IsProcessing
-                                            && state.Match.RuntimeId.IsNone
-                                            && state.Match.PendingResult.IsNone
-                                        )
-                                        Button.margin (6.0, 0.0)
-                                        Button.onClick (fun _ -> dispatch (PersistenceMsg SaveCurrent))
-                                        Button.content (Localization.resolve TranslationKey.ManualSave []) ]
-                                  Button.create
-                                      [ DockPanel.dock Dock.Right
-                                        Button.isEnabled (
-                                            state.Mode
-                                            |> function
-                                                | InGame _ -> not state.IsProcessing
-                                                | _ -> false
-                                        )
-                                        Button.background Theme.Accent
-                                        Button.borderThickness 0.0
-                                        Button.cornerRadius Theme.RadiusMd
-                                        Button.padding (10.0, 6.0)
-                                        Button.onClick (fun _ -> dispatch (SimMsg ContinueCareer))
-                                        Button.content (
-                                            TextBlock.create [ TextBlock.text (CareerJourney.continueLabel state) ]
-                                        ) ]
-                                  TextBlock.create
-                                      [ TextBlock.text (clubName |> Option.defaultValue "Football Engine")
-                                        TextBlock.fontSize 14.0
-                                        TextBlock.fontWeight FontWeight.Bold
-                                        TextBlock.foreground Theme.TextMain
-                                        TextBlock.horizontalAlignment HorizontalAlignment.Center
-                                        TextBlock.verticalAlignment VerticalAlignment.Center ] ] ]
-                  ) ]
+            Some(FootballEngine.Client.Match3D.StadiumScene.binding runtimeId live)
+        | None -> None
 
-        let compactThreshold =
-            match state.Navigation.Current with
-            | Route.Match _ -> 1100.0
-            | _ -> 1280.0
-
-        let isMatchRoute =
-            match state.Navigation.Current with
-            | Route.Match _ -> true
-            | _ -> false
-
-        // Pages stay transparent so the floodlit night shows through every route.
-        let backdrop (child: IView) : IView =
-            Panel.create
-                [ Panel.children
-                      [ for brush in Theme.floodlightBrushes () do
-                            Border.create [ Border.background brush; Border.isHitTestVisible false ] :> IView
-                        child ] ]
-
-        if not shellVisible && isMatchRoute then
-            // The live/replay match viewer owns the entire window; skip the full-screen Skia gradient backdrop behind it.
-            content
+    let insets: FootballEngine.Client.Match3D.MatchHudInsets =
+        if state.Match.CleanView then
+            FootballEngine.Client.Match3D.MatchHudInsets.zero
         else
-            backdrop
-            <| if not shellVisible then
-                   content
-               elif isMatchRoute then
-                   if viewportWidth () < compactThreshold then
-                       content
-                   else
-                       DockPanel.create
-                           [ DockPanel.lastChildFill true
-                             DockPanel.children [ sidebar state dispatch; content ] ]
-               elif viewportWidth () < compactThreshold then
-                   DockPanel.create [ DockPanel.lastChildFill true; DockPanel.children [ compactHeader; content ] ]
-               else
-                   DockPanel.create
-                       [ DockPanel.children
-                             [ sidebar state dispatch
-                               DockPanel.create
-                                   [ DockPanel.lastChildFill true
-                                     DockPanel.children
-                                         [ header state dispatch
-                                           |> fun h -> Border.create [ Border.dock Dock.Top; Border.child h ]
-                                           content ] ] ] ]
+            match state.Match.Live with
+            | Some live ->
+                let right =
+                    match live.Ui.IntelligenceWorkspace, live.Ui.ManagerWorkspace with
+                    | FootballEngine.LiveMatch.IntelligenceWorkspace.Events, _ -> 380f
+                    | _, Some _ -> 360f
+                    | _, None -> 0f
 
-type MainWindow(initialGlobal: GlobalSettings, resolvedData: Data.ResolvedDataSet option, ?shots: Shots.Context) as this
-    =
-    inherit HostWindow()
+                let bottom =
+                    58f
+                    + (if live.Source = FootballEngine.LiveMatch.RecordedReplay then
+                           44f
+                       else
+                           0f)
 
-    do
-        base.Title <- "Football Engine 2026"
+                { Right = right; Bottom = bottom }
+            | None -> FootballEngine.Client.Match3D.MatchHudInsets.zero
 
-        // The brand mark ships as a compiled resource, so the taskbar shows it on every platform
-        // without relying on an installed desktop entry.
-        base.Icon <-
-            WindowIcon(
-                Avalonia.Platform.AssetLoader.Open(
-                    System.Uri "avares://FootballEngine.Client/Assets/Icons/football-engine.png"
-                )
-            )
+    scene.Bind binding
+    scene.SetCamera state.Match.Camera
+    scene.SetReadPlay state.Match.ReadPlay
+    scene.SetShowFps state.Match.ShowFps
+    scene.SetHudInsets insets
 
-        match shots with
-        | Some s ->
-            // Fixed Normal window in shots mode: maximized geometry depends on the host
-            // screen; fixed size keeps screenshots comparable across machines.
-            base.WindowState <- WindowState.Normal
-            base.Width <- s.Opts.Width
-            base.Height <- s.Opts.Height
-        | None -> base.WindowState <- WindowState.Maximized
+[<EntryPoint>]
+let main args =
+    let settings = loadSettings ()
+    let resolved = loadResolved settings
+    let mutable shotsContext: Shots.Context option = None
 
-        Theme.applyToApp initialGlobal.Appearance this
+    let shots = Shots.tryParse args
 
-        let mutable dispatchCell: (Msg -> unit) option = None
-        let mutable stateCell: State option = None
-        let mutable exitApproved = false
-        let mutable exitPromptOpen = false
+    match shots, resolved with
+    | Some opts, Some resolvedData ->
+        ExecutionRandomness.seedOverride <- opts.MatchSeed
+        Shots.Enabled <- true
 
-        this.Closing.Add(fun args ->
-            if shots.IsNone then
-                try
-                    // Closing must wait for SQLite writes, not for their UI completion messages.
-                    Db.waitForInFlightWrites().GetAwaiter().GetResult()
-                with error ->
-                    args.Cancel <- true
+        let language =
+            match args |> Array.tryFindIndex ((=) "--shots-lang") with
+            | Some index when index + 1 < args.Length -> args[index + 1]
+            | _ -> settings.Appearance.Language
 
-                    dispatchCell
-                    |> Option.iter (fun dispatch ->
-                        dispatch (
-                            NotificationMsg(
-                                PushNotification
-                                    { Id = 0
-                                      Icon = Material.Icons.MaterialIconKind.AlertCircleOutline
-                                      Title = "Save failed"
-                                      Body = "The window stayed open because a save failed: " + error.Message
-                                      IsRead = false }
-                            )
-                        )))
+        match Localization.setActiveCode language with
+        | Ok() -> ()
+        | Error _ -> ()
 
-        let initFn () =
-            match shots with
-            | Some s ->
-                // runWithAvaloniaSyncDispatch doesn't expose the dispatch; the init Cmd runs
-                // before the first render, so the shots loop always sees a live dispatch.
-                s.Demo, Elmish.Cmd.ofEffect (fun dispatch -> dispatchCell <- Some dispatch)
-            | None -> AppState.initWithGlobal initialGlobal resolvedData ()
+        let demo = Shots.buildDemoState opts settings resolvedData
 
-        let viewFn state dispatch =
-            dispatchCell <- Some dispatch
-            stateCell <- Some state
-            Views.mainView state dispatch
+        // Headless searches play matches without a window, so they end here, before the program starts.
+        let seedsAfter flag fallback =
+            args
+            |> Array.tryFindIndex ((=) flag)
+            |> Option.map (fun index ->
+                args
+                |> Array.tryItem (index + 1)
+                |> Option.bind (fun value ->
+                    match Int32.TryParse value with
+                    | true, parsed when parsed > 0 -> Some parsed
+                    | _ -> None)
+                |> Option.defaultValue fallback)
 
-        Elmish.Program.mkProgram initFn AppState.update viewFn
-        |> Elmish.Program.withHost this
-        |> Elmish.Program.runWithAvaloniaSyncDispatch ()
+        seedsAfter "--find-scenes" 40
+        |> Option.iter (fun seeds ->
+            Shots.findScenes seeds demo
+            exit 0)
 
-        this.Closing.Add(fun args ->
-            match shots, stateCell with
-            | None, Some state when
-                not exitApproved
-                && (state.Match.RuntimeId.IsSome || state.Match.PendingResult.IsSome)
-                ->
-                args.Cancel <- true
+        seedsAfter "--video-catalog" 40
+        |> Option.iter (fun seeds ->
+            Shots.goalCatalog seeds (Path.Combine(opts.Dir, "catalog.tsv")) demo
+            exit 0)
 
-                if not exitPromptOpen then
-                    exitPromptOpen <- true
+        seedsAfter "--match-corpus" 5
+        |> Option.iter (fun count ->
+            Shots.runCorpus count demo
+            exit 0)
 
-                    let dialog =
-                        Window(
-                            Title = Localization.resolve TranslationKey.MatchOverview [],
-                            Width = 520.0,
-                            Height = 230.0,
-                            CanResize = false,
-                            WindowStartupLocation = WindowStartupLocation.CenterOwner
-                        )
+        shotsContext <- Some { Opts = opts; Demo = demo }
+        printfn "[shots] demo career ready; capturing %d pages" opts.Pages.Length
+    | Some _, None -> eprintfn "[shots] cannot build the demo career: resolved data is unavailable"
+    | None, _ -> ()
 
-                    let body = StackPanel(Margin = Thickness(24.0), Spacing = 16.0)
+    if shotsContext.IsNone then
+        Db.initTables () |> Async.AwaitTask |> Async.RunSynchronously
 
-                    body.Children.Add(
-                        TextBlock(
-                            Text = Localization.resolve TranslationKey.LeaveMatchWarning [],
-                            TextWrapping = TextWrapping.Wrap
-                        )
+    let wantsDemo =
+        Array.contains "--demo" args
+        || shotsContext.IsSome
+        || Array.contains "--smoke-live" args
+        || Array.contains "--fenix-snapshots" args
+
+    let initialModel =
+        match wantsDemo, resolved with
+        | true, Some resolvedData ->
+            match shotsContext with
+            // The shots run has built its career already; building it twice would double the start.
+            | Some ctx ->
+                Some
+                    { ctx.Demo with
+                        Navigation =
+                            { Current = Route.Home
+                              Back = []
+                              Forward = [] } }
+            | None -> Some(demoState args settings resolvedData)
+        | _ -> None
+
+    let bootstrap: AppState.AppBootstrap =
+        { GlobalSettings = Some settings
+          ResolvedData = resolved
+          AllowSetupWhileInGame = shots.IsSome }
+
+    let program =
+        let baseProgram =
+            Program.mkProgram (AppState.initWith bootstrap) AppState.update AppViews.mainView
+
+        match initialModel with
+        | Some model ->
+            { baseProgram with
+                Init = fun () -> model, Cmd.none }
+        | None -> baseProgram
+
+    let prematchScenes =
+        match initialModel with
+        | Some model ->
+            match model.Mode with
+            | InGame(gs, _) ->
+                GameState.getUserNextFixture gs
+                |> Option.map (fun (id, _) ->
+                    Scene.ofModel
+                        "prematch"
+                        { model with
+                            Navigation =
+                                { Current = Route.Match(id, MatchPhase.Prematch)
+                                  Back = []
+                                  Forward = [] } })
+                |> Option.toList
+            | _ -> []
+        | None -> []
+
+    let setupMessage (message: SetupMsg) = AppMsgs.Msg.SetupMsg message
+
+    let scenes =
+        [ Scene.afterMessages "loading" [ Navigate Route.Loading ]
+          Scene.afterMessages "setup" [ Navigate Route.Setup ]
+          Scene.afterMessages
+              "setup-countries"
+              [ Navigate Route.Setup
+                setupMessage (SetupMsg.GoToStep SetupStep.CountrySelection)
+                setupMessage (SetupMsg.SelectPrimaryCountry "ARG") ]
+          Scene.withSize
+              1280f
+              800f
+              (Scene.afterMessages
+                  "setup-countries-1280"
+                  [ Navigate Route.Setup
+                    setupMessage (SetupMsg.GoToStep SetupStep.CountrySelection)
+                    setupMessage (SetupMsg.SelectPrimaryCountry "ARG") ])
+          Scene.afterMessages
+              "setup-manager"
+              [ Navigate Route.Setup
+                setupMessage (SetupMsg.GoToStep SetupStep.CountrySelection)
+                setupMessage (SetupMsg.SelectPrimaryCountry "ARG")
+                setupMessage (SetupMsg.GoToStep SetupStep.ManagerNaming)
+                setupMessage (SetupMsg.UpdateManagerName "Pablo Maidana")
+                setupMessage (SetupMsg.SelectManagementStyle EmPossession) ]
+          Scene.afterMessages
+              "setup-club"
+              [ Navigate Route.Setup
+                setupMessage (SetupMsg.GoToStep SetupStep.CountrySelection)
+                setupMessage (SetupMsg.SelectPrimaryCountry "ARG")
+                setupMessage (SetupMsg.GoToStep SetupStep.ManagerNaming)
+                setupMessage (SetupMsg.UpdateManagerName "Pablo Maidana")
+                setupMessage (SetupMsg.GoToStep SetupStep.ClubSelection)
+                setupMessage (SetupMsg.SelectClub "River Plate") ]
+          Scene.afterMessages
+              "setup-summary"
+              [ Navigate Route.Setup
+                setupMessage (SetupMsg.GoToStep SetupStep.CountrySelection)
+                setupMessage (SetupMsg.SelectPrimaryCountry "ARG")
+                setupMessage (SetupMsg.GoToStep SetupStep.ManagerNaming)
+                setupMessage (SetupMsg.UpdateManagerName "Pablo Maidana")
+                setupMessage (SetupMsg.SelectManagementStyle EmPossession)
+                setupMessage (SetupMsg.GoToStep SetupStep.ClubSelection)
+                setupMessage (SetupMsg.SelectClub "River Plate")
+                setupMessage (SetupMsg.GoToStep SetupStep.Summary) ]
+          Scene.afterMessages "home" [ Navigate Route.Home ]
+          Scene.withSize 1280f 800f (Scene.afterMessages "home-1280" [ Navigate Route.Home ])
+          Scene.afterMessages "squad" [ Navigate(Route.Squad SquadRoute.All) ]
+          Scene.afterMessages "tactics" [ Navigate(Route.Tactics TacticsRoute.Overview) ]
+          Scene.afterMessages "inbox" [ Navigate(Route.Inbox(InboxRoute None)) ]
+          Scene.withSize 1280f 800f (Scene.afterMessages "inbox-1280" [ Navigate(Route.Inbox(InboxRoute None)) ])
+          Scene.afterMessages "calendar" [ Navigate Route.Calendar ]
+          Scene.afterMessages "news" [ Navigate Route.News ]
+          Scene.afterMessages "board" [ Navigate Route.Board ]
+          Scene.afterMessages "finances" [ Navigate(Route.Finances FinanceRoute.Overview) ]
+          Scene.afterMessages "training" [ Navigate(Route.Training TrainingRoute.Overview) ]
+          Scene.afterMessages "scouting" [ Navigate(Route.Scouting ScoutingRoute.Overview) ] ]
+        @ prematchScenes
+
+    // The shots runner counts the frames this scene draws, so it needs the instance the window creates.
+    let stadium: FootballEngine.Client.Match3D.StadiumScene option ref = ref None
+
+    let app =
+        program
+        |> App.create "Football Engine"
+        |> App.withSize 1600f 1000f
+        |> App.withTheme (fun _ ->
+            Palette.sync ()
+            Palette.uiTheme ())
+        |> App.withScene
+            (fun gpu ->
+                let scene =
+                    new FootballEngine.Client.Match3D.StadiumScene(
+                        gpu,
+                        Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer")
                     )
 
-                    let keep =
-                        Button(
-                            Content = Localization.resolve TranslationKey.KeepPlaying [],
-                            IsDefault = true,
-                            IsCancel = true
-                        )
+                stadium.Value <- Some scene
+                scene)
+            sceneSync
+        |> App.withScenes scenes
 
-                    let leave = Button(Content = Localization.resolve TranslationKey.LeaveMatch [])
-                    keep.Click.Add(fun _ -> dialog.Close(false))
-                    leave.Click.Add(fun _ -> dialog.Close(true))
-                    body.Children.Add(keep)
-                    body.Children.Add(leave)
-                    dialog.Content <- body
+    let automationDirectory flag fallback =
+        args
+        |> Array.tryFindIndex ((=) flag)
+        |> Option.bind (fun index -> args |> Array.tryItem (index + 1))
+        |> Option.defaultValue (Path.Combine(Path.GetTempPath(), fallback))
 
-                    async {
-                        let! leave = dialog.ShowDialog<bool>(this) |> Async.AwaitTask
-                        exitPromptOpen <- false
+    let app =
+        match shotsContext, Array.contains "--smoke-live" args, Array.contains "--smoke-start" args with
+        | Some ctx, _, _ ->
+            app
+            |> App.withAutomation (
+                ShotsRunner.run ctx (fun () -> stadium.Value |> Option.map _.PresentedFrames |> Option.defaultValue 0L)
+            )
+        | None, true, _ ->
+            app
+            |> App.withAutomation (LiveSmoke.script (automationDirectory "--smoke-live" "fe-live"))
+        | None, false, true ->
+            app
+            |> App.withAutomation (StartSmoke.script (automationDirectory "--smoke-start" "fe-start"))
+        | None, false, false when Array.contains "--smoke-load" args ->
+            app
+            |> App.withAutomation (LoadSmoke.script (automationDirectory "--smoke-load" "fe-load"))
+        | None, false, false when Array.contains "--smoke-advance" args ->
+            app
+            |> App.withAutomation (AdvanceSmoke.script (automationDirectory "--smoke-advance" "fe-advance"))
+        | None, false, false -> app
 
-                        if leave then
-                            exitApproved <- true
-                            this.Close()
-                    }
-                    |> Async.StartImmediate
-            | _ -> ())
-
-        this.KeyDown.Add(fun args ->
-            if not args.Handled then
-                let command =
-                    match args.Key, args.KeyModifiers with
-                    | Avalonia.Input.Key.S, Avalonia.Input.KeyModifiers.Control -> Some(PersistenceMsg SaveCurrent)
-                    | Avalonia.Input.Key.Left, Avalonia.Input.KeyModifiers.Alt -> Some GoBack
-                    | Avalonia.Input.Key.Right, Avalonia.Input.KeyModifiers.Alt -> Some GoForward
-                    | _ -> None
-
-                match command, dispatchCell with
-                | Some command, Some dispatch ->
-                    args.Handled <- true
-                    dispatch command
-                | _ -> ())
-
-        match shots with
-        | Some s ->
-            Avalonia.Threading.Dispatcher.UIThread.Post(fun () ->
-                // A capture failure must be reported, not end the run as if it had succeeded.
-                Async.StartWithContinuations(
-                    Shots.runLoop this (fun () -> dispatchCell) (fun () -> stateCell) s,
-                    ignore,
-                    (fun error ->
-                        eprintfn $"[shots] failed: {error}"
-                        System.Environment.ExitCode <- 1
-                        this.Close()),
-                    ignore
-                ))
-        | None -> ()
-
-type App() =
-    inherit Application()
-
-    override this.Initialize() =
-        this.Styles.Add(FluentTheme())
-        this.Styles.Add(MaterialIconStyles(null))
-
-    override this.OnFrameworkInitializationCompleted() =
-        match this.ApplicationLifetime with
-        | :? IClassicDesktopStyleApplicationLifetime as desktop ->
-            desktop.Exit.Add(fun _ -> MatchRuntime.disposeAll ())
-
-            let startupGlobal =
-                match AppState.initialGlobalOverride with
-                | Some g -> g
-                | None -> GlobalSettings.defaults
-
-            match AppState.shotsContext with
-            | Some s -> desktop.MainWindow <- MainWindow(startupGlobal, AppState.initialResolvedDataOverride, s)
-            | None -> desktop.MainWindow <- MainWindow(startupGlobal, AppState.initialResolvedDataOverride)
-        | _ -> ()
-
-module Program =
-    [<EntryPoint>]
-    let main args =
-        let initialGlobal: GlobalSettings =
-            try
-                match SettingsStorage.loadGlobalAsync () |> Async.RunSynchronously with
-                | Ok g -> g
-                | Error _ -> GlobalSettings.defaults
-            with _ ->
-                GlobalSettings.defaults
-
-        let builtinsDir = Data.ModPaths.builtinsDir
-        let modsDir = Data.ModPaths.modsDir
-
-        let resolvedData =
-            match
-                Data.ModPackageFile.loadInstalledPackages
-                    builtinsDir
-                    modsDir
-                    initialGlobal.Data.ActiveMods
-                    initialGlobal.Data.ModOrder
-            with
-            | Error error ->
-                for diagnostic in error.Diagnostics do
-                    eprintfn "[Mods] %s %s" diagnostic.Code diagnostic.Message
-
-                None
-            | Ok resolved -> Some resolved
-
-        AppState.initialGlobalOverride <- Some initialGlobal
-        AppState.initialResolvedDataOverride <- resolvedData
-
-        match Shots.tryParse args, resolvedData with
-        | Some opts, Some resolved ->
-            // World-gen + a full deterministic match sim take seconds; doing it upfront
-            // keeps the window responsive once shown.
-            printfn $"[shots] building demo career..."
-            ExecutionRandomness.seedOverride <- opts.MatchSeed
-            FootballEngine.Client.Match3D.ViewerDiagnostics.preferImmediatePresent opts.VideoStepped
-            Shots.Enabled <- true
-
-            // Shots skip the startup path that activates the saved language, so captures would render the default.
-            // `--shots-lang` captures another language without touching the user's saved settings.
-            let language =
-                match args |> Array.tryFindIndex ((=) "--shots-lang") with
-                | Some index when index + 1 < args.Length -> args[index + 1]
-                | _ -> initialGlobal.Appearance.Language
-
-            match Localization.setActiveCode language with
-            | Ok() -> ()
-            | Error _ -> ()
-
-            let demo = Shots.buildDemoState opts initialGlobal resolved
-
-            match args |> Array.tryFindIndex ((=) "--find-scenes") with
-            | Some index ->
-                let seeds =
-                    args
-                    |> Array.tryItem (index + 1)
-                    |> Option.bind (fun v ->
-                        match System.Int32.TryParse v with
-                        | true, n -> Some n
-                        | _ -> None)
-                    |> Option.defaultValue 40
-
-                Shots.findScenes seeds demo
-                exit 0
-            | None -> ()
-
-            match args |> Array.tryFindIndex ((=) "--video-catalog") with
-            | Some index ->
-                let seeds =
-                    args
-                    |> Array.tryItem (index + 1)
-                    |> Option.bind (fun v ->
-                        match System.Int32.TryParse v with
-                        | true, n when n > 0 -> Some n
-                        | _ -> None)
-                    |> Option.defaultValue 40
-
-                Shots.goalCatalog seeds (System.IO.Path.Combine(opts.Dir, "catalog.tsv")) demo
-                exit 0
-            | None -> ()
-
-            match args |> Array.tryFindIndex ((=) "--match-corpus") with
-            | Some index ->
-                let count =
-                    args
-                    |> Array.tryItem (index + 1)
-                    |> Option.bind (fun v ->
-                        match System.Int32.TryParse v with
-                        | true, n -> Some n
-                        | _ -> None)
-                    |> Option.defaultValue 5
-
-                Shots.runCorpus count demo
-                exit 0
-            | None -> ()
-
-            AppState.shotsContext <- Some { Opts = opts; Demo = demo }
-            printfn $"[shots] demo ready, capturing {opts.Pages.Length} pages into {opts.Dir}"
-        | Some _, None -> eprintfn "[shots] cannot build demo career because the resolved dataset is unavailable"
-        | None, _ -> ()
-
-        // Screenshot runs are strictly read-only: never create or touch the user's
-        // save database.
-        if AppState.shotsContext.IsNone then
-            Db.initTables () |> Async.AwaitTask |> Async.RunSynchronously
-
-        AppBuilder
-            .Configure<App>()
-            .UsePlatformDetect()
-            .UseSkia()
-            .WithInterFont()
-            // Inter is the reading face everywhere; the condensed display face is chosen per element.
-            .With(FontManagerOptions(DefaultFamilyName = "fonts:Inter#Inter"))
-            .StartWithClassicDesktopLifetime(args)
+    app |> App.run
