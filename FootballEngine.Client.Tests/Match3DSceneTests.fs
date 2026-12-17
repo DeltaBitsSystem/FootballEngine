@@ -4,6 +4,7 @@ open System
 open System.Numerics
 open System.Text.RegularExpressions
 open Expecto
+open Fenix.Gpu
 open FootballEngine
 open FootballEngine.LiveMatch
 open FootballEngine.Client.Match3D

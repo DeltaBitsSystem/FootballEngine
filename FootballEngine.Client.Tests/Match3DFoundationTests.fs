@@ -1,57 +1,39 @@
 module FootballEngine.Client.Tests.Match3DFoundationTests
 
 open System
-open Avalonia
 open Expecto
+open Fenix.Gpu
 open FootballEngine.Client.Match3D
 open Silk.NET.WebGPU
 
-let private area (rectangles: X11ChildWindow.Rectangle array) =
-    rectangles |> Array.sumBy (fun rect -> int rect.Width * int rect.Height)
+type private DisposableItem(value: int, released: ResizeArray<int>) =
+    member _.Value = value
 
-let private intersects (rect: X11ChildWindow.Rectangle) (cutout: PixelRect) =
-    let left = int rect.X
-    let top = int rect.Y
-    let right = left + int rect.Width
-    let bottom = top + int rect.Height
+    interface IDisposable with
+        member _.Dispose() = released.Add value
 
-    left < cutout.X + cutout.Width
-    && cutout.X < right
-    && top < cutout.Y + cutout.Height
-    && cutout.Y < bottom
+type private PipelineKey =
+    { Fragment: ColorTargetSpec
+      Depth: DepthStencilSpec option
+      Samples: int }
 
-let private opaqueFragment =
-    { Entry = "fs"
-      ColorFormat = Silk.NET.WebGPU.TextureFormat.Rgba16float
-      Blend = Replace }
+let private opaqueTarget = ColorTargetSpec.opaque TextureFormat.Rgba16float
 
-let private additiveFragment = { opaqueFragment with Blend = Additive }
+let private additiveTarget =
+    ColorTargetSpec.blended TextureFormat.Rgba16float ColorBlend.Additive
 
 let private depthState =
-    { DepthFormat = Silk.NET.WebGPU.TextureFormat.Depth24Plus
-      WriteDepth = true
-      Compare = Silk.NET.WebGPU.CompareFunction.Less
-      Bias = 0
-      SlopeScale = 0.0f }
+    DepthStencilSpec.depth TextureFormat.Depth24Plus true CompareFunction.Less
 
-let private opaqueKey: RenderPipelineKey =
-    { Shader = "stadium"
-      Layout = "stadium scene"
-      VertexEntry = "vs"
-      Vertex = GpuVertexFull
-      Fragment = Some opaqueFragment
+let private opaqueKey: PipelineKey =
+    { Fragment = opaqueTarget
       Depth = None
-      Cull = Silk.NET.WebGPU.CullMode.None
-      Samples = 4u
-      AlphaToCoverage = false }
+      Samples = 4 }
 
-let private sameOpaqueKey: RenderPipelineKey =
-    { opaqueKey with
-        Fragment =
-            Some
-                { Entry = "fs"
-                  ColorFormat = Silk.NET.WebGPU.TextureFormat.Rgba16float
-                  Blend = Replace } }
+let private sameOpaqueKey: PipelineKey =
+    { Fragment = ColorTargetSpec.opaque TextureFormat.Rgba16float
+      Depth = None
+      Samples = 4 }
 
 let tests =
     testList
@@ -72,62 +54,36 @@ let tests =
                   Expect.equal file name "file name is carried in the error"
                   Expect.stringContains message "missing" "message says the file is missing"
               | other -> failtestf "expected ShaderCompile for a missing file, got %A" other)
-          testCase "without cutouts the whole window stays visible as one rectangle" (fun _ ->
-              let bounds = PixelRect(0, 0, 100, 80)
-              let rectangles = X11ChildWindow.cutoutRectangles bounds [||]
-
-              Expect.equal rectangles.Length 1 "one rectangle"
-              Expect.equal (area rectangles) 8000 "full area")
-          testCase "a cutout removes exactly its area and no visible rectangle overlaps it" (fun _ ->
-              let bounds = PixelRect(0, 0, 100, 80)
-              let cutout = PixelRect(10, 10, 20, 20)
-              let rectangles = X11ChildWindow.cutoutRectangles bounds [| cutout |]
-
-              Expect.equal (area rectangles) (8000 - 400) "visible area excludes the cutout"
-
-              Expect.isFalse
-                  (rectangles |> Array.exists (fun rect -> intersects rect cutout))
-                  "no overlap with the cutout")
-          testCase "a fully covered window falls back to its full bounds instead of an empty shape" (fun _ ->
-              let bounds = PixelRect(0, 0, 40, 30)
-
-              let rectangles =
-                  X11ChildWindow.cutoutRectangles bounds [| PixelRect(-5, -5, 60, 60) |]
-
-              Expect.equal rectangles.Length 1 "fallback rectangle"
-              Expect.equal (area rectangles) 1200 "fallback covers the full window")
           testCase "an equal key returns the first pipeline and never builds a second one" (fun _ ->
               let released = ResizeArray<int>()
-
-              let cache =
-                  new PipelineCache<RenderPipelineKey, int>(fun value -> released.Add value)
-
+              use cache = new PipelineCache<PipelineKey, DisposableItem>()
               let builds = ref 0
 
-              let build () =
+              let build _ =
                   builds.Value <- builds.Value + 1
-                  Ok builds.Value
+                  new DisposableItem(builds.Value, released)
 
               let first = cache.GetOrAdd(opaqueKey, build)
               let second = cache.GetOrAdd(sameOpaqueKey, build)
 
-              Expect.equal first (Ok 1) "first build"
-              Expect.equal second (Ok 1) "cache hit returns the stored pipeline"
+              Expect.equal first.Value 1 "first build"
+              Expect.equal second.Value 1 "cache hit returns the stored pipeline"
               Expect.equal builds.Value 1 "one build for equal keys"
               Expect.equal cache.Count 1 "one entry")
           testCase "a key that differs in blend or depth state is a separate pipeline" (fun _ ->
-              let cache = new PipelineCache<RenderPipelineKey, int>(ignore)
+              let released = ResizeArray<int>()
+              use cache = new PipelineCache<PipelineKey, DisposableItem>()
               let builds = ref 0
 
-              let build () =
+              let build _ =
                   builds.Value <- builds.Value + 1
-                  Ok builds.Value
+                  new DisposableItem(builds.Value, released)
 
               cache.GetOrAdd(opaqueKey, build) |> ignore
 
               cache.GetOrAdd(
                   { opaqueKey with
-                      Fragment = Some { additiveFragment with Entry = "fs" } },
+                      Fragment = additiveTarget },
                   build
               )
               |> ignore
@@ -139,39 +95,45 @@ let tests =
               )
               |> ignore
 
-              cache.GetOrAdd({ opaqueKey with Samples = 1u }, build) |> ignore
+              cache.GetOrAdd({ opaqueKey with Samples = 1 }, build) |> ignore
 
               Expect.equal builds.Value 4 "each state change builds its own pipeline"
               Expect.equal cache.Count 4 "four entries")
-          testCase "a failed build is reported as a value and leaves nothing cached" (fun _ ->
-              let cache = new PipelineCache<RenderPipelineKey, int>(ignore)
+          testCase "a failed build throws and leaves nothing cached" (fun _ ->
+              let released = ResizeArray<int>()
+              use cache = new PipelineCache<PipelineKey, DisposableItem>()
 
-              let failure =
-                  cache.GetOrAdd(opaqueKey, fun () -> Error(CreationFailed "the test pipeline"))
+              Expect.throwsT<GpuException>
+                  (fun () ->
+                      cache.GetOrAdd(
+                          opaqueKey,
+                          fun _ -> raise (GpuException(CreationFailed("the test pipeline", "")))
+                      )
+                      |> ignore)
+                  "error is thrown"
 
-              Expect.equal failure (Error(CreationFailed "the test pipeline")) "error is returned unchanged"
               Expect.equal cache.Count 0 "failed pipelines are not stored"
-
-              let retry = cache.GetOrAdd(opaqueKey, fun () -> Ok 7)
-              Expect.equal retry (Ok 7) "a later attempt can succeed")
+              let retry = cache.GetOrAdd(opaqueKey, fun _ -> new DisposableItem(7, released))
+              Expect.equal retry.Value 7 "a later attempt can succeed")
           testCase "disposing the cache releases every pipeline exactly once" (fun _ ->
               let released = ResizeArray<int>()
+              let cache = new PipelineCache<PipelineKey, DisposableItem>()
 
-              let cache =
-                  new PipelineCache<RenderPipelineKey, int>(fun value -> released.Add value)
+              cache.GetOrAdd(opaqueKey, fun _ -> new DisposableItem(1, released)) |> ignore
 
-              cache.GetOrAdd(opaqueKey, fun () -> Ok 1) |> ignore
-              cache.GetOrAdd({ opaqueKey with Samples = 1u }, fun () -> Ok 2) |> ignore
+              cache.GetOrAdd({ opaqueKey with Samples = 1 }, fun _ -> new DisposableItem(2, released))
+              |> ignore
+
               (cache :> IDisposable).Dispose()
               (cache :> IDisposable).Dispose()
 
               Expect.equal (released |> Seq.sort |> Seq.toList) [ 1; 2 ] "each value released once")
           testCase "every GPU error names its cause in the text the façade reports" (fun _ ->
-              Expect.stringContains (GpuError.describe AdapterUnavailable) "adapter" "adapter"
+              Expect.stringContains (GpuError.describe (AdapterUnavailable "none")) "adapter" "adapter"
               Expect.stringContains (GpuError.describe (DeviceLost "reset")) "reset" "device loss keeps its message"
 
               Expect.stringContains
-                  (GpuError.describe (CreationFailed "a depth texture"))
+                  (GpuError.describe (CreationFailed("a depth texture", "")))
                   "a depth texture"
                   "creation label"
 

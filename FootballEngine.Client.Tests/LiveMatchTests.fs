@@ -1578,15 +1578,8 @@ let tests =
                           | MatchRuntimePublication.SemanticReset value -> Some value
                           | _ -> None)
 
-                  // Two presentation delays of one second at 40 ticks a second: the viewer needs motion behind it.
-                  Expect.equal reset.Clock.Elapsed 1120<subtick> "the silent part stops two seconds before the tick"
-
-                  let arrived =
-                      awaitPublication host runtime (function
-                          | MatchRuntimePublication.Semantic value when value.Frontier >= 1200<subtick> -> Some value
-                          | _ -> None)
-
-                  Expect.equal arrived.Frontier 1200<subtick> "the hold stops the recording exactly at its tick"
+                  Expect.equal reset.Frontier 1200<subtick> "the atomic seek warmup reaches the target"
+                  Expect.equal reset.Clock.Elapsed 1200<subtick> "the hold stops the recording exactly at its tick"
 
                   let stream = host.PresentationStream runtime |> Option.get
                   let poses = stream.TryReadAfter 0UL
@@ -1599,6 +1592,7 @@ let tests =
                       "the recording starts a seeked epoch"
 
                   Expect.equal (Array.last poses).Tick 1200<subtick> "the poses are published up to the tick"
+                  Expect.equal stream.DroppedPoseCount 0UL "no poses dropped during seek warmup"
               finally
                   host.Close runtime
 
@@ -1739,19 +1733,12 @@ let tests =
                           | MatchRuntimePublication.SemanticReset value -> Some value
                           | _ -> None)
 
-                  Expect.equal reset.Clock.Elapsed 1120<subtick> "the silent part stops two seconds before the target"
-
-                  let arrived =
-                      awaitPublication host runtime (function
-                          | MatchRuntimePublication.Semantic value when value.Frontier >= 1200<subtick> -> Some value
-                          | _ -> None)
-
-                  Expect.equal arrived.Frontier 1200<subtick> "a paused match is published up to the target and stops"
+                  Expect.equal reset.Frontier 1200<subtick> "a paused match is warmed up atomically to the target"
+                  Expect.equal reset.Clock.Elapsed 1200<subtick> "the clock reaches the target on reset"
 
                   let stream = host.PresentationStream runtime |> Option.get
                   let poses = stream.TryReadAfter 0UL
 
-                  // The small live buffer has already dropped the seeked pose; the recording test reads it.
                   Expect.isNonEmpty poses "the restarted presentation publishes poses"
 
                   Expect.isTrue
@@ -1759,6 +1746,86 @@ let tests =
                       "nothing from before the landing survives the restart"
 
                   Expect.equal (Array.last poses).Tick 1200<subtick> "the poses reach the target")
+
+          testCase "a seek with default policy warms up without drops or underruns"
+          <| fun _ ->
+              let matchId, gs = scheduledCareer ()
+              let host = MatchRuntimeHost()
+
+              let runtime =
+                  host.CreateUserMatch(
+                      matchId,
+                      gs,
+                      WorldClockOps.init (),
+                      None,
+                      MatchRunMode.Live LiveExecutionPolicy.defaultPolicy
+                  )
+
+              host.Start(runtime, ignore)
+
+              try
+                  let session, semantic =
+                      match
+                          awaitPublication host runtime (function
+                              | MatchRuntimePublication.Connected(s, _, _, _) -> Some s
+                              | _ -> None),
+                          awaitPublication host runtime (function
+                              | MatchRuntimePublication.Semantic value -> Some value
+                              | _ -> None)
+                      with
+                      | s, sem -> s, sem
+
+                  let pause =
+                      { CommandId = MatchCommandId 1UL
+                        SessionId = session
+                        ExpectedRevision = semantic.Revision
+                        IssuedAt = semantic.Frontier
+                        Payload = PauseMatch }
+
+                  host.Submit(runtime, pause)
+
+                  let revision =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.CommandApplied(id, revision, _) when id = pause.CommandId ->
+                              Some revision
+                          | _ -> None)
+
+                  host.Submit(
+                      runtime,
+                      { pause with
+                          CommandId = MatchCommandId 2UL
+                          ExpectedRevision = revision
+                          Payload = SkipAhead 1200<subtick> }
+                  )
+
+                  let reset =
+                      awaitPublication host runtime (function
+                          | MatchRuntimePublication.SemanticReset value -> Some value
+                          | _ -> None)
+
+                  Expect.equal reset.Frontier 1200<subtick> "warmup reaches the seek target atomically"
+
+                  let stream = host.PresentationStream runtime |> Option.get
+                  Expect.equal stream.DroppedPoseCount 0UL "default 128-slot buffer holds full warmup without drops"
+
+                  match stream.Sample(System.Diagnostics.Stopwatch.GetTimestamp()) with
+                  | Some(Between(first, second, _)) ->
+                      Expect.isGreaterThanOrEqual
+                          second.Tick
+                          1160<subtick>
+                          "the presentation clock resumes one delay behind target, not frozen at landing"
+
+                      Expect.isGreaterThanOrEqual
+                          first.Tick
+                          1158<subtick>
+                          "interpolation starts right at the resumed tick"
+
+                      Expect.isLessThanOrEqual second.Tick 1200<subtick> "interpolation stays inside the warmed window"
+                  | other -> failtest $"Expected Between sample immediately after seek, got {other}"
+
+                  Expect.equal stream.UnderrunCount 0UL "no underrun occurs after seek warmup"
+              finally
+                  host.Close runtime
 
           // Regression: a skip shorter than the seek warm-up stopped the match without a semantic, so the HUD clock
           // (and the capture harness waiting on it) stayed behind the target forever.

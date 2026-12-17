@@ -4,7 +4,7 @@ open System
 open System.IO
 open System.Numerics
 open Expecto
-open SkiaSharp
+open Fenix.Core
 open FootballEngine.Client.Match3D
 
 let private asset (parts: string list) =
@@ -18,13 +18,12 @@ let private shipped =
 
 let private typefaces =
     lazy
-        (let face name =
-            match SKTypeface.FromFile(asset [ "Fonts"; name ]) with
-            | null -> failtest $"missing font {name}"
-            | face -> face
+        (for name in [ "BarlowCondensed-ExtraBold.ttf"; "BarlowCondensed-SemiBold.ttf" ] do
+            if not (File.Exists(asset [ "Fonts"; name ])) then
+                failtest $"missing font {name}"
 
-         ({ Wordmark = face "BarlowCondensed-ExtraBold.ttf"
-            Label = face "BarlowCondensed-SemiBold.ttf" }
+         ({ Wordmark = "Barlow Condensed"
+            Label = "Barlow Condensed" }
          : BoardTypefaces))
 
 let private fixture: BoardFixture =
@@ -349,7 +348,8 @@ let private configTests =
               Expect.isError (BoardConfig.load (asset [ "absent.json" ])) "missing file") ]
 
 let private artTests =
-    testList
+    testSequenced
+    <| testList
         "art"
         [ testCase "every mip level of every layer is present" (fun _ ->
               let pixels = BoardArt.strips shipped.Value typefaces.Value fixture
@@ -412,7 +412,7 @@ let private artTests =
               let colour packed =
                   fst (BoardArt.awayColours { fixture with AwayPrimary = packed })
 
-              Expect.equal (colour 0x1457A6u) (SKColor(0x14uy, 0x57uy, 0xA6uy)) "own colour"
+              Expect.equal (colour 0x1457A6u) (Color.rgb 0x14uy 0x57uy 0xA6uy) "own colour"
 
               let whiteHome =
                   { fixture with
@@ -420,7 +420,7 @@ let private artTests =
                       AwayPrimary = 0xFFFFFFu }
 
               let ground, text = BoardArt.awayColours whiteHome
-              Expect.isGreaterThan (BoardArt.contrast ground SKColors.White) 3.0f "two white clubs stay apart"
+              Expect.isGreaterThan (BoardArt.contrast ground Color.White) 3.0f "two white clubs stay apart"
               Expect.isGreaterThanOrEqual (BoardArt.contrast ground text) 3.0f "readable"
 
               let away (f: BoardFixture) =
@@ -457,7 +457,7 @@ let private artTests =
               for r in 0..5 do
                   for g in 0..5 do
                       for b in 0..5 do
-                          let ground = SKColor(byte (r * 51), byte (g * 51), byte (b * 51))
+                          let ground = Color.rgb (byte (r * 51)) (byte (g * 51)) (byte (b * 51))
                           let ink = BoardArt.readableInk ground ground
                           Expect.isGreaterThanOrEqual (BoardArt.contrast ground ink) 3.0f $"{ground}") ]
 

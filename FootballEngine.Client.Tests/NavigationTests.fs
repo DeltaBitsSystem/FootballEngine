@@ -2,7 +2,7 @@ module FootballEngine.Client.Tests.NavigationTests
 
 open Expecto
 open FootballEngine
-open FootballEngine.Components
+open FootballEngine.Views
 open FootballEngine.Domain
 open FootballEngine.Core.Match
 open FootballEngine.Routing

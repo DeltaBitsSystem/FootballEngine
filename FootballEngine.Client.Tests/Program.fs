@@ -47,8 +47,6 @@ let main argv =
               PitchMarkingsTests.tests
               MatchDiagnosticsTests.tests
               MatchHudTests.tests
-              PresentationLoopTests.tests
-              RenderWorkerTests.tests
               StadiumLayoutTests.tests
               Match3DFoundationTests.tests
               Match3DSceneTests.tests

@@ -1,9 +1,9 @@
 module FootballEngine.Client.Tests.MatchHudTests
 
 open System
-open System.Runtime.InteropServices
 open Expecto
-open SkiaSharp
+open Fenix.Render
+open Fenix.Render.Testing
 open FootballEngine
 open FootballEngine.Client.Match3D
 open FootballEngine.Client.Views.Components
@@ -65,10 +65,11 @@ let private snapshot =
 let private regions next =
     MatchHudInvalidation.regions 1160 698 (Some snapshot) next
 
-let private pixels (hud: RetainedMatchHud) height =
-    let result = Array.zeroCreate<byte> (hud.RowBytes * height)
-    Marshal.Copy(hud.Pixels, result, 0, result.Length)
-    result
+let private hudRect left top right bottom : HudRect =
+    { Left = left
+      Top = top
+      Right = right
+      Bottom = bottom }
 
 let tests =
     testSequenced
@@ -78,7 +79,7 @@ let tests =
               for width, height in [ 1160, 698; 800, 520 ] do
                   Expect.equal
                       (MatchHudInvalidation.regions width height None snapshot)
-                      [| SKRectI(0, 0, width, height) |]
+                      [| hudRect 0 0 width height |]
                       "full initialization")
           testCase "unchanged visible state has no upload" (fun _ ->
               Expect.isEmpty
@@ -185,9 +186,10 @@ let tests =
               let oldTokens = Theme.currentTokens.Value
               let oldLocale = Localization.active ()
               use hud = new RetainedMatchHud(1160, 698)
+              let canvas = RecordingCanvas()
 
               try
-                  hud.Update(frame, stats, snapshot.Performance, None) |> ignore
+                  hud.Update(canvas, frame, stats, snapshot.Performance, None) |> ignore
 
                   Theme.currentTokens.Value <-
                       { oldTokens with
@@ -196,46 +198,58 @@ let tests =
                                   Accent = "#FF0077" } }
 
                   Expect.equal
-                      (hud.Update(frame, stats, snapshot.Performance, None))
-                      [| SKRectI(0, 0, 1160, 698) |]
+                      (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                      [| hudRect 0 0 1160 698 |]
                       "theme revision"
 
                   Localization.setActive (if oldLocale = Locale.Es then Locale.En else Locale.Es)
 
                   Expect.equal
-                      (hud.Update(frame, stats, snapshot.Performance, None))
-                      [| SKRectI(0, 0, 1160, 698) |]
+                      (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                      [| hudRect 0 0 1160 698 |]
                       "locale revision"
               finally
                   Theme.currentTokens.Value <- oldTokens
                   Localization.setActive oldLocale)
           testCase "the play reading repaints the whole image while on and on the frame it goes off" (fun _ ->
               use hud = new RetainedMatchHud(600, 400)
-              let whole = [| SKRectI(0, 0, 600, 400) |]
+              let canvas = RecordingCanvas()
+              let whole = [| hudRect 0 0 600 400 |]
               let mutable drawn = 0
-              let overlay = Some(fun (_: SKCanvas) -> drawn <- drawn + 1)
-              hud.Update(frame, stats, snapshot.Performance, None) |> ignore
+              let overlay = Some(fun (_: ICanvas) -> drawn <- drawn + 1)
+              hud.Update(canvas, frame, stats, snapshot.Performance, None) |> ignore
 
               Expect.isEmpty
-                  (hud.Update(frame, stats, snapshot.Performance, None))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None))
                   "an unchanged frame repaints nothing"
 
               Expect.equal
-                  (hud.Update(frame, stats, snapshot.Performance, overlay))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, overlay))
                   whole
                   "the reading moves with the camera"
 
-              Expect.equal (hud.Update(frame, stats, snapshot.Performance, overlay)) whole "every frame while it is on"
+              Expect.equal
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, overlay))
+                  whole
+                  "every frame while it is on"
+
               Expect.equal drawn 2 "the reading is drawn on each of those frames"
-              Expect.equal (hud.Update(frame, stats, snapshot.Performance, None)) whole "turning it off clears it"
+
+              Expect.equal
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None))
+                  whole
+                  "turning it off clears it"
 
               Expect.isEmpty
-                  (hud.Update(frame, stats, snapshot.Performance, None))
+                  (hud.Update(canvas, frame, stats, snapshot.Performance, None))
                   "then the widgets go back to dirty regions")
-          testCase "incremental pixels equal a full repaint including overlap and carrier removal" (fun _ ->
+          testCase "incremental redraws match a fresh full repaint including overlap and carrier removal" (fun _ ->
               for width, height in [ 1160, 698; 600, 400 ] do
                   use retained = new RetainedMatchHud(width, height)
-                  retained.Update(frame, stats, snapshot.Performance, None) |> ignore
+                  let retainedCanvas = RecordingCanvas()
+
+                  retained.Update(retainedCanvas, frame, stats, snapshot.Performance, None)
+                  |> ignore
 
                   let updates =
                       [ { snapshot with
@@ -250,23 +264,69 @@ let tests =
                         snapshot ]
 
                   for next in updates do
-                      retained.Update(next.Frame, next.Stats, next.Performance, None) |> ignore
+                      retainedCanvas.Clear()
+
+                      retained.Update(retainedCanvas, next.Frame, next.Stats, next.Performance, None)
+                      |> ignore
+
                       use fresh = new RetainedMatchHud(width, height)
-                      fresh.Update(next.Frame, next.Stats, next.Performance, None) |> ignore
-                      let actual, expected = pixels retained height, pixels fresh height
-                      // Skia's clipped round-rect raster path can round an antialiased edge by one byte.
-                      match
-                          Array.zip actual expected
-                          |> Array.tryFindIndex (fun (a, b) -> abs (int a - int b) > 1)
-                      with
-                      | Some index ->
-                          failtestf
-                              "dirty pixel differs at %dx%d: (%d,%d) channel %d, actual %d expected %d"
-                              width
-                              height
-                              ((index / 4) % width)
-                              (index / retained.RowBytes)
-                              (index % 4)
-                              actual[index]
-                              expected[index]
-                      | None -> ()) ]
+                      let freshCanvas = RecordingCanvas()
+
+                      fresh.Update(freshCanvas, next.Frame, next.Stats, next.Performance, None)
+                      |> ignore
+
+                      Expect.equal retainedCanvas.Ops freshCanvas.Ops $"dirty redraw matches fresh at {width}x{height}")
+          testCase "insets keep FPS, carrier card and minimap clear of the dock and right panel" (fun _ ->
+              let insets: MatchHudInsets = { Right = 360.0f; Bottom = 58.0f }
+              let width, height = 1600, 1000
+              let scale = MatchHudLayout.scale width
+              let fpsRight = (MatchHudLayout.fpsX width insets + MatchHudLayout.fpsWidth) * scale
+
+              let mapBottom =
+                  (MatchHudLayout.mapYWith width height insets + MatchHudLayout.mapHeight) * scale
+
+              let carrierBottom =
+                  (MatchHudLayout.carrierYWith width height insets + 104.0f) * scale
+
+              Expect.isLessThanOrEqual fpsRight (float32 width - insets.Right) "FPS pill stays left of side panel"
+              Expect.isLessThanOrEqual mapBottom (float32 height - insets.Bottom) "minimap stays above dock"
+              Expect.isLessThanOrEqual carrierBottom (float32 height - insets.Bottom) "carrier stays above dock"
+
+              use retained = new RetainedMatchHud(width, height)
+              let canvas = RecordingCanvas()
+
+              let dirty =
+                  retained.Update(canvas, frame, stats, snapshot.Performance, None, insets)
+
+              Expect.equal dirty [| hudRect 0 0 width height |] "initial render with insets"
+
+              Expect.isEmpty
+                  (retained.Update(canvas, frame, stats, snapshot.Performance, None, insets))
+                  "unchanged with insets")
+          testCase "FramePlan validates PitchControlPass before MainPass" (fun _ ->
+              Expect.isOk (FramePlan.validate FramePlan.stadium) "stadium frame plan validates")
+          testCase "PitchControlPack packs active players and skips sidelined up to 22" (fun _ ->
+              let dst =
+                  Array.zeroCreate<System.Numerics.Vector4> PitchControlPack.ComputeVectorCount
+
+              let sidelined =
+                  { player with
+                      Id = PlayerId 2
+                      IsSidelined = true }
+
+              let away =
+                  { player with
+                      Id = PlayerId 3
+                      IsHome = false
+                      Position = { X = 10.0; Y = -5.0 } }
+
+              let testFrame =
+                  { frame with
+                      Players = [| player; sidelined; away |] }
+
+              let count = PitchControlPack.packInto dst testFrame
+              Expect.equal count 2 "only non-sidelined players packed"
+              Expect.equal dst[3].X 1.0f "home flag for player 1"
+              Expect.equal dst[4].X 10.0f "away player X"
+              Expect.equal dst[5].X 0.0f "away flag for player 3"
+              Expect.equal dst[7].Z 0.0f "unused slot marked inactive") ]

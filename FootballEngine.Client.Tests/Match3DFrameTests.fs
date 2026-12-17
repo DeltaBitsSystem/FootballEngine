@@ -20,13 +20,13 @@ let private draw mesh shadow layer =
 let tests =
     testList
         "Match3D frame plan and draw lists"
-        [ testCase "the stadium plan is valid and runs shadow, main, bloom, output in order"
+        [ testCase "the stadium plan is valid and runs shadow, pitch control, main, bloom, output in order"
           <| fun () ->
               match FramePlan.validate FramePlan.stadium with
               | Ok plan ->
                   Expect.equal
                       (plan |> List.map _.Pass)
-                      [ ShadowPass; MainPass; BloomPass; OutputPass ]
+                      [ ShadowPass; PitchControlPass; MainPass; BloomPass; OutputPass ]
                       "the validated plan keeps the encoding order"
               | Error error -> failtest (FramePlan.describe error)
 
@@ -34,9 +34,10 @@ let tests =
           <| fun () ->
               let reordered =
                   [ FramePlan.stadium[0]
-                    FramePlan.stadium[3]
                     FramePlan.stadium[1]
-                    FramePlan.stadium[2] ]
+                    FramePlan.stadium[4]
+                    FramePlan.stadium[2]
+                    FramePlan.stadium[3] ]
 
               Expect.equal
                   (FramePlan.validate reordered)
