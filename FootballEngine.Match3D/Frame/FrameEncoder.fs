@@ -93,6 +93,7 @@ module FrameEncoder =
 
                 if frame.ShowPitchControl then
                     frame.PitchControl.Draw(renderPass)
+                    renderPass.SetBindGroup(0, scene.CameraGroup)
 
                 renderPass.SetPipeline(scene.Pipeline)
                 drawLayer renderPass OverlayLayer
