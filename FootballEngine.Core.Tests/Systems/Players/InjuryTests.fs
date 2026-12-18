@@ -233,12 +233,7 @@ module InjuryTests =
                       Expect.equal (awarded.X, awarded.Y) (10.0<meter>, 5.0<meter>) "where he fouled"
 
                       let _, events =
-                          Flow.tick
-                              SimulationClock.defaultClock
-                              ctx
-                              world
-                              tick
-                              (MatchFlow.InjuryPause(1<tickDelta>, down, ValueSome awarded))
+                          Flow.tick ctx world tick (MatchFlow.InjuryPause(1<tickDelta>, down, ValueSome awarded))
 
                       match events with
                       | [ { Data = EventData.SetPieceAt(SetPieceKind.FreeKick, ClubSide.Away, x, y) } ] ->

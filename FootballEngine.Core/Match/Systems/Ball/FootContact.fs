@@ -632,7 +632,7 @@ module BallFootContact =
             | ValueSome side when
                 impulse.IntendedTarget
                 |> Option.exists (fun target ->
-                    float (target.X - MatchWorld.offsideLine ctx.Ctx world side)
+                    float (target.X - MatchWorld.offsideLine world side)
                     * MatchMath.goalDirection side > 0.0)
                 ->
                 unchanged
@@ -854,13 +854,13 @@ module BallFootContact =
                     // A strike that plays the rebound of a stopped or blocked shot ends that shot: it was saved or
                     // blocked, and the new strike starts its own story.
                     match world.State.Ball.Trajectory with
-                    | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
+                    | Some(TrajectoryIntent.Struck(shooter, speed, origin, xG)) ->
                         let ball = world.State.Ball
 
                         let shot result =
                             buffer.Events.Add
                                 { Tick = tick
-                                  Data = EventData.Shot(shooter, result, xG, speed, ball.Position.X, ball.Position.Y) }
+                                  Data = EventData.Shot(shooter, result, xG, speed, origin.X, origin.Y) }
 
                         match ball.ShotStoppedBy with
                         | Some keeper ->
@@ -912,7 +912,7 @@ module BallFootContact =
                         | ValueSome receiverSlot ->
                             let frame = (MatchWorld.team world pending.Side).Frame
                             let receiverX = MatchWorld.posX frame receiverSlot
-                            let line = MatchWorld.offsideLine ctx.Ctx world pending.Side
+                            let line = MatchWorld.offsideLine world pending.Side
                             let direction = MatchMath.goalDirection pending.Side
 
                             if

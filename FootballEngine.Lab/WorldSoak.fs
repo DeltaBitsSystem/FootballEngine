@@ -119,7 +119,9 @@ module WorldSoak =
                 if entry.Id >= since then
                     for posting in entry.Credits do
                         match posting.Account with
-                        | RevenueAccount name when name <> Administration.ownerCapitalAccount ->
+                        | RevenueAccount item when item <> LedgerItem.OwnerCapital ->
+                            let name = string item
+
                             let total =
                                 match income.TryGetValue name with
                                 | true, value -> value
@@ -169,8 +171,8 @@ module WorldSoak =
 
         let accountName account =
             match account with
-            | RevenueAccount name -> Some("+" + name)
-            | ExpenseAccount name -> Some("-" + name)
+            | RevenueAccount item -> Some($"+{item}")
+            | ExpenseAccount item -> Some($"-{item}")
             | _ -> None
 
         for level, clubs in levels |> Map.toList |> List.groupBy snd |> List.sortBy fst do
@@ -737,7 +739,7 @@ module WorldSoak =
             aiClubs
             |> List.filter (fun c ->
                 let m = { market with QualityGapBelowXi = gap }
-                not (SquadAnalysis.assessNeeds m monday (contractedOf c) |> List.isEmpty))
+                not (SquadAnalysis.assessNeeds m (contractedOf c) |> List.isEmpty))
             |> List.length
 
         printfn

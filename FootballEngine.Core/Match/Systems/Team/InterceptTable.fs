@@ -560,7 +560,7 @@ module InterceptTable =
 
             steps, (if found then bestStep else maxSteps), bestSlot, (if found then secondStep else maxSteps)
 
-        let ourSteps, selfStep, bestSlot, teammateStep = sideInfo side
+        let ourSteps, selfStep, _, teammateStep = sideInfo side
         let _, opponentStep, _, _ = sideInfo (MatchWorld.oppOf side)
 
         let ballStep = min selfStep (min teammateStep opponentStep)
@@ -598,10 +598,10 @@ module InterceptTable =
 
             steps, bestStep, bestSlot, secondStep
 
-        let homeSteps, homeBest, homeSlot, homeSecond = sideInfo ClubSide.Home
-        let awaySteps, awayBest, awaySlot, awaySecond = sideInfo ClubSide.Away
+        let homeSteps, homeBest, _, homeSecond = sideInfo ClubSide.Home
+        let awaySteps, awayBest, _, awaySecond = sideInfo ClubSide.Away
 
-        let state steps ownBest ownSlot ownSecond opponentBest =
+        let state steps ownBest ownSecond opponentBest =
             { ComputedAt = world.State.Tick
               SelfStep = ownBest
               TeammateStep = ownSecond
@@ -609,7 +609,7 @@ module InterceptTable =
               BallStep = min ownBest (min ownSecond opponentBest)
               SlotSteps = steps }
 
-        state homeSteps homeBest homeSlot homeSecond awayBest, state awaySteps awayBest awaySlot awaySecond homeBest
+        state homeSteps homeBest homeSecond awayBest, state awaySteps awayBest awaySecond homeBest
 
     let computeBothInto (p: InterceptParams) (world: World) : unit =
         let ball = world.State.Ball.Position

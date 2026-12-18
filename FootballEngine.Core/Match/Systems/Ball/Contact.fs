@@ -212,7 +212,7 @@ module BallContact =
                 | None -> ()
 
             rng
-        | Some record, Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
+        | Some record, Some(TrajectoryIntent.Struck(shooter, speed, origin, xG)) ->
             let controlled =
                 record.ControlAfter.Kind = ContactControlKind.ReceivingBall
                 && record.ControlAfter.Player = Some record.Actor
@@ -233,19 +233,14 @@ module BallContact =
             elif controlled then
                 match keeper, ball.ShotStoppedBy with
                 | true, _ ->
-                    emit (
-                        EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.Position.X, ball.Position.Y)
-                    )
+                    emit (EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, origin.X, origin.Y))
 
                     emit (EventData.Save(record.Actor, shooter))
                 | false, Some stopper ->
-                    emit (
-                        EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.Position.X, ball.Position.Y)
-                    )
+                    emit (EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, origin.X, origin.Y))
 
                     emit (EventData.Save(stopper, shooter))
-                | false, None ->
-                    emit (EventData.Shot(shooter, ShotResult.Blocked, xG, speed, ball.Position.X, ball.Position.Y))
+                | false, None -> emit (EventData.Shot(shooter, ShotResult.Blocked, xG, speed, origin.X, origin.Y))
 
                 resolveTrajectory ()
 

@@ -513,7 +513,7 @@ module PlayerIntent =
                     | TrajectoryIntent.Aimed(_, receiver, _), Some target ->
                         match MatchWorld.sideOfPlayer ctx.Ctx receiver with
                         | ValueSome side when
-                            float (target.X - MatchWorld.offsideLine ctx.Ctx world side)
+                            float (target.X - MatchWorld.offsideLine world side)
                             * MatchMath.goalDirection side > 0.0
                             ->
                             let slot = MatchWorld.slotIndex ctx.Ctx side receiver

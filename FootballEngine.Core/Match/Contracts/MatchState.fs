@@ -63,7 +63,8 @@ type BallControl =
 
 type TrajectoryIntent =
     | Aimed of passer: PlayerId * receiver: PlayerId * quality: float
-    | Struck of shooter: PlayerId * speed: float<meterPerSecond> * angle: float * xG: float
+    /// The origin is where the ball was struck: the shot is recorded there, not where its flight ends.
+    | Struck of shooter: PlayerId * speed: float<meterPerSecond> * origin: Vec2 * xG: float
     | Cleared
     | Uncontrolled
 

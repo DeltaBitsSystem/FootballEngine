@@ -39,7 +39,15 @@ module GoalDetectionTests =
                         Position = current
                         PreviousPosition = ValueSome previous
                         ArrivalGate = Some 0<subtick>
-                        Trajectory = Some(TrajectoryIntent.Struck(shooter, 18.0<meterPerSecond>, 0.2, 0.8))
+                        Trajectory =
+                            Some(
+                                TrajectoryIntent.Struck(
+                                    shooter,
+                                    18.0<meterPerSecond>,
+                                    Vec2.create 0.0<meter> 0.0<meter>,
+                                    0.8
+                                )
+                            )
                         LastTouch = Some lastTouch
                         Control = BallControl.Airborne } }
 
@@ -484,7 +492,7 @@ module GoalDetectionTests =
                   BallPhysics.applyImpulse
                       world
                       impulse
-                      (TrajectoryIntent.Struck(shooter, 30.0<meterPerSecond>, 0.0, 0.8))
+                      (TrajectoryIntent.Struck(shooter, 30.0<meterPerSecond>, Vec2.create 0.0<meter> 0.0<meter>, 0.8))
                       None
 
                   let physical = buffer ()

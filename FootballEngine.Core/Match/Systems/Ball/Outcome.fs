@@ -35,7 +35,7 @@ module BallOutcome =
         | Some toucher when MatchWorld.sideOfPlayer ctx.Ctx toucher = MatchWorld.sideOfPlayer ctx.Ctx shooter -> toucher
         | _ -> shooter
 
-    let private shotExitResult (ctx: SystemContext) (world: World) shooter defendingSide =
+    let private shotExitResult (ctx: SystemContext) (world: World) defendingSide =
         match world.State.Ball.LastTouch with
         | Some player when
             ValueOption.contains defendingSide (MatchWorld.sideOfPlayer ctx.Ctx player)
@@ -46,9 +46,9 @@ module BallOutcome =
             ShotResult.Blocked, None
         | _ -> ShotResult.OffTarget, None
 
-    let private emitShotExit ctx world tick buffer shooter speed xG x y defendingSide =
-        let result, keeper = shotExitResult ctx world shooter defendingSide
-        emit world tick buffer (EventData.Shot(shooter, result, xG, speed, x, y))
+    let private emitShotExit ctx world tick buffer shooter speed xG (origin: Vec2) defendingSide =
+        let result, keeper = shotExitResult ctx world defendingSide
+        emit world tick buffer (EventData.Shot(shooter, result, xG, speed, origin.X, origin.Y))
 
         keeper
         |> Option.iter (fun gk -> emit world tick buffer (EventData.Save(gk, shooter)))
@@ -112,12 +112,13 @@ module BallOutcome =
         (buffer: EventBuffer)
         (shooter: PlayerId)
         (speed: float<meterPerSecond>)
+        (origin: Vec2)
         (xG: float)
         (crossing: GoalCrossing)
         : unit =
         let scoringSide = crossing.Side
         let defenderSide = MatchWorld.oppOf scoringSide
-        let x, y = crossing.Position.X, crossing.Position.Y
+        let x, y = origin.X, origin.Y
 
         if isInGoal crossing.Position && isStraightFromIndirect world then
             emit world tick buffer (EventData.Shot(shooter, ShotResult.OnTarget false, xG, speed, x, y))
@@ -126,7 +127,7 @@ module BallOutcome =
             emit world tick buffer (EventData.Shot(shooter, ShotResult.OnTarget false, xG, speed, x, y))
             resolveGoal world tick buffer (shotScorer ctx world shooter) xG scoringSide
         else
-            emitShotExit ctx world tick buffer shooter speed xG x y defenderSide
+            emitShotExit ctx world tick buffer shooter speed xG origin defenderSide
 
             if ValueOption.contains defenderSide (MatchWorld.lastTouchSide ctx.Ctx world) then
                 emitSetPiece world tick buffer SetPieceKind.Corner scoringSide
@@ -158,12 +159,12 @@ module BallOutcome =
             let attackingSide = lastSide |> ValueOption.defaultValue ClubSide.Home
 
             match ball.Trajectory with
-            | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
+            | Some(TrajectoryIntent.Struck(shooter, speed, origin, xG)) ->
                 let shooterSide =
                     MatchWorld.sideOfPlayer ctx.Ctx shooter
                     |> ValueOption.defaultValue ClubSide.Home
 
-                emitShotExit ctx world tick buffer shooter speed xG px py (MatchWorld.oppOf shooterSide)
+                emitShotExit ctx world tick buffer shooter speed xG origin (MatchWorld.oppOf shooterSide)
             | _ -> ()
 
             if outX then
@@ -279,9 +280,9 @@ module BallOutcome =
                 match BallPhysics.goalCrossing ctx.Ctx.Config.Ball.Radius previous ball.Position with
                 | Some crossing ->
                     match ball.Trajectory with
-                    | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
+                    | Some(TrajectoryIntent.Struck(shooter, speed, origin, xG)) ->
                         shotCrossed <- true
-                        resolveShot ctx world tick buffer shooter speed xG crossing
+                        resolveShot ctx world tick buffer shooter speed origin xG crossing
                     | _ when isInGoal crossing.Position && isStraightFromIndirect world ->
                         shotCrossed <- true
                         restartIndirectGoalDenied ctx world tick buffer crossing.Side
@@ -325,22 +326,12 @@ module BallOutcome =
 
                 if not shotCrossed && not exited then
                     match world.State.Ball.Trajectory, world.State.Ball.StationarySince with
-                    | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)), Some _ ->
+                    | Some(TrajectoryIntent.Struck(shooter, speed, origin, xG)), Some _ ->
                         let shooterSide =
                             MatchWorld.sideOfPlayer ctx.Ctx shooter
                             |> ValueOption.defaultValue ClubSide.Home
 
-                        emitShotExit
-                            ctx
-                            world
-                            tick
-                            buffer
-                            shooter
-                            speed
-                            xG
-                            world.State.Ball.Position.X
-                            world.State.Ball.Position.Y
-                            (MatchWorld.oppOf shooterSide)
+                        emitShotExit ctx world tick buffer shooter speed xG origin (MatchWorld.oppOf shooterSide)
 
                         finishBall world false
                     | _ -> ()

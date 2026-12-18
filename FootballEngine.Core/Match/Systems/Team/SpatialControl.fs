@@ -232,7 +232,6 @@ module SpatialControl =
         (carrierY: float)
         (playerX: float)
         (playerY: float)
-        (candX: float)
         (candY: float)
         : float =
         let curLat = abs (playerY - carrierY)
@@ -294,7 +293,7 @@ module SpatialControl =
 
         let decoyBonus =
             0.25
-            * decoyDragValue oppFrame (float iCfg.DecoyDragRadius) carrierX carrierY px py candX candY
+            * decoyDragValue oppFrame (float iCfg.DecoyDragRadius) carrierX carrierY px py candY
 
         ctrl * (0.4 + 0.6 * threat) + clearBonus + decoyBonus
 

@@ -172,6 +172,59 @@ module Gate1ImpulseTests =
                   assertImpulse StrikeKind.Clearance ExecutionContext.OpenPlay world
                   Expect.isGreaterThan (float world.State.Ball.Position.Vz) 0.0 "clearance lifts the ball")
 
+              testCase "a mis-hit is slower and strays wider than a clean strike" (fun _ ->
+                  let strikes (actions: ActionsConfig) =
+                      let shotCtx =
+                          { sctx with
+                              Ctx =
+                                  { ctx with
+                                      Config = { ctx.Config with Actions = actions } } }
+
+                      [| for seed in 1UL .. 200UL do
+                             let world = TestBuilders.minimalWorld ()
+                             world.Home.Frame.PosX.[9] <- 20.0f
+                             world.Home.Frame.PosY.[9] <- 0.0f
+                             setBall world 20.0<meter> 0.0<meter>
+
+                             Shot.launch shotCtx (Rng.ofSeed seed) world (buffer ()) ClubSide.Home 9
+                             |> ignore
+
+                             let impulse = world.State.Ball.PendingStrike.Value.Impulse
+                             let v = impulse.LinearVelocity
+                             let speed = sqrt (float v.X * float v.X + float v.Y * float v.Y)
+                             speed, float impulse.IntendedTarget.Value.Y |]
+
+                  let actions = ctx.Config.Actions
+
+                  let clean =
+                      strikes
+                          { actions with
+                              ShotMisHitBase = 0.0
+                              ShotMisHitSkill = 0.0
+                              ShotMisHitPressure = 0.0 }
+
+                  let misHit = strikes { actions with ShotMisHitBase = 1.0 }
+
+                  let mean values = Array.average values
+
+                  let spread values =
+                      let m = mean values
+                      sqrt (values |> Array.averageBy (fun v -> (v - m) * (v - m)))
+
+                  let speedRatio = mean (Array.map fst misHit) / mean (Array.map fst clean)
+
+                  Expect.isLessThan speedRatio 0.8 "a mis-hit loses pace"
+
+                  Expect.isGreaterThan
+                      (spread (Array.map snd misHit))
+                      (2.0 * spread (Array.map snd clean))
+                      "a mis-hit strays much wider"
+
+                  Expect.isLessThan
+                      (spread (Array.map snd clean))
+                      (float Pitch.GoalHalfWidth)
+                      "a clean strike from 30 m stays within a goal's width of its aim")
+
               testCase "shot uses the common impulse path" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
                   world.Home.Frame.PosX.[9] <- 20.0f

@@ -587,12 +587,6 @@ module Replay =
                 (motion :> IDisposable).Dispose()
 
     let write (snapshots: ReplaySnapshot list) : ReplayData =
-        let homeCount =
-            snapshots |> List.tryHead |> Option.map _.HomeX.Length |> Option.defaultValue 0
-
-        let awayCount =
-            snapshots |> List.tryHead |> Option.map _.AwayX.Length |> Option.defaultValue 0
-
         let homeRoster =
             snapshots
             |> List.tryHead

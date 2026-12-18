@@ -125,7 +125,7 @@ module WeightMerge =
 
                 match field, acc with
                 | None, _ -> Error(sprintf "WeightMerge: unknown field '%s%s'" path prop.Name)
-                | Some f, Error _ -> acc
+                | Some _, Error _ -> acc
                 | Some f, Ok list ->
                     let elem = prop.Value
 

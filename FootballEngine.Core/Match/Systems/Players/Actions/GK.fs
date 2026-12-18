@@ -35,7 +35,7 @@ module GK =
             let protectLead = minute >= 75<matchMin> && ownGoals > oppGoals
 
             let pressure =
-                MatchWorld.opponentsNear ctx.Ctx world side gk gkY (float cfg.Actions.GkDistributionPressureRadius)
+                MatchWorld.opponentsNear world side gk gkY (float cfg.Actions.GkDistributionPressureRadius)
 
             let targetSlot =
                 let mutable best = -1
@@ -58,7 +58,7 @@ module GK =
                     then
                         let tx = MatchWorld.posX frame s2
                         let ty = MatchWorld.posY frame s2
-                        let nearOpp = MatchWorld.opponentsNear ctx.Ctx world side tx ty 4.0
+                        let nearOpp = MatchWorld.opponentsNear world side tx ty 4.0
                         let d = MatchMath.dist gk gkY tx ty
                         let laneCtrl = SpatialControl.laneControl ctx.Ctx world side 0 s2 tx ty
 

@@ -44,8 +44,8 @@ module PassInterceptTests =
         world.Home.Frame.PosY.[receiverSlot] <- float32 ry
         world
 
-    let private homeLine (world: World) (ctx: MatchContext) : float<meter> =
-        MatchWorld.offsideLine ctx world ClubSide.Home
+    let private homeLine (world: World) : float<meter> =
+        MatchWorld.offsideLine world ClubSide.Home
 
     let passInterceptTests =
         testList
@@ -54,20 +54,18 @@ module PassInterceptTests =
                   let world = worldWith 9 22.0 0.0 [ 1, 12.0, 0.0 ]
                   let ball = launchedBall 22.0<meterPerSecond> 0.0<meterPerSecond>
                   let cfg = { BaseRisk = 0; OffsideCrossRisk = 2 }
-                  let ctx = TestBuilders.formationCtx ()
 
                   Expect.isFalse
-                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world ctx))
+                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world))
                       "a rival on the trajectory beats the receiver")
 
               testCase "open lane is accepted" (fun _ ->
                   let world = worldWith 9 22.0 0.0 [ 1, 0.0, 30.0; 2, -20.0, -30.0 ]
                   let ball = launchedBall 22.0<meterPerSecond> 0.0<meterPerSecond>
                   let cfg = { BaseRisk = 0; OffsideCrossRisk = 2 }
-                  let ctx = TestBuilders.formationCtx ()
 
                   Expect.isTrue
-                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world ctx))
+                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world))
                       "no opponent can reach the pass in time")
 
               testCase "offside-crossing diagonal pass accepted only with risk bonus" (fun _ ->
@@ -78,7 +76,6 @@ module PassInterceptTests =
                   let world = worldWith 9 rx ry [ 1, rival, rival ]
                   let v = 22.0 / sq
                   let ball = launchedBall (v * 1.0<meterPerSecond>) (v * 1.0<meterPerSecond>)
-                  let ctx = TestBuilders.formationCtx ()
 
                   Expect.isFalse
                       (PassIntercept.feasible
@@ -88,7 +85,7 @@ module PassInterceptTests =
                           ClubSide.Home
                           9
                           ball
-                          (homeLine world ctx))
+                          (homeLine world))
                       "without the offside-cross risk the pass is not feasible"
 
                   Expect.isTrue
@@ -99,18 +96,17 @@ module PassInterceptTests =
                           ClubSide.Home
                           9
                           ball
-                          (homeLine world ctx))
+                          (homeLine world))
                       "the offside-cross risk bonus makes the diagonal pass feasible")
 
               testCase "feasible is deterministic" (fun _ ->
                   let world = worldWith 9 22.0 0.0 [ 1, 12.0, 0.0 ]
                   let ball = launchedBall 22.0<meterPerSecond> 0.0<meterPerSecond>
                   let cfg = { BaseRisk = 0; OffsideCrossRisk = 2 }
-                  let ctx = TestBuilders.formationCtx ()
 
                   Expect.equal
-                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world ctx))
-                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world ctx))
+                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world))
+                      (PassIntercept.feasible cfg testParams world ClubSide.Home 9 ball (homeLine world))
                       "repeated calls agree")
 
               testCase "passArrivalStep is shorter for a closer receiver" (fun _ ->

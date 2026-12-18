@@ -8,7 +8,6 @@ module TeamPerceive =
 
     let private perceiveTeam (ctx: MatchContext) (world: World) (side: ClubSide) (tick: int<subtick>) : unit =
         let team = MatchWorld.team world side
-        let frame = team.Frame
         let ball = world.State.Ball.Position
 
         let ours =
@@ -21,7 +20,7 @@ module TeamPerceive =
 
         let opp = MatchWorld.team world (MatchWorld.oppOf side)
 
-        let pressure = MatchWorld.opponentsNear ctx world side ball.X ball.Y 12.0
+        let pressure = MatchWorld.opponentsNear world side ball.X ball.Y 12.0
 
         let situationPhase = Situation.resolve ctx.Config.Situation team.Intercept
 

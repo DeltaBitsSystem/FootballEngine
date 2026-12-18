@@ -319,7 +319,7 @@ module SetPieceStrike =
                 speed, launch, spin
 
         let trajectory =
-            TrajectoryIntent.Struck(executor, speed * 1.0<meterPerSecond>, 0.0, 0.1)
+            TrajectoryIntent.Struck(executor, speed * 1.0<meterPerSecond>, Vec2.create origin.X origin.Y, 0.1)
 
         deliver
             ctx
@@ -405,8 +405,6 @@ module SetPieceStrike =
                 (speed * 1.0<meterPerSecond>)
                 zeroSpin
 
-        let angle = atan2 (aimY - float origin.Y) distance
-
         deliver
             ctx
             world
@@ -418,7 +416,12 @@ module SetPieceStrike =
             (Some
                 { X = goalX * 1.0<meter>
                   Y = aimY * 1.0<meter> })
-            (TrajectoryIntent.Struck(executor, speed * 1.0<meterPerSecond>, angle, sc.PenaltyExpectedGoal))
+            (TrajectoryIntent.Struck(
+                executor,
+                speed * 1.0<meterPerSecond>,
+                Vec2.create origin.X origin.Y,
+                sc.PenaltyExpectedGoal
+            ))
             launch.Seconds
 
         rng4
@@ -573,7 +576,7 @@ module SetPieceStrike =
                         let frame = (MatchWorld.team world plan.Side).Frame
                         let x, y = MatchWorld.posX frame s, MatchWorld.posY frame s
 
-                        match MatchWorld.nearestActive ctx.Ctx world (MatchWorld.oppOf plan.Side) x y 30.0 with
+                        match MatchWorld.nearestActive world (MatchWorld.oppOf plan.Side) x y 30.0 with
                         | Some(_, d) -> d, Vec2.create x y
                         | None -> 30.0, Vec2.create x y
                     | ValueNone -> -1.0, Vec2.create origin.X origin.Y

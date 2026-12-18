@@ -426,7 +426,7 @@ module CollectiveAndIndividualIntelligenceTests =
                   away.PosX.[4] <- 5.5f
                   away.PosY.[4] <- 3.0f
 
-                  let drag = SpatialControl.decoyDragValue away 8.0 0.0 0.0 5.0 2.0 5.0 10.0
+                  let drag = SpatialControl.decoyDragValue away 8.0 0.0 0.0 5.0 2.0 10.0
 
                   Expect.isGreaterThan
                       drag

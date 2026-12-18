@@ -247,7 +247,12 @@ module SetPieceExecutionTests =
                           BallPhysics.applyImpulse
                               world
                               impulse
-                              (TrajectoryIntent.Struck(shooter, 25.0<meterPerSecond>, 0.0, 0.76))
+                              (TrajectoryIntent.Struck(
+                                  shooter,
+                                  25.0<meterPerSecond>,
+                                  Vec2.create 0.0<meter> 0.0<meter>,
+                                  0.76
+                              ))
                               None
                           // Past the keeper's reaction time, so the reaction is not what decides the save.
                           world.State <-

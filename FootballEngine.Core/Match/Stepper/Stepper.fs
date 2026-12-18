@@ -227,7 +227,7 @@ module Stepper =
         let s = world.Home.SubsUsed + world.Away.SubsUsed
         g * 10000 + f * 100 + c * 10 + s
 
-    let private addedTimeFor (ctx: SystemContext) (world: World) (g: int) (f: int) (c: int) (s: int) : int<subtick> =
+    let private addedTimeFor (ctx: SystemContext) (g: int) (f: int) (c: int) (s: int) : int<subtick> =
         let cfg = ctx.Ctx.Config.Match
 
         let sec =
@@ -259,7 +259,7 @@ module Stepper =
                 { world.State with
                     Stoppage =
                         { world.State.Stoppage with
-                            FirstHalfAdded = addedTimeFor ctx world g f c s
+                            FirstHalfAdded = addedTimeFor ctx g f c s
                             Half1Fingerprint = stoppageFingerprint world } }
         elif minute = 89<matchMin> && not world.State.Stoppage.Decided then
             let fp1 = world.State.Stoppage.Half1Fingerprint
@@ -278,7 +278,7 @@ module Stepper =
                 { world.State with
                     Stoppage =
                         { world.State.Stoppage with
-                            SecondHalfAdded = addedTimeFor ctx world g2 f2 c2 s2
+                            SecondHalfAdded = addedTimeFor ctx g2 f2 c2 s2
                             Decided = true } }
 
     let stepInto
@@ -290,7 +290,6 @@ module Stepper =
         (output: MatchEvent[])
         : struct (Rng * World * int) =
         let tick = world.State.Tick
-        let simTick = SimTick.ofSubTicks tick
         let playClock = MatchClock.playClock world.State.Clock
         let mutable flags = { EventFlags.Bits = 0UL }
         let applied = buffer.Applied
@@ -347,7 +346,7 @@ module Stepper =
             | MatchFlow.Shootout
             | MatchFlow.MatchEnded -> world.State.Flow
             | current ->
-                let next, flowEvents = Flow.tick ctx.Clock ctx.Ctx world tick current
+                let next, flowEvents = Flow.tick ctx.Ctx world tick current
 
                 for ev in flowEvents do
                     buffer.Events.Add ev

@@ -359,7 +359,6 @@ module MatchWorld =
         | None -> ValueNone
 
     let nearestActive
-        (ctx: MatchContext)
         (world: World)
         (side: ClubSide)
         (x: float<meter>)
@@ -382,7 +381,6 @@ module MatchWorld =
     /// Distance to the closest opponent is the core pressure signal: duels,
     /// shot blocking and perception all judge urgency from it.
     let nearestOpponent
-        (ctx: MatchContext)
         (world: World)
         (side: ClubSide)
         (x: float<meter>)
@@ -404,14 +402,7 @@ module MatchWorld =
 
     /// Crowding count: how many opponents press the point. Decisions that weigh
     /// space vs. pressure (shots, dribbles, GK distribution, fouls) rely on it.
-    let opponentsNear
-        (ctx: MatchContext)
-        (world: World)
-        (side: ClubSide)
-        (x: float<meter>)
-        (y: float<meter>)
-        (maxDist: float)
-        : int =
+    let opponentsNear (world: World) (side: ClubSide) (x: float<meter>) (y: float<meter>) (maxDist: float) : int =
         let frame = (team world (oppOf side)).Frame
         let mutable count = 0
 
@@ -423,7 +414,7 @@ module MatchWorld =
 
     /// Last defending line X of a team (max X for Home defending away-goal... uses side of the DEFENDERS).
     /// For attackers of `attackSide`: their offside line is the deepest opponent (excluding GK) X toward their own goal.
-    let offsideLine (ctx: MatchContext) (world: World) (attackSide: ClubSide) : float<meter> =
+    let offsideLine (world: World) (attackSide: ClubSide) : float<meter> =
         let frame = (team world (oppOf attackSide)).Frame
         let dir = MatchMath.goalDirection attackSide
         // Nobody is offside in his own half, so the fold starts at halfway; starting at either goal line left one

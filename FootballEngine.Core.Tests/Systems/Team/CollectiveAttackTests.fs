@@ -549,7 +549,7 @@ module CollectiveAttackTests =
 
                           Expect.isLessThan
                               (float duty.Target.X)
-                              (float (MatchWorld.offsideLine ctx world ClubSide.Home))
+                              (float (MatchWorld.offsideLine world ClubSide.Home))
                               "legal target"
 
                       Expect.isLessThan (float choice.Security.Target.X) 0.0 "protection remains behind the ball")

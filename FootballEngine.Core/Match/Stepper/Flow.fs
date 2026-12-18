@@ -21,13 +21,7 @@ module Flow =
         | MatchFlow.ExtraTimeBreak _ -> ValueSome ClubSide.Home
         | _ -> ValueNone
 
-    let tick
-        (clock: SimulationClock)
-        (ctx: MatchContext)
-        (world: World)
-        (tick: int<subtick>)
-        (flow: MatchFlow)
-        : MatchFlow * MatchEvent list =
+    let tick (ctx: MatchContext) (world: World) (tick: int<subtick>) (flow: MatchFlow) : MatchFlow * MatchEvent list =
         match flow with
         | MatchFlow.PreMatch ->
             flow,

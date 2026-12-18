@@ -475,7 +475,6 @@ module Actions =
                                 bz - pz <= float ctx.Ctx.Config.Ball.VolleyContactHeight
                                 && gx * gx + by * by <= clearRange * clearRange
                                 && MatchWorld.opponentsNear
-                                    ctx.Ctx
                                     world
                                     side
                                     (bx * 1.0<meter>)
@@ -515,7 +514,6 @@ module Actions =
             match world.State.Ball.PendingStrike, MatchWorld.ballCarrier ctx.Ctx world with
             | None, ValueSome(struct (side, slot, _)) ->
                 let team = MatchWorld.team world side
-                let frame = team.Frame
 
                 if slot = 0 then
                     r <- GK.distribute ctx r world buffer side

@@ -74,7 +74,7 @@ module PlayerPerception =
             struct ((px - cx) * (px - cx) + (py - cy) * (py - cy), t > 0.1 && t < 0.9)
 
     /// R3 — build the physical and cognitive perception frame for one team.
-    let private perceiveTeam (ctx: MatchContext) (world: World) (side: ClubSide) (tick: int<subtick>) : unit =
+    let private perceiveTeam (ctx: MatchContext) (world: World) (side: ClubSide) : unit =
         let team = MatchWorld.team world side
         let frame = team.Frame
         let aCfg = ctx.Config.Actions
@@ -119,9 +119,6 @@ module PlayerPerception =
         let bodyFacing = frame.BodyFacing
         let conditions = frame.Condition
         let cognitiveArr = frame.Cognitive
-        let visionConeCosArr = frame.VisionConeCos
-        let scanFreshnessArr = frame.ScanFreshness
-        let blindSideArr = frame.BlindSidePress
 
         for slot in activeSlots do
             let p = MatchWorld.profileOf ctx side slot
@@ -401,6 +398,6 @@ module PlayerPerception =
     let step: SystemStep =
         fun ctx rng world _ ->
             let tick = world.State.Tick
-            MatchWorld.bothTeams world (fun side -> perceiveTeam ctx.Ctx world side tick)
+            MatchWorld.bothTeams world (fun side -> perceiveTeam ctx.Ctx world side)
             decayMemoryBatch ctx.Ctx world tick 12000<subtick>
             rng

@@ -35,14 +35,14 @@ module OffsideLineTests =
                       [| 5.0f; -20.0f; -15.0f; -10.0f; -5.0f; 0.0f; 10.0f; 15.0f; 20.0f; 25.0f |]
 
                   Expect.equal
-                      (DefenseLine.secondDeepest ctx world ClubSide.Home)
+                      (DefenseLine.secondDeepest world ClubSide.Home)
                       -15.0<meter>
                       "Home defensive line is the 2nd smallest X"
 
                   setPosX world.Away.Frame 1 [| 30.0f; 40.0f; 45.0f; 35.0f; 25.0f; 15.0f; 10.0f; 5.0f; 0.0f; -5.0f |]
 
                   Expect.equal
-                      (DefenseLine.secondDeepest ctx world ClubSide.Away)
+                      (DefenseLine.secondDeepest world ClubSide.Away)
                       40.0<meter>
                       "Away defensive line is the 2nd largest X")
 
@@ -56,7 +56,7 @@ module OffsideLineTests =
                       [| 5.0f; -20.0f; -15.0f; -10.0f; -5.0f; 0.0f; 10.0f; 15.0f; 20.0f; 25.0f |]
 
                   Expect.equal
-                      (DefenseLine.secondDeepest ctx world ClubSide.Home)
+                      (DefenseLine.secondDeepest world ClubSide.Home)
                       -15.0<meter>
                       "the keeper deep in own goal is excluded from the line")
 
@@ -70,7 +70,7 @@ module OffsideLineTests =
                                 Reason = PlayerOutReason.Substituted }
 
                   Expect.equal
-                      (DefenseLine.secondDeepest ctx world ClubSide.Home)
+                      (DefenseLine.secondDeepest world ClubSide.Home)
                       (MatchMath.ownGoalX ClubSide.Home)
                       "single active outfielder -> own goal X")
 
@@ -84,12 +84,12 @@ module OffsideLineTests =
                       [| -30.0f; -40.0f; -45.0f; -35.0f; -25.0f; -15.0f; -10.0f; -5.0f; 0.0f; 5.0f |]
 
                   Expect.equal
-                      (MatchWorld.offsideLine ctx world ClubSide.Home)
+                      (MatchWorld.offsideLine world ClubSide.Home)
                       45.0<meter>
                       "home attack: the deepest away outfielder"
 
                   Expect.equal
-                      (MatchWorld.offsideLine ctx world ClubSide.Away)
+                      (MatchWorld.offsideLine world ClubSide.Away)
                       -45.0<meter>
                       "away attack: the deepest home outfielder")
 
@@ -97,8 +97,8 @@ module OffsideLineTests =
                   let world = TestBuilders.formationWorld ()
                   setPosX world.Away.Frame 1 (Array.create 10 -20.0f)
                   setPosX world.Home.Frame 1 (Array.create 10 20.0f)
-                  Expect.equal (MatchWorld.offsideLine ctx world ClubSide.Home) 0.0<meter> "home attack: halfway"
-                  Expect.equal (MatchWorld.offsideLine ctx world ClubSide.Away) 0.0<meter> "away attack: halfway")
+                  Expect.equal (MatchWorld.offsideLine world ClubSide.Home) 0.0<meter> "home attack: halfway"
+                  Expect.equal (MatchWorld.offsideLine world ClubSide.Away) 0.0<meter> "away attack: halfway")
 
               testCase "resting targets clamped behind offside line in defense" (fun _ ->
                   let world = TestBuilders.formationWorld ()
@@ -117,7 +117,7 @@ module OffsideLineTests =
 
                   TeamPosition.step sctx (Rng.ofSeed 42UL) world (buffer ()) |> ignore
 
-                  let offLine = MatchWorld.offsideLine ctx world ClubSide.Home
+                  let offLine = MatchWorld.offsideLine world ClubSide.Home
 
                   for i in MatchWorld.activeSlots world.Home.Frame do
                       if i <> 0 then
@@ -150,7 +150,7 @@ module OffsideLineTests =
 
                   TeamPosition.step sctx (Rng.ofSeed 42UL) world (buffer ()) |> ignore
 
-                  let offLine = MatchWorld.offsideLine ctx world ClubSide.Home
+                  let offLine = MatchWorld.offsideLine world ClubSide.Home
 
                   let strikerSlot =
                       ctx.HomeLineup.Profiles |> Array.findIndex (fun p -> p.Role = SlotRole.Striker)

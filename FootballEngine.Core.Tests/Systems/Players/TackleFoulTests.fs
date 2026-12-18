@@ -168,6 +168,21 @@ module TackleFoulTests =
                       Expect.equal action.Phase ContactActionPhase.ContactActionRecovering "the boot is spent"
                   | None -> failtest "the spent challenge must still be recovering")
 
+              testCase "feet that brush as two players step together are incidental contact" (fun _ ->
+                  let speed = float32 ctx.Config.ContactAction.TripCarelessSpeed * 0.5f
+
+                  let world =
+                      duelWorld
+                          0.75f
+                          speed
+                          ContactActionPhase.ContactActionCommitted
+                          ContactActionKind.ContactStandingTackle
+
+                  let events = run world
+
+                  Expect.isSome (legContact events) "the boot still meets the legs"
+                  Expect.isEmpty (fouls events) "a brush below the trip speed is play on")
+
               testCase "the same leg contact after playing the ball is a fair challenge" (fun _ ->
                   let world =
                       duelWorld

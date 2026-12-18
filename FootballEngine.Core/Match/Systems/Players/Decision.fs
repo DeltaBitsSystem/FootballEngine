@@ -26,7 +26,7 @@ module PlayerDecision =
         struct (MatchMath.distanceToGoal side x y,
                 MatchMath.goalAngle side x y,
                 float (MatchWorld.profileOf ctx side slot).Finishing,
-                MatchWorld.opponentsNear ctx world side x y (float e.ShotPressureRadius),
+                MatchWorld.opponentsNear world side x y (float e.ShotPressureRadius),
                 DecisionValue.shotBlockers e world side x y)
 
     let xGValue (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) : float =
@@ -41,20 +41,6 @@ module PlayerDecision =
             float rx > float line
         else
             float rx < float line
-
-    let private offsideRisk (ctx: MatchContext) (world: World) (side: ClubSide) (receiverSlot: int) : bool =
-        let rx = MatchWorld.posX (MatchWorld.team world side).Frame receiverSlot
-        let line = MatchWorld.offsideLine ctx world side
-        offsideRiskFromLine line side rx
-
-    let private spaceAt
-        (ctx: MatchContext)
-        (world: World)
-        (side: ClubSide)
-        (rx: float<meter>)
-        (ry: float<meter>)
-        : float =
-        1.0 - 0.25 * float (MatchWorld.opponentsNear ctx world side rx ry 7.0)
 
     // R6 — pure memory terms, shared by `choose` and the test suite so the
     // behaviour is verifiable without simulating a whole match.
@@ -206,7 +192,7 @@ module PlayerDecision =
 
         struct (float (MatchWorld.profileOf ctx side slot).Dribbling,
                 nearestTackler ctx world side x y,
-                MatchWorld.opponentsNear ctx world side x y (float e.PressureRadius),
+                MatchWorld.opponentsNear world side x y (float e.PressureRadius),
                 DecisionValue.blockers e world side x y)
 
     /// The intercept race margin of a pass from `slot` to `s2`, in steps: what the carrier's belief that it arrives
@@ -361,7 +347,7 @@ module PlayerDecision =
         let pparams =
             PassIntercept.passParams ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball
 
-        let offsideLine = MatchWorld.offsideLine ctx world side
+        let offsideLine = MatchWorld.offsideLine world side
 
         let passing = float p.Passing
 
@@ -490,21 +476,13 @@ module PlayerDecision =
         let cognitive = max 0.1 (float frame.Cognitive.[slot] - blindPenalty)
         let mem = team.Memory.[slot]
 
-        // R6 — failure streaks push the player toward safer choices.
-        let passMemoryMod = passMemoryPenalty ctx mem
-
-        let pressure = MatchWorld.opponentsNear ctx world side x y 4.0
+        let pressure = MatchWorld.opponentsNear world side x y 4.0
         let distToGoal = MatchMath.distanceToGoal side x y
         let attacking = phase = PhaseKind.Attacking || phase = PhaseKind.TransitionAttack
         let inOwnThird = float x * dir < -20.0
 
-        let fin = float p.Finishing
-        let comp = float p.Composure
-        let passing = float p.Passing
-        let vision = float p.Vision
         let crossing = float p.Crossing
         let bravery = (float p.Aggression * 0.5 + float p.Composure * 0.5) / 100.0
-        let level = ownLevel p
 
         let options = plan.Options
         options.Clear()
@@ -536,7 +514,11 @@ module PlayerDecision =
             abs (atan2 (sin (toGoal - facing)) (cos (toGoal - facing))) <= e.ShotTurnLimit
 
         // Style moves a choice only between options of near-equal value; the value itself decides who shoots.
-        if distToGoal < 30.0 && xg >= 0.004 && facingGoal then
+        if
+            distToGoal < float e.ShotMaximumDistance
+            && xg >= e.ShotMinimumChance
+            && facingGoal
+        then
             let style =
                 e.StyleShotBravery * (bravery - 0.5)
                 + e.StyleFlair * ((float p.Flair - 60.0) / 100.0)
@@ -912,7 +894,6 @@ module PlayerDecision =
 
                 let pressed =
                     MatchWorld.nearestOpponent
-                        ctx.Ctx
                         world
                         side
                         (MatchWorld.posX frame slot)

@@ -177,7 +177,7 @@ module RestartController =
                     | slot ->
                         let x, y = MatchWorld.posX frame slot, MatchWorld.posY frame slot
 
-                        match MatchWorld.nearestActive ctx.Ctx world (MatchWorld.oppOf plan.Side) x y free with
+                        match MatchWorld.nearestActive world (MatchWorld.oppOf plan.Side) x y free with
                         | Some _ -> false
                         | None -> true)))
 

@@ -548,7 +548,12 @@ module SetPieceLawTests =
                       BallPhysics.applyImpulse
                           world
                           impulse
-                          (TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, 0.0, 0.5))
+                          (TrajectoryIntent.Struck(
+                              shooter,
+                              20.0<meterPerSecond>,
+                              Vec2.create 0.0<meter> 0.0<meter>,
+                              0.5
+                          ))
                           (Some 0<subtick>)
 
                       world.State <-
@@ -564,7 +569,14 @@ module SetPieceLawTests =
                                             Vz = 0.0<meterPerSecond> }
                                       ArrivalGate = Some 0<subtick>
                                       Trajectory =
-                                          Some(TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, 0.0, 0.5)) } }
+                                          Some(
+                                              TrajectoryIntent.Struck(
+                                                  shooter,
+                                                  20.0<meterPerSecond>,
+                                                  Vec2.create 0.0<meter> 0.0<meter>,
+                                                  0.5
+                                              )
+                                          ) } }
 
                       let buf = buffer ()
                       BallOutcome.step (sctx ctx) (Rng.ofSeed 5UL) world buf |> ignore
@@ -611,7 +623,7 @@ module SetPieceLawTests =
                   BallPhysics.applyImpulse
                       world
                       impulse
-                      (TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, 0.0, 0.5))
+                      (TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, Vec2.create 0.0<meter> 0.0<meter>, 0.5))
                       (Some 0<subtick>)
 
                   // A teammate of the taker touches on the way, exactly as the production touch writer does.
@@ -632,7 +644,15 @@ module SetPieceLawTests =
                                         Vy = 0.0<meterPerSecond>
                                         Vz = 0.0<meterPerSecond> }
                                   ArrivalGate = Some 0<subtick>
-                                  Trajectory = Some(TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, 0.0, 0.5)) } }
+                                  Trajectory =
+                                      Some(
+                                          TrajectoryIntent.Struck(
+                                              shooter,
+                                              20.0<meterPerSecond>,
+                                              Vec2.create 0.0<meter> 0.0<meter>,
+                                              0.5
+                                          )
+                                      ) } }
 
                   let buf = buffer ()
                   BallOutcome.step (sctx ctx) (Rng.ofSeed 5UL) world buf |> ignore

@@ -42,10 +42,10 @@ module ContactDynamics =
         | ContactSurface.ContactHand -> 4
         | ContactSurface.ContactBall -> 5
 
-    let private profileAt (ctx: MatchContext) (world: World) (scratch: ContactScratch) index =
+    let private profileAt (ctx: MatchContext) (scratch: ContactScratch) index =
         MatchWorld.profileOf ctx scratch.Sides[index] scratch.Slots[index]
 
-    let private playerIdAt ctx world scratch index = (profileAt ctx world scratch index).Id
+    let private playerIdAt ctx scratch index = (profileAt ctx scratch index).Id
 
     let private actionAt (frame: TeamFrame) slot =
         frame.ContactActions[slot]
@@ -217,7 +217,7 @@ module ContactDynamics =
                 false
         | _ -> true
 
-    let private playerAt (ctx: MatchContext) (world: World) (scratch: ContactScratch) index =
+    let private playerAt (world: World) (scratch: ContactScratch) index =
         MatchWorld.team world scratch.Sides[index], scratch.Slots[index]
 
     let private predictedAxis position velocity acceleration duration =
@@ -486,7 +486,7 @@ module ContactDynamics =
             victimFrame.ContactState[scratch.Slots[victim]].Status
             <> BodyContactStatus.BodyFalling
             ->
-            let morphology = (profileAt ctx world scratch tackler).Morphology
+            let morphology = (profileAt ctx scratch tackler).Morphology
 
             let struct (footX0, footY0, _) =
                 footPositionFor ctx tacklerFrame.BodyFacing tacklerSlot challenge morphology tx0 ty0 0.8
@@ -738,7 +738,7 @@ module ContactDynamics =
 
                         if ballNear && ballAllowed && (scratch.ResolvedBallMask &&& (1UL <<< a)) = 0UL then
                             let frame = team.Frame
-                            let profile = profileAt ctx world scratch a
+                            let profile = profileAt ctx scratch a
                             let morphology = profile.Morphology
                             let facing = float frame.BodyFacing[slot]
 
@@ -1171,7 +1171,7 @@ module ContactDynamics =
     let private effectiveInverseMass (ctx: MatchContext) (world: World) (scratch: ContactScratch) index =
         let frame = (MatchWorld.team world scratch.Sides[index]).Frame
         let slot = scratch.Slots[index]
-        let profile = profileAt ctx world scratch index
+        let profile = profileAt ctx scratch index
 
         let mass =
             if
@@ -1199,8 +1199,8 @@ module ContactDynamics =
         else
             float scale / max 1.0 mass
 
-    let private actionFor (ctx: MatchContext) (world: World) (scratch: ContactScratch) index =
-        let team, slot = playerAt ctx world scratch index
+    let private actionFor (world: World) (scratch: ContactScratch) index =
+        let team, slot = playerAt world scratch index
         actionAt team.Frame slot
 
     let private updateBodyResponse
@@ -1213,7 +1213,7 @@ module ContactDynamics =
         impulseY
         angularImpulse
         : unit =
-        let team, slot = playerAt ctx world scratch index
+        let team, slot = playerAt world scratch index
         let frame = team.Frame
         let deltaVelocityX = impulseX * effectiveInverseMass ctx world scratch index
         let deltaVelocityY = impulseY * effectiveInverseMass ctx world scratch index
@@ -1284,8 +1284,7 @@ module ContactDynamics =
         let dx, dy = bx - ax, by - ay
         let distance = sqrt (dx * dx + dy * dy)
 
-        let idA, idB =
-            playerIdAt ctx.Ctx world scratch a, playerIdAt ctx.Ctx world scratch b
+        let idA, idB = playerIdAt ctx.Ctx scratch a, playerIdAt ctx.Ctx scratch b
 
         let nx, ny =
             if distance > 1e-9 then dx / distance, dy / distance
@@ -1346,8 +1345,7 @@ module ContactDynamics =
         updateBodyResponse ctx.Ctx world scratch a opponents (-impulseX) (-impulseY) (tangentImpulse * 0.02)
         updateBodyResponse ctx.Ctx world scratch b opponents impulseX impulseY (tangentImpulse * 0.02)
 
-        let actionA, actionB =
-            actionFor ctx.Ctx world scratch a, actionFor ctx.Ctx world scratch b
+        let actionA, actionB = actionFor world scratch a, actionFor world scratch b
 
         let actorIndex, otherIndex, action =
             match actionA, actionB with
@@ -1360,7 +1358,7 @@ module ContactDynamics =
         let otherSide, otherSlot = scratch.Sides[otherIndex], scratch.Slots[otherIndex]
 
         let actorId, otherId =
-            playerIdAt ctx.Ctx world scratch actorIndex, playerIdAt ctx.Ctx world scratch otherIndex
+            playerIdAt ctx.Ctx scratch actorIndex, playerIdAt ctx.Ctx scratch otherIndex
 
         let actorIsA = actorIndex = a
         let actorNormalX, actorNormalY = if actorIsA then nx, ny else -nx, -ny
@@ -1374,14 +1372,9 @@ module ContactDynamics =
         let actorFrame = (MatchWorld.team world actorSide).Frame
         let otherFrame = (MatchWorld.team world otherSide).Frame
 
-        let actorSupportBefore, otherSupportBefore =
-            if actorIsA then
-                supportBeforeA, supportBeforeB
-            else
-                supportBeforeB, supportBeforeA
+        let actorSupportBefore = if actorIsA then supportBeforeA else supportBeforeB
 
         let actorSupportAfter = actorFrame.ContactState[actorSlot].Support
-        let otherSupportAfter = otherFrame.ContactState[otherSlot].Support
         let recordId = ContactId world.NextContactId
         world.NextContactId <- world.NextContactId + 1UL
         let pointX = (ax + nx * scratch.Radius[a] + bx - nx * scratch.Radius[b]) * 0.5
@@ -1431,7 +1424,7 @@ module ContactDynamics =
         let victimSide, victimSlot = scratch.Sides[victim], scratch.Slots[victim]
         let tacklerFrame = (MatchWorld.team world tacklerSide).Frame
         let victimFrame = (MatchWorld.team world victimSide).Frame
-        let morphology = (profileAt ctx.Ctx world scratch tackler).Morphology
+        let morphology = (profileAt ctx.Ctx scratch tackler).Morphology
 
         let struct (footX, footY, footZ) =
             footPositionFor
@@ -1483,7 +1476,7 @@ module ContactDynamics =
         { Id = recordId
           Actor = action.Actor
           ActorGeneration = tacklerFrame.ContactGeneration[tacklerSlot]
-          Other = Some(playerIdAt ctx.Ctx world scratch victim)
+          Other = Some(playerIdAt ctx.Ctx scratch victim)
           OtherGeneration = Some victimFrame.ContactGeneration[victimSlot]
           Action = Some action.Id
           ActionKind = Some action.Kind
@@ -1521,7 +1514,7 @@ module ContactDynamics =
         let index = candidate.PlayerA
         let side, slot = scratch.Sides[index], scratch.Slots[index]
         let frame = (MatchWorld.team world side).Frame
-        let profile = profileAt ctx.Ctx world scratch index
+        let profile = profileAt ctx.Ctx scratch index
         let facing = float frame.BodyFacing[slot]
         let morphology = profile.Morphology
         let height = scratch.Height[index]
@@ -1965,8 +1958,6 @@ module ContactDynamics =
             | BallControl.Receiving(_, player, _) -> true, player
             | _ -> false, PlayerId -1
 
-        let mutable ballCandMask = 0UL
-
         for sideIndex = 0 to 1 do
             let side = bothSides[sideIndex]
             let frame = (MatchWorld.team world side).Frame
@@ -2324,12 +2315,10 @@ module ContactDynamics =
 
         markPairMasks scratch
 
-    let private updateBalance (ctx: SystemContext) (world: World) (scratch: ContactScratch) : unit =
+    let private updateBalance (ctx: SystemContext) (world: World) : unit =
         let cfg = ctx.Ctx.Config.Contact
         let dt = float (SimulationClock.dt ctx.Clock)
         let tick = world.State.Tick
-
-        let mutable ballCandMask = 0UL
 
         for sideIndex = 0 to 1 do
             let frame = (MatchWorld.team world bothSides[sideIndex]).Frame
@@ -2610,15 +2599,15 @@ module ContactDynamics =
             | Some ContactActionKind.ContactTrap -> true
             | _ -> false
 
-        // A boot on the legs without the ball is a trip whatever its speed (Law 12: careless means a lack of
-        // consideration, not a fast impact); body charges are legal until they are careless, so they need speed.
+        // A boot on the legs without the ball is a trip at far lower speed than a body charge (Law 12: careless means a
+        // lack of consideration, not a fast impact); only a brush as two players step together is play on.
         let trip =
             record.SurfaceA = ContactSurface.ContactFoot
             && record.SurfaceB = ContactSurface.ContactLeg
 
         let threshold =
             if ballFirst then config.DangerousBallFirstSpeed
-            elif trip then 0.0<meterPerSecond>
+            elif trip then config.TripCarelessSpeed
             else config.CarelessRelativeSpeed
 
         let velocityOf (player: PlayerId) =
@@ -3185,7 +3174,7 @@ module ContactDynamics =
                     gaitPhaseArr[slot] <- if phase >= 1.0f then 0.0f else phase
 
             if wasAirborne && isGrounded then
-                let profile = profileAt ctx.Ctx world scratch index
+                let profile = profileAt ctx.Ctx scratch index
 
                 let event =
                     { Tick = world.State.Tick
@@ -3242,6 +3231,6 @@ module ContactDynamics =
     let step: SystemStep =
         fun ctx rng world buffer ->
             let rng = advanceActionCommitments ctx world buffer rng
-            updateBalance ctx world world.Contact
+            updateBalance ctx world
             initializeBodies ctx world buffer
             solve ctx world buffer rng

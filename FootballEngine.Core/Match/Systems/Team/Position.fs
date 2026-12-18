@@ -75,7 +75,6 @@ module TeamPosition =
         let frame = team.Frame
         let cfg = ctx.Config.Team
         let ball = world.State.Ball.Position
-        let dir = MatchMath.goalDirection side
 
         DefensiveTransitionState.clearTasks frame team.Defense
 
@@ -480,12 +479,11 @@ module TeamPosition =
         let posCfg = ctx.Config.Positioning
         let dir = MatchMath.goalDirection side
         let ball = world.State.Ball.Position
-        let dt = 1.0 / 40.0
         let cfg = ctx.Config
         let interceptParams = InterceptTable.parameters cfg.Intercept cfg.Movement cfg.Ball
         let intercept = team.Intercept
 
-        team.Emergent.DefenseLine <- float32 (DefenseLine.secondDeepest ctx world side)
+        team.Emergent.DefenseLine <- float32 (DefenseLine.secondDeepest world side)
 
         let ballStep = max 1 intercept.BallStep
         let pred = InterceptTable.ballInertiaPoint interceptParams ball ballStep
@@ -539,7 +537,7 @@ module TeamPosition =
                     team.FormationCache <- Some value
                     value
 
-            let offLine = MatchWorld.offsideLine ctx world side
+            let offLine = MatchWorld.offsideLine world side
 
             let evalParams: FieldEvaluator.EvaluatorParams =
                 { TeammateWeight = posCfg.EvalTeammateWeight

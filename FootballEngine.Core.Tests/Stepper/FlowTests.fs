@@ -14,7 +14,7 @@ module FlowTests =
             "FootballEngine.Core.Stepper.FlowTests"
             [ testCase "Live stays Live and emits nothing" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
-                  let flow', events = Flow.tick clock ctx world 0<subtick> MatchFlow.Live
+                  let flow', events = Flow.tick ctx world 0<subtick> MatchFlow.Live
 
                   Expect.equal flow' MatchFlow.Live "still live"
                   Expect.isEmpty events "no events")
@@ -24,12 +24,7 @@ module FlowTests =
                   let scorer = ctx.HomeLineup.Profiles.[9].Id
 
                   let flow', events =
-                      Flow.tick
-                          clock
-                          ctx
-                          world
-                          0<subtick>
-                          (MatchFlow.GoalPause(1<tickDelta>, ClubSide.Home, Some scorer))
+                      Flow.tick ctx world 0<subtick> (MatchFlow.GoalPause(1<tickDelta>, ClubSide.Home, Some scorer))
 
                   match flow' with
                   | MatchFlow.GoalPause(0<tickDelta>, ClubSide.Home, Some s) -> Expect.equal s scorer "scorer kept"
@@ -43,7 +38,7 @@ module FlowTests =
                   let world = TestBuilders.minimalWorld ()
 
                   let flow', events =
-                      Flow.tick clock ctx world 0<subtick> (MatchFlow.HalfTime(1<tickDelta>))
+                      Flow.tick ctx world 0<subtick> (MatchFlow.HalfTime(1<tickDelta>))
 
                   Expect.equal flow' (MatchFlow.HalfTime 0<tickDelta>) "half time expired"
 
@@ -55,7 +50,7 @@ module FlowTests =
                   let world = TestBuilders.minimalWorld ()
 
                   let flow', events =
-                      Flow.tick clock ctx world 0<subtick> (MatchFlow.FullTimeReview(1<tickDelta>))
+                      Flow.tick ctx world 0<subtick> (MatchFlow.FullTimeReview(1<tickDelta>))
 
                   Expect.equal flow' MatchFlow.MatchEnded "match ended"
                   Expect.isEmpty events "no events")
@@ -73,7 +68,7 @@ module FlowTests =
                           LastTouch = Some toucher })
 
                   let flow', events =
-                      Flow.tick clock ctx world 0<subtick> (MatchFlow.InjuryPause(1<tickDelta>, ValueNone, ValueNone))
+                      Flow.tick ctx world 0<subtick> (MatchFlow.InjuryPause(1<tickDelta>, ValueNone, ValueNone))
 
                   Expect.equal flow' (MatchFlow.InjuryPause(0<tickDelta>, ValueNone, ValueNone)) "injury pause expired"
 
@@ -87,7 +82,7 @@ module FlowTests =
                   let world = TestBuilders.minimalWorld ()
 
                   let flow', events =
-                      Flow.tick clock ctx world 0<subtick> (MatchFlow.VARReview(1<tickDelta>, VARIncident.Offside))
+                      Flow.tick ctx world 0<subtick> (MatchFlow.VARReview(1<tickDelta>, VARIncident.Offside))
 
                   match flow' with
                   | MatchFlow.VARReview(0<tickDelta>, VARIncident.Offside) -> ()

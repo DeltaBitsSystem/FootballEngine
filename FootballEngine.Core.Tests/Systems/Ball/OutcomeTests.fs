@@ -37,7 +37,15 @@ module OutcomeTests =
                               Vy = 0.0<meterPerSecond>
                               Vz = 0.0<meterPerSecond> }
                         ArrivalGate = Some 0<subtick>
-                        Trajectory = Some(TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, 0.0, 0.5)) } }
+                        Trajectory =
+                            Some(
+                                TrajectoryIntent.Struck(
+                                    shooter,
+                                    20.0<meterPerSecond>,
+                                    Vec2.create 0.0<meter> 0.0<meter>,
+                                    0.5
+                                )
+                            ) } }
 
     let private lastTouch (world: World) (pid: PlayerId) : unit =
         world.State <-
@@ -49,7 +57,36 @@ module OutcomeTests =
     let outcomeTests =
         testList
             "FootballEngine.Core.Systems.Ball.OutcomeTests"
-            [ testCase "Shot inside the frame scores unless physical contact stopped it" (fun _ ->
+            [ testCase "A shot is recorded where it was struck, not where it crossed the line" (fun _ ->
+                  let world = TestBuilders.minimalWorld ()
+                  setShotBall world (Pitch.awayGoalX + 0.2<meter>) 0.5<meter>
+
+                  world.State.Ball.Trajectory <-
+                      Some(
+                          TrajectoryIntent.Struck(
+                              shooter,
+                              20.0<meterPerSecond>,
+                              Vec2.create (Pitch.awayGoalX - 18.0<meter>) 6.0<meter>,
+                              0.1
+                          )
+                      )
+
+                  let buf = buffer ()
+                  BallOutcome.step sctx (Rng.ofSeed 5UL) world buf |> ignore
+
+                  let origin =
+                      buf.Events
+                      |> Seq.pick (fun event ->
+                          match event.Data with
+                          | EventData.Shot(_, _, _, _, x, y) -> Some(x, y)
+                          | _ -> None)
+
+                  Expect.equal
+                      origin
+                      (Pitch.awayGoalX - 18.0<meter>, 6.0<meter>)
+                      "shot maps and distances read the strike spot")
+
+              testCase "Shot inside the frame scores unless physical contact stopped it" (fun _ ->
                   let world = TestBuilders.minimalWorld ()
 
                   let impulse =
@@ -72,7 +109,7 @@ module OutcomeTests =
                   BallPhysics.applyImpulse
                       world
                       impulse
-                      (TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, 0.0, 0.5))
+                      (TrajectoryIntent.Struck(shooter, 20.0<meterPerSecond>, Vec2.create 0.0<meter> 0.0<meter>, 0.5))
                       (Some 0<subtick>)
 
                   setShotBall world (Pitch.awayGoalX + 0.2<meter>) 0.5<meter>

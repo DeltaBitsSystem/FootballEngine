@@ -522,7 +522,6 @@ module AerialPlay =
 
         let proximity = MatchMath.clamp01 (1.0 - reach / float aerial.HeaderShotRange)
         let xG = cfg.ExpectedValue.HeaderConversion * (0.5 + 0.5 * proximity)
-        let angle = atan2 (aimY - meetY) reach
 
         requestStrike
             ctx
@@ -536,7 +535,12 @@ module AerialPlay =
             (Some
                 { X = goalLineX * 1.0<meter>
                   Y = aimY * 1.0<meter> })
-            (TrajectoryIntent.Struck(pid, speed * 1.0<meterPerSecond>, angle, xG))
+            (TrajectoryIntent.Struck(
+                pid,
+                speed * 1.0<meterPerSecond>,
+                Vec2.create (meetX * 1.0<meter>) (meetY * 1.0<meter>),
+                xG
+            ))
             launch.Seconds
             false
 
@@ -692,7 +696,7 @@ module AerialPlay =
 
                 if within then
                     let marked =
-                        MatchWorld.opponentsNear ctx.Ctx world side (px * 1.0<meter>) (py * 1.0<meter>) 4.0
+                        MatchWorld.opponentsNear world side (px * 1.0<meter>) (py * 1.0<meter>) 4.0
 
                     let score = float marked * 10.0 + abs (away - ideal)
 
@@ -791,18 +795,16 @@ module AerialPlay =
 
     /// A keeper's catch holds the ball at the contact tick, as a keeper's held ball is held: the ball stops in his
     /// hands and GK.distribute releases it later. A shot caught this way is recorded as a saved shot.
-    let private catchBall (ctx: SystemContext) (world: World) (buffer: EventBuffer) (side: ClubSide) (slot: int) =
+    let private catchBall (world: World) (buffer: EventBuffer) (side: ClubSide) (slot: int) =
         let team = MatchWorld.team world side
         let pid = team.RosterIds[slot]
         let tick = world.State.Tick
 
         match world.State.Ball.Trajectory with
-        | Some(TrajectoryIntent.Struck(shooter, speed, _, xG)) ->
-            let ball = world.State.Ball.Position
-
+        | Some(TrajectoryIntent.Struck(shooter, speed, origin, xG)) ->
             buffer.Events.Add
                 { Tick = tick
-                  Data = EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, ball.X, ball.Y) }
+                  Data = EventData.Shot(shooter, ShotResult.OnTarget true, xG, speed, origin.X, origin.Y) }
 
             buffer.Events.Add
                 { Tick = tick
@@ -897,7 +899,7 @@ module AerialPlay =
 
         if claim.Catches && tick >= claim.Contact then
             if BallFootContact.aerialReachable ctx.Ctx world claim.ClaimSide claim.ClaimSlot true then
-                catchBall ctx world buffer claim.ClaimSide claim.ClaimSlot
+                catchBall world buffer claim.ClaimSide claim.ClaimSlot
             else
                 world.AerialClaim <- ValueNone
 

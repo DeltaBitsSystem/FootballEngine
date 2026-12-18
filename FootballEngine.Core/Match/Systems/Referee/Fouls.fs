@@ -7,13 +7,7 @@ module RefereeFouls =
 
     /// Stopping play for every foul would kill attacking flow: advantage is only
     /// played when the fouled team is actually advancing with a teammate ahead.
-    let private shouldPlayAdvantage
-        (ctx: MatchContext)
-        (world: World)
-        (fouledSide: ClubSide)
-        (fx: float<meter>)
-        (fy: float<meter>)
-        : bool =
+    let private shouldPlayAdvantage (world: World) (fouledSide: ClubSide) (fx: float<meter>) : bool =
         let dir = MatchMath.goalDirection fouledSide
 
         // Advantage only pays off if the play is heading toward the fouled team's goal.
@@ -47,7 +41,7 @@ module RefereeFouls =
         (ev: MatchEvent)
         : Rng =
         match ev.Data with
-        | EventData.Foul(fouler, fouled, severity, preCard, (fx, fy)) ->
+        | EventData.Foul(fouler, _, severity, _, (fx, fy)) ->
             let cfg = ctx.Ctx.Config
             let side = MatchWorld.sideOfPlayer ctx.Ctx fouler
 
@@ -74,7 +68,7 @@ module RefereeFouls =
                                     mostBack <- x
 
                         abs (fx - float mostBack) < 4.0
-                        && MatchWorld.opponentsNear ctx.Ctx world s (fx * 1.0<meter>) fy 25.0 >= 2
+                        && MatchWorld.opponentsNear world s (fx * 1.0<meter>) fy 25.0 >= 2
                     else
                         false
                 | ValueNone -> false
@@ -130,7 +124,7 @@ module RefereeFouls =
     /// A box contact is judged against a clearer standard than midfield: only some minor or tactical contacts
     /// become penalties. The verdict comes before advantage, since an advantage recalled in the box is a penalty with
     /// no second look; one draw for each box foul, whatever the verdict, so the stream is the same either way.
-    let private isAppealDenied (ctx: SystemContext) (rng: Rng) (world: World) (ev: MatchEvent) : bool * Rng =
+    let private isAppealDenied (ctx: SystemContext) (rng: Rng) (ev: MatchEvent) : bool * Rng =
         match ev.Data with
         | EventData.Foul(_, fouled, severity, _, (fx, fy)) ->
             let fouledSide =
@@ -159,12 +153,12 @@ module RefereeFouls =
         (appealDenied: bool)
         : ObservationId voption =
         match ev.Data with
-        | EventData.Foul(fouler, fouled, severity, _, (fx, fy)) ->
+        | EventData.Foul(fouler, fouled, _, _, (fx, fy)) ->
             let fouledSide =
                 MatchWorld.sideOfPlayer ctx.Ctx fouled |> ValueOption.defaultValue ClubSide.Home
 
             let inBox = isFoulInBox fouledSide fx fy
-            let advantage = shouldPlayAdvantage ctx.Ctx world fouledSide fx fy
+            let advantage = shouldPlayAdvantage world fouledSide fx
 
             let assessment =
                 if world.Observation.Enabled then
@@ -214,7 +208,7 @@ module RefereeFouls =
             for ev in buffer.Applied do
                 if MatchEvent.kind ev = EventKind.Foul then
                     let firstEvent = buffer.Events.Count
-                    let denied, r1 = isAppealDenied ctx r world ev
+                    let denied, r1 = isAppealDenied ctx r ev
                     // A waved-away appeal is no offence to sanction, so it draws no card.
                     r <-
                         if denied then

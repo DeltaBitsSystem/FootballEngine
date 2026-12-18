@@ -80,7 +80,7 @@ module AttackGeometry =
 
     let legalTarget (ctx: MatchContext) (world: World) side x y =
         let dir = MatchMath.goalDirection side
-        let line = MatchWorld.offsideLine ctx world side
+        let line = MatchWorld.offsideLine world side
         // The ball and halfway line also legalize a runner; the second-last defender alone does not.
         let legalX =
             max 0.0 (max (float line * dir) (float world.State.Ball.Position.X * dir))

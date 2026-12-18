@@ -1080,7 +1080,7 @@ module Planner =
         let ballX = world.State.Ball.Position.X
         let ballY = world.State.Ball.Position.Y
         let dir = MatchMath.goalDirection side
-        let offsideLine = MatchWorld.offsideLine ctx world side
+        let offsideLine = MatchWorld.offsideLine world side
 
         let ourPos =
             [| for s in MatchWorld.activeSlots frame do
@@ -1153,7 +1153,7 @@ module Planner =
         root.BallY <- float world.State.Ball.Position.Y
         root.CarrierSlot <- slot
         root.Side <- side
-        root.OffsideLine <- float (MatchWorld.offsideLine ctx world side)
+        root.OffsideLine <- float (MatchWorld.offsideLine world side)
         root.Dir <- MatchMath.goalDirection side
         root.Horizon <- float ctx.Config.CollectiveAttack.AnticipationHorizon
         root.HasOppMotion <- opponents.Length > 0

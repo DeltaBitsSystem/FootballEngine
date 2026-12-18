@@ -884,7 +884,7 @@ module StyleMatrix =
 
                         if slot > 0 then
                             let dir = float (MatchMath.goalDirection side)
-                            let line = float (MatchWorld.offsideLine ctx world side)
+                            let line = float (MatchWorld.offsideLine world side)
                             let rx = float (MatchWorld.posX (MatchWorld.team world side).Frame slot)
                             let d = rx * dir - max (line * dir) (float impulse.Origin.X * dir)
                             passes <- passes + 1
