@@ -7,6 +7,8 @@
   <Project Path="FootballEngine.Lab/FootballEngine.Lab.fsproj" />
   <Folder Name="/Fenix/">
     <Project Path="external/Fenix/src/Fenix.Core/Fenix.Core.fsproj" />
+    <Project Path="external/Fenix/engine/src/Fenix.Engine.Core/Fenix.Engine.Core.fsproj" />
+    <Project Path="external/Fenix/engine/src/Fenix.Engine.Render.WebGPU/Fenix.Engine.Render.WebGPU.fsproj" />
     <Project Path="external/Fenix/src/Fenix.Layout/Fenix.Layout.fsproj" />
     <Project Path="external/Fenix/src/Fenix.Dsl/Fenix.Dsl.fsproj" />
     <Project Path="external/Fenix/src/Fenix.Elmish/Fenix.Elmish.fsproj" />
