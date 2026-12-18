@@ -1,0 +1,38 @@
+[
+ {
+  "name": "keeper_00",
+  "family": "goalkeeper",
+  "speed": 0.0,
+  "frames": 121,
+  "poleAngleDegrees": -90,
+  "poleError": 0.0359,
+  "maxBakeError": 5e-06,
+  "maxPlantedLegExtension": 0.7992,
+  "maxBallSlipPerFrame": 0.0,
+  "lowestBall": 0.0203
+ },
+ {
+  "name": "jockey_20",
+  "family": "footwork",
+  "speed": 2.0,
+  "frames": 193,
+  "poleAngleDegrees": -90,
+  "poleError": 0.0315,
+  "maxBakeError": 6e-06,
+  "maxPlantedLegExtension": 0.862,
+  "maxBallSlipPerFrame": 0.0,
+  "lowestBall": 0.0203
+ },
+ {
+  "name": "header_35",
+  "family": "locomotion",
+  "speed": 3.5,
+  "frames": 169,
+  "poleAngleDegrees": -90,
+  "poleError": 0.0387,
+  "maxBakeError": 8e-06,
+  "maxPlantedLegExtension": 0.9057,
+  "maxBallSlipPerFrame": 0.0,
+  "lowestBall": 0.0203
+ }
+]

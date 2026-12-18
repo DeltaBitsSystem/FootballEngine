@@ -130,7 +130,7 @@ module MotionMatchingTests =
         | ValueSome pose -> pose, rootPosition, facing
         | ValueNone -> failtestf "matcher had no pose at tick %.2f" time
 
-    let private soleWorld (rig: RigDefinition) (world: Matrix4x4[]) (leg: RigLimb) rootPosition facing =
+    let private soleWorld (world: Matrix4x4[]) (leg: RigLimb) rootPosition facing =
         let local =
             world[leg.End].Translation + Vector3.TransformNormal(leg.Socket, world[leg.End])
 
@@ -315,7 +315,7 @@ module MotionMatchingTests =
 
                       for foot, weight, leg in [ 0, pose.LeftLock, rig.LeftLeg; 1, pose.RightLock, rig.RightLeg ] do
                           if weight >= 1.0f then
-                              let sole = soleWorld rig scratch.World leg rootPosition facing
+                              let sole = soleWorld scratch.World leg rootPosition facing
                               locked <- locked + 1
 
                               match landed[foot] with
@@ -357,7 +357,7 @@ module MotionMatchingTests =
                               // A sprint stance is shorter than the lock's ramp, so the clip's own label says when the
                               // foot is down. Only sliding is judged: the sole settles as the forefoot landing rolls flat.
                               if db.Contacts[int pose.Frame] &&& (1uy <<< foot) <> 0uy then
-                                  let sole = soleWorld rig scratch.World leg rootPosition facing
+                                  let sole = soleWorld scratch.World leg rootPosition facing
                                   let ground = Vector2(sole.X, sole.Z)
                                   planted <- planted + 1
 

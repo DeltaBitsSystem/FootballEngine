@@ -72,14 +72,22 @@ module ViewerCamera =
     let inspection (position: Vector3) (target: Vector3) (fovDegrees: float32) =
         { Position = position
           Target = target
-          FieldOfView = radians fovDegrees
+          // A lens outside (0, 180) degrees has no perspective; the projection would throw on the render worker.
+          FieldOfView = radians (Math.Clamp(fovDegrees, 1.0f, 179.0f))
           NearPlane = 0.1f
           FarPlane = 500.0f }
 
-    let reverseMatrix =
-        Matrix4x4(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f)
+    /// Straight down the world up axis has no horizon to keep level, so the far touchline becomes the top of the frame.
+    let private upFor (frame: ViewerCameraFrame) =
+        let forward = frame.Target - frame.Position
+        let length = forward.Length()
+
+        if length > 1e-6f && MathF.Abs(forward.Y / length) > 0.9999f then
+            -Vector3.UnitZ
+        else
+            Vector3.UnitY
 
     let viewProjection aspect frame =
-        Matrix4x4.CreateLookAt(frame.Position, frame.Target, Vector3.UnitY)
-        * Matrix4x4.CreatePerspectiveFieldOfView(frame.FieldOfView, aspect, frame.NearPlane, frame.FarPlane)
-        * reverseMatrix
+        Matrix4x4.CreateLookAt(frame.Position, frame.Target, upFor frame)
+        * Matrix4x4.CreatePerspectiveFieldOfView(frame.FieldOfView, max 0.1f aspect, frame.NearPlane, frame.FarPlane)
+        * Fenix.Engine.Core.Projection.reverseDepth

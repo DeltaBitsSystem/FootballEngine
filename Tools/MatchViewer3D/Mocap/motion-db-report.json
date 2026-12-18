@@ -24,17 +24,17 @@
   "foot.R",
   "toe.R"
  ],
- "bytes": 11460312,
- "sha256": "9b7209425b5a9e27545c9d192b2d01fb5f12813e004fded4c01447cc719197d0",
- "frames": 59333,
+ "bytes": 11553893,
+ "sha256": "a7487fb7abf85fe208ea336bea69f9befce7a4fe6a21f55b3b709245dcdcaa73",
+ "frames": 59816,
  "families": {
   "locomotion": {
-   "clips": 76,
-   "frames": 8970
+   "clips": 77,
+   "frames": 9139
   },
   "footwork": {
-   "clips": 28,
-   "frames": 2873
+   "clips": 29,
+   "frames": 3066
   },
   "walking": {
    "clips": 21,
@@ -47,6 +47,10 @@
   "reach": {
    "clips": 18,
    "frames": 9967
+  },
+  "goalkeeper": {
+   "clips": 1,
+   "frames": 121
   },
   "receive": {
    "clips": 4,
@@ -2867,6 +2871,52 @@
    "description": "Throw and Catch"
   },
   {
+   "trial": "header_35",
+   "family": "locomotion",
+   "frames": 169,
+   "seconds": 2.817,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    0.172,
+    0.124
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 3.46,
+   "description": "FootballEngine authored: aerial header approach and jump at 3.5 m/s, Blender IK (author_actions.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "jockey_20",
+   "family": "footwork",
+   "frames": 193,
+   "seconds": 3.217,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0037,
+   "lowestFootMetres": -0.0002,
+   "contactFraction": [
+    0.233,
+    0.228
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": 0.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 1.973,
+   "description": "FootballEngine authored: defensive jockeying at 2.0 m/s, Blender IK (author_actions.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
    "trial": "jog_30",
    "family": "locomotion",
    "frames": 265,
@@ -2907,6 +2957,29 @@
    "sourceHeadRollDegrees": 0.0,
    "meanSpeed": 3.84,
    "description": "FootballEngine authored: jog at 4.0 m/s, Blender IK cycle (author_run.py)",
+   "touchFrames": [
+    [],
+    []
+   ]
+  },
+  {
+   "trial": "keeper_00",
+   "family": "goalkeeper",
+   "frames": 121,
+   "seconds": 2.017,
+   "rootScale": 1.0,
+   "maxDirectionErrorDegrees": 0.0,
+   "floorOffsetMetres": -0.0001,
+   "lowestFootMetres": -0.0,
+   "contactFraction": [
+    1.0,
+    1.0
+   ],
+   "repairedSpikeFrames": 0,
+   "sourceHeadPitchDownDegrees": -14.0,
+   "sourceHeadRollDegrees": 0.0,
+   "meanSpeed": 0.054,
+   "description": "FootballEngine authored: goalkeeper ready crouch at 0.0 m/s, Blender IK (author_actions.py)",
    "touchFrames": [
     [],
     []

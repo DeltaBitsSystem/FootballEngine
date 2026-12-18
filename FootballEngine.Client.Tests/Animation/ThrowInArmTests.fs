@@ -146,7 +146,7 @@ module ThrowInArmTests =
             b
         |> Array.max
 
-    let private hand (rig: RigDefinition) (world: Matrix4x4[]) (arm: RigLimb) =
+    let private hand (world: Matrix4x4[]) (arm: RigLimb) =
         Vector3.Transform(arm.Socket, world[arm.End])
 
     let private shipped =
@@ -213,8 +213,8 @@ module ThrowInArmTests =
                   let world = evaluate rig (planAt (runtimeUntil [| prepared |] 80) 30.0) 30.0
                   let baseline = evaluate rig (planAt (plainRuntime ()) 30.0) 30.0
                   let head = world[rig.Head].Translation
-                  let left = hand rig world rig.LeftArm
-                  let right = hand rig world rig.RightArm
+                  let left = hand world rig.LeftArm
+                  let right = hand world rig.RightArm
 
                   Expect.isGreaterThan left.Y head.Y "left hand is above the head node at release"
                   Expect.isGreaterThan right.Y head.Y "right hand is above the head node at release"
@@ -222,7 +222,7 @@ module ThrowInArmTests =
                   Expect.isLessThan (Vector3.Distance(left, right)) 0.35f "both hands hold one ball at release"
 
                   Expect.isGreaterThan
-                      (Vector3.Distance(left, hand rig baseline rig.LeftArm))
+                      (Vector3.Distance(left, hand baseline rig.LeftArm))
                       0.2f
                       "the release visibly departs from the procedural swing")
               testCase "mid follow-through both hands are in front of the chest" (fun _ ->
@@ -233,8 +233,8 @@ module ThrowInArmTests =
                   let baselineChest = baseline[rig.Torso].Translation
 
                   for arm in [| rig.LeftArm; rig.RightArm |] do
-                      let forward = Vector3.Dot(hand rig world arm - chest, Vector3.UnitZ)
-                      let running = Vector3.Dot(hand rig baseline arm - baselineChest, Vector3.UnitZ)
+                      let forward = Vector3.Dot(hand world arm - chest, Vector3.UnitZ)
+                      let running = Vector3.Dot(hand baseline arm - baselineChest, Vector3.UnitZ)
 
                       Expect.isGreaterThan forward 0.0f "the throw drives the hand forward of the torso"
 
@@ -330,15 +330,15 @@ module ThrowInArmTests =
                   let world = matchedWorld (runtimeUntil [| prepared |] 80) 30.0
                   let baseline = matchedWorld (plainRuntime ()) 30.0
                   let head = world[rig.Head].Translation
-                  let left = hand rig world rig.LeftArm
-                  let right = hand rig world rig.RightArm
+                  let left = hand world rig.LeftArm
+                  let right = hand world rig.RightArm
 
                   Expect.isGreaterThan left.Y head.Y "left hand is above the head node at release"
                   Expect.isGreaterThan right.Y head.Y "right hand is above the head node at release"
                   Expect.isLessThan (Vector3.Distance(left, right)) 0.35f "both hands hold one ball at release"
 
                   Expect.isGreaterThan
-                      (Vector3.Distance(left, hand rig baseline rig.LeftArm))
+                      (Vector3.Distance(left, hand baseline rig.LeftArm))
                       0.2f
                       "the release visibly departs from the clip")
               testCase "mid follow-through both hands are in front of the chest" (fun _ ->
@@ -348,10 +348,10 @@ module ThrowInArmTests =
 
                   for arm in [| rig.LeftArm; rig.RightArm |] do
                       let forward =
-                          Vector3.Dot(hand rig world arm - world[rig.Torso].Translation, Vector3.UnitZ)
+                          Vector3.Dot(hand world arm - world[rig.Torso].Translation, Vector3.UnitZ)
 
                       let running =
-                          Vector3.Dot(hand rig baseline arm - baseline[rig.Torso].Translation, Vector3.UnitZ)
+                          Vector3.Dot(hand baseline arm - baseline[rig.Torso].Translation, Vector3.UnitZ)
 
                       Expect.isGreaterThan forward 0.0f "the throw drives the hand forward of the torso"
                       Expect.isGreaterThan (forward - running) 0.2f "the follow-through reaches beyond the clip")
@@ -416,8 +416,8 @@ module ThrowInArmTests =
                       matchedWorldWith (OfficialGesture.HoldBall(ball, radius)) (plainRuntime ()) 30.0
 
                   let baseline = matchedWorld (plainRuntime ()) 30.0
-                  let left = hand rig world rig.LeftArm
-                  let right = hand rig world rig.RightArm
+                  let left = hand world rig.LeftArm
+                  let right = hand world rig.RightArm
 
                   let across =
                       world[rig.LeftArm.Upper].Translation - world[rig.RightArm.Upper].Translation
@@ -435,7 +435,7 @@ module ThrowInArmTests =
                       "the right palm is on the ball"
 
                   Expect.isGreaterThan
-                      (Vector3.Distance(left, hand rig baseline rig.LeftArm))
+                      (Vector3.Distance(left, hand baseline rig.LeftArm))
                       0.1f
                       "the hold departs from the captured arms, so the check is not met by the clip alone")
 
@@ -457,7 +457,7 @@ module ThrowInArmTests =
                           matchedWorldWith (OfficialGesture.PointArm direction) (plainRuntime ()) 30.0
 
                       let shoulder = world[rig.LeftArm.Upper].Translation
-                      let reach = hand rig world rig.LeftArm - shoulder
+                      let reach = hand world rig.LeftArm - shoulder
 
                       Expect.isGreaterThan
                           (Vector3.Dot(Vector3.Normalize reach, direction))
@@ -467,7 +467,7 @@ module ThrowInArmTests =
                       Expect.isGreaterThan (reach.Length()) 0.45f "the arm is held out, not bent at the elbow"
 
                       Expect.isLessThan
-                          (Vector3.Distance(hand rig world rig.RightArm, hand rig baseline rig.RightArm))
+                          (Vector3.Distance(hand world rig.RightArm, hand baseline rig.RightArm))
                           1e-3f
                           "the other arm is left to the captured motion") ]
 

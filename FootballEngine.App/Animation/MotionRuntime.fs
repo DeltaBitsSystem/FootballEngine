@@ -4,6 +4,7 @@ open FootballEngine
 
 open System
 open System.Numerics
+open System.Threading
 open FootballEngine.Core.Match
 
 [<Struct>]
@@ -622,9 +623,9 @@ type MotionRuntime
                 let offset = slot * config.MaxActors
 
                 // MotionMatching queries 6-8 consecutive ticks for the same actor; checking the previous index first hits in O(1).
-                let hint = lastActorIndex
+                let hint = Volatile.Read(&lastActorIndex)
 
-                if hint < count && plans[offset + hint].Root.Actor = actor then
+                if hint >= 0 && hint < count && plans[offset + hint].Root.Actor = actor then
                     plan <- expand tick plans[offset + hint] overlayIndices[offset + hint]
                     found <- true
                 else
@@ -633,7 +634,7 @@ type MotionRuntime
                     while index < count && not found do
                         if plans[offset + index].Root.Actor = actor then
                             plan <- expand tick plans[offset + index] overlayIndices[offset + index]
-                            lastActorIndex <- index
+                            Volatile.Write(&lastActorIndex, index)
                             found <- true
 
                         index <- index + 1
