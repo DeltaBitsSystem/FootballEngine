@@ -527,6 +527,36 @@ module StoppageRoamTests =
                       (float cfg.SeparationRadius)
                       "the falling player stays where he went down")
 
+              testCase "a player felled just before the goal gets up and is back in his half by the kick-off" (fun _ ->
+                  let world, striker, _ = scoredWorld ()
+                  let frame = world.Home.Frame
+                  let felled = slotOf world ClubSide.Home SlotRole.Defender
+                  place world ClubSide.Home felled 50.0 -2.0 0.0 0.0
+
+                  // The contact system that would stand him up does not run in a stoppage.
+                  frame.ContactState.[felled] <-
+                      { frame.ContactState.[felled] with
+                          Status = BodyContactStatus.BodyRecovering
+                          Stability = 0.5f
+                          EnteredAt = world.State.Tick
+                          ExitsAt = world.State.Tick }
+
+                  let total = pauseTicks ctx.Config.Match.GoalPauseDuration
+                  let x0 = float frame.PosX.[felled]
+                  let mutable stillWhileDown = true
+
+                  run ctx world (int total) (goalFlow world (Some(idOf world ClubSide.Home striker)) total) (fun t ->
+                      if t < perSecond && abs (float frame.PosX.[felled] - x0) > 0.01 then
+                          stillWhileDown <- false)
+                  |> ignore
+
+                  Expect.isTrue stillWhileDown "he does not walk off while he is getting up"
+
+                  Expect.isLessThanOrEqual
+                      (float frame.PosX.[felled] * MatchMath.goalDirection ClubSide.Home)
+                      1.0
+                      "he is back in his half when the kick-off is awarded")
+
               testCase "a player who came on after the review's wait began waits where he is" (fun _ ->
                   let world, striker, _ = scoredWorld ()
                   let scorer = idOf world ClubSide.Home striker

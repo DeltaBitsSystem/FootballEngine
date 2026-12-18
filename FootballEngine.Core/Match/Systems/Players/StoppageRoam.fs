@@ -467,6 +467,7 @@ module StoppageRoam =
 
     let private choose
         (ctx: MatchContext)
+        (perSecond: int)
         (world: World)
         (state: StoppageRoamState)
         (stage: Stage)
@@ -488,6 +489,17 @@ module StoppageRoam =
         let homePosY = homeFrame.PosY
         let awayPosX = awayFrame.PosX
         let awayPosY = awayFrame.PosY
+        let tick = world.State.Tick
+        let contact = ctx.Config.Contact
+
+        // The contact system that stands a felled body up does not run in a stoppage, so its status would stay down
+        // for the whole pause; no fall lasts longer than reaching the ground, the longest time on it and getting up.
+        let longestFall =
+            int (
+                float (contact.FallToGroundSeconds + contact.GroundSecondsMax + contact.GetUpSeconds)
+                * float perSecond
+            )
+            * 1<subtick>
 
         for sideIndex = 0 to 1 do
             let side = if sideIndex = 0 then ClubSide.Home else ClubSide.Away
@@ -503,13 +515,14 @@ module StoppageRoam =
                 let index = indexOf world side slot
                 let px = float posX.[slot]
                 let py = float posY.[slot]
-                let status = contactStates.[slot].Status
+                let contactState = contactStates.[slot]
+                let status = contactState.Status
 
-                // A player on his way to the ground or getting up from it does not walk off; the open-play body
-                // finishes his fall once the restart begins.
+                // A player on his way to the ground or getting up from it does not walk off until the fall is over.
                 if
-                    status = BodyContactStatus.BodyFalling
-                    || status = BodyContactStatus.BodyRecovering
+                    (status = BodyContactStatus.BodyFalling
+                     || status = BodyContactStatus.BodyRecovering)
+                    && tick - contactState.EnteredAt < longestFall
                 then
                     state.WantX.[index] <- 0.0
                     state.WantY.[index] <- 0.0
@@ -730,7 +743,7 @@ module StoppageRoam =
             // Everyone in place and nothing changed: the bodies would only be rewritten with what they hold.
             if not (state.Settled && state.SettledKey = key) then
                 if int tick % 2 = 0 || state.SettledKey <> key || tick = state.Since then
-                    choose ctx.Ctx world state stage elapsed secondsLeft
+                    choose ctx.Ctx ctx.Clock.SubTicksPerSecond world state stage elapsed secondsLeft
 
                 move ctx world state
                 state.Settled <- isSettled world state
