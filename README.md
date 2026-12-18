@@ -2,7 +2,7 @@
 
 FootballEngine is a free, open source football management game. You run a club: pick the tactics, plan the training, buy and sell players and keep the board satisfied. Each match is simulated player by player, and you can watch it in 3D, adjust from the touchline and replay it afterwards to see where it was won or lost.
 
-https://github.com/user-attachments/assets/0b8356db-77a4-4a28-95ea-0ef918b7e6e9
+https://github.com/user-attachments/assets/24d836e5-24ba-4592-85da-10747f8bdc93
 
 > **In development.** You can start a career and play a full season, though parts of the game are still missing or unfinished. The first public demo is planned for January 2027. See [Where it stands](#where-it-stands).
 
@@ -30,13 +30,13 @@ The clips below were picked by the game itself. `scripts/media.fsx` plays the sa
 
 https://github.com/user-attachments/assets/80df32a0-eb86-47ee-9e61-77a6850e3900
 
-https://github.com/user-attachments/assets/12d5b016-a42a-4c67-871c-fbf65543a5c3
+https://github.com/user-attachments/assets/aff5d790-e2aa-41d4-bfbd-452f1e765838
 
 **From a throw-in: working space from 84 metres.** The home side restarts from a throw-in 84 metres from goal. Four players combine in two passes before Gabriel Medina finishes from 26 metres.
 
 https://github.com/user-attachments/assets/37ef961c-47b0-460f-845e-c37fd0428ace
 
-https://github.com/user-attachments/assets/f981ff55-9f51-43e3-8927-88187e50d56f
+https://github.com/user-attachments/assets/964a6778-e5aa-4763-aed8-6541c1cc38d5
 
 [docs/media/CATALOG.md](docs/media/CATALOG.md) lists all three recorded goals with their seeds and the command that records each one again. Across the 157 goals of those 48 seeds, the median move lasts 37 seconds (up to 5 passes).
 
