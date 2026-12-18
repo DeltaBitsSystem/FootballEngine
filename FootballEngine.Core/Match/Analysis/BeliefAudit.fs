@@ -501,7 +501,7 @@ module BeliefAudit =
                             let pparams =
                                 PassIntercept.passParams ctx.Config.Intercept ctx.Config.Movement ctx.Config.Ball
 
-                            let line = MatchWorld.offsideLine ctx world side
+                            let line = MatchWorld.offsideLine world side
 
                             match PlayerDecision.passMarginTo ctx world side slot pparams line target with
                             | ValueSome margin ->

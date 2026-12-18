@@ -80,4 +80,39 @@ module DecisionTests =
 
                   // Home attacks +X: facing 0 looks at the goal 12.5 m away, facing pi turns the back to it.
                   Expect.isTrue (hasShot 0.0f) "a carrier facing goal from 12.5 m has a shot"
-                  Expect.isFalse (hasShot System.MathF.PI) "a carrier with his back to goal cannot shoot behind him") ]
+                  Expect.isFalse (hasShot System.MathF.PI) "a carrier with his back to goal cannot shoot behind him")
+
+              testCase "a speculative shot below the chance floor is not an option" (fun _ ->
+                  let shotFrom (x: float32) (y: float32) =
+                      let world =
+                          TestBuilders.minimalWorld ()
+                          |> TestBuilders.worldWithBallAt (float x * 1.0<meter>) (float y * 1.0<meter>)
+
+                      let frame = world.Home.Frame
+
+                      let slot =
+                          MatchWorld.activeSlots frame
+                          |> Seq.filter (fun s ->
+                              (MatchWorld.profileOf ctx ClubSide.Home s).Role <> SlotRole.Goalkeeper)
+                          |> Seq.head
+
+                      frame.PosX[slot] <- x
+                      frame.PosY[slot] <- y
+
+                      frame.BodyFacing[slot] <-
+                          float32 (atan2 (-float y) (float (MatchMath.goalX ClubSide.Home) - float x))
+
+                      let xg = PlayerDecision.xGValue ctx world ClubSide.Home slot
+                      let inputs = PlayerDecision.decisionInputs ctx world ClubSide.Home slot 0<subtick>
+                      xg, inputs.PlannerOptions |> Array.exists (fun (code, _, _) -> code = 2)
+
+                  let floor = ctx.Config.ExpectedValue.ShotMinimumChance
+                  let nearXg, nearShot = shotFrom 40.0f 0.0f
+                  let wideXg, wideShot = shotFrom 50.0f 22.0f
+                  let _, farShot = shotFrom 25.0f 8.0f
+
+                  Expect.isGreaterThanOrEqual nearXg floor "a central shot from 12.5 m clears the floor"
+                  Expect.isTrue nearShot "and is an option"
+                  Expect.isLessThan wideXg floor "a shot from the byline 22 m wide is speculative"
+                  Expect.isFalse wideShot "the carrier keeps the ball instead"
+                  Expect.isFalse farShot "a shot from 28 m is beyond the reach a carrier shoots from") ]

@@ -23,7 +23,8 @@ module DecisionValue =
     /// Chance a pass arrives, from the intercept race margin (steps) and the passer's Passing: a good passer
     /// weights and places the ball so the receiver gets it earlier than the race of a plain ball says.
     let passCompletion (e: ExpectedValueConfig) (passing: float) (margin: int) : float =
-        let effective = float margin + e.PassSkillSteps * (passing - 60.0) / 40.0
+        let effective =
+            float margin - e.PassMarginCentre + e.PassSkillSteps * (passing - 60.0) / 40.0
 
         e.PassCompletionFloor
         + (e.PassCompletionCeiling - e.PassCompletionFloor)

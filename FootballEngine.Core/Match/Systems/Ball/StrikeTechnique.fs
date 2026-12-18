@@ -91,7 +91,6 @@ module StrikeTechnique =
 
             let opponents =
                 MatchWorld.opponentsNear
-                    ctx
                     world
                     side
                     (MatchWorld.posX frame slot)

@@ -235,8 +235,9 @@ module BeliefFit =
         else
             (ascend [| (0.0, 1.0) |] [| e.ClearConcession |] score)[0]
 
-    /// Pass completion floor + (ceiling - floor) / (1 + exp(-(margin + steps * (passing - 60) / 40) / scale)) by
-    /// maximum likelihood. Passes are grouped by margin and whole points of Passing first, which keeps the grid fast.
+    /// Pass completion floor + (ceiling - floor) / (1 + exp(-(margin - centre + steps * (passing - 60) / 40) / scale))
+    /// by maximum likelihood: a grid that keeps the search from a poor local optimum, then a joint ascent. Passes are
+    /// grouped by margin and whole points of Passing first, which keeps the grid fast.
     let private fitPasses (corpus: Corpus) =
         let groups =
             corpus.Passes
@@ -247,31 +248,45 @@ module BeliefFit =
                         float ps.Length,
                         float (ps |> Array.filter _.Completed |> Array.length)))
 
-        let mutable best = (nan, nan, nan, nan, -infinity)
+        let likelihood (scale: float) (ceiling: float) (floor: float) (steps: float) (centre: float) =
+            if floor >= ceiling then
+                -infinity
+            else
+                let mutable total = 0.0
 
-        for scale in logGrid 0.5 40.0 30 do
-            for steps in [| 0.0; 3.0; 6.0; 12.0; 20.0 |] do
-                for ceiling in [| for k in 0..30 -> 0.7 + 0.01 * float k |] do
-                    for floor in [| for k in 0..18 -> 0.05 * float k |] do
-                        if floor < ceiling then
-                            let mutable total = 0.0
+                for struct (margin, passing, n, hits) in groups do
+                    let p =
+                        floor
+                        + (ceiling - floor)
+                          / (1.0 + exp (-(margin - centre + steps * (passing - 60.0) / 40.0) / scale))
 
-                            for struct (margin, passing, n, hits) in groups do
-                                let p =
-                                    floor
-                                    + (ceiling - floor)
-                                      / (1.0 + exp (-(margin + steps * (passing - 60.0) / 40.0) / scale))
+                    let p = min (1.0 - 1e-9) (max 1e-9 p)
+                    total <- total + hits * log p + (n - hits) * log (1.0 - p)
 
-                                let p = min (1.0 - 1e-9) (max 1e-9 p)
-                                total <- total + hits * log p + (n - hits) * log (1.0 - p)
+                total
 
-                            let _, _, _, _, bestScore = best
+        let mutable best = (nan, nan, nan, nan, nan, -infinity)
+
+        for scale in logGrid 0.5 40.0 20 do
+            for steps in [| 0.0; 3.0; 6.0; 12.0 |] do
+                for centre in [| for k in 0..8 -> -1.0 + 0.5 * float k |] do
+                    for ceiling in [| for k in 0..15 -> 0.7 + 0.02 * float k |] do
+                        for floor in [| for k in 0..18 -> 0.05 * float k |] do
+                            let total = likelihood scale ceiling floor steps centre
+                            let _, _, _, _, _, bestScore = best
 
                             if total > bestScore then
-                                best <- (scale, ceiling, floor, steps, total)
+                                best <- (scale, ceiling, floor, steps, centre, total)
 
-        let scale, ceiling, floor, steps, _ = best
-        scale, ceiling, floor, steps
+        let scale, ceiling, floor, steps, centre, _ = best
+
+        let p =
+            ascend
+                [| (0.5, 40.0); (0.3, 1.0); (0.0, 0.95); (0.0, 40.0); (-10.0, 10.0) |]
+                [| scale; ceiling; floor; steps; centre |]
+                (fun p -> likelihood p[0] p[1] p[2] p[3] p[4])
+
+        p[0], p[1], p[2], p[3], p[4]
 
     let private printBands (title: string) (bands: BeliefAudit.BandCheck[]) =
         printfn "  %s" title
@@ -554,7 +569,7 @@ module BeliefFit =
             summary corpus
             let floor, peak, threatDecay, widthPower = fitThreat e corpus
             let shot = fitShots e corpus
-            let passScale, ceiling, passFloor, steps = fitPasses corpus
+            let passScale, ceiling, passFloor, steps, centre = fitPasses corpus
             let carry, advance = fitCarries e corpus
             let hold = fitHolds e corpus
             let crossScale, conversion, retention = fitCrosses e corpus
@@ -572,7 +587,13 @@ module BeliefFit =
                 shot[3]
                 shot[4]
 
-            printfn "  fit: pass scale %.2f ceiling %.3f floor %.3f skill steps %.1f" passScale ceiling passFloor steps
+            printfn
+                "  fit: pass scale %.2f ceiling %.3f floor %.3f skill steps %.1f centre %.2f"
+                passScale
+                ceiling
+                passFloor
+                steps
+                centre
 
             printfn
                 "  fit: carry base %.3f skill %.4f pressure %.3f block %.3f advance %.2f m | hold near %.3f range %.1f m relief %.2f floor %.3f"
@@ -617,6 +638,7 @@ module BeliefFit =
                             PassCompletionCeiling = nextCeiling
                             PassCompletionFloor = min (mean e.PassCompletionFloor passFloor) (nextCeiling - 0.01)
                             PassSkillSteps = mean e.PassSkillSteps steps
+                            PassMarginCentre = mean e.PassMarginCentre centre
                             CarryKeepBase = mean e.CarryKeepBase carry[0]
                             CarrySkillWeight = mean e.CarrySkillWeight carry[1]
                             CarryPressurePenalty = mean e.CarryPressurePenalty carry[2]
@@ -647,6 +669,7 @@ module BeliefFit =
               "PassCompletionCeiling", e.PassCompletionCeiling
               "PassCompletionFloor", e.PassCompletionFloor
               "PassSkillSteps", e.PassSkillSteps
+              "PassMarginCentre", e.PassMarginCentre
               "CarryKeepBase", e.CarryKeepBase
               "CarrySkillWeight", e.CarrySkillWeight
               "CarryPressurePenalty", e.CarryPressurePenalty

@@ -99,7 +99,7 @@ module KeeperSaveTests =
         BallPhysics.applyImpulse
             world
             impulse
-            (TrajectoryIntent.Struck(shooter, speed * 1.0<meterPerSecond>, 0.0, 0.3))
+            (TrajectoryIntent.Struck(shooter, speed * 1.0<meterPerSecond>, Vec2.create 0.0<meter> 0.0<meter>, 0.3))
             None
 
         let mutable dived, saved, crossed = false, false, false

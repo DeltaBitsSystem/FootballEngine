@@ -24,10 +24,10 @@ module Shot =
 
         let xg = PlayerDecision.xGValue ctx.Ctx world side slot
         // Bodies in the lane block the ball, not the strike: only pressure on the shooter widens his error.
-        let openness =
-            1.0
-            - cfg.Actions.ShotPressureError
-              * MatchMath.clamp01 (float (MatchWorld.opponentsNear ctx.Ctx world side x y 6.0) / 4.0)
+        let pressure =
+            MatchMath.clamp01 (float (MatchWorld.opponentsNear world side x y 6.0) / 4.0)
+
+        let openness = 1.0 - cfg.Actions.ShotPressureError * pressure
 
         let radius = float cfg.Ball.Radius
         let goalLineX = float (MatchMath.goalX side)
@@ -72,19 +72,35 @@ module Shot =
         // Low finishes are the percentage choice, so intended height is skewed toward the ground.
         let intendedZ = height * height * frameTop
 
+        // Most strikes are clean and stray a few degrees; a mis-hit (skewed off the outside, scuffed, struck under
+        // the ball) goes wider, slower and higher, so a bad miss is visibly a bad contact.
+        let a = cfg.Actions
+
+        let misHitChance =
+            MatchMath.clamp01 (
+                a.ShotMisHitBase
+                + a.ShotMisHitSkill * (1.0 - finishing)
+                + a.ShotMisHitPressure * pressure
+            )
+
+        let struct (contact, rng2) = Rng.double rng2
+        let misHit = contact < misHitChance
+
         let error =
-            (cfg.Actions.ShotErrorBase + cfg.Actions.ShotErrorSkill * (1.0 - finishing))
+            (a.ShotErrorBase + a.ShotErrorSkill * (1.0 - finishing))
             * (2.0 - openness)
+            * (if misHit then a.ShotMisHitSpread else 1.0)
 
         let reach = sqrt (goalDistanceX * goalDistanceX + (intendedY - float y) ** 2.0)
         let struct (lateralError, rng3) = Rng.normal 0.0 (error * reach) rng2
 
         let struct (verticalError, rng4) =
-            Rng.normal 0.0 (error * cfg.Actions.ShotVerticalErrorRatio * reach) rng3
+            Rng.normal 0.0 (error * a.ShotVerticalErrorRatio * reach) rng3
 
+        let lift = if misHit then a.ShotMisHitLift * reach else 0.0
         let aimY = intendedY + lateralError
         // A strike aimed below the ground is a skidding shot along the turf.
-        let aimZ = max 0.0 (intendedZ + verticalError)
+        let aimZ = max 0.0 (intendedZ + verticalError + lift)
 
         // Tucking a finish inside the post is done with the side of the foot, so placement costs power: the keeper
         // gets more time on the shots aimed furthest from him. From range the side foot gives way to the instep,
@@ -97,8 +113,7 @@ module Shot =
             min
                 (float cfg.Ball.MaxShotSpeed)
                 (power * (1.0 - cfg.Actions.ShotPlacementSpeedCost * placement * sideFoot))
-
-        let angle = atan2 (aimY - float y) goalDistanceX
+            * (if misHit then a.ShotMisHitPace else 1.0)
 
         // Placed finishes curl the ball back toward the aim point; the solver keeps the target, only the path bends.
         let struct (curl, rng') = Rng.uniform 0.0 1.0 rng4
@@ -158,7 +173,7 @@ module Shot =
             world
             buffer
             impulse
-            (TrajectoryIntent.Struck(pid, speed * 1.0<meterPerSecond>, angle, xg))
+            (TrajectoryIntent.Struck(pid, speed * 1.0<meterPerSecond>, Vec2.create x y, xg))
             (Some arrival)
 
         rng'

@@ -399,6 +399,8 @@ type ContactActionConfig =
         ShieldOffset: float<meter>
         NewImpactThreshold: float<meterPerSecond>
         CarelessRelativeSpeed: float<meterPerSecond>
+        /// Closing speed below which a boot that brushes a leg is incidental contact rather than a trip.
+        TripCarelessSpeed: float<meterPerSecond>
         RecklessRelativeSpeed: float<meterPerSecond>
         ExcessiveRelativeSpeed: float<meterPerSecond>
         DangerousBallFirstSpeed: float<meterPerSecond>
@@ -507,6 +509,18 @@ type ActionsConfig =
         ShotRangePlacementFloor: float
         /// Share by which four opponents within 6 m widen the shooter's error (the error grows by up to this share).
         ShotPressureError: float
+        /// Chance that a world-class finisher, unopposed, mis-hits the strike (skews or scuffs it).
+        ShotMisHitBase: float
+        /// Extra mis-hit chance of a finisher at 0 rather than 100.
+        ShotMisHitSkill: float
+        /// Extra mis-hit chance with four or more opponents within 6 m.
+        ShotMisHitPressure: float
+        /// Direction error of a mis-hit as a multiple of the clean strike's.
+        ShotMisHitSpread: float
+        /// Share of the strike speed a mis-hit keeps.
+        ShotMisHitPace: float
+        /// Mean extra elevation (rad) of a mis-hit: a ball struck under its centre climbs.
+        ShotMisHitLift: float
         CrossArrivalHeight: float<meter>
         DuelSteepness: float
         DuelMomentumBonus: float
@@ -1150,6 +1164,9 @@ type ExpectedValueConfig =
         PassCompletionFloor: float
         /// Margin steps an excellent passer (Passing 100) gains over an average one (60): weight and accuracy.
         PassSkillSteps: float
+        /// Race margin, in intercept steps, at which a pass is halfway from the floor to the ceiling: a receiver who
+        /// only ties the race still has to beat the defender to the touch, so completion rises a step later.
+        PassMarginCentre: float
         /// Lowest race margin a carrier still considers; below it the pass is not on at all.
         PassMinimumMargin: int
         /// Metres a carry gains before the next decision.
@@ -1181,6 +1198,10 @@ type ExpectedValueConfig =
         /// Largest angle in radians between the carrier's body facing and the goal at which a shot is an option;
         /// beyond it the carrier has to turn first.
         ShotTurnLimit: float
+        /// Smallest believed chance at which a shot is an option at all; below it the carrier keeps the ball.
+        ShotMinimumChance: float
+        /// Farthest distance from goal at which a shot is an option.
+        ShotMaximumDistance: float<meter>
         /// Lost keep chance per opponent standing in the carrier's path to goal.
         CarryBlockPenalty: float
         /// How far ahead, inside a cone toward goal, an opponent blocks a carry.
@@ -2115,6 +2136,9 @@ module BalanceConfig =
           ShieldOffset = 0.34<meter>
           NewImpactThreshold = 0.72<meterPerSecond>
           CarelessRelativeSpeed = 1.2<meterPerSecond>
+          // Two players stepping together tangle their feet without either being careless; referees play on, and
+          // calling every brush sent the foul count well past the top-flight ~23 per match.
+          TripCarelessSpeed = 0.8<meterPerSecond>
           // Read against the offender's own speed. A defender at a jog (3-4 m/s) who catches the leg is careless;
           // reckless needs the momentum of a committed run, and excessive force near top sprint (8.5 m/s) into the
           // leg, which keeps straight reds near the top-flight ~0.1 per match.
@@ -2202,8 +2226,11 @@ module BalanceConfig =
           // Shots that reach the keeper decide the conversion by distance: 0.22 lands about four in ten on target
           // (Training validate) and scores 35-40 % inside 6 m but 4-5 % from 20 m, as real strikes do; the skill share
           // still makes a poor finisher (0.3) spray far wider than a good one (0.9).
-          ShotErrorBase = 0.14
-          ShotErrorSkill = 0.26
+          // A clean strike strays a few degrees (an average finisher ~5.5 degrees, where one gaussian of 12.5 degrees
+          // sent clean, full-pace strikes metres wide); the wide misses come from the mis-hits below, which also lose
+          // pace and climb, so a miss looks like a bad contact. Validate: 43 % on target, 12.7 % conversion.
+          ShotErrorBase = 0.06
+          ShotErrorSkill = 0.12
           ShotVerticalErrorRatio = 0.6
           ShotPostMargin = 1.2<meter>
           ShotDistanceToGoalMultiplier = 0.02
@@ -2227,6 +2254,13 @@ module BalanceConfig =
           // A shot with bodies around the shooter is snatched: at 0.3 shots from inside 11 m went in about half the
           // time, against about a third for close-range chances in top flights.
           ShotPressureError = 0.8
+          // About one strike in six is struck poorly by an average finisher; a crowded snatch at it doubles that.
+          ShotMisHitBase = 0.08
+          ShotMisHitSkill = 0.3
+          ShotMisHitPressure = 0.3
+          ShotMisHitSpread = 3.5
+          ShotMisHitPace = 0.7
+          ShotMisHitLift = 0.06
           // Crosses are aimed at head height: at 0.9 m met crosses were trapped and lost in the box, and about 3 % of
           // them were scored against 5 to 6 % in top flights.
           CrossArrivalHeight = 1.8<meter>
@@ -2911,27 +2945,32 @@ module BalanceConfig =
 
     let defaultExpectedValue: ExpectedValueConfig =
         { // The possession and pass beliefs below are not tuned by hand: they are the engine's own statistics,
-          // fitted by `FootballEngine.Lab fit-beliefs` (32 matches, 8 damped rounds) and checked on held-out seeds by the
-          // BeliefCalibration suite. Refit them after any change that moves outcomes.
-          ThreatPeak = 0.13892
-          ThreatDecay = 12.3<meter>
-          ThreatWidthPower = 0.57922
-          ThreatFloor = 0.009585
-          PassMarginScale = 0.5165
-          PassCompletionCeiling = 0.92249
-          PassCompletionFloor = 0.83
-          PassSkillSteps = 3.001
+          // fitted by `FootballEngine.Lab fit-beliefs` (24 matches, 6 damped rounds, after the shot mis-hit model) and
+          // checked on held-out seeds by the BeliefCalibration suite. The rounds swing between a side that shoots more
+          // and one that passes more, so the pass curve and the carry pressure take the last round's maximum likelihood
+          // instead of the damped mean. Refit them after any change that moves outcomes.
+          ThreatPeak = 0.25031
+          ThreatDecay = 11.413<meter>
+          ThreatWidthPower = 0.026889
+          ThreatFloor = 0.0087428
+          PassMarginScale = 0.5
+          PassCompletionCeiling = 0.91878
+          PassCompletionFloor = 0.79
+          PassSkillSteps = 0.0
+          PassMarginCentre = 1.0
           PassMinimumMargin = -6
-          CarryAdvance = 1.0<meter>
-          CarryKeepBase = 0.85
+          CarryAdvance = 0.50544<meter>
+          CarryKeepBase = 0.99718
           // Zero: the duel itself already reads Dribbling against Tackling. Adding it to the belief made a skilled
           // side hold the ball on longer than the duel pays and turned +20 in either attribute into a losing side.
-          CarrySkillWeight = 4.9679e-07
-          CarryPressurePenalty = 0.055
+          CarrySkillWeight = 0.00003713
+          CarryPressurePenalty = 0.01
           PressureRadius = 4.0<meter>
-          // Fitted with the beliefs above (FootballEngine.Lab fit-beliefs).
-          ShotChanceScale = 0.23442
-          ShotChanceAnglePower = 2.699
+          // Fitted by maximum likelihood on the held-out corpus once mis-hits were in: a shot from 6-11 m scores about
+          // one time in four, which the older, steeper angle power believed at half that, so carriers did not work the
+          // ball into the box.
+          ShotChanceScale = 0.36
+          ShotChanceAnglePower = 2.0
           ShotFinishingFloor = 0.17088
           // Fitted (FootballEngine.Lab fit-beliefs): four opponents around the shooter cost him only a few percent of the
           // chance; in the engine the bodies in the lane decide a shot, not the press around it.
@@ -2945,26 +2984,32 @@ module BalanceConfig =
           ShotBlockBodyWidth = 0.5<meter>
           // About 100 degrees: a striker can open the hips across the body, but nobody shoots at a goal behind him.
           ShotTurnLimit = 1.75
-          // A settled block of four or five in front leaves a carry little chance; space ahead is what a carry needs.
-          CarryBlockPenalty = 0.025
+          // Below about one in seventy a shot gives the ball away for nothing a team-mate could not do better with it.
+          // With the calibrated, flatter shot belief a floor of 0.008 and a 30 m reach let 25-32 m strikes through
+          // (median shot 25.7 m, a quarter inside the box); this floor and reach keep the median near 18 m.
+          ShotMinimumChance = 0.015
+          ShotMaximumDistance = 25.0<meter>
+          // Fitted: a settled block in front costs a carry almost nothing in the engine, where the ball is lost to a
+          // challenge near it, not to bodies ahead. A prior of 0.025 believed 7 % loss where 1 % happened.
+          CarryBlockPenalty = 0.0006907
           CarryBlockRange = 15.0<meter>
           // Fitted on the default corpus once crosses were aimed into the zone and attacked: about one cross in five
           // is met, and a met cross ends in a goal about one time in twenty, near the top-flight rates.
-          CrossBaseSuccess = 0.16984
-          HeaderConversion = 0.081422
+          CrossBaseSuccess = 0.20502
+          HeaderConversion = 0.075374
           // A prior until the fit measures it: a cross nobody meets is often still the attack's ball, as a corner,
           // a throw-in or a second ball. Counting every miss as the ball lost made crossing worth less than holding
           // the ball out wide, and a refit removed crosses from the game.
-          CrossRetention = 0.49926
+          CrossRetention = 0.56964
           // A cleared ball is usually won back by the side that cleared it or goes out; it gives up a third of the
           // threat the opponent held. Too rare in the corpus to fit yet, so it stays at this prior.
           ClearConcession = 0.3
           // Fitted (FootballEngine.Lab fit-beliefs). Without it a ball taken in space was believed safe, and lost about one
           // time in twenty, half again as often as the belief allowed.
-          LossFloor = 0.036132
-          LossNear = 0.56184
-          LossRange = 9.546<meter>
-          SupportRelief = 0.23874
+          LossFloor = 0.096436
+          LossNear = 0.41248
+          LossRange = 8.743<meter>
+          SupportRelief = 0.21863
           SupportDistance = 10.0<meter>
           // The old utilities spanned ~1 for options a few hundredths of a goal apart.
           StyleValue = 0.02

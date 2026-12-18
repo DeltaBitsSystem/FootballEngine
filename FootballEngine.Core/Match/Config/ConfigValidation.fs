@@ -23,6 +23,7 @@ module ConfigValidation =
                 "PassCompletionCeiling", e.PassCompletionCeiling, 0.3, 1.0
                 "PassCompletionFloor", e.PassCompletionFloor, 0.0, 0.95
                 "PassSkillSteps", e.PassSkillSteps, 0.0, 40.0
+                "PassMarginCentre", e.PassMarginCentre, -10.0, 10.0
                 "CarryAdvance", float e.CarryAdvance, 0.5, 20.0
                 "CarryKeepBase", e.CarryKeepBase, 0.0, 1.0
                 "CarrySkillWeight", e.CarrySkillWeight, 0.0, 0.05
@@ -36,6 +37,8 @@ module ConfigValidation =
                 "ShotBlockShare", e.ShotBlockShare, 0.0, 1.0
                 "ShotBlockBodyWidth", float e.ShotBlockBodyWidth, 0.0, 3.0
                 "ShotTurnLimit", e.ShotTurnLimit, 0.5, System.Math.PI
+                "ShotMinimumChance", e.ShotMinimumChance, 0.0, 0.2
+                "ShotMaximumDistance", float e.ShotMaximumDistance, 11.0, 50.0
                 "CarryBlockPenalty", e.CarryBlockPenalty, 0.0, 1.0
                 "CarryBlockRange", float e.CarryBlockRange, 1.0, 40.0
                 "CrossBaseSuccess", e.CrossBaseSuccess, 0.0, 1.0
@@ -942,6 +945,11 @@ module ConfigValidation =
           then
               yield "ContactAction foul speed thresholds must be positive and strictly ordered"
           if
+              c.TripCarelessSpeed < 0.0<meterPerSecond>
+              || c.TripCarelessSpeed > c.CarelessRelativeSpeed
+          then
+              yield "ContactAction.TripCarelessSpeed must be in [0, CarelessRelativeSpeed]"
+          if
               c.DangerousBallFirstSpeed < c.RecklessRelativeSpeed
               || c.DangerousBallFirstSpeed > c.ExcessiveRelativeSpeed
           then
@@ -1206,6 +1214,15 @@ module ConfigValidation =
               || a.ShotPressureError > 1.0
           then
               yield "Actions.ShotPressureError must be in [0, 1]"
+          for name, value, minimum, maximum in
+              [ "ShotMisHitBase", a.ShotMisHitBase, 0.0, 1.0
+                "ShotMisHitSkill", a.ShotMisHitSkill, 0.0, 1.0
+                "ShotMisHitPressure", a.ShotMisHitPressure, 0.0, 1.0
+                "ShotMisHitSpread", a.ShotMisHitSpread, 1.0, 10.0
+                "ShotMisHitPace", a.ShotMisHitPace, 0.2, 1.0
+                "ShotMisHitLift", a.ShotMisHitLift, 0.0, 0.5 ] do
+              if not (System.Double.IsFinite value) || value < minimum || value > maximum then
+                  yield $"Actions.{name} must be finite and in [{minimum}, {maximum}]"
           if
               not (System.Double.IsFinite(float a.CrossArrivalHeight))
               || a.CrossArrivalHeight < 0.0<meter>

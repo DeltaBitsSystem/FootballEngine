@@ -85,7 +85,7 @@ module ShotBlockTests =
         BallPhysics.applyImpulse
             world
             impulse
-            (TrajectoryIntent.Struck(shooter, speed * 1.0<meterPerSecond>, 0.0, 0.1))
+            (TrajectoryIntent.Struck(shooter, speed * 1.0<meterPerSecond>, Vec2.create 0.0<meter> 0.0<meter>, 0.1))
             None
 
         let mutable lunged, touched = false, false
