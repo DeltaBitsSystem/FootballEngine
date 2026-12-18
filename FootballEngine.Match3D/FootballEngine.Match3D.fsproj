@@ -8,7 +8,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <Compile Include="ReversedDepth.fs"/>
         <Compile Include="StadiumLayout.fs"/>
         <Compile Include="ViewerMesh.fs"/>
         <Compile Include="PitchMarkings.fs"/>
@@ -33,10 +32,8 @@
         <Compile Include="Boards\BoardArt.fs"/>
         <Compile Include="Frame\FramePlan.fs"/>
         <Compile Include="Gpu\PipelineCache.fs"/>
-        <Compile Include="DirectionalShadowPass.fs"/>
         <Compile Include="ProceduralScenePass.fs"/>
         <Compile Include="PitchControlPass.fs"/>
-        <Compile Include="HdrOutputPass.fs"/>
         <Compile Include="MatchHudInvalidation.fs"/>
         <Compile Include="PlayReading.fs"/>
         <Compile Include="MatchHudRenderer.fs"/>

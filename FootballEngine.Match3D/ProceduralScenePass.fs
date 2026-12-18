@@ -22,7 +22,7 @@ module ProceduralScenePassSettings =
           VertexCount = 12u
           InstanceCount = 180u * 180u
           WriteDepth = true
-          DepthCompare = ReversedDepth.nearer
+          DepthCompare = Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
           AlphaToCoverage = true }
 
     let sky =
@@ -31,7 +31,7 @@ module ProceduralScenePassSettings =
           VertexCount = 3u
           InstanceCount = 1u
           WriteDepth = false
-          DepthCompare = ReversedDepth.nearerOrEqual
+          DepthCompare = Fenix.Engine.Render.WebGPU.ReversedDepth.nearerOrEqual
           AlphaToCoverage = false }
 
 /// Vertex-ID passes reuse scene bindings without allocating or uploading generated geometry. The pipeline belongs to

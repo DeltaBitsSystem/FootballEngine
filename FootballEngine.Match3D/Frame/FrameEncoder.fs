@@ -3,6 +3,7 @@
 namespace FootballEngine.Client.Match3D
 
 open Fenix.Gpu
+open Fenix.Engine.Render.WebGPU
 open Silk.NET.WebGPU
 
 /// Everything one frame's encoding reads; built by the façade after the pure scene has been uploaded.
@@ -18,8 +19,7 @@ type FrameEncoding =
         ShowPitchControl: bool
         /// Off while inspecting assets, where panels would hide the subject.
         ShowHud: bool
-        Draws: Draw<GpuMesh> list
-        StaticShadowsReady: bool
+        Draws: ResizeArray<Draw<GpuMesh>>
         ShowGrassDetail: bool
     }
 
@@ -40,37 +40,30 @@ module FrameEncoder =
                 if draw.Shadow = role then
                     ViewerSystems.encode renderPass draw
 
-        match pass with
-        | ShadowPass ->
-            // Static casters are rendered once; later frames copy the cached depth and add only moving geometry.
-            if not frame.StaticShadowsReady then
-                for target in [ PitchStatic; SurroundStatic ] do
-                    let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, target)
-
-                    try
-                        drawShadow renderPass StaticCaster
-                    finally
-                        renderPass.End()
-
-            scene.Shadows.CopyStatic(encoder)
-            let renderPass = scene.Shadows.Begin(encoder, scene.CameraGroup, PitchDynamic)
+        let shadowPass casters role =
+            let renderPass = scene.Shadows.Begin(encoder, casters)
 
             try
-                drawShadow renderPass DynamicCaster
+                renderPass.SetBindGroup(0, scene.CameraGroup)
+                drawShadow renderPass role
             finally
                 renderPass.End()
+
+        match pass with
+        | ShadowPass ->
+            // Static casters are rendered once; later frames restore the cached depth and add only moving geometry.
+            if not scene.Shadows.StaticReady then
+                shadowPass ShadowCasters.Static StaticCaster
+                shadowPass ShadowCasters.WideStatic StaticCaster
+
+            shadowPass ShadowCasters.Dynamic DynamicCaster
         | PitchControlPass ->
             if frame.ShowPitchControl then
                 frame.PitchControl.Dispatch(encoder)
         | MainPass ->
-            let color =
-                ColorAttachment.resolve
-                    frame.Targets.Color.View
-                    frame.Output.SceneView
-                    (ClearColor(0.015, 0.045, 0.065, 1.0))
+            let color = frame.Targets.ColorAttachment(ClearColor(0.015, 0.045, 0.065, 1.0))
 
-            let depth =
-                Fenix.Engine.Render.WebGPU.ReversedDepth.clearAttachment frame.Targets StoreOp.Store
+            let depth = ReversedDepth.clearAttachment frame.Targets StoreOp.Store
 
             let renderPass = encoder.BeginRenderPass(color, depth)
 

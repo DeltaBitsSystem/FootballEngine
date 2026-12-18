@@ -16,7 +16,7 @@ type ViewerAssets =
         Environment: HdrEnvironmentData
         Surfaces: SurfaceTexturePack
         Lighting: HdrLightingSettings
-        Shadow: DirectionalShadowSettings
+        Shadow: ShadowCoverage
         Sun: SunState
         LightViewProjection: Matrix4x4
         Boards: BoardConfig
@@ -156,8 +156,10 @@ module ViewerAssets =
             match HdrLighting.validate settings with
             | Error message -> Error $"Invalid viewer exposure: {message}"
             | Ok lighting ->
-                SceneBuilder.matrixOfElements (DirectionalShadow.matrixData shadow lighting.SunDirection)
-                |> Result.map (fun lightViewProjection ->
+                let lightViewProjection =
+                    DirectionalShadow.viewProjection shadow lighting.SunDirection
+
+                Ok
                     { Kit = kitMesh
                       KitTextures = kitTextures
                       Character = shared.Character
@@ -172,4 +174,4 @@ module ViewerAssets =
                           EnvironmentIntensity = lighting.EnvironmentIntensity }
                       LightViewProjection = lightViewProjection
                       Boards = shared.Boards
-                      BoardTypefaces = shared.BoardTypefaces })
+                      BoardTypefaces = shared.BoardTypefaces }

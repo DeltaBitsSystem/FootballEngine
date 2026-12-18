@@ -35,32 +35,6 @@ module SceneBuilder =
     /// At broadcast height the grass blades are subpixel; drawing them would add shimmer instead of detail.
     let grassDetailVisible (cameraHeight: float32) = cameraHeight < 12.0f
 
-    /// Rows are M11..M44 in order, the same element order DirectionalShadow.matrixData produces.
-    let matrixOfElements (values: float32[]) : Result<Matrix4x4, string> =
-        if values.Length <> 16 then
-            Error $"a 4x4 matrix needs 16 elements, got {values.Length}"
-        else
-            Ok(
-                Matrix4x4(
-                    values[0],
-                    values[1],
-                    values[2],
-                    values[3],
-                    values[4],
-                    values[5],
-                    values[6],
-                    values[7],
-                    values[8],
-                    values[9],
-                    values[10],
-                    values[11],
-                    values[12],
-                    values[13],
-                    values[14],
-                    values[15]
-                )
-            )
-
     let private playerRoot (player: RenderPlayer) =
         (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
 
@@ -87,6 +61,17 @@ module SceneBuilder =
                     error <- ValueSome(InvalidFrame "a render frame cannot have multiple ball carriers")
                 else
                     carrier <- ValueSome player
+
+            if
+                error.IsNone
+                && not (
+                    Double.IsFinite player.Position.X
+                    && Double.IsFinite player.Position.Y
+                    && Double.IsFinite player.Height
+                    && Double.IsFinite player.BodyFacing
+                )
+            then
+                error <- ValueSome(InvalidFrame $"player {int player.Id} has a non-finite pose")
 
             if error.IsNone then
                 if player.VisualSlot < 0 || player.VisualSlot >= SceneRoot.teamSize then
@@ -193,6 +178,33 @@ module SceneBuilder =
             transforms[SceneRoot.carrierMarker] <- hidden
             Vector3(ballPosition.X, 1.0f, ballPosition.Z)
 
+    let private finite (m: Matrix4x4) =
+        Single.IsFinite m.M11
+        && Single.IsFinite m.M12
+        && Single.IsFinite m.M13
+        && Single.IsFinite m.M14
+        && Single.IsFinite m.M21
+        && Single.IsFinite m.M22
+        && Single.IsFinite m.M23
+        && Single.IsFinite m.M24
+        && Single.IsFinite m.M31
+        && Single.IsFinite m.M32
+        && Single.IsFinite m.M33
+        && Single.IsFinite m.M34
+        && Single.IsFinite m.M41
+        && Single.IsFinite m.M42
+        && Single.IsFinite m.M43
+        && Single.IsFinite m.M44
+
+    /// Wind phase is float32 on the GPU; wrapping keeps it precise after hours of play, and a seek before kick-off
+    /// still wraps into [0, 3600).
+    let windPhase (seconds: float) =
+        if Double.IsFinite seconds then
+            let wrapped = seconds % 3600.0
+            if wrapped < 0.0 then wrapped + 3600.0 else wrapped
+        else
+            0.0
+
     let private cameraFor
         (inspection: ViewerCameraFrame option)
         (mode: ViewerCamera)
@@ -206,7 +218,13 @@ module SceneBuilder =
         let viewProjection = ViewerCamera.viewProjection aspect frame
         let mutable inverse = Matrix4x4.Identity
 
-        if Matrix4x4.Invert(viewProjection, &inverse) then
+        // Invert reports success for a NaN matrix, so a lens at its own target must be caught by the result.
+        if
+            Matrix4x4.Invert(viewProjection, &inverse)
+            && finite viewProjection
+            && finite inverse
+            && Vector3.DistanceSquared(frame.Position, frame.Target) > 1e-8f
+        then
             let state: CameraState =
                 { ViewProjection = viewProjection
                   Inverse = inverse
@@ -222,8 +240,18 @@ module SceneBuilder =
 
     /// Builds into caller-owned scratch buffers with zero per-frame array allocations.
     let buildInto (scratch: SceneScratch) (input: SceneInput) : Result<SceneFrame, SceneError> =
+        let ball = input.Frame.Ball
+
         if input.JointPalettes.Length <> SceneRoot.paletteSlots * input.JointCount then
             Error(InvalidPalettes "procedural palette cardinality does not match the canonical rig")
+        elif
+            not (
+                Double.IsFinite ball.Position.X
+                && Double.IsFinite ball.Position.Y
+                && Double.IsFinite ball.Height
+            )
+        then
+            Error(InvalidFrame "the ball has a non-finite position")
         else
             match seatPlayersInto scratch.Seats input.Frame.Players with
             | Error err -> Error err
@@ -237,8 +265,7 @@ module SceneBuilder =
                         { Camera = camera
                           Sun = input.Sun
                           LightViewProjection = input.LightViewProjection
-                          // Wind phase is float32 on the GPU; wrapping keeps it precise after hours of play.
-                          TimeSeconds = input.TimeSeconds % 3600.0
+                          TimeSeconds = windPhase input.TimeSeconds
                           RootTransforms = scratch.Transforms
                           JointPalettes = input.JointPalettes
                           ShowGrassDetail = grassDetailVisible camera.Position.Y

@@ -11,7 +11,7 @@ type SceneResourceInputs =
       Character: CharacterAssetData
       KitTextures: KitTextureData
       BoardLayerCount: int
-      Shadow: DirectionalShadowSettings
+      Shadow: ShadowCoverage
       Samples: uint32
       DepthFormat: TextureFormat }
 
@@ -31,7 +31,7 @@ type SceneResources
         dress: GpuBuffer,
         boardStrips: GpuTexture,
         scoreboard: GpuTexture,
-        shadows: DirectionalShadowPass,
+        shadows: Fenix.Engine.Render.WebGPU.DirectionalShadowPass,
         grass: ProceduralScenePass,
         sky: ProceduralScenePass
     ) =
@@ -207,21 +207,23 @@ type SceneResources
 
         let kitInstances =
             owner.Own(
-                TypedBuffer.create
-                    gpu
-                    "stadium kit instances"
-                    (BufferUsage.Storage ||| BufferUsage.CopyDst)
-                    (Array.zeroCreate<Vector4> (StadiumGeometry.instanceCapacity * StadiumGeometry.instanceVectors))
+                gpu.CreateBuffer(
+                    "stadium kit instances",
+                    (BufferUsage.Storage ||| BufferUsage.CopyDst),
+                    uint64 ((StadiumGeometry.instanceCapacity * StadiumGeometry.instanceVectors))
+                    * uint64 sizeof<Vector4>
+                )
             )
 
         // What each player wears and looks like; rewritten when the players on the pitch change, never per frame.
         let dress =
             owner.Own(
-                TypedBuffer.create
-                    gpu
-                    "athlete dress"
-                    (BufferUsage.Storage ||| BufferUsage.CopyDst)
-                    (Array.zeroCreate<Vector4> (AthleteDress.HeaderVectors + SceneRoot.count * AthleteDress.SlotVectors))
+                gpu.CreateBuffer(
+                    "athlete dress",
+                    (BufferUsage.Storage ||| BufferUsage.CopyDst),
+                    uint64 ((AthleteDress.HeaderVectors + SceneRoot.count * AthleteDress.SlotVectors))
+                    * uint64 sizeof<Vector4>
+                )
             )
 
         let atlas = character.Albedo.Levels[0]
@@ -330,7 +332,15 @@ type SceneResources
 
         let shadows =
             owner.Own(
-                DirectionalShadowPass.Create(gpu, cache, shader, inputs.Shadow, sceneLayout)
+                Gpu.attempt (fun () ->
+                    new Fenix.Engine.Render.WebGPU.DirectionalShadowPass(
+                        gpu,
+                        DirectionalShadow.passSettings inputs.Shadow,
+                        shader,
+                        "shadowVs",
+                        [| GpuVertexLayout.full |],
+                        [| sceneLayout |]
+                    ))
                 |> unwrapResult
             )
 
@@ -341,11 +351,11 @@ type SceneResources
 
         let cameraBuffer =
             owner.Own(
-                TypedBuffer.create
-                    gpu
-                    "broadcast camera and player transforms"
-                    (BufferUsage.Uniform ||| BufferUsage.CopyDst)
-                    (Array.zeroCreate<float32> UniformLayout.elementCount)
+                gpu.CreateBuffer(
+                    "broadcast camera and player transforms",
+                    (BufferUsage.Uniform ||| BufferUsage.CopyDst),
+                    uint64 (UniformLayout.elementCount) * uint64 sizeof<float32>
+                )
             )
 
         let joints =
@@ -353,7 +363,11 @@ type SceneResources
 
         let jointBuffer =
             owner.Own(
-                TypedBuffer.create gpu "character joint palettes" (BufferUsage.Storage ||| BufferUsage.CopyDst) joints
+                gpu.CreateBufferWithData(
+                    "character joint palettes",
+                    (BufferUsage.Storage ||| BufferUsage.CopyDst),
+                    ReadOnlySpan joints
+                )
             )
 
         let boardStrips =
@@ -454,6 +468,7 @@ type SceneResources
         )
 
     let mutable disposed = false
+    let cameraScratch = Array.zeroCreate<float32> UniformLayout.elementCount
 
     static member Create
         (gpu: GpuDevice, cache: RenderPipelineCache, inputs: SceneResourceInputs)
@@ -478,13 +493,14 @@ type SceneResources
     /// Called when the fixture or club colours change, not per frame.
     member _.UploadBoardStrips(pixels: BoardPixels) = uploadBoard boardStrips pixels
     /// Called when the fixture or the players on the pitch change.
-    member _.UploadDress(vectors: Vector4[]) = TypedBuffer.write dress vectors 0
+    member _.UploadDress(vectors: Vector4[]) = dress.Write(ReadOnlySpan vectors)
     /// Called when the score, the minute or the goal takeover changes.
     member _.UploadScoreboard(pixels: BoardPixels) = uploadBoard scoreboard pixels
 
     member _.Upload(scene: FootballEngine.Client.Match3D.SceneFrame) =
-        TypedBuffer.write jointBuffer scene.JointPalettes 0
-        TypedBuffer.write cameraBuffer (UniformLayout.packCamera scene) 0
+        jointBuffer.Write(ReadOnlySpan scene.JointPalettes)
+        UniformLayout.packCamera cameraScratch scene
+        cameraBuffer.Write(ReadOnlySpan cameraScratch)
 
     interface IDisposable with
         member _.Dispose() =

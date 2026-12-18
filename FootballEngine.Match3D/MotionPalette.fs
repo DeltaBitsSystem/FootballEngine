@@ -4,6 +4,8 @@ open FootballEngine
 
 open System
 open System.Numerics
+open System.Threading
+open System.Threading.Tasks
 open FootballEngine.Core.Match
 open FootballEngine.Client.Animation
 open FootballEngine.Client.Views.Components
@@ -11,12 +13,12 @@ open FootballEngine.Client.Views.Components
 /// CPU pose evaluation owns its scratch and output; the GPU never selects or advances motion. With a matcher the
 /// captured database drives the body and the planner only supplies roots, ball tasks and gaze.
 type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher: MotionMatcher option) =
-    let scratch = PoseScratch(rig)
+    let scratches = new ThreadLocal<PoseScratch>(fun () -> PoseScratch(rig))
 
     let palettes =
         Array.create (SceneRoot.paletteSlots * rig.JointNodes.Length) Matrix4x4.Identity
 
-    let mutable residuals = 0UL
+    let mutable residuals = 0L
 
     /// The referee's arms read the restart he has given: both hands on a dropped ball he holds out, one arm up for
     /// an indirect free kick, and one arm out toward the attacked goal for the restarts that go one way.
@@ -75,17 +77,18 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
               Morphology = PhysicalMorphology.standard
               Active = false }
 
-    let mutable scratchPlan = emptyPlan
-
     member _.Palettes = palettes
     member _.RigHash = rig.Hash
-    member _.ResidualCount = residuals
+    member _.ResidualCount = uint64 residuals
 
     /// Returns false when the source has no plan for the actor at this time.
     member private _.Pose
         (source: IMotionPlanSource, time: MotionTime, actor, slot: int, root: Vector3, bodyFacing, gesture)
         =
-        if source.TryCopyPlan(actor, time, &scratchPlan) then
+        let slotScratch = scratches.Value
+        let mutable plan = emptyPlan
+
+        if source.TryCopyPlan(actor, time, &plan) then
             let facing = MotionInput.facing (float32 bodyFacing)
             let offset = slot * rig.JointNodes.Length
 
@@ -93,7 +96,7 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                 match matcher with
                 | Some matcher ->
                     match
-                        matcher.Evaluate(source, scratchPlan, time, root, facing, scratch, palettes, offset, gesture)
+                        matcher.Evaluate(source, plan, time, root, facing, slotScratch, palettes, offset, gesture)
                     with
                     | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
                     | ValueNone -> struct (false, ValueNone, ValueNone)
@@ -102,11 +105,11 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                         PoseEvaluation.evaluateInto (
                             config,
                             rig,
-                            scratchPlan,
+                            plan,
                             time,
                             root,
                             facing,
-                            scratch,
+                            slotScratch,
                             palettes,
                             offset
                         )
@@ -114,30 +117,66 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
                     struct (true, left, right)
 
             if left.IsSome then
-                residuals <- residuals + 1UL
+                Interlocked.Increment(&residuals) |> ignore
 
             if right.IsSome then
-                residuals <- residuals + 1UL
+                Interlocked.Increment(&residuals) |> ignore
 
             posed
         else
             false
 
     member this.Evaluate(source: IMotionPlanSource, frame: RenderFrame, time: MotionTime) =
-        let mutable ready = true
+        let mutable notReady = 0
+        let players = frame.Players
 
-        for player in frame.Players do
-            if not player.IsSidelined then
-                let slot = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
+        if players.Length > 1 then
+            Parallel.For(
+                0,
+                players.Length,
+                fun index ->
+                    let player = players[index]
 
-                let root =
-                    Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
+                    if not player.IsSidelined then
+                        let slot = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
 
-                let posed =
-                    this.Pose(source, time, player.Id, slot, root, player.BodyFacing, OfficialGesture.NoGesture)
+                        let root =
+                            Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
 
-                if not posed then
-                    ready <- false
+                        if
+                            not (
+                                this.Pose(
+                                    source,
+                                    time,
+                                    player.Id,
+                                    slot,
+                                    root,
+                                    player.BodyFacing,
+                                    OfficialGesture.NoGesture
+                                )
+                            )
+                        then
+                            Volatile.Write(&notReady, 1)
+            )
+            |> ignore
+        else
+            for index = 0 to players.Length - 1 do
+                let player = players[index]
+
+                if not player.IsSidelined then
+                    let slot = (if player.IsHome then 0 else SceneRoot.awayFirst) + player.VisualSlot
+
+                    let root =
+                        Vector3(float32 player.Position.X, float32 player.Height, -float32 player.Position.Y)
+
+                    if
+                        not (
+                            this.Pose(source, time, player.Id, slot, root, player.BodyFacing, OfficialGesture.NoGesture)
+                        )
+                    then
+                        notReady <- 1
+
+        let ready = notReady = 0
 
         // Readiness waits on the players only: an official whose plan is not yet there keeps his last pose for a
         // frame rather than holding the whole match back.

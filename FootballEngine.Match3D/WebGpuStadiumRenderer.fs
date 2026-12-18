@@ -6,6 +6,7 @@ open System
 open System.IO
 open System.Numerics
 open Fenix.Gpu
+open Fenix.Engine.Render.WebGPU
 open FootballEngine.Client.Views.Components
 open Microsoft.FSharp.NativeInterop
 open Silk.NET.WebGPU
@@ -56,9 +57,12 @@ type WebGpuStadiumRenderer
         | Error _ -> ViewerQuality.ultra
 
     let plan =
-        match FramePlan.validate FramePlan.stadium with
-        | Ok plan -> plan
-        | Error error -> invalidOp (FramePlan.describe error)
+        match StadiumFrame.plan with
+        | Ok plan -> plan.Passes |> List.map _.Pass |> Array.ofList
+        | Error error -> invalidOp (Fenix.Engine.Core.FramePlan.describe error)
+
+    // Pass names are resolved once: a union's ToString goes through reflection on every call.
+    let passNames = plan |> Array.map string
 
 
     let owner = new GpuOwner()
@@ -79,7 +83,6 @@ type WebGpuStadiumRenderer
     let mutable drawnFixture: BoardFixture option = None
     let mutable drawnMoment: ScoreboardMoment voption = ValueNone
     let mutable builtStadium: StadiumIdentity option = None
-    let mutable staticShadowsReady = false
     let mutable showGrassDetail = false
     let mutable showFps = true
     let mutable showPitchControl = false
@@ -91,7 +94,7 @@ type WebGpuStadiumRenderer
         surfaceWidth <- width
         surfaceHeight <- height
         targets.Value.Resize(int width, int height) |> ignore
-        unwrap (hdrOutput.Value.Resize(width, height, targets.Value.Depth.Value))
+        hdrOutput.Value.Bind(targets.Value.Output, targets.Value.Depth.Value)
         unwrap (hud.Value.Resize(width, height))
 
     let resize (width: int) (height: int) =
@@ -223,7 +226,7 @@ type WebGpuStadiumRenderer
                     unwrap (system.Rebuild build)
                     builtStadium <- Some wanted
                     // The cached sun shadow still holds the previous ground.
-                    staticShadowsReady <- false
+                    resources |> Option.iter _.Shadows.InvalidateStatic()
 
                     Diagnostics.Trace.WriteLine(
                         $"Stadium generated: {build.SeatCount} seats, {build.Clusters.Length} clusters, "
@@ -235,14 +238,21 @@ type WebGpuStadiumRenderer
         // Blade detail is a per-frame decision, so the grass pass follows the same camera that was just packed.
         showGrassDetail <- scene.ShowGrassDetail
         let camera = scene.Camera
-        hdrOutput.Value.SetCamera(camera.NearPlane, camera.FarPlane, camera.FieldOfView, camera.Aspect)
+        hdrOutput.Value.SetProjection(camera.NearPlane, camera.FarPlane, camera.FieldOfView, camera.Aspect)
         resources.Value.Upload(scene)
 
         for system in systems do
             system.Update scene
 
+    let drawScratch = ResizeArray<Draw<GpuMesh>>(2048)
+
     let draws () =
-        systems |> List.collect (fun system -> system.Draws)
+        drawScratch.Clear()
+
+        for system in systems do
+            system.Collect drawScratch
+
+        drawScratch
 
 
     let releaseResources () =
@@ -262,26 +272,24 @@ type WebGpuStadiumRenderer
         let height = uint32 (max 1 initialHeight)
         surfaceWidth <- width
         surfaceHeight <- height
-        let spec = TargetSpec.ofSize multisampleCount width height
+
+        let spec =
+            SceneTargets.spec "match3d" (int width) (int height) (int multisampleCount)
+
         targets <- Some(owner.Own(RenderTargets.Create(gpu, spec)))
 
-        hdrOutput <-
-            Some(
-                owner.Own(
-                    unwrap (
-                        HdrOutputPass.Create(
-                            gpu,
-                            cache,
-                            assets.Lighting,
-                            quality,
-                            BroadcastGrade.standard,
-                            targetFormat
-                        )
-                    )
-                )
-            )
+        match HdrLighting.validate assets.Lighting with
+        | Error error -> invalidArg (nameof assets.Lighting) error
+        | Ok _ -> ()
 
-        unwrap (hdrOutput.Value.Resize(width, height, targets.Value.Depth.Value))
+        // The HUD blends in linear light over the graded image, which only an sRGB surface encodes correctly.
+        if not (TextureFormats.isSrgb targetFormat) then
+            invalidArg (nameof targetFormat) "HDR presentation requires an sRGB surface for linear-light HUD blending."
+
+        hdrOutput <-
+            Some(owner.Own(new HdrOutputPass(gpu, targetFormat, BroadcastOutput.settings assets.Lighting quality)))
+
+        hdrOutput.Value.Bind(targets.Value.Output, targets.Value.Depth.Value)
 
         let inputs: SceneResourceInputs =
             { Environment = assets.Environment
@@ -332,7 +340,7 @@ type WebGpuStadiumRenderer
                 owner.Own(unwrap (ViewerSystems.carrierMarker gpu)) ]
 
         Diagnostics.Trace.WriteLine(
-            $"WebGPU stadium ready: {targetFormat} scene target, {multisampleCount}x MSAA, {(draws ()).Length} draws."
+            $"WebGPU stadium ready: {targetFormat} scene target, {multisampleCount}x MSAA, {(draws ()).Count} draws."
         )
 
         Diagnostics.Trace.WriteLine($"Viewer startup ready: {startupClock.Elapsed.TotalMilliseconds:F1} ms")
@@ -422,7 +430,6 @@ type WebGpuStadiumRenderer
                   ShowPitchControl = showPitchControl
                   ShowHud = ViewerDiagnostics.cameraPin().IsNone
                   Draws = draws ()
-                  StaticShadowsReady = staticShadowsReady
                   ShowGrassDetail = showGrassDetail }
 
             let passTimings = Array.zeroCreate<PassTiming> (plan.Length + 3)
@@ -438,18 +445,15 @@ type WebGpuStadiumRenderer
                   CpuMs = hudUpdateMs }
 
             for i = 0 to plan.Length - 1 do
-                let step = plan[i]
                 let t0 = Diagnostics.Stopwatch.GetTimestamp()
-                FrameEncoder.encode encoding step.Pass
+                FrameEncoder.encode encoding plan[i]
                 let passMs = Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds
 
                 passTimings[i + 2] <-
-                    { Name = string step.Pass
+                    { Name = passNames[i]
                       GpuMs = None
                       CpuMs = passMs }
 
-            // The host submits this encoder in the same frame, so the cached sun shadow exists from the next frame on.
-            staticShadowsReady <- true
             gpu.Poll(false)
 
             passTimings[plan.Length + 2] <-

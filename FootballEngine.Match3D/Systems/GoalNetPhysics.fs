@@ -475,9 +475,11 @@ type GoalNetSystem private (cloth: GoalNetCloth, mesh: GpuMesh) =
                     playerScratch[i] <- scene.RootTransforms[i].Translation
 
                 cloth.Step(dt, float32 now, ballPos, MatchBallMesh.radius, playerScratch, SceneRoot.playerCount)
-                TypedBuffer.write mesh.Vertices cloth.Vertices 0
+                mesh.Vertices.Write(ReadOnlySpan cloth.Vertices)
 
-        member _.Draws = draws
+        member _.Collect target =
+            for draw in draws do
+                target.Add draw
 
     interface IDisposable with
         member _.Dispose() =

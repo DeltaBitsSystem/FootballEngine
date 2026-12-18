@@ -25,7 +25,8 @@ type HdrEnvironmentData =
       Brdf: byte[]
       Sky: byte[] }
 
-type DirectionalShadowSettings =
+/// What the sun shadow maps cover; the GPU side is `DirectionalShadow.passSettings`.
+type ShadowCoverage =
     { Resolution: uint32
       SurroundResolution: uint32
       SurroundScale: float32
@@ -69,25 +70,17 @@ module DirectionalShadow =
                 Height = settings.Height * settings.SurroundScale }
             direction
 
-    let matrixData settings direction =
-        let matrix = viewProjection settings direction
-
-        [| matrix.M11
-           matrix.M12
-           matrix.M13
-           matrix.M14
-           matrix.M21
-           matrix.M22
-           matrix.M23
-           matrix.M24
-           matrix.M31
-           matrix.M32
-           matrix.M33
-           matrix.M34
-           matrix.M41
-           matrix.M42
-           matrix.M43
-           matrix.M44 |]
+    /// The pitch map and its wide static cascade, rasterized by Fenix's directional shadow pass.
+    let passSettings (coverage: ShadowCoverage) : Fenix.Engine.Render.WebGPU.DirectionalShadowSettings =
+        { Resolution = int coverage.Resolution
+          // A small constant bias with a steeper slope term keeps grass contact shadows without acne on the stands.
+          DepthBias = 1
+          SlopeScale = 1.5f
+          CacheStatic = true
+          Wide =
+            Some
+                { Resolution = int coverage.SurroundResolution
+                  VertexEntry = "shadowSurroundVs" } }
 
 module HdrLighting =
     let validate settings =

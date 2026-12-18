@@ -1,6 +1,7 @@
 namespace FootballEngine.Client.Match3D
 
 open System
+open Fenix.Engine.Render.WebGPU
 open FootballEngine.Settings
 
 /// Every visual-quality number of the 3D viewer. Shaders and passes read these values; none of them is hard-coded
@@ -314,3 +315,28 @@ module ViewerQuality =
         match validate quality with
         | [] -> Ok quality
         | errors -> Error(String.concat "; " errors)
+
+/// The broadcast look on Fenix's HDR output: the quality tier's bloom and ambient occlusion, then a TV camera
+/// pipeline's gentle lift and lens falloff. More saturation or contrast would make kits look painted.
+module BroadcastOutput =
+    let grade (exposureStops: float32) : ColorGrade =
+        { ColorGrade.Neutral with
+            ExposureStops = exposureStops
+            Saturation = 1.06f
+            Contrast = 1.04f
+            Vignette = 0.07f }
+
+    let settings (lighting: HdrLightingSettings) (quality: ViewerQuality) : HdrOutputSettings =
+        { ToneMapping = ToneMapping.Aces
+          Grade = grade lighting.ExposureStops
+          Bloom =
+            { Enabled = quality.BloomEnabled
+              Mips = max 1 quality.BloomMips
+              Threshold = quality.BloomThreshold
+              Knee = quality.BloomKnee
+              Intensity = quality.BloomIntensity
+              Spread = quality.BloomSpread }
+          AmbientOcclusion =
+            { Enabled = quality.AoEnabled
+              Intensity = quality.AoIntensity
+              Radius = quality.AoRadiusMetres } }

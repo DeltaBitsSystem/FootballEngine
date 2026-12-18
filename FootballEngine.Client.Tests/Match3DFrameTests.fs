@@ -1,6 +1,7 @@
 module FootballEngine.Client.Tests.Match3DFrameTests
 
 open Expecto
+open Fenix.Engine.Core
 open FootballEngine.Client.Match3D
 
 let private pass name reads writes =
@@ -22,10 +23,10 @@ let tests =
         "Match3D frame plan and draw lists"
         [ testCase "the stadium plan is valid and runs shadow, pitch control, main, bloom, output in order"
           <| fun () ->
-              match FramePlan.validate FramePlan.stadium with
+              match StadiumFrame.plan with
               | Ok plan ->
                   Expect.equal
-                      (plan |> List.map _.Pass)
+                      (plan.Passes |> List.map _.Pass)
                       [ ShadowPass; PitchControlPass; MainPass; BloomPass; OutputPass ]
                       "the validated plan keeps the encoding order"
               | Error error -> failtest (FramePlan.describe error)
@@ -33,24 +34,24 @@ let tests =
           testCase "output before main is rejected because the HDR scene is not produced yet"
           <| fun () ->
               let reordered =
-                  [ FramePlan.stadium[0]
-                    FramePlan.stadium[1]
-                    FramePlan.stadium[4]
-                    FramePlan.stadium[2]
-                    FramePlan.stadium[3] ]
+                  [ StadiumFrame.passes[0]
+                    StadiumFrame.passes[1]
+                    StadiumFrame.passes[4]
+                    StadiumFrame.passes[2]
+                    StadiumFrame.passes[3] ]
 
               Expect.equal
-                  (FramePlan.validate reordered)
+                  (StadiumFrame.validate reordered |> Result.map ignore)
                   (Error(ReadBeforeWrite(OutputPass, HdrScene)))
                   "a pass reading a target before its writer must name both"
 
           testCase "a missing writer is rejected"
           <| fun () ->
               let withoutBloom =
-                  FramePlan.stadium |> List.filter (fun step -> step.Pass <> BloomPass)
+                  StadiumFrame.passes |> List.filter (fun step -> step.Pass <> BloomPass)
 
               Expect.equal
-                  (FramePlan.validate withoutBloom)
+                  (StadiumFrame.validate withoutBloom |> Result.map ignore)
                   (Error(ReadBeforeWrite(OutputPass, BloomChain)))
                   "output reads the bloom chain, which nobody writes"
 
@@ -61,14 +62,14 @@ let tests =
                     pass MainPass [ ShadowMap ] [ ShadowMap; SceneColor ] ]
 
               Expect.equal
-                  (FramePlan.validate plan)
+                  (StadiumFrame.validate plan |> Result.map ignore)
                   (Error(DuplicateWriter(MainPass, ShadowMap)))
                   "overwriting an earlier pass's product would silently discard it"
 
           testCase "external targets need no writer inside the frame"
           <| fun () ->
               let plan = [ pass OutputPass [ HudImage; ShadowStaticCache ] [ SurfaceColor ] ]
-              Expect.isOk (FramePlan.validate plan) "the HUD upload and cached static shadow exist before encoding"
+              Expect.isOk (StadiumFrame.validate plan) "the HUD upload and cached static shadow exist before encoding"
 
           testCase "shadow casters are grouped by kind and keep submission order"
           <| fun () ->

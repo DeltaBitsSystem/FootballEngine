@@ -233,8 +233,26 @@ let tests =
               Expect.isLessThan occluder.Z receiver.Z "comparison shadow depth convention")
           testCase "shadow matrix stays finite for lights parallel to either basis axis" (fun _ ->
               for direction in [ Vector3.UnitZ; -Vector3.UnitZ; Vector3.UnitY; Vector3.UnitX ] do
-                  let values = DirectionalShadow.matrixData DirectionalShadow.stadium direction
-                  Expect.equal values.Length 16 "WGSL mat4 ABI"
+                  let m = DirectionalShadow.viewProjection DirectionalShadow.stadium direction
+
+                  let values =
+                      [| m.M11
+                         m.M12
+                         m.M13
+                         m.M14
+                         m.M21
+                         m.M22
+                         m.M23
+                         m.M24
+                         m.M31
+                         m.M32
+                         m.M33
+                         m.M34
+                         m.M41
+                         m.M42
+                         m.M43
+                         m.M44 |]
+
                   Expect.isTrue (values |> Array.forall Single.IsFinite) "no degenerate light basis")
           testCase "all viewer lenses produce finite projections across pitch and viewport shapes" (fun _ ->
               for mode in ViewerCamera.all do

@@ -115,20 +115,20 @@ type HudOverlay
 
                 let vertices =
                     owner.Own(
-                        TypedBuffer.create
-                            gpu
-                            "match HUD quad vertices"
-                            (BufferUsage.Vertex ||| BufferUsage.CopyDst)
-                            (quad ())
+                        gpu.CreateBufferWithData(
+                            "match HUD quad vertices",
+                            (BufferUsage.Vertex ||| BufferUsage.CopyDst),
+                            ReadOnlySpan(quad ())
+                        )
                     )
 
                 let indices =
                     owner.Own(
-                        TypedBuffer.create
-                            gpu
-                            "match HUD quad indices"
-                            (BufferUsage.Index ||| BufferUsage.CopyDst)
-                            [| 0u; 1u; 2u; 0u; 2u; 3u |]
+                        gpu.CreateBufferWithData(
+                            "match HUD quad indices",
+                            (BufferUsage.Index ||| BufferUsage.CopyDst),
+                            ReadOnlySpan [| 0u; 1u; 2u; 0u; 2u; 3u |]
+                        )
                     )
 
                 new HudOverlay(gpu, owner, layout, pipeline, sampler, vertices, indices)

@@ -263,8 +263,8 @@ let tests =
                     BoardPerimeter = Vector4(1.0f, 2.0f, 0.75f, 0.0f)
                     BoardFascia = Vector4(3.0f, 4.0f, 0.5f, 0.0f) }
 
-              let data = UniformLayout.packCamera scene
-              Expect.equal data.Length UniformLayout.elementCount "the buffer holds exactly the layout"
+              let data = Array.zeroCreate<float32> UniformLayout.elementCount
+              UniformLayout.packCamera data scene
               Expect.equal data[UniformLayout.viewProjection + 1] 2.0f "row-major M12 after M11"
               Expect.equal data[UniformLayout.rootTransforms + 22 * 16 + 12] 22.0f "ball root translation X"
               Expect.equal data[UniformLayout.position] 1.0f "camera position X"
@@ -275,17 +275,6 @@ let tests =
               Expect.equal data[UniformLayout.inverseViewProjection + 5] 0.5f "inverse matrix M22"
               Expect.equal data[UniformLayout.boardPerimeter + 2] 0.75f "perimeter slide progress"
               Expect.equal data[UniformLayout.boardFascia + 2] 0.5f "fascia slide progress")
-
-          testCase "matrixOfElements keeps the shadow matrix row order and rejects a short array" (fun _ ->
-              let elements = Array.init 16 float32
-
-              match SceneBuilder.matrixOfElements elements with
-              | Ok matrix ->
-                  Expect.equal matrix.M14 3.0f "fourth element of the first row"
-                  Expect.equal matrix.M41 12.0f "first element of the fourth row"
-              | Error message -> failtest message
-
-              Expect.isError (SceneBuilder.matrixOfElements (Array.zeroCreate 15)) "a 4x4 matrix needs 16 elements")
 
           testCase "builder places 22 player roots, the ball, the stadium and the carrier marker" (fun _ ->
               let scene =
@@ -406,10 +395,17 @@ let tests =
 
               let second = expectBuilt input
 
-              Expect.equal
-                  (UniformLayout.packCamera first)
-                  (UniformLayout.packCamera second)
-                  "packed uniform is stable"
+              let pack scene =
+                  let data = Array.zeroCreate<float32> UniformLayout.elementCount
+                  UniformLayout.packCamera data scene
+                  data
+
+              Expect.equal (pack first) (pack second) "packed uniform is stable"
+
+              // The renderer reuses one scratch buffer: a pack over stale values must leave nothing of them behind.
+              let reused = Array.create UniformLayout.elementCount nanf
+              UniformLayout.packCamera reused first
+              Expect.equal reused (pack first) "packing into a reused buffer overwrites every element"
 
               Expect.equal first.RootTransforms second.RootTransforms "root transforms are stable"
 
@@ -454,6 +450,71 @@ let tests =
               match rejected shortPalettes with
               | InvalidPalettes _ -> ()
               | other -> failtestf "expected a palette rejection, got %A" other)
+
+          testCase "a non-finite pose or ball is rejected instead of reaching the GPU as NaN" (fun _ ->
+              let rejected (input: SceneInput) =
+                  match SceneBuilder.build input with
+                  | Error error -> error
+                  | Ok _ -> failtest "a NaN frame was accepted"
+
+              let nanPlayer =
+                  { player 1 3.0 4.0 0 true true with
+                      Position = { X = nan; Y = 4.0 } }
+
+              Expect.equal
+                  (rejected (sceneInput ViewerCamera.Broadcast (renderFrame [| nanPlayer |] standardBall)))
+                  (InvalidFrame "player 1 has a non-finite pose")
+                  "a NaN carrier would drive a NaN camera"
+
+              let nanBall = { standardBall with Height = infinity }
+
+              Expect.equal
+                  (rejected (sceneInput ViewerCamera.Broadcast (renderFrame looseBallPlayers nanBall)))
+                  (InvalidFrame "the ball has a non-finite position")
+                  "an infinite ball is refused")
+
+          testCase "a lens on its own target is singular, not a NaN camera" (fun _ ->
+              let input =
+                  { sceneInput ViewerCamera.Broadcast (renderFrame carrierPlayers standardBall) with
+                      Inspection =
+                          Some(ViewerCamera.inspection (Vector3(1.0f, 5.0f, 2.0f)) (Vector3(1.0f, 5.0f, 2.0f)) 40.0f) }
+
+              Expect.equal (SceneBuilder.build input) (Error SingularCamera) "the degenerate lens is named")
+
+          testCase "a lens straight down keeps a valid camera with the far touchline up" (fun _ ->
+              let input =
+                  { sceneInput ViewerCamera.Broadcast (renderFrame carrierPlayers standardBall) with
+                      Inspection = Some(ViewerCamera.inspection (Vector3(0.0f, 80.0f, 0.0f)) Vector3.Zero 60.0f) }
+
+              let scene = expectBuilt input
+
+              let far =
+                  Vector4.Transform(Vector4(0.0f, 0.0f, -20.0f, 1.0f), scene.Camera.ViewProjection)
+
+              let near =
+                  Vector4.Transform(Vector4(0.0f, 0.0f, 20.0f, 1.0f), scene.Camera.ViewProjection)
+
+              Expect.isTrue (Single.IsFinite scene.Camera.ViewProjection.M11) "the collinear up vector is replaced"
+              Expect.isGreaterThan (far.Y / far.W) (near.Y / near.W) "the far side is the top of the frame")
+
+          testCase "an inspection lens outside (0, 180) degrees is clamped rather than thrown" (fun _ ->
+              for degrees in [ 0.0f; -10.0f; 180.0f; 400.0f ] do
+                  let input =
+                      { sceneInput ViewerCamera.Broadcast (renderFrame carrierPlayers standardBall) with
+                          Inspection = Some(ViewerCamera.inspection (Vector3(0.0f, 10.0f, 30.0f)) Vector3.Zero degrees) }
+
+                  expectBuilt input |> ignore)
+
+          testCase "the wind clock wraps negative and non-finite times into one hour" (fun _ ->
+              Expect.floatClose
+                  Accuracy.high
+                  (SceneBuilder.windPhase -10.0)
+                  3590.0
+                  "a seek before kick-off wraps forward"
+
+              Expect.floatClose Accuracy.high (SceneBuilder.windPhase 7210.0) 10.0 "hours of play wrap"
+              Expect.equal (SceneBuilder.windPhase nan) 0.0 "a NaN clock rests at zero"
+              Expect.equal (SceneBuilder.windPhase -infinity) 0.0 "an infinite clock rests at zero")
 
           testCase "a palette set for another rig is rejected before any placement" (fun _ ->
               let baseInput =

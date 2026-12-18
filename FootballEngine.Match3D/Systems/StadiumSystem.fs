@@ -21,7 +21,6 @@ type StadiumSystem
     let mutable generated: GpuMesh option = None
     let mutable build: StadiumBuild option = None
     let mutable staticDraws: Draw<GpuMesh> list = []
-    let mutable draws: Draw<GpuMesh> list = []
     let kitScratch = ResizeArray<KitBatch>(512)
     let crowdScratch = ResizeArray<CrowdBatch>(1024)
     let opaqueScratch = ResizeArray<Draw<GpuMesh>>(1536)
@@ -77,7 +76,7 @@ type StadiumSystem
             generated |> Option.iter release
             generated <- mesh
             build <- Some next
-            TypedBuffer.write instances next.Instances 0
+            instances.Write(ReadOnlySpan next.Instances)
 
             let ground =
                 mesh
@@ -103,7 +102,8 @@ type StadiumSystem
                 |> List.ofArray
 
             staticDraws <- ground @ shadows
-            draws <- staticDraws)
+            opaqueScratch.Clear()
+            blendedScratch.Clear())
 
     interface IViewerSystem with
         member _.Update(scene: FootballEngine.Client.Match3D.SceneFrame) =
@@ -156,9 +156,12 @@ type StadiumSystem
                               Shadow = NoShadow
                               Layer = SceneLayer }
 
-                draws <- staticDraws @ List.ofSeq opaqueScratch @ List.ofSeq blendedScratch
+        member _.Collect target =
+            for draw in staticDraws do
+                target.Add draw
 
-        member _.Draws = draws
+            target.AddRange opaqueScratch
+            target.AddRange blendedScratch
 
     interface IDisposable with
         member _.Dispose() =

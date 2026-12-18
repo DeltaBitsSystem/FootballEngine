@@ -16,7 +16,8 @@ type GpuMesh =
 type IViewerSystem =
     inherit IDisposable
     abstract Update: FootballEngine.Client.Match3D.SceneFrame -> unit
-    abstract Draws: Draw<GpuMesh> list
+    /// Appends this frame's draws to the renderer's reused list, so composing a frame allocates no list.
+    abstract Collect: ResizeArray<Draw<GpuMesh>> -> unit
 
 /// Meshes whose motion comes entirely from the shared root/joint tables need no per-system update.
 [<Sealed>]
@@ -36,7 +37,10 @@ type MeshSystem(meshes: GpuMesh list, instances: uint32, shadow: ShadowCasting, 
 
     interface IViewerSystem with
         member _.Update _ = ()
-        member _.Draws = draws
+
+        member _.Collect target =
+            for draw in draws do
+                target.Add draw
 
     interface IDisposable with
         member _.Dispose() =
@@ -93,7 +97,10 @@ type AthleteSystem(mesh: GpuMesh, ranges: CharacterPartRange[], roots: int) =
 
     interface IViewerSystem with
         member _.Update _ = ()
-        member _.Draws = draws
+
+        member _.Collect target =
+            for draw in draws do
+                target.Add draw
 
     interface IDisposable with
         member _.Dispose() =
@@ -109,11 +116,19 @@ module ViewerSystems =
         else
             Gpu.attempt (fun () ->
                 let vertexBuffer =
-                    TypedBuffer.create gpu $"{name} vertices" (BufferUsage.Vertex ||| BufferUsage.CopyDst) vertices
+                    gpu.CreateBufferWithData(
+                        $"{name} vertices",
+                        (BufferUsage.Vertex ||| BufferUsage.CopyDst),
+                        ReadOnlySpan vertices
+                    )
 
                 try
                     let indexBuffer =
-                        TypedBuffer.create gpu $"{name} indices" (BufferUsage.Index ||| BufferUsage.CopyDst) indices
+                        gpu.CreateBufferWithData(
+                            $"{name} indices",
+                            (BufferUsage.Index ||| BufferUsage.CopyDst),
+                            ReadOnlySpan indices
+                        )
 
                     Some
                         { Name = name

@@ -58,6 +58,25 @@ let tests =
 
           testCase "the broadcast grade is a gentle lift, never a stylised look"
           <| fun _ ->
-              let g = BroadcastGrade.standard
+              let g = BroadcastOutput.grade -0.35f
+              Expect.equal g.ExposureStops -0.35f "the authored exposure is kept"
               Expect.isTrue (g.Saturation >= 1.0f && g.Saturation <= 1.15f) "saturation"
-              Expect.isTrue (g.Contrast >= 1.0f && g.Contrast <= 1.1f) "contrast" ]
+              Expect.isTrue (g.Contrast >= 1.0f && g.Contrast <= 1.1f) "contrast"
+              Expect.isTrue (g.Vignette > 0.0f && g.Vignette <= 0.1f) "a restrained lens falloff"
+
+          testCase "the broadcast output follows the quality tier's bloom and ambient occlusion"
+          <| fun _ ->
+              let lighting =
+                  { ExposureStops = 0.5f
+                    EnvironmentIntensity = 1.0f
+                    SunDirection = System.Numerics.Vector3.UnitY
+                    SunRadiance = System.Numerics.Vector3.One }
+
+              for quality in presets do
+                  let tier = quality.Name
+                  let output = BroadcastOutput.settings lighting quality
+                  Expect.equal output.Bloom.Enabled quality.BloomEnabled $"{tier} bloom"
+                  Expect.equal output.Bloom.Mips quality.BloomMips $"{tier} bloom mips"
+                  Expect.equal output.AmbientOcclusion.Enabled quality.AoEnabled $"{tier} ambient occlusion"
+                  Expect.equal output.AmbientOcclusion.Radius quality.AoRadiusMetres $"{tier} occlusion radius"
+                  Expect.equal output.Grade.ExposureStops 0.5f $"{tier} exposure" ]

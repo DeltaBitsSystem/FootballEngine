@@ -147,20 +147,20 @@ type PitchControlPass
 
                 let computeUniform =
                     owner.Own(
-                        TypedBuffer.create
-                            gpu
-                            "pitch control compute uniform"
-                            (BufferUsage.Uniform ||| BufferUsage.CopyDst)
-                            (Array.zeroCreate<Vector4> PitchControlPack.ComputeVectorCount)
+                        gpu.CreateBuffer(
+                            "pitch control compute uniform",
+                            (BufferUsage.Uniform ||| BufferUsage.CopyDst),
+                            uint64 (PitchControlPack.ComputeVectorCount) * uint64 sizeof<Vector4>
+                        )
                     )
 
                 let overlayUniform =
                     owner.Own(
-                        TypedBuffer.create
-                            gpu
-                            "pitch control overlay uniform"
-                            (BufferUsage.Uniform ||| BufferUsage.CopyDst)
-                            (Array.zeroCreate<Vector4> PitchControlPack.OverlayVectorCount)
+                        gpu.CreateBuffer(
+                            "pitch control overlay uniform",
+                            (BufferUsage.Uniform ||| BufferUsage.CopyDst),
+                            uint64 (PitchControlPack.OverlayVectorCount) * uint64 sizeof<Vector4>
+                        )
                     )
 
                 let sampler =
@@ -224,7 +224,9 @@ type PitchControlPass
                         "fs_main"
                         SceneTargets.hdrFormat
                     |> RenderPipelineSpec.withBlend ColorBlend.Premultiplied
-                    |> RenderPipelineSpec.withDepth (DepthStencilSpec.depth depthFormat false ReversedDepth.nearer)
+                    |> RenderPipelineSpec.withDepth (
+                        DepthStencilSpec.depth depthFormat false Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
+                    )
                     |> RenderPipelineSpec.withSamples (int samples)
 
                 let overlayPipeline = cache.GetOrAdd(overlaySpec, gpu.CreateRenderPipeline)
@@ -258,9 +260,9 @@ type PitchControlPass
             raise (ObjectDisposedException(nameof PitchControlPass))
 
         PitchControlPack.packInto computeScratch frame |> ignore
-        TypedBuffer.write computeUniform computeScratch 0
+        computeUniform.Write(ReadOnlySpan computeScratch)
         PitchControlPack.packOverlay overlayScratch viewProjection homeColor awayColor 1.0f
-        TypedBuffer.write overlayUniform overlayScratch 0
+        overlayUniform.Write(ReadOnlySpan overlayScratch)
 
     member _.Dispatch(encoder: GpuEncoder) =
         if disposed then
