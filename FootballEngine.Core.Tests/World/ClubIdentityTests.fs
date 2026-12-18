@@ -315,7 +315,7 @@ module ClubIdentityTests =
                   Expect.exists
                       finance.Events
                       (function
-                      | BudgetApproved(id, _) -> id.StartsWith "budget-revision:1:"
+                      | BudgetApproved id -> id.StartsWith "budget-revision:1:"
                       | _ -> false)
                       "the revision is traceable" ]
 

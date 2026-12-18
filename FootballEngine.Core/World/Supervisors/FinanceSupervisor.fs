@@ -24,9 +24,7 @@ module FinanceSupervisor =
                 // The operation id names the club, season and kind, so the ledger of events traces every revision.
                 match
                     Finance.approveBudget
-                        state.CurrentDate
                         $"budget-revision:{int clubId}:{state.Season}:{revisionName revision}"
-                        $"Board revision: {revisionName revision}"
                         budget
                         club.Finance
                 with

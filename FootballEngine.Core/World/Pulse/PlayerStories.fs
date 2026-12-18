@@ -75,8 +75,8 @@ module PlayerStories =
         |> Seq.map _.PlayerId
         |> Set.ofSeq
 
-    let private notify date subject body category (gs: GameState) =
-        GameState.addInboxMessage (Inbox.create date "Squad management" subject body category false) gs
+    let private notify date content category (gs: GameState) =
+        GameState.addInboxMessage (Inbox.create date content category false) gs
 
     /// Contract stand-offs outrank interest because the player can walk for nothing; interest outranks minutes
     /// because it is the more urgent of the two for the user.
@@ -109,7 +109,7 @@ module PlayerStories =
     type private Review =
         { Player: Player
           News: (NewsKind * (NewsImportance * NewsImportance)) list
-          Mails: (string * string * InboxMessageCategory) list }
+          Mails: (InboxContent * InboxMessageCategory) list }
 
     let private reviewPlayer
         (config: WorldPulseConfig)
@@ -174,15 +174,9 @@ module PlayerStories =
               | _ -> () ]
           Mails =
             [ if contractMonths.IsSome then
-                  yield
-                      ($"Contract running out: {p.Name}",
-                       $"{p.Name}'s contract expires soon and no renewal has been agreed.",
-                       InboxMessageCategory.Contract)
+                  yield InboxContent.ContractRunningOut p.Id, InboxMessageCategory.Contract
               if request then
-                  yield
-                      ($"Transfer request: {p.Name}",
-                       $"{p.Name} is unhappy and has asked to be allowed to leave the club.",
-                       InboxMessageCategory.Transfer) ] }
+                  yield InboxContent.TransferRequest p.Id, InboxMessageCategory.Transfer ] }
 
     let private reviewClub
         (config: WorldPulseConfig)
@@ -214,7 +208,7 @@ module PlayerStories =
             let st =
                 if clubId = st.UserClubId then
                     (st, review.Mails)
-                    ||> List.fold (fun s (subject, body, category) -> notify date subject body category s)
+                    ||> List.fold (fun s (content, category) -> notify date content category s)
                 else
                     st
 
@@ -541,13 +535,7 @@ module PlayerStories =
             ||> List.fold (fun state (p, age, club) ->
                 if club = Some state.UserClubId then
                     GameState.addInboxMessage
-                        (Inbox.create
-                            date
-                            "Squad management"
-                            $"Retirement: {p.Name}"
-                            $"{p.Name} has retired from football at {age}."
-                            InboxMessageCategory.Contract
-                            false)
+                        (Inbox.create date (InboxContent.Retirement(p.Id, age)) InboxMessageCategory.Contract false)
                         state
                 else
                     state)

@@ -28,15 +28,10 @@ module TransferSupervisor =
     let private isUser (managed: ClubId option) (clubId: ClubId) = managed = Some clubId
 
     let private offerMessage (state: GameState) (buyer: Club) (player: Player) (fee: Money) =
-        let body =
-            $"{buyer.Name} have bid {fee:N0} for {player.Name}. Answer in the Transfers page, Incoming tab."
-
         GameState.addInboxMessage
             (Inbox.create
                 state.CurrentDate
-                "Transfer desk"
-                (Transfers.offerSubject buyer player)
-                body
+                (InboxContent.IncomingBid(buyer.Id, player.Id, fee))
                 InboxMessageCategory.Transfer
                 true)
             state
@@ -221,7 +216,7 @@ module TransferSupervisor =
                                          | NegotiationStage.RejectedByClub _ -> date
                                          | _ -> neg.Deadline })
 
-                    | CounterReceived(fee, counter) ->
+                    | CounterReceived(_, counter) ->
                         if isUser managed buyer.Id then
                             (state, Some neg)
                         else

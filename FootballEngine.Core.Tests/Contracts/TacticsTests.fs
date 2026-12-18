@@ -308,7 +308,6 @@ module TacticsTests =
             [ test "counter-plan deltas land in engine scales" {
                   let t =
                       CounterPlan.apply
-                          BalanceConfig.defaultCounter
                           (engineTactics 40.0f 0.5f 0.5f 0.5f 0.5f)
                           { Active = true
                             SideBias = 0.0
@@ -332,7 +331,6 @@ module TacticsTests =
               test "counter-plan apply stays in engine range" {
                   let t =
                       CounterPlan.apply
-                          BalanceConfig.defaultCounter
                           (engineTactics 16.0f 0.9f 0.05f 0.05f 0.95f)
                           { Active = true
                             SideBias = 0.0

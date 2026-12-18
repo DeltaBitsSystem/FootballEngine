@@ -105,38 +105,38 @@ module ClubInfrastructure =
 
             max 1 (player.CurrentSkill + offset)
 
-    let private named (facility: string) (infrastructure: Infrastructure) =
+    let private named (facility: Facility) (infrastructure: Infrastructure) =
         match facility with
-        | "academy" -> infrastructure.Academy
-        | "training" -> infrastructure.Training
-        | _ -> infrastructure.Scouting
+        | Facility.Academy -> infrastructure.Academy
+        | Facility.Training -> infrastructure.Training
+        | Facility.Scouting -> infrastructure.Scouting
 
-    let private raised (facility: string) (infrastructure: Infrastructure) =
+    let private raised (facility: Facility) (infrastructure: Infrastructure) =
         match facility with
-        | "academy" ->
+        | Facility.Academy ->
             { infrastructure with
                 Academy = infrastructure.Academy + 1 }
-        | "training" ->
+        | Facility.Training ->
             { infrastructure with
                 Training = infrastructure.Training + 1 }
-        | _ ->
+        | Facility.Scouting ->
             { infrastructure with
                 Scouting = infrastructure.Scouting + 1 }
 
     /// The order in which a club's model builds: a developer its academy, a title chaser its training centre, a value
     /// hunter its scouting network; a balanced club its weakest facility first.
-    let preference (club: Club) : string list =
+    let preference (club: Club) : Facility list =
         match club.Identity.Model with
         | YouthDeveloper
-        | LocalCore -> [ "academy"; "training"; "scouting" ]
-        | WinNow -> [ "training"; "scouting"; "academy" ]
-        | SmartValue -> [ "scouting"; "training"; "academy" ]
+        | LocalCore -> [ Facility.Academy; Facility.Training; Facility.Scouting ]
+        | WinNow -> [ Facility.Training; Facility.Scouting; Facility.Academy ]
+        | SmartValue -> [ Facility.Scouting; Facility.Training; Facility.Academy ]
         | Balanced ->
-            [ "academy"; "training"; "scouting" ]
+            [ Facility.Academy; Facility.Training; Facility.Scouting ]
             |> List.sortBy (fun f -> named f club.Infrastructure)
 
     /// Building the next level of `facility` costs its level number times LevelCost.
-    let costOf (config: InfrastructureConfig) (facility: string) (club: Club) : Money =
+    let costOf (config: InfrastructureConfig) (facility: Facility) (club: Club) : Money =
         config.LevelCost * decimal (named facility club.Infrastructure + 1)
 
     /// A club builds at most one level a month: the first facility in its order below the top level whose cost fits
@@ -159,16 +159,18 @@ module ClubInfrastructure =
         | Some facility ->
             let cost = costOf config facility club
             let next = named facility club.Infrastructure + 1
-            let opId = $"facility:{int club.Id}:{facility}:{next}:{date:yyyyMMdd}"
+
+            let opId =
+                $"facility:{int club.Id}:{(string facility).ToLowerInvariant()}:{next}:{date:yyyyMMdd}"
 
             match
                 Finance.recordExpense
                     date
                     opId
-                    $"Build {facility} level {next}"
-                    "Infrastructure"
+                    (LedgerCause.Construction(facility, next))
+                    LedgerItem.Infrastructure
                     cost
-                    (Some "Contractors")
+                    (Some LedgerParty.Contractors)
                     finance
             with
             | Ok paid ->

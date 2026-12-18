@@ -226,35 +226,10 @@ module Situations =
 
     // ---- raising -----------------------------------------------------------------------------------------
 
-    let private messageFor (kind: SituationKind) (gs: GameState) : string * string * string =
-        let nameOf pid =
-            GameState.playerName gs pid |> Option.defaultValue ""
-
-        match kind with
-        | SituationKind.WageDemand pid ->
-            "Squad management", $"Wage demand: {nameOf pid}", $"{nameOf pid} believes he has outgrown his contract."
-        | SituationKind.FamilyLeave pid ->
-            "Squad management", $"Family leave: {nameOf pid}", $"{nameOf pid} asks for a week away for family reasons."
-        | SituationKind.JournalistTip(opponent, _) ->
-            let name = gs.Clubs.TryFind opponent |> Option.map _.Name |> Option.defaultValue ""
-            "Press desk", "Journalist tip", $"A journalist has information about {name} before the next meeting."
-        | SituationKind.BoardOffer _ ->
-            "Board", "Board offer", "The board will fund a higher target if you accept a higher objective."
-        | SituationKind.YouthPlea pid ->
-            "Academy",
-            $"Academy decision: {nameOf pid}",
-            $"{nameOf pid} turns eighteen this week; the academy needs your decision."
-        | SituationKind.PlayingTimeDemand pid ->
-            "Squad management",
-            $"Playing time: {nameOf pid}",
-            $"{nameOf pid} wants to know whether he has a place in the starting eleven."
-
     let private raiseSituation (config: WorldSituationConfig) (kind: SituationKind) (gs: GameState) : GameState =
-        let from, subject, body = messageFor kind gs
-
         let messageId, withMessage =
             GameState.postInboxMessage
-                (Inbox.create gs.CurrentDate from subject body InboxMessageCategory.Situation true)
+                (Inbox.create gs.CurrentDate InboxContent.Decision InboxMessageCategory.Situation true)
                 gs
 
         let situationId, withMessage = GameState.nextSituationId withMessage

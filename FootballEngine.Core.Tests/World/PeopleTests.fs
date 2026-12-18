@@ -273,7 +273,7 @@ module PeopleTests =
                                       c) }
 
                   let detect gs =
-                      (MatchStories.returnsToHaunt PeopleConfig.defaults WorldPulseConfig.defaults) gs day
+                      (MatchStories.returnsToHaunt PeopleConfig.defaults) gs day
 
                   let isHaunting (scorer: Player) (kind: NewsKind) =
                       match kind with

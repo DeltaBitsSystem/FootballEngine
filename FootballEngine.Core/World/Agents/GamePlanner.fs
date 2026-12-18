@@ -161,7 +161,6 @@ module GamePlanner =
     let private identityFormation
         (cfg: RivalManagerConfig)
         (coach: Staff)
-        (players: Player list)
         (suit: Formation -> float)
         (best: float)
         : Formation =
@@ -289,7 +288,7 @@ module GamePlanner =
 
                 let suit f = table[f]
                 let best = table |> Map.values |> Seq.max
-                let identity = identityFormation cfg coach players suit best
+                let identity = identityFormation cfg coach suit best
                 let identityInstructions = Philosophy.instructions coach.Mind.Philosophy
 
                 let recipe = dominantRecipe cfg gs

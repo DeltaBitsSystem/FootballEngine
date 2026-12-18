@@ -198,13 +198,6 @@ type ManagerCareerEvent =
     | ManagerResigned of DateTime * ClubId
     | ObjectiveReviewed of DateTime * ClubId * bool * string
 
-type BoardObjectiveReview =
-    { ClubId: ClubId
-      Objective: LeagueObjective
-      Rank: int option
-      Met: bool
-      Explanation: string }
-
 type PlayoffResolution =
     { Promoted: ClubId list
       Relegated: ClubId list

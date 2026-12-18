@@ -11,8 +11,8 @@ open FootballEngine.Core.Match
 module FinanceTests =
     let private obligation id amount due =
         { Id = id
-          Counterparty = "supplier"
-          Description = "Facility work"
+          Counterparty = LedgerParty.Contractors
+          Item = LedgerItem.Infrastructure
           DueDate = due
           Amount = amount
           Currency = EUR
@@ -27,30 +27,48 @@ module FinanceTests =
         |> Finance.recordRevenue
             (DateTime(2026, 1, 10))
             "gate-jan-1"
-            "Ticket sales"
-            "Tickets"
+            (LedgerCause.Received LedgerItem.Matchday)
+            LedgerItem.Matchday
             10_000m<eur>
-            (Some "supporters")
+            None
         |> Result.bind (
             Finance.commitObligation
                 (DateTime(2026, 1, 12))
                 "op-paid"
-                "Kit paid"
+                (LedgerCause.Accrued LedgerItem.Infrastructure)
                 (obligation "paid-jan" 2_000m<eur> (DateTime(2026, 1, 12)))
         )
-        |> Result.bind (Finance.settleObligation (DateTime(2026, 1, 13)) "op-pay" "Kit payment" "paid-jan")
+        |> Result.bind (
+            Finance.settleObligation
+                (DateTime(2026, 1, 13))
+                "op-pay"
+                (LedgerCause.Paid LedgerItem.Infrastructure)
+                "paid-jan"
+        )
         |> Result.bind (
             Finance.commitObligation
                 (DateTime(2026, 1, 15))
                 "op-open"
-                "Facility approved"
+                (LedgerCause.Accrued LedgerItem.Infrastructure)
                 (obligation "open-jan" 3_000m<eur> (DateTime(2026, 1, 31)))
         )
         |> Result.bind (
-            Finance.recordRevenue (DateTime(2026, 1, 20)) "gate-jan-2" "Ticket sales" "Tickets" 5_000m<eur> None
+            Finance.recordRevenue
+                (DateTime(2026, 1, 20))
+                "gate-jan-2"
+                (LedgerCause.Received LedgerItem.Matchday)
+                LedgerItem.Matchday
+                5_000m<eur>
+                None
         )
         |> Result.bind (
-            Finance.recordRevenue (DateTime(2026, 3, 5)) "gate-mar" "Ticket sales" "Tickets" 7_000m<eur> None
+            Finance.recordRevenue
+                (DateTime(2026, 3, 5))
+                "gate-mar"
+                (LedgerCause.Received LedgerItem.Matchday)
+                LedgerItem.Matchday
+                7_000m<eur>
+                None
         )
 
     let tests =
@@ -63,10 +81,10 @@ module FinanceTests =
                       Finance.recordRevenue
                           (DateTime(2026, 9, 1))
                           "gate-1"
-                          "Ticket sales"
-                          "Tickets"
+                          (LedgerCause.Received LedgerItem.Matchday)
+                          LedgerItem.Matchday
                           25_000m<eur>
-                          (Some "supporters")
+                          None
                           finance
 
                   match result with
@@ -111,9 +129,17 @@ module FinanceTests =
 
                   let result =
                       Finance.initial 100_000m<eur>
-                      |> Finance.commitObligation date "op-1" "Facility approved" (obligation "due-1" 10_000m<eur> date)
-                      |> Result.bind (Finance.settleObligation date "op-2" "Facility paid" "due-1")
-                      |> Result.bind (Finance.settleObligation date "op-2" "Facility paid" "due-1")
+                      |> Finance.commitObligation
+                          date
+                          "op-1"
+                          (LedgerCause.Accrued LedgerItem.Infrastructure)
+                          (obligation "due-1" 10_000m<eur> date)
+                      |> Result.bind (
+                          Finance.settleObligation date "op-2" (LedgerCause.Paid LedgerItem.Infrastructure) "due-1"
+                      )
+                      |> Result.bind (
+                          Finance.settleObligation date "op-2" (LedgerCause.Paid LedgerItem.Infrastructure) "due-1"
+                      )
 
                   match result with
                   | Error error -> failtest error
@@ -131,7 +157,7 @@ module FinanceTests =
                       |> Finance.commitObligation
                           date
                           "op-1"
-                          "Maintenance approved"
+                          (LedgerCause.Accrued LedgerItem.Infrastructure)
                           (obligation "due-1" 20_000m<eur> (date.AddDays 10.0))
                       |> Result.defaultValue (Finance.initial 100_000m<eur>)
 

@@ -219,7 +219,7 @@ module MatchContextBuilder =
         | Some memory ->
             CounterPlan.ofMemory counterConfig opponentSignature memory
             |> CounterPlan.scale sharpness
-            |> CounterPlan.apply counterConfig baseTactics
+            |> CounterPlan.apply baseTactics
 
     /// A coach with full adaptability and reading counters at the configured strength.
     let adjustTactics = adjustTacticsBy 1.0

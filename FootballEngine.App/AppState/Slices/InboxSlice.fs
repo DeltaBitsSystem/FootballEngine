@@ -52,7 +52,7 @@ module InboxSlice =
                 if message.RequiresAction then
                     Choice1Of2 message.Id
                 else
-                    Choice2Of2(message.Date.Date, message.From, message.Subject, message.Category))
+                    Choice2Of2(message.Date.Date, message.Content, message.Category))
             |> List.map (fun (_, grouped) ->
                 { Representative = grouped |> List.maxBy (fun message -> message.Date, message.Id)
                   Messages = grouped |> List.sortByDescending (fun message -> message.Date, message.Id) })

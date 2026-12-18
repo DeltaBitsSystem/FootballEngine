@@ -81,15 +81,15 @@ module Transfers =
             Stage = stage
             Deadline = date }
 
-    let offerSubject (buyer: Club) (player: Player) =
-        $"Incoming offer: {player.Name} from {buyer.Name}"
-
-    /// Marks the inbox entry of an incoming offer answered. The subject is derived from the same names, so it finds
-    /// the entry the offer created without the message having to store the negotiation id.
+    /// Marks the inbox entry of an incoming offer answered: the bid of this buyer for this player.
     let settleOffer (neg: Negotiation) (state: GameState) : GameState =
+        let isThisBid (content: InboxContent) =
+            match content with
+            | InboxContent.IncomingBid(buyer, player, _) -> buyer = neg.BuyerClubId && player = neg.PlayerId
+            | _ -> false
+
         match state.Clubs |> Map.tryFind neg.BuyerClubId, state.Players |> Map.tryFind neg.PlayerId with
-        | Some buyer, Some player ->
-            let subject = offerSubject buyer player
+        | Some _, Some _ ->
 
             let settled, done' =
                 state.Inbox
@@ -100,7 +100,7 @@ module Transfers =
                             && m.Category = InboxMessageCategory.Transfer
                             && m.RequiresAction
                             && m.ActionTaken.IsNone
-                            && m.Subject = subject
+                            && isThisBid m.Content
                         then
                             { m with ActionTaken = Some true } :: acc, true
                         else

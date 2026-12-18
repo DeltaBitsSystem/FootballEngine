@@ -6,12 +6,58 @@ open System
 
 type Currency = EUR
 
+/// A club facility the infrastructure budget can raise.
+[<RequireQualifiedAccess>]
+type Facility =
+    | Academy
+    | Training
+    | Scouting
+
+/// What money moves for. The ledger records the category; the client names it in the career's language.
+[<RequireQualifiedAccess>]
+type LedgerItem =
+    | PlayerWages
+    | StaffWages
+    | Facilities
+    | Scouting
+    | TransferFee
+    | SellOn
+    | Matchday
+    | Broadcast
+    | Sponsorship
+    | CompetitionPrize
+    | OwnerCapital
+    | Infrastructure
+
+/// Why a ledger line was posted.
+[<RequireQualifiedAccess>]
+type LedgerCause =
+    /// A bill is owed: the expense is booked against payables.
+    | Accrued of LedgerItem
+    /// Cash leaves the club.
+    | Paid of LedgerItem
+    /// Cash comes in.
+    | Received of LedgerItem
+    /// A facility is raised to this level.
+    | Construction of Facility * level: int
+
+/// Who is on the other side of a ledger line.
+[<RequireQualifiedAccess>]
+type LedgerParty =
+    | Club of ClubId
+    | Squad
+    | Staff
+    | Grounds
+    | ScoutingDepartment
+    | Contractors
+    | Owners
+
 type FinancialAccount =
     | CashAccount
     | TransferBudgetAccount
     | WageBudgetAccount
-    | ExpenseAccount of string
-    | RevenueAccount of string
+    | ExpenseAccount of LedgerItem
+    | RevenueAccount of LedgerItem
     | PayablesAccount
 
 type LedgerPosting =
@@ -22,12 +68,12 @@ type LedgerEntry =
     { Id: uint64
       Date: DateTime
       OperationId: string
-      Cause: string
+      Cause: LedgerCause
       Debits: LedgerPosting list
       Credits: LedgerPosting list
       Amount: Money
       Currency: Currency
-      Counterparty: string option }
+      Counterparty: LedgerParty option }
 
 type ObligationState =
     | ObligationCommitted
@@ -38,8 +84,8 @@ type ObligationState =
 
 type FinancialObligation =
     { Id: string
-      Counterparty: string
-      Description: string
+      Counterparty: LedgerParty
+      Item: LedgerItem
       DueDate: DateTime
       Amount: Money
       Currency: Currency
@@ -80,11 +126,11 @@ type CashForecast =
       Risks: string list }
 
 type FinancialEvent =
-    | BudgetApproved of operationId: string * reason: string
-    | ObligationCreated of obligationId: string * operationId: string * reason: string
-    | PaymentSettled of obligationId: string * operationId: string * reason: string
-    | PaymentOverdue of obligationId: string * operationId: string * reason: string
-    | FacilityBuilt of facility: string * level: int * operationId: string
+    | BudgetApproved of operationId: string
+    | ObligationCreated of obligationId: string * operationId: string * cause: LedgerCause
+    | PaymentSettled of obligationId: string * operationId: string * cause: LedgerCause
+    | PaymentOverdue of obligationId: string * operationId: string
+    | FacilityBuilt of facility: Facility * level: int * operationId: string
     | ControlChanged of stage: FinancialControl * operationId: string
 
 type FinanceMonth =
@@ -214,7 +260,7 @@ module Finance =
                     Ledger = entry :: finance.Ledger
                     NextLedgerId = finance.NextLedgerId + 1UL }
 
-    let approveBudget date operationId reason (budget: SeasonBudget) finance =
+    let approveBudget operationId (budget: SeasonBudget) finance =
         if
             budget.Transfers < Money.zero
             || budget.Wages < Money.zero
@@ -231,7 +277,7 @@ module Finance =
                         { finance.BoardPolicy with
                             TransferApprovalLimit = budget.Transfers
                             WageApprovalLimit = budget.Wages }
-                    Events = BudgetApproved(operationId, reason) :: finance.Events }
+                    Events = BudgetApproved operationId :: finance.Events }
 
     let reserveTransfer date reservationId reason amount finance =
         if amount <= Money.zero then
@@ -264,7 +310,7 @@ module Finance =
                 operationId
                 reason
                 (Some obligation.Counterparty)
-                [ { Account = ExpenseAccount obligation.Description
+                [ { Account = ExpenseAccount obligation.Item
                     Amount = obligation.Amount } ]
                 [ { Account = PayablesAccount
                     Amount = obligation.Amount } ]
@@ -307,7 +353,7 @@ module Finance =
                                 o)
                     Events = PaymentSettled(obligationId, operationId, reason) :: next.Events })
 
-    let markOverdue (date: DateTime) operationId reason (finance: ClubFinance) =
+    let markOverdue (date: DateTime) operationId (finance: ClubFinance) =
         let overdue =
             finance.Obligations
             |> List.filter (fun o ->
@@ -328,7 +374,7 @@ module Finance =
                                     { x with State = ObligationOverdue }
                                 else
                                     x)
-                        Events = PaymentOverdue(o.Id, operationId, reason) :: f.Events })
+                        Events = PaymentOverdue(o.Id, operationId) :: f.Events })
                 finance
 
         next

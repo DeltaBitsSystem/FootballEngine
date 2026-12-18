@@ -173,7 +173,7 @@ module ManagerCommandsTests =
                   let gs = world.Force()
 
                   let message =
-                      Inbox.create gs.CurrentDate "x" "subject" "body" InboxMessageCategory.Transfer true
+                      Inbox.create gs.CurrentDate InboxContent.BoardConcern InboxMessageCategory.Transfer true
 
                   let withMessage = GameState.addInboxMessage message gs
                   let id = withMessage.Inbox.Head.Id

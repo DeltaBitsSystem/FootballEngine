@@ -218,7 +218,7 @@ module PatternExtractor =
                         | EventData.Possession(side, _) when clubOfSide side = clubId ->
                             { a with
                                 Possessions = a.Possessions + 1 }
-                        | EventData.Pass(passer, _, distance, _, _, fromX, fromY, toX, toY) when
+                        | EventData.Pass(passer, _, distance, _, _, fromX, fromY, toX, _) when
                             clubOfPlayer passer = Some clubId
                             ->
                             let a =
@@ -254,11 +254,11 @@ module PatternExtractor =
                                 { a with Area = a.Area + 1 }
                             else
                                 { a with Far = a.Far + 1 }
-                        | EventData.Dribble(dribbler, _, x, y) when clubOfPlayer dribbler = Some clubId ->
+                        | EventData.Dribble(dribbler, _, _, y) when clubOfPlayer dribbler = Some clubId ->
                             if y <= -10.0<meter> then { a with Left = a.Left + 1 }
                             elif y >= 10.0<meter> then { a with Right = a.Right + 1 }
                             else { a with Center = a.Center + 1 }
-                        | EventData.CrossAttempt(crosser, x, y) when clubOfPlayer crosser = Some clubId ->
+                        | EventData.CrossAttempt(crosser, _, y) when clubOfPlayer crosser = Some clubId ->
                             let a =
                                 if y <= -10.0<meter> then { a with Left = a.Left + 1 }
                                 elif y >= 10.0<meter> then { a with Right = a.Right + 1 }
@@ -530,7 +530,7 @@ module CounterPlan =
     /// its identity: a deep block stays a deep block, just slightly deeper.
     /// CounterConfig is authored in slider units; TacticsConfig runs engine
     /// scales, so boosts convert here (line drop is already meters).
-    let apply (cfg: CounterConfig) (t: TacticsConfig) (plan: CounterPlan) : TacticsConfig =
+    let apply (t: TacticsConfig) (plan: CounterPlan) : TacticsConfig =
         if not plan.Active then
             t
         else

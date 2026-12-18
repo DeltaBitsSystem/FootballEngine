@@ -404,15 +404,11 @@ module ModParsing =
                         "Set namespace to the declared lowercase modId."
                 | _ -> ()
 
-                let title =
-                    match required "title" with
-                    | Some element -> readString "/title" element
-                    | None -> None
-
-                let description =
-                    match required "description" with
-                    | Some element -> readString "/description" element
-                    | None -> None
+                // Title and description are display text read elsewhere; here they only have to be strings.
+                for field in [| "title"; "description" |] do
+                    match required field with
+                    | Some element -> readString $"/{field}" element |> ignore
+                    | None -> ()
 
                 match required "authors" with
                 | Some element ->
@@ -616,7 +612,7 @@ module ModParsing =
                                     | Some value ->
                                         match readString (appendJsonPath path "sha256") value with
                                         | Some text when isSha256 text -> Some text
-                                        | Some text ->
+                                        | Some _ ->
                                             add
                                                 "MOD-SHA256-INVALID"
                                                 (Some(appendJsonPath path "sha256"))
@@ -663,7 +659,7 @@ module ModParsing =
                     | Some element ->
                         match readString "/packageSha256" element with
                         | Some value when isSha256 value -> Some value
-                        | Some value ->
+                        | Some _ ->
                             add
                                 "MOD-PACKAGE-HASH-INVALID"
                                 (Some "/packageSha256")

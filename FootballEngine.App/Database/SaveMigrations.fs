@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12+ the development formats.
     [<Literal>]
-    let CurrentSchema = 23
+    let CurrentSchema = 24
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -679,7 +679,242 @@ module SaveMigrations =
             return save
         }
 
-    /// Released saves are schema 11. Schemas 12 to 22 exist only in development builds; all of them load.
+    // Schema 23 -> 24: the world stops writing words. An inbox message stores what it says as typed content and the
+    // client phrases it; a ledger line stores its cause, its accounts and its counterparty as types. A message that
+    // carries a situation becomes a decision; any other stored text is kept as it was written. Ledger causes are read
+    // back from the operation id each writer gave them, accounts and bills from the fixed names they were posted
+    // under, and counterparties from those names or from the club of that name.
+    let private migrate23To24 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        let trees = save.Snapshot :: (save.Chunks |> Map.toList |> List.map snd)
+        let has (names: string list) (owner: JsonObject) = names |> List.forall owner.ContainsKey
+        let owners = trees |> List.collect objectsBottomUp
+
+        let text (node: JsonNode) =
+            if isNull node then "" else node.GetValue<string>()
+
+        let decisions =
+            owners
+            |> List.filter (has [ "MessageId"; "Kind"; "Options"; "Default" ])
+            |> List.map (fun situation -> situation["MessageId"].ToJsonString())
+            |> Set.ofList
+
+        let clubsByName =
+            owners
+            |> List.filter (has [ "Squad"; "Finance"; "TeamSheet"; "Name"; "Id" ])
+            |> List.map (fun club -> text club["Name"], club["Id"].GetValue<int>())
+            |> List.distinctBy fst
+            |> Map.ofList
+
+        let item (name: string) : Result<LedgerItem, string> =
+            match name with
+            | "Player wage" -> Ok LedgerItem.PlayerWages
+            | "Staff wage" -> Ok LedgerItem.StaffWages
+            | "Facilities" -> Ok LedgerItem.Facilities
+            | "Scouting assignment" -> Ok LedgerItem.Scouting
+            | "Transfer fee" -> Ok LedgerItem.TransferFee
+            | "Sell-on" -> Ok LedgerItem.SellOn
+            | "Matchday" -> Ok LedgerItem.Matchday
+            | "Broadcast" -> Ok LedgerItem.Broadcast
+            | "Sponsorship" -> Ok LedgerItem.Sponsorship
+            | "Competition prize" -> Ok LedgerItem.CompetitionPrize
+            | "Owner capital" -> Ok LedgerItem.OwnerCapital
+            | "Infrastructure" -> Ok LedgerItem.Infrastructure
+            | other -> Error $"unknown ledger account '{other}'"
+
+        let facility (name: string) : Result<Facility, string> =
+            match name with
+            | "academy" -> Ok Facility.Academy
+            | "training" -> Ok Facility.Training
+            | "scouting" -> Ok Facility.Scouting
+            | other -> Error $"unknown facility '{other}'"
+
+        let causeOf (operationId: string) : Result<LedgerCause, string> =
+            let starts (prefix: string) =
+                operationId.StartsWith(prefix, StringComparison.Ordinal)
+
+            if starts "staff-wages-accrual:" then
+                Ok(LedgerCause.Accrued LedgerItem.StaffWages)
+            elif starts "staff-wages-payment:" then
+                Ok(LedgerCause.Paid LedgerItem.StaffWages)
+            elif starts "wages-accrual:" then
+                Ok(LedgerCause.Accrued LedgerItem.PlayerWages)
+            elif starts "wages-payment:" then
+                Ok(LedgerCause.Paid LedgerItem.PlayerWages)
+            elif starts "facilities-accrual:" then
+                Ok(LedgerCause.Accrued LedgerItem.Facilities)
+            elif starts "facilities-payment:" then
+                Ok(LedgerCause.Paid LedgerItem.Facilities)
+            elif starts "scouting-accrual:" then
+                Ok(LedgerCause.Accrued LedgerItem.Scouting)
+            elif starts "scouting-payment:" then
+                Ok(LedgerCause.Paid LedgerItem.Scouting)
+            elif starts "transfer-commit:" then
+                Ok(LedgerCause.Accrued LedgerItem.TransferFee)
+            elif starts "transfer-payment:" then
+                Ok(LedgerCause.Paid LedgerItem.TransferFee)
+            elif starts "transfer-receipt:" then
+                Ok(LedgerCause.Received LedgerItem.TransferFee)
+            elif starts "sell-on-paid:" then
+                Ok(LedgerCause.Paid LedgerItem.SellOn)
+            elif starts "sell-on-received:" then
+                Ok(LedgerCause.Received LedgerItem.SellOn)
+            elif starts "broadcast:" then
+                Ok(LedgerCause.Received LedgerItem.Broadcast)
+            elif starts "sponsor:" then
+                Ok(LedgerCause.Received LedgerItem.Sponsorship)
+            elif starts "matchday:" then
+                Ok(LedgerCause.Received LedgerItem.Matchday)
+            elif starts "league-revenue:" then
+                Ok(LedgerCause.Received LedgerItem.CompetitionPrize)
+            elif starts "takeover:" then
+                Ok(LedgerCause.Received LedgerItem.OwnerCapital)
+            elif starts "facility:" then
+                match operationId.Split ':' with
+                | [| _; _; name; level; _ |] ->
+                    facility name
+                    |> Result.bind (fun built -> attempt (fun () -> LedgerCause.Construction(built, int level)))
+                | _ -> Error $"unreadable facility operation '{operationId}'"
+            else
+                Error $"unknown ledger operation '{operationId}'"
+
+        let party (name: string) : Result<LedgerParty, string> =
+            match name with
+            | "squad" -> Ok LedgerParty.Squad
+            | "staff" -> Ok LedgerParty.Staff
+            | "facilities" -> Ok LedgerParty.Grounds
+            | "Scouting department" -> Ok LedgerParty.ScoutingDepartment
+            | "Contractors" -> Ok LedgerParty.Contractors
+            | club ->
+                match clubsByName.TryFind club with
+                | Some id -> Ok(LedgerParty.Club(ClubId id))
+                | None -> Error $"ledger counterparty '{club}' names no club"
+
+        let editMessage (message: JsonObject) =
+            result {
+                let! from = field message "From"
+                let! subject = field message "Subject"
+                let! body = field message "Body"
+                let! id = field message "Id"
+
+                let content =
+                    if decisions.Contains(id.ToJsonString()) then
+                        InboxContent.Decision
+                    else
+                        InboxContent.Recorded(text from, text subject, text body)
+
+                do! removeField message "From"
+                do! removeField message "Subject"
+                do! removeField message "Body"
+                return! addField message "Content" (toNode content)
+            }
+
+        let editAccount (posting: JsonObject) =
+            match posting["Account"] with
+            | :? JsonObject as account when has [ "Case"; "Fields" ] account ->
+                let case = account["Case"].GetValue<string>()
+                let name = text (account["Fields"].AsArray()[0])
+
+                item name
+                |> Result.map (fun item ->
+                    posting["Account"] <-
+                        toNode (
+                            if case = "ExpenseAccount" then
+                                ExpenseAccount item
+                            else
+                                RevenueAccount item
+                        ))
+            | _ -> Ok()
+
+        let editEntry (entry: JsonObject) =
+            result {
+                let! operation = field entry "OperationId"
+                let! cause = causeOf (text operation)
+                let! counterparty = field entry "Counterparty"
+
+                let! party =
+                    if isNull counterparty then
+                        Ok None
+                    else
+                        party (text counterparty) |> Result.map Some
+
+                entry["Cause"] <- toNode cause
+                entry["Counterparty"] <- toNode party
+            }
+
+        let editObligation (obligation: JsonObject) =
+            result {
+                let! description = field obligation "Description"
+                let! named = item (text description)
+                let! counterparty = field obligation "Counterparty"
+                let! party = party (text counterparty)
+                do! removeField obligation "Description"
+                do! addField obligation "Item" (toNode named)
+                obligation["Counterparty"] <- toNode party
+            }
+
+        let editEvent (event: JsonObject) =
+            let fields = event["Fields"].AsArray()
+            let value (index: int) = text fields[index]
+
+            match event["Case"].GetValue<string>() with
+            | "BudgetApproved" -> Ok(toNode (BudgetApproved(value 0)))
+            | "ObligationCreated" ->
+                causeOf (value 1)
+                |> Result.map (fun cause -> toNode (ObligationCreated(value 0, value 1, cause)))
+            | "PaymentSettled" ->
+                causeOf (value 1)
+                |> Result.map (fun cause -> toNode (PaymentSettled(value 0, value 1, cause)))
+            | "PaymentOverdue" -> Ok(toNode (PaymentOverdue(value 0, value 1)))
+            | "FacilityBuilt" ->
+                facility (value 0)
+                |> Result.map (fun built -> toNode (FacilityBuilt(built, fields[1].GetValue<int>(), value 2)))
+            | _ -> Ok(event :> JsonNode)
+
+        let editFinance (finance: JsonObject) =
+            result {
+                let! events = field finance "Events"
+
+                let! rewritten =
+                    [ for event in events.AsArray() ->
+                          match event with
+                          | :? JsonObject as owner when has [ "Case"; "Fields" ] owner -> editEvent owner
+                          | other -> Ok(other.DeepClone()) ]
+                    |> collect
+
+                let replaced = JsonArray()
+
+                for event in rewritten do
+                    replaced.Add(if isNull event.Parent then event else event.DeepClone())
+
+                finance["Events"] <- replaced
+            }
+
+        let editTree (node: JsonNode) =
+            objectsBottomUp node
+            |> List.map (fun owner ->
+                if has [ "From"; "Subject"; "Body"; "Category"; "IsRead" ] owner then
+                    editMessage owner
+                elif has [ "OperationId"; "Cause"; "Debits"; "Credits" ] owner then
+                    editEntry owner
+                elif has [ "Account"; "Amount" ] owner then
+                    editAccount owner
+                elif has [ "Counterparty"; "Description"; "DueDate"; "Condition" ] owner then
+                    editObligation owner
+                elif has [ "Cash"; "Ledger"; "Events"; "Obligations" ] owner then
+                    editFinance owner
+                else
+                    Ok())
+            |> collect
+            |> Result.map ignore
+
+        result {
+            for tree in trees do
+                do! editTree tree
+
+            return save
+        }
+
+    /// Released saves are schema 11. Schemas 12 to 23 exist only in development builds; all of them load.
     let steps: SaveMigration list =
         [ 11, migrate11To12
           12, migrate12To13
@@ -692,7 +927,8 @@ module SaveMigrations =
           19, migrate19To20
           20, migrate20To21
           21, migrate21To22
-          22, migrate22To23 ]
+          22, migrate22To23
+          23, migrate23To24 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =

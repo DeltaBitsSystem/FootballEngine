@@ -43,5 +43,5 @@ module Selection =
               ReleasedOn = releasedOn
               Reason = $"available:{p.CurrentSkill}:club:{int (Player.clubOf p |> Option.get)}" })
 
-    let toWorldEvents (date: DateTime) (callUps: NationalCallUp list) : WorldEventPayload list =
+    let toWorldEvents (callUps: NationalCallUp list) : WorldEventPayload list =
         callUps |> List.map (fun c -> PlayerCalledUp(c.PlayerId, c.Country))

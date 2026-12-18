@@ -477,7 +477,7 @@ module PressureTests =
                   let user = gs0.UserClubId
                   let rival = (aiClubs gs0).Head.Id
                   let gs0 = gs0 |> withReputations user rival
-                  let subjects (g: GameState) = g.Inbox |> List.map _.Subject
+                  let subjects (g: GameState) = g.Inbox |> List.map _.Content
 
                   let warn =
                       gs0
@@ -487,11 +487,11 @@ module PressureTests =
 
                   let warn, _ = addFixtures user rival 0 [ (0, 2) ] warn
                   let warned = run config (dayAfter 1) warn
-                  Expect.equal (subjects warned) [ "Board concern" ] "warning once"
+                  Expect.equal (subjects warned) [ InboxContent.BoardConcern ] "warning once"
                   Expect.equal warned.Inbox.Head.Category InboxMessageCategory.BoardUpdate "board category"
                   Expect.isFalse warned.Inbox.Head.RequiresAction "informational"
                   let again = run config (dayAfter 2) warned
-                  Expect.equal (subjects again) [ "Board concern" ] "not repeated"
+                  Expect.equal (subjects again) [ InboxContent.BoardConcern ] "not repeated"
 
                   let ult =
                       gs0
@@ -501,7 +501,12 @@ module PressureTests =
 
                   let ult, _ = addFixtures user rival 0 [ (0, 2) ] ult
                   let ulted = run config (dayAfter 1) ult
-                  Expect.equal (subjects ulted) [ "Board ultimatum" ] "ultimatum once, superseding the warning"
+
+                  Expect.equal
+                      (subjects ulted)
+                      [ InboxContent.BoardUltimatum ]
+                      "ultimatum once, superseding the warning"
+
                   Expect.equal ulted.Staff[ulted.UserStaffId] gs0.Staff[gs0.UserStaffId] "still employed"
 
               testCase "the user is not dismissed on the matchday of the ultimatum, even far below every threshold"
@@ -527,9 +532,9 @@ module PressureTests =
                   Expect.equal after.Clubs[user].BoardConfidence 0 "confidence collapsed"
                   Expect.equal after.Staff[after.UserStaffId] gs0.Staff[gs0.UserStaffId] "user manager untouched"
                   Expect.isEmpty after.CareerHistory "no dismissal recorded"
-                  Expect.equal (after.Inbox |> List.map _.Subject) [ "Board ultimatum" ] "ultimatum once"
+                  Expect.equal (after.Inbox |> List.map _.Content) [ InboxContent.BoardUltimatum ] "ultimatum once"
                   let later = run harsh (dayAfter 22) after
-                  Expect.equal (later.Inbox |> List.map _.Subject) [ "Board ultimatum" ] "not repeated"
+                  Expect.equal (later.Inbox |> List.map _.Content) [ InboxContent.BoardUltimatum ] "not repeated"
                   Expect.equal later.Staff[later.UserStaffId] gs0.Staff[gs0.UserStaffId] "still employed" ]
 
     let private budgetTests =

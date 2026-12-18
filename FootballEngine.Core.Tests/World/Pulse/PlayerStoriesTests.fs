@@ -265,7 +265,7 @@ module PlayerStoriesTests =
                       after.Inbox
                       |> List.filter (fun m ->
                           m.Category = InboxMessageCategory.Transfer
-                          && m.Subject.Contains after.Players[s.Star].Name)
+                          && m.Content = InboxContent.TransferRequest s.Star)
 
                   Expect.equal mails.Length 1 "one request message for him"
                   Expect.isFalse mails.Head.RequiresAction "informational: the model has no action for it"
@@ -277,7 +277,8 @@ module PlayerStoriesTests =
                   Expect.isNonEmpty (requests ai.Star aiAfter) "the AI player did ask"
 
                   Expect.isFalse
-                      (aiAfter.Inbox |> List.exists (fun m -> m.Subject.Contains "Zzyzx"))
+                      (aiAfter.Inbox
+                       |> List.exists (fun m -> m.Content = InboxContent.TransferRequest ai.Star))
                       "but the user is not told about it"
 
               testCase "a listed player can be bought by a club the seller would otherwise refuse"
@@ -444,7 +445,7 @@ module PlayerStoriesTests =
                       after.Inbox
                       |> List.filter (fun m ->
                           m.Category = InboxMessageCategory.Contract
-                          && m.Subject.Contains after.Players[s.Star].Name)
+                          && m.Content = InboxContent.ContractRunningOut s.Star)
 
                   Expect.equal mails.Length 1 "once"
                   Expect.isFalse mails.Head.RequiresAction "no natural action" ]

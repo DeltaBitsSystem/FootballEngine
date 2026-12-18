@@ -251,8 +251,7 @@ module Economy =
     let private recordIncome
         (date: DateTime)
         (operationId: string)
-        (reason: string)
-        (account: string)
+        (item: LedgerItem)
         (amount: Money)
         (clubId: ClubId)
         (gs: GameState)
@@ -265,7 +264,7 @@ module Economy =
             | None -> gs
             | Some club ->
                 let finance =
-                    Finance.recordRevenue date operationId reason account amount None club.Finance
+                    Finance.recordRevenue date operationId (LedgerCause.Received item) item amount None club.Finance
                     |> Result.defaultValue club.Finance
 
                 { gs with
@@ -286,15 +285,13 @@ module Economy =
                 |> recordIncome
                     date
                     $"broadcast:{int clubId}:{date:yyyyMMdd}"
-                    "Weekly broadcast"
-                    "Broadcast"
+                    LedgerItem.Broadcast
                     (broadcastPerWeek config level)
                     clubId
                 |> recordIncome
                     date
                     $"sponsor:{int clubId}:{date:yyyyMMdd}"
-                    "Weekly sponsorship"
-                    "Sponsorship"
+                    LedgerItem.Sponsorship
                     (sponsorshipPerWeek config club)
                     clubId)
             gs
@@ -323,7 +320,7 @@ module Economy =
                     (MatchFixture.isKnockout fixture)
                     rivalry
 
-            recordIncome date $"matchday:{int fixture.Id}" "Gate receipts" "Matchday" receipts fixture.HomeClubId gs
+            recordIncome date $"matchday:{int fixture.Id}" LedgerItem.Matchday receipts fixture.HomeClubId gs
         | _ -> gs
 
     /// Prize for each league finish, paid when the season closes; the table's bottom club still earns the base merit.
@@ -341,8 +338,7 @@ module Economy =
                         recordIncome
                             gs.CurrentDate
                             $"league-revenue:{int clubId}:{gs.Season}"
-                            "Competition distribution"
-                            "Competition prize"
+                            LedgerItem.CompetitionPrize
                             (meritFor config level below)
                             clubId
                             acc)
@@ -465,7 +461,7 @@ module Economy =
 
                 let finance =
                     club.Finance
-                    |> Finance.approveBudget gs.CurrentDate $"budget:{int clubId}:{gs.Season}" "Season budget" budget
+                    |> Finance.approveBudget $"budget:{int clubId}:{gs.Season}" budget
                     |> Result.defaultValue club.Finance
 
                 { club with

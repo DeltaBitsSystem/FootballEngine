@@ -476,10 +476,8 @@ module Pressure =
         GameState.userManager gs
         |> Option.exists (fun s -> Staff.isEmployed s && Staff.clubId s = Some gs.UserClubId)
 
-    let private boardMessage date subject body (gs: GameState) =
-        GameState.addInboxMessage
-            (Inbox.create date "Board of Directors" subject body InboxMessageCategory.BoardUpdate false)
-            gs
+    let private boardMessage date content (gs: GameState) =
+        GameState.addInboxMessage (Inbox.create date content InboxMessageCategory.BoardUpdate false) gs
 
     /// The club keeps playing under a successor; `UserClubId` stays on it as the user's last club until a new job.
     let private dismissUser
@@ -506,10 +504,7 @@ module Pressure =
                     CareerHistory =
                         ManagerCareerEvent.ManagerDismissed(date, clubId, "Board confidence collapsed")
                         :: next.CareerHistory }
-                |> boardMessage
-                    date
-                    "Dismissed"
-                    "The board has terminated your contract. Clubs looking for a manager will contact you.",
+                |> boardMessage date InboxContent.Dismissed,
                 news
             | None -> gs, []
         | None -> gs, []
@@ -586,19 +581,9 @@ module Pressure =
                 elif
                     crossedDown (ultimatumLine engine.Board config now) previous.BoardConfidence now.BoardConfidence
                 then
-                    boardMessage
-                        date
-                        "Board ultimatum"
-                        "Results must improve immediately; the board is considering a change of manager."
-                        gs,
-                    []
+                    boardMessage date InboxContent.BoardUltimatum gs, []
                 elif crossedDown config.BoardWarningThreshold previous.BoardConfidence now.BoardConfidence then
-                    boardMessage
-                        date
-                        "Board concern"
-                        "The board is worried about recent results and expects a response."
-                        gs,
-                    []
+                    boardMessage date InboxContent.BoardConcern gs, []
                 else
                     gs, []
             | _ -> gs, []

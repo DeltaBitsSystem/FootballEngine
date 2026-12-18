@@ -74,13 +74,7 @@ module JobMarket =
 
     let private offerMessage (date: DateTime) (club: Club) (gs: GameState) =
         GameState.addInboxMessage
-            (Inbox.create
-                date
-                club.Name
-                $"Job offer: {club.Name}"
-                $"The board of {club.Name} wants you as head coach. The offer is open in Career."
-                InboxMessageCategory.BoardUpdate
-                false)
+            (Inbox.create date (InboxContent.JobOffer club.Id) InboxMessageCategory.BoardUpdate false)
             gs
 
     /// Daily. Expired offers drop; new ones arrive weekly, or at once whenever the user has none to consider.
@@ -200,9 +194,7 @@ module JobMarket =
                             GameState.addInboxMessage
                                 (Inbox.create
                                     date
-                                    club.Name
-                                    $"Appointed: {club.Name}"
-                                    "A national squad plays only in the international windows. Between them there are no matches, and the squad is called up when a window opens."
+                                    (InboxContent.NationalSquad club.Id)
                                     InboxMessageCategory.BoardUpdate
                                     false)
                                 state

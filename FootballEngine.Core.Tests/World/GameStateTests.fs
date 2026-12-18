@@ -55,7 +55,7 @@ module GameStateTests =
                      let gs = fresh ()
 
                      let message =
-                         Inbox.create gs.CurrentDate "Board" "Hello" "Body" InboxMessageCategory.BoardUpdate false
+                         Inbox.create gs.CurrentDate InboxContent.BoardConcern InboxMessageCategory.BoardUpdate false
 
                      let firstId, afterFirst = GameState.postInboxMessage message gs
                      let afterSecond = GameState.addInboxMessage message afterFirst

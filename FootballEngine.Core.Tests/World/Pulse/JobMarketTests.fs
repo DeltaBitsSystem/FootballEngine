@@ -147,7 +147,11 @@ module JobMarketTests =
                           | _ -> None)
 
                   Expect.equal sacked [ after.UserStaffId, NewsImportance.Headline ] "headline news"
-                  Expect.isTrue (after.Inbox |> List.exists (fun m -> m.Subject = "Dismissed")) "board letter"
+
+                  Expect.isTrue
+                      (after.Inbox |> List.exists (fun m -> m.Content = InboxContent.Dismissed))
+                      "board letter"
+
                   Expect.isNonEmpty after.JobOffers "offers arrive the same day"
 
               testCase "no dismissal on a day the user did not play"

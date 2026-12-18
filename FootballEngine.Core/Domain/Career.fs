@@ -6,45 +6,6 @@ open System
 
 module Career =
 
-    let private objectiveTarget objective total =
-        match objective with
-        | WinLeague -> 1
-        | TopFour -> min 4 total
-        | TopHalf -> max 1 (total / 2)
-        | MidTable -> max 1 (total * 3 / 4)
-        | Survival -> total
-
-    let reviewObjective
-        (date: DateTime)
-        (clubId: ClubId)
-        (competition: Competition)
-        (club: Club)
-        : BoardObjectiveReview =
-        let rank =
-            competition
-            |> Competition.rankedStandings
-            |> List.tryFindIndex (fun (id, _) -> id = clubId)
-            |> Option.map ((+) 1)
-
-        let met =
-            match club.BoardObjective, rank with
-            | LeagueObjective objective, Some position ->
-                position <= objectiveTarget objective competition.ClubIds.Length
-            | _ -> false
-
-        { ClubId = clubId
-          Objective =
-            match club.BoardObjective with
-            | LeagueObjective objective -> objective
-            | _ -> Survival
-          Rank = rank
-          Met = met
-          Explanation =
-            match rank with
-            | Some position when met -> $"Finished {position}; board objective met"
-            | Some position -> $"Finished {position}; board objective missed"
-            | None -> "Competition standing was not confirmed" }
-
     let dismiss (date: DateTime) (reason: string) (staffId: StaffId) (gs: GameState) : GameState =
         match gs.Staff |> Map.tryFind staffId, GameState.userManager gs with
         | Some staff, Some current when current.Id = staffId ->

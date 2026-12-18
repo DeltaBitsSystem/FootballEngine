@@ -139,15 +139,7 @@ module Population =
             let marketed =
                 match record with
                 | Some(cid, c) ->
-                    match
-                        TransferMarket.renewInGame
-                            gs.CurrentDate
-                            cid
-                            (DateTime(expiry, 6, 30))
-                            salary
-                            c.MinutesPromised
-                            gs
-                    with
+                    match TransferMarket.renewInGame cid (DateTime(expiry, 6, 30)) salary c.MinutesPromised gs with
                     | Ok renewed -> renewed
                     | Error _ -> gs
                 | None -> gs

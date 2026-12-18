@@ -17,8 +17,7 @@ module FinancePhase =
             gs.Clubs
             |> Map.toList
             |> List.choose (fun (id, club) ->
-                let finance =
-                    Finance.markOverdue gs.CurrentDate operationId "Due date reached" club.Finance
+                let finance = Finance.markOverdue gs.CurrentDate operationId club.Finance
 
                 if obj.ReferenceEquals(finance, club.Finance) then
                     None
@@ -35,8 +34,8 @@ module FinancePhase =
     // ledger entries and two events per club instead of per player per day.
     let private payWeeklyBill
         (idPrefix: string)
-        (description: string)
-        (counterparty: string)
+        (item: LedgerItem)
+        (counterparty: LedgerParty)
         (condition: string)
         (amount: Money)
         (clubId: ClubId)
@@ -52,7 +51,7 @@ module FinancePhase =
             let obligation =
                 { Id = obligationId
                   Counterparty = counterparty
-                  Description = description
+                  Item = item
                   DueDate = gs.CurrentDate
                   Amount = amount
                   Currency = EUR
@@ -66,13 +65,13 @@ module FinancePhase =
                 |> Finance.commitObligation
                     gs.CurrentDate
                     ($"{idPrefix}-accrual:{obligationId}")
-                    $"{description} accrued"
+                    (LedgerCause.Accrued item)
                     obligation
                 |> Result.bind (
                     Finance.settleObligation
                         gs.CurrentDate
                         ($"{idPrefix}-payment:{obligationId}")
-                        $"{description} paid"
+                        (LedgerCause.Paid item)
                         obligationId
                 )
                 |> Result.defaultValue club.Finance
@@ -94,20 +93,41 @@ module FinancePhase =
             players
             |> Map.fold
                 (fun state clubId amount ->
-                    payWeeklyBill "wages" "Player wage" "squad" "Active player contract" amount clubId state)
+                    payWeeklyBill
+                        "wages"
+                        LedgerItem.PlayerWages
+                        LedgerParty.Squad
+                        "Active player contract"
+                        amount
+                        clubId
+                        state)
                 (gs |> Economy.creditWeeklyIncome config gs.CurrentDate)
 
         let paidStaff =
             staff
             |> Map.fold
                 (fun state clubId amount ->
-                    payWeeklyBill "staff-wages" "Staff wage" "staff" "Active staff contract" amount clubId state)
+                    payWeeklyBill
+                        "staff-wages"
+                        LedgerItem.StaffWages
+                        LedgerParty.Staff
+                        "Active staff contract"
+                        amount
+                        clubId
+                        state)
                 paidPlayers
 
         Economy.weeklyFacilitiesBills config infrastructure gs
         |> Map.fold
             (fun state clubId amount ->
-                payWeeklyBill "facilities" "Facilities" "facilities" "Ground and training upkeep" amount clubId state)
+                payWeeklyBill
+                    "facilities"
+                    LedgerItem.Facilities
+                    LedgerParty.Grounds
+                    "Ground and training upkeep"
+                    amount
+                    clubId
+                    state)
             paidStaff
         |> Economy.refreshWageCommitments
 

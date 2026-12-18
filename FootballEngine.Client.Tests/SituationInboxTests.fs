@@ -49,13 +49,7 @@ let private withOpenSituation () =
 
     let messageId, withMessage =
         GameState.postInboxMessage
-            (Inbox.create
-                gs.CurrentDate
-                "Squad management"
-                "Wage demand"
-                "A grievance."
-                InboxMessageCategory.Situation
-                true)
+            (Inbox.create gs.CurrentDate InboxContent.Decision InboxMessageCategory.Situation true)
             gs
 
     let kind = SituationKind.WageDemand pid

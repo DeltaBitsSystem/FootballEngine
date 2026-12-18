@@ -300,33 +300,10 @@ module SeasonCeremony =
         if w.Club <> finished.UserClubId then
             None
         else
-            let who =
-                match w.Player, w.Staff with
-                | Some id, _ -> finished.Players |> Map.tryFind id |> Option.map _.Name
-                | None, Some id -> finished.Staff |> Map.tryFind id |> Option.map _.Name
-                | None, None -> None
-
-            let competition =
-                finished.Competitions
-                |> Map.tryFind w.Competition
-                |> Option.map _.Name
-                |> Option.defaultValue ""
-
-            let title =
-                match w.Kind with
-                | AwardKind.TopScorer -> "Top scorer"
-                | AwardKind.PlayerOfSeason -> "Player of the season"
-                | AwardKind.YoungPlayer -> "Young player of the season"
-                | AwardKind.ManagerOfSeason -> "Manager of the season"
-
-            let winner = who |> Option.defaultValue "Your club"
-
             Some(
                 Inbox.create
                     date
-                    "Competition desk"
-                    $"{title}: {competition}"
-                    $"{winner} won the {title.ToLower()} award in {competition}."
+                    (InboxContent.Award(w.Kind, w.Player, w.Staff, w.Competition))
                     InboxMessageCategory.BoardUpdate
                     false
             )

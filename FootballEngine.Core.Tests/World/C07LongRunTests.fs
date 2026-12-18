@@ -259,7 +259,7 @@ module C07LongRunTests =
                   Expect.equal callUps.Length 1 "available contracted player is selected"
 
                   Expect.equal
-                      (Selection.toWorldEvents DateTime.Now callUps)
+                      (Selection.toWorldEvents callUps)
                       [ PlayerCalledUp((PlayerId 900), "ARG") ]
                       "selection is observable"
 

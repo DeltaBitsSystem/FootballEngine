@@ -63,7 +63,7 @@ module SquadAnalysis =
             |> List.truncate market.MaxQualityNeedsPerWindow
             |> List.map (fun (pos, _) -> NeedsQualityUpgrade pos)
 
-    let assessNeeds (market: MarketConfig) (currentDate: System.DateTime) (squad: Player list) : SquadNeed list =
+    let assessNeeds (market: MarketConfig) (squad: Player list) : SquadNeed list =
         let positionCounts =
             squad
             |> List.choose (fun p ->

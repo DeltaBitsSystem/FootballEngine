@@ -8,14 +8,7 @@ module TransferMarket =
 
     let private fail reason = Error reason
 
-    let renew
-        (now: DateTime)
-        (contractId: ContractId)
-        (ends: DateTime)
-        (salary: Money)
-        (minutes: int)
-        (state: MarketState)
-        =
+    let renew (contractId: ContractId) (ends: DateTime) (salary: Money) (minutes: int) (state: MarketState) =
         match state.Contracts.TryFind contractId with
         | Some c when ends > c.Ends && salary > Money.zero && minutes >= 0 ->
             Ok
@@ -174,7 +167,6 @@ module TransferMarket =
         | None -> Error(InvalidOperation "Loan not found")
 
     let renewInGame
-        (now: DateTime)
         (contractId: ContractId)
         (ends: DateTime)
         (salary: Money)
@@ -189,7 +181,7 @@ module TransferMarket =
             | Some club when club.Finance.WageBudget - club.Finance.WageCommitment < Finance.annualWage salary ->
                 Error WageCapacityExceeded
             | Some _ ->
-                renew now contractId ends salary minutes game.Market
+                renew contractId ends salary minutes game.Market
                 |> Result.map (fun market -> { game with Market = market })
 
     let assignScouting (assignment: ScoutingAssignment) (clubId: ClubId) (state: MarketState) =
@@ -222,8 +214,8 @@ module TransferMarket =
 
             let obligation =
                 { Id = obligationId
-                  Counterparty = "Scouting department"
-                  Description = "Scouting assignment"
+                  Counterparty = LedgerParty.ScoutingDepartment
+                  Item = LedgerItem.Scouting
                   DueDate = game.CurrentDate
                   Amount = assignment.Cost
                   Currency = EUR
@@ -236,13 +228,13 @@ module TransferMarket =
             |> Finance.commitObligation
                 game.CurrentDate
                 ($"scouting-accrual:{obligationId}")
-                "Scouting assignment"
+                (LedgerCause.Accrued LedgerItem.Scouting)
                 obligation
             |> Result.bind (
                 Finance.settleObligation
                     game.CurrentDate
                     ($"scouting-payment:{obligationId}")
-                    "Scouting assignment paid"
+                    (LedgerCause.Paid LedgerItem.Scouting)
                     obligationId
             )
             |> Result.mapError InvalidOperation

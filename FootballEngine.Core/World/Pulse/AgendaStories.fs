@@ -143,12 +143,7 @@ module AgendaStories =
         table |> List.mapi (fun index (clubId, _) -> clubId, index + 1) |> Map.ofList
 
     /// The round's headline is the fixture of the highest combined reputation; the earlier fixture id breaks ties.
-    let private matchdayPreview
-        (engine: WorldEngineConfig)
-        (competition: CompetitionId)
-        (round: DateTime)
-        (gs: GameState)
-        : NewsCandidate list =
+    let private matchdayPreview (competition: CompetitionId) (round: DateTime) (gs: GameState) : NewsCandidate list =
         match gs.Competitions |> Map.tryFind competition with
         | Some({ Type = NationalLeague(_, rules) } as comp) ->
             let headline =
@@ -177,12 +172,7 @@ module AgendaStories =
         | _ -> []
 
     /// The club that moved furthest in the table on the round just played (ties to the lower club id), with the leader's lead.
-    let private roundReview
-        (engine: WorldEngineConfig)
-        (competition: CompetitionId)
-        (day: DateTime)
-        (gs: GameState)
-        : NewsCandidate list =
+    let private roundReview (competition: CompetitionId) (day: DateTime) (gs: GameState) : NewsCandidate list =
         match gs.Competitions |> Map.tryFind competition with
         | Some({ Type = NationalLeague(_, rules) } as comp) ->
             let round = day.AddDays -1.0
@@ -427,9 +417,8 @@ module AgendaStories =
             | MonthStarts when followed.IsSome -> monthAwards engine followed.Value date gs
             | LeagueKickoff competition when Some competition = followed -> preview engine competition gs
             | LeagueFinale competition when Some competition = followed -> finale engine competition date gs
-            | RoundEve competition when Some competition = followed ->
-                matchdayPreview engine competition (date.AddDays 1.0) gs
-            | RoundAfter competition when Some competition = followed -> roundReview engine competition date gs
+            | RoundEve competition when Some competition = followed -> matchdayPreview competition (date.AddDays 1.0) gs
+            | RoundAfter competition when Some competition = followed -> roundReview competition date gs
             | TableWatchDay competition when Some competition = followed -> tableWatch competition date gs
             | OpponentFocusDay competition when Some competition = followed -> opponentFocus engine competition date gs
             | _ -> []

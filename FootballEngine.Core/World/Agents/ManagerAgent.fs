@@ -265,9 +265,9 @@ module ManagerAgent =
         (state: GameState)
         : TransferTarget list =
         match state.Clubs |> Map.tryFind clubId, GameState.headCoach clubId state with
-        | Some club, Some coach ->
+        | Some club, Some _ ->
             let squad = GameState.getSquad clubId state
-            let needs = SquadAnalysis.assessNeeds market state.CurrentDate squad
+            let needs = SquadAnalysis.assessNeeds market squad
             let candidates = candidatesFor market people balance club state
 
             // SquadPlanner is the "always buy well" gate on every AI signing:
@@ -372,7 +372,7 @@ module ManagerAgent =
                 let alreadyTalking (playerId: PlayerId) =
                     talks |> List.exists (fun n -> n.PlayerId = playerId)
 
-                let needs = SquadAnalysis.assessNeeds market state.CurrentDate squad
+                let needs = SquadAnalysis.assessNeeds market squad
 
                 // A depth need on the same position does not block a quality upgrade: a lone striker with a weak XI
                 // place still needs the upgrade. Only a position with no player at all is a gap, and a club at its

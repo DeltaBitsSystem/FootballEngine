@@ -218,8 +218,6 @@ module ModResolution =
 
         for _, group in groupedById do
             if group.Length > 1 then
-                let first = group.Head
-
                 for duplicate in group.Tail do
                     let contextModId, version, relativePath = selectionContext duplicate
 

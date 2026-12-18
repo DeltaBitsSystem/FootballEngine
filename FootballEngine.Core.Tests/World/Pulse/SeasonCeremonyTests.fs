@@ -483,7 +483,11 @@ module SeasonCeremonyTests =
 
 
                   let inboxAwards (state: GameState) =
-                      state.Inbox |> List.filter (fun m -> m.Subject.StartsWith "Top scorer")
+                      state.Inbox
+                      |> List.filter (fun m ->
+                          match m.Content with
+                          | InboxContent.Award(AwardKind.TopScorer, _, _, _) -> true
+                          | _ -> false)
 
                   let userScorer = (gs |> withFixtures [ user, other, [ goal ClubSide.Home mine ] ])
 

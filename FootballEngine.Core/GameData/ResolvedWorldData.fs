@@ -581,12 +581,7 @@ module ResolvedWorldData =
 
                     None
 
-    let private parseDelimitedStringEnum
-        (ctx: Context)
-        (path: string)
-        (text: string)
-        (parse: string -> string -> 'a option)
-        =
+    let private parseDelimitedStringEnum (path: string) (text: string) (parse: string -> string -> 'a option) =
         if text = "" then
             Some []
         else
@@ -651,7 +646,7 @@ module ResolvedWorldData =
                 |> List.mapi (fun index text -> parseIntegerText ctx (childPath path (string index)) text)
 
             let tiebreakers =
-                parseDelimitedStringEnum ctx (childPath path "5") parts[5] (parseTiebreaker ctx)
+                parseDelimitedStringEnum (childPath path "5") parts[5] (parseTiebreaker ctx)
 
             match numbers, tiebreakers with
             | [ Some groupCount; Some teamsPerGroup; Some qualifyPerGroup; Some pointsForWin; Some pointsForDraw ],

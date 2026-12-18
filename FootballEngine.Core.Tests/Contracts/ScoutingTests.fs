@@ -573,7 +573,7 @@ module ScoutingTests =
                         TempoShift = 0.3
                         DirectnessShift = 0.2 }
 
-                  let t = CounterPlan.apply defaultCounter baseTactics plan
+                  let t = CounterPlan.apply baseTactics plan
                   Expect.floatClose Accuracy.medium (float t.PressIntensity) 0.65 "press boosted by boost/4"
                   Expect.floatClose Accuracy.medium (float t.DefensiveLine) 39.5 "line dropped in meters"
                   Expect.floatClose Accuracy.medium (float t.Width) 0.4 "width tightened by tighten/4"
@@ -606,7 +606,7 @@ module ScoutingTests =
                         TempoShift = 1.0
                         DirectnessShift = 1.0 }
 
-                  let t = CounterPlan.apply defaultCounter high plan
+                  let t = CounterPlan.apply high plan
                   Expect.floatClose Accuracy.medium (float t.PressIntensity) 1.0 "press capped"
                   // the line drops in meters but never below the playable floor
                   Expect.floatClose Accuracy.medium (float t.DefensiveLine) 15.0 "line floored at 15m"
@@ -628,7 +628,7 @@ module ScoutingTests =
                         Marking = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Marking
                         Movement = FootballEngine.Domain.TacticalInstructions.defaultInstructions.Movement }
 
-                  let t = CounterPlan.apply defaultCounter baseTactics CounterPlan.empty
+                  let t = CounterPlan.apply baseTactics CounterPlan.empty
                   Expect.equal t baseTactics "unchanged"
               } ]
 

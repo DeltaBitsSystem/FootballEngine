@@ -159,7 +159,7 @@ module ContractDesk =
                             Player.contractOf p |> Option.exists (fun c -> c.ExpiryYear > state.Season))
 
                     let room = market.TargetSquadMax - staying.Length - incoming.Length
-                    let needs = SquadAnalysis.assessNeeds market date squad
+                    let needs = SquadAnalysis.assessNeeds market squad
 
                     let positions =
                         needs

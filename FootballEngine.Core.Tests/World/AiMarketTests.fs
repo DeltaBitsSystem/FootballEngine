@@ -581,8 +581,8 @@ module AiMarketTests =
 
                   let blocked =
                       { Id = reservation
-                        Counterparty = "Club 1"
-                        Description = "Transfer fee"
+                        Counterparty = LedgerParty.Club(ClubId 1)
+                        Item = LedgerItem.TransferFee
                         DueDate = openMonday
                         Amount = fee
                         Currency = EUR

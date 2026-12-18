@@ -146,24 +146,16 @@ module ScoutingSupervisor =
 
                 let revealedAcademy = withReveal.Evidence.Length > built.Evidence.Length
 
-                let body =
-                    let range (lo, hi) = $"{lo}–{hi}"
-                    let confidence = int (knowledge.Confidence * 100.0)
-
-                    let academy =
-                        if revealedAcademy then
-                            " The academy that developed him has been identified; the report says how it compares."
-                        else
-                            ""
-
-                    $"The report on {player.Name} is ready. Current ability {range knowledge.CurrentSkillRange}, potential {range knowledge.PotentialRange}, confidence {confidence} out of 100.{academy} Open Scouting to read it."
-
                 GameState.addInboxMessage
                     (Inbox.create
                         game.CurrentDate
-                        "Scouting department"
-                        $"Scouting report: {player.Name}"
-                        body
+                        (InboxContent.ScoutingReport(
+                            player.Id,
+                            knowledge.CurrentSkillRange,
+                            knowledge.PotentialRange,
+                            int (knowledge.Confidence * 100.0),
+                            revealedAcademy
+                        ))
                         InboxMessageCategory.Transfer
                         false)
                     withMarket

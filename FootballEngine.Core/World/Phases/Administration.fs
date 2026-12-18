@@ -145,9 +145,6 @@ module Administration =
                             p
                     | _ -> p) }
 
-    /// The ledger category of the owners' injection. It is capital, not sporting income, so income reports exclude it.
-    let ownerCapitalAccount = "Owner capital"
-
     /// The owners put the club's cash back to its reserve. Cents are rounded up so the ledger's two-decimal cash lands at
     /// or above the reserve.
     let private takeover (date: DateTime) (clubId: ClubId) (finance: ClubFinance) : ClubFinance =
@@ -160,10 +157,10 @@ module Administration =
             Finance.recordRevenue
                 date
                 $"takeover:{int clubId}:{date:yyyyMMdd}"
-                "Takeover investment"
-                ownerCapitalAccount
+                (LedgerCause.Received LedgerItem.OwnerCapital)
+                LedgerItem.OwnerCapital
                 injection
-                None
+                (Some LedgerParty.Owners)
                 finance
             |> Result.defaultValue finance
         else

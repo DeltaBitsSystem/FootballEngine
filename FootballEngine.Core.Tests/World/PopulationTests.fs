@@ -522,7 +522,7 @@ module PopulationTests =
                               CurrentSkill = 130
                               Status = Available } ]
 
-                  let needs = SquadAnalysis.assessNeeds market gs0.CurrentDate squad
+                  let needs = SquadAnalysis.assessNeeds market squad
                   Expect.contains needs (NeedsQualityUpgrade ST) "the striker trails the XI by more than the gap"
                   Expect.isFalse (List.contains (NeedsQualityUpgrade DC) needs) "the defenders are the XI"
 
@@ -543,7 +543,7 @@ module PopulationTests =
                       @ [ at 20 ST 130; at 21 MC 130; at 22 AML 130; at 23 AMR 130 ]
 
                   let quality =
-                      SquadAnalysis.assessNeeds market gs0.CurrentDate squad
+                      SquadAnalysis.assessNeeds market squad
                       |> List.filter (function
                           | NeedsQualityUpgrade _ -> true
                           | _ -> false)

@@ -406,8 +406,8 @@ module Transfer =
 
             let obligation =
                 { Id = reservationId
-                  Counterparty = currentSeller.Name
-                  Description = "Transfer fee"
+                  Counterparty = LedgerParty.Club currentSeller.Id
+                  Item = LedgerItem.TransferFee
                   DueDate = gs.CurrentDate
                   Amount = fee
                   Currency = EUR
@@ -422,13 +422,13 @@ module Transfer =
                 |> Finance.commitObligation
                     gs.CurrentDate
                     ("transfer-commit:" + reservationId)
-                    "Confirmed transfer"
+                    (LedgerCause.Accrued LedgerItem.TransferFee)
                     obligation
                 |> Result.bind (
                     Finance.settleObligation
                         gs.CurrentDate
                         ("transfer-payment:" + reservationId)
-                        "Transfer completed"
+                        (LedgerCause.Paid LedgerItem.TransferFee)
                         reservationId
                 )
 
@@ -453,10 +453,10 @@ module Transfer =
                 Finance.recordRevenue
                     gs.CurrentDate
                     ("transfer-receipt:" + reservationId)
-                    "Transfer completed"
-                    "Transfer fee"
+                    (LedgerCause.Received LedgerItem.TransferFee)
+                    LedgerItem.TransferFee
                     fee
-                    (Some currentBuyer.Name)
+                    (Some(LedgerParty.Club currentBuyer.Id))
                     currentSeller.Finance
                 |> Result.bind (fun finance ->
                     owed
@@ -467,10 +467,10 @@ module Transfer =
                                 Finance.recordExpense
                                     gs.CurrentDate
                                     $"sell-on-paid:{reservationId}:{int beneficiary.Id}"
-                                    "Sell-on clause"
-                                    "Sell-on"
+                                    (LedgerCause.Paid LedgerItem.SellOn)
+                                    LedgerItem.SellOn
                                     share
-                                    (Some beneficiary.Name)
+                                    (Some(LedgerParty.Club beneficiary.Id))
                             ))
                         (Ok finance))
 
@@ -487,10 +487,10 @@ module Transfer =
                             Finance.recordRevenue
                                 gs.CurrentDate
                                 $"sell-on-received:{reservationId}:{int beneficiary.Id}"
-                                "Sell-on clause"
-                                "Sell-on"
+                                (LedgerCause.Received LedgerItem.SellOn)
+                                LedgerItem.SellOn
                                 share
-                                (Some currentSeller.Name)
+                                (Some(LedgerParty.Club currentSeller.Id))
                                 current
                             |> Result.map (fun finance -> Map.add beneficiary.Id finance clubs)))
                     (Ok Map.empty)

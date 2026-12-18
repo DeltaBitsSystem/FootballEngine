@@ -621,8 +621,8 @@ let discriminatedUnionRoundtripTests =
             { Finance.initial 100000m<eur> with
                 Obligations =
                     [ { Id = "stadium-maintenance"
-                        Counterparty = "Stadium Services"
-                        Description = "Pitch maintenance"
+                        Counterparty = LedgerParty.Grounds
+                        Item = LedgerItem.Facilities
                         DueDate = date.AddDays 7.0
                         Amount = 250m<eur>
                         Currency = EUR
@@ -1248,9 +1248,7 @@ let longCareerTests =
             |> List.map (fun id ->
                 { Id = MessageId id
                   Date = DateTime(2027 + id / 100, 1, 1)
-                  From = "Board"
-                  Subject = $"Season report {id}"
-                  Body = "A long-lived career must retain its messages."
+                  Content = InboxContent.SeasonStart(2027 + id / 100)
                   Category = InboxMessageCategory.BoardUpdate
                   IsRead = id % 2 = 0
                   RequiresAction = id % 7 = 0

@@ -7,6 +7,7 @@ open System.Security.Cryptography
 open System.Text
 open System.Text.Json.Nodes
 open Expecto
+open FSharp.Reflection
 open SQLite
 open FootballEngine
 open FootballEngine.Database
@@ -159,6 +160,152 @@ let rec private objectsIn (node: JsonNode) : JsonObject list =
               if not (isNull item) then
                   yield! objectsIn item ]
     | _ -> []
+
+/// Every club's name by id, read from the club chunks of a save file.
+let private clubNamesIn (primary: string) : Map<int, string> =
+    use db = new SQLiteConnection(primary, true)
+
+    db.Table<CareerChunk>().ToList()
+    |> List.ofSeq
+    |> List.choose (fun chunk ->
+        if chunk.Key.StartsWith("club:", StringComparison.Ordinal) then
+            let club = (JsonNode.Parse(gunzip chunk.Payload)).AsObject()
+            Some(club["Id"].GetValue<int>(), club["Name"].GetValue<string>())
+        else
+            None)
+    |> Map.ofList
+
+let private accountName (item: string) =
+    match item with
+    | "PlayerWages" -> "Player wage"
+    | "StaffWages" -> "Staff wage"
+    | "Facilities" -> "Facilities"
+    | "Scouting" -> "Scouting assignment"
+    | "TransferFee" -> "Transfer fee"
+    | "SellOn" -> "Sell-on"
+    | "Matchday" -> "Matchday"
+    | "Broadcast" -> "Broadcast"
+    | "Sponsorship" -> "Sponsorship"
+    | "CompetitionPrize" -> "Competition prize"
+    | "OwnerCapital" -> "Owner capital"
+    | "Infrastructure" -> "Infrastructure"
+    | other -> failtestf "unknown ledger item %s" other
+
+/// What schema 23 stored: an inbox message as its sender, subject and body; a ledger line's cause, accounts, bills and
+/// counterparties as the English names their writers used; finance events with a free-text reason. A typed message is
+/// written with its case as the subject. Objects are found by shape, as the 23 -> 24 step finds them.
+let private asSchema23 (clubNames: Map<int, string>) (root: JsonNode) =
+    let has (names: string list) (owner: JsonObject) = names |> List.forall owner.ContainsKey
+
+    let caseText (node: JsonNode) =
+        (node.AsObject()["Case"]).GetValue<string>()
+
+    let partyName (node: JsonNode) : JsonNode =
+        if isNull node then
+            null
+        else
+            match caseText node with
+            | "Club" ->
+                let fields = (node.AsObject()["Fields"]).AsArray()
+                JsonValue.Create(clubNames[fields[0].GetValue<int>()])
+            | "Squad" -> JsonValue.Create "squad"
+            | "Staff" -> JsonValue.Create "staff"
+            | "Grounds" -> JsonValue.Create "facilities"
+            | "ScoutingDepartment" -> JsonValue.Create "Scouting department"
+            | "Contractors" -> JsonValue.Create "Contractors"
+            | "Owners" -> null
+            | other -> failtestf "unknown ledger party %s" other
+
+    for owner in objectsIn root do
+        if has [ "Content"; "Category"; "IsRead" ] owner then
+            let content = owner["Content"].AsObject()
+
+            let from, subject, body =
+                match caseText content with
+                | "Recorded" ->
+                    let fields = content["Fields"].AsArray()
+                    fields[0].GetValue<string>(), fields[1].GetValue<string>(), fields[2].GetValue<string>()
+                | other -> "", other, ""
+
+            removeField owner "Content"
+            owner["From"] <- JsonValue.Create from
+            owner["Subject"] <- JsonValue.Create subject
+            owner["Body"] <- JsonValue.Create body
+        elif has [ "OperationId"; "Cause"; "Debits"; "Credits" ] owner then
+            owner["Cause"] <- JsonValue.Create "recorded"
+            owner["Counterparty"] <- partyName owner["Counterparty"]
+        elif has [ "Account"; "Amount" ] owner then
+            match owner["Account"] with
+            | :? JsonObject as account when account.ContainsKey "Fields" ->
+                let item = caseText ((account["Fields"]).AsArray()[0])
+                account["Fields"] <- JsonArray(JsonValue.Create(accountName item))
+            | _ -> ()
+        elif has [ "Counterparty"; "Item"; "DueDate"; "Condition" ] owner then
+            owner["Description"] <- JsonValue.Create(accountName (caseText owner["Item"]))
+            removeField owner "Item"
+            owner["Counterparty"] <- partyName owner["Counterparty"]
+        elif has [ "Case"; "Fields" ] owner then
+            let fields = owner["Fields"].AsArray()
+            let text (index: int) = fields[index].GetValue<string>()
+
+            let rewritten =
+                match caseText owner with
+                | "BudgetApproved" -> Some [ text 0; "Season budget" ]
+                | "ObligationCreated"
+                | "PaymentSettled"
+                | "PaymentOverdue" -> Some [ text 0; text 1; "recorded" ]
+                | _ -> None
+
+            match rewritten with
+            | Some values -> owner["Fields"] <- JsonArray([| for v in values -> JsonValue.Create v :> JsonNode |])
+            | None when caseText owner = "FacilityBuilt" ->
+                let facility = (caseText fields[0]).ToLowerInvariant()
+                let level = fields[1].GetValue<int>()
+                let op = text 2
+
+                owner["Fields"] <-
+                    JsonArray(
+                        [| JsonValue.Create facility :> JsonNode
+                           JsonValue.Create level
+                           JsonValue.Create op |]
+                    )
+            | None -> ()
+
+/// The values the 23 -> 24 step reads back: a typed message becomes the text schema 23 stored, unless a situation
+/// carries it, and the owners' injection had no counterparty.
+let private representableIn23 (state: GameState) : GameState =
+    let decisions = state.Situations |> List.map _.MessageId |> Set.ofList
+
+    let recorded (message: InboxMessage) =
+        match message.Content with
+        | InboxContent.Recorded _ -> message
+        | _ when decisions.Contains message.Id ->
+            { message with
+                Content = InboxContent.Decision }
+        | content ->
+            let case, _ = FSharpValue.GetUnionFields(content, typeof<InboxContent>)
+
+            { message with
+                Content = InboxContent.Recorded("", case.Name, "") }
+
+    let owners (party: LedgerParty option) =
+        match party with
+        | Some LedgerParty.Owners -> None
+        | other -> other
+
+    { state with
+        Inbox = state.Inbox |> List.map recorded
+        Clubs =
+            state.Clubs
+            |> Map.map (fun _ club ->
+                { club with
+                    Finance =
+                        { club.Finance with
+                            Ledger =
+                                club.Finance.Ledger
+                                |> List.map (fun entry ->
+                                    { entry with
+                                        Counterparty = owners entry.Counterparty }) } }) }
 
 /// What schema 22 stored: a club's identity was only its philosophy, with no facilities; its accounts held an empty
 /// facility list and no infrastructure budget, control stage or shirt deal; contracts had no clauses, negotiations no
@@ -333,12 +480,16 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
     let released = (schema = 11)
     let beforeAgenda = schema <= 12
     let lineups = coachLineups (Path.Combine(root, $"career-{slot}.db3"))
+    let clubNames = clubNamesIn (Path.Combine(root, $"career-{slot}.db3"))
 
     rewriteSlot
         root
         slot
         schema
         (fun snapshot ->
+            if schema <= 23 then
+                asSchema23 clubNames snapshot
+
             if schema <= 22 then
                 asSchema22 snapshot
 
@@ -397,6 +548,9 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
                 for knowledge in mapValues (state["Market"].AsObject()["Knowledge"]) do
                     removeField (knowledge.AsObject()) "Evidence")
         (fun key node ->
+            if schema <= 23 then
+                asSchema23 clubNames node
+
             // Runs first: the steps below remove the schema 22 identity, not the record that replaced it.
             if schema <= 22 then
                 asSchema22 node
@@ -490,7 +644,7 @@ let private downgradeTo (schema: int) (root: string) (slot: string) =
 
 /// A career with non-default values in the fields that migrations must reset, so a missed reset is visible.
 let private richCareer () : GameState =
-    let gs = representableIn22 (generatedWorld ())
+    let gs = representableIn23 (representableIn22 (generatedWorld ()))
     let clubIds = gs.Clubs.Keys |> List.ofSeq
     let first, second = clubIds[0], clubIds[1]
     let known = gs.Players |> Map.toList |> List.head |> snd
@@ -739,7 +893,7 @@ let private transferRecordSchemaTests =
 let private migrationStepTests =
     testCase "each migration step is needed: without it the matching fixture is refused"
     <| fun _ ->
-        for schema in [ 11; 12; 13; 14; 15; 16; 17; 18 ] do
+        for schema in [ 11; 12; 13; 14; 15; 16; 17; 18; 23 ] do
             let root = tempRoot ()
             let slot = $"step-{schema}"
             save root slot (representableIn19 (richCareer ())) (clock 1UL)
@@ -1074,9 +1228,11 @@ let private lookSchemaTests =
                     |> Map.change clubId (Option.map (fun club -> { club with Kit = Some kit })) }
 
         save root slot original (clock 1UL)
+        let clubNames = clubNamesIn (Path.Combine(root, $"career-{slot}.db3"))
         let mutable looks, trims = 0, 0
 
         let strip (node: JsonNode) =
+            asSchema23 clubNames node
             asSchema22 node
 
             for owner in objectsIn node do
@@ -1100,10 +1256,116 @@ let private lookSchemaTests =
 
             Expect.equal loaded.State original "every generated player gets back exactly the look a new world gives him"
 
+/// Schema 24 stopped storing words. A schema 23 save holds its messages and its books as English text; loading it must
+/// keep every message (a situation's as a decision, any other as the text it was written with) and read each ledger
+/// line's cause, accounts and counterparty back as the types a new career would post.
+let private typedTextSchemaTests =
+    testCase "a schema 23 save loads with its messages kept and its books read back as types"
+    <| fun _ ->
+        let root = tempRoot ()
+        let slot = "before-typed-text"
+        let career = richCareer ()
+        let clubIds = career.Clubs.Keys |> List.ofSeq
+        let home, rival = clubIds[0], clubIds[1]
+        let date = career.CurrentDate
+        let fee = 2_500_000m<eur>
+
+        let bills =
+            { Id = "wages:1"
+              Counterparty = LedgerParty.Squad
+              Item = LedgerItem.PlayerWages
+              DueDate = date
+              Amount = 40_000m<eur>
+              Currency = EUR
+              Condition = "Active player contract"
+              State = ObligationCommitted
+              AccruedAmount = Money.zero
+              PaidAmount = Money.zero }
+
+        let books =
+            career.Clubs[home].Finance
+            |> Finance.recordRevenue
+                date
+                "transfer-receipt:sale"
+                (LedgerCause.Received LedgerItem.TransferFee)
+                LedgerItem.TransferFee
+                fee
+                (Some(LedgerParty.Club rival))
+            |> Result.bind (
+                Finance.recordRevenue
+                    date
+                    "broadcast:1"
+                    (LedgerCause.Received LedgerItem.Broadcast)
+                    LedgerItem.Broadcast
+                    90_000m<eur>
+                    None
+            )
+            |> Result.bind (
+                Finance.commitObligation date "wages-accrual:wages:1" (LedgerCause.Accrued LedgerItem.PlayerWages) bills
+            )
+            |> Result.bind (
+                Finance.settleObligation
+                    date
+                    "wages-payment:wages:1"
+                    (LedgerCause.Paid LedgerItem.PlayerWages)
+                    "wages:1"
+            )
+            |> Result.map (fun finance ->
+                { finance with
+                    Events =
+                        FacilityBuilt(Facility.Training, 3, "facility:1:training:3:20260801")
+                        :: finance.Events })
+            |> Result.defaultWith failtest
+
+        let withBooks =
+            { career with
+                Clubs =
+                    career.Clubs
+                    |> Map.add
+                        home
+                        { career.Clubs[home] with
+                            Finance = books } }
+
+        let request =
+            Inbox.create
+                date
+                (InboxContent.TransferRequest(withBooks.Players |> Map.toList |> List.head |> fst))
+                InboxMessageCategory.Transfer
+                false
+
+        let _, withMail = GameState.postInboxMessage request withBooks
+        let original = representableIn23 withMail
+        save root slot withMail (clock 1UL)
+        downgradeTo 23 root slot
+
+        match loadWith SaveMigrations.steps root slot with
+        | Error error -> failtestf "the schema 23 save did not load: %A" error
+        | Ok loaded ->
+            Expect.equal loaded.Notices [ Db.SchemaMigrated(23, Db.CurrentSchema) ] "the migration is reported"
+
+            let ledger = loaded.State.Clubs[home].Finance.Ledger
+
+            Expect.exists
+                ledger
+                (fun entry ->
+                    entry.Cause = LedgerCause.Received LedgerItem.TransferFee
+                    && entry.Counterparty = Some(LedgerParty.Club rival))
+                "the sale names its cause and the buying club"
+
+            Expect.exists
+                ledger
+                (fun entry ->
+                    entry.Cause = LedgerCause.Paid LedgerItem.PlayerWages
+                    && entry.Counterparty = Some LedgerParty.Squad)
+                "the wage bill reads back from its operation"
+
+            Expect.equal loaded.State original "only what schema 23 could not hold changed"
+
 let tests =
     testList
         "SaveMigrations"
         [ lookSchemaTests
+          typedTextSchemaTests
           releasedSchemaTests
           developmentSchemaTests
           reviewSchemaTests

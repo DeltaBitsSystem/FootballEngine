@@ -1,6 +1,7 @@
 namespace FootballEngine.Domain
 
 open System
+open FootballEngine
 
 type InboxMessageCategory =
     | Development
@@ -18,31 +19,54 @@ type MessageId = MessageId of int
 module MessageId =
     let value (MessageId v) = v
 
+/// What a message says, as facts with ids. The world never writes words: the client phrases each case in the career's
+/// language, so a message reads the same way whichever language the save is opened in.
+[<RequireQualifiedAccess>]
+type InboxContent =
+    | Injury of player: PlayerId * severity: InjurySeverity * weeks: int
+    | SeasonStart of season: int
+    /// Players who improved (with their gain in ability) and players newly injured this week.
+    | TrainingWeek of improved: (PlayerId * int) list * injured: (PlayerId * InjurySeverity * int) list
+    | SeasonDevelopment of season: int * improved: (PlayerId * int) list
+    | Title of competition: CompetitionId * season: int
+    | Promotion of club: ClubId * season: int
+    | Relegation of club: ClubId * season: int
+    | ScoutingReport of
+        player: PlayerId *
+        current: (int * int) *
+        potential: (int * int) *
+        confidence: int *
+        academyRevealed: bool
+    | JobOffer of club: ClubId
+    /// The user took charge of a national squad, which only plays inside the international windows.
+    | NationalSquad of club: ClubId
+    | IncomingBid of buyer: ClubId * player: PlayerId * fee: Money
+    | ContractRunningOut of player: PlayerId
+    | TransferRequest of player: PlayerId
+    | Retirement of player: PlayerId * age: int
+    | Award of kind: AwardKind * player: PlayerId option * staff: StaffId option * competition: CompetitionId
+    | BoardConcern
+    | BoardUltimatum
+    | Dismissed
+    /// A decision; the situation that carries the message holds what it is about.
+    | Decision
+    /// A message a save stored as text before messages were typed; it is shown as it was written.
+    | Recorded of from: string * subject: string * body: string
+
 type InboxMessage =
     { Id: MessageId
       Date: DateTime
-      From: string
-      Subject: string
-      Body: string
+      Content: InboxContent
       Category: InboxMessageCategory
       IsRead: bool
       RequiresAction: bool
       ActionTaken: bool option }
 
 module Inbox =
-    let create
-        (date: DateTime)
-        (from: string)
-        (subject: string)
-        (body: string)
-        (category: InboxMessageCategory)
-        (requiresAction: bool)
-        =
+    let create (date: DateTime) (content: InboxContent) (category: InboxMessageCategory) (requiresAction: bool) =
         { Id = MessageId 0
           Date = date
-          From = from
-          Subject = subject
-          Body = body
+          Content = content
           Category = category
           IsRead = false
           RequiresAction = requiresAction

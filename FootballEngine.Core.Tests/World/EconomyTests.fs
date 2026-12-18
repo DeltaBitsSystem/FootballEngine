@@ -57,15 +57,15 @@ module EconomyTests =
         |> Option.map fst
         |> Option.defaultValue Int32.MaxValue
 
-    let private entriesFor (account: string) (clubId: ClubId) (gs: GameState) =
+    let private entriesFor (account: LedgerItem) (clubId: ClubId) (gs: GameState) =
         gs.Clubs[clubId].Finance.Ledger
         |> List.filter (fun entry -> entry.Credits |> List.exists (fun p -> p.Account = RevenueAccount account))
 
     let private payFromCash (date: DateTime) (id: string) (amount: Money) (finance: ClubFinance) : ClubFinance =
         let obligation =
             { Id = id
-              Counterparty = "test"
-              Description = "Test expense"
+              Counterparty = LedgerParty.Contractors
+              Item = LedgerItem.Infrastructure
               DueDate = date
               Amount = amount
               Currency = EUR
@@ -74,8 +74,8 @@ module EconomyTests =
               AccruedAmount = 0m<eur>
               PaidAmount = 0m<eur> }
 
-        Finance.commitObligation date $"{id}-commit" "test commit" obligation finance
-        |> Result.bind (Finance.settleObligation date $"{id}-settle" "test settle" id)
+        Finance.commitObligation date $"{id}-commit" (LedgerCause.Accrued LedgerItem.Infrastructure) obligation finance
+        |> Result.bind (Finance.settleObligation date $"{id}-settle" (LedgerCause.Paid LedgerItem.Infrastructure) id)
         |> Result.defaultValue finance
 
     let private crisisClubs (candidates: NewsCandidate list) =
@@ -148,8 +148,8 @@ module EconomyTests =
 
                   let onMonday = settleDay { start with CurrentDate = monday }
 
-                  let broadcast = entriesFor "Broadcast" club.Id onMonday
-                  let sponsorship = entriesFor "Sponsorship" club.Id onMonday
+                  let broadcast = entriesFor LedgerItem.Broadcast club.Id onMonday
+                  let sponsorship = entriesFor LedgerItem.Sponsorship club.Id onMonday
 
                   Expect.hasLength broadcast 1 "one broadcast entry is posted on the Monday"
                   Expect.hasLength sponsorship 1 "one sponsorship entry is posted on the Monday"
@@ -169,8 +169,12 @@ module EconomyTests =
                           { onMonday with
                               CurrentDate = monday.AddDays 1.0 }
 
-                  Expect.hasLength (entriesFor "Broadcast" club.Id onTuesday) 1 "a Tuesday adds no broadcast"
-                  Expect.hasLength (entriesFor "Sponsorship" club.Id onTuesday) 1 "a Tuesday adds no sponsorship"
+                  Expect.hasLength (entriesFor LedgerItem.Broadcast club.Id onTuesday) 1 "a Tuesday adds no broadcast"
+
+                  Expect.hasLength
+                      (entriesFor LedgerItem.Sponsorship club.Id onTuesday)
+                      1
+                      "a Tuesday adds no sponsorship"
 
               testCase "a played home fixture credits the gate to the home club only"
               <| fun _ ->
@@ -205,7 +209,7 @@ module EconomyTests =
                   let home = withResult.Clubs[fixture.HomeClubId]
                   let away = withResult.Clubs[fixture.AwayClubId]
 
-                  let gate = entriesFor "Matchday" home.Id after
+                  let gate = entriesFor LedgerItem.Matchday home.Id after
 
                   Expect.hasLength gate 1 "the home club receives one gate entry"
 
@@ -214,7 +218,9 @@ module EconomyTests =
                       (referenceGate home.Reputation away.Reputation home.FansMood false)
                       "the gate follows the stated fill and ticket formula"
 
-                  Expect.isEmpty (entriesFor "Matchday" away.Id after) "the visiting club takes nothing at the gate"
+                  Expect.isEmpty
+                      (entriesFor LedgerItem.Matchday away.Id after)
+                      "the visiting club takes nothing at the gate"
 
               testCase
                   "a Monday bills each professional club a fifty-second of its facilities share and its levels' upkeep, a Tuesday nothing"
@@ -225,7 +231,7 @@ module EconomyTests =
                   let facilitiesDebits (gs: GameState) =
                       gs.Clubs[club.Id].Finance.Ledger
                       |> List.collect _.Debits
-                      |> List.filter (fun p -> p.Account = ExpenseAccount "Facilities")
+                      |> List.filter (fun p -> p.Account = ExpenseAccount LedgerItem.Facilities)
                       |> List.sumBy _.Amount
 
                   let reference =

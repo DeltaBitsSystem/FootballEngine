@@ -272,7 +272,7 @@ module SquadUpkeep =
                     then
                         None
                     else
-                        let needs = SquadAnalysis.assessNeeds market date squad
+                        let needs = SquadAnalysis.assessNeeds market squad
 
                         let room =
                             match gs.Clubs |> Map.tryFind clubId with

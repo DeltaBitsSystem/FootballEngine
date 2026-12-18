@@ -1,53 +1,23 @@
 namespace FootballEngine.Domain
 
 open FootballEngine
-open System
 
 module WorldNews =
 
-    let private clubName (state: GameState) clubId =
-        state.Clubs
-        |> Map.tryFind clubId
-        |> Option.map _.Name
-        |> Option.defaultValue $"Club {int clubId}"
-
-    let private message date subject body =
-        Inbox.create date "Competition desk" subject body InboxMessageCategory.BoardUpdate false
+    let private message date content =
+        Inbox.create date content InboxMessageCategory.BoardUpdate false
 
     /// Only the user's own club reaches the inbox; every other title, promotion or relegation is news (SeasonCeremony).
-    /// Every text contains the season and entity IDs so it can be traced back to the record.
     let deriveSeasonMessages (state: GameState) (record: SeasonRecord) : InboxMessage list =
-        let titleMessages =
-            record.Winners
-            |> List.filter (fun (_, clubId) -> clubId = state.UserClubId)
-            |> List.choose (fun (competitionId, clubId) ->
-                state.Competitions
-                |> Map.tryFind competitionId
-                |> Option.map (fun comp ->
-                    message
-                        record.CompletedOn
-                        $"{comp.Name}: campeón"
-                        $"Temporada {record.Season}: {clubName state clubId} (club:{int clubId}) ganó {comp.Name} (competición:{int competitionId})."))
-
-        let movementMessages =
-            [ yield!
-                  record.Promoted
-                  |> List.filter (fun id -> id = state.UserClubId)
-                  |> List.map (fun id ->
-                      message
-                          record.CompletedOn
-                          "Ascenso confirmado"
-                          $"Temporada {record.Season}: {clubName state id} (club:{int id}) ascendió según la clasificación final.")
-              yield!
-                  record.Relegated
-                  |> List.filter (fun id -> id = state.UserClubId)
-                  |> List.map (fun id ->
-                      message
-                          record.CompletedOn
-                          "Descenso confirmado"
-                          $"Temporada {record.Season}: {clubName state id} (club:{int id}) descendió según la clasificación final.") ]
-
-        titleMessages @ movementMessages
+        [ for competitionId, clubId in record.Winners do
+              if clubId = state.UserClubId && state.Competitions.ContainsKey competitionId then
+                  yield message record.CompletedOn (InboxContent.Title(competitionId, record.Season))
+          for id in record.Promoted do
+              if id = state.UserClubId then
+                  yield message record.CompletedOn (InboxContent.Promotion(id, record.Season))
+          for id in record.Relegated do
+              if id = state.UserClubId then
+                  yield message record.CompletedOn (InboxContent.Relegation(id, record.Season)) ]
 
     let publishSeasonMessages (state: GameState) (record: SeasonRecord) : GameState =
         deriveSeasonMessages state record

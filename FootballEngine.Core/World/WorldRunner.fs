@@ -412,11 +412,11 @@ module WorldRunner =
                 gs.Competitions
                 |> Map.toSeq
                 |> Seq.collect (fun (_, comp) -> comp.Fixtures |> Map.toSeq)
-                |> Seq.tryFind (fun (fixtureId, fixture) -> fixtureId = result.MatchId)
+                |> Seq.tryFind (fun (fixtureId, _) -> fixtureId = result.MatchId)
 
             match fixtureOpt with
             | None -> Error "Match result references an unknown fixture"
-            | Some(fixtureId, fixture) when MatchFixture.isPlayed fixture -> Error "Match result was already committed"
+            | Some(_, fixture) when MatchFixture.isPlayed fixture -> Error "Match result was already committed"
             | Some(fixtureId, fixture) ->
                 // The plan is a pure function of the state and the fixture, so it comes out the same as when the job was
                 // prepared and the input hash still matches.

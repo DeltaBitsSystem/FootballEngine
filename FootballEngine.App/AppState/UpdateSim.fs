@@ -159,23 +159,15 @@ module UpdateSim =
                     userClubPlayers
                     |> List.choose (fun p ->
                         match prevSkills.TryFind p.Id with
-                        | Some prev when p.CurrentSkill > prev ->
-                            Some(p.Name, string p.Position, p.CurrentSkill - prev)
+                        | Some prev when p.CurrentSkill > prev -> Some(p.Id, p.CurrentSkill - prev)
                         | _ -> None)
 
                 let seasonSummaryMsg =
                     if not improved.IsEmpty then
-                        let improvements =
-                            improved
-                            |> List.map (fun (n, p, g) -> $"• {n} ({p}): +{g}")
-                            |> String.concat "\n"
-
                         Some(
                             Inbox.create
                                 result.NextSeasonGs.CurrentDate
-                                "Youth Development System"
-                                $"Season {result.NextSeasonGs.Season - 1} Development Summary"
-                                $"The following players showed improvement over the season:\n\n{improvements}"
+                                (InboxContent.SeasonDevelopment(result.NextSeasonGs.Season - 1, improved))
                                 InboxMessageCategory.Development
                                 false
                         )
