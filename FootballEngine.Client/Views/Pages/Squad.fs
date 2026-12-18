@@ -208,9 +208,9 @@ module SquadView =
         |> List.tryPick (fun situation ->
             match situation.FollowUp with
             | Some(PromiseDue(pid, _, due)) when pid = player.Id ->
-                Some(Localization.resolve TranslationKey.ActivePromiseWage [ "date", due.ToString("dd MMM yyyy") ])
+                Some(Localization.resolve TranslationKey.ActivePromiseWage [ "date", Formatters.fullDate due ])
             | Some(PlayingTimePromiseDue(pid, _, due)) when pid = player.Id ->
-                Some(Localization.resolve TranslationKey.ActivePromiseMinutes [ "date", due.ToString("dd MMM yyyy") ])
+                Some(Localization.resolve TranslationKey.ActivePromiseMinutes [ "date", Formatters.fullDate due ])
             | _ -> None)
         |> Option.map (fun description ->
             vstack
@@ -246,7 +246,7 @@ module SquadView =
                                 (Palette.body 12f Palette.textSub)
                                 (moraleCauseText ev.Cause)
                                 [ flex 1f; textMaxLines 1 ]
-                            label (Palette.body 11f Palette.textMuted) (ev.Date.ToString "dd MMM") [ shrink 0f ] ] ]
+                            label (Palette.body 11f Palette.textMuted) (Formatters.shortDate ev.Date) [ shrink 0f ] ] ]
 
     type private StatGroup =
         { Title: TranslationKey
@@ -325,6 +325,7 @@ module SquadView =
         (currentDate: DateTime)
         (clubKit: ClubKit)
         (situations: Situation list)
+        (dispatch: Msg -> unit)
         : Element =
         match player with
         | None ->
@@ -351,7 +352,12 @@ module SquadView =
                             [ Ui.shirt kit p.Look.ShirtNumber 64f
                               vstack
                                   [ gap 6f; flex 1f ]
-                                  [ Ui.displayColor p.Name 26.0 Palette.textMain [ textWrap true ]
+                                  [ Ui.playerLink
+                                        p.Name
+                                        p.Id
+                                        (Palette.display 26f Palette.textMain)
+                                        dispatch
+                                        [ textWrap true ]
                                     hstack
                                         [ gap 8f; align Align.Center ]
                                         [ Ui.positionBadge p.Position
@@ -456,5 +462,5 @@ module SquadView =
                   hstack
                       [ gap 20f; align Align.Start; widthFill ]
                       [ Ui.card [ flex 1f; overflow Overflow.Hidden ] rows
-                        detailPanel selected gs.CurrentDate clubKit gs.Situations ] ]
+                        detailPanel selected gs.CurrentDate clubKit gs.Situations dispatch ] ]
         | _ -> vstack [] []

@@ -16,13 +16,7 @@ module CalendarView =
 
     let private tr key = Localization.resolve key []
 
-    let private culture () =
-        System.Globalization.CultureInfo.GetCultureInfo(
-            if Localization.active () = Locale.Es then
-                "es-AR"
-            else
-                "en-GB"
-        )
+    let private culture = Localization.culture
 
     /// Every fixture of the career that matches the team, date and competition filters, in the order the view lists them.
     let private fixtures (state: State) (gs: GameState) : (Competition * MatchFixture) list =
@@ -108,15 +102,17 @@ module CalendarView =
             hstack
                 [ gap 10f; align Align.Center ]
                 [ Ui.crest (ClubIdentity.kitOf gs clubId) 28f
-                  label
+                  Ui.clubLink
+                      (Formatters.clubName gs clubId)
+                      clubId
                       (Palette.bodyBold
                           14f
                           (if clubId = gs.UserClubId then
                                Palette.textMain
                            else
                                Palette.textSub))
-                      (Formatters.clubName gs clubId)
-                      [ textMaxLines 1 ] ]
+                      dispatch
+                      [] ]
 
         let outcome =
             match fixtureScore fixture with
@@ -165,10 +161,12 @@ module CalendarView =
               vstack [ gap 5f; flex 1f ] [ team fixture.HomeClubId; team fixture.AwayClubId ]
               vstack
                   [ gap 6f; align Align.End; width 200f ]
-                  [ label
-                        (Palette.body 13f Palette.textSub)
+                  [ Ui.competitionLink
                         competition.Name
-                        [ textMaxLines 1; textAlign TextAlign.Right ]
+                        competition.Id
+                        (Palette.body 13f Palette.textSub)
+                        dispatch
+                        [ textAlign TextAlign.Right ]
                     label (Palette.bodyBold 12f venueColor) (tr venue) [ textAlign TextAlign.Right ] ]
               hstack [ width 120f; justify Justify.End; align Align.Center ] [ outcome ] ]
 

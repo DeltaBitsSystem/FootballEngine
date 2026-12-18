@@ -145,6 +145,10 @@ module Shots =
         | "transfers" -> Some(Route.Transfers TransferRoute.Market)
         | "finances" -> Some(Route.Finances FinanceRoute.Overview)
         | "settings" -> Some(Route.Settings SettingsRoute.Overview)
+        | "world" -> Some Route.World
+        // Resolved against the demo career on arrival: the user's club and its first squad player.
+        | "club" -> Some(Route.Club(ClubId 0))
+        | "player" -> Some(Route.Player(PlayerId 0))
         | "match" -> Some(Route.Match(MatchId 1, MatchPhase.Live))
         | "prematch" -> Some(Route.Match(MatchId 1, MatchPhase.Prematch))
         | "postmatch" -> Some(Route.Match(MatchId 1, MatchPhase.Postmatch))
@@ -356,21 +360,32 @@ module Shots =
             |> GameState.addInboxMessage (
                 Inbox.create
                     gs0.CurrentDate
-                    "Board"
-                    "Season expectations"
-                    "The board expects a top-4 finish. Attacking football is preferred, but results come first."
+                    (InboxContent.SeasonStart gs0.Season)
                     InboxMessageCategory.BoardUpdate
                     false
             )
-            |> GameState.addInboxMessage (
-                Inbox.create
-                    gs0.CurrentDate
-                    "Chief Scout"
-                    "Transfer target: left back"
-                    "We flagged a promising left back. Open Transfers to make an offer before rivals move."
-                    InboxMessageCategory.Transfer
-                    true
-            )
+            |> fun gs ->
+                match
+                    gs.Players
+                    |> Map.values
+                    |> Seq.tryFind (fun p -> Player.clubOf p <> Some gs.UserClubId && Player.clubOf p <> None)
+                with
+                | Some target ->
+                    GameState.addInboxMessage
+                        (Inbox.create
+                            gs.CurrentDate
+                            (InboxContent.ScoutingReport(
+                                target.Id,
+                                (target.CurrentSkill - 6, target.CurrentSkill + 6),
+                                (max (target.CurrentSkill - 6) (target.PotentialSkill - 8),
+                                 max (target.CurrentSkill + 6) (target.PotentialSkill + 8)),
+                                72,
+                                false
+                            ))
+                            InboxMessageCategory.Transfer
+                            true)
+                        gs
+                | None -> gs
 
         let gs =
             if opts.WorldDays = 0 then

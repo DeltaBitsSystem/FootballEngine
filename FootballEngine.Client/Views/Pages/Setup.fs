@@ -589,7 +589,7 @@ module SetupView =
 
         let gameDate =
             slot.GameDate
-            |> Option.map (fun date -> date.ToString "dd MMM yyyy")
+            |> Option.map Formatters.fullDate
             |> Option.defaultValue (tr TranslationKey.SetupNoGameDate)
 
         let statusText, statusColor = loadStatusLabel slot.Status
@@ -617,7 +617,7 @@ module SetupView =
                   [ label (Palette.bodyBold 12.5f statusColor) statusText [ textAlign TextAlign.Right ]
                     label
                         (Palette.body 11f Palette.textDim)
-                        (slot.LastWrittenUtc.ToLocalTime().ToString "dd MMM yyyy HH:mm")
+                        (slot.LastWrittenUtc.ToLocalTime().ToString("dd MMM yyyy HH:mm", Localization.culture ()))
                         [ textAlign TextAlign.Right ] ] ]
 
     let private loadBody (state: State) (dispatch: Msg -> unit) : Element =

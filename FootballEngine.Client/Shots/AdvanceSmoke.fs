@@ -40,7 +40,7 @@ module AdvanceSmoke =
             printfn
                 "[advance] inbox blocks: #%d %s (%A, read=%b, situation=%b)"
                 (MessageId.value message.Id)
-                message.Subject
+                (let struct (_, subject, _) = InboxText.text gs message in subject)
                 message.Category
                 message.IsRead
                 situation.IsSome

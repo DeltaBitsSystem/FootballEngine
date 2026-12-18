@@ -61,7 +61,7 @@ module TacticsView =
 
         let word = if parts.Length >= 2 then Array.last parts else name
 
-        word.Substring(0, min 8 word.Length).ToUpperInvariant()
+        word.Substring(0, min 12 word.Length).ToUpperInvariant()
 
     let private lastName (name: string) = name.Split(' ') |> Array.last
 
@@ -247,8 +247,14 @@ module TacticsView =
             | Some p ->
                 let condition = fitnessColorOf p.Fitness.MatchFitness
 
+                // Pitch markings run under the token; the plate keeps the numbers legible where a line crosses them.
                 hstack
-                    [ gap 4f; align Align.Center ]
+                    [ gap 4f
+                      align Align.Center
+                      background (fill (Palette.bgMain.WithOpacity 0.82f))
+                      cornerRadius 4f
+                      paddingHorizontal 5f
+                      paddingVertical 1f ]
                     [ hstack [ width 5f; height 5f; cornerRadius 2.5f; background (fill condition) ] []
                       label (Palette.bodyBold 9f condition) $"{p.Fitness.MatchFitness}%%" []
                       label (Palette.body 9f Palette.textDim) "·" []
@@ -295,14 +301,14 @@ module TacticsView =
             let x = float32 slot.X * 100f
 
             // FormationData puts DC at 0.80 and GK at 0.90 (only 0.10 apart), while each node is
-            // 118px tall. Map outfielders to 12%..66% and bottom-anchor GK at 97% so they stay clear.
+            // 118px tall. Map outfielders to 10%..60% and bottom-anchor GK at 98.5% so they stay clear.
             let y, anchorY =
                 if slot.Role = GK then
-                    97f, 1.0f
+                    98.5f, 1.0f
                 elif maxY - minY < 0.001f then
-                    38f, 0.5f
+                    35f, 0.5f
                 else
-                    12f + (float32 slot.Y - minY) / (maxY - minY) * 54f, 0.5f
+                    10f + (float32 slot.Y - minY) / (maxY - minY) * 50f, 0.5f
 
             playerNode
                 gs
@@ -328,7 +334,8 @@ module TacticsView =
               paddingTop 14f
               paddingBottom 8f
               align Align.Center ]
-            [ UiIcons.draw icon 18f color; displayColor title 20.0 Palette.textMain [] ]
+            [ UiIcons.draw icon 18f color
+              displayColor title 16.0 Palette.textMain [ textMaxLines 1 ] ]
 
     /// A two-state chip used for the formation, the philosophy, marking and movement choices.
     let private choiceChip (text: string) (active: bool) (press: unit -> unit) : Element =
@@ -786,7 +793,7 @@ module TacticsView =
               vstack
                   [ flex 1f; gap 1f ]
                   [ label (Palette.bodyBold 11f Palette.textMain) player.Name [ textMaxLines 1 ]
-                    label (Palette.body 9f Palette.textMuted) $"CA {player.CurrentSkill}" [] ]
+                    label (Palette.body 9f Palette.textMuted) (Formatters.ability player.CurrentSkill) [] ]
               Ui.stars (int (round stars))
               hstack
                   [ gap 4f; align Align.Center; shrink 0f ]
@@ -839,7 +846,11 @@ module TacticsView =
                      paddingBottom 8f
                      align Align.Center ]
                    [ UiIcons.draw IconKind.AccountGroupOutline 18f Palette.accent
-                     displayColor (Localization.resolve TranslationKey.TacticsSelection []) 22.0 Palette.textMain []
+                     displayColor
+                         (Localization.resolve TranslationKey.TacticsSelection [])
+                         16.0
+                         Palette.textMain
+                         [ textMaxLines 1 ]
                      Ui.countBadge (starterIds.Count + benchPlayers.Length) ] ]
              @ advice
              @ [ hstack
@@ -847,11 +858,14 @@ module TacticsView =
                        paddingHorizontal 10f
                        paddingVertical 6f
                        gap 8f
+                       align Align.Center
                        borderBottom (stroke Palette.border) ]
-                     [ columnHeader TranslationKey.ColPosition
-                       columnHeader TranslationKey.ColPlayer
-                       columnHeader TranslationKey.ColSuitability
-                       columnHeader TranslationKey.ColFitness ]
+                     [ hstack [ width 36f; shrink 0f ] [ columnHeader TranslationKey.ColPosition ]
+                       hstack [ flex 1f ] [ columnHeader TranslationKey.ColPlayer ]
+                       hstack
+                           [ width 64f; shrink 0f; justify Justify.Center ]
+                           [ columnHeader TranslationKey.ColSuitability ]
+                       hstack [ width 40f; shrink 0f; justify Justify.End ] [ columnHeader TranslationKey.ColFitness ] ]
                  ScrollContainer.create
                      (Palette.uiTheme ())
                      [ widthFill; flex 1f ]
@@ -885,11 +899,11 @@ module TacticsView =
               cornerRadius 6f
               background (fill background')
               border (stroke borderColor) ]
-            ([ label (Palette.bodyBold 9f color) name [ textMaxLines 1 ] ]
+            ([ label (Palette.bodyBold 10.5f color) name [ textMaxLines 1 ] ]
              @ (if subText = "" then
                     []
                 else
-                    [ label (Palette.body 8f Palette.textDim) subText [] ]))
+                    [ label (Palette.bodyBold 9f Palette.textSub) subText [] ]))
 
     let private substitutesBar (benchPlayers: Player list) : Element =
         hstack

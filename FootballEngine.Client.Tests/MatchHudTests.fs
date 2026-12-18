@@ -304,7 +304,7 @@ let tests =
                   (retained.Update(canvas, frame, stats, snapshot.Performance, None, insets))
                   "unchanged with insets")
           testCase "FramePlan validates PitchControlPass before MainPass" (fun _ ->
-              Expect.isOk (FramePlan.validate FramePlan.stadium) "stadium frame plan validates")
+              Expect.isOk StadiumFrame.plan "stadium frame plan validates")
           testCase "PitchControlPack packs active players and skips sidelined up to 22" (fun _ ->
               let dst =
                   Array.zeroCreate<System.Numerics.Vector4> PitchControlPack.ComputeVectorCount
@@ -329,4 +329,49 @@ let tests =
               Expect.equal dst[3].X 1.0f "home flag for player 1"
               Expect.equal dst[4].X 10.0f "away player X"
               Expect.equal dst[5].X 0.0f "away flag for player 3"
-              Expect.equal dst[7].Z 0.0f "unused slot marked inactive") ]
+              Expect.equal dst[7].Z 0.0f "unused slot marked inactive")
+
+          testCase "the chance chart keeps its minute ticks below the axis, clear of the lines" (fun _ ->
+              let canvas = RecordingCanvas()
+
+              let bounds: Fenix.Core.Rect =
+                  { X = 10f
+                    Y = 20f
+                    Width = 300f
+                    Height = 104f }
+
+              let chart: FootballEngine.Views.ChanceChart =
+                  { Now = 30.0
+                    Span = 90.0
+                    Top = 1.0
+                    Home = [ 12.0, 0.0; 12.0, 0.3 ], Fenix.Core.Color.rgb 255uy 255uy 255uy
+                    Away = [], Fenix.Core.Color.rgb 0uy 160uy 80uy
+                    Goals = [] }
+
+              FootballEngine.Views.ChanceChart.paint canvas bounds chart
+
+              let axisY =
+                  canvas.Ops
+                  |> List.pick (function
+                      | OpLine(a, b, _) when a.Y = b.Y && b.X - a.X = bounds.Width -> Some a.Y
+                      | _ -> None)
+
+              let lowestLine =
+                  canvas.Ops
+                  |> List.choose (function
+                      | OpLine(a, b, _) -> Some(max a.Y b.Y)
+                      | _ -> None)
+                  |> List.max
+
+              let ticks =
+                  canvas.Ops
+                  |> List.choose (function
+                      | OpText(text, origin, style) when text.EndsWith "'" -> Some(text, origin.Y - style.Size * 0.8f)
+                      | _ -> None)
+
+              Expect.equal (ticks |> List.map fst) [ "0'"; "45'"; "90'" ] "every minute tick is drawn"
+
+              for text, top in ticks do
+                  Expect.isGreaterThan top axisY $"{text} starts below the axis"
+                  Expect.isGreaterThan top lowestLine $"{text} is clear of every line"
+                  Expect.isLessThanOrEqual (top + 10f) (bounds.Y + bounds.Height) $"{text} stays inside the plot") ]

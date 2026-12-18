@@ -37,6 +37,10 @@
         <Compile Include="Animation\ConstraintSolve.fs"/>
         <Compile Include="Animation\BodyFall.fs"/>
         <Compile Include="Animation\PoseEvaluation.fs"/>
+        <Compile Include="Animation\MotionMatchingConfig.fs"/>
+        <Compile Include="Animation\MotionFeatures.fs"/>
+        <Compile Include="Animation\MotionWarping.fs"/>
+        <Compile Include="Animation\MotionBiomechanics.fs"/>
         <Compile Include="Animation\MotionMatching.fs"/>
         <Compile Include="Animation\MotionValidation.fs"/>
         <Compile Include="Animation\MotionRuntime.fs"/>
@@ -58,6 +62,8 @@
         <Compile Include="Presentation\Formatters.fs"/>
         <Compile Include="Presentation\LineupPresenter.fs"/>
         <Compile Include="Presentation\NewsText.fs"/>
+        <Compile Include="Presentation\InboxText.fs"/>
+        <Compile Include="Presentation\LedgerText.fs"/>
         <Compile Include="AppState\Projections.fs"/>
         <Compile Include="AppState\RivalCoachPresenter.fs"/>
         <Compile Include="Presentation\PlayerPresenter.fs"/>

@@ -50,6 +50,30 @@ module AppViews =
         | Route.Loading -> fullPage (loadingPage ())
         | Route.Setup -> SetupView.view state dispatch
         | Route.ModEditor -> ModEditorView.view state dispatch
+        | Route.World ->
+            match state.Mode with
+            | InGame(gs, _) -> EntityProfiles.worldView gs dispatch
+            | _ -> fullPage (loadingPage ())
+        | Route.Country code ->
+            match state.Mode with
+            | InGame(gs, _) -> EntityProfiles.countryView gs code dispatch
+            | _ -> fullPage (loadingPage ())
+        | Route.Competition id ->
+            match state.Mode with
+            | InGame(gs, _) -> EntityProfiles.competitionView gs id dispatch
+            | _ -> fullPage (loadingPage ())
+        | Route.Club id ->
+            match state.Mode with
+            | InGame(gs, _) -> EntityProfiles.clubView gs id dispatch
+            | _ -> fullPage (loadingPage ())
+        | Route.Player id ->
+            match state.Mode with
+            | InGame(gs, _) -> EntityProfiles.playerView gs id dispatch
+            | _ -> fullPage (loadingPage ())
+        | Route.Staff id ->
+            match state.Mode with
+            | InGame(gs, _) -> EntityProfiles.staffView gs id dispatch
+            | _ -> fullPage (loadingPage ())
 
     /// The Elmish view. `Palette.sync` makes appearance changes from Settings reach every
     /// screen on the next model, without rebuilding the modules.

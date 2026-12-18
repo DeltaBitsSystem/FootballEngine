@@ -73,8 +73,8 @@ module FinancesView =
         | CashAccount -> tr TranslationKey.FinanceAccountCash
         | TransferBudgetAccount -> tr TranslationKey.FinanceAccountTransfers
         | WageBudgetAccount -> tr TranslationKey.FinanceAccountWages
-        | ExpenseAccount name -> name
-        | RevenueAccount name -> name
+        | ExpenseAccount item
+        | RevenueAccount item -> LedgerText.item item
         | PayablesAccount -> tr TranslationKey.FinanceAccountPayables
 
     let private obligationStyle (state: ObligationState) : TranslationKey * Color =
@@ -89,7 +89,7 @@ module FinancesView =
         else
             Ui.secondaryButton labelText None action
 
-    let private obligationRow (obligation: FinancialObligation) : Element =
+    let private obligationRow (gs: GameState) (obligation: FinancialObligation) : Element =
         let stateKey, color = obligationStyle obligation.State
 
         hstack
@@ -101,8 +101,11 @@ module FinancesView =
               borderBottom (stroke Palette.border) ]
             [ vstack
                   [ gap 3f; flex 1f ]
-                  [ label (Palette.bodyBold 13f Palette.textMain) obligation.Counterparty [ textMaxLines 1 ]
-                    label (Palette.body 12f Palette.textSub) obligation.Description [ textMaxLines 1 ]
+                  [ label
+                        (Palette.bodyBold 13f Palette.textMain)
+                        (LedgerText.party gs obligation.Counterparty)
+                        [ textMaxLines 1 ]
+                    label (Palette.body 12f Palette.textSub) (LedgerText.item obligation.Item) [ textMaxLines 1 ]
                     label
                         (Palette.body 11f Palette.textDim)
                         (Localization.resolve
@@ -130,9 +133,12 @@ module FinancesView =
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () ->
                   dispatch (FinanceMsg(FinanceMsg.SelectOperation(if selected then None else Some entry.OperationId)))) ]
-            [ label (Palette.body 11.5f Palette.textMuted) (entry.Date.ToString "dd/MM/yyyy") [ width 110f ]
+            [ label
+                  (Palette.body 11.5f Palette.textMuted)
+                  (entry.Date.ToString("dd/MM/yyyy", Localization.culture ()))
+                  [ width 110f ]
               hstack [ width 160f ] [ Ui.chip (tr direction) color (color.WithOpacity 0.16f) color ]
-              label (Palette.body 12.5f Palette.textMain) entry.Cause [ flex 1f; textMaxLines 1 ]
+              label (Palette.body 12.5f Palette.textMain) (LedgerText.cause entry.Cause) [ flex 1f; textMaxLines 1 ]
               label
                   (Palette.display 20f Palette.textMain)
                   (Formatters.money entry.Amount)
@@ -162,7 +168,7 @@ module FinancesView =
             Ui.card
                 [ widthFill; padding 20f; gap 12f ]
                 [ Ui.eyebrowColor (tr TranslationKey.FinanceOperationDetail) Palette.textDim []
-                  label (Palette.bodyBold 14f Palette.textMain) entry.Cause [ textWrap true ]
+                  label (Palette.bodyBold 14f Palette.textMain) (LedgerText.cause entry.Cause) [ textWrap true ]
                   match counterpartyOf entry with
                   | Some name ->
                       Ui.body
@@ -199,7 +205,8 @@ module FinancesView =
                 | None -> []
                 | Some operationId -> finance.Ledger |> List.filter (fun entry -> entry.OperationId = operationId)
 
-            let counterpartyOf (entry: LedgerEntry) = entry.Counterparty
+            let counterpartyOf (entry: LedgerEntry) =
+                entry.Counterparty |> Option.map (LedgerText.party gs)
 
             let setFilter filter =
                 dispatch (FinanceMsg(FinanceMsg.SetLedgerFilter filter))
@@ -241,7 +248,7 @@ module FinancesView =
                                     (tr TranslationKey.FinanceObligationsTitle)
                                     (tr TranslationKey.FinanceNoObligations)
                             else
-                                vstack [ widthFill ] [ for obligation in obligations -> obligationRow obligation ] ]
+                                vstack [ widthFill ] [ for obligation in obligations -> obligationRow gs obligation ] ]
                   Ui.card
                       [ widthFill ]
                       [ vstack

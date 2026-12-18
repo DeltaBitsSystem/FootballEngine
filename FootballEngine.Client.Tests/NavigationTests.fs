@@ -46,6 +46,7 @@ let private everyCase () =
       Navigation.Scouting
       Navigation.Finances
       Navigation.Board
+      Navigation.World
       Navigation.Settings ]
 
 let private withLocale action =

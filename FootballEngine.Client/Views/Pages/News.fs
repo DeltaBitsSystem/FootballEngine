@@ -15,13 +15,7 @@ module NewsView =
     let private tr key = Localization.resolve key []
 
     /// The day headings read as the career's language does, so they follow the Settings locale.
-    let private culture () =
-        System.Globalization.CultureInfo.GetCultureInfo(
-            if Localization.active () = Locale.Es then
-                "es-AR"
-            else
-                "en-GB"
-        )
+    let private culture = Localization.culture
 
     let private kindChip (kind: NewsKind) : TranslationKey * Color =
         match kind with

@@ -21,6 +21,7 @@ module Navigation =
         | Scouting
         | Finances
         | Board
+        | World
         | Settings
 
     type NavItem =
@@ -60,7 +61,8 @@ module Navigation =
           { Title = TranslationKey.Club
             Items =
               [ entry Finances TranslationKey.Finances ClubIcon.finances
-                entry Board TranslationKey.Board IconName.league ] } ]
+                entry Board TranslationKey.Board IconName.league
+                entry World TranslationKey.NewsFilterWorld IconKind.TrophyOutline ] } ]
 
     /// Settings sits apart at the foot of the sidebar: it configures the game, it is not a place in the club.
     let settingsItem: NavItem = entry Settings TranslationKey.Settings IconName.settings
@@ -81,6 +83,12 @@ module Navigation =
         | Route.Scouting _ -> Some Scouting
         | Route.Finances _ -> Some Finances
         | Route.Board -> Some Board
+        | Route.World
+        | Route.Country _
+        | Route.Competition _
+        | Route.Player _
+        | Route.Club _
+        | Route.Staff _ -> Some World
         | Route.Settings _ -> Some Settings
         | Route.Loading
         | Route.Setup
@@ -103,6 +111,7 @@ module Navigation =
         | Scouting -> Some(Route.Scouting ScoutingRoute.Overview)
         | Finances -> Some(Route.Finances FinanceRoute.Overview)
         | Board -> Some Route.Board
+        | World -> Some Route.World
         | Settings -> Some(Route.Settings SettingsRoute.Overview)
 
     let menuItems = (menuSections |> List.collect _.Items) @ [ settingsItem ]

@@ -107,10 +107,25 @@ module TransfersView =
               background (fill Palette.bgSidebar)
               borderBottom (stroke Palette.border) ]
             [ hstack [ width 36f ] []
-              hstack [ flex 1f ] [ columnHeader (tr TranslationKey.ColPlayer) 0f ]
+              hstack
+                  [ flex 1f ]
+                  [ label
+                        (Palette.bodyBold 10f Palette.textMuted)
+                        (upper (tr TranslationKey.ColPlayer))
+                        [ widthFill; textAlign TextAlign.Left ] ]
               hstack [ width 54f ] [ columnHeader (tr TranslationKey.TransferColPos) 54f ]
-              hstack [ width 80f; align Align.Center ] [ columnHeader (tr TranslationKey.TransferColCa) 80f ]
-              hstack [ width 100f ] [ columnHeader (tr TranslationKey.ColValue) 100f ]
+              hstack
+                  [ width 80f ]
+                  [ label
+                        (Palette.bodyBold 10f Palette.textMuted)
+                        (upper (tr TranslationKey.TransferColCa))
+                        [ width 80f; textAlign TextAlign.Center ] ]
+              hstack
+                  [ width 100f ]
+                  [ label
+                        (Palette.bodyBold 10f Palette.textMuted)
+                        (upper (tr TranslationKey.ColValue))
+                        [ width 100f; textAlign TextAlign.Right ] ]
               hstack [ width 32f ] [] ]
 
     let private iconButton
@@ -342,28 +357,37 @@ module TransfersView =
                       [ avatar p.Name p.Position 52f
                         vstack
                             [ flex 1f; gap 4f ]
-                            [ label (Palette.display 16f Palette.textMain) p.Name [ textMaxLines 1 ]
+                            [ Ui.playerLink p.Name p.Id (Palette.display 16f Palette.textMain) dispatch []
                               hstack
                                   [ gap 8f; align Align.Center ]
                                   [ Ui.badge (string p.Position) posColor
-                                    label (Palette.body 11f Palette.textMuted) clubName [ textMaxLines 1 ] ] ] ]
+                                    match Player.clubOf p with
+                                    | Some cid ->
+                                        Ui.clubLink clubName cid (Palette.body 11f Palette.textMuted) dispatch []
+                                    | None -> label (Palette.body 11f Palette.textMuted) clubName [ textMaxLines 1 ] ] ] ]
                   hstack
                       [ widthFill; gap 12f ]
                       [ hstack
                             [ flex 1f ]
-                            [ Ui.stat
+                            [ Ui.statSized
+                                  18f
                                   (tr TranslationKey.TransferColCaPa)
                                   $"{p.CurrentSkill} / {p.PotentialSkill}"
                                   Palette.accent ]
                         hstack
                             [ flex 1f ]
-                            [ Ui.stat
+                            [ Ui.statSized
+                                  18f
                                   (tr TranslationKey.ColValue)
                                   (Formatters.money (Player.playerValue p.CurrentSkill))
                                   Palette.textMain ]
                         hstack
                             [ flex 1f ]
-                            [ Ui.stat (tr TranslationKey.ColWage) (Formatters.salary contractSalary) Palette.textMain ] ] ]
+                            [ Ui.statSized
+                                  18f
+                                  (tr TranslationKey.ColWage)
+                                  (Formatters.salary contractSalary)
+                                  Palette.textMain ] ] ]
 
         let watchButton =
             Ui.secondaryButton
@@ -385,21 +409,34 @@ module TransfersView =
             // Stacked: the side panel is 300 wide and two side-by-side kit buttons clip at its edge.
             | _ -> vstack [ widthFill; gap 8f; paddingTop 8f ] [ watchButton; offerButton ]
 
+        let primaryStats =
+            if p.Position = GK then
+                statGroup
+                    (tr TranslationKey.AttrGroupGoalkeeping)
+                    [ tr TranslationKey.AttrReflexes, p.Goalkeeping.Reflexes
+                      tr TranslationKey.AttrHandling, p.Goalkeeping.Handling
+                      tr TranslationKey.AttrKicking, p.Goalkeeping.Kicking
+                      tr TranslationKey.AttrOneOnOne, p.Goalkeeping.OneOnOne
+                      tr TranslationKey.AttrAerialReach, p.Goalkeeping.AerialReach ]
+                    Palette.warning
+            else
+                statGroup
+                    (tr TranslationKey.AttrGroupTechnical)
+                    [ tr TranslationKey.AttrFinishing, p.Technical.Finishing
+                      tr TranslationKey.AttrDribbling, p.Technical.Dribbling
+                      tr TranslationKey.AttrPassing, p.Technical.Passing
+                      tr TranslationKey.AttrBallControl, p.Technical.BallControl
+                      tr TranslationKey.AttrTackling, p.Technical.Tackling
+                      tr TranslationKey.AttrMarking, p.Technical.Marking ]
+                    Palette.accentAlt
+
         let body =
             ScrollContainer.create
                 (Palette.uiTheme ())
                 [ widthFill; flex 1f ]
                 [ vstack
                       [ widthFill; gap 0f; padding 20f ]
-                      [ statGroup
-                            (tr TranslationKey.AttrGroupTechnical)
-                            [ tr TranslationKey.AttrFinishing, p.Technical.Finishing
-                              tr TranslationKey.AttrDribbling, p.Technical.Dribbling
-                              tr TranslationKey.AttrPassing, p.Technical.Passing
-                              tr TranslationKey.AttrBallControl, p.Technical.BallControl
-                              tr TranslationKey.AttrTackling, p.Technical.Tackling
-                              tr TranslationKey.AttrMarking, p.Technical.Marking ]
-                            Palette.accentAlt
+                      [ primaryStats
                         statGroup
                             (tr TranslationKey.AttrGroupPhysical)
                             [ tr TranslationKey.AttrPace, p.Physical.Pace
@@ -413,10 +450,18 @@ module TransfersView =
                               tr TranslationKey.AttrComposure, p.Mental.Composure
                               tr TranslationKey.AttrPositioning, p.Mental.Positioning
                               tr TranslationKey.AttrWorkRate, p.Mental.WorkRate ]
-                            Palette.warning
-                        actions ] ]
+                            Palette.warning ] ]
 
-        vstack [ widthFill; heightFill ] [ header; body ]
+        let footer =
+            vstack
+                [ widthFill
+                  padding 16f
+                  paddingTop 10f
+                  background (fill Palette.bgCard)
+                  borderTop (stroke Palette.border) ]
+                [ actions ]
+
+        vstack [ widthFill; heightFill ] [ header; body; footer ]
 
     let private pager (page: int) (total: int) (dispatch: Msg -> unit) : Element =
         let totalPages = max 1 ((total + pageSize - 1) / pageSize)

@@ -17,6 +17,74 @@ open FootballEngine.Settings
 open FootballEngine.Client.Match3D
 open FootballEngine.Views.Ui
 
+/// The cumulative xG of both sides over the match, drawn as steps, with each goal marked on its side's line.
+type ChanceChart =
+    {
+        Now: float
+        Span: float
+        Top: float
+        /// The steps of each side's cumulative xG as (minute, value) points, and its colour.
+        Home: (float * float) list * Color
+        Away: (float * float) list * Color
+        Goals: (float * float * Color) list
+    }
+
+module ChanceChart =
+    let private pt x y : Point = { X = x; Y = y }
+
+    /// The plot fills `bounds` above a band of minute ticks; the ticks sit under the axis, so no line crosses them.
+    let paint (canvas: ICanvas) (bounds: Rect) (chart: ChanceChart) =
+        let tickStyle = Palette.body 10f Palette.textDim
+        let tickTop = bounds.Y + bounds.Height - 12f
+        let plotHeight = tickTop - bounds.Y - 4f
+        let axisY = bounds.Y + plotHeight
+
+        let x (minute: float) =
+            bounds.X + float32 (minute / chart.Span) * bounds.Width
+
+        let y (value: float) =
+            axisY - float32 (value / chart.Top) * plotHeight
+
+        let axis = { Width = 1f; Color = Palette.border }
+        canvas.DrawLine(pt bounds.X axisY, pt (bounds.X + bounds.Width) axisY, axis)
+        canvas.DrawLine(pt (x 45.0) bounds.Y, pt (x 45.0) axisY, axis)
+
+        let drawLine (steps: (float * float) list, color: Color) =
+            let last = steps |> List.tryLast |> Option.map snd |> Option.defaultValue 0.0
+            let path = ((0.0, 0.0) :: steps) @ [ min chart.Now chart.Span, last ]
+
+            path
+            |> List.pairwise
+            |> List.iter (fun ((ax, ay), (bx, by)) ->
+                canvas.DrawLine(pt (x ax) (y ay), pt (x bx) (y by), { Width = 2f; Color = color }))
+
+            let labelX =
+                max (bounds.X + 18f) (min (x (min chart.Now chart.Span) + 4f) (bounds.X + bounds.Width - 26f))
+
+            let labelTop = max bounds.Y (min (y last - 15f) (axisY - 16f))
+            CanvasText.drawTopLeft canvas (sprintf "%.2f" last) (pt labelX labelTop) (Palette.bodyBold 10f color)
+
+        drawLine chart.Away
+        drawLine chart.Home
+
+        for minute, value, color in chart.Goals do
+            canvas.DrawPath(
+                Path.Circle(pt (x minute) (y value), 5f),
+                Some(Palette.fill color),
+                Some { Width = 2f; Color = Palette.textMain }
+            )
+
+        let widthOf (text: string) =
+            canvas.MeasureText(text, tickStyle).Width
+
+        let tick (text: string) (left: float32) =
+            CanvasText.drawTopLeft canvas text (pt left tickTop) tickStyle
+
+        let endTick = $"{int chart.Span}'"
+        tick "0'" bounds.X
+        tick "45'" (x 45.0 - widthOf "45'" * 0.5f)
+        tick endTick (bounds.X + bounds.Width - widthOf endTick)
+
 module MatchView =
 
     let private tr key = Localization.resolve key []
@@ -43,16 +111,7 @@ module MatchView =
     let private clubName (gs: GameState) clubId =
         gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue "—"
 
-    let private dateText (value: System.DateTime) =
-        let culture =
-            CultureInfo.GetCultureInfo(
-                if Localization.active () = Locale.Es then
-                    "es-AR"
-                else
-                    "en-GB"
-            )
-
-        value.ToString("ddd dd MMM", culture)
+    let private dateText = Formatters.dayDate
 
     let private fixtureTitle (gs: GameState) (fixture: MatchFixture) =
         $"{clubName gs fixture.HomeClubId} · {clubName gs fixture.AwayClubId} — {dateText fixture.ScheduledDate}"
@@ -544,63 +603,17 @@ module MatchView =
 
                 minute, valueAt points minute, color, $"{int minute + 1}' {scorer}")
 
+        let chart =
+            { Now = now
+              Span = span
+              Top = top
+              Home = stepsOf home, homeColor live
+              Away = stepsOf away, awayColor live
+              Goals = goalMarks |> List.map (fun (minute, value, color, _) -> minute, value, color) }
+
         let plot =
             Drawing.create [ widthFill; height 104f ] (fun context ->
-                let bounds = context.Bounds
-                let canvas = context.Canvas
-                let plotHeight = bounds.Height - 14f
-
-                let x (minute: float) =
-                    bounds.X + float32 (minute / span) * bounds.Width
-
-                let y (value: float) =
-                    bounds.Y + plotHeight - float32 (value / top) * plotHeight
-
-                let axis = { Width = 1f; Color = Palette.border }
-
-                canvas.DrawLine(
-                    pt bounds.X (bounds.Y + plotHeight),
-                    pt (bounds.X + bounds.Width) (bounds.Y + plotHeight),
-                    axis
-                )
-
-                canvas.DrawLine(pt (x 45.0) bounds.Y, pt (x 45.0) (bounds.Y + plotHeight), axis)
-
-                let drawLine (points: (float * float) list) (color: Color) =
-                    let path = ((0.0, 0.0) :: stepsOf points) @ [ min now span, snd (List.last points) ]
-
-                    path
-                    |> List.pairwise
-                    |> List.iter (fun ((ax, ay), (bx, by)) ->
-                        canvas.DrawLine(pt (x ax) (y ay), pt (x bx) (y by), { Width = 2f; Color = color }))
-
-                    let last = snd (List.last points)
-
-                    let labelX =
-                        max (bounds.X + 18f) (min (x (min now span) + 4f) (bounds.X + bounds.Width - 26f))
-
-                    let labelY = min (y last - 15f) (bounds.Y + plotHeight - 16f)
-
-                    canvas.DrawText(sprintf "%.2f" last, pt labelX labelY, Palette.bodyBold 10f color)
-
-                drawLine away (awayColor live)
-                drawLine home (homeColor live)
-
-                for minute, value, color, _ in goalMarks do
-                    canvas.DrawPath(
-                        Path.Circle(pt (x minute) (y value), 5f),
-                        Some(Palette.fill color),
-                        Some { Width = 2f; Color = Palette.textMain }
-                    )
-
-                canvas.DrawText("0'", pt bounds.X (bounds.Y + plotHeight + 2f), Palette.body 10f Palette.textDim)
-                canvas.DrawText("45'", pt (x 45.0 - 8f) (bounds.Y + plotHeight + 2f), Palette.body 10f Palette.textDim)
-
-                canvas.DrawText(
-                    $"{int span}'",
-                    pt (bounds.X + bounds.Width - 18f) (bounds.Y + plotHeight + 2f),
-                    Palette.body 10f Palette.textDim
-                ))
+                ChanceChart.paint context.Canvas context.Bounds chart)
 
         card [ sectionTitle (tr TranslationKey.MatchChanceFlow); plot ]
 

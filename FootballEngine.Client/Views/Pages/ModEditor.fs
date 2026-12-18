@@ -1346,7 +1346,7 @@ module ModEditorView =
                                   Rating = value
                                   Potential = max value p.Potential })))
                   fixedCell
-                      56f
+                      74f
                       (ratingInput player.Potential (fun value ->
                           editPlayer index "potential" (fun p ->
                               { p with
@@ -1433,7 +1433,7 @@ module ModEditorView =
                         fixedCell 84f (caption (tr TranslationKey.ModEditorPos))
                         fixedCell 56f (caption (tr TranslationKey.ModEditorAge))
                         fixedCell 56f (caption (tr TranslationKey.ModEditorRating))
-                        fixedCell 56f (caption (tr TranslationKey.ModEditorPotential))
+                        fixedCell 74f (caption (tr TranslationKey.ModEditorPotential))
                         fixedCell 116f (caption (tr TranslationKey.ModEditorFoot))
                         fixedCell 60f (caption (tr TranslationKey.ModEditorNat))
                         fixedCell 32f (Ui.label (Palette.body 10f Palette.textFaint) "" []) ]

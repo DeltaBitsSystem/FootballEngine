@@ -449,7 +449,7 @@ let tests =
               let gs = careerWithSeed 0xC02UL
 
               let message =
-                  { Inbox.create gs.CurrentDate "Staff" "Review an offer" "Details" InboxMessageCategory.Transfer true with
+                  { Inbox.create gs.CurrentDate InboxContent.BoardConcern InboxMessageCategory.Transfer true with
                       Id = MessageId 91 }
 
               let gs = { gs with Inbox = [ message ] }
@@ -479,7 +479,7 @@ let tests =
               let gs = careerWithSeed 0xC02UL
 
               let routine =
-                  Inbox.create gs.CurrentDate "Staff" "Training report" "Details" InboxMessageCategory.Development false
+                  Inbox.create gs.CurrentDate (InboxContent.TrainingWeek([], [])) InboxMessageCategory.Development false
 
               let action =
                   { routine with

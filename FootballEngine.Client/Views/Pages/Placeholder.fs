@@ -28,6 +28,12 @@ module Placeholder =
         | Route.News -> "Noticias"
         | Route.Settings _ -> "Ajustes"
         | Route.ModEditor -> "Editor de mods"
+        | Route.World -> "Mundo"
+        | Route.Country _ -> "País"
+        | Route.Competition _ -> "Competición"
+        | Route.Player _ -> "Jugador"
+        | Route.Club _ -> "Club"
+        | Route.Staff _ -> "Staff"
 
     let view (route: Route) (dispatch: Msg -> unit) : Element =
         Ui.scrollPage

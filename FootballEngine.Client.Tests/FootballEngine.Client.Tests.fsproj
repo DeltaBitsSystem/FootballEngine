@@ -38,6 +38,7 @@
     <Compile Include="Animation\ThrowInArmTests.fs" />
     <Compile Include="Animation\FallPoseTests.fs" />
     <Compile Include="Animation\FootGroundingTests.fs" />
+    <Compile Include="Animation\BiomechanicsQaTests.fs" />
     <Compile Include="HdrLightingTests.fs" />
     <Compile Include="ViewerPresentationTests.fs" />
     <Compile Include="PitchMarkingsTests.fs" />
@@ -52,6 +53,8 @@
     <Compile Include="BoardsTests.fs" />
     <Compile Include="PlayReadingTests.fs" />
     <Compile Include="BuiltinWorldTests.fs" />
+    <Compile Include="EntityLinkTests.fs" />
+    <Compile Include="LocalizedTextTests.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>

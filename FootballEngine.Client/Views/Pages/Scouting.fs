@@ -55,11 +55,11 @@ module ScoutingView =
         @ (knowledge.Evidence
            |> List.map (fun key -> Ui.body 11f Palette.textSub (evidenceText key) []))
 
-    let private assignmentCard (row: ScoutingSlice.AssignmentRow) (gs: GameState) : Element =
-        let playerName =
-            row.Player
-            |> Option.map _.Name
-            |> Option.defaultValue (tr TranslationKey.ScoutingTargetUnavailable)
+    let private assignmentCard (row: ScoutingSlice.AssignmentRow) (gs: GameState) (dispatch: Msg -> unit) : Element =
+        let playerEl =
+            match row.Player with
+            | Some player -> Ui.playerLink player.Name player.Id (Palette.bodyBold 13f Palette.textMain) dispatch []
+            | None -> label (Palette.bodyBold 13f Palette.textMain) (tr TranslationKey.ScoutingTargetUnavailable) []
 
         let scoutName =
             gs.Staff
@@ -74,17 +74,16 @@ module ScoutingView =
 
         Ui.card
             [ widthFill; padding 14f; gap 5f ]
-            ([ label (Palette.bodyBold 13f Palette.textMain) playerName []
+            ([ playerEl
                label (Palette.body 10f Palette.accent) (ScoutingSlice.status row) []
-               Ui.body
-                   11f
-                   Palette.textMuted
-                   (Localization.resolve
-                       TranslationKey.ScoutingAssignmentLine
-                       [ "scout", scoutName
-                         "due", row.Assignment.Due.ToShortDateString()
-                         "cost", Formatters.money row.Assignment.Cost ])
-                   [] ]
+               hstack
+                   [ gap 6f; align Align.Center ]
+                   [ Ui.staffLink scoutName row.Assignment.Scout (Palette.bodyBold 11f Palette.accentAlt) dispatch []
+                     Ui.body
+                         11f
+                         Palette.textMuted
+                         $"· {Formatters.shortDate row.Assignment.Due} · {Formatters.money row.Assignment.Cost}"
+                         [] ] ]
              @ reports)
 
     let private pickButton (text: string) (selected: bool) (onClick: unit -> unit) : Element =
@@ -129,8 +128,8 @@ module ScoutingView =
               label (Palette.body 11.5f Palette.textSub) clubName [ width 180f; shrink 0f; textMaxLines 1 ]
               label
                   (Palette.body 11.5f Palette.textMuted)
-                  $"{Player.age gs.CurrentDate player}y"
-                  [ width 42f; shrink 0f; textAlign TextAlign.Right ] ]
+                  (Formatters.years (Player.age gs.CurrentDate player))
+                  [ width 60f; shrink 0f; textAlign TextAlign.Right ] ]
 
     let private createPanel (transfer: TransferState) (gs: GameState) (dispatch: Msg -> unit) : Element =
         let staff =
@@ -151,7 +150,7 @@ module ScoutingView =
             [ Ui.displayColor (tr TranslationKey.ScoutingNewAssignment) 16.0 Palette.textMain []
               Ui.body 11f Palette.textMuted (tr TranslationKey.ScoutingNewAssignmentHint) [ textWrap true ]
               Ui.card
-                  [ widthFill; height 210f; overflow Overflow.Hidden ]
+                  [ widthFill; height 196f; overflow Overflow.Hidden ]
                   [ ScrollContainer.create
                         (Palette.uiTheme ())
                         [ widthFill; heightFill ]
@@ -207,7 +206,7 @@ module ScoutingView =
               borderBottom (stroke Palette.border) ]
             [ vstack
                   [ gap 3f; flex 1f ]
-                  [ label (Palette.bodyBold 12.5f Palette.textMain) player.Name [ textMaxLines 1 ]
+                  [ Ui.playerLink player.Name player.Id (Palette.bodyBold 12.5f Palette.textMain) dispatch []
                     label (Palette.body 10f Palette.textMuted) confidenceText [] ]
               Ui.secondaryButton (tr TranslationKey.ScoutingMakeOffer) None (fun () ->
                   dispatch (TransferMsg(OpenScoutingOffer player.Id)))
@@ -245,7 +244,7 @@ module ScoutingView =
                             (tr TranslationKey.ScoutingNoAssignments)
                             (tr TranslationKey.ScoutingNoAssignmentsHint) ] ]
             else
-                assignments |> List.map (fun row -> assignmentCard row gs)
+                assignments |> List.map (fun row -> assignmentCard row gs dispatch)
 
         Ui.scrollPage
             [ hstack

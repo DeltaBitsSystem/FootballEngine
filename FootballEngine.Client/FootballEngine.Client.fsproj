@@ -31,6 +31,7 @@
         <Compile Include="Views\Pages\Settings.fs"/>
         <Compile Include="Views\Pages\ModEditor.fs"/>
         <Compile Include="Views\Pages\Jobs.fs"/>
+        <Compile Include="Views\Pages\EntityProfiles.fs"/>
         <Compile Include="Views\Pages\MatchView.fs"/>
         <Compile Include="Views\Shell.fs"/>
         <Compile Include="Views.fs"/>

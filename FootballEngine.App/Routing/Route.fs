@@ -79,6 +79,12 @@ type Route =
     | News
     | Settings of SettingsRoute
     | ModEditor
+    | World
+    | Country of CountryCode
+    | Competition of CompetitionId
+    | Player of PlayerId
+    | Club of ClubId
+    | Staff of StaffId
 
 module Route =
     let defaultRoute = Route.Home
@@ -143,6 +149,12 @@ module Route =
         | Route.Settings SettingsRoute.Overview -> "/settings"
         | Route.Settings(SettingsRoute.Category category) -> $"/settings/%A{category}"
         | Route.ModEditor -> "/mods"
+        | Route.World -> "/world"
+        | Route.Country code -> "/world/country/" + Uri.EscapeDataString code
+        | Route.Competition id -> $"/world/competition/%d{int id}"
+        | Route.Player id -> $"/world/player/%d{int id}"
+        | Route.Club id -> $"/world/club/%d{int id}"
+        | Route.Staff id -> $"/world/staff/%d{int id}"
 
     let fromPath (path: string) : Route option =
         let segments =
@@ -216,4 +228,12 @@ module Route =
 
             parsed |> Option.map (SettingsRoute.Category >> Route.Settings)
         | [ "mods" ] -> Some Route.ModEditor
+        | [ "world" ] -> Some Route.World
+        | [ "world"; "country"; code ] -> Some(Route.Country(Uri.UnescapeDataString code))
+        | [ "world"; "competition"; id ] ->
+            parseInt id
+            |> Option.map (LanguagePrimitives.Int32WithMeasure >> Route.Competition)
+        | [ "world"; "player"; id ] -> parseInt id |> Option.map (LanguagePrimitives.Int32WithMeasure >> Route.Player)
+        | [ "world"; "club"; id ] -> parseInt id |> Option.map (LanguagePrimitives.Int32WithMeasure >> Route.Club)
+        | [ "world"; "staff"; id ] -> parseInt id |> Option.map (LanguagePrimitives.Int32WithMeasure >> Route.Staff)
         | _ -> None

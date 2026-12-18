@@ -58,7 +58,7 @@ module NewsText =
         | WindowKind.Summer -> es' "de verano" "summer"
         | WindowKind.Winter -> es' "de invierno" "winter"
 
-    let private awardWord (kind: AwardKind) =
+    let awardWord (kind: AwardKind) =
         match kind with
         | AwardKind.TopScorer -> es' "Goleador de la temporada" "Top scorer of the season"
         | AwardKind.PlayerOfSeason -> es' "Jugador de la temporada" "Player of the season"
@@ -674,7 +674,7 @@ module NewsText =
                "Manager of the Month: {coach}",
                "{club} collected {points} points over the month, and its coach gets the credit.")
               ("{coach} guía a {club} en el mes",
-               "Los puntos del mes llevan la firma del banquillo.",
+               "Los puntos del mes llevan la firma del cuerpo técnico.",
                "{coach} leads {club} through the month",
                "The month's points carry the bench's signature.") ],
             [ "coach", staffName gs coach; "club", club c; "points", n points ]

@@ -46,31 +46,6 @@ module InboxView =
 
         Localization.resolve key []
 
-    let private situationOf (gs: GameState) (message: InboxMessage) : Situation option =
-        gs.Situations
-        |> List.tryFind (fun situation -> situation.MessageId = message.Id)
-
-    /// The subject and body a situation is written with; names come from the world, the words are the client's.
-    let private situationText (gs: GameState) (situation: Situation) : string * string =
-        let subject, body =
-            match situation.Kind with
-            | SituationKind.WageDemand _ -> TranslationKey.SituationWageSubject, TranslationKey.SituationWageBody
-            | SituationKind.FamilyLeave _ -> TranslationKey.SituationLeaveSubject, TranslationKey.SituationLeaveBody
-            | SituationKind.JournalistTip _ -> TranslationKey.SituationTipSubject, TranslationKey.SituationTipBody
-            | SituationKind.BoardOffer _ -> TranslationKey.SituationBoardSubject, TranslationKey.SituationBoardBody
-            | SituationKind.YouthPlea _ -> TranslationKey.SituationYouthSubject, TranslationKey.SituationYouthBody
-            | SituationKind.PlayingTimeDemand _ ->
-                TranslationKey.SituationPlayingTimeSubject, TranslationKey.SituationPlayingTimeBody
-
-        let parameters =
-            match SituationRules.kindPlayer situation.Kind, situation.Kind with
-            | Some pid, _ -> [ "player", GameState.playerName gs pid |> Option.defaultValue "" ]
-            | None, SituationKind.JournalistTip(opponent, _) ->
-                [ "club", gs.Clubs.TryFind opponent |> Option.map _.Name |> Option.defaultValue "" ]
-            | None, _ -> []
-
-        Localization.resolve subject parameters, Localization.resolve body parameters
-
     let private choiceLabel (choice: SituationChoice) : string =
         let key =
             match choice with
@@ -105,7 +80,14 @@ module InboxView =
     let private hasOpenAction (message: InboxMessage) =
         message.RequiresAction && message.ActionTaken <> Some true
 
-    let private listRow (message: InboxMessage) (selected: bool) (currentDate: DateTime) (dispatch: Msg -> unit) =
+    let private listRow
+        (game: GameState)
+        (message: InboxMessage)
+        (selected: bool)
+        (currentDate: DateTime)
+        (dispatch: Msg -> unit)
+        =
+        let struct (_, subject, body) = InboxText.text game message
         let color = categoryColor message.Category
         let unread = not message.IsRead
 
@@ -142,7 +124,7 @@ module InboxView =
                     background (fill (color.WithOpacity 0.14f)) ]
                   [ UiIcons.draw (categoryIcon message.Category) 16f color ]
               vstack
-                  [ gap 3f; width 292f; overflow Overflow.Hidden ]
+                  [ gap 4f; flex 1f; overflow Overflow.Hidden ]
                   [ hstack
                         [ widthFill; gap 6f; align Align.Center ]
                         [ label
@@ -150,19 +132,22 @@ module InboxView =
                                    Palette.bodyBold 12.5f Palette.textMain
                                else
                                    Palette.body 12.5f Palette.textSub)
-                              message.Subject
-                              [ grow 1f; textMaxLines 1 ]
-                          if hasOpenAction message then
-                              Ui.badge (Localization.resolve TranslationKey.InboxDecisions []) Palette.warning
+                              subject
+                              [ flex 1f; textMaxLines 1 ]
                           if unread then
                               hstack [ width 7f; height 7f; cornerRadius 4f; shrink 0f; background (fill color) ] []
                           label
                               (Palette.body 10.5f Palette.textDim)
                               (Formatters.relativeDate message.Date currentDate)
                               [ shrink 0f ] ]
-                    Ui.body 11f Palette.textMuted message.Body [ textMaxLines 1; widthFill ] ] ]
+                    hstack
+                        [ widthFill; gap 6f; align Align.Center ]
+                        [ if hasOpenAction message then
+                              Ui.badge (Localization.resolve TranslationKey.InboxDecisions []) Palette.warning
+                          Ui.body 11f Palette.textMuted body [ textMaxLines 1; flex 1f ] ] ] ]
 
     let private messageList
+        (game: GameState)
         (messages: InboxMessage list)
         (selectedId: MessageId option)
         (currentDate: DateTime)
@@ -170,18 +155,15 @@ module InboxView =
         : Element =
         Ui.card
             [ width 400f; shrink 0f; padding 8f; gap 2f ]
-            [ for message in messages -> listRow message (selectedId = Some message.Id) currentDate dispatch ]
+            [ for message in messages -> listRow game message (selectedId = Some message.Id) currentDate dispatch ]
 
     let private detail (game: GameState) (message: InboxMessage) (dispatch: Msg -> unit) : Element =
         let color = categoryColor message.Category
         let hasAction = hasOpenAction message
-        let found = situationOf game message
+        let found = InboxText.situationOf game message
         let situation = found |> Option.filter SituationRules.isOpen
 
-        let subject, body =
-            match found with
-            | Some situationFound -> situationText game situationFound
-            | None -> message.Subject, message.Body
+        let struct (sender, subject, body) = InboxText.text game message
 
         let areaKey, areaRoute = areaOf message.Category
 
@@ -196,7 +178,7 @@ module InboxView =
                           hstack
                               [ gap 8f; align Align.Center ]
                               [ UiIcons.draw (categoryIcon message.Category) 14f color
-                                Ui.bold 11f Palette.textSub message.From []
+                                Ui.bold 11f Palette.textSub sender []
                                 Ui.body 11f Palette.textMuted "·" []
                                 Ui.body 11f Palette.textMuted (Formatters.relativeDate message.Date game.CurrentDate) [] ] ]
                     if hasAction && situation.IsNone then
@@ -271,7 +253,7 @@ module InboxView =
                 else
                     hstack
                         [ gap 16f; align Align.Start; widthFill ]
-                        [ messageList messages selectedId gs.CurrentDate dispatch
+                        [ messageList gs messages selectedId gs.CurrentDate dispatch
                           match selected with
                           | Some message -> detail gs message dispatch
                           | None -> noSelection ]

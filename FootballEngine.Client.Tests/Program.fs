@@ -20,6 +20,8 @@ let main argv =
               routingTests
               NewsPageTests.tests
               JobsPageTests.tests
+              EntityLinkTests.tests
+              LocalizedTextTests.tests
               TransferOffersTests.tests
               ScoutingAssignmentsTests.tests
               SituationInboxTests.tests
@@ -42,6 +44,7 @@ let main argv =
               Animation.ThrowInArmTests.tests
               Animation.FallPoseTests.tests
               Animation.FootGroundingTests.tests
+              Animation.BiomechanicsQaTests.tests
               HdrLightingTests.tests
               ViewerPresentationTests.tests
               PitchMarkingsTests.tests

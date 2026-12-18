@@ -920,6 +920,18 @@ module ShotsRunner =
                                     match liveRoute page with
                                     | Route.Match(id, _) -> Route.Match(id, phase)
                                     | route -> route
+                                | Route.Club _ ->
+                                    match (state ()).Mode with
+                                    | InGame(gs, _) -> Route.Club gs.UserClubId
+                                    | _ -> page
+                                | Route.Player _ ->
+                                    match (state ()).Mode with
+                                    | InGame(gs, _) ->
+                                        GameState.getUserSquad gs
+                                        |> List.tryHead
+                                        |> Option.map (fun player -> Route.Player player.Id)
+                                        |> Option.defaultValue page
+                                    | _ -> page
                                 | _ -> page
 
                             // The live page creates the match runtime on arrival; the others are plain pages.

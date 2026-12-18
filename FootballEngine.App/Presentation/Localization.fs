@@ -1673,7 +1673,7 @@ module Localization =
           TranslationKey.TrainingRehabResume, "El plan sigue cuando vuelva", "Plan resumes on return"
           TranslationKey.TrainingTargetArea, "ÁREA A MEJORAR", "TARGET AREA"
           TranslationKey.TrainingPlayerLine,
-          "{position} · Edad {age} · CA {ca} → PA {pa}",
+          "{position} · {age} años · Niv {ca} → Pot {pa}",
           "{position} · Age {age} · CA {ca} → PA {pa}"
           TranslationKey.TrainingBatteryCondition, "CONDICIÓN", "CONDITION"
           TranslationKey.TrainingBatterySharpness, "RITMO", "SHARPNESS"
@@ -2017,7 +2017,7 @@ module Localization =
           TranslationKey.JourneyWorking, "Avanzando el día…", "Advancing the day…"
           TranslationKey.StopAfterDay, "Detener al terminar el día", "Stop after this day"
           TranslationKey.LineupReady, "Once disponible", "Lineup available"
-          TranslationKey.LineupNeedsAttention, "Revisa el once antes de empezar", "Review the lineup before starting"
+          TranslationKey.LineupNeedsAttention, "Revisá el once antes de empezar", "Review the lineup before starting"
           TranslationKey.ReviewLineup, "Revisar once y táctica", "Review lineup and tactics"
           TranslationKey.PendingDecisions, "Mensajes por revisar: {count}", "Messages to review: {count}"
           TranslationKey.LineupCount, "{count}/11 puestos asignados", "{count}/11 positions assigned"
@@ -2033,7 +2033,7 @@ module Localization =
           TranslationKey.StartPreparedMatch, "Confirmar once e iniciar partido", "Confirm lineup and start match"
           TranslationKey.BeforeKickoff, "Antes del inicio", "Before kickoff"
           TranslationKey.PreparationHint,
-          "El partido aún no empezó. Revisa tu equipo; al iniciar se utilizarán el once y las instrucciones actuales.",
+          "El partido aún no empezó. Revisá tu equipo: al empezar se usan el once y las instrucciones actuales.",
           "The match has not started. Review your team; kickoff uses your current lineup and instructions."
           TranslationKey.NoScheduledFixture,
           "No hay otro partido programado. Puedes revisar el calendario o avanzar un día.",
@@ -2252,7 +2252,7 @@ module Localization =
           "Advance stopped: review new information about your team or inbox."
           TranslationKey.DraftNotSaved, "Guardar cambios", "Save changes"
           TranslationKey.SelectLineupSlot,
-          "Elige un puesto en la cancha para comparar y seleccionar un jugador. También puedes arrastrar desde la lista.",
+          "Elegí un puesto en la cancha para comparar y seleccionar un jugador. También podés arrastrar desde la lista.",
           "Choose a position on the pitch to compare and select a player. You can also drag from the list."
           TranslationKey.ChooseForSlot, "Seleccionar para {role}", "Select for {role}"
           TranslationKey.PlayerChoice,
@@ -2278,7 +2278,7 @@ module Localization =
           "Aplicada por el motor · revisión {revision}",
           "Applied by the engine · revision {revision}"
           TranslationKey.MatchChangeRejected,
-          "No aplicada: {reason}. Revisa el estado y vuelve a intentarlo.",
+          "No aplicada: {reason}. Revisá el estado y volvé a intentarlo.",
           "Not applied: {reason}. Check the current state and try again."
           TranslationKey.MatchChangeHint,
           "Aplicada confirma la orden, no su eficacia. Contrasta las jugadas y estadísticas posteriores en Evidencia.",
@@ -2332,8 +2332,8 @@ module Localization =
           TranslationKey.MatchSubsUsed, "{used} de {max} cambios", "{used} of {max} substitutions"
           TranslationKey.MatchSubOff, "Sale", "Off"
           TranslationKey.MatchSubOn, "Entra", "On"
-          TranslationKey.MatchSubPickOff, "Elige quién sale", "Pick who comes off"
-          TranslationKey.MatchSubPickOn, "Elige quién entra por {name}", "Pick who replaces {name}"
+          TranslationKey.MatchSubPickOff, "Elegí quién sale", "Pick who comes off"
+          TranslationKey.MatchSubPickOn, "Elegí quién entra por {name}", "Pick who replaces {name}"
           TranslationKey.MatchSubWaiting,
           "{incoming} por {outgoing}: entra en la próxima interrupción",
           "{incoming} for {outgoing}: comes on at the next stoppage"
@@ -2389,7 +2389,7 @@ module Localization =
           "Este partido todavía no se jugó. Prepáralo y juégalo para ver aquí el resultado y por qué terminó así.",
           "This match has not been played yet. Prepare and play it to see the result and why it ended that way here."
           TranslationKey.MatchPauseOnLeave,
-          "Vuelve a Hoy y pausa el partido sin descartarlo. Retómalo con Continuar.",
+          "Volvé a Hoy y pausá el partido sin descartarlo. Retomalo con Continuar.",
           "Return home and pause without discarding the match. Resume it with Continue."
           TranslationKey.MatchSessionHint,
           "Hay un partido en curso. Se pausa al salir de su pantalla; vuelve al partido para gestionar cambios. Los cambios en Táctica de carrera se usarán en el próximo partido, no en el actual.",
@@ -2696,15 +2696,15 @@ module Localization =
           TranslationKey.TransferTabOutgoing, "Enviadas", "Outgoing"
           TranslationKey.TransferTabHistory, "Historial", "History"
           TranslationKey.TransferColPos, "POS", "POS"
-          TranslationKey.TransferColCa, "CA", "CA"
-          TranslationKey.TransferColCaPa, "CA / PA", "CA / PA"
+          TranslationKey.TransferColCa, "NIVEL", "CA"
+          TranslationKey.TransferColCaPa, "NIVEL / POT.", "CA / PA"
           TranslationKey.TransferColFee, "Traspaso", "Fee"
           TranslationKey.TransferSearchPlaceholder, "Buscar jugadores...", "Search players..."
           TranslationKey.TransferFilterAll, "Todos", "All"
-          TranslationKey.TransferFilterGk, "GK", "GK"
+          TranslationKey.TransferFilterGk, "ARQ", "GK"
           TranslationKey.TransferFilterDef, "DEF", "DEF"
-          TranslationKey.TransferFilterMid, "MID", "MID"
-          TranslationKey.TransferFilterAtt, "ATT", "ATT"
+          TranslationKey.TransferFilterMid, "MED", "MID"
+          TranslationKey.TransferFilterAtt, "DEL", "ATT"
           TranslationKey.TransferNoPlayersTitle, "No se encontraron jugadores", "No players found"
           TranslationKey.TransferNoPlayersSub,
           "Probá cambiar la búsqueda o los filtros",
@@ -2803,7 +2803,7 @@ module Localization =
           "{name} looks off at {role} ({stars}★)"
           TranslationKey.TacticsAdviceTry, "Probar a {name} ({stars}★)", "Try {name} ({stars}★)"
           TranslationKey.TacticsPickHint,
-          "Toca un jugador del banquillo o del once y luego un puesto para colocarlo.",
+          "Tocá un jugador del banco o del once y después un puesto para ubicarlo.",
           "Tap a player from the bench or the starting XI, then a position to place him."
           // Inbox, Squad and Scouting pages
           TranslationKey.InboxUnreadCount, "{count} sin leer", "{count} unread"
@@ -2961,7 +2961,7 @@ module Localization =
           "Coaches who come through the club lean to this football."
           TranslationKey.ModEditorIfLevel, "Si hay empate", "If level"
           TranslationKey.ModEditorImportLabel, "{code} · {name} ({mod})", "{code} · {name} ({mod})"
-          TranslationKey.ModEditorImportPlaceholder, "+ Traer un país instalado", "+ Bring in an installed country"
+          TranslationKey.ModEditorImportPlaceholder, "+ Importar país", "+ Import country"
           TranslationKey.ModEditorInternational, "Internacional", "International"
           TranslationKey.ModEditorInternationalHelp,
           "Torneos entre clubes de distintos países. El formato sigue la sintaxis del juego; Publicar te avisa si algo no es válido.",
@@ -3327,7 +3327,7 @@ module Localization =
           TranslationKey.EvidenceExport,
           "Exportar archivo reproducible del partido",
           "Export reproducible match archive"
-          TranslationKey.EvidenceSelectFirst, "Selecciona primero un jugador.", "Select a player first."
+          TranslationKey.EvidenceSelectFirst, "Seleccioná primero un jugador.", "Select a player first."
           TranslationKey.EvidenceCaptureStarted, "Captura selectiva", "Selective capture"
           TranslationKey.EvidenceCaptureStartedBody,
           "Las alternativas evaluadas se conservarán durante los próximos 60 segundos de simulación.",
@@ -3377,6 +3377,10 @@ module Localization =
     let active () = activeLocale.Value
 
     let setActive (locale: Locale) = activeLocale.Value <- locale
+
+    /// Dates and month names read in the career's language, whichever page prints them.
+    let culture () =
+        System.Globalization.CultureInfo.GetCultureInfo(if activeLocale.Value = Locale.Es then "es-AR" else "en-GB")
 
     let setActiveCode (code: string) : Result<unit, string> =
         match Locale.tryParse code with

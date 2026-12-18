@@ -9,6 +9,8 @@ open Fenix.Controls
 open Fenix.Render
 open FootballEngine
 open FootballEngine.Domain
+open FootballEngine.Routing
+open FootballEngine.AppMsgs
 
 /// Layout and visual primitives shared by the Fenix screens. They read `Palette`, which
 /// `Palette.sync` refreshes from the game's appearance settings on every view.
@@ -84,6 +86,7 @@ module Ui =
               cornerRadius 999f
               paddingHorizontal 11f
               paddingVertical 5f
+              shrink 0f
               align Align.Center
               alignSelf Align.Start ]
             [ label (Palette.bodyBold 10.5f foregroundColor) (labelText.ToUpperInvariant()) [ height 14f ] ]
@@ -500,11 +503,13 @@ module Ui =
     let divider: Element =
         hstack [ widthFill; height 1f; background (fill Palette.border) ] []
 
-    let stat (title: string) (value: string) (color: Color) : Element =
+    let statSized (size: float32) (title: string) (value: string) (color: Color) : Element =
         vstack
             [ gap 3f ]
             [ label (Palette.bodyBold 10.5f Palette.textMuted) (title.ToUpperInvariant()) []
-              label (Palette.display 22f color) value [] ]
+              label (Palette.display size color) value [ textMaxLines 1 ] ]
+
+    let stat (title: string) (value: string) (color: Color) : Element = statSized 22f title value color
 
     let sectionTitle (title: string) : Element =
         label
@@ -625,3 +630,65 @@ module Ui =
             (Palette.uiTheme ())
             [ widthFill; heightFill ]
             [ vstack [ gap 16f; padding 24f; paddingBottom 34f; widthFill ] children ]
+
+    let entityLink
+        (text: string)
+        (style: TextStyle)
+        (route: Route)
+        (dispatch: Msg -> unit)
+        (props: Prop list)
+        : Element =
+        // The label is the link: a wrapper sized to its content took the props, so `flex 1f` grew the text inside
+        // it and the wrapper filled the row, eliding whatever stood beside the link to a lone ellipsis.
+        label
+            style
+            text
+            ([ textMaxLines 1
+               cursor Fenix.Platform.Cursor.Hand
+               onClick (fun () -> dispatch (Navigate route)) ]
+             @ props)
+
+    let playerLink
+        (text: string)
+        (playerId: PlayerId)
+        (style: TextStyle)
+        (dispatch: Msg -> unit)
+        (props: Prop list)
+        : Element =
+        entityLink text style (Route.Player playerId) dispatch props
+
+    let clubLink
+        (text: string)
+        (clubId: ClubId)
+        (style: TextStyle)
+        (dispatch: Msg -> unit)
+        (props: Prop list)
+        : Element =
+        entityLink text style (Route.Club clubId) dispatch props
+
+    let staffLink
+        (text: string)
+        (staffId: StaffId)
+        (style: TextStyle)
+        (dispatch: Msg -> unit)
+        (props: Prop list)
+        : Element =
+        entityLink text style (Route.Staff staffId) dispatch props
+
+    let competitionLink
+        (text: string)
+        (competitionId: CompetitionId)
+        (style: TextStyle)
+        (dispatch: Msg -> unit)
+        (props: Prop list)
+        : Element =
+        entityLink text style (Route.Competition competitionId) dispatch props
+
+    let countryLink
+        (text: string)
+        (countryCode: CountryCode)
+        (style: TextStyle)
+        (dispatch: Msg -> unit)
+        (props: Prop list)
+        : Element =
+        entityLink text style (Route.Country countryCode) dispatch props

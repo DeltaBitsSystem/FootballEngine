@@ -9,7 +9,7 @@ open FootballEngine.Domain
 open FootballEngine.Pages
 open FootballEngine.Routing
 
-let private emptyState: GameState =
+let internal emptyState: GameState =
     { CurrentDate = DateTime(2026, 8, 1)
       Rivalries = Map.empty
       InternationalRecords = Map.empty

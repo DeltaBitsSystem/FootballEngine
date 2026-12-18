@@ -21,9 +21,7 @@ module Home =
     let private isSpanish () = Localization.active () = Locale.Es
 
     /// Day names follow the language, so the career line reads like the rest of the page in either tongue.
-    let private longDate (value: DateTime) =
-        let culture = CultureInfo.GetCultureInfo(if isSpanish () then "es-AR" else "en-GB")
-        value.ToString("ddd dd MMM", culture)
+    let private longDate = Formatters.dayDate
 
     let private signed (value: int) =
         if value >= 0 then $"+{value}" else $"{value}"
@@ -485,6 +483,7 @@ module Home =
 
         let row (message: InboxMessage) : Element =
             let categoryLabel, color = categoryStyle message.Category
+            let struct (sender, subject, body) = InboxText.text gs message
 
             hstack
                 [ widthFill
@@ -495,8 +494,8 @@ module Home =
                 [ Ui.badge categoryLabel color
                   vstack
                       [ gap 2f; flex 1f ]
-                      [ Ui.bold 14f Palette.textMain message.Subject [ textMaxLines 1 ]
-                        Ui.body 12.5f Palette.textMuted $"{message.From} · {message.Body}" [ textMaxLines 1 ] ]
+                      [ Ui.bold 14f Palette.textMain subject [ textMaxLines 1 ]
+                        Ui.body 12.5f Palette.textMuted $"{sender} · {body}" [ textMaxLines 1 ] ]
                   Ui.primaryButton (tr TranslationKey.InboxOpen) None (fun () ->
                       dispatch (InboxMsg(SelectMessage message.Id))
                       dispatch (Navigate(Route.Inbox(InboxRoute(Some message.Id)))))
@@ -626,6 +625,7 @@ module Home =
     /// The league's standings, with the user's row marked and the position badges coloured by what they mean.
     type private TableRow =
         { RowPlace: int
+          RowClubId: ClubId
           RowClub: string
           RowPoints: int
           RowRecord: string
@@ -641,12 +641,13 @@ module Home =
                 let club = gs.Clubs[clubId]
 
                 { RowPlace = index + 1
+                  RowClubId = clubId
                   RowClub = club.Name
                   RowPoints = standing.Points
                   RowRecord = $"{standing.Won}-{standing.Drawn}-{standing.Lost}"
                   RowIsUser = club.Id = gs.UserClubId })
 
-    let private standingsPanel (gs: GameState) (leagueId: CompetitionId) : Element =
+    let private standingsPanel (gs: GameState) (leagueId: CompetitionId) (dispatch: Msg -> unit) : Element =
         let rows = tableRows gs leagueId
 
         let headerCell (text: string) (cellWidth: float32) (alignment: TextAlign) : Element =
@@ -709,13 +710,15 @@ module Home =
                         align Align.Center
                         justify Justify.Center ]
                       [ Ui.label (Palette.bodyBold 10f badgeText) (string table.RowPlace) [ textAlign TextAlign.Center ] ]
-                  Ui.label
+                  Ui.clubLink
+                      table.RowClub
+                      table.RowClubId
                       (if table.RowIsUser then
                            Palette.bodyBold 12f Palette.textMain
                        else
                            Palette.body 12f Palette.textSub)
-                      table.RowClub
-                      [ flex 1f; textMaxLines 1 ]
+                      dispatch
+                      [ flex 1f ]
                   Ui.label
                       (Palette.body 11f Palette.textMuted)
                       table.RowRecord
@@ -1106,7 +1109,7 @@ module Home =
                               [ competitionPicker (competitionGroups gs) state.SelectedLeagueId dispatch ]
                           vstack
                               [ flex 1f; gap 16f ]
-                              [ standingsPanel gs state.SelectedLeagueId
+                              [ standingsPanel gs state.SelectedLeagueId dispatch
                                 leagueProfilePanel gs state.SelectedLeagueId
                                 recentResultsPanel (recentResults gs 5) ] ] ]
               vstack

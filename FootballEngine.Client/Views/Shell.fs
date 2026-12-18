@@ -18,12 +18,30 @@ module Shell =
 
     let private leagueLine (gs: GameState) =
         match ClubIdentity.leagueStanding gs gs.UserClubId with
-        | Some(league, Some position) -> $"{position}.º · {league}"
+        | Some(league, Some position) ->
+            Localization.resolve TranslationKey.JobsLeaguePlace [ "position", string position; "name", league ]
         | Some(league, None) -> league
         | None -> ""
 
+    let private userLeagueId (gs: GameState) =
+        gs.Competitions
+        |> Map.toList
+        |> List.map snd
+        |> List.tryFind (fun c ->
+            match c.Type with
+            | NationalLeague _ -> List.contains gs.UserClubId c.ClubIds
+            | _ -> false)
+        |> Option.map _.Id
+
     let private clubCard (gs: GameState) (dispatch: Msg -> unit) : Element =
         let kit = ClubIdentity.kitOf gs gs.UserClubId
+        let leagueText = leagueLine gs
+
+        let leagueElement =
+            match userLeagueId gs with
+            | Some compId when leagueText <> "" ->
+                Ui.competitionLink leagueText compId (Palette.body 12f Palette.textSub) dispatch []
+            | _ -> label (Palette.body 12f Palette.textSub) leagueText [ textMaxLines 1 ]
 
         hstack
             [ widthFill
@@ -40,8 +58,13 @@ module Shell =
             [ Ui.crest kit 44f
               vstack
                   [ gap 2f; flex 1f ]
-                  [ Ui.displayColor (Formatters.clubName gs gs.UserClubId) 22.0 Palette.textMain [ textMaxLines 1 ]
-                    label (Palette.body 12f Palette.textSub) (leagueLine gs) [ textMaxLines 1 ] ] ]
+                  [ Ui.clubLink
+                        (Formatters.clubName gs gs.UserClubId)
+                        gs.UserClubId
+                        (Palette.display 22f Palette.textMain)
+                        dispatch
+                        []
+                    leagueElement ] ]
 
     let private unemployedCard (gs: GameState) (dispatch: Msg -> unit) : Element =
         hstack
@@ -145,14 +168,7 @@ module Shell =
         let dayText, seasonText =
             match game with
             | Some gs ->
-                let day =
-                    gs.CurrentDate.ToString(
-                        "dddd d MMMM",
-                        if Localization.active () = Locale.Es then
-                            Globalization.CultureInfo.GetCultureInfo "es-AR"
-                        else
-                            Globalization.CultureInfo.GetCultureInfo "en-GB"
-                    )
+                let day = gs.CurrentDate.ToString("dddd d MMMM", Localization.culture ())
 
                 let competition = competitionName gs
 
@@ -206,8 +222,9 @@ module Shell =
                         Palette.textSub
                         (tr TranslationKey.Forward)
                         (fun () -> dispatch GoForward)
-                    label (Palette.body 11.5f saveColor) saveText []
-                    Ui.ghostButton (tr TranslationKey.ManualSave) None (fun () ->
+                    if state.SaveStatus <> SaveIdle then
+                        label (Palette.body 11.5f saveColor) saveText []
+                    Ui.secondaryButton (tr TranslationKey.ManualSave) None (fun () ->
                         if state.IsProcessing then
                             ()
                         else

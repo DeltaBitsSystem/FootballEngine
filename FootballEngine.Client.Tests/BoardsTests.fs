@@ -70,9 +70,17 @@ let private depthTests =
               Expect.isTrue (depths |> Array.forall (fun d -> d >= 0.0f && d <= 1.0f)) "inside the clip range"
               Expect.isGreaterThan (depth 200.0f) (depth 200.008f) "an 8 mm recess resolves at 200 m"
               // The matrix alone proves nothing: a fixed-point target or the usual clear and compare undo it.
-              Expect.equal ReversedDepth.format Silk.NET.WebGPU.TextureFormat.Depth32float "float depth"
-              Expect.equal ReversedDepth.clear 0.0f "cleared to far"
-              Expect.equal ReversedDepth.nearer Silk.NET.WebGPU.CompareFunction.Greater "nearer is greater"
+              Expect.equal
+                  Fenix.Engine.Render.WebGPU.ReversedDepth.format
+                  Silk.NET.WebGPU.TextureFormat.Depth32float
+                  "float depth"
+
+              Expect.equal Fenix.Engine.Render.WebGPU.ReversedDepth.clear 0.0f "cleared to far"
+
+              Expect.equal
+                  Fenix.Engine.Render.WebGPU.ReversedDepth.nearer
+                  Silk.NET.WebGPU.CompareFunction.Greater
+                  "nearer is greater"
 
               let n, f = frame.NearPlane, frame.FarPlane
 
