@@ -45,8 +45,7 @@ module Ui =
     let bold size color content props =
         label (Palette.bodyBold size color) content props
 
-    /// Scoreboard type: condensed, heavy and upper case. The historical argument order is
-    /// kept so the page ports read like their Avalonia originals.
+    /// Scoreboard type: condensed, heavy and upper case.
     let display (content: string) (size: float) (color: string) props =
         label (Palette.display (float32 size) (Palette.color color)) (content.ToUpperInvariant()) props
 

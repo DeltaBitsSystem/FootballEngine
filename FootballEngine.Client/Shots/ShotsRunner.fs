@@ -15,8 +15,8 @@ open FootballEngine.Client.Match3D
 open FootballEngine.Routing
 
 /// Drives the Fenix window from `--shots`: pages, the live match page, viewer scenes and every video flow.
-/// The old Avalonia runner grabbed the X11 window; this one reads the frames the presenter submits, UI and 3D
-/// scene together, so a still and a video frame are the pixels the user would see. Dev tool: it may use exceptions.
+/// It reads the frames the presenter submits, UI and 3D scene together, so a still and a video frame are the
+/// pixels the user would see. Dev tool: it may use exceptions.
 module ShotsRunner =
 
     type private Auto = Automation<State, Msg>
@@ -1158,7 +1158,7 @@ module ShotsRunner =
                     return (if failures = 0 then 0 else 1)
         }
 
-    /// `presented` is the 3D scene's count of frames drawn from a bound match; the runner waits on it where the
-    /// Avalonia runner waited for the pitch's first presented frame.
+    /// `presented` is the 3D scene's count of frames drawn from a bound match; the runner waits on it before it
+    /// captures the pitch.
     let run (ctx: Shots.Context) (presented: unit -> int64) : (Automation<State, Msg> -> Task<int>) =
         fun automation -> script ctx presented automation

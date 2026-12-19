@@ -17,7 +17,6 @@ open FootballEngine.Views.Ui
 module SettingsView =
 
     // why module-level draft: the import text is not part of SettingsState (it is never persisted), so it lives here
-    // as the Avalonia original kept it
     let mutable private importJsonDraft = ""
 
     // why fallback: a half-typed hex in the accent box must not throw while the player is still typing it
@@ -310,7 +309,7 @@ module SettingsView =
                     Ui.eyebrowColor title Palette.textMuted [] ]
               iconButton IconKind.Refresh (Localization.resolve TranslationKey.SettingsResetThisSection []) true onReset ]
 
-    /// A card with no visible rows disappears entirely, as the Avalonia original did.
+    /// A card with no visible rows disappears entirely.
     let private card
         (title: string)
         (icon: IconKind)

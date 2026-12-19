@@ -16,7 +16,7 @@ Fatigue does more than slow a player down: a tired player sees less, decides wor
 
 Live matches default to key moments, fast forwarding through quiet stretches and slowing down for shots, saves, goals, cards and set pieces. You can switch between key moments, goals only and the full match at any time while playing.
 
-A match is deterministic. The same inputs, seed and decisions on the same processor architecture produce the same match, which is how replays work: the game stores the inputs rather than a video and plays the match again up to the moment you ask for. It also means a strange match can be reported with its seed and reproduced.
+A match is deterministic. The same inputs, seed and decisions produce the same match on Linux and Windows, on x64 and ARM64, and CI checks it on every push, which is how replays work: the game stores the inputs rather than a video and plays the match again up to the moment you ask for. It also means a strange match can be reported with its seed and reproduced.
 
 The clips below are replays of seeded matches, rendered by the game at 1440p and published in 1080p at 60 frames per second. The viewer only draws what the engine decided.
 
@@ -147,7 +147,7 @@ You can start a career, play a season, watch your matches in 3D and replay them.
 | Rival managers | Personalities, memory of your recent matches, pre-match plans and live shifts and substitutions | Broader in-match tactical repertoire |
 | World | Calendar, cups, training, youth, economy, board, news and jobs | Active transfer market between other clubs, loans, contract clauses |
 | People | Morale, stories and memory of results | Press conferences, conversations, promises |
-| Viewer | Five cameras, GPU pitch-control and play-reading overlay, generated stadiums with instanced crowds, LED boards and animated players | Match audio, slow motion, weather, night games, club badges, Windows and macOS support |
+| Viewer | Five cameras, GPU pitch-control and play-reading overlay, generated stadiums with instanced crowds, LED boards and animated players | Match audio, slow motion, weather, night games, club badges, a validated Windows build |
 | Mods | Create, edit, check and publish worlds locally | Online sharing, deeper competition editing |
 
 The players, animations and stadium are built in Blender and still look unfinished up close. The built in world has 30 countries, five in each confederation, each with three or more divisions. England, Spain, Argentina and Brazil use real club names in their top two divisions for testing; every other club is invented and named after a real place. The released game will have a world of its own, and the mod editor is there for anyone who wants their own leagues.
@@ -161,7 +161,7 @@ There are no builds to download yet, so you run it from source.
 **Requirements**
 
 * The [.NET 11 SDK](https://dotnet.microsoft.com/download) (`global.json` pins the exact version).
-* For the 3D match viewer: Linux with X11 or XWayland. Windows and macOS are not supported by the viewer yet.
+* Linux or Windows. The game is developed and played on Linux (X11 or XWayland); the simulation already matches bit for bit on Windows, and the full game on Windows is still being validated. Other systems are not planned until both are.
 
 **Build and play**
 
@@ -179,7 +179,7 @@ dotnet fsi scripts/test.fsx
 
 Tests are Expecto executables, so `dotnet test` is not the command. Pass `--fast` to skip the suites that play full matches or seasons during an edit loop. [docs/TESTING.md](docs/TESTING.md) covers the runner.
 
-The game is written in F# on .NET 11 and split into modular libraries (`Core`, `App`, `Match3D`, `Client`, and `Lab`), using [Fenix](external/Fenix), our own F# WebGPU UI and 3D engine, and SQLite for saves. It runs offline, with no accounts or servers.
+The game is written in F# on .NET 11 and split into modular libraries (`Core`, `App`, `Match3D`, `Client`, and `Lab`), using [Fenix](https://github.com/DeltaBitsSystem/Fenix), our own F# WebGPU UI and 3D engine (checked out at `external/Fenix`), and SQLite for saves. It runs offline, with no accounts or servers.
 
 ## Measuring it
 

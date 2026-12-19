@@ -15,7 +15,7 @@ module SquadView =
     let private tr key = Localization.resolve key []
 
     /// Groups the squad by line (goalkeepers, defenders, midfielders, attackers). Attacking midfielders
-    /// count as midfielders, as they did in the Avalonia squad.
+    /// count as midfielders.
     let private lineOf (position: Position) : int =
         match position with
         | GK -> 0
