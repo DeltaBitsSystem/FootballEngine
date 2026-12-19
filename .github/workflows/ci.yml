@@ -57,6 +57,10 @@ jobs:
         run: |
           dotnet build Tools/ModCli/ModCli.fsproj --no-restore --configuration Release
 
+      # The viewer tests render through WebGPU; the runner has no GPU, so Mesa's software Vulkan stands in.
+      - name: Install software Vulkan
+        run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers
+
       - name: Run all tests
         run: dotnet fsi scripts/test.fsx
 
