@@ -693,4 +693,8 @@ module WorldGen =
                                     FootballEngine.World.ClubInfrastructure.assignAll config.Infrastructure gs.Clubs }
                             |> FootballEngine.World.Economy.signSponsors config.Economy config.Sponsor true gs.Season
 
-                        Ok(FootballEngine.World.Economy.resetBudgets config.Economy config.Identity gs))
+                        // The first season's objectives come from the same expected finish as every later one.
+                        gs
+                        |> FootballEngine.World.Economy.resetBudgets config.Economy config.Identity
+                        |> FootballEngine.World.Phases.Reputation.setObjectives config.Board
+                        |> Ok)

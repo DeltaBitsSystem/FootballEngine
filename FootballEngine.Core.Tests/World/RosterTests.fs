@@ -124,6 +124,32 @@ module RosterTests =
 
                   expectDefinition "after sign" signed
 
+              testCase "a player out on loan cannot be sold until the loan ends"
+              <| fun _ ->
+                  let gs = world.Force()
+
+                  let origin, destination, buyer =
+                      match professional gs with
+                      | a :: b :: c :: _ -> a.Id, b.Id, c.Id
+                      | _ -> failtest "the world needs three professional clubs"
+
+                  let player = contractedAt origin gs
+                  let loaned = gs |> withLoan (loanOf player.Id origin destination gs)
+
+                  let sale =
+                      Transfer.complete
+                          loaned.Clubs[buyer]
+                          loaned.Clubs[origin]
+                          loaned.Players[player.Id]
+                          (Money.ofDecimal 1000m)
+                          (Money.ofDecimal 1000m)
+                          2
+                          ContractClauses.none
+                          loaned
+
+                  Expect.isError sale "the lender cannot sell a player another club is fielding"
+                  Expect.isEmpty (seasonViolations loaned) "the loan alone keeps him in one squad"
+
               testCase "release, enrolProspect and retire keep every squad equal to the definition"
               <| fun _ ->
                   let gs = world.Force()

@@ -241,6 +241,7 @@ module WorldSoak =
         let coachesBefore = headCoaches start
         let nextStart = WorldInvariants.seasonStart config (start.Season + 1)
         let dayMs = ResizeArray<float>()
+        let twoClubsSeen = HashSet<PlayerId>()
         let income = Dictionary<string, Money>()
         let seen = Dictionary<ClubId, uint64>()
         // Entries already posted before the season are not its income, so counting starts from the next ledger id.
@@ -382,7 +383,7 @@ module WorldSoak =
                 let best = available |> List.sortByDescending _.CurrentSkill |> List.truncate 11
 
                 printfn
-                    "  user-month %s: squad=%d available=%d top11=%.1f cond=%.0f morale=%d board=%d managed=%b"
+                    "  user-month %s: squad=%d available=%d top11=%.1f cond=%.0f morale=%d board=%d managed=%b objective=%A expected=%d"
                     (gs.CurrentDate.ToString "yyyy-MM")
                     squad.Length
                     available.Length
@@ -391,6 +392,34 @@ module WorldSoak =
                     club.Morale
                     club.BoardConfidence
                     (GameState.managedClub gs |> Option.isSome)
+                    club.BoardObjective
+                    club.ObjectiveExpectedRank
+
+            for pid, clubs in
+                gs.Clubs
+                |> Seq.collect (fun (KeyValue(cid, c)) -> c.Squad |> List.map (fun pid -> pid, cid))
+                |> Seq.groupBy fst
+                |> Seq.filter (fun (_, xs) -> Seq.length xs > 1) do
+                if twoClubsSeen.Add pid then
+                    let p = gs.Players.TryFind pid
+
+                    printfn
+                        "  two-clubs %s player:%d clubs=%A kinds=%A contract=%A spells=%A"
+                        (gs.CurrentDate.ToString "yyyy-MM-dd")
+                        (int pid)
+                        (clubs |> Seq.map (snd >> int) |> List.ofSeq)
+                        (clubs |> Seq.map (fun (_, c) -> gs.Clubs[c].Kind) |> List.ofSeq)
+                        (p |> Option.map (fun p -> Player.clubOf p, p.Status))
+                        (p |> Option.map (fun p -> p.Affiliation))
+
+                    printfn
+                        "    loan=%A pre=%A done=%A events=%A"
+                        (gs.Market.Loans.TryFind pid)
+                        (gs.Market.PreContracts.TryFind pid)
+                        (gs.Market.Completed |> List.filter (fun t -> t.Player = pid) |> List.truncate 3)
+                        (gs.Market.Events
+                         |> List.filter (fun e -> (sprintf "%A" e).Contains(sprintf "PlayerId %d" (int pid)))
+                         |> List.truncate 4)
 
             if watch.Elapsed.TotalMilliseconds > 1000.0 then
                 printfn "  slow-day %s: %.0f ms" (gs.CurrentDate.ToString "yyyy-MM-dd") watch.Elapsed.TotalMilliseconds
@@ -1702,7 +1731,7 @@ module WorldSoak =
 
                         printfn "  user season=%d %s: %s" gs.Season c.Name line
 
-    let run (seasons: int) (seed: uint64) (withUser: bool) (countries: string list) : int =
+    let run (seasons: int) (seed: uint64) (withUser: bool) (userClub: string option) (countries: string list) : int =
         let config = WorldEngineConfig.defaults
         let modsDir = Path.Combine(Path.GetTempPath(), "fe-soak-nomods")
         Directory.CreateDirectory modsDir |> ignore
@@ -1724,9 +1753,19 @@ module WorldSoak =
             | Ok generated ->
                 // Without a user club every fixture uses the quick model, so the soak never waits on a manager.
                 let initial =
-                    if withUser then
-                        generated
-                    else
+                    match userClub with
+                    | Some name ->
+                        let club =
+                            generated.Clubs.Values
+                            |> Seq.find (fun c ->
+                                c.Kind = ClubKind.Professional
+                                && c.Name.Contains(name, StringComparison.OrdinalIgnoreCase))
+
+                        match ManagerCommands.startCareer club.Id None generated with
+                        | Ok gs -> gs
+                        | Error e -> failwithf "could not start a career at %s: %A" club.Name e
+                    | None when withUser -> generated
+                    | None ->
                         { generated with
                             UserClubId = ClubId(-1) }
 
@@ -1740,7 +1779,7 @@ module WorldSoak =
                     "world soak: seasons=%d seed=0x%X userClub=%b countries=%s"
                     seasons
                     seed
-                    withUser
+                    (withUser || userClub.IsSome)
                     (String.concat "," countries)
 
                 report "start" gs clock None

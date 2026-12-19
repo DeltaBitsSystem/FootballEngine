@@ -160,6 +160,38 @@ module WorldGenerationTests =
                       (MatchContextBuilder.build ready fixture BalanceConfig.defaultConfig)
                       "the repaired team sheet is fielded, so the fixture is played"
 
+              testCase "the first season's objectives follow each club's expected finish"
+              <| fun _ ->
+                  let gs = generate 0x0B7UL []
+
+                  let topFlight =
+                      gs.Competitions.Values
+                      |> Seq.find (fun comp ->
+                          match comp.Type with
+                          | NationalLeague(LeagueLevel 0, _) -> true
+                          | _ -> false)
+
+                  let clubs = topFlight.ClubIds |> List.map (fun id -> gs.Clubs[id])
+
+                  Expect.all clubs (fun c -> c.ObjectiveExpectedRank > 0) "every league club has an expected finish"
+
+                  let slots =
+                      match topFlight.Type with
+                      | NationalLeague(_, rules) -> FootballEngine.World.Phases.Reputation.promotionPlaces rules
+                      | _ -> 0
+
+                  for club in clubs do
+                      Expect.equal
+                          club.BoardObjective
+                          (FootballEngine.World.Phases.Reputation.objectiveFor
+                              WorldEngineConfig.defaults.Board
+                              0
+                              slots
+                              clubs.Length
+                              club.ObjectiveExpectedRank
+                              club.Board.Ambition)
+                          $"{club.Name}'s objective is the one its expected finish asks for"
+
               testCase "the first club listed in a division starts with a stronger squad than the last"
               <| fun _ ->
                   let meanSkill (gs: GameState) name =

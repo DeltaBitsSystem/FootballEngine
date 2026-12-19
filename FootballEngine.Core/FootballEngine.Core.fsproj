@@ -203,6 +203,7 @@
     <Compile Include="WorldGeneration\FixtureGen.fs"/>
     <Compile Include="WorldGeneration\NationalTeamGen.fs"/>
     <Compile Include="WorldGeneration\FreeAgentPoolGen.fs"/>
+    <Compile Include="World\Phases\Reputation.fs"/>
     <Compile Include="WorldGeneration\WorldGen.fs"/>
     <Compile Include="WorldGeneration\SeasonGen.fs"/>
     <Compile Include="World\Core\WorldAgenda.fs"/>
@@ -225,7 +226,6 @@
     <Compile Include="World\Phases\FinancePhase.fs"/>
     <Compile Include="World\Phases\Population.fs"/>
     <Compile Include="World\Phases\ContractDesk.fs"/>
-    <Compile Include="World\Phases\Reputation.fs"/>
     <Compile Include="World\Phases\ManagerGrowth.fs"/>
     <Compile Include="World\Phases\SeasonPhase.fs"/>
     <Compile Include="World\Phases\CompetitionProgress.fs"/>

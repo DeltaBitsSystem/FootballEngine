@@ -402,6 +402,8 @@ module Transfer =
         (gs: GameState)
         : Result<GameState, string> =
         match gs.Clubs |> Map.tryFind buyer.Id, gs.Clubs |> Map.tryFind seller.Id with
+        // A player out on loan plays for another club until the loan ends; selling him then would leave him in two.
+        | _ when gs.Market.Loans.ContainsKey player.Id -> Error "the player is out on loan"
         | Some currentBuyer, Some currentSeller ->
             let reservationId = $"transfer:{int player.Id}:{int buyer.Id}:{fee}"
 

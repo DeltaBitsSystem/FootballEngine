@@ -798,7 +798,7 @@ module Program =
             "  world-bench <seasons> <ARG,BRA,...> [seed=0x5EED] [--days N] [--cups]  time the world loop per season (or N days), print a digest (and cup progress)"
 
         printfn
-            "  world [seasons=3] [seed=0x5EED] [--with-user] [--countries ARG,BRA]  run the shipped world through the daily loop, print metrics"
+            "  world [seasons=3] [seed=0x5EED] [--with-user | --user-club NAME] [--countries ARG,BRA]  run the shipped world through the daily loop, print metrics"
 
         1
 
@@ -1178,6 +1178,11 @@ module Program =
             | "world" :: rest ->
                 let withUser = List.contains "--with-user" rest
 
+                let userClub =
+                    rest
+                    |> List.tryFindIndex ((=) "--user-club")
+                    |> Option.bind (fun index -> List.tryItem (index + 1) rest)
+
                 // The first country is the primary one (the user's league); the rest are generated alongside it.
                 let countryList =
                     match rest |> List.tryFindIndex ((=) "--countries") with
@@ -1201,6 +1206,8 @@ module Program =
                     |> List.indexed
                     |> List.filter (fun (index, arg) ->
                         arg <> "--with-user"
+                        && arg <> "--user-club"
+                        && not (index > 0 && rest[index - 1] = "--user-club")
                         && not (arg.StartsWith "--countries")
                         && not (index > 0 && rest[index - 1] = "--countries"))
                     |> List.map snd
@@ -1210,5 +1217,5 @@ module Program =
                 let seed =
                     rest |> List.tryItem 1 |> Option.map uint64 |> Option.defaultValue 0x5EEDUL
 
-                WorldSoak.run seasons seed withUser countries
+                WorldSoak.run seasons seed withUser userClub countries
             | _ -> usage ()

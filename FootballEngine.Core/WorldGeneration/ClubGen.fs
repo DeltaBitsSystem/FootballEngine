@@ -112,16 +112,6 @@ module ClubGen =
         { Patience = clubNormal clubId 1UL board.PatienceMean board.PatienceSd
           Ambition = clubNormal clubId 2UL (board.AmbitionFloor + repShare * board.AmbitionSpan) board.AmbitionSd }
 
-    let private boardObjectiveFor (leagueLevel: int) (reputation: int) =
-        match leagueLevel, reputation with
-        | 0, r when r >= 8000 -> LeagueObjective WinLeague
-        | 0, r when r >= 6000 -> LeagueObjective TopFour
-        | 0, r when r >= 4000 -> LeagueObjective TopHalf
-        | 0, _ -> LeagueObjective MidTable
-        | 1, r when r >= 7000 -> Promotion
-        | 1, _ -> LeagueObjective MidTable
-        | _, _ -> LeagueObjective Survival
-
     let create
         (clubId: ClubId)
         (entry: ClubEntry)
@@ -176,7 +166,8 @@ module ClubGen =
               StaffIds = staff |> List.map _.Id
               Finance = Finance.initial (budgetForLevel reputation entry.LeagueLevel)
               Morale = moraleForReputation reputation
-              BoardObjective = boardObjectiveFor entry.LeagueLevel reputation
+              // WorldGen sets it once every league exists, from the club's expected finish.
+              BoardObjective = LeagueObjective MidTable
               CoordinationMemory = CoordinationMemory.defaultMemory
               ScoutingMemory = Map.empty
               Kit = entry.Kit

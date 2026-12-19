@@ -100,7 +100,7 @@ module ManagerAgent =
             |> Map.values
             |> Seq.choose (fun p ->
                 match p.Status, p.Affiliation with
-                | Available, Contracted(sellerId, _) ->
+                | Available, Contracted(sellerId, _) when not (state.Market.Loans.ContainsKey p.Id) ->
                     match state.Clubs |> Map.tryFind sellerId with
                     | Some seller ->
                         let rank = ranks[sellerId] |> Map.tryFind p.Id |> Option.defaultValue Int32.MaxValue
