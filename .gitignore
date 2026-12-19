@@ -84,6 +84,7 @@
 !/FootballEngine.Client/Assets/MatchViewer/player-hair.json
 !/FootballEngine.Client/Assets/MatchViewer/player-motion.json
 !/FootballEngine.Client/Assets/MatchViewer/motion-db.bin
+!/FootballEngine.Client/Assets/MatchViewer/crowd.bin
 !/FootballEngine.Client/Assets/MatchViewer/Sources/MakeHuman/base.obj
 !/FootballEngine.Client/Assets/MatchViewer/Sources/MakeHuman/*.target
 !/FootballEngine.Client/Assets/MatchViewer/Sources/MakeHuman/*.json
