@@ -605,7 +605,7 @@ module Program =
         walk 0 value
         h
 
-    let private traceCmd (cfg: BalanceConfig) (seed: uint64) =
+    let private traceCmd (ownThread: bool) (cfg: BalanceConfig) (seed: uint64) =
         let bits (x: float) = BitConverter.DoubleToInt64Bits x
         let ctx = SimulatorRunner.corpusContext cfg seed
 
@@ -625,7 +625,7 @@ module Program =
             | Some v -> printfn "c %s %016x" p.Name (fingerprint v)
             | None -> ()
 
-        FootballEngine.Core.Tests.World.MatchCorpus.runObserved ctx seed (fun world events ->
+        let observe (world: World) (events: MatchEvent seq) =
             let tick = int world.State.Tick
 
             do
@@ -662,8 +662,22 @@ module Program =
             for event in events do
                 let (EventId id) = MatchEvent.id event
                 let text = (sprintf "%A" event.Data).Replace('\n', ' ')
-                printfn "e %d %016x %s" tick id (text.Substring(0, min 160 text.Length)))
-        |> ignore
+                printfn "e %d %016x %s" tick id (text.Substring(0, min 160 text.Length))
+
+        let session =
+            match Simulator.start Scheduler.systems ctx seed MatchRunMode.Fast with
+            | Ok session -> session
+            | Error error -> failwithf "match session rejected: %A" error
+
+        if ownThread then
+            MatchSession.runCognitionOnOwnThread session
+
+        while session.World.State.Flow <> MatchFlow.MatchEnded do
+            match MatchSession.advanceTo (session.World.State.Tick + 1<subtick>) session with
+            | Ok advance -> observe session.World advance.Events
+            | Error error -> failwithf "match did not finish: %A" error
+
+        MatchSession.releaseCognition session
 
     let private hashCmd (ownThread: bool) (cfg: BalanceConfig) (seeds: uint64[]) =
         let digest seed =
@@ -819,7 +833,7 @@ module Program =
 
             match args with
             | [ "trace"; seed ] ->
-                traceCmd cfg (uint64 seed)
+                traceCmd ownThread cfg (uint64 seed)
                 0
             | "hash" :: rest ->
                 hashCmd ownThread cfg (seedsFor heldOut (defaultArgs rest [ "4" ] |> List.head |> int))

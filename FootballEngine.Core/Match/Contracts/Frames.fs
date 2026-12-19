@@ -257,6 +257,9 @@ type TeamFrame =
         mutable MotorCommitScale: float32[]
         /// Cognitive vitality as the previous tick left it, for actions the body executes.
         mutable SteerCognitive: float32[]
+        /// Each man's read of his passing lane as the previous tick left it: the body lofts a pass over a lane its
+        /// carrier saw closed, never over the lane cognition is perceiving beside it.
+        mutable SteerLaneClear: bool[]
         mutable Occupancy: OccupancyKind[]
         mutable SlotRoles: SlotRole[]
         mutable DefensiveRoles: DefensiveRole[]
@@ -557,6 +560,7 @@ module TeamFrame =
           MotorCommitUntil = Array.zeroCreate<int<subtick>> slotCount
           MotorCommitScale = Array.create<float32> slotCount 1.0f
           SteerCognitive = Array.create<float32> slotCount 1.0f
+          SteerLaneClear = Array.create<bool> slotCount true
           Occupancy = Array.init slotCount (fun i -> OccupancyKind.Active i)
           SlotRoles = Array.create slotCount SlotRole.CenterMid
           DefensiveRoles = Array.create slotCount DefensiveRole.Unassigned

@@ -286,6 +286,7 @@ module TestBuilders =
               MotorCommitUntil = Array.zeroCreate n
               MotorCommitScale = Array.init n (fun _ -> 1.0f)
               SteerCognitive = Array.init n (fun _ -> 1.0f)
+              SteerLaneClear = Array.init n (fun _ -> true)
               Occupancy = Array.init n (fun i -> OccupancyKind.Active i)
               SlotRoles = Array.init n (fun i -> lineup.Profiles.[i].Role)
               DefensiveRoles = Array.init n (fun _ -> DefensiveRole.Unassigned)

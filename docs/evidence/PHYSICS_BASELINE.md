@@ -204,11 +204,19 @@ The simulation's curve is flatter than the data's: it starts higher at small gap
 
 ### Determinism
 
-`hash 4` combined `cc913dae30c4abaf`, the same on every run and with cognition on its own thread. It also holds with AVX2 off, with AVX off and with every hardware intrinsic off, so the vector and scalar paths agree. It holds without tiered compilation, without dynamic PGO and without ReadyToRun code. No ARM64 emulator is available on this machine. The stage 8 gate asks for identical hashes on every supported platform for 32 seeds. The CI job now hashes 32 seeds (18 s on this machine) on four runners: Linux and Windows, each on x64 and ARM64, the two systems the game supports. It fails the build when any hash differs. Nothing in the match calls the runtime's transcendental functions or a fused multiply-add: `Distributions`, which uses `Math.Log` and `Math.Cos`, serves only player generation outside the match. The job has not run yet, because nothing has been pushed.
+`hash 32` combined `3ef5a99bcd3a64a1`. It is the same on every run, with cognition on its own thread, and with AVX2, AVX or every hardware intrinsic off.
 
+Measuring on Linux and Windows (x64 and ARM64) found two causes, both fixed:
+
+* **The platform's math library.** Fenix's `Rng.normal` (Box-Muller) and `Rng.beta` took `log`, `cos`, `exp` and powers from the C library. Windows rounds those differently from Linux in the last bit. The first header after that drew a different execution error, and the match drifted from there. `Match/Contracts/Rng.fs` now draws the same uniforms in the same order and computes with DetMath. Player generation and the world, which the corpus builds its matches from, moved to DetMath too. The compiled Core calls none of `System.Math`'s transcendental functions.
+* **A race between cognition and the body.** The body lofted a pass over the lane its carrier perceived (`LaneClear`), read live. On one thread cognition ran first, so the body saw this tick's perception. Beside the body on its own thread, cognition usually wrote it after the body had read it, so the body saw last tick's. Corpus seed 23341 played a different match in the app than in the lab. The body now reads `SteerLaneClear`, which the latch copies at the start of the tick like every other field the body takes from cognition. `CorpusThreadTests` plays that seed both ways and fails without the fix.
+
+`trace <seed>` prints the ball's state bit for bit every tick, every body's position and every event. A CI runner that disagrees prints the first line where it parts from Linux x64.
+
+The stage 8 gate asks for identical hashes on every supported platform for 32 seeds. The supported platforms are Linux and Windows, x64 and ARM64. The CI job hashes 32 seeds on those four runners and fails on any difference.
 ### Performance
 
-* `bench` single-threaded: 2.36 to 2.39 s over five runs (9.2 us/tick, about 50 MB allocated, down from 79.5 MB).
+* `bench` single-threaded: 2.34 to 2.36 s (9.2 us/tick, about 50 MB allocated, down from 79.5 MB).
 * `bench --own-thread`, the mode the app runs a match in (`MatchRuntime`): about 2.0 s.
 * Aiming a lofted ball (`BallFlight.solve`, every pass, cross and clearance in the air) flew it 76 times. After the first heading pass, the elevation search now starts from a bracket of 0.02 rad around the last answer and stops at 1e-5 rad. The heading stops once the ball lands within 2 mm. This made a match 5 % faster per tick.
 * The predicted flight of an aerial ball advances an offset each tick instead of shifting its whole sample array (hash unchanged).

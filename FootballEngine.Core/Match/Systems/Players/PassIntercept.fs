@@ -39,12 +39,15 @@ module PassIntercept =
             Through: bool
         }
 
+    /// The pass to `targetSlot` as it would be struck. `laneClear` is the carrier's read of each lane: cognition passes
+    /// its own perception, the body the copy the latch handed it.
     let plan
         (cfg: BalanceConfig)
         (world: World)
         (side: ClubSide)
         (targetSlot: int)
         (offsideLine: float<meter>)
+        (laneClear: bool[])
         : PassPlan =
         let frame = (MatchWorld.team world side).Frame
         let actions = cfg.Actions
@@ -130,7 +133,7 @@ module PassIntercept =
           Lofted =
             length >= float actions.LoftedPassDistance
             || (length >= float actions.LoftedPassMinDistance
-                && (laneBlocked || not frame.LaneClear.[targetSlot]))
+                && (laneBlocked || not laneClear.[targetSlot]))
           Through = through }
 
     /// The binding constraint: steps for the fastest non-GK opponent to reach

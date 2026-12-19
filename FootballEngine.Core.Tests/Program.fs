@@ -81,6 +81,7 @@ let main argv =
     let fullOnly =
         [ FootballEngine.Core.Tests.Diagnostics.Gate0Tests.tests
           FootballEngine.Core.Tests.World.BeliefCalibrationTests.tests
+          FootballEngine.Core.Tests.World.CorpusThreadTests.tests
           FootballEngine.Core.Tests.Systems.Players.OwnGoalSafetyTests.matchTests
           FootballEngine.Core.Tests.Systems.Players.StoppageRoamTests.matchTests
           FootballEngine.Core.Tests.Contracts.MotionEvidenceTests.tests

@@ -125,6 +125,7 @@
      <Compile Include="World\LeagueProfileTests.fs"/>
      <Compile Include="World\MatchCorpus.fs"/>
      <Compile Include="World\StyleCorpus.fs"/>
+     <Compile Include="World\CorpusThreadTests.fs"/>
      <Compile Include="World\BeliefCalibrationTests.fs"/>
      <Compile Include="World\TransfersTests.fs"/>
      <Compile Include="World\NationalTeamTests.fs"/>

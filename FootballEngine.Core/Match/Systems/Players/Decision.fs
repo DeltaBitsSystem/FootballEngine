@@ -228,7 +228,7 @@ module PlayerDecision =
             ValueNone
         else
             // The pass as it would be struck: led to the receiver's run, through the air when long or over a body.
-            let plan = PassIntercept.plan ctx.Config world side s2 offsideLine
+            let plan = PassIntercept.plan ctx.Config world side s2 offsideLine frame.LaneClear
 
             if
                 not (frame.LaneClear.[s2] || plan.Lofted)

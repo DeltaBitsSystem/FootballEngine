@@ -508,7 +508,15 @@ module BeliefAudit =
                                 let profile = MatchWorld.profileOf ctx side slot
                                 let skill = float profile.Passing
                                 let believed = DecisionValue.passCompletion e skill margin
-                                let plan = PassIntercept.plan ctx.Config world side target line
+
+                                let plan =
+                                    PassIntercept.plan
+                                        ctx.Config
+                                        world
+                                        side
+                                        target
+                                        line
+                                        (MatchWorld.team world side).Frame.LaneClear
 
                                 passing[profile.Id] <-
                                     { Margin = margin

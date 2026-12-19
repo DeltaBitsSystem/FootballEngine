@@ -45,6 +45,7 @@ module CognitionView =
           "SteerShapeY"
           "SteerMarks"
           "SteerCognitive"
+          "SteerLaneClear"
           "ReactAt"
           "AttentionPeriod"
           "AttentionPhase"
@@ -177,6 +178,7 @@ module CognitionView =
         mine.SteerShapeY <- live.SteerShapeY
         mine.SteerMarks <- live.SteerMarks
         mine.SteerCognitive <- live.SteerCognitive
+        mine.SteerLaneClear <- live.SteerLaneClear
         mine.ReactAt <- live.ReactAt
         mine.AttentionPeriod <- live.AttentionPeriod
         mine.AttentionPhase <- live.AttentionPhase

@@ -69,6 +69,7 @@ module CognitionLatch =
         let frame = team.Frame
         returnExits frame
         System.Array.Copy(frame.Cognitive, frame.SteerCognitive, frame.SteerCognitive.Length)
+        System.Array.Copy(frame.LaneClear, frame.SteerLaneClear, frame.SteerLaneClear.Length)
         let reactAt = frame.ReactAt
 
         if not live then
