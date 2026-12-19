@@ -10,6 +10,7 @@ open FootballEngine.World
 open FootballEngine.World.WorldRunner
 open FootballEngine.Data
 open FootballEngine.Routing
+open Fenix.Icons
 
 
 module AppState =
@@ -496,7 +497,7 @@ module AppState =
                         if loaded.RecoveredFromBackup then
                             nextState
                             |> pushNotification
-                                IconKind.AlertCircleOutline
+                                IconKind.AlertCircle
                                 "Save recovered"
                                 "The primary save was damaged. The previous backup was restored; the damaged file was kept."
                         else
@@ -508,7 +509,7 @@ module AppState =
                         | notices ->
                             recovered
                             |> pushNotification
-                                IconKind.InformationOutline
+                                IconKind.InfoCircle
                                 "Career updated"
                                 (notices |> List.map loadNoticeText |> String.concat " ")
 
@@ -532,7 +533,7 @@ module AppState =
             | InGame _ when state.Match.RuntimeId.IsSome || state.Match.PendingResult.IsSome ->
                 state
                 |> pushNotification
-                    IconKind.InformationOutline
+                    IconKind.InfoCircle
                     (Localization.resolve TranslationKey.ManualSave [])
                     (Localization.resolve TranslationKey.SaveAfterMatch []),
                 Cmd.none
@@ -562,7 +563,7 @@ module AppState =
                 | Error error ->
                     { state with
                         SaveStatus = SaveFailed error }
-                    |> pushNotification IconKind.AlertCircleOutline "Save failed" error,
+                    |> pushNotification IconKind.AlertCircle "Save failed" error,
                     Cmd.none
             | _ -> state, Cmd.none
 
@@ -1356,13 +1357,13 @@ module AppState =
                         Settings = next
                         SaveSettings = next.Save },
                     Cmd.batch [ perSaveCmd; SettingsSlice.saveCmd next ]
-                | Error err -> state |> pushNotification IconKind.AlertCircleOutline "Import failed" err, Cmd.none
+                | Error err -> state |> pushNotification IconKind.AlertCircle "Import failed" err, Cmd.none
             | Export ->
                 let json = SettingsSlice.exportState state.Settings
 
                 state
                 |> addLog $"Settings exported ({json.Length} chars)"
-                |> pushNotification IconKind.ContentCopy "Settings exported" "JSON copied to log",
+                |> pushNotification IconKind.Copy "Settings exported" "JSON copied to log",
                 Cmd.none
 
         | Navigate route ->

@@ -11,6 +11,7 @@ open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Routing
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module Shell =
 

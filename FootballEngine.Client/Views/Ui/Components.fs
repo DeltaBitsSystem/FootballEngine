@@ -11,6 +11,7 @@ open FootballEngine
 open FootballEngine.Domain
 open FootballEngine.Routing
 open FootballEngine.AppMsgs
+open Fenix.Icons
 
 /// Layout and visual primitives shared by the Fenix screens. They read `Palette`, which
 /// `Palette.sync` refreshes from the game's appearance settings on every view.
@@ -599,7 +600,7 @@ module Ui =
     let loadingState (message: string) : Element =
         vstack
             [ widthFill; heightFill; gap 10f; align Align.Center; justify Justify.Center ]
-            [ UiIcons.draw IconKind.ProgressClock 26f Palette.accent
+            [ UiIcons.draw IconKind.ClockHour4 26f Palette.accent
               label (Palette.body 13f Palette.textSub) message [] ]
 
     let banner (level: BannerLevel) (title: string) (message: string) (kind: IconKind) : Element =

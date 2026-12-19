@@ -10,7 +10,6 @@
     <ItemGroup>
 
         <Compile Include="Shots\Shots.fs"/>
-        <Compile Include="Views\Ui\IconData.fs"/>
         <Compile Include="Views\Ui\Palette.fs"/>
         <Compile Include="Views\Ui\Icons.fs"/>
         <Compile Include="Views\Ui\Components.fs"/>

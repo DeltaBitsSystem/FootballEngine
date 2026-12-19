@@ -10,6 +10,7 @@ open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module FinancesView =
 
@@ -20,7 +21,7 @@ module FinancesView =
             [ flex 1f; padding 18f; gap 6f ]
             [ hstack
                   [ gap 8f; align Align.Center ]
-                  [ UiIcons.draw IconKind.CurrencyUsd 16f Palette.accent
+                  [ UiIcons.draw IconKind.CurrencyDollar 16f Palette.accent
                     Ui.eyebrowColor (tr titleKey) Palette.textMuted [] ]
               label (Palette.display 26f Palette.textMain) (Formatters.money value) []
               Ui.body 11.5f Palette.textDim (tr detail) [] ]
@@ -244,7 +245,7 @@ module FinancesView =
                                 [ Ui.eyebrowColor (tr TranslationKey.FinanceObligationsTitle) Palette.textMuted [] ]
                             if obligations.IsEmpty then
                                 Ui.emptyState
-                                    IconKind.CurrencyUsd
+                                    IconKind.CurrencyDollar
                                     (tr TranslationKey.FinanceObligationsTitle)
                                     (tr TranslationKey.FinanceNoObligations)
                             else
@@ -296,7 +297,7 @@ module FinancesView =
                                         (fun () -> setSort SmallestLedgerFirst) ] ]
                         if rows.IsEmpty then
                             Ui.emptyState
-                                IconKind.CurrencyUsd
+                                IconKind.CurrencyDollar
                                 (tr TranslationKey.FinanceLedger)
                                 (tr TranslationKey.FinanceLedgerEmpty)
                         else

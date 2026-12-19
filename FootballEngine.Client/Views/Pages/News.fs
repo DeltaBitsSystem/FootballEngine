@@ -9,6 +9,7 @@ open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module NewsView =
 
@@ -149,7 +150,7 @@ module NewsView =
                         filterButton state dispatch NewsEverything TranslationKey.NewsFilterAll ]
                   if days.IsEmpty then
                       Ui.emptyState
-                          IconKind.Bullhorn
+                          IconKind.Speakerphone
                           (tr TranslationKey.NewsEmptyTitle)
                           (tr TranslationKey.NewsEmptySub)
                   else

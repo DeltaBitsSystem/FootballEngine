@@ -9,6 +9,7 @@ open FootballEngine.Domain
 open FootballEngine.Data
 open FootballEngine.Settings
 open FootballEngine.Routing
+open Fenix.Icons
 
 module AppTypes =
 

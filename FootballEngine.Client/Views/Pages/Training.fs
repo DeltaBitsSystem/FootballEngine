@@ -13,18 +13,19 @@ open FootballEngine.Core.Match
 open FootballEngine.World.Phases
 open FootballEngine.Routing
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module TrainingView =
 
     let private tr key = Localization.resolve key []
 
     let private emphasisOptions: (TeamEmphasis * IconKind * TranslationKey) list =
-        [ EmHighPress, IconKind.LightningBolt, TranslationKey.TrainingEmphasisHighPressHint
+        [ EmHighPress, IconKind.Bolt, TranslationKey.TrainingEmphasisHighPressHint
           EmPossession, IconKind.Refresh, TranslationKey.TrainingEmphasisPossessionHint
           EmAttack, IconKind.TrendingUp, TranslationKey.TrainingEmphasisAttackHint
-          EmDefense, IconKind.ShieldOutline, TranslationKey.TrainingEmphasisDefenseHint
-          EmSetPieces, IconKind.FlagOutline, TranslationKey.TrainingEmphasisSetPiecesHint
-          EmRecovery, IconKind.BatteryCharging, TranslationKey.TrainingEmphasisRecoveryHint ]
+          EmDefense, IconKind.Shield, TranslationKey.TrainingEmphasisDefenseHint
+          EmSetPieces, IconKind.Flag, TranslationKey.TrainingEmphasisSetPiecesHint
+          EmRecovery, IconKind.BatteryVerticalCharging, TranslationKey.TrainingEmphasisRecoveryHint ]
 
     let private groupName (g: AttributeGroup) : string =
         tr (
@@ -40,13 +41,13 @@ module TrainingView =
 
     let private groupIcon (g: AttributeGroup) : IconKind =
         match g with
-        | AttributeGroup.Finishing -> IconKind.Soccer
+        | AttributeGroup.Finishing -> IconKind.BallFootball
         | AttributeGroup.Creation -> IconKind.Brain
-        | AttributeGroup.Technique -> IconKind.StarOutline
-        | AttributeGroup.Defending -> IconKind.ShieldOutline
-        | AttributeGroup.Physical -> IconKind.RunFast
-        | AttributeGroup.Mental -> IconKind.HeadCogOutline
-        | AttributeGroup.Goalkeeping -> IconKind.Glove
+        | AttributeGroup.Technique -> IconKind.Star
+        | AttributeGroup.Defending -> IconKind.Shield
+        | AttributeGroup.Physical -> IconKind.Run
+        | AttributeGroup.Mental -> IconKind.Brain
+        | AttributeGroup.Goalkeeping -> IconKind.HandStop
 
     let private emphasisName (e: TeamEmphasis) : string =
         tr (
@@ -74,8 +75,8 @@ module TrainingView =
     let private planIcon (plan: IndividualPlan) : IconKind =
         match plan with
         | Develop _ -> IconKind.TrendingUp
-        | Perform -> IconKind.PlayCircleOutline
-        | Rest -> IconKind.BatteryCharging
+        | Perform -> IconKind.CircleCaretRight
+        | Rest -> IconKind.BatteryVerticalCharging
 
     let private planColor (plan: IndividualPlan) : Color =
         match plan with
@@ -659,7 +660,7 @@ module TrainingView =
                 | Some player -> detailPanel gs cfg player dispatch
                 | None ->
                     Ui.emptyState
-                        IconKind.AccountGroupOutline
+                        IconKind.UsersGroup
                         (tr TranslationKey.TrainingSelectPlayer)
                         (tr TranslationKey.TrainingSelectPlayerHint)
 

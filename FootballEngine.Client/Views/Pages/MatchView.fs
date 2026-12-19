@@ -16,6 +16,7 @@ open FootballEngine.Routing
 open FootballEngine.Settings
 open FootballEngine.Client.Match3D
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 /// The cumulative xG of both sides over the match, drawn as steps, with each goal marked on its side's line.
 type ChanceChart =
@@ -1231,12 +1232,12 @@ module MatchView =
               border (stroke Palette.border) ]
             [ hstack
                   [ gap 4f; align Align.Center ]
-                  [ workspace (tr TranslationKey.MatchOverview) IconKind.HomeOutline MatchDayWorkspace.Overview
+                  [ workspace (tr TranslationKey.MatchOverview) IconKind.Home MatchDayWorkspace.Overview
                     workspace (tr TranslationKey.Tactics) IconKind.SoccerField MatchDayWorkspace.Tactics
-                    workspace (tr TranslationKey.MatchPlayers) IconKind.AccountGroupOutline MatchDayWorkspace.Players
+                    workspace (tr TranslationKey.MatchPlayers) IconKind.UsersGroup MatchDayWorkspace.Players
                     workspace
                         (tr TranslationKey.MatchSubstitutions)
-                        IconKind.SwapHorizontal
+                        IconKind.ArrowsExchange
                         MatchDayWorkspace.Substitutions ]
               dockDivider ()
               hstack
@@ -1263,7 +1264,12 @@ module MatchView =
                             else
                                 TranslationKey.MatchPause
                         ))
-                        (Some(if isPaused then IconKind.Play else IconKind.Pause))
+                        (Some(
+                            if isPaused then
+                                IconKind.PlayerPlay
+                            else
+                                IconKind.PlayerPause
+                        ))
                         isPaused
                         canPlay
                         (fun () -> dispatch (LiveMsg LiveMsg.TogglePause))
@@ -1279,7 +1285,7 @@ module MatchView =
                             else
                                 TranslationKey.ReturnHome
                         ))
-                        (Some IconKind.SkipNext)
+                        (Some IconKind.PlayerSkipForward)
                         (live.Status = Finished)
                         true
                         (fun () ->
@@ -1295,7 +1301,7 @@ module MatchView =
             AppMsgs.NotificationMsg(
                 AppMsgs.PushNotification
                     { Id = 0
-                      Icon = IconKind.InformationOutline
+                      Icon = IconKind.InfoCircle
                       Title = title
                       Body = body
                       IsRead = false }

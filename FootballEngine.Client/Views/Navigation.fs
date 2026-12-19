@@ -4,6 +4,7 @@ open FootballEngine
 open FootballEngine.Domain
 open FootballEngine.Icons
 open FootballEngine.Routing
+open Fenix.Icons
 
 /// One case per sidebar entry. A route lights up the entry `destinationOf` names for it, and nothing else.
 module Navigation =
@@ -62,7 +63,7 @@ module Navigation =
             Items =
               [ entry Finances TranslationKey.Finances ClubIcon.finances
                 entry Board TranslationKey.Board IconKind.Briefcase
-                entry World TranslationKey.NewsFilterWorld IconKind.Globe ] } ]
+                entry World TranslationKey.NewsFilterWorld IconKind.World ] } ]
 
     /// Settings sits apart at the foot of the sidebar: it configures the game, it is not a place in the club.
     let settingsItem: NavItem = entry Settings TranslationKey.Settings IconName.settings

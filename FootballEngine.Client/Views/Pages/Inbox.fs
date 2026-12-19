@@ -10,6 +10,7 @@ open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Routing
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module InboxView =
 
@@ -26,12 +27,12 @@ module InboxView =
     let private categoryIcon (category: InboxMessageCategory) =
         match category with
         | Development -> IconKind.School
-        | Transfer -> IconKind.HandshakeOutline
-        | BoardUpdate -> IconKind.Bullhorn
-        | MatchReport -> IconKind.Soccer
-        | InjuryMessage -> IconKind.HeartPulse
-        | Contract -> IconKind.FileDocumentEditOutline
-        | Situation -> IconKind.HelpCircleOutline
+        | Transfer -> IconKind.HeartHandshake
+        | BoardUpdate -> IconKind.Speakerphone
+        | MatchReport -> IconKind.BallFootball
+        | InjuryMessage -> IconKind.Heartbeat
+        | Contract -> IconKind.FilePencil
+        | Situation -> IconKind.HelpCircle
 
     let private categoryLabel (category: InboxMessageCategory) =
         let key =
@@ -210,7 +211,7 @@ module InboxView =
         Ui.card
             [ flex 1f; padding 24f ]
             [ Ui.emptyState
-                  IconKind.EmailOutline
+                  IconKind.Mail
                   (Localization.resolve TranslationKey.InboxSelectMessage [])
                   (Localization.resolve TranslationKey.InboxSelectMessageHint []) ]
 
@@ -247,7 +248,7 @@ module InboxView =
                     Ui.card
                         [ widthFill ]
                         [ Ui.emptyState
-                              IconKind.InboxArrowDown
+                              IconKind.Inbox
                               (Localization.resolve TranslationKey.NoMessagesInFilter [])
                               (Localization.resolve TranslationKey.ClearFilters []) ]
                 else

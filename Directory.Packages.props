@@ -11,6 +11,7 @@
     <PackageVersion Include="Fenix.Engine.Core" Version="$(FenixDesktopVersion)" />
     <PackageVersion Include="Fenix.Engine.Render.WebGPU" Version="$(FenixDesktopVersion)" />
     <PackageVersion Include="Fenix.Gpu" Version="$(FenixDesktopVersion)" />
+    <PackageVersion Include="Fenix.Icons" Version="$(FenixDesktopVersion)" />
     <PackageVersion Include="Fenix.Render" Version="$(FenixDesktopVersion)" />
     <PackageVersion Include="Fenix.Render.WebGPU" Version="$(FenixDesktopVersion)" />
     <PackageVersion Include="Expecto" Version="11.1.1" />

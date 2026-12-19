@@ -12,7 +12,6 @@
         <Compile Include="Database\SaveMigrations.fs"/>
         <Compile Include="Database\SnapshotRepository.fs"/>
         <Compile Include="Settings\SettingsStorage.fs"/>
-        <Compile Include="AppState\IconKind.fs"/>
         <Compile Include="AppState\Icons.fs"/>
         <Compile Include="Routing\Route.fs"/>
         <Compile Include="AppState\ModEditorTypes.fs"/>
@@ -92,10 +91,12 @@
 
     <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">
         <ProjectReference Include="..\external\Fenix\src\Fenix.Elmish\Fenix.Elmish.fsproj"/>
+        <ProjectReference Include="..\external\Fenix\src\Fenix.Icons\Fenix.Icons.fsproj"/>
     </ItemGroup>
 
     <ItemGroup Condition="'$(UseFenixPackages)' == 'true'">
         <PackageReference Include="Fenix.Elmish"/>
+        <PackageReference Include="Fenix.Icons"/>
     </ItemGroup>
 
     <ItemGroup>

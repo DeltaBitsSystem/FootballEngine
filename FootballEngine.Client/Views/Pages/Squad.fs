@@ -9,6 +9,7 @@ open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module SquadView =
 
@@ -332,7 +333,7 @@ module SquadView =
             Ui.card
                 [ width 420f; shrink 0f; padding 24f ]
                 [ Ui.emptyState
-                      IconKind.AccountGroupOutline
+                      IconKind.UsersGroup
                       (tr TranslationKey.SelectPlayer)
                       (tr TranslationKey.SelectPlayerHint) ]
         | Some p ->

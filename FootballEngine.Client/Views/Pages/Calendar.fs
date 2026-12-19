@@ -11,6 +11,7 @@ open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Core.Match
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module CalendarView =
 
@@ -340,7 +341,7 @@ module CalendarView =
                         Ui.card
                             [ widthFill ]
                             [ Ui.emptyState
-                                  IconKind.CalendarMonthOutline
+                                  IconKind.CalendarMonth
                                   (tr TranslationKey.CalendarNoFixtures)
                                   (tr TranslationKey.CalendarNoFixturesSub) ]
                     else

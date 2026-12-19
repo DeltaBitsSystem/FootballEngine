@@ -13,6 +13,7 @@ open FootballEngine.Data
 open FootballEngine.Domain
 open FootballEngine.ModEditorTypes
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module ModEditorView =
 
@@ -242,7 +243,7 @@ module ModEditorView =
               tooltip tip
               cursor Fenix.Platform.Cursor.Hand
               onClick action ]
-            [ UiIcons.draw IconKind.Close 15f Palette.danger ]
+            [ UiIcons.draw IconKind.X 15f Palette.danger ]
 
     let private smallAddButton (tip: string) (action: unit -> unit) : Element =
         hstack
@@ -495,14 +496,14 @@ module ModEditorView =
                     hint (tr TranslationKey.ModEditorWorkshopIntro) ]
 
               match state.LibraryError with
-              | Some error -> Ui.banner Ui.BannerLevel.Warning error "" IconKind.AlertOutline
+              | Some error -> Ui.banner Ui.BannerLevel.Warning error "" IconKind.AlertTriangle
               | None -> ()
 
               hstack
                   [ gap 12f; wrap Wrap.Wrap ]
                   [ if state.HasDraft then
                         actionCard
-                            IconKind.FileDocumentEditOutline
+                            IconKind.FilePencil
                             (tr TranslationKey.ModEditorResumeTitle)
                             (tr TranslationKey.ModEditorResumeDescription)
                             true
@@ -572,10 +573,16 @@ module ModEditorView =
                     Ui.badge status statusColor ]
               hstack
                   [ gap 6f; shrink 0f; align Align.Center ]
-                  [ iconButton IconKind.Undo (tr TranslationKey.ModEditorUndo) (not state.Past.IsEmpty) (fun () ->
-                        dispatch (ModEditorMsg UndoMod))
-                    iconButton IconKind.Redo (tr TranslationKey.ModEditorRedo) (not state.Future.IsEmpty) (fun () ->
-                        dispatch (ModEditorMsg RedoMod))
+                  [ iconButton
+                        IconKind.ArrowBackUp
+                        (tr TranslationKey.ModEditorUndo)
+                        (not state.Past.IsEmpty)
+                        (fun () -> dispatch (ModEditorMsg UndoMod))
+                    iconButton
+                        IconKind.ArrowForwardUp
+                        (tr TranslationKey.ModEditorRedo)
+                        (not state.Future.IsEmpty)
+                        (fun () -> dispatch (ModEditorMsg RedoMod))
                     hstack [ width 6f ] []
                     hstack
                         [ height 40f
@@ -667,7 +674,7 @@ module ModEditorView =
                         if isOverride then
                             hstack
                                 [ tooltip (tr TranslationKey.ModEditorBaseCopyTip) ]
-                                [ UiIcons.draw IconKind.FileDocumentEditOutline 13f Palette.textFaint ] ])
+                                [ UiIcons.draw IconKind.FilePencil 13f Palette.textFaint ] ])
                   (fun () ->
                       if isOpen then
                           dispatch (ModEditorMsg(SelectCountry None))
@@ -738,7 +745,7 @@ module ModEditorView =
                         [ widthFill; gap 1f; padding 10f ]
                         ([ navItem
                                (state.ActiveTab = ModEditorTab.Details)
-                               IconKind.InformationOutline
+                               IconKind.InfoCircle
                                (tr TranslationKey.ModEditorModDetails)
                                ""
                                (fun () -> dispatch (ModEditorMsg(SetTab ModEditorTab.Details)))
@@ -756,7 +763,7 @@ module ModEditorView =
                          @ [ groupCaption (tr TranslationKey.ModEditorTournaments) None
                              navItem
                                  (state.ActiveTab = ModEditorTab.International)
-                                 IconKind.Trophy
+                                 IconKind.TrophyFilled
                                  (tr TranslationKey.ModEditorInternational)
                                  (string state.Document.InternationalComps.Length)
                                  (fun () -> dispatch (ModEditorMsg(SetTab ModEditorTab.International))) ]) ] ]
@@ -975,7 +982,7 @@ module ModEditorView =
                               200f
                               (Ui.secondaryButton
                                   (tr TranslationKey.ModEditorRemoveCountry)
-                                  (Some IconKind.TrashCanOutline)
+                                  (Some IconKind.Trash)
                                   (fun () -> dispatch (ModEditorMsg(RemoveCountry code)))) ] ] ]
 
     let private leaguesSection (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
@@ -1555,7 +1562,7 @@ module ModEditorView =
                                             for philosophy in Philosophy.all do
                                                 identityPill (Some philosophy) (tr (TacticsText.philosophy philosophy)) ]
                                       hint (tr TranslationKey.ModEditorIdentityHelp) ] ]
-                          iconButton IconKind.TrashCanOutline (tr TranslationKey.ModEditorDeleteClub) true (fun () ->
+                          iconButton IconKind.Trash (tr TranslationKey.ModEditorDeleteClub) true (fun () ->
                               dispatch (ModEditorMsg(SelectEditorClub None))
 
                               dispatch (
@@ -1758,7 +1765,7 @@ module ModEditorView =
                 28f
                 24f
                 [ Ui.emptyState
-                      IconKind.HomeOutline
+                      IconKind.Home
                       (tr TranslationKey.ModEditorPickCountry)
                       (tr TranslationKey.ModEditorPickCountryHelp) ]
         | Some country ->
@@ -1940,7 +1947,7 @@ module ModEditorView =
                         Ui.BannerLevel.Success
                         (trp TranslationKey.ModEditorPublishedEnabled [ "file", IO.Path.GetFileName path ])
                         ""
-                        IconKind.CheckCircle
+                        IconKind.CircleCheckFilled
                 )
             | Published(path, false) when not state.IsDirty ->
                 Some(
@@ -1948,9 +1955,9 @@ module ModEditorView =
                         Ui.BannerLevel.Success
                         (trp TranslationKey.ModEditorPublishedDisabled [ "file", IO.Path.GetFileName path ])
                         ""
-                        IconKind.CheckCircle
+                        IconKind.CircleCheckFilled
                 )
-            | PublishFailed error -> Some(Ui.banner Ui.BannerLevel.Error error "" IconKind.AlertCircle)
+            | PublishFailed error -> Some(Ui.banner Ui.BannerLevel.Error error "" IconKind.AlertCircleFilled)
             | _ -> None
 
         let publishButton (labelText: string) (isPrimary: bool) (enable: bool) : Element =
@@ -1976,21 +1983,21 @@ module ModEditorView =
               card
                   [ if detailsReady then
                         checkRow
-                            IconKind.CheckCircle
+                            IconKind.CircleCheckFilled
                             Palette.success
                             (tr TranslationKey.ModEditorDetailsComplete)
                             $"{manifest.Name} · {manifest.Id} · v{manifest.Version}"
                     else
                         checkRow
-                            IconKind.AlertOutline
+                            IconKind.AlertTriangle
                             Palette.warning
                             (tr TranslationKey.ModEditorDetailsMissing)
                             (tr TranslationKey.ModEditorDetailsMissingHelp)
                     checkRow
                         (if nothingToPublish then
-                             IconKind.AlertOutline
+                             IconKind.AlertTriangle
                          else
-                             IconKind.CheckCircle)
+                             IconKind.CircleCheckFilled)
                         (if nothingToPublish then
                              Palette.warning
                          else
@@ -2009,16 +2016,16 @@ module ModEditorView =
                            countOf overrides TranslationKey.ModEditorBaseCopyOne TranslationKey.ModEditorBaseCopyMany ]
                          |> String.concat " · ")
                     if not state.Validated then
-                        checkRow IconKind.ProgressClock Palette.textMuted (tr TranslationKey.ModEditorChecking) ""
+                        checkRow IconKind.ClockHour4 Palette.textMuted (tr TranslationKey.ModEditorChecking) ""
                     elif state.Errors.IsEmpty then
                         checkRow
-                            IconKind.CheckCircle
+                            IconKind.CircleCheckFilled
                             Palette.success
                             (tr TranslationKey.ModEditorLoadsClean)
                             (tr TranslationKey.ModEditorLoadsCleanHelp)
                     else
                         checkRow
-                            IconKind.AlertCircle
+                            IconKind.AlertCircleFilled
                             Palette.danger
                             (countOf
                                 state.Errors.Length

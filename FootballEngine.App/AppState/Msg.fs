@@ -11,6 +11,7 @@ open FootballEngine.World
 open FootballEngine.World.WorldRunner
 open FootballEngine.Routing
 open FootballEngine.LiveMatch
+open Fenix.Icons
 
 module AppMsgs =
 
@@ -277,7 +278,7 @@ module SimHelpers =
             AppMsgs.NotificationMsg(
                 AppMsgs.PushNotification
                     { Id = 0
-                      Icon = IconKind.AlertCircleOutline
+                      Icon = IconKind.AlertCircle
                       Title = "Save failed"
                       Body = ex.Message
                       IsRead = false }

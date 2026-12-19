@@ -12,6 +12,7 @@ open FootballEngine.Domain
 open FootballEngine.Settings
 open FootballEngine.Routing
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module SetupView =
 
@@ -168,7 +169,7 @@ module SetupView =
                   Ui.ghostButton (tr TranslationKey.Back) (Some IconKind.ArrowLeft) (fun () ->
                       send (SetupMsg.GoToStep step) dispatch)
               | None ->
-                  Ui.ghostButton (tr TranslationKey.Cancel) (Some IconKind.Close) (fun () ->
+                  Ui.ghostButton (tr TranslationKey.Cancel) (Some IconKind.X) (fun () ->
                       send SetupMsg.CancelSetup dispatch)
               hstack [ flex 1f ] []
               match next with
@@ -200,21 +201,21 @@ module SetupView =
                       Ui.BannerLevel.Error
                       (tr TranslationKey.SetupWorldNotReady)
                       (String.concat " · " state.ModLoadErrors)
-                      IconKind.AlertCircleOutline
+                      IconKind.AlertCircle
               hstack
                   [ widthFill; gap 12f ]
                   [ menuCard
-                        IconKind.PlayCircleOutline
+                        IconKind.CircleCaretRight
                         (tr TranslationKey.NewCareer)
                         (tr TranslationKey.SetupNewCareerSub)
                         (fun () -> send (SetupMsg.GoToStep SetupStep.CountrySelection) dispatch)
                     menuCard
-                        IconKind.FolderOutline
+                        IconKind.Folder
                         (tr TranslationKey.LoadGame)
                         (tr TranslationKey.SetupLoadGameSub)
                         (fun () -> send SetupMsg.OpenLoadGame dispatch)
                     menuCard
-                        IconKind.FileDocumentEditOutline
+                        IconKind.FilePencil
                         (tr TranslationKey.SetupModEditor)
                         (tr TranslationKey.SetupModEditorSub)
                         (fun () -> dispatch (Navigate Route.ModEditor)) ] ]
@@ -355,7 +356,7 @@ module SetupView =
                   Ui.card
                       [ widthFill ]
                       [ Ui.emptyState
-                            IconKind.Magnify
+                            IconKind.Search
                             (tr TranslationKey.SetupNoCountryMatch)
                             (tr TranslationKey.SetupNoCountryMatchSub) ]
               else

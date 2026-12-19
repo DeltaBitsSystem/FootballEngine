@@ -13,6 +13,7 @@ open FootballEngine.Domain
 open FootballEngine.Core.Match
 open FootballEngine.Routing
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module Home =
 
@@ -507,7 +508,7 @@ module Home =
                 dispatch (Navigate(Route.Inbox(InboxRoute None))))
 
         Ui.panelCard
-            (panelHeader IconKind.EmailOutline (tr TranslationKey.InboxImportantTitle) [ seeAll ])
+            (panelHeader IconKind.Mail (tr TranslationKey.InboxImportantTitle) [ seeAll ])
             (vstack
                 [ widthFill; paddingHorizontal 18f; paddingBottom 8f ]
                 [ if important.IsEmpty then
@@ -552,7 +553,7 @@ module Home =
         let seeAll = linkLabel (tr TranslationKey.WorldAroundSeeAll) goNews
 
         Ui.panelCard
-            (panelHeader IconKind.Bullhorn (tr TranslationKey.WorldAroundTitle) [ seeAll ])
+            (panelHeader IconKind.Speakerphone (tr TranslationKey.WorldAroundTitle) [ seeAll ])
             (vstack
                 [ widthFill; gap 4f; paddingHorizontal 18f; paddingBottom 12f ]
                 [ if top.IsEmpty then
@@ -614,13 +615,13 @@ module Home =
         hstack
             [ widthFill; gap 12f; wrap Wrap ]
             [ statCard
-                  IconKind.BankOutline
+                  IconKind.BuildingBank
                   (tr TranslationKey.StatCash)
                   $"€{int (userTeam.Finance.Cash / 1_000_000m<eur>)}M"
                   (tr TranslationKey.StatCashSub)
-              statCard IconKind.TrophyOutline (tr TranslationKey.StatPosition) position positionSub
-              statCard IconKind.Soccer (tr TranslationKey.StatForm) form formSub
-              statCard IconKind.EmoticonHappyOutline (tr TranslationKey.StatMorale) $"{userTeam.Morale}%%" moraleSub ]
+              statCard IconKind.Trophy (tr TranslationKey.StatPosition) position positionSub
+              statCard IconKind.BallFootball (tr TranslationKey.StatForm) form formSub
+              statCard IconKind.MoodSmile (tr TranslationKey.StatMorale) $"{userTeam.Morale}%%" moraleSub ]
 
     /// The league's standings, with the user's row marked and the position badges coloured by what they mean.
     type private TableRow =
@@ -739,7 +740,7 @@ module Home =
                     [ vstack [ widthFill ] [ for table in rows -> row table ] ]
 
         Ui.panelCard
-            (panelHeader IconKind.TrophyOutline (tr TranslationKey.StatPosition) [])
+            (panelHeader IconKind.Trophy (tr TranslationKey.StatPosition) [])
             (vstack [ widthFill ] [ header; body ])
 
     /// What the selected league plays, read from the plans its sides fielded, with where it stands among all leagues
@@ -821,7 +822,7 @@ module Home =
                           Palette.textDim ]
 
         Ui.panelCard
-            (panelHeader IconKind.FootballPitch (tr TranslationKey.LeagueProfileTitle) [])
+            (panelHeader IconKind.SoccerField (tr TranslationKey.LeagueProfileTitle) [])
             (vstack [ widthFill; padding 14f ] [ body ])
 
     type private RecentResult =
@@ -891,7 +892,7 @@ module Home =
                   Ui.bold 12f Palette.textMain result.AwayName [ flex 1f; textMaxLines 1 ] ]
 
         Ui.panelCard
-            (panelHeader IconKind.Soccer (tr TranslationKey.RecentResults) [])
+            (panelHeader IconKind.BallFootball (tr TranslationKey.RecentResults) [])
             (vstack
                 [ widthFill ]
                 (if results.IsEmpty then
@@ -941,7 +942,7 @@ module Home =
                   Ui.body 11f Palette.textMuted (Formatters.shortDate fixture.ScheduledDate) [] ]
 
         Ui.panelCard
-            (panelHeader IconKind.CalendarMonthOutline (tr TranslationKey.UpcomingFixtures) [])
+            (panelHeader IconKind.CalendarMonth (tr TranslationKey.UpcomingFixtures) [])
             (vstack
                 [ widthFill ]
                 (if fixtures.IsEmpty then
@@ -979,11 +980,11 @@ module Home =
                 | _ -> None)
 
         [ if not leagues.IsEmpty then
-              ((tr TranslationKey.HomeLeagues).ToUpperInvariant(), IconKind.TrophyOutline, leagues)
+              ((tr TranslationKey.HomeLeagues).ToUpperInvariant(), IconKind.Trophy, leagues)
           if not cups.IsEmpty then
-              ((tr TranslationKey.HomeCups).ToUpperInvariant(), IconKind.Stadium, cups)
+              ((tr TranslationKey.HomeCups).ToUpperInvariant(), IconKind.BuildingStadium, cups)
           if not international.IsEmpty then
-              ((tr TranslationKey.HomeInternational).ToUpperInvariant(), IconKind.TrophyOutline, international) ]
+              ((tr TranslationKey.HomeInternational).ToUpperInvariant(), IconKind.Trophy, international) ]
 
     let private competitionPicker
         (groups: (string * IconKind * (CompetitionId * string) list) list)
@@ -1042,12 +1043,12 @@ module Home =
     let private notificationRow (dispatch: Msg -> unit) (note: Notification) : Element =
         let color =
             match note.Icon with
-            | IconKind.Trophy
-            | IconKind.CheckCircleOutline -> Palette.accent
-            | IconKind.ArrowUpBoldCircleOutline -> Palette.success
-            | IconKind.ArrowDownBoldCircleOutline
-            | IconKind.AlertCircleOutline -> Palette.danger
-            | IconKind.FlagCheckered -> Palette.warning
+            | IconKind.TrophyFilled
+            | IconKind.CircleCheck -> Palette.accent
+            | IconKind.CircleArrowUp -> Palette.success
+            | IconKind.CircleArrowDown
+            | IconKind.AlertCircle -> Palette.danger
+            | IconKind.Flag2 -> Palette.warning
             | _ -> Palette.textMuted
 
         hstack
@@ -1070,7 +1071,7 @@ module Home =
                     cursor Fenix.Platform.Cursor.Hand
                     tooltip (tr TranslationKey.HomeDismissNotification)
                     onClick (fun () -> dispatch (NotificationMsg(DismissNotification note.Id))) ]
-                  [ UiIcons.draw IconKind.Close 11f Palette.textMuted ] ]
+                  [ UiIcons.draw IconKind.X 11f Palette.textMuted ] ]
 
     let private notificationsPanel (state: State) (dispatch: Msg -> unit) : Element =
         let notes = state.Notifications
@@ -1092,7 +1093,7 @@ module Home =
                     [ vstack [ widthFill ] [ for note in notes -> notificationRow dispatch note ] ]
 
         Ui.panelCard
-            (panelHeader IconKind.InformationOutline (tr TranslationKey.Notifications) trailing)
+            (panelHeader IconKind.InfoCircle (tr TranslationKey.Notifications) trailing)
             (vstack [ widthFill ] [ body ])
 
     /// Competition picker, the selected league's table, its profile and recent results on the left; upcoming

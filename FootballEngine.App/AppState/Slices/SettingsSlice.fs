@@ -5,6 +5,7 @@ open Fenix.Elmish
 open FootballEngine.Settings
 open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
+open Fenix.Icons
 
 module SettingsSlice =
 
@@ -193,7 +194,7 @@ module SettingsSlice =
                     NotificationMsg(
                         PushNotification
                             { Id = 0
-                              Icon = IconKind.AlertCircleOutline
+                              Icon = IconKind.AlertCircle
                               Title = "Settings save failed"
                               Body = err
                               IsRead = false }
@@ -202,7 +203,7 @@ module SettingsSlice =
                 NotificationMsg(
                     PushNotification
                         { Id = 0
-                          Icon = IconKind.AlertCircleOutline
+                          Icon = IconKind.AlertCircle
                           Title = "Settings save failed"
                           Body = ex.Message
                           IsRead = false }
@@ -219,7 +220,7 @@ module SettingsSlice =
                     NotificationMsg(
                         PushNotification
                             { Id = 0
-                              Icon = IconKind.AlertCircleOutline
+                              Icon = IconKind.AlertCircle
                               Title = "Settings load failed"
                               Body = err
                               IsRead = false }
@@ -228,7 +229,7 @@ module SettingsSlice =
                 NotificationMsg(
                     PushNotification
                         { Id = 0
-                          Icon = IconKind.AlertCircleOutline
+                          Icon = IconKind.AlertCircle
                           Title = "Settings load failed"
                           Body = ex.Message
                           IsRead = false }

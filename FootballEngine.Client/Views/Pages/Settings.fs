@@ -12,6 +12,7 @@ open FootballEngine.Settings
 open FootballEngine.Core.Match
 open FootballEngine.Data
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 /// Settings: a category rail, one card per category with its rows, and a preview of what differs from the defaults.
 module SettingsView =
@@ -46,14 +47,14 @@ module SettingsView =
 
     let private categoryIcon (category: SettingsCategory) : IconKind =
         match category with
-        | SettingsCategory.Appearance -> IconKind.CogOutline
-        | SettingsCategory.MatchView -> IconKind.Soccer
+        | SettingsCategory.Appearance -> IconKind.Settings
+        | SettingsCategory.MatchView -> IconKind.BallFootball
         | SettingsCategory.Simulation -> IconKind.ChartBar
-        | SettingsCategory.Career -> IconKind.AccountTieOutline
-        | SettingsCategory.Data -> IconKind.FileDocumentEditOutline
+        | SettingsCategory.Career -> IconKind.Tie
+        | SettingsCategory.Data -> IconKind.FilePencil
         | SettingsCategory.Scouting -> IconKind.Binoculars
-        | SettingsCategory.Advanced -> IconKind.Dumbbell
-        | SettingsCategory.All -> IconKind.FilterOutline
+        | SettingsCategory.Advanced -> IconKind.Barbell
+        | SettingsCategory.All -> IconKind.Filter
 
     let private impactColor (impact: string) : Color =
         match impact with
@@ -65,9 +66,9 @@ module SettingsView =
     let private impactIcon (impact: string) : IconKind =
         match impact with
         | "🎨" -> IconKind.Palette
-        | "⚡" -> IconKind.LightningBolt
+        | "⚡" -> IconKind.Bolt
         | "🎯" -> IconKind.Target
-        | _ -> IconKind.InformationOutline
+        | _ -> IconKind.InfoCircle
 
     let private errorForKey (prefix: string) (state: State) : string option =
         state.Settings.ValidationErrors
@@ -680,7 +681,7 @@ module SettingsView =
             else
                 [ noteBanner
                       Palette.accentAlt
-                      IconKind.InformationOutline
+                      IconKind.InfoCircle
                       (Localization.resolve TranslationKey.SettingsThePresetControlsTheseValuesSwitch []) ]
 
         let effectivePanel =
@@ -774,7 +775,7 @@ module SettingsView =
                 else
                     [ noteBanner
                           Palette.accentAlt
-                          IconKind.InformationOutline
+                          IconKind.InfoCircle
                           (Localization.resolve TranslationKey.SettingsTurnOnToEditTheEngine []) ]
 
             lockedInfo @ visibleBase
@@ -799,7 +800,7 @@ module SettingsView =
             let warning =
                 noteBanner
                     Palette.warning
-                    IconKind.AlertOutline
+                    IconKind.AlertTriangle
                     (Localization.resolve TranslationKey.SettingsEngineEditorUnlockedChangesAffectThe [])
 
             let validationErrors: Element list =
@@ -1272,7 +1273,7 @@ module SettingsView =
                           NotificationMsg(
                               PushNotification
                                   { Id = 0
-                                    Icon = IconKind.FolderOutline
+                                    Icon = IconKind.Folder
                                     Title = Localization.resolve TranslationKey.SettingsModsFolder []
                                     Body = ModPaths.modsDir
                                     IsRead = false }
@@ -1300,7 +1301,7 @@ module SettingsView =
             if modRows.IsEmpty then
                 [ noteBanner
                       Palette.textMuted
-                      IconKind.InformationOutline
+                      IconKind.InfoCircle
                       (Localization.resolve TranslationKey.SettingsNoModsConfiguredAddFoldersIn []) ]
             else
                 []
@@ -1321,7 +1322,7 @@ module SettingsView =
                     overflow Overflow.Hidden ]
                   [ cardHeader
                         (Localization.resolve TranslationKey.SettingsDataAndMods [])
-                        IconKind.FileDocumentEditOutline
+                        IconKind.FilePencil
                         (fun () -> dispatch (SettingsMsg(ResetCategory SettingsCategory.Data)))
                     vstack [ widthFill ] ([ headerActions ] @ errorPanel @ emptyInfo @ modRows) ] ]
 
@@ -1462,19 +1463,19 @@ module SettingsView =
         | SettingsCategory.Appearance ->
             scoped
                 (Localization.resolve TranslationKey.SettingsAppearance [])
-                IconKind.CogOutline
+                IconKind.Settings
                 SettingsCategory.Appearance
                 (visibleRows query state (appearanceRows state dispatch))
         | SettingsCategory.MatchView ->
             scoped
                 (Localization.resolve TranslationKey.SettingsMatchViewer [])
-                IconKind.Soccer
+                IconKind.BallFootball
                 SettingsCategory.MatchView
                 (visibleRows query state (matchViewRows state dispatch))
         | SettingsCategory.Career ->
             scoped
                 (Localization.resolve TranslationKey.SettingsCareer [])
-                IconKind.AccountTieOutline
+                IconKind.Tie
                 SettingsCategory.Career
                 (visibleRows query state (careerRows state dispatch))
         | SettingsCategory.Simulation ->
@@ -1488,7 +1489,7 @@ module SettingsView =
             let info =
                 [ noteBanner
                       Palette.accentAlt
-                      IconKind.InformationOutline
+                      IconKind.InfoCircle
                       (Localization.resolve
                           TranslationKey.SettingsTheseValuesFeedScoutConfigMemoryHalfLifeDaysMinConfidenceToReport
                           []) ]
@@ -1501,7 +1502,7 @@ module SettingsView =
         | SettingsCategory.Advanced ->
             scoped
                 (Localization.resolve TranslationKey.SettingsAdvanced [])
-                IconKind.Dumbbell
+                IconKind.Barbell
                 SettingsCategory.Advanced
                 (advancedRows state dispatch)
         | SettingsCategory.All ->
@@ -1753,7 +1754,7 @@ module SettingsView =
                     gap 8f
                     align Align.Center
                     borderBottom (stroke Palette.border) ]
-                  [ UiIcons.draw IconKind.InformationOutline 14f Palette.accent
+                  [ UiIcons.draw IconKind.InfoCircle 14f Palette.accent
                     Ui.eyebrowColor (Localization.resolve TranslationKey.SettingsPreview []) Palette.textMuted [] ]
               ScrollContainer.create
                   (Palette.uiTheme ())

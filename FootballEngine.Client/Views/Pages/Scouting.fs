@@ -9,6 +9,7 @@ open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module ScoutingView =
 
@@ -159,10 +160,7 @@ module ScoutingView =
                               [ for player in candidates ->
                                     candidateRow player gs (transfer.ScoutingPlayerId = Some player.Id) dispatch ] ] ]
               if staff.IsEmpty then
-                  Ui.emptyState
-                      IconKind.AccountTieOutline
-                      (tr TranslationKey.ScoutingNoScout)
-                      (tr TranslationKey.ScoutingNoScoutHint)
+                  Ui.emptyState IconKind.Tie (tr TranslationKey.ScoutingNoScout) (tr TranslationKey.ScoutingNoScoutHint)
               else
                   hstack
                       [ gap 6f; wrap Wrap ]
@@ -221,7 +219,7 @@ module ScoutingView =
         let body: Element list =
             if players.IsEmpty then
                 [ Ui.emptyState
-                      IconKind.StarOutline
+                      IconKind.Star
                       (tr TranslationKey.ScoutingShortlistEmpty)
                       (tr TranslationKey.ScoutingShortlistEmptyHint) ]
             else

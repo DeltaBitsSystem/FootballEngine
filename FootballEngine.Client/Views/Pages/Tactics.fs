@@ -11,6 +11,7 @@ open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module TacticsView =
 
@@ -394,7 +395,7 @@ module TacticsView =
         Ui.card
             [ widthFill ]
             [ sectionHeader
-                  IconKind.FootballPitch
+                  IconKind.SoccerField
                   Palette.accent
                   (Localization.resolve TranslationKey.TacticsFormation [])
               vstack
@@ -410,10 +411,10 @@ module TacticsView =
 
     let private playbookIcon (playbook: TacticalPlaybook) : IconKind =
         match playbook with
-        | TacticalPlaybook.ProtectLead -> IconKind.Shield
-        | TacticalPlaybook.ChaseGoal -> IconKind.ArrowUpBold
-        | TacticalPlaybook.ContainFastAttack -> IconKind.ShieldOutline
-        | TacticalPlaybook.OpenLowBlock -> IconKind.ExpandAll
+        | TacticalPlaybook.ProtectLead -> IconKind.ShieldFilled
+        | TacticalPlaybook.ChaseGoal -> IconKind.ArrowBigUp
+        | TacticalPlaybook.ContainFastAttack -> IconKind.Shield
+        | TacticalPlaybook.OpenLowBlock -> IconKind.ArrowsMaximize
 
     let private playbookCard
         (current: TacticalInstructions)
@@ -462,10 +463,7 @@ module TacticsView =
     let private playbookSection (current: TacticalInstructions) (send: Msg -> unit) : Element =
         Ui.card
             [ widthFill ]
-            [ sectionHeader
-                  IconKind.LightningBolt
-                  Palette.warning
-                  (Localization.resolve TranslationKey.TacticsPlaybooks [])
+            [ sectionHeader IconKind.Bolt Palette.warning (Localization.resolve TranslationKey.TacticsPlaybooks [])
               vstack
                   [ gap 6f; padding 10f; paddingTop 8f; widthFill ]
                   [ for playbook in TacticalPlaybook.all -> playbookCard current send playbook ] ]
@@ -535,10 +533,7 @@ module TacticsView =
         let philosophyName = Localization.resolve (TacticsText.philosophy philosophy) []
 
         let header =
-            sectionHeader
-                IconKind.FootballPitch
-                Palette.accent
-                (Localization.resolve TranslationKey.TacticsHowWePlay [])
+            sectionHeader IconKind.SoccerField Palette.accent (Localization.resolve TranslationKey.TacticsHowWePlay [])
 
         let choiceTitle (key: TranslationKey) =
             label (Palette.bodyBold 13f Palette.textMain) (Localization.resolve key []) [ paddingTop 4f ]
@@ -703,7 +698,7 @@ module TacticsView =
                   [ gap 8f; align Align.Center; shrink 0f ]
                   [ Ui.secondaryButtonWithState
                         (Localization.resolve TranslationKey.UndoLineup [])
-                        (Some IconKind.Undo)
+                        (Some IconKind.ArrowBackUp)
                         (if history.IsEmpty then
                              Ui.ControlState.Disabled ""
                          else
@@ -711,7 +706,7 @@ module TacticsView =
                         (fun () -> send (TacticsMsg TacticsMsg.UndoTactics))
                     Ui.primaryButton
                         (Localization.resolve TranslationKey.SuggestLineup [])
-                        (Some IconKind.SwapHorizontal)
+                        (Some IconKind.ArrowsExchange)
                         (fun () -> send (TacticsMsg TacticsMsg.QuickPick)) ] ]
 
     // ── Right column: selection ───────────────────────────────────────
@@ -845,7 +840,7 @@ module TacticsView =
                      paddingTop 16f
                      paddingBottom 8f
                      align Align.Center ]
-                   [ UiIcons.draw IconKind.AccountGroupOutline 18f Palette.accent
+                   [ UiIcons.draw IconKind.UsersGroup 18f Palette.accent
                      displayColor
                          (Localization.resolve TranslationKey.TacticsSelection [])
                          16.0

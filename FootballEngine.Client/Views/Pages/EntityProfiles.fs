@@ -11,6 +11,7 @@ open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Routing
 open FootballEngine.Views.Ui
+open Fenix.Icons
 
 module EntityProfiles =
 
@@ -259,7 +260,7 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] code dispatch
-                  Ui.emptyState IconKind.TrophyOutline (tr "País no encontrado" "Country not found") code ]
+                  Ui.emptyState IconKind.Trophy (tr "País no encontrado" "Country not found") code ]
         | Some cd ->
             let comps =
                 gs.Competitions
@@ -365,7 +366,7 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int compId}" dispatch
-                  Ui.emptyState IconKind.TrophyOutline (tr "Competición no encontrada" "Competition not found") "" ]
+                  Ui.emptyState IconKind.Trophy (tr "Competición no encontrada" "Competition not found") "" ]
         | Some comp ->
             let crumbs =
                 [ tr "Mundo" "World", Route.World
@@ -573,7 +574,7 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int clubId}" dispatch
-                  Ui.emptyState IconKind.ShieldOutline (tr "Club no encontrado" "Club not found") "" ]
+                  Ui.emptyState IconKind.Shield (tr "Club no encontrado" "Club not found") "" ]
         | Some club ->
             let countryName =
                 gs.Countries
@@ -736,7 +737,7 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int playerId}" dispatch
-                  Ui.emptyState IconKind.AccountGroupOutline (tr "Jugador no encontrado" "Player not found") "" ]
+                  Ui.emptyState IconKind.UsersGroup (tr "Jugador no encontrado" "Player not found") "" ]
         | Some p ->
             let clubOpt = Player.clubOf p |> Option.bind gs.Clubs.TryFind
 
@@ -918,7 +919,7 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int staffId}" dispatch
-                  Ui.emptyState IconKind.AccountTieOutline (tr "Staff no encontrado" "Staff not found") "" ]
+                  Ui.emptyState IconKind.Tie (tr "Staff no encontrado" "Staff not found") "" ]
         | Some s ->
             let clubOpt = Staff.clubId s |> Option.bind gs.Clubs.TryFind
 
