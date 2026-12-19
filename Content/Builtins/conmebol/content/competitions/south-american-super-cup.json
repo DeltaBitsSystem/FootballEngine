@@ -4,7 +4,7 @@
   "schema": 1,
   "nameKey": "builtin.conmebol:competition/south-american-super-cup.name",
   "domain": {
-    "Name": "South American Super Cup",
+    "Name": "Recopa Sudamericana",
     "Confederation": "CONMEBOL",
     "Format": "SK:SingleLeg:ExtraTimeThenPenalties",
     "Qualification": [

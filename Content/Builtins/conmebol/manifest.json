@@ -37,9 +37,9 @@
     },
     {
       "path": "content/competitions/south-american-super-cup.json",
-      "sha256": "367fa7ae993ffa0d63accfd1436e0436176552d4dee65263c73e114c8e208fa2"
+      "sha256": "a6554ed5d7c3d8757c1d00058abb6098bf4ad3b70f8404eddca435e755b7b916"
     }
   ],
   "signature": null,
-  "packageSha256": "e3bf7c4cd5d932df80786019e794104bf1ee902ec3f2e920ea69498b200c92c6"
+  "packageSha256": "8fedc0871d96c9531fd844f7fff673ee015fc0b0b90e5446d310a8fdf29c353d"
 }

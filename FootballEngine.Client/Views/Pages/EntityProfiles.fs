@@ -36,9 +36,11 @@ module EntityProfiles =
         hstack
             [ widthFill
               paddingVertical 6f
+              gap 12f
               align Align.Center
               borderBottom (stroke Palette.border) ]
-            [ Ui.label (Palette.body 12f Palette.textMuted) labelText [ flex 1f ]; valueEl ]
+            [ Ui.label (Palette.body 12f Palette.textMuted) labelText [ flex 1f; shrink 0f ]
+              valueEl ]
 
     let private attrBar (name: string) (value: int) (color: Color) : Element =
         hstack
@@ -192,6 +194,16 @@ module EntityProfiles =
                                       |> List.filter (fun (_, c) -> c.Nationality = cd.Country.Code)
                                       |> List.length
 
+                                  // The data names a country's leagues even when this career did not generate them.
+                                  let leagueCount =
+                                      gs.Competitions.Values
+                                      |> Seq.filter (fun c ->
+                                          c.Country = Some cd.Country.Code
+                                          && match c.Type with
+                                             | NationalLeague _ -> true
+                                             | _ -> false)
+                                      |> Seq.length
+
                                   Ui.card
                                       [ padding 12f; gap 4f; width 220f ]
                                       [ hstack
@@ -205,12 +217,15 @@ module EntityProfiles =
                                                   [ flex 1f ] ]
                                         Ui.label
                                             (Palette.body 11f Palette.textMuted)
-                                            (sprintf
-                                                "%d %s · %d %s"
-                                                cd.LeagueNames.Length
-                                                (tr "ligas" "leagues")
-                                                clubCount
-                                                (tr "clubes" "clubs"))
+                                            (if leagueCount = 0 then
+                                                 tr "Sin ligas en esta partida" "No leagues in this career"
+                                             else
+                                                 sprintf
+                                                     "%d %s · %d %s"
+                                                     leagueCount
+                                                     (tr "ligas" "leagues")
+                                                     clubCount
+                                                     (tr "clubes" "clubs"))
                                             [] ] ] ]
               if not recentTransfers.IsEmpty then
                   Ui.card
@@ -665,17 +680,18 @@ module EntityProfiles =
                                       (Palette.bodyBold 12f Palette.textMain)
                                       $"{club.Infrastructure.Academy} / {club.Infrastructure.Training} / {club.Infrastructure.Scouting}"
                                       [])
-                              kvRow
-                                  (tr "Competiciones" "Competitions")
-                                  (hstack
-                                      [ gap 8f; wrap Wrap ]
-                                      [ for c in comps ->
-                                            Ui.competitionLink
-                                                c.Name
-                                                c.Id
-                                                (Palette.bodyBold 12f Palette.accent)
-                                                dispatch
-                                                [] ]) ]
+                              vstack
+                                  [ widthFill; gap 6f; paddingVertical 6f ]
+                                  [ Ui.label (Palette.body 12f Palette.textMuted) (tr "Competiciones" "Competitions") []
+                                    hstack
+                                        [ widthFill; gap 8f; wrap Wrap ]
+                                        [ for c in comps ->
+                                              Ui.competitionLink
+                                                  c.Name
+                                                  c.Id
+                                                  (Palette.bodyBold 12f Palette.accent)
+                                                  dispatch
+                                                  [] ] ] ]
                         Ui.card
                             [ flex 1f; padding 16f; gap 6f ]
                             [ Ui.eyebrowColor (tr "Cuerpo Técnico" "Coaching & Staff") Palette.accentAlt []

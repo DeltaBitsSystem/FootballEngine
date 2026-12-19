@@ -1908,8 +1908,10 @@ module MatchView =
                               cornerRadius 4f
                               border (stroke (Palette.hot.WithOpacity 0.33f))
                               background (fill (Palette.hot.WithOpacity 0.13f)) ] ]
-              Ui.ghostButton (tr TranslationKey.AdjustTactics) None (fun () ->
-                  dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ]
+              hstack
+                  []
+                  [ Ui.ghostButton (tr TranslationKey.AdjustTactics) None (fun () ->
+                        dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ] ]
 
     /// The rows of the pre-match scoreboard: crest bar, club name and the goals of the match so far.
     let private scoreboard
@@ -2016,6 +2018,11 @@ module MatchView =
                                    None
                                    startState
                                    (fun () -> dispatch (Navigate(Route.Match(matchId, MatchPhase.Live))))
+                               if not readiness.IsReady then
+                                   Ui.secondaryButton
+                                       (tr TranslationKey.SuggestLineup)
+                                       (Some IconKind.ArrowsExchange)
+                                       (fun () -> dispatch (TacticsMsg TacticsMsg.QuickPick))
                                Ui.secondaryButton (tr TranslationKey.ReviewLineup) None (fun () ->
                                    dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
                                Ui.secondaryButton (tr TranslationKey.ReturnHome) None (fun () ->
