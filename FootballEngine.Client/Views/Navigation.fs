@@ -61,8 +61,8 @@ module Navigation =
           { Title = TranslationKey.Club
             Items =
               [ entry Finances TranslationKey.Finances ClubIcon.finances
-                entry Board TranslationKey.Board IconName.league
-                entry World TranslationKey.NewsFilterWorld IconKind.TrophyOutline ] } ]
+                entry Board TranslationKey.Board IconKind.Briefcase
+                entry World TranslationKey.NewsFilterWorld IconKind.Globe ] } ]
 
     /// Settings sits apart at the foot of the sidebar: it configures the game, it is not a place in the club.
     let settingsItem: NavItem = entry Settings TranslationKey.Settings IconName.settings

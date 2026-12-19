@@ -16,7 +16,12 @@ module UiIcons =
             match cache.TryGetValue kind with
             | true, glyph -> glyph
             | _ ->
-                let glyph = Icon.ofSvg (string kind) [ IconData.path kind ]
+                let glyph =
+                    if IconData.filled kind then
+                        Icon.ofSvgFilled (string kind) (IconData.paths kind)
+                    else
+                        Icon.ofSvg (string kind) (IconData.paths kind)
+
                 cache[kind] <- glyph
                 glyph)
 

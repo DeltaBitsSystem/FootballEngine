@@ -1,6 +1,6 @@
 namespace FootballEngine
 
-/// The icons the app names. Views draw them with the glyphs in `Views/Ui/IconData.fs`.
+/// The icons the app names. Views draw them with the Tabler glyphs `scripts/icons.fsx` writes to `Views/Ui/IconData.fs`.
 type IconKind =
     | AccountGroupOutline
     | AccountTieOutline
@@ -20,6 +20,7 @@ type IconKind =
     | BatteryCharging
     | Binoculars
     | Brain
+    | Briefcase
     | Bullhorn
     | CakeVariantOutline
     | CalendarMonthOutline
@@ -109,3 +110,4 @@ type IconKind =
     | Undo
     | Upload
     | Whistle
+    | Globe
