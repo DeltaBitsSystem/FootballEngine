@@ -120,7 +120,8 @@ jobs:
       - name: Compare combined lines
         run: |
           grep -H '^combined' hashes/*/*.txt
-          count=$(grep -h '^combined' hashes/*/*.txt | sort -u | wc -l)
+          # Windows writes CRLF; a carriage return is not a different hash.
+          count=$(grep -h '^combined' hashes/*/*.txt | tr -d '\r' | sort -u | wc -l)
           # DetMath computes every transcendental the match uses from + - * / and sqrt, so every runner, x64 or
           # ARM64, must play the same 32 matches bit for bit.
           if [ "$count" -eq 1 ]; then
@@ -130,8 +131,7 @@ jobs:
             # The first line of seed 42's trace where a runner parts from Linux x64 is where its arithmetic does.
             for trace in hashes/*/trace-*.txt; do
               echo "== $trace"
-              cmp "$trace" hashes/hash-ubuntu-latest/trace-ubuntu-latest.txt | head -1 || true
-              diff "$trace" hashes/hash-ubuntu-latest/trace-ubuntu-latest.txt | head -6 || true
+              diff <(tr -d '\r' < "$trace") hashes/hash-ubuntu-latest/trace-ubuntu-latest.txt | head -6 || true
             done
             exit 1
           fi
