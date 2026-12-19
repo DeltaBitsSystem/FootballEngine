@@ -405,11 +405,10 @@ module PlayerSteering =
             | _ -> 0.0, 0.0
 
         if dist > 0.05 || leadX <> 0.0 || leadY <> 0.0 then
-            let cond = float frame.Condition.[slot]
 
             // Fatigue scales the whole desired speed: an exhausted player is
             // not just slower — his movement range shrinks with his condition.
-            let fatigue = 1.0 - (1.0 - cond) * float cfg.FatigueSpeedDecay
+            let fatigue = Locomotion.freshness cfg frame.Condition.[slot] frame.Reserve.[slot]
 
             let phaseBoost =
                 match team.Latched.OurPhase with
@@ -451,8 +450,11 @@ module PlayerSteering =
                     shapePace <- true
                     phaseBoost
 
+            // His own legs set the pace: a quick man jogs and sprints quicker than a slow one.
             let runningSpeed =
-                float cfg.JogSpeed + (float cfg.SprintSpeed - float cfg.JogSpeed) * speedMult
+                (float cfg.JogSpeed + (float cfg.SprintSpeed - float cfg.JogSpeed) * speedMult)
+                * Locomotion.topSpeed cfg (MatchWorld.profileOf ctx side slot)
+                / float cfg.SprintSpeed
 
             // A ball pushed ahead at running pace is a ball an opponent beside it can reach; near one, the carrier
             // keeps it under his feet, and that costs pace.
@@ -569,6 +571,9 @@ module PlayerSteering =
             world.State.Clock.Tick > 0<subtick>
             && world.State.Clock.Phase <> ClockPhase.HalfTime
 
+        let critical = float cfg.CriticalSpeed
+        let reserveDistance = float cfg.ReserveDistance
+        let refillSeconds = float cfg.ReserveRefillSeconds
         let effortSpeed = float cfg.ConditionEffortSpeed
         let effortSpeedSq = effortSpeed * effortSpeed
         let effortExp = cfg.ConditionEffortExponent
@@ -579,6 +584,21 @@ module PlayerSteering =
 
             for slot in MatchWorld.activeSlots frame do
                 let c = float frame.Condition.[slot]
+                let vx0 = float frame.VelX.[slot]
+                let vy0 = float frame.VelY.[slot]
+                let speed = sqrt (vx0 * vx0 + vy0 * vy0)
+
+                // The fast reserve (D'): running above critical speed spends it metre by metre; below, it refills
+                // toward full, faster the easier he runs.
+                let reserve = float frame.Reserve.[slot]
+
+                let nextReserve =
+                    if speed > critical then
+                        reserve - (speed - critical) * dt / reserveDistance
+                    else
+                        reserve + (1.0 - reserve) * (1.0 - speed / critical) * dt / refillSeconds
+
+                frame.Reserve.[slot] <- float32 (MatchMath.clamp01 nextReserve)
 
                 if ticking then
                     // Tiredness follows effort: condition decays by actual
@@ -595,7 +615,10 @@ module PlayerSteering =
 
                         MatchMath.clamp cfg.ConditionEffortFloor 1.0 effort
 
-                    let stored = float32 (MatchMath.clamp01 (c - decay * running))
+                    // A fitter man pays less for the same running.
+                    let stamina = float (MatchWorld.profileOf ctx side slot).Stamina / 100.0
+                    let cost = max 0.2 (1.0 + float cfg.StaminaDrainGain * (0.6 - stamina))
+                    let stored = float32 (MatchMath.clamp01 (c - decay * running * cost))
                     let next = float stored
                     frame.Condition.[slot] <- stored
 

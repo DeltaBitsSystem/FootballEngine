@@ -481,8 +481,9 @@ module PlayerStories =
                     gs.PendingNegotiations
                     |> Map.filter (fun _ n -> not (retiredIds.Contains n.PlayerId)) }
 
-        // A lineup with a hole is unplayable (and the user's tactics must survive), so each vacated slot takes the
-        // best remaining squad player not already in it; only a squad with no one left leaves the slot empty.
+        // A lineup with a hole is unplayable (and the user's tactics must survive), so the vacated slots take the
+        // best remaining squad players not already in it, each near his own position; only a squad with no one left
+        // leaves a slot empty.
         let relined =
             (withoutRetirees, affectedClubs)
             ||> List.fold (fun state clubId ->
@@ -501,31 +502,7 @@ module PlayerStories =
                                 else
                                     slot)
 
-                        let filled =
-                            slots
-                            |> List.fold
-                                (fun (acc: LineupSlot list) (slot: LineupSlot) ->
-                                    match slot.PlayerId with
-                                    | Some _ -> acc
-                                    | None ->
-                                        let used =
-                                            acc |> List.choose (fun (s: LineupSlot) -> s.PlayerId) |> Set.ofList
-
-                                        match
-                                            LineupOps.bestForPosition
-                                                (squad |> List.filter (fun p -> not (used.Contains p.Id)))
-                                                slot.Role
-                                        with
-                                        | Some replacement ->
-                                            acc
-                                            |> List.map (fun (s: LineupSlot) ->
-                                                if s.Index = slot.Index then
-                                                    { s with
-                                                        PlayerId = Some replacement.Id }
-                                                else
-                                                    s)
-                                        | None -> acc)
-                                slots
+                        let filled = LineupOps.fillOpen squad slots
 
                         { lineup with Slots = filled }))
                     state)

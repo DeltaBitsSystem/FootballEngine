@@ -557,12 +557,51 @@ module BeliefFit =
     /// Audits the beliefs and the shot outcomes of `n` corpus matches without fitting anything.
     let report (cfg: BalanceConfig) (n: int) (seedBase: uint64) = summary (collect cfg n seedBase)
 
+    let private overrides (cfg: BalanceConfig) =
+        let e = cfg.ExpectedValue
+
+        let fields =
+            [ "ThreatFloor", e.ThreatFloor
+              "ThreatPeak", e.ThreatPeak
+              "ThreatDecay", float e.ThreatDecay
+              "ThreatWidthPower", e.ThreatWidthPower
+              "ShotChanceScale", e.ShotChanceScale
+              "ShotChanceAnglePower", e.ShotChanceAnglePower
+              "ShotFinishingFloor", e.ShotFinishingFloor
+              "ShotPressureShare", e.ShotPressureShare
+              "ShotBlockShare", e.ShotBlockShare
+              "PassMarginScale", e.PassMarginScale
+              "PassCompletionCeiling", e.PassCompletionCeiling
+              "PassCompletionFloor", e.PassCompletionFloor
+              "PassSkillSteps", e.PassSkillSteps
+              "PassMarginCentre", e.PassMarginCentre
+              "CarryKeepBase", e.CarryKeepBase
+              "CarrySkillWeight", e.CarrySkillWeight
+              "CarryPressurePenalty", e.CarryPressurePenalty
+              "CarryBlockPenalty", e.CarryBlockPenalty
+              "CarryAdvance", float e.CarryAdvance
+              "LossNear", e.LossNear
+              "LossFloor", e.LossFloor
+              "LossRange", float e.LossRange
+              "SupportRelief", e.SupportRelief
+              "CrossBaseSuccess", e.CrossBaseSuccess
+              "HeaderConversion", e.HeaderConversion
+              "CrossRetention", e.CrossRetention
+              "ClearConcession", e.ClearConcession ]
+
+        fields
+        |> List.map (fun (name, value) -> sprintf "--set ExpectedValue.%s=%.5g" name value)
+        |> String.concat " "
+
     /// `rounds` rounds of: play `n` corpus matches with the current beliefs, fit both beliefs to what happened, move
     /// halfway toward the fit. Prints each round and the final values as overrides.
     let run (cfg: BalanceConfig) (n: int) (rounds: int) (seedBase: uint64) =
         let mutable current = cfg
 
         for round in 1..rounds do
+            if round > 1 then
+                printfn "round %d plays: %s" round (overrides current)
+
             let corpus = collect current n seedBase
             let e = current.ExpectedValue
             printf "round %d: " round
@@ -653,38 +692,4 @@ module BeliefFit =
                             CrossRetention = mean e.CrossRetention retention
                             ClearConcession = mean e.ClearConcession clear } }
 
-        let e = current.ExpectedValue
-
-        let fields =
-            [ "ThreatFloor", e.ThreatFloor
-              "ThreatPeak", e.ThreatPeak
-              "ThreatDecay", float e.ThreatDecay
-              "ThreatWidthPower", e.ThreatWidthPower
-              "ShotChanceScale", e.ShotChanceScale
-              "ShotChanceAnglePower", e.ShotChanceAnglePower
-              "ShotFinishingFloor", e.ShotFinishingFloor
-              "ShotPressureShare", e.ShotPressureShare
-              "ShotBlockShare", e.ShotBlockShare
-              "PassMarginScale", e.PassMarginScale
-              "PassCompletionCeiling", e.PassCompletionCeiling
-              "PassCompletionFloor", e.PassCompletionFloor
-              "PassSkillSteps", e.PassSkillSteps
-              "PassMarginCentre", e.PassMarginCentre
-              "CarryKeepBase", e.CarryKeepBase
-              "CarrySkillWeight", e.CarrySkillWeight
-              "CarryPressurePenalty", e.CarryPressurePenalty
-              "CarryBlockPenalty", e.CarryBlockPenalty
-              "CarryAdvance", float e.CarryAdvance
-              "LossNear", e.LossNear
-              "LossFloor", e.LossFloor
-              "LossRange", float e.LossRange
-              "SupportRelief", e.SupportRelief
-              "CrossBaseSuccess", e.CrossBaseSuccess
-              "HeaderConversion", e.HeaderConversion
-              "CrossRetention", e.CrossRetention
-              "ClearConcession", e.ClearConcession ]
-
-        fields
-        |> List.map (fun (name, value) -> sprintf "--set ExpectedValue.%s=%.5g" name value)
-        |> String.concat " "
-        |> printfn "beliefs: %s"
+        printfn "beliefs: %s" (overrides current)

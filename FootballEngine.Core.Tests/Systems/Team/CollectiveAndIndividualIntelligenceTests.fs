@@ -98,9 +98,12 @@ module CollectiveAndIndividualIntelligenceTests =
                   let world = TestBuilders.minimalWorld ()
                   let home = world.Home.Frame
                   let away = world.Away.Frame
-                  // Move away defenders far back except one presser right on Home slot 5.
+                  // Move away defenders far back, toward their own goal, except one presser right on Home slot 5: the
+                  // offside line is then deep and the return pocket ahead of the carrier is open.
+                  let toGoal = float32 (MatchMath.goalDirection ClubSide.Home)
+
                   for s in MatchWorld.activeSlots away do
-                      away.PosX.[s] <- -35.0f
+                      away.PosX.[s] <- 35.0f * toGoal
                       away.PosY.[s] <- 0.0f
 
                   home.PosX.[5] <- 10.0f

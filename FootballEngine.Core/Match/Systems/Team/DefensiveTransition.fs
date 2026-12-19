@@ -17,32 +17,19 @@ module TransitionGeometry =
 
         let speed =
             (float cfg.JogSpeed + (float cfg.SprintSpeed - float cfg.JogSpeed) * effort)
-            * (1.0 - (1.0 - float frame.Condition[slot]) * cfg.FatigueSpeedDecay)
-        // Mirror Steering's acceleration cap so the estimate cannot assume an instant sprint.
-        let acceleration = float cfg.Acceleration * max 0.1 (min 1.0 cfg.Smoothing)
-
-        let initial =
-            if distance = 0.0 then
-                0.0
-            else
-                MatchMath.clamp
-                    0.0
-                    speed
-                    ((float frame.VelX[slot] * dx + float frame.VelY[slot] * dy)
-                     / sqrt (dx * dx + dy * dy))
-
-        let accelerateDistance = (speed * speed - initial * initial) / (2.0 * acceleration)
+            * Locomotion.freshness cfg frame.Condition[slot] frame.Reserve[slot]
 
         let seconds =
             if distance = 0.0 then
                 0.0
             elif speed <= 0.0 then
                 System.Double.PositiveInfinity
-            elif distance <= accelerateDistance then
-                (sqrt (initial * initial + 2.0 * acceleration * distance) - initial)
-                / acceleration
             else
-                (speed - initial) / acceleration + (distance - accelerateDistance) / speed
+                let initial =
+                    (float frame.VelX[slot] * dx + float frame.VelY[slot] * dy)
+                    / sqrt (dx * dx + dy * dy)
+
+                Locomotion.timeToCover speed (float cfg.SprintTau) initial distance
 
         seconds * 1.0<second>
 

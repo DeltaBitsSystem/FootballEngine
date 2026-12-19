@@ -878,6 +878,45 @@ module SetPieceExecutionTests =
                           RestartPhase.Authorized
                           "the lawful wait is bounded")
 
+              testCase
+                  "a restart the rules refuse for good is still taken, a whole lawful wait after the last one"
+                  (fun _ ->
+                      let cfg = ctx.Config.SetPiece
+
+                      let phaseAt (seconds: float) =
+                          let world, plan = planned SetPieceKind.FreeKick home 10.0 5.0
+
+                          let blocker =
+                              plan.Targets |> Array.find (fun t -> t.Side = home && t.Player <> plan.Executor)
+
+                          let slot = MatchWorld.slotIndex ctx home blocker.Player
+                          // A team-mate standing on the ball breaks the clearance rule, and nothing moves him off it.
+                          place world home slot (float plan.Spot.X + 0.2) (float plan.Spot.Y)
+
+                          withFlow world (restartOf plan RestartPhase.Positioning 0<subtick>)
+
+                          world.State <-
+                              { world.State with
+                                  Tick = int (round (seconds * perSecond)) * 1<subtick> }
+
+                          let _ = RestartController.step sctx (Rng.ofSeed 2UL) world (buffer ())
+                          (restartState world).Phase, plan
+
+                      let _, plan = phaseAt 0.0
+                      let prep = RestartController.preparationOf cfg plan / 1.0<second>
+                      let cap = prep + cfg.MaxSetupExtraSeconds / 1.0<second>
+                      let lawfulWait = cfg.RestartLawfulMaxWait / 1.0<second>
+
+                      Expect.equal
+                          (fst (phaseAt (cap + lawfulWait + 1.0)))
+                          RestartPhase.Positioning
+                          "a restart the rules refuse waits past every ordinary wait"
+
+                      Expect.equal
+                          (fst (phaseAt (cap + 2.0 * lawfulWait + 0.1)))
+                          RestartPhase.Authorized
+                          "but not for ever: a match never stalls on one restart")
+
               testCase "a free kick is not authorized while an opponent is still running in toward the ball" (fun _ ->
                   let cfg = ctx.Config.SetPiece
 

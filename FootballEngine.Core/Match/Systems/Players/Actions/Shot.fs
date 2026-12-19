@@ -92,15 +92,10 @@ module Shot =
             * (if misHit then a.ShotMisHitSpread else 1.0)
 
         let reach = sqrt (goalDistanceX * goalDistanceX + (intendedY - float y) ** 2.0)
-        let struct (lateralError, rng3) = Rng.normal 0.0 (error * reach) rng2
-
-        let struct (verticalError, rng4) =
-            Rng.normal 0.0 (error * a.ShotVerticalErrorRatio * reach) rng3
-
         let lift = if misHit then a.ShotMisHitLift * reach else 0.0
-        let aimY = intendedY + lateralError
+        let aimY = intendedY
         // A strike aimed below the ground is a skidding shot along the turf.
-        let aimZ = max 0.0 (intendedZ + verticalError + lift)
+        let aimZ = max 0.0 (intendedZ + lift)
 
         // Tucking a finish inside the post is done with the side of the foot, so placement costs power: the keeper
         // gets more time on the shots aimed furthest from him. From range the side foot gives way to the instep,
@@ -110,13 +105,12 @@ module Shot =
             + float cfg.Actions.ShotSpeedStrength * float p.Strength / 100.0
 
         let speed =
-            min
-                (float cfg.Ball.MaxShotSpeed)
-                (power * (1.0 - cfg.Actions.ShotPlacementSpeedCost * placement * sideFoot))
+            power
+            * (1.0 - cfg.Actions.ShotPlacementSpeedCost * placement * sideFoot)
             * (if misHit then a.ShotMisHitPace else 1.0)
 
         // Placed finishes curl the ball back toward the aim point; the solver keeps the target, only the path bends.
-        let struct (curl, rng') = Rng.uniform 0.0 1.0 rng4
+        let struct (curl, rng') = Rng.uniform 0.0 1.0 rng2
 
         let curlSpin =
             float cfg.Actions.ShotCurlSpin * curl * float p.Finishing / 100.0
@@ -162,6 +156,7 @@ module Shot =
                 StrikeKind.Shot
                 (SimTick.ofSubTicks tick)
                 ExecutionContext.OpenPlay
+            |> BallPhysics.withAim error a.ShotVerticalErrorRatio
 
         let arrival =
             tick

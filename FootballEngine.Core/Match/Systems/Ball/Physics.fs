@@ -51,7 +51,16 @@ module BallPhysics =
           IntendedTarget = intendedTarget
           StrikeKind = strikeKind
           ContactTick = contactTick
-          ExecutionContext = executionContext }
+          ExecutionContext = executionContext
+          AimSigma = 0.0
+          AimVertical = 0.0 }
+
+    /// A strike that carries the aim error of its own model: `sigma` radians on the line to the target and `vertical`
+    /// times that above and below it.
+    let withAim (sigma: float) (vertical: float) (impulse: BallImpulse) : BallImpulse =
+        { impulse with
+            AimSigma = sigma
+            AimVertical = vertical }
 
     let withRestartId (restartId: RestartId) (impulse: BallImpulse) : BallImpulse =
         { impulse with
@@ -71,64 +80,6 @@ module BallPhysics =
             (forwardX * float angular.Top + forwardY * float angular.Roll)
             * 1.0<radianPerSecond>
           Z = angular.Side }
-
-    let strikeContact (cfg: BallConfig) (ball: BallState) (impulse: BallImpulse) : Vec3 * AngularVelocity =
-        let desired = worldSpin impulse.LinearVelocity impulse.AngularVelocity
-
-        let dx, dy, dz =
-            float (impulse.LinearVelocity.X - ball.Position.Vx),
-            float (impulse.LinearVelocity.Y - ball.Position.Vy),
-            float (impulse.LinearVelocity.Z - ball.Position.Vz)
-
-        let sx, sy, sz =
-            float (desired.X - ball.Spin.X), float (desired.Y - ball.Spin.Y), float (desired.Z - ball.Spin.Z)
-
-        let squared = dx * dx + dy * dy + dz * dz
-        let radius = float cfg.Radius
-        let inertia = cfg.InertiaRatio * radius * radius
-
-        let tx, ty, tz =
-            if squared < 1e-10 then
-                0.0, 0.0, 0.0
-            else
-                inertia * (dy * sz - dz * sy) / squared,
-                inertia * (dz * sx - dx * sz) / squared,
-                inertia * (dx * sy - dy * sx) / squared
-
-        let tangentLength = sqrt (tx * tx + ty * ty + tz * tz)
-
-        let scale =
-            if tangentLength > radius then
-                radius / tangentLength
-            else
-                1.0
-
-        let tx, ty, tz = tx * scale, ty * scale, tz * scale
-
-        let normal =
-            if squared < 1e-10 then
-                0.0
-            else
-                -sqrt(max 0.0 (radius * radius - tx * tx - ty * ty - tz * tz)) / sqrt squared
-
-        let rx, ry, rz = tx + dx * normal, ty + dy * normal, tz + dz * normal
-        // r cross delta-v divided by shell inertia ties spin to the actual off-centre impulse.
-        let wx = float ball.Spin.X + (ry * dz - rz * dy) / inertia
-        let wy = float ball.Spin.Y + (rz * dx - rx * dz) / inertia
-        let wz = float ball.Spin.Z + (rx * dy - ry * dx) / inertia
-
-        let speed =
-            max 1e-10 (sqrt (float impulse.LinearVelocity.X ** 2.0 + float impulse.LinearVelocity.Y ** 2.0))
-
-        let fx, fy =
-            float impulse.LinearVelocity.X / speed, float impulse.LinearVelocity.Y / speed
-
-        { X = ball.Position.X + rx * 1.0<meter>
-          Y = ball.Position.Y + ry * 1.0<meter>
-          Z = ball.Position.Z + cfg.Radius + rz * 1.0<meter> },
-        { Top = (-fy * wx + fx * wy) * 1.0<radianPerSecond>
-          Side = wz * 1.0<radianPerSecond>
-          Roll = (fx * wx + fy * wy) * 1.0<radianPerSecond> }
 
     /// Every kick enters the ball state through this function. ArrivalGate is
     /// only a candidate-search hint; the contact system still observes the
@@ -218,12 +169,10 @@ module BallPhysics =
             then
                 rng
             else
-                let updated =
-                    BallDynamics.integrate
-                        ctx.Ctx.Config.Ball
-                        (float (SimulationClock.dt ctx.Clock))
-                        world.State.Tick
-                        ball
+                BallDynamics.integrateInPlace
+                    ctx.Ctx.Config.Ball
+                    (float (SimulationClock.dt ctx.Clock))
+                    world.State.Tick
+                    ball
 
-                MatchWorld.updateBall world (fun _ -> updated)
                 rng

@@ -1098,7 +1098,7 @@ module Planner =
 
                    let cap =
                        float ctx.Config.Movement.SprintSpeed
-                       * (1.0 - (1.0 - float f.Condition[s]) * ctx.Config.Movement.FatigueSpeedDecay)
+                       * Locomotion.freshness ctx.Config.Movement f.Condition[s] f.Reserve[s]
 
                    let scale = if speed > cap && speed > 0.0 then cap / speed else 1.0
 
@@ -1182,7 +1182,7 @@ module Planner =
 
                 let cap =
                     float ctx.Config.Movement.SprintSpeed
-                    * (1.0 - (1.0 - float f.Condition[s]) * ctx.Config.Movement.FatigueSpeedDecay)
+                    * Locomotion.freshness ctx.Config.Movement f.Condition[s] f.Reserve[s]
 
                 let scale = if speed > cap && speed > 0.0 then cap / speed else 1.0
                 vx[i] <- float f.VelX[s] * scale

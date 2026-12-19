@@ -26,6 +26,7 @@
     <Compile Include="Systems\Ball\OutcomeTests.fs"/>
     <Compile Include="Systems\Ball\PossessionTests.fs"/>
     <Compile Include="Systems\Ball\StrikeTechniqueTests.fs"/>
+    <Compile Include="Systems\Ball\SwingTests.fs"/>
     <Compile Include="Systems\Players\KeeperSaveTests.fs"/>
     <Compile Include="Systems\Players\ShotBlockTests.fs"/>
     <Compile Include="Systems\Players\AerialPlayTests.fs"/>
@@ -42,11 +43,14 @@
     <Compile Include="Systems\Referee\CardsTests.fs"/>
     <Compile Include="Systems\Ball\GoalDetectionTests.fs"/>
     <Compile Include="Systems\Ball\BallFlightTests.fs"/>
+    <Compile Include="Systems\Ball\EnvironmentTests.fs"/>
     <Compile Include="Systems\Players\PerceptionTests.fs"/>
     <Compile Include="Systems\Players\DecisionTests.fs"/>
     <Compile Include="Systems\Players\PlannerTests.fs"/>
     <Compile Include="Systems\Players\PlannerEvaluatorTests.fs"/>
     <Compile Include="Systems\Players\SteeringTests.fs"/>
+    <Compile Include="Systems\Players\AgencyTests.fs"/>
+    <Compile Include="Systems\Players\LocomotionTests.fs"/>
     <Compile Include="Systems\Players\ChainIntegrationTests.fs"/>
     <Compile Include="Systems\Players\ChainLifetimeTests.fs"/>
     <Compile Include="Systems\Players\PlannerBudgetTests.fs"/>
@@ -71,6 +75,7 @@
     <Compile Include="Systems\Team\FieldEvaluatorTests.fs"/>
     <Compile Include="Systems\Team\LateralPairsTests.fs"/>
     <Compile Include="Kernels\RaceTests.fs"/>
+    <Compile Include="Kernels\DetMathTests.fs"/>
     <Compile Include="Kernels\RollTableTests.fs"/>
     <Compile Include="Systems\Team\InterceptTableTests.fs"/>
     <Compile Include="Systems\Team\InterceptPressingTests.fs"/>

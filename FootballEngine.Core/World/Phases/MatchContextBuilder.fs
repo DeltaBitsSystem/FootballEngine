@@ -292,7 +292,21 @@ module MatchContextBuilder =
             else
                 MatchTieResolution.ExtraTimeThenPenalties
 
-    let build (gs: GameState) (fixture: MatchFixture) (config: BalanceConfig) : MatchContext option =
+    /// Fixture identity splits one execution's stream without depending on worker order.
+    let seedOf (executionSeed: uint64) (fixtureId: MatchId) : uint64 =
+        MatchSeed.ofMatch (uint64 (int fixtureId)) 0UL executionSeed
+
+    /// The pitch and weather a career fixture is played in: drawn from its match seed and calendar month.
+    let environmentOf (gs: GameState) (fixture: MatchFixture) : MatchEnvironment =
+        MatchEnvironment.draw (seedOf gs.ExecutionSeed fixture.Id) fixture.ScheduledDate.Month
+
+    /// The context of a fixture played in `environment`; `build` is the career's, with the environment drawn.
+    let buildIn
+        (environment: MatchEnvironment)
+        (gs: GameState)
+        (fixture: MatchFixture)
+        (config: BalanceConfig)
+        : MatchContext option =
         option {
             let! hc = GameState.headCoach fixture.HomeClubId gs
             let! ac = GameState.headCoach fixture.AwayClubId gs
@@ -320,9 +334,15 @@ module MatchContextBuilder =
                   HomeParticipants = hp
                   AwayParticipants = ap
                   SubstitutionRules = substitutionRules
-                  Config = config
+                  Config =
+                    { config with
+                        Ball = MatchEnvironment.ballConfig environment config.Ball }
+                  Environment = environment
                   TieResolution = tieResolutionOf gs fixture }
         }
+
+    let build (gs: GameState) (fixture: MatchFixture) (config: BalanceConfig) : MatchContext option =
+        buildIn (environmentOf gs fixture) gs fixture config
 
     /// The plans both sides take onto the pitch, read from the same lineups the context is built from.
     let fieldedPlans (gs: GameState) (fixture: MatchFixture) : FieldedPlans option =
@@ -334,19 +354,6 @@ module MatchContextBuilder =
                 { Home = TacticalPlan.fromLineup home
                   Away = TacticalPlan.fromLineup away }
         }
-
-    /// Save-aware helper: derives effective BalanceConfig from SaveSettings (Save > default).
-    let buildWithSave
-        (gs: GameState)
-        (fixture: MatchFixture)
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        : MatchContext option =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        build gs fixture balance
-
-    // Fixture identity splits one execution's stream without depending on worker order.
-    let seedOf (executionSeed: uint64) (fixtureId: MatchId) : uint64 =
-        MatchSeed.ofMatch (uint64 (int fixtureId)) 0UL executionSeed
 
     /// Injured player ids from the engine event stream.
     let injuredOf (events: MatchEvent list) : Set<PlayerId> =

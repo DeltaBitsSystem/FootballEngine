@@ -187,10 +187,12 @@ module KeeperSave =
                 else
                     0.0
 
-            // Full-stretch saves are less precise, and a well-positioned keeper places his hands better.
+            // The hands go where the push-off sends them: an error in its direction misplaces them in proportion to
+            // how far they travel, so a full-stretch save is less precise than one beside him. A well-set keeper
+            // pushes off truer.
             let sigma =
-                float cfg.HandError
-                * (0.3 + 0.7 * stretch)
+                float cfg.PushOffError
+                * required
                 * (1.0 - 0.5 * float profile.Positioning / 100.0)
 
             let struct (errorY, rng1) = Rng.normal 0.0 sigma rng
@@ -288,27 +290,29 @@ module KeeperSave =
                 && dx * dx + dy * dy <= float cfg.SmotherReach * float cfg.SmotherReach
             then
                 let keeper = MatchWorld.profileOf ctx.Ctx side slot
+                let distance = sqrt (dx * dx + dy * dy)
 
-                let skill =
-                    match carrierOpt with
-                    | ValueSome(struct (carrierSide, carrier)) ->
-                        let carrierDribbling =
-                            match MatchWorld.slotOf ctx.Ctx carrierSide carrier with
-                            | ValueSome carrierSlot ->
-                                float (MatchWorld.profileOf ctx.Ctx carrierSide carrierSlot).Dribbling
-                            | ValueNone -> 60.0
+                // Going down on the ball is a race: his hands get there after the set-up and a dive over what his arms
+                // do not already reach; an opponent's boot gets there at his own run. Whoever is first has it, so a
+                // carrier who keeps the ball at his feet is never beaten to it, and one who pushes it ahead can be.
+                let keeperSeconds =
+                    if distance <= float cfg.ArmReach then
+                        0.0
+                    else
+                        float cfg.DiveSetup
+                        + (distance - float cfg.ArmReach)
+                          / (float cfg.DiveSpeed * (0.75 + 0.5 * float keeper.Agility / 100.0))
 
-                        MatchMath.clamp01 (
-                            0.5
-                            + (0.5 * float keeper.Agility + 0.5 * float keeper.Positioning - carrierDribbling)
-                              / 100.0
-                        )
-                    | ValueNone -> float cfg.LooseBallGatherShare
+                let opponentSeconds =
+                    SpatialControl.fastestOutfieldArrival
+                        ctx.Ctx.Config.Movement
+                        (float ctx.Ctx.Config.Ball.FootReach)
+                        (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+                        -1
+                        (float ball.Position.X)
+                        (float ball.Position.Y)
 
-                let perTick = float cfg.SmotherRate * skill / float ctx.Clock.SubTicksPerSecond
-                let struct (roll, rng1) = Rng.uniform 0.0 1.0 rng
-
-                if roll < perTick then
+                if keeperSeconds < opponentSeconds then
                     let tick = world.State.Tick
                     let pid = team.RosterIds[slot]
 
@@ -357,7 +361,7 @@ module KeeperSave =
                                     Vy = 0.0<meterPerSecond>
                                     Vz = 0.0<meterPerSecond> } })
 
-                rng1
+                rng
             else
                 rng
         | _ -> rng

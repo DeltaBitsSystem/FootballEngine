@@ -72,8 +72,15 @@ module MatchInput =
 
         let context = input.Context
 
-        if context.Config <> input.EffectiveConfig.Balance then
+        if
+            { context.Config with
+                Ball = input.EffectiveConfig.Balance.Ball }
+            <> input.EffectiveConfig.Balance
+        then
             errors.Add "Match context and effective configuration must describe the same resolved balance."
+
+        for message in ConfigValidation.validateBall context.Config.Ball do
+            errors.Add message
 
         if context.HomeClub.Id = context.AwayClub.Id then
             errors.Add "Home and away clubs must have distinct identities."

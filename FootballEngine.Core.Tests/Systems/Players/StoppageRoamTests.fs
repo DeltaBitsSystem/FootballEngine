@@ -724,7 +724,7 @@ module StoppageRoamTests =
                       "both sides stop"
 
                   Expect.equal world.Roam.Value.KickerSlot -1 "there is no kick-off to go to"
-                  let accel = float ctx.Config.Movement.Acceleration
+                  let accel = Locomotion.averagePropulsion ctx.Config.Movement
 
                   for (side, slot, x0, y0), (_, _, x1, y1) in Array.zip start (snapshot world) do
                       Expect.equal (speedOf world side slot) 0.0 $"{side} {slot} has stopped"
@@ -858,9 +858,10 @@ module StoppageRoamTests =
                               1.0
                               $"{side} {slot} is back in his half when the kick-off is awarded"
 
-                      // The kick-off is taken within its preparation and a little settling, not at the referee's limit.
+                      // The kick-off is taken within its preparation, a little settling and the taker's walk-up to the
+                      // ball, not at the referee's limit.
                       let awarded = world.State.Tick
-                      let budget = defaults.Config.SetPiece.KickOffPrep + 4.0<second>
+                      let budget = defaults.Config.SetPiece.KickOffPrep + 4.5<second>
 
                       while world.State.Flow <> MatchFlow.Live
                             && float (world.State.Tick - awarded) / float perSecond < float budget + 30.0 do

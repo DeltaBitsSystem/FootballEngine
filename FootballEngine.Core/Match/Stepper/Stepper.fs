@@ -414,7 +414,7 @@ module Stepper =
         // The barrier: the body's verdicts go to cognition and cognition's decisions to the body. The slot cache
         // is filled here because neither half may rebuild a structure the other is reading.
         let scratch = schedule.Scratch
-        CognitionLatch.latchAll world
+        CognitionLatch.latchAll ctx.Ctx ctx.Clock.SubTicksPerSecond world flags
         MatchWorld.activeSlots world.Home.Frame |> ignore
         MatchWorld.activeSlots world.Away.Frame |> ignore
 

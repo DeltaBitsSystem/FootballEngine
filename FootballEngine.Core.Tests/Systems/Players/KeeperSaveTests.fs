@@ -155,7 +155,7 @@ module KeeperSaveTests =
 
     /// The away keeper stands 4 m off his line; the ball sits `gap` metres in front of him, at `speed` m/s toward
     /// the goal, either at a home carrier's boot or loose. Only the keeper system runs, for two seconds.
-    let private contestWith (config: BalanceConfig) (gap: float) (carried: bool) (speed: float) =
+    let private contestFrom (config: BalanceConfig) (gap: float) (carried: bool) (speed: float) (atFeet: bool) =
         let ctx = { ctx with Config = config }
         let sctx = { sctx with Ctx = ctx }
         let world = MatchFactory.create ctx
@@ -173,6 +173,12 @@ module KeeperSaveTests =
         away.Frame.PosY[keeper] <- 0.0f
         let carrier = ctx.HomeLineup.Profiles[9].Id
         let ballX = keeperX - gap * towardGoal
+
+        if atFeet then
+            let home = world.Home
+            let carrierSlot = 9
+            home.Frame.PosX[carrierSlot] <- float32 ballX
+            home.Frame.PosY[carrierSlot] <- 0.0f
 
         world.State <-
             { world.State with
@@ -217,7 +223,14 @@ module KeeperSaveTests =
 
         List.ofSeq won, held
 
+    let private contestWith config gap carried speed =
+        contestFrom config gap carried speed false
+
     let private contest = contestWith BalanceConfig.defaultConfig
+
+    /// The carrier stands on the ball he carries, `gap` metres from the keeper.
+    let private contestAtFeet gap =
+        contestFrom BalanceConfig.defaultConfig gap true 0.0 true
 
     let keeperSaveTests =
         testList
@@ -231,7 +244,18 @@ module KeeperSaveTests =
               testCase "a keeper gets down to a low shot beside him" (fun _ ->
                   // A ground shot 1.6 m wide from 16 m at 22 m/s arrives in ~0.75 s: a routine save, made by
                   // collapsing sideways. Reach measured only from a standing shoulder put it 2 m away and out of reach.
-                  let outcome = shoot 16.0 1.6 22.0 0.0
+                  // A clean push-off: the reach is what this measures, not the scatter of a dive.
+                  let outcome =
+                      shootWith
+                          { BalanceConfig.defaultConfig with
+                              Keeper =
+                                  { BalanceConfig.defaultConfig.Keeper with
+                                      PushOffError = 0.0 } }
+                          16.0
+                          1.6
+                          22.0
+                          0.0
+
                   Expect.isTrue outcome.Dived $"he goes down to it\n{explain outcome}"
                   Expect.isTrue outcome.Saved $"and gets his gloves on it\n{explain outcome}")
 
@@ -243,15 +267,22 @@ module KeeperSaveTests =
               testCase "a quicker reaction turns a goal into a save" (fun _ ->
                   // 9 m at 26 m/s leaves 0.35 s for a ball 1.8 m wide: the default reaction leaves too little dive,
                   // a keeper who reads the strike 0.2 s sooner covers it.
+                  // A clean push-off in both, so only the reaction differs.
+                  let exact =
+                      { BalanceConfig.defaultConfig with
+                          Keeper =
+                              { BalanceConfig.defaultConfig.Keeper with
+                                  PushOffError = 0.0 } }
+
                   let shot config = shootWith config 9.0 1.8 26.0 0.5
-                  let slow = shot BalanceConfig.defaultConfig
+                  let slow = shot exact
 
                   let quick =
                       shot
-                          { BalanceConfig.defaultConfig with
+                          { exact with
                               Keeper =
-                                  { BalanceConfig.defaultConfig.Keeper with
-                                      ReactionBase = BalanceConfig.defaultConfig.Keeper.ReactionBase - 0.2<second> } }
+                                  { exact.Keeper with
+                                      ReactionBase = exact.Keeper.ReactionBase - 0.2<second> } }
 
                   Expect.isFalse slow.Saved $"the default keeper is beaten\n{explain slow}"
                   Expect.isTrue quick.Saved $"the quicker keeper saves it\n{explain quick}")
@@ -276,7 +307,9 @@ module KeeperSaveTests =
                           28.0
                           0.6
 
-                  Expect.isTrue noBody.Crossed $"without his body in the way the same shot goes in\n{explain noBody}")
+                  // Without the set body the shot waits on his reaction: his hands are late, and only whatever part of
+                  // him the ball strikes in the contact solver decides where it goes.
+                  Expect.isFalse noBody.Saved $"without his set body his hands do not stop it\n{explain noBody}")
 
               testCase "a keeper smothers a carrier's ball at his feet in his box" (fun _ ->
                   let won, held = contest 1.0 true 1.0
@@ -295,17 +328,8 @@ module KeeperSaveTests =
                   Expect.isEmpty won "nothing to win 4 m away"
                   Expect.isFalse held "the carrier keeps the ball"
 
-                  let never, _ =
-                      contestWith
-                          { BalanceConfig.defaultConfig with
-                              Keeper =
-                                  { BalanceConfig.defaultConfig.Keeper with
-                                      SmotherRate = 0.0 } }
-                          1.0
-                          true
-                          1.0
-
-                  Expect.isEmpty never "with no smother rate he never dives on it")
+                  let never, _ = contestAtFeet 1.0
+                  Expect.isEmpty never "a carrier with the ball at his feet is never beaten to it")
 
               testCase "a keeper gathers a slow loose ball in his box but not a driven one" (fun _ ->
                   let slow, held = contest 1.0 false 2.0

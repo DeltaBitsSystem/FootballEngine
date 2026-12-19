@@ -229,6 +229,8 @@ type TeamFrame =
         mutable ContactState: BodyContactState[]
         mutable ContactActions: ContactAction option[]
         mutable Condition: float32[]
+        /// Fast energy reserve in [0, 1]: running above critical speed spends it, easier running refills it.
+        mutable Reserve: float32[]
         mutable Mental: MentalFrame
         mutable Intent: IntentFrame
         /// The intentions and shape as cognition left them on the previous tick: what the body steers by. The
@@ -242,6 +244,17 @@ type TeamFrame =
         /// How the body ended the intention it steered by (ExitTrigger codes). Written by the body, handed back to
         /// cognition by the next latch, so the body never writes an intention cognition is still deciding.
         mutable SteerExit: byte[]
+        /// The tick until which a player's body still follows the plan it had before the last event he has not yet
+        /// perceived: each man reacts after his own latency, so the pitch answers a change in a wave, not as one block.
+        mutable ReactAt: int<subtick>[]
+        /// Each man's own rhythm of looks at the play (ticks) and its phase, cached for the player who holds the slot.
+        mutable AttentionPeriod: int[]
+        mutable AttentionPhase: int[]
+        mutable AttentionOwner: int[]
+        /// Until this tick the body is committed to a movement it cannot cancel (a plant on the wrong foot, a hard
+        /// stop, a strike's follow-through), and its acceleration is scaled by MotorCommitScale.
+        mutable MotorCommitUntil: int<subtick>[]
+        mutable MotorCommitScale: float32[]
         /// Cognitive vitality as the previous tick left it, for actions the body executes.
         mutable SteerCognitive: float32[]
         mutable Occupancy: OccupancyKind[]
@@ -510,6 +523,7 @@ module TeamFrame =
           ContactState = Array.create slotCount BodyContactState.stable
           ContactActions = Array.create slotCount None
           Condition = Array.create slotCount 1.0f
+          Reserve = Array.create slotCount 1.0f
           Mental =
             { Composure = Array.create slotCount 1.0f
               Confidence = Array.create slotCount 1.0f
@@ -536,6 +550,12 @@ module TeamFrame =
           SteerShapeY = Array.zeroCreate<float32> slotCount
           SteerMarks = Array.create slotCount -1
           SteerExit = Array.zeroCreate<byte> slotCount
+          ReactAt = Array.zeroCreate<int<subtick>> slotCount
+          AttentionPeriod = Array.create slotCount 1
+          AttentionPhase = Array.zeroCreate<int> slotCount
+          AttentionOwner = Array.create slotCount -1
+          MotorCommitUntil = Array.zeroCreate<int<subtick>> slotCount
+          MotorCommitScale = Array.create<float32> slotCount 1.0f
           SteerCognitive = Array.create<float32> slotCount 1.0f
           Occupancy = Array.init slotCount (fun i -> OccupancyKind.Active i)
           SlotRoles = Array.create slotCount SlotRole.CenterMid

@@ -195,14 +195,15 @@ module ChainLifetimeTests =
                       (byte IntentCode.ExecuteRun)
                       "the intended receiver follows the live flight projection"
 
-                  Expect.equal
-                      world.Home.Frame.Intent.TargetX.[6]
-                      7.0f
+                  // The receiver's reading of the flight is his own: close to the projection, not exactly on it.
+                  Expect.isLessThan
+                      (abs (float world.Home.Frame.Intent.TargetX.[6] - 7.0))
+                      0.5
                       "the receiver targets one second of horizontal flight"
 
-                  Expect.equal
-                      world.Home.Frame.Intent.TargetY.[6]
-                      0.5f
+                  Expect.isLessThan
+                      (abs (float world.Home.Frame.Intent.TargetY.[6] - 0.5))
+                      0.5
                       "the receiver targets one second of lateral flight")
 
               testCase "expired plan does not generate intent" (fun _ ->

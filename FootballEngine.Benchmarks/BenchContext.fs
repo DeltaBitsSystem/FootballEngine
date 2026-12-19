@@ -146,4 +146,5 @@ module BenchContext =
                    BalanceConfig.defaultConfig.Manager.ThirdSubWindowMin |]
               AllowExtraTime = true }
           Config = BalanceConfig.defaultConfig
+          Environment = MatchEnvironment.neutral
           TieResolution = MatchTieResolution.AllowDraw }

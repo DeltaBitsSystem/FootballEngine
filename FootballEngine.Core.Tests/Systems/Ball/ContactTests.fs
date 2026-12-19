@@ -883,15 +883,15 @@ module ContactTests =
               testCase "a prepared trap cushions a glancing ball that passive friction cannot control" (fun _ ->
                   // Regression: Coulomb friction bounded by the small normal impulse of a grazing touch left most
                   // receptions uncontrollable, so loose balls pinballed for ~20% of match time.
-                  let glancing (absorption: float) (offset: float) =
+                  // `miss` large enough leaves no touch at all: the surface neither gives nor follows the ball.
+                  let glancing (miss: float) (offset: float) =
                       let c =
                           { ctx with
                               Config =
                                   { ctx.Config with
                                       Contact =
                                           { ctx.Config.Contact with
-                                              TrapAbsorptionBase = absorption
-                                              TrapAbsorptionSkill = 0.0 } } }
+                                              TrapMiss = miss } } }
 
                       let system =
                           { Ctx = c
@@ -950,13 +950,13 @@ module ContactTests =
 
                   let offset =
                       [ 0.10..0.01..0.45 ]
-                      |> List.tryFind (fun offset -> glancing 0.0 offset |> Option.exists isGlancing)
+                      |> List.tryFind (fun offset -> glancing 1000.0 offset |> Option.exists isGlancing)
                       |> Option.defaultWith (fun () -> failtest "fixture must produce a grazing foot contact")
 
-                  let passive = (glancing 0.0 offset).Value
+                  let passive = (glancing 1000.0 offset).Value
 
                   let trapped =
-                      glancing 0.9 offset
+                      glancing 0.0 offset
                       |> Option.defaultWith (fun () -> failtest "same geometry must touch")
 
                   Expect.equal

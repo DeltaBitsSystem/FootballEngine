@@ -38,7 +38,7 @@ module BallContact =
         let p = MatchWorld.profileOf ctx side slot
         let frame = (MatchWorld.team world side).Frame
         let d = MatchMath.dist x y (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
-        let vmax = float cfg.Movement.SprintSpeed * (0.5 + 0.006 * float p.Pace)
+        let vmax = Locomotion.topSpeed cfg.Movement p
         let conditionFactor = 0.4 + 0.6 * float frame.Condition.[slot]
         let intentFactor = intentFactorOf frame slot
 
@@ -91,9 +91,7 @@ module BallContact =
                 then
                     let distance = sqrt squared
 
-                    let vmax =
-                        float ctx.Config.Movement.SprintSpeed
-                        * (0.5 + 0.006 * float profiles[slot].Pace)
+                    let vmax = Locomotion.topSpeed ctx.Config.Movement profiles[slot]
 
                     let conditionFactor = 0.4 + 0.6 * float frame.Condition[slot]
                     let time = distance / (vmax * conditionFactor * intentFactorOf frame slot)

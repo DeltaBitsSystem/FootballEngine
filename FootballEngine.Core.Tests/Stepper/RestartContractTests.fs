@@ -96,15 +96,18 @@ module RestartContractTests =
                       let planned = System.Collections.Generic.Dictionary<RestartId, int<subtick>>()
                       let issued = System.Collections.Generic.Dictionary<RestartId, int>()
                       let mutable longest = 0<subtick>
+                      let kinds = System.Collections.Generic.Dictionary<RestartId, SetPieceKind>()
+                      let mutable longestKind = None
 
                       for event in out.Events do
                           match event.Data with
-                          | EventData.RestartPlanned { Id = id } ->
+                          | EventData.RestartPlanned plan ->
                               // The match holds one restart; a new award (a foul in the tick the ball went out)
                               // replaces the one in progress, which then never completes.
-                              if not (planned.ContainsKey id) then
+                              if not (planned.ContainsKey plan.Id) then
                                   planned.Clear()
-                                  planned[id] <- event.Tick
+                                  planned[plan.Id] <- event.Tick
+                                  kinds[plan.Id] <- plan.Kind
                           | EventData.RestartCommandIssued(id, _) ->
                               issued[id] <-
                                   (match issued.TryGetValue id with
@@ -122,7 +125,10 @@ module RestartContractTests =
                           | EventData.RestartCompleted id ->
                               match planned.TryGetValue id with
                               | true, start ->
-                                  longest <- max longest (event.Tick - start)
+                                  if event.Tick - start > longest then
+                                      longest <- event.Tick - start
+                                      longestKind <- Some(kinds[id], int start)
+
                                   planned.Remove id |> ignore
                               | _ -> ()
                           | _ -> ()
@@ -141,7 +147,7 @@ module RestartContractTests =
                       Expect.isLessThan
                           longest
                           (SimulationClock.secondsToSubTicks SimulationClock.defaultClock 60.0<second>)
-                          (sprintf "seed %d: no restart takes a minute of match time" seed)
+                          (sprintf "seed %d: no restart takes a minute of match time (longest %A)" seed longestKind)
 
                       // A kick the taker cannot complete is re-issued; tens of thousands of re-issues per match once
                       // hid a teammate standing on the free-kick spot.
@@ -363,6 +369,10 @@ module RestartContractTests =
                       let frame = (MatchWorld.team world side).Frame
                       Array.fill frame.PosX 0 frame.SlotCount 0.0f
                       Array.fill frame.PosY 0 frame.SlotCount 0.0f
+                      // Placed standing: the walk of the previous side's set-up must not carry into this one.
+                      for f in [ world.Home.Frame; world.Away.Frame ] do
+                          Array.fill f.VelX 0 f.SlotCount 0.0f
+                          Array.fill f.VelY 0 f.SlotCount 0.0f
 
                       match
                           RestartPlanner.plan

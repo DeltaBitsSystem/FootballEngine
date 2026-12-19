@@ -26,11 +26,11 @@ module InterceptTable =
     /// The race step, shared with the planner so both integrate the same roll.
     let dt = 1.0<second> / 40.0
 
-    /// The same limit ContactDynamics applies when it integrates a player toward his target velocity.
+    /// The push of an average runner's legs from rest, the one ContactDynamics integrates through Locomotion.
     let bodyAcceleration (movement: MovementConfig) =
-        movement.Acceleration * max 0.1 (min 1.0 (float movement.Smoothing))
+        Locomotion.averagePropulsion movement * 1.0<meterPerSecondSquared>
 
-    /// Distance covered from a standstill after the given time, accelerating to top speed and then holding it.
+    /// Distance covered from a standstill after the given time, on the runner's force-velocity curve.
     let reachableDistance (p: InterceptParams) (seconds: float) =
         let top = float p.PlayerSpeedPerSecond
         let acceleration = float p.PlayerAcceleration
@@ -39,12 +39,7 @@ module InterceptTable =
         if acceleration <= 0.0 then
             top * seconds
         else
-            let rampTime = top / acceleration
-
-            if seconds <= rampTime then
-                0.5 * acceleration * seconds * seconds
-            else
-                top * seconds - top * rampTime * 0.5
+            Locomotion.distanceFromRest top (top / acceleration) seconds
 
     let parameters (intercept: InterceptConfig) (movement: MovementConfig) (ball: BallConfig) : InterceptParams =
         // This closed-form race estimate is conservative; authoritative motion remains BallDynamics.

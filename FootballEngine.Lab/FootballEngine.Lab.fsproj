@@ -30,6 +30,9 @@
     <Compile Include="LabTrainer.fs"/>
     <Compile Include="ClipRenderer.fs"/>
     <Compile Include="PlayFilm.fs"/>
+    <Compile Include="PhysicsReference.fs"/>
+    <Compile Include="PhysicsLab.fs"/>
+    <Compile Include="AerialReport.fs"/>
     <Compile Include="Program.fs"/>
   </ItemGroup>
   <ItemGroup>

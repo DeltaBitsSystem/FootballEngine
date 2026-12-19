@@ -22,7 +22,7 @@ module OfficialsTests =
             { defaults.Config with
                 Contact =
                     { defaults.Config.Contact with
-                        FallInjuryChance = injuryChance }
+                        FallInjuryPerEnergy = injuryChance }
                 Referee = referee defaults.Config.Referee }
 
         let input =

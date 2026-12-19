@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'feature/**']
   pull_request:
     branches: [master, main]
 
@@ -67,3 +67,59 @@ jobs:
           name: test-results
           path: artifacts/tests/
           if-no-files-found: warn
+
+  determinism-hash:
+    name: Determinism hash (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # x64 and ARM64 on each system the game ships to, Windows and Linux (PHYSICS_LONG_HORIZON.md, stage 8).
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Build Lab
+        run: dotnet build FootballEngine.Lab --configuration Release
+
+      - name: Hash 32 seeds
+        shell: bash
+        run: dotnet FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll hash 32 | tee hash-${{ matrix.os }}.txt
+
+      - name: Upload hash
+        uses: actions/upload-artifact@v4
+        with:
+          name: hash-${{ matrix.os }}
+          path: hash-${{ matrix.os }}.txt
+
+  determinism-compare:
+    name: Determinism comparison
+    needs: determinism-hash
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download hashes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: hash-*
+          path: hashes
+
+      - name: Compare combined lines
+        run: |
+          grep -H '^combined' hashes/*/*.txt
+          count=$(grep -h '^combined' hashes/*/*.txt | sort -u | wc -l)
+          # DetMath computes every transcendental the match uses from + - * / and sqrt, so every runner, x64 or
+          # ARM64, must play the same 32 matches bit for bit.
+          if [ "$count" -eq 1 ]; then
+            echo "Hashes match on every runner."
+          else
+            echo "Hashes differ between runners."
+            exit 1
+          fi

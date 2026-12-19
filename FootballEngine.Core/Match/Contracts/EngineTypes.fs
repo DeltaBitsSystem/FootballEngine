@@ -97,7 +97,6 @@ type BodyContactState =
         Stability: float32
         PerturbationX: float32
         PerturbationY: float32
-        AngularPerturbation: float32
         Status: BodyContactStatus
         EnteredAt: int<subtick>
         ExitsAt: int<subtick>
@@ -113,7 +112,6 @@ module BodyContactState =
           Stability = 1.0f
           PerturbationX = 0.0f
           PerturbationY = 0.0f
-          AngularPerturbation = 0.0f
           Status = BodyContactStatus.BodyStable
           EnteredAt = 0<subtick>
           ExitsAt = 0<subtick>

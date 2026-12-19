@@ -225,7 +225,7 @@ module EventApply =
         match buffer with
         | None -> ()
         | Some b when isStoppage world.State.Flow ->
-            for side in [ ClubSide.Home; ClubSide.Away ] do
+            for side in MatchWorld.sides do
                 let state = (MatchWorld.team world side).Substitution
 
                 match state.Phase, state.Outgoing, state.Incoming with
@@ -1265,8 +1265,34 @@ module EventApply =
                             { world.State.Shootout with
                                 Complete = true } }
 
-            // Contact systems own momentum; the reducer must not apply the same impulse twice.
-            | EventData.FootContact _
+            // Contact systems own momentum; the reducer must not apply the same impulse twice. The body that struck
+            // or absorbed the ball finishes the gesture before it can run again.
+            | EventData.FootContact(player, _, kind, _, _, _) ->
+                let agency = ctx.Config.Agency
+
+                let struct (seconds, scale) =
+                    match kind with
+                    | FootTouchKind.Kick _ -> struct (float agency.KickCommitSeconds, agency.KickCommitScale)
+                    | FootTouchKind.Receive -> struct (float agency.ReceiveCommitSeconds, agency.ReceiveCommitScale)
+                    | FootTouchKind.Carry -> struct (0.0, 1.0)
+
+                if seconds > 0.0 then
+                    match MatchWorld.sideOfPlayer ctx player with
+                    | ValueSome side ->
+                        let slot = MatchWorld.slotIndex ctx side player
+
+                        if slot >= 0 then
+                            let frame = (MatchWorld.team world side).Frame
+
+                            let until =
+                                world.State.Tick
+                                + int (seconds * float SimulationClock.defaultClock.SubTicksPerSecond)
+                                  * 1<subtick>
+
+                            if until > frame.MotorCommitUntil.[slot] then
+                                frame.MotorCommitUntil.[slot] <- until
+                                frame.MotorCommitScale.[slot] <- float32 scale
+                    | ValueNone -> ()
             | EventData.FootStrikeCancelled _ -> ()
             // Physics already acted (rebound, gloves placed); these events exist for the viewer and the match story.
             | EventData.Woodwork _
@@ -1283,7 +1309,7 @@ module EventApply =
                             Advantage = AdvantageState.NoAdvantage }
                 | _ -> ()
 
-                for side in [ ClubSide.Home; ClubSide.Away ] do
+                for side in MatchWorld.sides do
                     let attack = (MatchWorld.team world side).Attack
 
                     match attack.Episode with

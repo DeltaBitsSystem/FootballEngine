@@ -25,6 +25,11 @@ module BallFlight =
     let private maxFlightSeconds = 6.0
     let private headingIterations = 4
     let private elevationIterations = 18
+    /// Half-width (rad) of the bracket later heading passes search, and the bisections that bring it to 1e-5 rad.
+    let private refineBracket = 0.02
+    let private refineIterations = 12
+    /// Lateral miss (m) under which the heading is aimed: the next correction would move the ball by less.
+    let private lateralTolerance = 0.002
     // Driven shots stay well below 45°; a lob above it is a different delivery and is never what is being solved.
     let private minimumElevation = -0.2
     let private maximumElevation = 0.8
@@ -169,11 +174,29 @@ module BallFlight =
                 aimY
                 distance
 
-        for _ in 1..headingIterations do
+        let mutable pass = 0
+        let mutable aimed = false
+
+        while not aimed && pass < headingIterations do
+            // A heading correction moves the elevation that reaches the target height by a hair, so after the first
+            // pass the search starts from a narrow bracket around it, unless the target has left that bracket.
             let mutable low = minimumElevation
             let mutable high = maximumElevation
+            let mutable iterations = elevationIterations
 
-            for _ in 1..elevationIterations do
+            if pass > 0 then
+                let narrowLow = max minimumElevation (elevation - refineBracket)
+                let narrowHigh = min maximumElevation (elevation + refineBracket)
+
+                if
+                    (flyAt heading narrowLow).Height < float target.Z
+                    && (flyAt heading narrowHigh).Height >= float target.Z
+                then
+                    low <- narrowLow
+                    high <- narrowHigh
+                    iterations <- refineIterations
+
+            for _ in 1..iterations do
                 let middle = 0.5 * (low + high)
 
                 if (flyAt heading middle).Height < float target.Z then
@@ -184,6 +207,8 @@ module BallFlight =
             elevation <- 0.5 * (low + high)
             arrival <- flyAt heading elevation
             heading <- heading - arrival.Lateral / distance
+            aimed <- abs arrival.Lateral < lateralTolerance
+            pass <- pass + 1
 
         { Velocity = velocityFor speed heading elevation
           Seconds = arrival.Seconds }

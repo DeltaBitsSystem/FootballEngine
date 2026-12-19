@@ -30,7 +30,10 @@ module CognitionView =
           "ContactState"
           "ContactActions"
           "Condition"
-          "SteerExit" ]
+          "Reserve"
+          "SteerExit"
+          "MotorCommitUntil"
+          "MotorCommitScale" ]
 
     /// Frame fields cognition and the body share by reference: cognition's own state, or state only the
     /// barrier writes.
@@ -42,6 +45,10 @@ module CognitionView =
           "SteerShapeY"
           "SteerMarks"
           "SteerCognitive"
+          "ReactAt"
+          "AttentionPeriod"
+          "AttentionPhase"
+          "AttentionOwner"
           "Occupancy"
           "SlotRoles"
           "DefensiveRoles"
@@ -128,7 +135,10 @@ module CognitionView =
             ContactState = Array.copy live.ContactState
             ContactActions = Array.copy live.ContactActions
             Condition = Array.copy live.Condition
-            SteerExit = Array.copy live.SteerExit }
+            Reserve = Array.copy live.Reserve
+            SteerExit = Array.copy live.SteerExit
+            MotorCommitUntil = Array.copy live.MotorCommitUntil
+            MotorCommitScale = Array.copy live.MotorCommitScale }
 
     let inline private blit (source: 'T[]) (target: 'T[]) =
         System.Array.Copy(source, target, source.Length)
@@ -155,7 +165,10 @@ module CognitionView =
         blit live.ContactState mine.ContactState
         blit live.ContactActions mine.ContactActions
         blit live.Condition mine.Condition
+        blit live.Reserve mine.Reserve
         blit live.SteerExit mine.SteerExit
+        blit live.MotorCommitUntil mine.MotorCommitUntil
+        blit live.MotorCommitScale mine.MotorCommitScale
 
         mine.Mental <- live.Mental
         mine.Intent <- live.Intent
@@ -164,6 +177,10 @@ module CognitionView =
         mine.SteerShapeY <- live.SteerShapeY
         mine.SteerMarks <- live.SteerMarks
         mine.SteerCognitive <- live.SteerCognitive
+        mine.ReactAt <- live.ReactAt
+        mine.AttentionPeriod <- live.AttentionPeriod
+        mine.AttentionPhase <- live.AttentionPhase
+        mine.AttentionOwner <- live.AttentionOwner
         mine.Occupancy <- live.Occupancy
         mine.SlotRoles <- live.SlotRoles
         mine.DefensiveRoles <- live.DefensiveRoles

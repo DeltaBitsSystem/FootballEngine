@@ -96,7 +96,7 @@ module BallAero =
         else
             min cfg.MaxLift (cfg.LiftSlope * float cfg.Radius * spin / speed)
 
-    /// Drag plus Magnus lift, without gravity, using a precomputed `dragTable`, `k = reference cfg` and optional precomputed spin.
+    /// Drag plus Magnus lift on the velocity relative to the air (the ball's minus the wind), without gravity, using a precomputed `dragTable`, `k = reference cfg` and optional precomputed spin.
     let inline private accelerationWithRefSpin
         (cfg: BallConfig)
         (dragTable: float[])
@@ -110,6 +110,8 @@ module BallAero =
         wy
         wz
         : struct (float * float * float) =
+        let vx = vx - float cfg.WindX
+        let vy = vy - float cfg.WindY
         let speed = sqrt (vx * vx + vy * vy + vz * vz)
 
         if speed < 1e-9 then

@@ -74,6 +74,49 @@ module ConfigValidation =
           if e.PassMinimumMargin < -40 || e.PassMinimumMargin > 0 then
               yield "ExpectedValue.PassMinimumMargin must be in [-40, 0]" ]
 
+    let validateAgency (a: AgencyConfig) : string list =
+        let seconds =
+            [ "ReactionBase", a.ReactionBase, 0.05<second>, 0.5<second>
+              "ReactionBehind", a.ReactionBehind, 0.0<second>, 1.0<second>
+              "ReactionDistance", a.ReactionDistance, 0.0<second>, 1.0<second>
+              "ReactionMax", a.ReactionMax, 0.2<second>, 2.0<second>
+              "WrongFootSeconds", a.WrongFootSeconds, 0.0<second>, 1.0<second>
+              "KickCommitSeconds", a.KickCommitSeconds, 0.0<second>, 0.6<second>
+              "ReceiveCommitSeconds", a.ReceiveCommitSeconds, 0.0<second>, 0.6<second> ]
+
+        let shares =
+            [ "ReactionAnticipationSpread", a.ReactionAnticipationSpread, 0.0, 0.6
+              "ReactionFatigueSpread", a.ReactionFatigueSpread, 0.0, 1.5
+              "ReactionJitter", a.ReactionJitter, 0.0, 0.5
+              "WrongFootAngle", a.WrongFootAngle, 0.8, 3.1416
+              "WrongFootScale", a.WrongFootScale, 0.05, 1.0
+              "KickCommitScale", a.KickCommitScale, 0.05, 1.0
+              "ReceiveCommitScale", a.ReceiveCommitScale, 0.05, 1.0
+              "EstimateErrorShare", a.EstimateErrorShare, 0.0, 0.4 ]
+
+        [ for name, value, low, high in seconds do
+              if not (value >= low && value <= high) then
+                  yield $"Agency.{name} must be in [{float low}, {float high}] s"
+          for name, value, low, high in shares do
+              if not (value >= low && value <= high) then
+                  yield $"Agency.{name} must be in [{low}, {high}]"
+          if a.ReactionMax < a.ReactionBase then
+              yield "Agency.ReactionMax must not be below ReactionBase"
+          if a.ReactionFarDistance <= 0.0<meter> then
+              yield "Agency.ReactionFarDistance must be positive"
+          if
+              a.AttentionPeriodElite < 1<subtick>
+              || a.AttentionPeriodPoor < a.AttentionPeriodElite
+          then
+              yield "Agency.AttentionPeriodElite must be at least 1 and AttentionPeriodPoor not below it"
+          if a.WrongFootSpeed <= 0.0<meterPerSecond> then
+              yield "Agency.WrongFootSpeed must be positive"
+          if
+              a.EstimateSpeedReference <= 0.0<meterPerSecond>
+              || a.EstimateMaxError < 0.0<meter>
+          then
+              yield "Agency.EstimateSpeedReference must be positive and EstimateMaxError non-negative" ]
+
     let validateQuickMatch (q: QuickMatchConfig) : string list =
         let roles (name: string) (w: QuickRoleWeights) =
             let all =
@@ -337,10 +380,12 @@ module ConfigValidation =
                 "BounceRestitution", b.BounceRestitution
                 "BounceFriction", b.BounceFriction
                 "StopSpeedCutoff", float b.StopSpeedCutoff
-                "MaxShotSpeed", float b.MaxShotSpeed
                 "SpinDecay", b.SpinDecay ] do
               if not (System.Double.IsFinite value) then
                   yield $"Ball.{name} must be finite"
+          for name, value in [ "WindX", float b.WindX; "WindY", float b.WindY ] do
+              if not (System.Double.IsFinite value) || abs value > 25.0 then
+                  yield $"Ball.{name} must be finite and within 25 m/s"
           if b.InertiaRatio > 1.0 then
               yield "Ball.InertiaRatio must be <= 1"
           if
@@ -414,9 +459,6 @@ module ConfigValidation =
               || b.StopSpeedCutoff > 5.0<meterPerSecond>
           then
               yield "Ball.StopSpeedCutoff must be in [0, 5] m/s"
-          // MaxShotSpeed 10 is weak, 40 is 144 km/h world-record — outside breaks xG
-          if b.MaxShotSpeed < 10.0<meterPerSecond> || b.MaxShotSpeed > 40.0<meterPerSecond> then
-              yield "Ball.MaxShotSpeed must be in [10, 40] m/s"
           if b.SpinDecay < 0.0 || b.SpinDecay > 1.0 then
               yield "Ball.SpinDecay must be in [0, 1]"
           // ReceptionGrace 20 subticks is 0.5s at 40Hz — beyond that too forgiving
@@ -480,6 +522,35 @@ module ConfigValidation =
           if t.OffBalanceSpread < 1.0 || t.OffBalanceSpread > 5.0 then
               yield "StrikeTechnique.OffBalanceSpread must be in [1, 5]" ]
 
+    let validateSwing (w: SwingConfig) : string list =
+        [ for name, s in [ "Instep", w.Instep; "Inside", w.Inside; "Outside", w.Outside; "Head", w.Head ] do
+              if s.EffectiveMass < 0.5<kilogram> || s.EffectiveMass > 20.0<kilogram> then
+                  yield $"Swing.{name}.EffectiveMass must be in [0.5, 20] kg"
+
+              if s.Restitution < 0.0 || s.Restitution > 1.0 then
+                  yield $"Swing.{name}.Restitution must be in [0, 1]"
+
+              if s.MaxSpeed < 1.0<meterPerSecond> || s.MaxSpeed > 40.0<meterPerSecond> then
+                  yield $"Swing.{name}.MaxSpeed must be in [1, 40] m/s"
+          if w.Friction < 0.0 || w.Friction > 1.5 then
+              yield "Swing.Friction must be in [0, 1.5]"
+          if w.SpeedBase <= 0.0 || w.SpeedBase > 1.5 then
+              yield "Swing.SpeedBase must be in (0, 1.5]"
+          if w.SpeedPerStrength < 0.0 || w.SpeedPerStrength > 0.01 then
+              yield "Swing.SpeedPerStrength must be in [0, 0.01]"
+          if w.SpeedPerTechnique < 0.0 || w.SpeedPerTechnique > 0.01 then
+              yield "Swing.SpeedPerTechnique must be in [0, 0.01]"
+          if w.OffBalanceSpeed <= 0.0 || w.OffBalanceSpeed > 1.0 then
+              yield "Swing.OffBalanceSpeed must be in (0, 1]"
+          if w.MaxOffset < 0.0 || w.MaxOffset > 0.9 then
+              yield "Swing.MaxOffset must be in [0, 0.9]"
+          if w.SpeedErrorTechnique < 0.0 || w.SpeedErrorTechnique > 0.3 then
+              yield "Swing.SpeedErrorTechnique must be in [0, 0.3]"
+          if w.SpeedErrorOffBalance < 0.0 || w.SpeedErrorOffBalance > 0.3 then
+              yield "Swing.SpeedErrorOffBalance must be in [0, 0.3]"
+          if w.VerticalRatio < 0.0 || w.VerticalRatio > 2.0 then
+              yield "Swing.VerticalRatio must be in [0, 2]" ]
+
     let validateMovement (m: MovementConfig) : string list =
         [ if m.CarryEffort < 0.0 || m.CarryEffort > 1.0 then
               yield "Movement.CarryEffort must be in [0, 1]"
@@ -495,12 +566,23 @@ module ConfigValidation =
               yield "Movement.JogSpeed must be < SprintSpeed"
           if m.WalkSpeed >= m.JogSpeed then
               yield "Movement.WalkSpeed must be < JogSpeed"
-          // Acceleration <0.5 sluggish, >10 instant teleport
+          if m.SprintTau < 0.3<second> || m.SprintTau > 3.0<second> then
+              yield "Movement.SprintTau must be in [0.3, 3] s"
+          if m.PacePerPoint < 0.0 || m.PacePerPoint > 0.02 then
+              yield "Movement.PacePerPoint must be in [0, 0.02]"
+          if m.AgilityPerPoint < 0.0 || m.AgilityPerPoint > 0.02 then
+              yield "Movement.AgilityPerPoint must be in [0, 0.02]"
+          if m.StudFriction < 0.3 || m.StudFriction > 1.5 then
+              yield "Movement.StudFriction must be in [0.3, 1.5]"
+          if m.BrakeTauShare < 0.1 || m.BrakeTauShare > 1.0 then
+              yield "Movement.BrakeTauShare must be in [0.1, 1]"
           if
-              m.Acceleration < 0.5<meterPerSecondSquared>
-              || m.Acceleration > 10.0<meterPerSecondSquared>
+              m.StepAcceleration < 0.0<meterPerSecondSquared>
+              || m.StepAcceleration > 8.0<meterPerSecondSquared>
           then
-              yield "Movement.Acceleration must be in [0.5, 10] m/s²"
+              yield "Movement.StepAcceleration must be in [0, 8] m/s²"
+          if m.BrakeStepShare < 0.0 || m.BrakeStepShare > 1.0 then
+              yield "Movement.BrakeStepShare must be in [0, 1]"
           if m.SeparationRadius < 0.5<meter> || m.SeparationRadius > 5.0<meter> then
               yield "Movement.SeparationRadius must be in [0.5, 5] m"
           // SeparationStrength >2 would explode crowding, <0 would invert
@@ -576,10 +658,20 @@ module ConfigValidation =
           then
               yield "Movement.AerialIntentRadius must be finite and in [0.1, 5] metres"
           // Smoothing outside [0,1] overshoots or inverts interpolation
-          if m.Smoothing < 0.0 || m.Smoothing > 1.0 then
-              yield "Movement.Smoothing must be in [0, 1]"
-          if m.FatigueSpeedDecay < 0.0 || m.FatigueSpeedDecay > 1.0 then
-              yield "Movement.FatigueSpeedDecay must be in [0, 1]"
+          if
+              m.ConditionForceLoss < 0.0
+              || m.ReserveForceLoss < 0.0
+              || m.ConditionForceLoss + m.ReserveForceLoss > 0.7
+          then
+              yield "Movement.ConditionForceLoss and ReserveForceLoss must be non-negative and sum to at most 0.7"
+          if m.CriticalSpeed < 2.0<meterPerSecond> || m.CriticalSpeed > 8.0<meterPerSecond> then
+              yield "Movement.CriticalSpeed must be in [2, 8] m/s"
+          if m.ReserveDistance < 20.0<meter> || m.ReserveDistance > 1000.0<meter> then
+              yield "Movement.ReserveDistance must be in [20, 1000] m"
+          if m.ReserveRefillSeconds < 1.0<second> || m.ReserveRefillSeconds > 600.0<second> then
+              yield "Movement.ReserveRefillSeconds must be in [1, 600] s"
+          if m.StaminaDrainGain < 0.0 || m.StaminaDrainGain > 1.5 then
+              yield "Movement.StaminaDrainGain must be in [0, 1.5]"
           // ConditionDecay >0.01 would drain fully in 100s, <0 would heal while sprinting
           if m.ConditionDecayPerSecond < 0.0 || m.ConditionDecayPerSecond > 0.01 then
               yield "Movement.ConditionDecayPerSecond must be in [0, 0.01]"
@@ -686,24 +778,32 @@ module ConfigValidation =
               || c.BodyFriction > 1.0
           then
               yield "Contact.BodyFriction must be finite and in [0, 1]"
-          if
-              not (System.Double.IsFinite c.BallBodyRestitution)
-              || c.BallBodyRestitution < 0.0
-              || c.BallBodyRestitution > 1.0
-          then
-              yield "Contact.BallBodyRestitution must be finite and in [0, 1]"
-          if
-              not (System.Double.IsFinite c.BallFootRestitution)
-              || c.BallFootRestitution < 0.0
-              || c.BallFootRestitution > 1.0
-          then
-              yield "Contact.BallFootRestitution must be finite and in [0, 1]"
-          if
-              not (System.Double.IsFinite c.BallBodyFriction)
-              || c.BallBodyFriction < 0.0
-              || c.BallBodyFriction > 1.0
-          then
-              yield "Contact.BallBodyFriction must be finite and in [0, 1]"
+          for name, surface in
+              [ "BallFoot", c.BallFoot
+                "BallLeg", c.BallLeg
+                "BallTorso", c.BallTorso
+                "BallHead", c.BallHead ] do
+              if
+                  not (System.Double.IsFinite surface.Restitution)
+                  || surface.Restitution < 0.0
+                  || surface.Restitution > 1.0
+              then
+                  yield $"Contact.{name}.Restitution must be finite and in [0, 1]"
+
+              if
+                  not (System.Double.IsFinite surface.Friction)
+                  || surface.Friction < 0.0
+                  || surface.Friction > 1.5
+              then
+                  yield $"Contact.{name}.Friction must be finite and in [0, 1.5]"
+
+              if
+                  not (System.Double.IsFinite(float surface.MaxGive))
+                  || surface.MaxGive < 0.0<meterPerSecond>
+                  || surface.MaxGive > 15.0<meterPerSecond>
+              then
+                  yield $"Contact.{name}.MaxGive must be finite and in [0, 15] m/s"
+
           if
               not (System.Double.IsFinite(float c.BallControlSpeed))
               || c.BallControlSpeed < 0.0<meterPerSecond>
@@ -711,16 +811,11 @@ module ConfigValidation =
           then
               yield "Contact.BallControlSpeed must be finite and in [0, 8] m/s"
           if
-              not (System.Double.IsFinite(float c.MaximumTrapSpeed))
-              || c.MaximumTrapSpeed <= c.BallControlSpeed
-          then
-              yield "Contact.MaximumTrapSpeed must be finite and greater than BallControlSpeed"
-          if
               not (System.Double.IsFinite(float c.ShotCushionSpeed))
               || c.ShotCushionSpeed < c.BallControlSpeed
-              || c.ShotCushionSpeed > c.MaximumTrapSpeed
+              || c.ShotCushionSpeed > 40.0<meterPerSecond>
           then
-              yield "Contact.ShotCushionSpeed must be finite and in [BallControlSpeed, MaximumTrapSpeed]"
+              yield "Contact.ShotCushionSpeed must be finite and in [BallControlSpeed, 40] m/s"
           if
               not (System.Double.IsFinite c.ShotBlockRestitution)
               || c.ShotBlockRestitution < 0.0
@@ -730,20 +825,10 @@ module ConfigValidation =
 
           if c.OwnGoalTrapRange < 0.0<meter> || c.OwnGoalTrapRange > 52.5<meter> then
               yield "Contact.OwnGoalTrapRange must be in [0, 52.5] m"
-          // Absorption is a share of the sliding speed: the best trap cannot absorb more than all of it.
-          if
-              c.TrapAbsorptionBase < 0.0
-              || c.TrapAbsorptionSkill < 0.0
-              || c.TrapAbsorptionBase + c.TrapAbsorptionSkill > 1.0
-          then
-              yield "Contact.TrapAbsorptionBase and TrapAbsorptionSkill must be non-negative and sum to at most 1"
-          if
-              c.TrapPoorRestitution < 0.0
-              || c.BallFootRestitution + c.TrapPoorRestitution > 1.0
-          then
-              yield "Contact.TrapPoorRestitution must be non-negative and keep the trap's restitution within 1"
-          if c.OffBalanceTrapPenalty < 1.0 || c.OffBalanceTrapPenalty > 4.0 then
-              yield "Contact.OffBalanceTrapPenalty must be in [1, 4]"
+          if c.TrapMiss < 0.0 || c.TrapMiss > 1.0 then
+              yield "Contact.TrapMiss must be in [0, 1]"
+          if c.OffBalanceTrapMiss < 1.0 || c.OffBalanceTrapMiss > 4.0 then
+              yield "Contact.OffBalanceTrapMiss must be in [1, 4]"
           if
               not (System.Double.IsFinite c.SupportedInverseMassScale)
               || c.SupportedInverseMassScale < 0.05
@@ -763,12 +848,40 @@ module ConfigValidation =
           then
               yield "Contact.StabilityRecoveryPerSecond must be finite and in [0, 5]"
           if
-              not (System.Double.IsFinite c.StaggerImpulseThreshold)
-              || not (System.Double.IsFinite c.FallImpulseThreshold)
-              || c.StaggerImpulseThreshold <= 0.0
-              || c.FallImpulseThreshold <= c.StaggerImpulseThreshold
+              not (System.Double.IsFinite c.ComHeightShare)
+              || c.ComHeightShare < 0.3
+              || c.ComHeightShare > 0.8
           then
-              yield "Contact impulse thresholds must be finite, positive and ordered"
+              yield "Contact.ComHeightShare must be finite and in [0.3, 0.8]"
+          if
+              not (System.Double.IsFinite c.ComPushShare)
+              || c.ComPushShare <= 0.0
+              || c.ComPushShare > 1.0
+          then
+              yield "Contact.ComPushShare must be finite and in (0, 1]"
+          if
+              not (System.Double.IsFinite(float c.SupportBase))
+              || c.SupportBase <= 0.0<meter>
+              || c.SupportBase > 1.0<meter>
+          then
+              yield "Contact.SupportBase must be finite and in (0, 1] m"
+          if
+              not (System.Double.IsFinite c.RunningBaseShare)
+              || c.RunningBaseShare <= 0.0
+              || c.RunningBaseShare > 1.0
+          then
+              yield "Contact.RunningBaseShare must be finite and in (0, 1]"
+          if
+              not (System.Double.IsFinite(float c.SingleSupportSpeed))
+              || c.SingleSupportSpeed <= 0.0<meterPerSecond>
+          then
+              yield "Contact.SingleSupportSpeed must be finite and positive"
+          if
+              not (System.Double.IsFinite(float c.StepReach))
+              || c.StepReach < 0.0<meter>
+              || c.StepReach > 1.5<meter>
+          then
+              yield "Contact.StepReach must be finite and in [0, 1.5] m"
           if
               not (System.Double.IsFinite c.RecoverStabilityThreshold)
               || c.RecoverStabilityThreshold <= 0.0
@@ -810,8 +923,8 @@ module ConfigValidation =
           if c.StaggerSeconds <= 0.0<second> || c.StaggerSeconds > 3.0<second> then
               yield "Contact.StaggerSeconds must be in (0, 3] s"
 
-          if not (c.FallInjuryChance >= 0.0 && c.FallInjuryChance <= 1.0) then
-              yield "Contact.FallInjuryChance must be in [0, 1]"
+          if not (c.FallInjuryPerEnergy >= 0.0 && c.FallInjuryPerEnergy <= 1.0) then
+              yield "Contact.FallInjuryPerEnergy must be in [0, 1]"
 
           if not (c.FallInjurySevereShare >= 0.0 && c.FallInjurySevereShare <= 1.0) then
               yield "Contact.FallInjurySevereShare must be in [0, 1]"
@@ -857,14 +970,12 @@ module ConfigValidation =
                 "ShoulderHeightRatio", k.ShoulderHeightRatio, 0.6, 0.95
                 "BodyBlockHalfWidth", float k.BodyBlockHalfWidth, 0.1, 1.0
                 "SmotherReach", float k.SmotherReach, 0.0, 3.0
-                "SmotherRate", k.SmotherRate, 0.0, 20.0
                 "LooseBallGatherSpeed", float k.LooseBallGatherSpeed, 0.0, 30.0
-                "LooseBallGatherShare", k.LooseBallGatherShare, 0.0, 10.0
                 "DiveSetup", float k.DiveSetup, 0.0, 0.5
                 "DiveSpeed", float k.DiveSpeed, 0.5, 8.0
                 "MaxDive", float k.MaxDive, 0.0, 2.5
                 "HandRadius", float k.HandRadius, 0.05, 0.3
-                "HandError", float k.HandError, 0.0, 1.0
+                "PushOffError", k.PushOffError, 0.0, 0.3
                 "CatchSpeed", float k.CatchSpeed, 0.0, 45.0
                 "ParryRestitution", k.ParryRestitution, 0.0, 1.0
                 "ParryTurnAtStretch", k.ParryTurnAtStretch, 0.0, 1.2
@@ -1003,7 +1114,10 @@ module ConfigValidation =
           probability "ClaimRunShare" a.ClaimRunShare
           positive "ContestRadius" (float a.ContestRadius) 30.0
           positive "ContestWindow" (float a.ContestWindow) 1.0
-          positive "DuelNoise" a.DuelNoise 50.0
+          positive "KeeperClaimNoise" a.KeeperClaimNoise 50.0
+          positive "JumpTimingError" (float a.JumpTimingError) 0.5
+          positive "StrengthSeconds" (float a.StrengthSeconds) 0.5
+          positive "ReachSecondsMax" (float a.ReachSecondsMax) 0.5
           positive "HeaderShotRange" (float a.HeaderShotRange) 30.0
           positive "HeaderGoalVisibleY" (float a.HeaderGoalVisibleY) 20.0
           positive "HeaderErrorBase" a.HeaderErrorBase 1.0
@@ -1028,14 +1142,12 @@ module ConfigValidation =
           ordered "ClearanceSpeed" (float a.ClearanceSpeedMin) (float a.ClearanceSpeedMax)
           ordered "HeaderPassDistance" (float a.HeaderPassMinDistance) (float a.HeaderPassMaxDistance)
           ordered "HeaderPassSpeed" (float a.HeaderPassSpeedMin) (float a.HeaderPassSpeedMax)
-          if not (System.Double.IsFinite a.LateArrivalPenalty) || a.LateArrivalPenalty < 0.0 then
-              Some "Aerial.LateArrivalPenalty must be finite and non-negative"
           if
-              not (System.Double.IsFinite a.OwnBoxSetAdvantage)
-              || a.OwnBoxSetAdvantage < 0.0
-              || a.OwnBoxSetAdvantage > 200.0
+              not (System.Double.IsFinite(float a.OwnBoxSetSeconds))
+              || a.OwnBoxSetSeconds < 0.0<second>
+              || a.OwnBoxSetSeconds > 1.0<second>
           then
-              Some "Aerial.OwnBoxSetAdvantage must be finite and in [0, 200]"
+              Some "Aerial.OwnBoxSetSeconds must be finite and in [0, 1] s"
           if
               not (System.Double.IsFinite a.KeeperClaimFloor)
               || a.KeeperClaimFloor < 0.0
@@ -2075,18 +2187,6 @@ module ConfigValidation =
           then
               yield "Manager.WinningDefensiveMinute must be in [0, 120] min" ]
 
-    let validateEnvironment (e: EnvironmentConfig) : string list =
-        [ // Home advantage >1 would be superhuman, <0 would be away advantage
-          if e.HomeAdvantageStrength < 0.0 || e.HomeAdvantageStrength > 1.0 then
-              yield "Environment.HomeAdvantageStrength must be in [0, 1]"
-          if e.CrowdInfluence < 0.0 || e.CrowdInfluence > 1.0 then
-              yield "Environment.CrowdInfluence must be in [0, 1]"
-          if e.WeatherEffect < 0.0 || e.WeatherEffect > 1.0 then
-              yield "Environment.WeatherEffect must be in [0, 1]"
-          // Pitch quality 0 is mud, 2 is perfect — >2 would be frictionless
-          if e.PitchQuality < 0.0 || e.PitchQuality > 2.0 then
-              yield "Environment.PitchQuality must be in [0, 2]" ]
-
     let validateStoppageRoam (r: StoppageRoamConfig) (movement: MovementConfig) : string list =
         let ranged (name: string) (value: float) (minimum: float) (maximum: float) =
             if not (System.Double.IsFinite value) || value < minimum || value > maximum then
@@ -2313,6 +2413,7 @@ module ConfigValidation =
             @ validateMovement config.Movement
             @ validateGait config.Gait
             @ validateStrikeTechnique config.StrikeTechnique
+            @ validateSwing config.Swing
             @ validateContact config.Contact
             @ validateContactAction config.ContactAction
             @ validateKeeper config.Keeper
@@ -2327,11 +2428,11 @@ module ConfigValidation =
             @ validateReferee config.Referee
             @ validateStoppageRoam config.StoppageRoam config.Movement
             @ validateManager config.Manager
-            @ validateEnvironment config.Environment
             @ validateMatch config.Match
             @ validatePlanner config.Planner
             @ validateQuickMatch config.QuickMatch
             @ validateExpectedValue config.ExpectedValue
+            @ validateAgency config.Agency
             @ [ let i = config.Intelligence
 
                 if i.ArrivalScaleSeconds <= 0.05<second> || i.ArrivalScaleSeconds > 3.0<second> then

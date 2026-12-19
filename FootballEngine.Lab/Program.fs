@@ -602,8 +602,21 @@ module Program =
 
     let private usage () =
         printfn "usage (any command takes --set Path.Field=value, repeatable; --heldout uses seeds 1..n):"
-        printfn "  validate [n=8]                       banded metrics with 95%% intervals and causal funnels"
+
+        printfn
+            "  validate [n=8] [--weather]           banded metrics with 95%% intervals and causal funnels; --weather draws each match's pitch and air"
+
         printfn "  sweep <Path.Field> <v1,v2,...> [n=8]  one metric row per value"
+
+        printfn
+            "  physics                              scripted ball and body scenarios against provisional reference ranges"
+
+        printfn
+            "  physics-stats [n=8]                  acceleration, top speed and pass speed distributions from live matches"
+
+        printfn
+            "  aerial-stats [n=16]                  who wins aerial duels by height, jumping, heading and strength gap"
+
         printfn "  hash [n=4]                           event hash per seed; optimisations must keep it"
         printfn "  profile [--gate budget.txt]          time and allocation per system; --gate fails over budget"
         printfn "  diagnose [n=4]"
@@ -678,9 +691,11 @@ module Program =
         | Ok(cfg, applied, args) ->
             let heldOut = List.contains "--heldout" args
             let ownThread = List.contains "--own-thread" args
+            SimulatorRunner.weather <- List.contains "--weather" args
 
             let args =
-                args |> List.filter (fun arg -> arg <> "--heldout" && arg <> "--own-thread")
+                args
+                |> List.filter (fun arg -> arg <> "--heldout" && arg <> "--own-thread" && arg <> "--weather")
 
             let label =
                 if applied.IsEmpty then
@@ -690,9 +705,24 @@ module Program =
 
             let label = if heldOut then $"{label}, held-out seeds" else label
 
+            let label =
+                if SimulatorRunner.weather then
+                    $"{label}, drawn weather"
+                else
+                    label
+
             match args with
             | "hash" :: rest ->
                 hashCmd ownThread cfg (seedsFor heldOut (defaultArgs rest [ "4" ] |> List.head |> int))
+                0
+            | [ "physics" ] ->
+                PhysicsLab.run' cfg
+                0
+            | "aerial-stats" :: rest ->
+                AerialReport.run cfg (seedsFor heldOut (defaultArgs rest [ "16" ] |> List.head |> int))
+                0
+            | "physics-stats" :: rest ->
+                PhysicsLab.stats cfg (seedsFor heldOut (defaultArgs rest [ "8" ] |> List.head |> int))
                 0
             | "validate" :: rest ->
                 let n = defaultArgs rest [ "8" ] |> List.head |> int

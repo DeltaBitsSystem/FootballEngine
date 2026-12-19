@@ -38,8 +38,11 @@ type BallConfig =
         BounceRestitution: float
         BounceFriction: float
         StopSpeedCutoff: float<meterPerSecond>
-        MaxShotSpeed: float<meterPerSecond>
         SpinDecay: float
+        /// Air velocity over the pitch. Drag and Magnus act on the ball's velocity relative to it; a rolling ball
+        /// ignores it.
+        WindX: float<meterPerSecond>
+        WindY: float<meterPerSecond>
         ReceptionGrace: int<subtick>
         InterceptionBonus: float
         SaveReflexWeight: float
@@ -57,7 +60,21 @@ type MovementConfig =
         SprintSpeed: float<meterPerSecond>
         JogSpeed: float<meterPerSecond>
         WalkSpeed: float<meterPerSecond>
-        Acceleration: float<meterPerSecondSquared>
+        /// Seconds an average runner's speed needs to close 63% of the way to his top from rest.
+        SprintTau: float<second>
+        /// Share of SprintSpeed each point of Pace above 60 adds to a player's top speed.
+        PacePerPoint: float
+        /// Share of SprintTau each point of Agility above 60 takes off a player's sprint time constant.
+        AgilityPerPoint: float
+        /// Coefficient of friction between studs and a neutral turf: the grip that bounds braking and turning.
+        StudFriction: float
+        /// Share of his run's time constant a player takes to shed speed or turn: stopping is quicker than starting.
+        BrakeTauShare: float
+        /// Least acceleration of any change a player makes: one step, not an ever slower approach, ends a stop or a
+        /// small correction.
+        StepAcceleration: float<meterPerSecondSquared>
+        /// Least deceleration or turn of a step, as a share of the grip: a planted foot stops a walking body at once.
+        BrakeStepShare: float
         SeparationRadius: float<meter>
         SeparationStrength: float
         TurningRate: float<radianPerSecond>
@@ -73,8 +90,19 @@ type MovementConfig =
         StandingHeight: float<meter>
         JumpSpeed: float<meterPerSecond>
         AerialIntentRadius: float<meter>
-        Smoothing: float
-        FatigueSpeedDecay: float
+        /// Share of his force a player loses as his match condition goes from full to empty.
+        ConditionForceLoss: float
+        /// Share of his force a player loses with his fast reserve empty.
+        ReserveForceLoss: float
+        /// Critical speed: running above it spends the fast reserve, below it refills it.
+        CriticalSpeed: float<meterPerSecond>
+        /// Distance above critical speed a full reserve holds (D'): about a dozen hard sprints.
+        ReserveDistance: float<meter>
+        /// Time constant of the reserve's refill while standing.
+        ReserveRefillSeconds: float<second>
+        /// How much Stamina changes what running costs: the drain of an average player is scaled by
+        /// `1 + StaminaDrainGain * (0.6 - Stamina / 100)`.
+        StaminaDrainGain: float
         /// Condition lost per second running at `ConditionEffortSpeed`.
         ConditionDecayPerSecond: float
         /// Speed counted as full effort for the condition a player spends.
@@ -157,8 +185,53 @@ type StrikeTechniqueConfig =
         OffBalanceSpread: float
     }
 
+/// What one contact surface of the body does to a ball it meets. `EffectiveMass` is the mass the ball feels
+/// behind the surface at the instant of contact (the boot, the shin that follows it, a share of the body), and
+/// `MaxSpeed` is how fast an average player can swing that surface.
+[<Struct>]
+type SwingSurfaceConfig =
+    { EffectiveMass: float<kilogram>
+      Restitution: float
+      MaxSpeed: float<meterPerSecond> }
+
+/// The strike as a collision between a moving effector and the ball. The decision asks for a ball velocity and
+/// spin; the swing that produces it is solved from these constants and then executed with error.
+type SwingConfig =
+    {
+        Instep: SwingSurfaceConfig
+        Inside: SwingSurfaceConfig
+        Outside: SwingSurfaceConfig
+        Head: SwingSurfaceConfig
+        /// Coulomb friction between the surface and the ball at contact.
+        Friction: float
+        /// Share of a surface's `MaxSpeed` a player of Strength 50 and technique 50 reaches; each point of Strength
+        /// or technique above 50 adds `SpeedPerStrength` or `SpeedPerTechnique`, each point below takes it away.
+        SpeedBase: float
+        SpeedPerStrength: float
+        SpeedPerTechnique: float
+        /// Factor on the swing speed of a player who is off balance.
+        OffBalanceSpeed: float
+        /// Largest offset of the contact point from the line through the ball's centre, as a share of the radius.
+        /// Spin that would need more than this is only partly produced.
+        MaxOffset: float
+        /// Relative sigma of the foot speed of a player with no technique, and extra sigma when off balance.
+        SpeedErrorTechnique: float
+        SpeedErrorOffBalance: float
+        /// Sigma of the vertical offset of the contact point relative to the lateral one for ordinary strikes.
+        VerticalRatio: float
+    }
+
 /// Fixed-step collision, balance and recovery controls. Geometry fallbacks are
 /// explicit so missing player morphology never silently changes contact reach.
+/// One part of the body as the ball meets it. `Restitution` is the bounce of the surface held still; `Friction` the
+/// Coulomb grip on the ball; `MaxGive` the fastest the player can draw the surface back along the ball's path to
+/// cushion it, so a ball faster than he can give to comes off him.
+[<Struct>]
+type BallSurfaceConfig =
+    { Restitution: float
+      Friction: float
+      MaxGive: float<meterPerSecond> }
+
 type ContactConfig =
     {
         BodyRadiusFallback: float<meter>
@@ -173,29 +246,40 @@ type ContactConfig =
         BallMass: float<kilogram>
         BodyRestitution: float
         BodyFriction: float
-        BallBodyRestitution: float
-        BallFootRestitution: float
-        BallBodyFriction: float
+        /// How each part of the body meets the ball. A prepared trap retracts the surface; a passive touch does not.
+        BallFoot: BallSurfaceConfig
+        BallLeg: BallSurfaceConfig
+        BallTorso: BallSurfaceConfig
+        BallHead: BallSurfaceConfig
         BallControlSpeed: float<meterPerSecond>
-        MaximumTrapSpeed: float<meterPerSecond>
         /// Fastest an opponent's shot can arrive and still be cushioned into control; a faster one is only deflected.
         ShotCushionSpeed: float<meterPerSecond>
         /// Restitution of a braced leg or body a faster shot strikes: the block returns the ball instead of killing it.
         ShotBlockRestitution: float
         /// Within this distance of his own goal a player who controls the ball leaves it no speed toward that goal.
         OwnGoalTrapRange: float<meter>
-        /// Share of the sliding speed a trap of no technique absorbs; technique adds `TrapAbsorptionSkill`.
-        TrapAbsorptionBase: float
-        TrapAbsorptionSkill: float
-        /// Extra restitution of a trap of no technique: a poor first touch bounces off the boot.
-        TrapPoorRestitution: float
-        /// Factor on a trap's lost technique while the receiver is off balance.
-        OffBalanceTrapPenalty: float
+        /// Share of the ideal give, and of the ball's sliding, a receiver with no touch misses; technique closes it.
+        TrapMiss: float
+        /// Factor on a trap's lost touch while the receiver is off balance.
+        OffBalanceTrapMiss: float
         SupportedInverseMassScale: float
         AirborneInverseMassScale: float
+        /// Rate at which a player's steps take back the push on his centre of mass, per second.
         StabilityRecoveryPerSecond: float
-        StaggerImpulseThreshold: float
-        FallImpulseThreshold: float
+        /// Height of the centre of mass as a share of stature: it sets how fast the body topples.
+        ComHeightShare: float
+        /// Share of the solver's change of velocity that moves the centre of mass over the planted feet; the legs
+        /// and the studs take the rest.
+        ComPushShare: float
+        /// Distance from the centre of mass to the edge of a standing player's base of support.
+        SupportBase: float<meter>
+        /// Share of that base a runner keeps: at speed he is on one foot most of the time.
+        RunningBaseShare: float
+        /// Speed from which a player is running on one foot.
+        SingleSupportSpeed: float<meterPerSecond>
+        /// Furthest a player of no agility catches his centre of mass with a step; agility lengthens it by 2/3.
+        StepReach: float<meter>
+        /// Balance, as the share of his reach the centre of mass has left, from which a staggered player recovers.
         RecoverStabilityThreshold: float
         StaggerAccelerationScale: float
         FallingAccelerationScale: float
@@ -210,8 +294,9 @@ type ContactConfig =
         GetUpSeconds: float<second>
         /// Length of a stagger that does not put him down.
         StaggerSeconds: float<second>
-        /// Chance that a fall from a fair challenge leaves the player unable to go on.
-        FallInjuryChance: float
+        /// Chance, per (m/s)^2 of speed the body takes into the ground, that a fall from a fair challenge leaves the
+        /// player unable to go on.
+        FallInjuryPerEnergy: float
         /// Share of those injuries that are severe (severity 4) rather than major (severity 3).
         FallInjurySevereShare: float
         PositionCorrectionPercent: float
@@ -242,12 +327,8 @@ type KeeperConfig =
         BodyBlockHalfWidth: float<meter>
         /// How close a keeper must be to a carrier's ball to go down on it.
         SmotherReach: float<meter>
-        /// Smothers per second an even keeper wins while a carrier's ball is in his reach.
-        SmotherRate: float
         /// Fastest loose ground ball a keeper gathers in his area instead of letting it run.
         LooseBallGatherSpeed: float<meterPerSecond>
-        /// Gathers per second, as a share of SmotherRate, of a loose ball in his reach.
-        LooseBallGatherShare: float
         /// Seconds spent loading the push-off before the body leaves the ground.
         DiveSetup: float<second>
         /// Lateral dive speed of an average-agility keeper.
@@ -256,8 +337,9 @@ type KeeperConfig =
         MaxDive: float<meter>
         /// Two gloved hands present a larger, softer surface than one bare hand.
         HandRadius: float<meter>
-        /// Hand placement error (one standard deviation) of an unpositioned keeper at full stretch.
-        HandError: float<meter>
+        /// Error (one standard deviation, radians) in the direction of an unpositioned keeper's push-off; his hands
+        /// miss by it times the distance they travel.
+        PushOffError: float
         /// Ticks either side of the planned contact during which the hands are in place.
         HandWindow: int<subtick>
         /// Fastest ball a set keeper with perfect handling holds rather than parries.
@@ -299,12 +381,17 @@ type AerialConfig =
         ContestRadius: float<meter>
         /// Candidates who can reach the ball within this margin of each other contest it.
         ContestWindow: float<second>
-        /// Score lost per 0.1 s a contender arrives after the earliest one, so the first to the ball usually wins.
-        LateArrivalPenalty: float
-        /// Duel points a defender gets for meeting the ball inside his own penalty area.
-        OwnBoxSetAdvantage: float
-        /// One standard deviation of the aerial duel roll, in score points.
-        DuelNoise: float
+        /// Timing error of a jump (one standard deviation) by a contender of no heading skill; heading closes it.
+        JumpTimingError: float<second>
+        /// Head start a defender meeting the ball in his own area has: set, goal-side and facing the flight.
+        OwnBoxSetSeconds: float<second>
+        /// Time a body of twice the average force wins in the air: the stronger shoulder holds its line.
+        StrengthSeconds: float<second>
+        /// Most time a higher head reach (stature and jump) buys, at 30 cm over an average man's: meeting the ball
+        /// higher on its fall is meeting it sooner.
+        ReachSecondsMax: float<second>
+        /// One standard deviation of a keeper's claim roll, in attribute points.
+        KeeperClaimNoise: float
         /// Keeper roll (handling and aerial reach) below which an outfield contender wins the cross.
         KeeperClaimFloor: float
         /// Chance a keeper who claims a ball holds it rather than punching it, before handling scales it.
@@ -397,6 +484,7 @@ type ContactActionConfig =
         ExecutionErrorScale: float<meter>
         MaximumExecutionError: float<meter>
         ShieldOffset: float<meter>
+        /// Closing speed under which two bodies touching without a challenge are resting contact, not an event.
         NewImpactThreshold: float<meterPerSecond>
         CarelessRelativeSpeed: float<meterPerSecond>
         /// Closing speed below which a boot that brushes a leg is incidental contact rather than a trip.
@@ -1103,14 +1191,6 @@ type ManagerConfig =
         ConditionThresholdLosing: float
     }
 
-/// Home advantage, crowd, weather hooks. (was HomeAdvantageConfig)
-[<Struct>]
-type EnvironmentConfig =
-    { HomeAdvantageStrength: float
-      CrowdInfluence: float
-      WeatherEffect: float
-      PitchQuality: float }
-
 /// Match flow — stoppage, pause durations, match importance. (was
 /// MatchVolumeConfig + TimingConfig parts)
 type MatchConfig =
@@ -1607,11 +1687,52 @@ type IntelligenceConfig =
         SweeperMaxRange: float<meter>
     }
 
+/// Individual agency: how late each player perceives a change, how his body commits to a movement it cannot cancel,
+/// and how far off his reading of a moving ball is. Nothing here is shared by a team: every value is per man.
+type AgencyConfig =
+    {
+        /// Latency of a man who sees the event straight ahead and close: the shortest human reaction.
+        ReactionBase: float<second>
+        /// Extra latency when the event happens straight behind him; scaled by how far it is from his gaze.
+        ReactionBehind: float<second>
+        /// Extra latency at ReactionFarDistance from the event, linear in the distance and capped there.
+        ReactionDistance: float<second>
+        ReactionFarDistance: float<meter>
+        /// Share by which Anticipation shortens (99) or lengthens (1) a latency around 60.
+        ReactionAnticipationSpread: float
+        /// Share by which a spent mind (cognitive vitality 0) lengthens a latency.
+        ReactionFatigueSpread: float
+        /// Bounded per-man, per-event spread of a latency, so two men in the same place do not react together.
+        ReactionJitter: float
+        ReactionMax: float<second>
+        /// Between events a man takes in the changing play on his own rhythm: every AttentionPeriodElite ticks with
+        /// 99 Anticipation, every AttentionPeriodPoor ticks with 1, each at his own phase.
+        AttentionPeriodElite: int<subtick>
+        AttentionPeriodPoor: int<subtick>
+        /// A wanted direction this far (radians) from the run, at WrongFootSpeed or more, plants him on the wrong foot.
+        WrongFootAngle: float
+        WrongFootSpeed: float<meterPerSecond>
+        /// Length of the plant at sprint speed (scaled by speed), and the share of acceleration left to him in it.
+        WrongFootSeconds: float<second>
+        WrongFootScale: float
+        /// A strike's follow-through and a control's absorption: the body finishes the gesture before it runs again.
+        KickCommitSeconds: float<second>
+        KickCommitScale: float
+        ReceiveCommitSeconds: float<second>
+        ReceiveCommitScale: float
+        /// Error of a man's reading of where he meets a moving ball, as a share of his distance to it, at
+        /// EstimateSpeedReference of ball speed and the worst reading skill; it shrinks as he closes in.
+        EstimateErrorShare: float
+        EstimateSpeedReference: float<meterPerSecond>
+        EstimateMaxError: float<meter>
+    }
+
 type BalanceConfig =
     { Ball: BallConfig
       Movement: MovementConfig
       Gait: GaitConfig
       StrikeTechnique: StrikeTechniqueConfig
+      Swing: SwingConfig
       Contact: ContactConfig
       ContactAction: ContactActionConfig
       Keeper: KeeperConfig
@@ -1627,12 +1748,12 @@ type BalanceConfig =
       Referee: RefereeConfig
       StoppageRoam: StoppageRoamConfig
       Manager: ManagerConfig
-      Environment: EnvironmentConfig
       Match: MatchConfig
       Planner: PlannerConfig
       ExpectedValue: ExpectedValueConfig
       CollectiveAttack: CollectiveAttackConfig
       Intelligence: IntelligenceConfig
+      Agency: AgencyConfig
       Scout: ScoutConfig
       Counter: CounterConfig
       RivalManager: RivalManagerConfig
@@ -1769,8 +1890,9 @@ module BalanceConfig =
           BounceRestitution = 0.6
           BounceFriction = 0.7
           StopSpeedCutoff = 0.06<meterPerSecond>
-          MaxShotSpeed = 32.0<meterPerSecond>
           SpinDecay = 0.99
+          WindX = 0.0<meterPerSecond>
+          WindY = 0.0<meterPerSecond>
           ReceptionGrace = 6<subtick>
           InterceptionBonus = 0.1
           SaveReflexWeight = 0.5
@@ -1805,6 +1927,35 @@ module BalanceConfig =
           ComposureShield = 0.5
           OffBalanceSpread = 2.0 }
 
+    let defaultSwing: SwingConfig =
+        // An instep drive from an average player is ~21 m/s of boot, which a 0.43 kg ball turns into ~27 m/s; the
+        // side of the foot is slower and gentler, and a header is a short, heavy, slow effector.
+        { Instep =
+            { EffectiveMass = 2.2<kilogram>
+              Restitution = 0.55
+              MaxSpeed = 27.0<meterPerSecond> }
+          Inside =
+            { EffectiveMass = 1.8<kilogram>
+              Restitution = 0.48
+              MaxSpeed = 19.0<meterPerSecond> }
+          Outside =
+            { EffectiveMass = 1.8<kilogram>
+              Restitution = 0.45
+              MaxSpeed = 19.0<meterPerSecond> }
+          Head =
+            { EffectiveMass = 5.0<kilogram>
+              Restitution = 0.42
+              MaxSpeed = 17.0<meterPerSecond> }
+          Friction = 0.5
+          SpeedBase = 0.85
+          SpeedPerStrength = 0.003
+          SpeedPerTechnique = 0.002
+          OffBalanceSpeed = 0.85
+          MaxOffset = 0.3
+          SpeedErrorTechnique = 0.04
+          SpeedErrorOffBalance = 0.03
+          VerticalRatio = 0.3 }
+
     let defaultGait: GaitConfig =
         // Running cadence is nearly flat, ~2.7 steps/s at 3 m/s to ~3.2 at 5.5, and climbs toward ~4 at a sprint;
         // the CMU locomotion corpus measures 1.4-1.8 cycles/s between 3 and 5 m/s, matching this within ~10 %.
@@ -1826,7 +1977,20 @@ module BalanceConfig =
         { SprintSpeed = 8.5<meterPerSecond>
           JogSpeed = 5.0<meterPerSecond>
           WalkSpeed = 1.5<meterPerSecond>
-          Acceleration = 4.0<meterPerSecondSquared>
+          // An average player covers 10 m from rest in about 2.0 s and reaches 95% of his top in 3 s.
+          SprintTau = 1.0<second>
+          PacePerPoint = 0.006
+          AgilityPerPoint = 0.008
+          // Studs on dry grass hold about 0.8 g: the hardest stop and the tightest cut at pace.
+          StudFriction = 0.8
+          // A hard stop is bounded by grip; an easing off or a turn takes most of a start's time constant. At 0.4 a
+          // defender mirrored every dribble and a match had under two goals.
+          BrakeTauShare = 0.85
+          // Without a floor the exponential approach never quite arrives and a man next to his spot drifts on it;
+          // at 3 m/s^2 the extra closing speed sent the foul count to 35.
+          StepAcceleration = 1.5<meterPerSecondSquared>
+          // A walking man turns back within half a second; at the start's floor he took 0.6 s.
+          BrakeStepShare = 0.5
           SeparationRadius = 1.8<meter>
           SeparationStrength = 0.5
           TurningRate = 3.0<radianPerSecond>
@@ -1843,8 +2007,14 @@ module BalanceConfig =
           StandingHeight = 1.85<meter>
           JumpSpeed = 3.6<meterPerSecond>
           AerialIntentRadius = 1.6<meter>
-          Smoothing = 0.8
-          FatigueSpeedDecay = 0.4
+          ConditionForceLoss = 0.4
+          // Repeated sprints: an empty fast reserve costs a sixth of the force, so a third sprint in quick succession
+          // starts slower than the first, and half a minute at a walk restores most of it.
+          ReserveForceLoss = 0.15
+          CriticalSpeed = 5.5<meterPerSecond>
+          ReserveDistance = 160.0<meter>
+          ReserveRefillSeconds = 30.0<second>
+          StaminaDrainGain = 0.8
           // A side that sits deep ends a match near 0.80 and one that presses high near 0.77, so the second half
           // brings tired players to change. At 0.00006 every side ended near 0.88 whatever it played.
           ConditionDecayPerSecond = 0.00035
@@ -1904,34 +2074,52 @@ module BalanceConfig =
           BallMass = 0.43<kilogram>
           BodyRestitution = 0.02
           BodyFriction = 0.58
-          BallBodyRestitution = 0.38
-          BallFootRestitution = 0.05
-          BallBodyFriction = 0.42
+          // A boot held firm returns about half the closing speed, a thigh and the chest a little less. A trap draws the
+          // surface back; the boot gives fastest, the chest least.
+          BallFoot =
+            { Restitution = 0.45
+              Friction = 0.45
+              MaxGive = 7.0<meterPerSecond> }
+          BallLeg =
+            { Restitution = 0.38
+              Friction = 0.42
+              MaxGive = 5.0<meterPerSecond> }
+          BallTorso =
+            { Restitution = 0.38
+              Friction = 0.4
+              MaxGive = 4.0<meterPerSecond> }
+          BallHead =
+            { Restitution = 0.42
+              Friction = 0.42
+              MaxGive = 0.0<meterPerSecond> }
           BallControlSpeed = 2.5<meterPerSecond>
-          MaximumTrapSpeed = 26.0<meterPerSecond>
           // A pass is read from the passer's swing and met facing it; a shot from close range gives the blocker only
           // a leg thrown in its path, so only a scuffed one, slower than a firm pass, can be killed dead.
           ShotCushionSpeed = 12.0<meterPerSecond>
           // A ball driven into a braced shin comes off at about half its speed, as a ball dropped on a firm pitch.
-          ShotBlockRestitution = 0.5
+          // A braced body returns a shot hard enough to send blocks behind for corners: at 0.5 a match had 6.6, and
+          // at 0.7 blocks went into the own net.
+          ShotBlockRestitution = 0.6
           // The width of the box: inside it a defender running back kills the ball with his first touch. Cushioned
           // at his own running speed, the ball rolled on into his net from three metres, and one goal in ten was
           // an own goal against one in twenty-five in top leagues.
           OwnGoalTrapRange = 16.5<meter>
-          // A prepared trap cushions the ball with a moving foot; passive Coulomb friction alone left every
-          // glancing reception uncontrollable, so free balls pinballed for ~20% of match time. An average
-          // technique (0.65) absorbs the 0.9 that achieved that.
-          TrapAbsorptionBase = 0.75
-          TrapAbsorptionSkill = 0.23
-          // The poor share is squared: a technique of 0.3 returns ~0.2 of a head-on pass, a 15 m/s ball
-          // leaves at ~3 m/s, above control speed, while 0.6 keeps it near 1.5 m/s.
-          TrapPoorRestitution = 0.3
-          OffBalanceTrapPenalty = 1.6
+          // An average touch (0.5 missing) gives three quarters of the ideal: a 15 m/s pass comes off the boot at
+          // about 1.9 m/s, under control speed, while a poor touch leaves it above.
+          TrapMiss = 0.5
+          OffBalanceTrapMiss = 1.6
           SupportedInverseMassScale = 0.35
           AirborneInverseMassScale = 1.0
           StabilityRecoveryPerSecond = 0.85
-          StaggerImpulseThreshold = 2.4
-          FallImpulseThreshold = 5.5
+          ComHeightShare = 0.55
+          // A quarter of the solver's push reaches the centre of mass: an average standing player then needs a step
+          // at a change of 2.4 m/s and falls past 5.5 m/s, the stagger and fall the engine was calibrated on.
+          ComPushShare = 0.26
+          SupportBase = 0.2<meter>
+          // At 0.6 a runner went over so easily that a match had more than one injury.
+          RunningBaseShare = 0.8
+          SingleSupportSpeed = 4.0<meterPerSecond>
+          StepReach = 0.18<meter>
           RecoverStabilityThreshold = 0.76
           StaggerAccelerationScale = 0.55
           FallingAccelerationScale = 0.08
@@ -1947,8 +2135,9 @@ module BalanceConfig =
           GetUpSeconds = 0.9<second>
           // A bump he rides is half a second of lost balance, not a fall.
           StaggerSeconds = 0.5<second>
-          // Calibrated so roughly one match in five has a player forced off injured after a fair challenge.
-          FallInjuryChance = 0.0035
+          // A fall at a jog with a shove (about 30 (m/s)^2) ends his match one time in fifty, one at a sprint three
+          // times as often; calibrated so roughly one match in five has a player forced off after a fair challenge.
+          FallInjuryPerEnergy = 0.0007
           // Most knocks that end a player's match keep him out for weeks, a quarter for months.
           FallInjurySevereShare = 0.25
           PositionCorrectionPercent = 0.22
@@ -1977,18 +2166,16 @@ module BalanceConfig =
           BodyBlockHalfWidth = 0.45<meter>
           // A keeper spreading at a carrier's feet covers about his body length lying down from where he stood.
           SmotherReach = 1.8<meter>
-          // An even keeper wins most balls he stays on for half a second; a carrier who keeps moving escapes.
-          SmotherRate = 6.0
           // A trickling ball in the six yard box is picked up; slow deflections rolled in at a goal a match.
           LooseBallGatherSpeed = 8.0<meterPerSecond>
-          LooseBallGatherShare = 3.0
           DiveSetup = 0.06<second>
           DiveSpeed = 5.5<meterPerSecond>
           MaxDive = 2.0<meter>
           HandRadius = 0.15<meter>
-          // Calibrated so keepers stop roughly the top-flight share (~70 %) of shots on target; 0.3 m let 4 in 10 through,
-          // and 0.2 m fell to ~66 % once open play stopped being cut short by frozen restarts.
-          HandError = 0.16<meter>
+          // A hand pushed 2.7 m to a corner misses by ~35 cm, one beside him by ~9 cm (one sigma, an average keeper).
+          // Calibrated against the top-flight share (~70 %) of shots on target saved: at 0.12 keepers saved 80 %, at
+          // 0.17 about 75 %, at 0.19 about 70 %.
+          PushOffError = 0.19
           HandWindow = 3<subtick>
           // Driven shots above ~20 m/s are usually parried even by good handlers.
           CatchSpeed = 20.0<meterPerSecond>
@@ -2026,12 +2213,19 @@ module BalanceConfig =
           // A defender who steps into a flight a quarter second after the first contender still challenges it;
           // at 0.25 s that defender was taken for a clear run and the flight went to the attacker.
           ContestWindow = 0.5<second>
-          // Arriving late has to cost something, or the aerial duel would ignore who got to the ball first.
-          LateArrivalPenalty = 20.0
-          // Worth about 0.15 s of arrival: defending sides win most first contacts at corners (50-75 %).
-          OwnBoxSetAdvantage = 30.0
-          // Without noise the stronger aerial rating would win every contest, which the sport does not show.
-          DuelNoise = 12.0
+          // Fitted with `aerial-stats` to StatsBomb open data, about 80,000 duels with both heights known
+          // (github.com/lipealiseda/header-quality). An average header (60) mistimes his jump by about 0.055 s, a poor
+          // one (20) by 0.1 s. At 0.06 s the better header won only 51 % of duels; the data ranks heading second.
+          JumpTimingError = 0.12<second>
+          // Defending sides win most first contacts at corners (50-75 %). In the open data a defender wins 59 % of
+          // duels against a man of his height; at 0.15 s it was 54 % here.
+          OwnBoxSetSeconds = 0.2<second>
+          // Strength matters least of jumping, heading and strength in the data. At 0.12 s the stronger man won 61 %.
+          StrengthSeconds = 0.05<second>
+          // The race already meets the ball earlier for a higher head, so this term only adds to it. At 0.12 s a gap
+          // of 2-5 cm won 63 % against 55 % in the data.
+          ReachSecondsMax = 0.06<second>
+          KeeperClaimNoise = 12.0
           // A keeper whose hands fail this roll loses his claim, so he cannot win every cross in his box.
           KeeperClaimFloor = 45.0
           // Holding is the better outcome, but a keeper who cannot hold a ball must still get it away.
@@ -2049,14 +2243,17 @@ module BalanceConfig =
           HeaderGoalVisibleY = 12.0<meter>
           // A header is struck from a moving head, so it is less accurate than a planted foot strike (ShotErrorBase
           // 0.30 with skill on top). At 0.08 headers converted 28 % of their shots against about 12 % in top flights;
-          // once long balls were contested in the air, 0.22 gave 0.74 header goals a match and 0.28 about 0.5.
-          HeaderErrorBase = 0.28
+          // once long balls were contested in the air, 0.22 gave 0.74 header goals a match and 0.28 about 0.5. With
+          // aerial duels decided by who meets the ball first, 0.28 gave headers a third of all goals; 0.44 gives 18 %.
+          HeaderErrorBase = 0.44
           HeaderErrorSkill = 0.25
           // A header has no backswing, so pace comes from heading skill rather than the leg.
-          HeaderSpeedBase = 9.0<meterPerSecond>
+          // An average header leaves the head at ~15 m/s off a firm cross: at 9 m/s base and a 0.3 share of the
+          // incoming ball it left at ~19 m/s and headers scored 18 % of their shots against about 11 %.
+          HeaderSpeedBase = 7.0<meterPerSecond>
           HeaderSpeedHeading = 7.0<meterPerSecond>
           // A header redirects part of the incoming ball, so a firm delivery leaves the head faster.
-          HeaderIncomingShare = 0.3
+          HeaderIncomingShare = 0.2
           // Headers are aimed down: a header aimed high is over the bar and the keeper never has to move.
           HeaderAimHeightLow = 0.2<meter>
           HeaderAimHeightHigh = 1.0<meter>
@@ -2071,8 +2268,9 @@ module BalanceConfig =
           ClearanceTurnError = 1.0
           // A cross from the flank has to be turned toward goal off the forehead, and a man at his shoulder unsettles
           // the header: with neither, headers scored one in five on target and over half the goals.
-          HeaderTurnError = 0.5
-          HeaderContestError = 0.5
+          // At 0.5 and 0.9 headers were 20 to 25 % of goals against about 15 %; 0.8 and 1.3 give about 17 %.
+          HeaderTurnError = 0.8
+          HeaderContestError = 1.3
           // A lofted clearance arrives above the reach of the players in front of the box.
           ClearanceArrivalMin = 3.0<meter>
           ClearanceArrivalMax = 6.0<meter>
@@ -2135,20 +2333,23 @@ module BalanceConfig =
           MaximumExecutionError = 0.65<meter>
           ShieldOffset = 0.34<meter>
           NewImpactThreshold = 0.72<meterPerSecond>
-          CarelessRelativeSpeed = 1.2<meterPerSecond>
+          // Bodies now close at the speed real legs reach in a first step, so a contact under a brisk walk is a
+          // contest: at 1.2 m/s a match had 34 fouls against the top-flight ~23.
+          CarelessRelativeSpeed = 2.5<meterPerSecond>
           // Two players stepping together tangle their feet without either being careless; referees play on, and
           // calling every brush sent the foul count well past the top-flight ~23 per match.
-          TripCarelessSpeed = 0.8<meterPerSecond>
-          // Read against the offender's own speed. A defender at a jog (3-4 m/s) who catches the leg is careless;
-          // reckless needs the momentum of a committed run, and excessive force near top sprint (8.5 m/s) into the
+          TripCarelessSpeed = 1.0<meterPerSecond>
+          // Read against the offender's own speed. A defender at a jog (3-5 m/s) who catches the leg is careless;
+          // reckless needs the momentum of a committed run, and excessive force near top sprint (8-10 m/s) into the
           // leg, which keeps straight reds near the top-flight ~0.1 per match.
-          RecklessRelativeSpeed = 5.0<meterPerSecond>
-          ExcessiveRelativeSpeed = 7.5<meterPerSecond>
-          DangerousBallFirstSpeed = 5.1<meterPerSecond>
-          // Read against the charger's own speed into the man on the ball. A defender who steps in at a jog is
-          // contesting; one who runs into his back is careless. Without this rule a match had none of the pushes and
-          // charges on a shielding or receiving player that make up much of the top-flight foul count.
-          ChargeCarelessSpeed = 4.0<meterPerSecond>
+          RecklessRelativeSpeed = 5.5<meterPerSecond>
+          ExcessiveRelativeSpeed = 8.2<meterPerSecond>
+          DangerousBallFirstSpeed = 5.6<meterPerSecond>
+          // Read against the charger's own speed into the man on the ball. A defender who steps in at a jog, up to
+          // the 5 m/s a quick man jogs at, is contesting; one who runs into his back is careless. Without this rule a
+          // match had none of the pushes and charges on a shielding or receiving player that make up much of the
+          // top-flight foul count.
+          ChargeCarelessSpeed = 5.0<meterPerSecond>
           // A defender reads the shooter's shape as he strikes, so he is quicker to the ball than a keeper reading
           // its flight; at the keeper's quarter second only men ten metres off the shot could ever lunge.
           BlockReactionBase = 0.14<second>
@@ -2250,7 +2451,9 @@ module BalanceConfig =
           ShotPlacementFloor = 0.25
           // From range he aims for the corner: with the old uniform aim 92 % of mid-range shots on target were saved,
           // where top-flight keepers save about three in four.
-          ShotRangePlacementFloor = 0.6
+          // At 0.6 shots from 18 to 25 m scored 14.5 % of those on target, where a keeper set for a long shot concedes
+          // about one in twenty; 0.45 leaves more of them within his dive.
+          ShotRangePlacementFloor = 0.45
           // A shot with bodies around the shooter is snatched: at 0.3 shots from inside 11 m went in about half the
           // time, against about a third for close-range chances in top flights.
           ShotPressureError = 0.8
@@ -2874,12 +3077,6 @@ module BalanceConfig =
           ConditionThresholdDrawing = 0.65
           ConditionThresholdLosing = 0.75 }
 
-    let defaultEnvironment: EnvironmentConfig =
-        { HomeAdvantageStrength = 0.1
-          CrowdInfluence = 0.3
-          WeatherEffect = 0.0
-          PitchQuality = 1.0 }
-
     let defaultStoppageRoam: StoppageRoamConfig =
         { // Broadcast footage of top-flight goals: the celebration breaks up five to twelve seconds after the ball
           // goes in, and the rest of the pause is the walk back.
@@ -2949,36 +3146,38 @@ module BalanceConfig =
           // checked on held-out seeds by the BeliefCalibration suite. The rounds swing between a side that shoots more
           // and one that passes more, so the pass curve and the carry pressure take the last round's maximum likelihood
           // instead of the damped mean. Refit them after any change that moves outcomes.
-          ThreatPeak = 0.25031
-          ThreatDecay = 11.413<meter>
-          ThreatWidthPower = 0.026889
-          ThreatFloor = 0.0087428
+          ThreatPeak = 0.26703
+          ThreatDecay = 12.51<meter>
+          ThreatWidthPower = 0.22121
+          ThreatFloor = 0.0045354
           PassMarginScale = 0.5
-          PassCompletionCeiling = 0.91878
-          PassCompletionFloor = 0.79
-          PassSkillSteps = 0.0
-          PassMarginCentre = 1.0
+          PassCompletionCeiling = 0.89462
+          PassCompletionFloor = 0.74958
+          PassSkillSteps = 0.19503
+          PassMarginCentre = 1.1732
           PassMinimumMargin = -6
-          CarryAdvance = 0.50544<meter>
-          CarryKeepBase = 0.99718
+          CarryAdvance = 0.5<meter>
+          CarryKeepBase = 0.99985
           // Zero: the duel itself already reads Dribbling against Tackling. Adding it to the belief made a skilled
           // side hold the ball on longer than the duel pays and turned +20 in either attribute into a losing side.
-          CarrySkillWeight = 0.00003713
-          CarryPressurePenalty = 0.01
+          CarrySkillWeight = 0.0000031
+          CarryPressurePenalty = 0.012857
           PressureRadius = 4.0<meter>
           // Fitted by maximum likelihood on the held-out corpus once mis-hits were in: a shot from 6-11 m scores about
           // one time in four, which the older, steeper angle power believed at half that, so carriers did not work the
           // ball into the box.
-          ShotChanceScale = 0.36
-          ShotChanceAnglePower = 2.0
-          ShotFinishingFloor = 0.17088
+          // Fitted at 0.335, players shot 31 times a match against about 28; 0.29 gives 28 shots and 2.7 goals on the
+          // held-out seeds. A fit round pushes it back up, because a believer who shoots more sees more shots go in.
+          ShotChanceScale = 0.29
+          ShotChanceAnglePower = 1.1212
+          ShotFinishingFloor = 0.47233
           // Fitted (FootballEngine.Lab fit-beliefs): four opponents around the shooter cost him only a few percent of the
           // chance; in the engine the bodies in the lane decide a shot, not the press around it.
-          ShotPressureShare = 0.015606
+          ShotPressureShare = 0.13773
           ShotPressureRadius = 6.0<meter>
           ShotPressureCount = 4
           // One body in the lane leaves a shot about a third of its open chance; the engine blocks that often.
-          ShotBlockShare = 0.61551
+          ShotBlockShare = 0.32346
           // A defender's half-width plus a ball radius: a body whose centre is this far outside the lane still gets
           // a foot or a hip to the ball.
           ShotBlockBodyWidth = 0.5<meter>
@@ -2991,25 +3190,26 @@ module BalanceConfig =
           ShotMaximumDistance = 25.0<meter>
           // Fitted: a settled block in front costs a carry almost nothing in the engine, where the ball is lost to a
           // challenge near it, not to bodies ahead. A prior of 0.025 believed 7 % loss where 1 % happened.
-          CarryBlockPenalty = 0.0006907
+          CarryBlockPenalty = 0.00013199
           CarryBlockRange = 15.0<meter>
           // Fitted on the default corpus once crosses were aimed into the zone and attacked: about one cross in five
-          // is met, and a met cross ends in a goal about one time in twenty, near the top-flight rates.
-          CrossBaseSuccess = 0.20502
-          HeaderConversion = 0.075374
+          // is met, and a met cross ends in a goal about one time in twenty, near the top-flight rates. Lowered from
+          // 0.143 when aerial duels were fitted to open data: fewer crosses are won, and the crosser has to believe it.
+          CrossBaseSuccess = 0.115
+          HeaderConversion = 0.13435
           // A prior until the fit measures it: a cross nobody meets is often still the attack's ball, as a corner,
           // a throw-in or a second ball. Counting every miss as the ball lost made crossing worth less than holding
           // the ball out wide, and a refit removed crosses from the game.
-          CrossRetention = 0.56964
+          CrossRetention = 0.60038
           // A cleared ball is usually won back by the side that cleared it or goes out; it gives up a third of the
           // threat the opponent held. Too rare in the corpus to fit yet, so it stays at this prior.
-          ClearConcession = 0.3
+          ClearConcession = 0.18713
           // Fitted (FootballEngine.Lab fit-beliefs). Without it a ball taken in space was believed safe, and lost about one
           // time in twenty, half again as often as the belief allowed.
-          LossFloor = 0.096436
-          LossNear = 0.41248
-          LossRange = 8.743<meter>
-          SupportRelief = 0.21863
+          LossFloor = 0.16594
+          LossNear = 0.37634
+          LossRange = 6.4203<meter>
+          SupportRelief = 0.16068
           SupportDistance = 10.0<meter>
           // The old utilities spanned ~1 for options a few hundredths of a goal apart.
           StyleValue = 0.02
@@ -3275,6 +3475,31 @@ module BalanceConfig =
           CalmFoulShare = 0.2
           RobustInjuryShare = 0.2 }
 
+    let defaultAgency: AgencyConfig =
+        { // ~130 ms is a visual reaction to a cue in plain sight; behind him and far away it nears a second.
+          ReactionBase = 0.13<second>
+          ReactionBehind = 0.32<second>
+          ReactionDistance = 0.38<second>
+          ReactionFarDistance = 50.0<meter>
+          ReactionAnticipationSpread = 0.25
+          ReactionFatigueSpread = 0.45
+          ReactionJitter = 0.18
+          ReactionMax = 1.1<second>
+          AttentionPeriodElite = 3<subtick>
+          AttentionPeriodPoor = 8<subtick>
+          // ~110 degrees: a cut back across his run, not a bend of it.
+          WrongFootAngle = 1.92
+          WrongFootSpeed = 4.5<meterPerSecond>
+          WrongFootSeconds = 0.3<second>
+          WrongFootScale = 0.45
+          KickCommitSeconds = 0.18<second>
+          KickCommitScale = 0.5
+          ReceiveCommitSeconds = 0.1<second>
+          ReceiveCommitScale = 0.7
+          EstimateErrorShare = 0.08
+          EstimateSpeedReference = 15.0<meterPerSecond>
+          EstimateMaxError = 2.5<meter> }
+
     let defaultIntelligence: IntelligenceConfig =
         { // ~0.45 s separates a decisive arrival advantage from a 50/50 race in physical pitch control.
           ArrivalScaleSeconds = 0.45<second>
@@ -3353,6 +3578,7 @@ module BalanceConfig =
           Movement = defaultMovement
           Gait = defaultGait
           StrikeTechnique = defaultStrikeTechnique
+          Swing = defaultSwing
           Contact = defaultContact
           ContactAction = defaultContactAction
           Keeper = defaultKeeper
@@ -3368,12 +3594,12 @@ module BalanceConfig =
           Referee = defaultReferee
           StoppageRoam = defaultStoppageRoam
           Manager = defaultManager
-          Environment = defaultEnvironment
           Match = defaultMatch
           Planner = defaultPlanner
           ExpectedValue = defaultExpectedValue
           CollectiveAttack = defaultCollectiveAttack
           Intelligence = defaultIntelligence
+          Agency = defaultAgency
           Scout = defaultScout
           Counter = defaultCounter
           RivalManager = defaultRivalManager

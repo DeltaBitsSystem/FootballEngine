@@ -64,7 +64,7 @@ module SupportPlanner =
           Gaze = gazeTarget config root
           Seed = seed }
 
-    let private boundedLead config (root: MotionRootSample) (proposal: Vector3) =
+    let private boundedLead (config: AnimationConfig) (root: MotionRootSample) (proposal: Vector3) =
         let maximum =
             min
                 config.StepReach

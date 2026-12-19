@@ -270,6 +270,18 @@ module RestartController =
         && ((settled ctx world plan watch && someoneFree ctx world plan) || elapsed >= cap)
         && (lawful ctx world plan || elapsed >= cap + float cfg.RestartLawfulMaxWait)
 
+    /// A restart that every wait has passed and the rules still refuse is given up on: the referee lets it be taken
+    /// rather than hold the match without end. A whole further lawful wait past the last one, so it never decides
+    /// a restart in ordinary play; it only turns a match that would stall into one that goes on.
+    let private overdue (ctx: SystemContext) (world: World) (restart: RestartState) (plan: RestartPlan) =
+        let cfg = ctx.Ctx.Config.SetPiece
+        let elapsed = secondsOf ctx (world.State.Tick - restart.AwardTick)
+
+        elapsed
+        >= float (preparationOf cfg plan)
+           + float cfg.MaxSetupExtraSeconds
+           + 2.0 * float cfg.RestartLawfulMaxWait
+
     let private authorize
         (ctx: SystemContext)
         (world: World)
@@ -339,7 +351,8 @@ module RestartController =
             && (plan.Kind <> SetPieceKind.DroppedBall
                 || OfficialStand.atDrop ctx.Ctx world restart
                    && world.State.Ball.Position.Z >= ctx.Ctx.Config.SetPiece.DroppedBallReleaseHeight)
-            && (RestartRules.validate ctx.Ctx world plan).Valid
+            && ((RestartRules.validate ctx.Ctx world plan).Valid
+                || overdue ctx world restart plan)
         then
             setRestart
                 world

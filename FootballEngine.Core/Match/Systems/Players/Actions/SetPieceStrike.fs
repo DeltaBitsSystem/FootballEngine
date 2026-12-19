@@ -39,6 +39,8 @@ module SetPieceStrike =
         (target: Vec2 option)
         (trajectory: TrajectoryIntent)
         (seconds: float)
+        (aim: float)
+        (vertical: float)
         : unit =
         let tick = world.State.Tick
 
@@ -53,6 +55,7 @@ module SetPieceStrike =
                 (SimTick.ofSubTicks tick)
                 (ExecutionContext.SetPiece plan.Kind)
             |> BallPhysics.withRestartId plan.Id
+            |> BallPhysics.withAim aim vertical
 
         let arrival =
             tick
@@ -61,7 +64,7 @@ module SetPieceStrike =
 
         BallFootContact.request ctx world buffer impulse trajectory (Some arrival)
 
-    /// Error of a strike: a normal of `sigmaPerMetre * distance` on each axis, drawn in a fixed order.
+    /// Error of a throw: a normal of `sigmaPerMetre * distance` on each axis, drawn in a fixed order.
     let private errorOf (rng: Rng) (sigmaPerMetre: float) (distance: float) : float * float * Rng =
         let struct (ex, rng1) = Rng.normal 0.0 (sigmaPerMetre * distance) rng
         let struct (ey, rng2) = Rng.normal 0.0 (sigmaPerMetre * distance) rng1
@@ -87,11 +90,7 @@ module SetPieceStrike =
         let sc = cfg.SetPiece
         let sigma = sc.CrossErrorBase + sc.CrossErrorSkill * (1.0 - passing / 100.0)
 
-        let ex, ey, rng1 =
-            errorOf rng sigma (distanceFrom origin (float target.X) (float target.Y))
-
-        let tx, ty = float target.X + ex, float target.Y + ey
-        let dx, dy = tx - float origin.X, ty - float origin.Y
+        let dx, dy = float target.X - float origin.X, float target.Y - float origin.Y
         let distance = max 0.001 (sqrt (dx * dx + dy * dy))
 
         let speed =
@@ -113,8 +112,10 @@ module SetPieceStrike =
             (Some { X = target.X; Y = target.Y })
             (TrajectoryIntent.Aimed(executor, receiver, 0.8))
             (distance / speed)
+            sigma
+            cfg.Swing.VerticalRatio
 
-        rng1
+        rng
 
     /// Corner or crossed free kick: aimed at the point of the runner who attacks it, at head height, bent by the
     /// taker's foot and Crossing, with error proportional to the distance flown.
@@ -149,12 +150,11 @@ module SetPieceStrike =
         let distance = max 0.001 (distanceFrom origin (float aim.X) (float aim.Y))
         let crossing = float profile.Crossing
         let sigma = sc.CrossErrorBase + sc.CrossErrorSkill * (1.0 - crossing / 100.0)
-        let ex, ey, rng1 = errorOf rng sigma distance
 
         let struct (height, rng2) =
-            Rng.uniform (float sc.CrossArrivalMin) (float sc.CrossArrivalMax) rng1
+            Rng.uniform (float sc.CrossArrivalMin) (float sc.CrossArrivalMax) rng
 
-        let aimX, aimY = float aim.X + ex, float aim.Y + ey
+        let aimX, aimY = float aim.X, float aim.Y
 
         // An inswinger bends toward the middle: the taker's natural foot on his own flank does that, the other foot
         // has to bend it away.
@@ -202,6 +202,8 @@ module SetPieceStrike =
                   Y = aimY * 1.0<meter> })
             trajectory
             launch.Seconds
+            sigma
+            cfg.Swing.VerticalRatio
 
         rng2
 
@@ -246,12 +248,8 @@ module SetPieceStrike =
             sc.FreeKickErrorBase
             + sc.FreeKickErrorSkill * (1.0 - (0.7 * freeKick + 0.3 * composure) / 100.0)
 
-        let reach = max 1.0 (abs (goalX - float origin.X))
-        let struct (ex, rng2) = Rng.normal 0.0 (sigma * reach) rng1
-        let struct (ez, rng3) = Rng.normal 0.0 (sigma * reach * 0.5) rng2
-
-        let aimY = aimY0 + ex
-        let aimZ = max 0.0 (aimZ0 + ez)
+        let aimY = aimY0
+        let aimZ = max 0.0 aimZ0
         let curlSign = Shot.curlSense plan.Side (float origin.Y) aimY
         let curl = sc.SetPieceCurlSpin * freeKick / 100.0
         let wallLine = float sc.WallDistance
@@ -334,8 +332,10 @@ module SetPieceStrike =
                   Y = aimY * 1.0<meter> })
             trajectory
             launch.Seconds
+            sigma
+            0.5
 
-        rng3
+        rng1
 
     /// Penalty: side and height are drawn once each, the kick is placed inside the post, and placement costs pace.
     /// Error comes from Penalty and Composure, the taker's two attributes at the spot.
@@ -384,15 +384,12 @@ module SetPieceStrike =
 
         let speed = power * (1.0 - sc.PenaltyPlacementSpeedCost * placement)
 
-        let distance = max 0.001 (abs (goalX - float origin.X))
-
         let sigma =
             sc.PenaltyErrorBase
             + sc.PenaltyErrorSkill * (1.0 - (0.6 * penaltyAttr + 0.4 * composure) / 100.0)
 
-        let ex, ey, rng4 = errorOf rng3 sigma distance
-        let aimY = aimY0 + ey
-        let aimZ = max 0.0 (aimZ0 + ex)
+        let aimY = aimY0
+        let aimZ = max 0.0 aimZ0
 
         let launch =
             BallFlight.solve
@@ -423,8 +420,10 @@ module SetPieceStrike =
                 sc.PenaltyExpectedGoal
             ))
             launch.Seconds
+            sigma
+            1.0
 
-        rng4
+        rng3
 
     /// Long goal kick: lofted to the zone, landing where a header can win it, with the taker's kicking error.
     let private clearance
@@ -445,10 +444,8 @@ module SetPieceStrike =
         let sigma =
             sc.CrossErrorBase + sc.CrossErrorSkill * (1.0 - float profile.Kicking / 100.0)
 
-        let ex, ey, rng1 = errorOf rng sigma distance
-
         let struct (height, rng2) =
-            Rng.uniform (float sc.GoalKickArrivalMin) (float sc.GoalKickArrivalMax) rng1
+            Rng.uniform (float sc.GoalKickArrivalMin) (float sc.GoalKickArrivalMax) rng
 
         let speed = lerp sc.GoalKickSpeedMin sc.GoalKickSpeedMax (distance / 60.0)
 
@@ -457,13 +454,26 @@ module SetPieceStrike =
                 cfg.Ball
                 (float (SimulationClock.dt ctx.Clock))
                 origin
-                { X = (float target.X + ex) * 1.0<meter>
-                  Y = (float target.Y + ey) * 1.0<meter>
+                { X = float target.X * 1.0<meter>
+                  Y = float target.Y * 1.0<meter>
                   Z = height * 1.0<meter> }
                 (speed * 1.0<meterPerSecond>)
                 zeroSpin
 
-        deliver ctx world buffer plan executor launch.Velocity zeroSpin None TrajectoryIntent.Cleared launch.Seconds
+        deliver
+            ctx
+            world
+            buffer
+            plan
+            executor
+            launch.Velocity
+            zeroSpin
+            None
+            TrajectoryIntent.Cleared
+            launch.Seconds
+            sigma
+            cfg.Swing.VerticalRatio
+
         rng2
 
     /// The thrower holds the ball over his head at the touchline, a stride inside it, and releases it after the
@@ -546,6 +556,8 @@ module SetPieceStrike =
             (Some { X = target.X; Y = target.Y })
             (TrajectoryIntent.Aimed(executor, receiver, 0.8))
             launch.Seconds
+            0.0
+            0.0
 
         rng2
 

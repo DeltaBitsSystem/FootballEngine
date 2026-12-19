@@ -240,7 +240,7 @@ module StoppageRoam =
     /// carries, so the return starts early enough for the last of them.
     let private longestReturn (movement: MovementConfig) (world: World) (state: StoppageRoamState) =
         let jog = float movement.JogSpeed
-        let accel = float movement.Acceleration
+        let accel = Locomotion.averagePropulsion movement
         let mutable longest = 0.0
 
         for side in MatchWorld.sides do
@@ -340,14 +340,15 @@ module StoppageRoam =
                     else
                         state.AwayHoldY
 
-                let accel = float ctx.Config.Movement.Acceleration
+                let grip =
+                    Locomotion.grip ctx.Config.Movement (MatchEnvironment.grip ctx.Environment)
 
                 for slot in MatchWorld.activeSlots frame do
                     // The wait starts where he comes to rest, not where the whistle caught him: a man stopped on the
                     // spot he was crossing at a run brakes past it and would walk back to it.
                     let vx = float frame.VelX.[slot]
                     let vy = float frame.VelY.[slot]
-                    let carry = sqrt (vx * vx + vy * vy) / (2.0 * accel)
+                    let carry = sqrt (vx * vx + vy * vy) / (2.0 * grip)
                     let px = float frame.PosX.[slot] + vx * carry
                     let py = float frame.PosY.[slot] + vy * carry
                     holdX.[slot] <- float32 (px + (anchorX state side slot - px) * share)
@@ -476,7 +477,7 @@ module StoppageRoam =
         =
         let cfg = ctx.Config.StoppageRoam
         let movement = ctx.Config.Movement
-        let accel = float movement.Acceleration
+        let accel = Locomotion.averagePropulsion movement
         let tolerance = float cfg.ArrivalTolerance
         let separation = float cfg.SeparationRadius
         let separationSq = separation * separation
@@ -535,7 +536,7 @@ module StoppageRoam =
                     let d = sqrt (dx * dx + dy * dy)
 
                     // Fatigue slows the walk back as it slows the run: a spent player trails in last.
-                    let fatigue = 1.0 - (1.0 - float conditions.[slot]) * movement.FatigueSpeedDecay
+                    let fatigue = Locomotion.freshness movement conditions.[slot] frame.Reserve.[slot]
 
                     let mutable wx = 0.0
                     let mutable wy = 0.0
@@ -583,7 +584,7 @@ module StoppageRoam =
         let cfg = ctx.Ctx.Config.StoppageRoam
         let gait = ctx.Ctx.Config.Gait
         let dt = 1.0 / float ctx.Clock.SubTicksPerSecond
-        let accel = float movement.Acceleration
+        let accel = Locomotion.averagePropulsion movement
         let gravity = float ctx.Ctx.Config.Ball.Gravity
         let maxTurn = float movement.TurningRate * dt
         let halfLength = float Pitch.HalfLength

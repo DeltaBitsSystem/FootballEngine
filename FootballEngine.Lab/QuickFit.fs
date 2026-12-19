@@ -46,7 +46,7 @@ module QuickFit =
             gs.Competitions
             |> Map.toSeq
             |> Seq.collect (fun (_, c) -> c.Fixtures |> Map.toSeq |> Seq.map snd)
-            |> Seq.choose (fun fixture -> MatchContextBuilder.build gs fixture cfg)
+            |> Seq.choose (fun fixture -> MatchContextBuilder.buildIn MatchEnvironment.neutral gs fixture cfg)
             |> Seq.truncate 12
             |> Array.ofSeq
 

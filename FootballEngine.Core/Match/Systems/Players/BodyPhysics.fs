@@ -7,7 +7,7 @@ module PlayerBodyPhysics =
             let gravity = float ctx.Ctx.Config.Ball.Gravity
             let cfg = ctx.Ctx.Config.Movement
 
-            for side in [ ClubSide.Home; ClubSide.Away ] do
+            for side in MatchWorld.sides do
                 let team = MatchWorld.team world side
                 let frame = team.Frame
 
@@ -17,7 +17,7 @@ module PlayerBodyPhysics =
                     frame.JumpRequested[slot] <- false
 
                     if requested && grounded && world.State.Flow = MatchFlow.Live then
-                        let fatigue = 1.0 - (1.0 - float frame.Condition[slot]) * cfg.FatigueSpeedDecay
+                        let fatigue = Locomotion.freshness cfg frame.Condition[slot] frame.Reserve[slot]
                         frame.VelZ[slot] <- float32 (float cfg.JumpSpeed * fatigue)
                         frame.JumpSequence[slot] <- frame.JumpSequence[slot] + 1UL
 

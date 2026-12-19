@@ -17,6 +17,7 @@
   <ItemGroup>
     <Compile Include="Shared\Ids.fs"/>
     <Compile Include="Shared\Money.fs"/>
+    <Compile Include="Match\DetMath.fs"/>
     <Compile Include="Match\Contracts\Units.fs"/>
     <Compile Include="Match\Contracts\EngineTypes.fs"/>
     <Compile Include="Match\Contracts\MatchEvent.fs"/>
@@ -97,6 +98,7 @@
      <Compile Include="Match\Contracts\World.fs"/>
     <Compile Include="Match\Contracts\PlayerProfile.fs"/>
     <Compile Include="Match\Contracts\BalanceConfig.fs"/>
+    <Compile Include="Match\Contracts\MatchEnvironment.fs"/>
     <Compile Include="Match\Contracts\MatchContext.fs"/>
     <Compile Include="Match\Config\ConfigValidation.fs"/>
     <Compile Include="Match\Config\WeightMerge.fs"/>
@@ -105,7 +107,9 @@
     <Compile Include="Match\Config\EffectiveConfig.fs"/>
      <Compile Include="Match\Stepper\Scheduler.fs"/>
        <Compile Include="Match\Shared.fs"/>
+       <Compile Include="Match\Locomotion.fs"/>
        <Compile Include="Match\SimdKernels.fs"/>
+       <Compile Include="Match\Agency.fs"/>
        <Compile Include="Match\Systems\ContactAction.fs"/>
     <Compile Include="Match\Systems\Team\SpatialControl.fs"/>
     <Compile Include="Match\Systems\Team\DefensiveTransition.fs"/>
@@ -139,6 +143,7 @@
     <Compile Include="Match\Systems\Ball\Flight.fs"/>
     <Compile Include="Match\Systems\Players\KeeperSave.fs"/>
     <Compile Include="Match\Systems\Players\ShotBlock.fs"/>
+    <Compile Include="Match\Systems\Ball\Swing.fs"/>
     <Compile Include="Match\Systems\Ball\StrikeTechnique.fs"/>
     <Compile Include="Match\Systems\Ball\FootContact.fs"/>
     <Compile Include="Match\Systems\Players\BodyPhysics.fs"/>

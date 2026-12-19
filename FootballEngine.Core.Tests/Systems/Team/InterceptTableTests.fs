@@ -42,9 +42,9 @@ module InterceptTableTests =
                   let near = InterceptTable.stepsToReach testParams b 0.0<meter> 0.0<meter>
                   let far = InterceptTable.stepsToReach testParams b 30.0<meter> 0.0<meter>
                   Expect.isLessThan near far "the closer player reaches first"
-                  // From rest at 8 m/s²: 1 s and 4 m to reach 8 m/s, then the last 3.5 m take 0.4375 s, so 7.5 m
-                  // needs 1.4375 s = 57.5 ticks -> 58. Top speed from the first step would claim 38.
-                  Expect.equal near 58 "stationary ball closed-form step is exact")
+                  // From rest toward 8 m/s with a push of 8 m/s² the time constant is 1 s: 7.5 m solve
+                  // t - (1 - e^-t) = 0.9375, t = 1.768 s = 70.7 ticks -> 71. Top speed from the first step would claim 38.
+                  Expect.equal near 71 "stationary ball closed-form step is exact")
               testCase "a race from a standstill is slower than one at top speed" (fun _ ->
                   let b = ball 10.0<meter> 0.0<meter> 0.0<meterPerSecond> 0.0<meterPerSecond>
 

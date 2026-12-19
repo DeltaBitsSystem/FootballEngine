@@ -259,6 +259,33 @@ module PlayerIntent =
                     ValueNone
             | None -> ValueNone
 
+    /// The key of the ball's current flight: a reading error is held for the whole flight, not redrawn each tick.
+    let private flightKey (ball: BallState) =
+        match ball.Impulse with
+        | Some impulse ->
+            let (ActionId value) = impulse.ActionId
+            value
+        | None -> 0UL
+
+    /// Where this man believes he meets the moving ball, from where he truly would: his reading, not the physics.
+    let private perceived (ctx: MatchContext) (world: World) (side: ClubSide) (slot: int) (mx: float) (my: float) =
+        let frame = (MatchWorld.team world side).Frame
+        let ball = world.State.Ball
+        let vx = float ball.Position.Vx
+        let vy = float ball.Position.Vy
+
+        Agency.perceivedMeet
+            ctx.Config.Agency
+            (MatchWorld.profileOf ctx side slot)
+            (float frame.PosX.[slot])
+            (float frame.PosY.[slot])
+            (float frame.Cognitive.[slot])
+            (float frame.PressCount.[slot] * 0.5)
+            (sqrt (vx * vx + vy * vy))
+            (flightKey ball)
+            mx
+            my
+
     let private roleIntent
         (ctx: MatchContext)
         (world: World)
@@ -333,7 +360,8 @@ module PlayerIntent =
 
             if steps < p.MaxSteps then
                 let meet = InterceptTable.ballInertiaPoint p ball steps
-                float meet.X, float meet.Y
+                let struct (x, y) = perceived ctx world side slot (float meet.X) (float meet.Y)
+                x, y
             else
                 bx, by
 
@@ -423,6 +451,7 @@ module PlayerIntent =
     let private receiveIntent
         (ctx: MatchContext)
         (world: World)
+        (side: ClubSide)
         (frame: TeamFrame)
         (slot: int)
         (tick: int<subtick>)
@@ -466,6 +495,8 @@ module PlayerIntent =
 
                     float ball.Position.X + float ball.Position.Vx * remaining,
                     float ball.Position.Y + float ball.Position.Vy * remaining
+
+            let struct (ax, ay) = perceived ctx world side slot ax ay
 
             frame.Intent.Kind.[slot] <- IntentCode.ExecuteRun
 
@@ -602,7 +633,7 @@ module PlayerIntent =
                     ()
                 | _ ->
                     if receiveSlot >= 0 && receiveSide = side then
-                        receiveIntent ctx.Ctx world frame receiveSlot tick
+                        receiveIntent ctx.Ctx world side frame receiveSlot tick
 
                     let running = runSlot >= 0 && runSide = side
 

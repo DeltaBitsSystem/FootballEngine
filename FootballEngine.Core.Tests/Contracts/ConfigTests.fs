@@ -109,12 +109,12 @@ module ConfigTests =
                   for section in
                       [ "Ball"
                         "Movement"
+                        "Swing"
                         "Actions"
                         "SetPiece"
                         "Team"
                         "Referee"
                         "Manager"
-                        "Environment"
                         "Match"
                         "Planner"
                         "ExpectedValue"

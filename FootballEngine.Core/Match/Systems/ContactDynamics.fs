@@ -1130,7 +1130,7 @@ module ContactDynamics =
         if vx = 0.0 && vy = 0.0 then
             struct (0.0, 0.0)
         else
-            let struct (fy, fx) = System.Math.SinCos(float frame.BodyFacing[slot])
+            let struct (fy, fx) = sinCos (float frame.BodyFacing[slot])
             let forward = vx * fx + vy * fy
             let lateral = -vx * fy + vy * fx
             let side = float movement.SidestepSpeed
@@ -1149,6 +1149,91 @@ module ContactDynamics =
                 struct (forward * fx - lateral * fy, forward * fy + lateral * fx)
             else
                 struct (vx, vy)
+
+    /// The acceleration a body puts toward the velocity it wants. Along its run it closes on the speed it wants with
+    /// its time constant, its force-velocity curve at full effort; it brakes and turns faster, and the whole change
+    /// is bounded by what the studs hold, so a sharp change at pace bends into an arc or stops before it goes back. Asked
+    /// to go back across its run at speed, it is planted on the wrong foot for a moment; a strike or a control
+    /// commits it the same way.
+    let inline private committedAcceleration
+        (agency: AgencyConfig)
+        (movement: MovementConfig)
+        (wrongFootCos: float)
+        (frame: TeamFrame)
+        slot
+        (tick: int<subtick>)
+        (perSecond: int)
+        (vx: float)
+        (vy: float)
+        (targetX: float)
+        (targetY: float)
+        (tau: float)
+        (grip: float)
+        (dt: float)
+        : struct (float * float * float) =
+        let speed = sqrt (vx * vx + vy * vy)
+        let wantedSq = targetX * targetX + targetY * targetY
+
+        if
+            speed >= float agency.WrongFootSpeed
+            && wantedSq > 0.25
+            && tick >= frame.MotorCommitUntil[slot]
+            && vx * targetX + vy * targetY < wrongFootCos * speed * sqrt wantedSq
+        then
+            let seconds =
+                float agency.WrongFootSeconds * min 1.0 (speed / float movement.SprintSpeed)
+
+            frame.MotorCommitUntil[slot] <- tick + max 1 (int (seconds * float perSecond)) * 1<subtick>
+            frame.MotorCommitScale[slot] <- float32 agency.WrongFootScale
+
+        let commit =
+            if tick < frame.MotorCommitUntil[slot] then
+                float frame.MotorCommitScale[slot]
+            else
+                1.0
+
+        let grip = grip * commit
+        let dx = targetX - vx
+        let dy = targetY - vy
+
+        let brakeTau = tau * movement.BrakeTauShare
+        let step = float movement.StepAcceleration * commit
+        let brakeStep = grip * movement.BrakeStepShare
+
+        if speed < 1e-3 then
+            let magnitude = sqrt (dx * dx + dy * dy)
+
+            let acceleration =
+                min (min (Locomotion.approach tau step magnitude * commit) grip) (magnitude / dt)
+
+            let factor = if magnitude > 1e-9 then acceleration / magnitude else 0.0
+            struct (dx * factor, dy * factor, (if magnitude > 1e-9 then acceleration else 0.0))
+        else
+            let ux = vx / speed
+            let uy = vy / speed
+            let along = dx * ux + dy * uy
+            let acrossX = dx - along * ux
+            let acrossY = dy - along * uy
+            let across = sqrt (acrossX * acrossX + acrossY * acrossY)
+
+            let alongWanted =
+                if along >= 0.0 then
+                    min (Locomotion.approach tau step along * commit) (along / dt)
+                else
+                    max -grip (max (Locomotion.approach brakeTau brakeStep along) (along / dt))
+
+            let acrossWanted =
+                min grip (min (Locomotion.approach brakeTau brakeStep across) (across / dt))
+
+            let total = sqrt (alongWanted * alongWanted + acrossWanted * acrossWanted)
+            let share = if total > grip then grip / total else 1.0
+            let alongAcceleration = alongWanted * share
+            let acrossAcceleration = acrossWanted * share
+            let acrossFactor = if across > 1e-9 then acrossAcceleration / across else 0.0
+
+            struct (alongAcceleration * ux + acrossX * acrossFactor,
+                    alongAcceleration * uy + acrossY * acrossFactor,
+                    total * share)
 
     let private supportOf (frame: TeamFrame) slot =
         if frame.PosZ[slot] > 0.0f || frame.VelZ[slot] > 0.0f then
@@ -1211,7 +1296,6 @@ module ContactDynamics =
         (byOpponent: bool)
         impulseX
         impulseY
-        angularImpulse
         : unit =
         let team, slot = playerAt world scratch index
         let frame = team.Frame
@@ -1222,21 +1306,29 @@ module ContactDynamics =
             sqrt (deltaVelocityX * deltaVelocityX + deltaVelocityY * deltaVelocityY)
 
         let old = frame.ContactState[slot]
+        let perturbationX = float old.PerturbationX + deltaVelocityX
+        let perturbationY = float old.PerturbationY + deltaVelocityY
 
-        let stabilityLoss =
-            min 0.5 (deltaSpeed / float ctx.Config.Contact.FallImpulseThreshold * 0.35)
+        let speed =
+            sqrt (
+                float frame.VelX[slot] * float frame.VelX[slot]
+                + float frame.VelY[slot] * float frame.VelY[slot]
+            )
 
-        let stability =
-            float old.Stability |> fun value -> MatchMath.clamp01 (value - stabilityLoss)
+        let struct (offset, baseEdge, reach) =
+            Balance.ofBody
+                ctx.Config.Contact
+                (MatchWorld.profileOf ctx scratch.Sides[index] slot)
+                speed
+                (sqrt (perturbationX * perturbationX + perturbationY * perturbationY))
+
+        let stability = Balance.stability offset reach
 
         // A body already on its way down is not lifted back to a stagger by a smaller second bump.
         let nextStatus =
-            if
-                deltaSpeed >= ctx.Config.Contact.FallImpulseThreshold
-                || old.Status = BodyContactStatus.BodyFalling
-            then
+            if offset >= reach || old.Status = BodyContactStatus.BodyFalling then
                 BodyContactStatus.BodyFalling
-            elif deltaSpeed >= ctx.Config.Contact.StaggerImpulseThreshold then
+            elif offset >= baseEdge && deltaSpeed > 0.0 then
                 BodyContactStatus.BodyStaggering
             else
                 old.Status
@@ -1249,9 +1341,8 @@ module ContactDynamics =
         frame.ContactState[slot] <-
             { old with
                 Stability = float32 stability
-                PerturbationX = old.PerturbationX + float32 deltaVelocityX
-                PerturbationY = old.PerturbationY + float32 deltaVelocityY
-                AngularPerturbation = old.AngularPerturbation + float32 angularImpulse
+                PerturbationX = float32 perturbationX
+                PerturbationY = float32 perturbationY
                 Status = nextStatus
                 EnteredAt = if changed then world.State.Tick else old.EnteredAt
                 ExitsAt = exitsAt
@@ -1277,7 +1368,7 @@ module ContactDynamics =
         (scratch: ContactScratch)
         (candidate: ImpactCandidate)
         (fraction: float)
-        : ContactRecord =
+        : ContactRecord voption =
         let a, b = candidate.PlayerA, candidate.PlayerB
         let ax, ay = scratch.StartX[a], scratch.StartY[a]
         let bx, by = scratch.StartX[b], scratch.StartY[b]
@@ -1318,11 +1409,14 @@ module ContactDynamics =
         let impulseX = normalImpulse * nx + tangentImpulse * tangentX
         let impulseY = normalImpulse * ny + tangentImpulse * tangentY
 
-        let supportBeforeA =
-            (MatchWorld.team world scratch.Sides[a]).Frame.ContactState[scratch.Slots[a]].Support
+        let stateBeforeA =
+            (MatchWorld.team world scratch.Sides[a]).Frame.ContactState[scratch.Slots[a]]
 
-        let supportBeforeB =
-            (MatchWorld.team world scratch.Sides[b]).Frame.ContactState[scratch.Slots[b]].Support
+        let stateBeforeB =
+            (MatchWorld.team world scratch.Sides[b]).Frame.ContactState[scratch.Slots[b]]
+
+        let supportBeforeA = stateBeforeA.Support
+        let supportBeforeB = stateBeforeB.Support
 
         scratch.VelocityX[a] <- scratch.VelocityX[a] - impulseX * inverseA
         scratch.VelocityY[a] <- scratch.VelocityY[a] - impulseY * inverseA
@@ -1342,8 +1436,8 @@ module ContactDynamics =
         scratch.StartY[b] <- scratch.StartY[b] + ny * correctionB
 
         let opponents = scratch.Sides[a] <> scratch.Sides[b]
-        updateBodyResponse ctx.Ctx world scratch a opponents (-impulseX) (-impulseY) (tangentImpulse * 0.02)
-        updateBodyResponse ctx.Ctx world scratch b opponents impulseX impulseY (tangentImpulse * 0.02)
+        updateBodyResponse ctx.Ctx world scratch a opponents (-impulseX) (-impulseY)
+        updateBodyResponse ctx.Ctx world scratch b opponents impulseX impulseY
 
         let actionA, actionB = actionFor world scratch a, actionFor world scratch b
 
@@ -1375,39 +1469,56 @@ module ContactDynamics =
         let actorSupportBefore = if actorIsA then supportBeforeA else supportBeforeB
 
         let actorSupportAfter = actorFrame.ContactState[actorSlot].Support
-        let recordId = ContactId world.NextContactId
-        world.NextContactId <- world.NextContactId + 1UL
-        let pointX = (ax + nx * scratch.Radius[a] + bx - nx * scratch.Radius[b]) * 0.5
-        let pointY = (ay + ny * scratch.Radius[a] + by - ny * scratch.Radius[b]) * 0.5
 
-        { Id = recordId
-          Actor = actorId
-          ActorGeneration = actorFrame.ContactGeneration[actorSlot]
-          Other = Some otherId
-          OtherGeneration = Some otherFrame.ContactGeneration[otherSlot]
-          Action = action |> Option.map _.Id
-          ActionKind = action |> Option.map _.Kind
-          Tick = world.State.Tick
-          Fraction = fraction
-          PointX = pointX * 1.0<meter>
-          PointY = pointY * 1.0<meter>
-          PointZ = ((scratch.StartZ[a] + scratch.StartZ[b]) * 0.5) * 1.0<meter>
-          NormalX = actorNormalX
-          NormalY = actorNormalY
-          NormalZ = 0.0
-          SurfaceA = ContactSurface.ContactTorso
-          SurfaceB = ContactSurface.ContactTorso
-          RelativeVelocityX = actorRelativeX * 1.0<meterPerSecond>
-          RelativeVelocityY = actorRelativeY * 1.0<meterPerSecond>
-          RelativeVelocityZ = actorRelativeZ * 1.0<meterPerSecond>
-          NormalImpulse = normalImpulse
-          TangentialImpulse = abs tangentImpulse
-          SupportBefore = actorSupportBefore
-          SupportAfter = actorSupportAfter
-          BallTouched = false
-          BallTouchOrder = None
-          ControlBefore = contactControl world.State.Ball
-          ControlAfter = contactControl world.State.Ball }
+        let statusChanged =
+            (MatchWorld.team world scratch.Sides[a]).Frame.ContactState[scratch.Slots[a]].Status
+            <> stateBeforeA.Status
+            || (MatchWorld.team world scratch.Sides[b]).Frame.ContactState[scratch.Slots[b]].Status
+               <> stateBeforeB.Status
+
+        // Bodies leaning on each other in a crowd are resting contact: the solver keeps them apart, but without a
+        // challenge, a fall or a stagger there is nothing to report. A record each was most of what it allocated.
+        if
+            action.IsNone
+            && not statusChanged
+            && -normalSpeed < float ctx.Ctx.Config.ContactAction.NewImpactThreshold
+        then
+            ValueNone
+        else
+            let recordId = ContactId world.NextContactId
+            world.NextContactId <- world.NextContactId + 1UL
+            let pointX = (ax + nx * scratch.Radius[a] + bx - nx * scratch.Radius[b]) * 0.5
+            let pointY = (ay + ny * scratch.Radius[a] + by - ny * scratch.Radius[b]) * 0.5
+
+            ValueSome
+                { Id = recordId
+                  Actor = actorId
+                  ActorGeneration = actorFrame.ContactGeneration[actorSlot]
+                  Other = Some otherId
+                  OtherGeneration = Some otherFrame.ContactGeneration[otherSlot]
+                  Action = action |> Option.map _.Id
+                  ActionKind = action |> Option.map _.Kind
+                  Tick = world.State.Tick
+                  Fraction = fraction
+                  PointX = pointX * 1.0<meter>
+                  PointY = pointY * 1.0<meter>
+                  PointZ = ((scratch.StartZ[a] + scratch.StartZ[b]) * 0.5) * 1.0<meter>
+                  NormalX = actorNormalX
+                  NormalY = actorNormalY
+                  NormalZ = 0.0
+                  SurfaceA = ContactSurface.ContactTorso
+                  SurfaceB = ContactSurface.ContactTorso
+                  RelativeVelocityX = actorRelativeX * 1.0<meterPerSecond>
+                  RelativeVelocityY = actorRelativeY * 1.0<meterPerSecond>
+                  RelativeVelocityZ = actorRelativeZ * 1.0<meterPerSecond>
+                  NormalImpulse = normalImpulse
+                  TangentialImpulse = abs tangentImpulse
+                  SupportBefore = actorSupportBefore
+                  SupportAfter = actorSupportAfter
+                  BallTouched = false
+                  BallTouchOrder = None
+                  ControlBefore = contactControl world.State.Ball
+                  ControlAfter = contactControl world.State.Ball }
 
     /// The boot meets the opponent's leg. The leg is swept rather than bounced (no restitution) and the hit lands
     /// below the centre of mass, so the victim takes a destabilising torque on top of the linear push.
@@ -1468,8 +1579,8 @@ module ContactDynamics =
         scratch.VelocityY[tackler] <- scratch.VelocityY[tackler] - impulseY * inverseTackler
         scratch.VelocityX[victim] <- scratch.VelocityX[victim] + impulseX * inverseVictim
         scratch.VelocityY[victim] <- scratch.VelocityY[victim] + impulseY * inverseVictim
-        updateBodyResponse ctx.Ctx world scratch tackler true (-impulseX) (-impulseY) 0.0
-        updateBodyResponse ctx.Ctx world scratch victim true impulseX impulseY normalImpulse
+        updateBodyResponse ctx.Ctx world scratch tackler true (-impulseX) (-impulseY)
+        updateBodyResponse ctx.Ctx world scratch victim true impulseX impulseY
         let recordId = ContactId world.NextContactId
         world.NextContactId <- world.NextContactId + 1UL
 
@@ -1653,9 +1764,20 @@ module ContactDynamics =
             let missing = 1.0 - MatchMath.clamp01 touch
 
             if StrikeTechnique.offBalance frame slot then
-                min 1.0 (missing * contactCfg.OffBalanceTrapPenalty)
+                min 1.0 (missing * contactCfg.OffBalanceTrapMiss)
             else
                 missing
+
+        let material =
+            match candidate.Surface with
+            | ContactSurface.ContactFoot -> contactCfg.BallFoot
+            | ContactSurface.ContactLeg -> contactCfg.BallLeg
+            | ContactSurface.ContactHead -> contactCfg.BallHead
+            | _ -> contactCfg.BallTorso
+
+        // How much of what a perfect first touch would do this one does: the share of the ideal give and of the
+        // ball's sliding the receiver matches.
+        let quality = MatchMath.clamp01 (1.0 - contactCfg.TrapMiss * missingTouch)
 
         // An opponent's shot or cross too fast to cushion is blocked: whatever meets it, it comes off a braced limb.
         // A cross met by a leg thrown across the crosser is no reception either; cushioned, every blocked cross was
@@ -1683,17 +1805,22 @@ module ContactDynamics =
                 ctx.Ctx.Config.Keeper.ParryRestitution
             elif blockedShot then
                 contactCfg.ShotBlockRestitution
-            elif trapping then
-                contactCfg.BallFootRestitution
-                + contactCfg.TrapPoorRestitution * missingTouch * missingTouch
-            elif candidate.Surface = ContactSurface.ContactFoot then
-                contactCfg.BallFootRestitution
             else
-                contactCfg.BallBodyRestitution
+                material.Restitution
+
+        // A trap draws the surface back along the ball's path. Giving e/(1+e) of the closing speed leaves the ball
+        // at rest on the surface; the receiver gives his share of that, no faster than the surface can move.
+        let give =
+            if trapping && not blockedShot && normalSpeed < 0.0 then
+                min (float material.MaxGive) (quality * restitution * -normalSpeed / (1.0 + restitution))
+            else
+                0.0
+
+        let closing = normalSpeed + give
 
         let normalImpulse =
-            if normalSpeed < -float contactCfg.VelocitySlop then
-                -(1.0 + restitution) * normalSpeed / inverseSum
+            if closing < -float contactCfg.VelocitySlop then
+                -(1.0 + restitution) * closing / inverseSum
             else
                 0.0
 
@@ -1704,16 +1831,12 @@ module ContactDynamics =
         let tangentLength =
             sqrt (tangentX0 * tangentX0 + tangentY0 * tangentY0 + tangentZ0 * tangentZ0)
 
-        let coulomb =
-            min (contactCfg.BallBodyFriction * normalImpulse) (tangentLength / inverseSum)
-        // An intentional trap moves the foot with the ball; only passive contacts are bounded by Coulomb friction.
+        let coulomb = min (material.Friction * normalImpulse) (tangentLength / inverseSum)
+        // A trap moves the surface with the ball across it too, matching the share of its sliding his touch allows;
+        // a passive touch only grips it up to Coulomb friction.
         let tangentImpulse =
             if trapping then
-                let absorption =
-                    contactCfg.TrapAbsorptionBase
-                    + contactCfg.TrapAbsorptionSkill * (1.0 - missingTouch)
-
-                max coulomb (absorption * tangentLength / inverseSum)
+                max coulomb (quality * tangentLength / inverseSum)
             else
                 coulomb
 
@@ -1765,7 +1888,7 @@ module ContactDynamics =
                 LastStrike = MatchWorld.touchStrike ball profile.Id }
 
         let oldState = frame.ContactState[slot]
-        updateBodyResponse ctx.Ctx world scratch index false (-impulseX) (-impulseY) 0.0
+        updateBodyResponse ctx.Ctx world scratch index false (-impulseX) (-impulseY)
         let currentState = frame.ContactState[slot]
         let action = actionAt frame slot
         let controlBefore = contactControl ball
@@ -1788,8 +1911,6 @@ module ContactDynamics =
             && currentState.Support <> BodySupport.NoBodySupport
             && currentState.Status <> BodyContactStatus.BodyFalling
             && relativeAfterSpeed <= float contactCfg.BallControlSpeed
-            // Low restitution alone must not turn an uncontrollable impact into a controlled reception.
-            && incomingSpeed <= float contactCfg.MaximumTrapSpeed
             && not blockedShot
             && (incomingSpeed <= float contactCfg.BallControlSpeed
                 || (action
@@ -2115,8 +2236,11 @@ module ContactDynamics =
         let halfGravityDtSq = 0.5 * float ctx.Ctx.Config.Ball.Gravity * dt * dt
         let ballBaseBound = ballRadius + ballTravel + halfGravityDtSq + 0.05
 
-        let baseAccel =
-            float movementCfg.Acceleration * max 0.1 (min 1.0 (float movementCfg.Smoothing))
+        let agency = ctx.Ctx.Config.Agency
+        let wrongFootCos = cos agency.WrongFootAngle
+
+        let turfGrip =
+            Locomotion.grip movementCfg (MatchEnvironment.grip ctx.Ctx.Environment)
 
         let mutable ballCandMask = 0UL
 
@@ -2169,7 +2293,7 @@ module ContactDynamics =
                             else
                                 float contactCfg.BodyRadiusFallback
 
-                        scratch.BaseAcceleration[count] <- baseAccel
+                        scratch.Tau[count] <- Locomotion.tau movementCfg profile
 
                         scratch.FootLength[count] <- float morphology.FootLength
                         scratch.Morphology[count] <- morphology
@@ -2204,7 +2328,7 @@ module ContactDynamics =
                     let falling = state.Status = BodyContactStatus.BodyFalling
 
                     // A falling body no longer runs: it slides and comes to rest as it reaches the ground.
-                    let struct (dx, dy, maxAcceleration) =
+                    let aLen =
                         if falling then
                             let grounded =
                                 float state.EnteredAt
@@ -2213,24 +2337,45 @@ module ContactDynamics =
                             let remaining =
                                 max dtBound ((grounded - float world.State.Tick) / float ctx.Clock.SubTicksPerSecond)
 
-                            struct (-vx, -vy, sqrt (vx * vx + vy * vy) / remaining)
+                            let magnitude = sqrt (vx * vx + vy * vy)
+                            let acceleration = min (magnitude / remaining) (magnitude / dtBound)
+                            let factor = if magnitude > 1e-9 then acceleration / magnitude else 0.0
+                            scratch.AccelerationX[count] <- -vx * factor
+                            scratch.AccelerationY[count] <- -vy * factor
+                            if magnitude > 1e-9 then acceleration else 0.0
                         else
                             let struct (targetX, targetY) = gaitLimited movementCfg frame slot
 
-                            struct (targetX - vx, targetY - vy, scratch.BaseAcceleration[count] * scale)
+                            let struct (ax, ay, magnitude) =
+                                committedAcceleration
+                                    agency
+                                    movementCfg
+                                    wrongFootCos
+                                    frame
+                                    slot
+                                    world.State.Tick
+                                    ctx.Clock.SubTicksPerSecond
+                                    vx
+                                    vy
+                                    targetX
+                                    targetY
+                                    (scratch.Tau[count]
+                                     / max
+                                         0.05
+                                         (scale * Locomotion.freshness movementCfg conditions[slot] frame.Reserve[slot]))
+                                    (turfGrip * scale)
+                                    dtBound
 
-                    let magnitude = sqrt (dx * dx + dy * dy)
-                    let acceleration = min maxAcceleration (magnitude / dtBound)
-                    let factor = if magnitude > 1e-9 then acceleration / magnitude else 0.0
-                    scratch.AccelerationX[count] <- dx * factor
-                    scratch.AccelerationY[count] <- dy * factor
+                            scratch.AccelerationX[count] <- ax
+                            scratch.AccelerationY[count] <- ay
+                            magnitude
 
                     let grounded = pz = 0.0 && vz = 0.0
                     let requested = jumpRequested[slot]
                     jumpRequested[slot] <- false
 
                     if requested && grounded && world.State.Flow = MatchFlow.Live then
-                        let fatigue = 1.0 - (1.0 - float conditions[slot]) * movementCfg.FatigueSpeedDecay
+                        let fatigue = Locomotion.freshness movementCfg conditions[slot] frame.Reserve[slot]
 
                         velZ[slot] <- float32 (float movementCfg.JumpSpeed * fatigue)
                         scratch.VelocityZ[count] <- float velZ[slot]
@@ -2282,7 +2427,7 @@ module ContactDynamics =
                         else
                             sqrt (vx * vx + vy * vy)
 
-                    let aLen = if magnitude > 1e-9 then acceleration else 0.0
+
                     scratch.Travel[count] <- vLen * dt + 0.5 * aLen * dt * dt
 
                     if teamDive then
@@ -2340,15 +2485,34 @@ module ContactDynamics =
                     && state.Stability >= 1.0f
                     && state.PerturbationX = 0.0f
                     && state.PerturbationY = 0.0f
-                    && state.AngularPerturbation = 0.0f
                     && state.Support = support
                 then
                     ()
                 else
-                    let stability =
-                        MatchMath.clamp01 (float state.Stability + cfg.StabilityRecoveryPerSecond * dt)
+                    // A body going down spends the push in the fall: on the ground there is no base left to step for.
+                    let perturbationDecay =
+                        if state.Status = BodyContactStatus.BodyFalling then
+                            0.0
+                        else
+                            max 0.0 (1.0 - cfg.StabilityRecoveryPerSecond * dt)
 
-                    let perturbationDecay = max 0.0 (1.0 - cfg.StabilityRecoveryPerSecond * dt)
+                    let px = float state.PerturbationX * perturbationDecay
+                    let py = float state.PerturbationY * perturbationDecay
+                    let vx = float frame.VelX[slot]
+                    let vy = float frame.VelY[slot]
+
+                    let struct (offset, _, reach) =
+                        Balance.ofBody
+                            cfg
+                            (MatchWorld.profileOf ctx.Ctx bothSides[sideIndex] slot)
+                            (sqrt (vx * vx + vy * vy))
+                            (sqrt (px * px + py * py))
+
+                    let stability =
+                        if offset < 0.002 then
+                            1.0
+                        else
+                            Balance.stability offset reach
 
                     let recoveredStatus =
                         match state.Status with
@@ -2367,9 +2531,8 @@ module ContactDynamics =
                     frame.ContactState[slot] <-
                         { state with
                             Stability = float32 stability
-                            PerturbationX = state.PerturbationX * float32 perturbationDecay
-                            PerturbationY = state.PerturbationY * float32 perturbationDecay
-                            AngularPerturbation = state.AngularPerturbation * float32 perturbationDecay
+                            PerturbationX = if stability >= 1.0 then 0.0f else float32 px
+                            PerturbationY = if stability >= 1.0 then 0.0f else float32 py
                             Status = recoveredStatus
                             EnteredAt =
                                 if recoveredStatus <> state.Status then
@@ -2488,6 +2651,13 @@ module ContactDynamics =
                         let h = (h ^^^ (h >>> 31)) * 0x94D049BB133111EBUL
                         float ((h ^^^ (h >>> 29)) >>> 11) / 9007199254740992.0
 
+                    // The harm of a fall is the energy the body takes into the ground: what it carried from its run
+                    // and what the challenge added. A fall at a walk rarely hurts; one at a sprint, with a shove, can.
+                    let impact =
+                        let pushX = float state.PerturbationX
+                        let pushY = float state.PerturbationY
+                        (vx * vx + vy * vy + pushX * pushX + pushY * pushY) * cfg.FallInjuryPerEnergy
+
                     // Only a fair challenge in open play: after a foul the restart is the free kick, and the injury
                     // pause would replace it. Keepers are left out because their replacement must be a keeper. A fall
                     // from a collision with a team-mate is no challenge: he gets up and play goes on.
@@ -2497,7 +2667,7 @@ module ContactDynamics =
                         && state.LastOpponentContactAt = tick
                         && world.State.Flow = MatchFlow.Live
                         && (MatchWorld.profileOf ctx.Ctx side slot).Role <> SlotRole.Goalkeeper
-                        && fallHash 0xD6E8FEB86659FD93UL < cfg.FallInjuryChance
+                        && fallHash 0xD6E8FEB86659FD93UL < impact
 
                     let struct (commitAt, exitsAt) =
                         if injured then
@@ -3032,14 +3202,12 @@ module ContactDynamics =
 
                         touchedBodyRows <- touchedBodyRows ||| (1UL <<< impact.PlayerA)
 
-                        if
-                            record.NormalImpulse > 0.0
-                            || record.TangentialImpulse > 0.0
-                            || record.Action.IsSome
-                        then
+                        match record with
+                        | ValueSome record ->
                             publishContact ctx.Ctx world buffer record
                             let foul = emitContactFoul ctx world buffer record false
                             settleBodies ctx world buffer record foul
+                        | ValueNone -> ()
 
                     segmentImpacts <- segmentImpacts + 1
                     tickImpacts <- tickImpacts + 1

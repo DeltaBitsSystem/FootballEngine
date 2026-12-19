@@ -55,21 +55,14 @@ module StrikeTechniqueTests =
         world.Home.Frame.BodyFacing[5] <- 0.0f
         c, world
 
+    let private strikeOf (c: MatchContext) world foot surface (wanted: BallImpulse) rng =
+        let struct (leaves, _, next) =
+            StrikeTechnique.strike c world ClubSide.Home 5 foot surface wanted rng
+
+        leaves, next
+
     let private sideSpin surface foot =
-        let c, world = kicker 60.0f
-
-        let struct (shaped, _) =
-            StrikeTechnique.shape
-                c
-                world
-                ClubSide.Home
-                5
-                foot
-                surface
-                (impulse 15.0 0.0 StrikeKind.Pass)
-                (Rng.ofSeed 1UL)
-
-        float shaped.AngularVelocity.Side
+        StrikeTechnique.surfaceSpin cfg foot surface 15.0
 
     /// Measured standard deviation of the launch direction over many strikes, so the spread is observed rather
     /// than read back from the formula.
@@ -78,19 +71,11 @@ module StrikeTechniqueTests =
         let angles = ResizeArray()
 
         for _ in 1..4000 do
-            let struct (shaped, next) =
-                StrikeTechnique.shape
-                    c
-                    world
-                    ClubSide.Home
-                    5
-                    ContactFoot.Right
-                    surface
-                    (impulse 15.0 0.0 StrikeKind.Pass)
-                    rng
+            let leaves, next =
+                strikeOf c world ContactFoot.Right surface (impulse 15.0 0.0 StrikeKind.Pass) rng
 
             rng <- next
-            angles.Add(atan2 (float shaped.LinearVelocity.Y) (float shaped.LinearVelocity.X))
+            angles.Add(atan2 (float leaves.LinearVelocity.Y) (float leaves.LinearVelocity.X))
 
         let mean = Seq.average angles
         sqrt (angles |> Seq.averageBy (fun a -> (a - mean) ** 2.0))
@@ -125,7 +110,7 @@ module StrikeTechniqueTests =
                   Expect.equal (choose 8.0 8.0 ContactFoot.Left) StrikeSurface.Outside "mirrored for the left boot"
 
                   let curled =
-                      { impulse 26.0 0.0 StrikeKind.Shot with
+                      { impulse 15.0 0.0 StrikeKind.Shot with
                           AngularVelocity =
                               { Top = 0.0<radianPerSecond>
                                 Side = 8.0<radianPerSecond>
@@ -134,7 +119,19 @@ module StrikeTechniqueTests =
                   Expect.equal
                       (StrikeTechnique.choose cfg curled ContactFoot.Right 0.0)
                       StrikeSurface.Inside
-                      "a curled strike is bent with the inside")
+                      "a slow curled strike is bent with the inside"
+
+                  Expect.equal
+                      (StrikeTechnique.choose
+                          cfg
+                          { curled with
+                              LinearVelocity =
+                                  { curled.LinearVelocity with
+                                      X = 26.0<meterPerSecond> } }
+                          ContactFoot.Right
+                          0.0)
+                      StrikeSurface.Instep
+                      "a hard curled strike is driven with the laces")
 
               testCase
                   "the inside curls toward the kicking foot, the outside away, and the instep barely spins"
@@ -193,59 +190,50 @@ module StrikeTechniqueTests =
                   Expect.isGreaterThan underPressure (inside * 1.2) "a challenger close by hurries the strike"
                   Expect.isGreaterThan offBalance (inside * 1.5) "a staggering kicker is less precise")
 
-              testCase "a shot keeps the finishing model's own aim and curl" (fun _ ->
-                  let c, world = kicker 60.0f
-                  let shot = impulse 26.0 2.0 StrikeKind.Shot
-
-                  let struct (shaped, _) =
-                      StrikeTechnique.shape
-                          c
-                          world
-                          ClubSide.Home
-                          5
-                          ContactFoot.Right
-                          StrikeSurface.Instep
-                          shot
-                          (Rng.ofSeed 3UL)
-
-                  Expect.equal shaped shot "the surface does not count the shot's miss twice")
-
-              testCase "a penalty, a corner and a header keep the aim their own models gave them" (fun _ ->
+              testCase "a shot, a header and a restart carry their own aim error, not the surface's" (fun _ ->
                   let c, world = kicker 60.0f
 
                   for kind in
-                      [ StrikeKind.Restart SetPieceKind.Penalty
-                        StrikeKind.Restart SetPieceKind.Corner
-                        StrikeKind.Header ] do
-                      let owned = impulse 15.0 0.0 kind
+                      [ StrikeKind.Shot
+                        StrikeKind.Header
+                        StrikeKind.Restart SetPieceKind.Penalty
+                        StrikeKind.Restart SetPieceKind.Corner ] do
+                      let owned = impulse 22.0 0.0 kind
 
-                      let struct (shaped, _) =
-                          StrikeTechnique.shape
-                              c
-                              world
-                              ClubSide.Home
-                              5
-                              ContactFoot.Right
-                              StrikeSurface.Instep
-                              owned
-                              (Rng.ofSeed 3UL)
+                      let leaves, _ =
+                          strikeOf c world ContactFoot.Right StrikeSurface.Instep owned (Rng.ofSeed 3UL)
 
-                      Expect.equal shaped owned $"{kind} already carries its own aim error and curl"
+                      let angle = atan2 (float leaves.LinearVelocity.Y) (float leaves.LinearVelocity.X)
+                      Expect.isLessThan (abs angle) 0.001 $"{kind} with no aim error leaves where it was aimed"
 
                   let pass = impulse 15.0 0.0 StrikeKind.Pass
 
-                  let struct (shapedPass, _) =
-                      StrikeTechnique.shape
-                          c
-                          world
-                          ClubSide.Home
-                          5
-                          ContactFoot.Right
-                          StrikeSurface.Instep
-                          pass
-                          (Rng.ofSeed 3UL)
+                  let leaves, _ =
+                      strikeOf c world ContactFoot.Right StrikeSurface.Instep pass (Rng.ofSeed 3UL)
 
-                  Expect.notEqual shapedPass pass "an ordinary pass is still shaped by its surface")
+                  Expect.isGreaterThan
+                      (abs (atan2 (float leaves.LinearVelocity.Y) (float leaves.LinearVelocity.X)))
+                      0.001
+                      "an ordinary pass is still shaped by its surface")
+
+              testCase "an aim error carried by the impulse widens the strike's spread as the model says" (fun _ ->
+                  let c, world = kicker 60.0f
+                  let owned = BallPhysics.withAim 0.04 0.5 (impulse 22.0 0.0 StrikeKind.Shot)
+                  let mutable rng = Rng.ofSeed 11UL
+                  let angles = ResizeArray()
+
+                  for _ in 1..4000 do
+                      let leaves, next = strikeOf c world ContactFoot.Right StrikeSurface.Instep owned rng
+                      rng <- next
+                      angles.Add(atan2 (float leaves.LinearVelocity.Y) (float leaves.LinearVelocity.X))
+
+                  let mean = Seq.average angles
+                  let sigma = sqrt (angles |> Seq.averageBy (fun a -> (a - mean) ** 2.0))
+
+                  Expect.isLessThan
+                      (abs (sigma - 0.04) / 0.04)
+                      0.2
+                      "a lateral offset of d turns the ball by about d / R")
 
               testCase "a curled shot bends toward its aim whichever goal it attacks" (fun _ ->
                   // Real aerodynamics, not the sign helper alone: the spin it asks for must push the ball toward the

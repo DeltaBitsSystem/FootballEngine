@@ -88,8 +88,9 @@ type MatchTieResolution =
     | ExtraTimeThenPenalties
     | PenaltiesAfterRegulation
 
-/// Everything fixed before kickoff — clubs, lineups, config, stage. With the
-/// match seed, it fully determines the simulation.
+/// Everything fixed before kickoff — clubs, lineups, config, pitch and weather, stage. With the match seed, it
+/// fully determines the simulation. `Config.Ball` is already the ball of this `Environment`
+/// (`MatchEnvironment.ballConfig`), so the integrator and every predictor read the same one.
 type MatchContext =
     { HomeClub: ClubRef
       AwayClub: ClubRef
@@ -99,4 +100,5 @@ type MatchContext =
       AwayParticipants: MatchLineupBoundary
       SubstitutionRules: CompetitionSubstitutionRules
       Config: BalanceConfig
+      Environment: MatchEnvironment
       TieResolution: MatchTieResolution }

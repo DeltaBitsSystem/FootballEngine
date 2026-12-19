@@ -327,7 +327,13 @@ module WorldGenerationTests =
                   Expect.equal first repeated "worker slices reuse the same execution"
                   Expect.notEqual first.Input.Seed rerolled.Input.Seed "new attempts reroll the stream"
                   Expect.notEqual first.InputHash rerolled.InputHash "old results cannot masquerade as the new attempt"
-                  Expect.equal first.Input.Context rerolled.Input.Context "rerolling cannot alter football inputs"
+
+                  let sameWeather =
+                      { rerolled.Input.Context with
+                          Config = first.Input.Context.Config
+                          Environment = first.Input.Context.Environment }
+
+                  Expect.equal first.Input.Context sameWeather "rerolling alters only the weather the new seed draws"
 
               testCase "the explicit start date is preserved"
               <| fun _ ->

@@ -240,39 +240,51 @@ module FootMotionTests =
                   BallPossession.step sctx (Rng.ofSeed 1UL) world events |> ignore
                   Expect.isEmpty events.Events "horizontal proximity cannot trap an unreachable high ball")
               testCase "off-centre strike spin follows the contact lever and shell inertia" (fun _ ->
-                  let world, events = controlled (), buffer ()
-                  request world events
-                  let requested = world.State.Ball.PendingStrike.Value.Impulse
+                  let ball = ctx.Config.Ball
 
-                  let requested =
-                      { requested with
-                          AngularVelocity =
-                              { requested.AngularVelocity with
-                                  Top = 30.0<radianPerSecond>
-                                  Side = 8.0<radianPerSecond> } }
+                  let at: Swing.Incoming =
+                      { BallVelocity = Swing.zero
+                        BallSpin = Swing.zero }
 
-                  let point, angular =
-                      BallPhysics.strikeContact ctx.Config.Ball world.State.Ball requested
+                  let wantedSpin = Swing.vector 0.0 30.0 8.0
 
-                  let rx, ry, rz =
-                      float point.X, float point.Y, float point.Z - float ctx.Config.Ball.Radius
+                  let swing =
+                      Swing.solve ctx.Config.Swing ball Swing.Surface.Instep at (Swing.vector 15.0 0.0 0.0) wantedSpin
 
-                  let inertia = ctx.Config.Ball.InertiaRatio * float ctx.Config.Ball.Radius ** 2.0
-                  let spin = BallPhysics.worldSpin requested.LinearVelocity angular
+                  let out =
+                      Swing.contact ctx.Config.Swing ball Swing.Surface.Instep swing.Foot swing.Contact at
+
+                  let r = swing.Contact
+                  let inertia = ball.InertiaRatio * ball.Mass * float ball.Radius ** 2.0
+
+                  let jx, jy, jz =
+                      ball.Mass * out.Velocity.X, ball.Mass * out.Velocity.Y, ball.Mass * out.Velocity.Z
 
                   Expect.floatClose
                       Accuracy.high
-                      (sqrt (rx * rx + ry * ry + rz * rz))
-                      (float ctx.Config.Ball.Radius)
+                      (Swing.length r)
+                      (float ball.Radius)
                       "contact lies on the sphere surface"
 
-                  Expect.floatClose Accuracy.high (float spin.Y) (rz * 15.0 / inertia) "topspin is explained by torque"
+                  Expect.floatClose
+                      Accuracy.high
+                      out.Spin.X
+                      ((r.Y * jz - r.Z * jy) / inertia)
+                      "spin about x is the torque"
 
                   Expect.floatClose
                       Accuracy.high
-                      (float spin.Z)
-                      (-ry * 15.0 / inertia)
-                      "sidespin is explained by torque")
+                      out.Spin.Y
+                      ((r.Z * jx - r.X * jz) / inertia)
+                      "spin about y is the torque"
+
+                  Expect.floatClose
+                      Accuracy.high
+                      out.Spin.Z
+                      ((r.X * jy - r.Y * jx) / inertia)
+                      "spin about z is the torque"
+
+                  Expect.isGreaterThan out.Spin.Y 0.0 "a contact below the centre drives topspin")
               testCase "a stationary ball cannot acquire gravity jitter or invented rotation" (fun _ ->
                   let mutable ball = TestBuilders.emptyBall
 
@@ -361,11 +373,13 @@ module FootMotionTests =
                       BallFootContact.step sctx (Rng.ofSeed 1UL) world events |> ignore
 
                   Expect.isNone world.State.Ball.PendingStrike "contact consumes request"
-                  // The kicker's technique turns the strike by a fraction of a degree, so the impulse is its speed.
-                  Expect.floatClose
-                      Accuracy.medium
-                      (MatchMath.speedOf world.State.Ball.Position.Vx world.State.Ball.Position.Vy)
-                      15.0
+                  // The swing executes the asked 15 m/s within the kicker's small speed error.
+                  Expect.isLessThan
+                      (abs (
+                          MatchMath.speedOf world.State.Ball.Position.Vx world.State.Ball.Position.Vy
+                          - 15.0
+                      ))
+                      0.75
                       "impulse at contact"
 
                   BallFootContact.step sctx (Rng.ofSeed 1UL) world events |> ignore
@@ -479,9 +493,10 @@ module FootMotionTests =
                           + float committed.LinearVelocity.Y ** 2.0
                       )
 
+                  // The swing executes the solved speed with the passer's own small speed error.
                   Expect.isLessThan
-                      (abs (speed - float solved.LaunchSpeed))
-                      1e-6
+                      (abs (speed - float solved.LaunchSpeed) / float solved.LaunchSpeed)
+                      0.05
                       "the committed launch speed is the solved ground-pass speed"
 
                   let travelTicks =

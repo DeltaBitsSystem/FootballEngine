@@ -257,7 +257,7 @@ type ContactScratch(capacity: int) =
     let mayBoot = Array.zeroCreate<bool> size
     // Int32.MinValue is no player id, so the first tick always fills a body's constants.
     let bodyPlayer = Array.create<int> size System.Int32.MinValue
-    let baseAcceleration = Array.zeroCreate<float> size
+    let tau = Array.zeroCreate<float> size
     let footLength = Array.zeroCreate<float> size
     let morphology = Array.zeroCreate<PhysicalMorphology> size
     let paddedSize = max 24 (((size + 7) / 8) * 8)
@@ -302,7 +302,7 @@ type ContactScratch(capacity: int) =
     /// acceleration cap before the contact-state scale, and the foot length. They only change when a substitution
     /// or red card puts another player in the slot, so the solver refills an index when its player differs.
     member _.BodyPlayer = bodyPlayer
-    member _.BaseAcceleration = baseAcceleration
+    member _.Tau = tau
     member _.FootLength = footLength
     member _.Morphology = morphology
 
@@ -541,7 +541,10 @@ type AerialSample =
       Pvz: float }
 
 type AerialFlightCache() =
+    /// Twice the window: a tick advances `Offset` instead of shifting the predicted flight, and the window moves
+    /// back to the start only once it reaches the end.
     member val Samples: AerialSample[] = Array.zeroCreate 0 with get, set
+    member val Offset: int = 0 with get, set
     member val CachedFlight: ActionId = ActionId 0UL with get, set
     member val CachedTick: int<subtick> = -2<subtick> with get, set
     member val CachedValidCount: int = 0 with get, set

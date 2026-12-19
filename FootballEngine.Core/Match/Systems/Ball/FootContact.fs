@@ -815,36 +815,32 @@ module BallFootContact =
                                   Z = origin.Z }
                             LinearVelocity = velocity }
 
-                    // Technique, pressure and balance are read at contact, where the boot actually meets the ball.
-                    // A throw leaves the hands with no spin and no foot technique, so only the release decides it.
-                    let struct (impulse, shaped) =
-                        if holds || aerial then
-                            struct (impulse, rng)
+                    // The boot meets the ball here: the swing that produces the wanted ball is solved and then executed
+                    // with the kicker's technique, pressure and balance, and the collision decides what leaves. A
+                    // throw leaves the hands and a keeper's catch-and-throw is made by them, so only the release decides.
+                    let struct (impulse, contactPoint) =
+                        if holds then
+                            struct ({ impulse with
+                                        AngularVelocity = zeroSpinOf },
+                                    motion.Point)
+                        elif pending.Hands then
+                            struct ({ impulse with
+                                        AngularVelocity = zeroSpinOf },
+                                    centre world.State.Ball)
                         else
-                            StrikeTechnique.shape
-                                ctx.Ctx
-                                world
-                                pending.Side
-                                pending.Slot
-                                motion.Foot
-                                motion.Surface
-                                impulse
-                                rng
+                            let struct (leaves, point, advanced) =
+                                StrikeTechnique.strike
+                                    ctx.Ctx
+                                    world
+                                    pending.Side
+                                    pending.Slot
+                                    motion.Foot
+                                    motion.Surface
+                                    impulse
+                                    rng
 
-                    rng <- shaped
-
-                    let contactPoint, angular =
-                        if aerial then
-                            // A header meets the ball at its centre: a struck ball with no spin from the head.
-                            centre world.State.Ball, zeroSpinOf
-                        elif holds then
-                            motion.Point, zeroSpinOf
-                        else
-                            BallPhysics.strikeContact ctx.Ctx.Config.Ball world.State.Ball impulse
-
-                    let impulse =
-                        { impulse with
-                            AngularVelocity = angular }
+                            rng <- advanced
+                            struct (leaves, point)
 
                     let motion =
                         { motion with

@@ -35,18 +35,26 @@ type Spatial =
       Vy: float<meterPerSecond>
       Vz: float<meterPerSecond> }
 
-[<Struct>]
+/// A reference type: it is built once per strike and read many times a tick through `Ball.Impulse`, where a struct
+/// of this size was copied out of its option on every read.
 type BallImpulse =
-    { ActionId: ActionId
-      RestartId: RestartId option
-      ActorId: PlayerId
-      Origin: Vec3
-      LinearVelocity: LinearVelocity
-      AngularVelocity: AngularVelocity
-      IntendedTarget: Vec2 option
-      StrikeKind: StrikeKind
-      ContactTick: SimTick
-      ExecutionContext: ExecutionContext }
+    {
+        ActionId: ActionId
+        RestartId: RestartId option
+        ActorId: PlayerId
+        Origin: Vec3
+        LinearVelocity: LinearVelocity
+        AngularVelocity: AngularVelocity
+        IntendedTarget: Vec2 option
+        StrikeKind: StrikeKind
+        ContactTick: SimTick
+        ExecutionContext: ExecutionContext
+        /// Direction error (radians, one sigma) of the strike, as a spread of the contact point on the ball. Zero for
+        /// a strike whose spread is set at contact from the kicker's technique and the pressure on him.
+        AimSigma: float
+        /// Spread of the contact point above and below the ball's centre, as a share of the lateral spread.
+        AimVertical: float
+    }
 
 [<Struct>]
 type Spin =

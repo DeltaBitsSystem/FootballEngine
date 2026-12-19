@@ -89,8 +89,10 @@ let main argv =
           determinismTests
           chainSequenceTests
           steeringTests
+          FootballEngine.Core.Tests.Systems.Players.AgencyTests.tests
           plannerBudgetTests
           FootballEngine.Core.Tests.Kernels.RaceTests.tests
+          FootballEngine.Core.Tests.Kernels.DetMathTests.tests
           FootballEngine.Core.Tests.Kernels.RollTableTests.tests
           FootballEngine.Core.Tests.Systems.Team.DefensiveTransitionTests.tests
           FootballEngine.Core.Tests.Systems.Team.CollectiveAttackTests.tests
@@ -134,6 +136,7 @@ let main argv =
           outcomeTests
           possessionTests
           FootballEngine.Core.Tests.Systems.Ball.StrikeTechniqueTests.strikeTechniqueTests
+          FootballEngine.Core.Tests.Systems.Ball.SwingTests.swingTests
           FootballEngine.Core.Tests.Systems.Players.KeeperSaveTests.keeperSaveTests
           FootballEngine.Core.Tests.Systems.Players.ShotBlockTests.shotBlockTests
           FootballEngine.Core.Tests.Systems.Team.MarkingTests.tests
@@ -151,6 +154,8 @@ let main argv =
           cardsTests
           goalDetectionTests
           FootballEngine.Core.Tests.Systems.Ball.BallFlightTests.tests
+          FootballEngine.Core.Tests.Systems.Ball.EnvironmentTests.tests
+          FootballEngine.Core.Tests.Systems.Players.LocomotionTests.tests
           perceptionTests
           decisionTests
           plannerTests

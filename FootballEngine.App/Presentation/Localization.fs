@@ -830,13 +830,10 @@ type TranslationKey =
     | SettingsTurnsOnWindAndRainAffects
     | SettingsHomeAdvantage
     | Settings0NoneTo2DoubledScales
-    | SettingsMaxShotSpeedBalance
-    | Settings2040MSEditsBall
     | SettingsSprintSpeedBalance
     | Settings611MSEditsMovement
     | SettingsThePresetControlsTheseValuesSwitch
     | SettingsEffectiveBalanceReadOnly
-    | SettingsMaxShot
     | SettingsAINoise
     | Settings0ExactTo1FullyBiased
     | SettingsMemoryHalfLife
@@ -854,7 +851,6 @@ type TranslationKey =
     | SettingsBalanceConfigValidationErrors
     | Settings020MS981
     | SettingsAirDragAtHighSpeedAbout
-    | Settings1040MS32Default
     | Settings01BounceAbove1Creates
     | Settings512MSTopSpeed
     | Settings0510MS4
@@ -865,13 +861,11 @@ type TranslationKey =
     | Settings01YellowCardChanceFor
     | Settings01RedCardChanceFor
     | Settings01HomeCardBias0
-    | Settings01HomeAdvantageStrength0
     | SettingsBallPhysicsAndShooting
     | SettingsMovementSpeedAndAcceleration
     | SettingsActionsDecisionsAndFouls
     | SettingsTeamUrgencyAndHysteresis
     | SettingsRefereeCardsAndHomeBias
-    | SettingsEnvironmentHomeAdvantage
     | SettingsRestoreDefaultBalance
     | SettingsPasteExportedJSONHereToImport
     | SettingsExport
@@ -2520,16 +2514,12 @@ module Localization =
           "0 no fatigue to 3 extreme. Affects perception and condition, not just speed"
           TranslationKey.SettingsWeatherOn, "Clima activo", "Weather on"
           TranslationKey.SettingsTurnsOnWindAndRainAffects,
-          "Activa viento/lluvia — afecta la resistencia del aire y la visibilidad si WeatherEffect>0",
-          "Turns on wind and rain. Affects air drag and visibility if WeatherEffect>0"
+          "Activa viento/lluvia — afecta la resistencia del aire y la visibilidad",
+          "Turns on wind and rain. Affects air drag and visibility"
           TranslationKey.SettingsHomeAdvantage, "Ventaja local", "Home advantage"
           TranslationKey.Settings0NoneTo2DoubledScales,
-          "0 nula a 2 doblada — escala HomeAdvantageStrength y HomeCardBonus",
-          "0 none to 2 doubled. Scales HomeAdvantageStrength and HomeCardBonus"
-          TranslationKey.SettingsMaxShotSpeedBalance, "Vel. máx. tiro (Balance)", "Max shot speed (Balance)"
-          TranslationKey.Settings2040MSEditsBall,
-          "20-40 m/s — toca Ball.MaxShotSpeed en BalanceOverrides, requiere Custom",
-          "20-40 m/s. Edits Ball.MaxShotSpeed in BalanceOverrides, needs Custom"
+          "0 nula a 2 doblada — escala HomeCardBonus",
+          "0 none to 2 doubled. Scales HomeCardBonus"
           TranslationKey.SettingsSprintSpeedBalance, "Vel. sprint (Balance)", "Sprint speed (Balance)"
           TranslationKey.Settings611MSEditsMovement,
           "6-11 m/s — toca Movement.SprintSpeed, visible siempre pero editable solo en Custom",
@@ -2540,7 +2530,6 @@ module Localization =
           TranslationKey.SettingsEffectiveBalanceReadOnly,
           "Balance efectivo (solo lectura)",
           "Effective balance (read-only)"
-          TranslationKey.SettingsMaxShot, "Tiro máx.", "Max shot"
           TranslationKey.SettingsAINoise, "Ruido IA", "AI noise"
           TranslationKey.Settings0ExactTo1FullyBiased,
           "0 exacto a 1 sesgo total — alimenta ScoutConfig.AiReportNoise y NoiseByAbility",
@@ -2580,9 +2569,6 @@ module Localization =
           TranslationKey.SettingsAirDragAtHighSpeedAbout,
           "Resistencia del aire a alta velocidad (≈0,2) — menor = tiros que conservan más velocidad",
           "Air drag at high speed (about 0.2). Lower means shots keep more speed"
-          TranslationKey.Settings1040MS32Default,
-          "10-40 m/s — 32 default, 40 es récord mundial",
-          "10-40 m/s. 32 default, 40 is a world record"
           TranslationKey.Settings01BounceAbove1Creates,
           "0-1 rebote — >1 crea energía, 0 no rebota",
           "0-1 bounce. Above 1 creates energy, 0 does not bounce"
@@ -2590,8 +2576,8 @@ module Localization =
           "5-12 m/s — Velocidad punta, 8.5 default",
           "5-12 m/s. Top speed, 8.5 default"
           TranslationKey.Settings0510MS4,
-          "0.5-10 m/s² — 4 default, >10 teleport",
-          "0.5-10 m/s². 4 default, above 10 is teleporting"
+          "0.3-3 s — tiempo de arranque, 1 default",
+          "0.3-3 s. Sprint time constant, 1 default"
           TranslationKey.Settings0151Default0,
           "0.1-5 — 1 default, 0.1 rígido, 5 aleatorio",
           "0.1-5. 1 default, 0.1 rigid, 5 random"
@@ -2613,9 +2599,6 @@ module Localization =
           TranslationKey.Settings01HomeCardBias0,
           "0-1 sesgo local tarjeta — 0.05 default",
           "0-1 home card bias. 0.05 default"
-          TranslationKey.Settings01HomeAdvantageStrength0,
-          "0-1 fuerza ventaja local — 0.1 default",
-          "0-1 home advantage strength. 0.1 default"
           TranslationKey.SettingsBallPhysicsAndShooting, "Ball — física y tiro", "Ball: physics and shooting"
           TranslationKey.SettingsMovementSpeedAndAcceleration,
           "Movement — velocidad y aceleración",
@@ -2629,7 +2612,6 @@ module Localization =
           TranslationKey.SettingsRefereeCardsAndHomeBias,
           "Referee — tarjetas y sesgo local",
           "Referee: cards and home bias"
-          TranslationKey.SettingsEnvironmentHomeAdvantage, "Environment — ventaja local", "Environment: home advantage"
           TranslationKey.SettingsRestoreDefaultBalance, "Restaurar Balance por defecto", "Restore default Balance"
           TranslationKey.SettingsPasteExportedJSONHereToImport,
           "Pega JSON exportado aquí para importar...",

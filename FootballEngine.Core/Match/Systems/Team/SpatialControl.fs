@@ -25,25 +25,15 @@ module SpatialControl =
         else
             let maxSpeed =
                 float cfg.SprintSpeed
-                * (1.0 - (1.0 - float frame.Condition.[slot]) * cfg.FatigueSpeedDecay)
+                * Locomotion.freshness cfg frame.Condition.[slot] frame.Reserve.[slot]
 
             if maxSpeed <= 1e-4 then
                 System.Double.PositiveInfinity
             else
-                let accel = float cfg.Acceleration * max 0.1 (min 1.0 cfg.Smoothing)
-
                 let initial =
-                    MatchMath.clamp
-                        0.0
-                        maxSpeed
-                        ((float frame.VelX.[slot] * dx + float frame.VelY.[slot] * dy) / rawDist)
+                    (float frame.VelX.[slot] * dx + float frame.VelY.[slot] * dy) / rawDist
 
-                let accelDist = (maxSpeed * maxSpeed - initial * initial) / (2.0 * accel)
-
-                if dist <= accelDist then
-                    (sqrt (initial * initial + 2.0 * accel * dist) - initial) / accel
-                else
-                    (maxSpeed - initial) / accel + (dist - accelDist) / maxSpeed
+                Locomotion.timeToCover maxSpeed (float cfg.SprintTau) initial dist
 
     /// Fastest arrival time (seconds) among all active outfielders of `frame` (optionally excluding one slot).
     let fastestOutfieldArrival

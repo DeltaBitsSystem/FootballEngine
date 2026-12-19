@@ -111,6 +111,18 @@ module MatchMath =
     /// control, runs into `side`'s own goal area. A ball that starts inside it must leave it: the keeper and his
     /// defenders play it out, never to a man still inside, where a heavy first touch went into the net. Liang-Barsky
     /// clipping of the path against the area's rectangle.
+    /// One Liang-Barsky step: the part `(t0, t1)` of a segment left inside the half-plane `p * t <= q`.
+    let private clipSegment (p: float) (q: float) (struct (t0: float, t1: float, inside: bool)) =
+        if not inside then
+            struct (t0, t1, false)
+        elif abs p < 1e-12 then
+            struct (t0, t1, q >= 0.0)
+        else
+            let r = q / p
+            let t0 = if p < 0.0 then max t0 r else t0
+            let t1 = if p < 0.0 then t1 else min t1 r
+            struct (t0, t1, t0 <= t1)
+
     let passEntersOwnGoalArea
         (side: ClubSide)
         (ox: float<meter>)
@@ -135,23 +147,11 @@ module MatchMath =
         else
             let reach = length + float overrun
             let dx, dy = ux * reach, uy * reach
-            let mutable t0 = 0.0
-            let mutable t1 = 1.0
-            let mutable crosses = true
-
-            for p, q in [ -dx, ox - xMin; dx, xMax - ox; -dy, oy + yMax; dy, yMax - oy ] do
-                if crosses then
-                    if abs p < 1e-12 then
-                        if q < 0.0 then
-                            crosses <- false
-                    else
-                        let r = q / p
-
-                        if p < 0.0 then t0 <- max t0 r else t1 <- min t1 r
-
-                        if t0 > t1 then
-                            crosses <- false
-
+            let span = struct (0.0, 1.0, true)
+            let span = clipSegment -dx (ox - xMin) span
+            let span = clipSegment dx (xMax - ox) span
+            let span = clipSegment -dy (oy + yMax) span
+            let struct (_, _, crosses) = clipSegment dy (yMax - oy) span
             crosses
 
     /// The goal angle seen from here as a share of the angle seen from the same distance straight in front of goal:

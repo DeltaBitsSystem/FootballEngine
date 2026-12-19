@@ -131,18 +131,9 @@ module GamePlanner =
     let private availablePlayers (gs: GameState) (clubId: ClubId) : Player list =
         GameState.getSquad clubId gs |> List.filter (fun p -> p.Status = Available)
 
-    /// Greedy by slot order, like quick pick: deterministic, and a slot never takes a player already used.
+    /// The XI chosen as a whole, like quick pick: deterministic, and a slot never takes a player already used.
     let private fillSlots (score: Player -> Position -> float) (slots: LineupSlot list) (players: Player list) =
-        let _, picks =
-            ((players, []), slots)
-            ||> List.fold (fun (pool, acc) slot ->
-                match pool with
-                | [] -> pool, acc
-                | _ ->
-                    let best = pool |> List.sortBy (fun p -> -(score p slot.Role), p.Id) |> List.head
-                    pool |> List.filter (fun p -> p.Id <> best.Id), (slot, best) :: acc)
-
-        List.rev picks
+        TacticalSuitability.bestAssignment score slots (players |> List.sortBy _.Id)
 
     /// How naturally the squad fills a formation: mean star rating of the best players for its slots.
     let squadSuitability (players: Player list) (formation: Formation) : float =

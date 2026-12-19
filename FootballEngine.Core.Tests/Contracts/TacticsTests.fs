@@ -71,6 +71,45 @@ module TacticsTests =
           OneOnOne = 4
           AerialReach = 4 }
 
+    let private allPhysical v =
+        { Acceleration = v
+          Pace = v
+          Agility = v
+          Balance = v
+          JumpingReach = v
+          Stamina = v
+          Strength = v }
+
+    let private allTechnical v =
+        { Finishing = v
+          LongShots = v
+          Dribbling = v
+          BallControl = v
+          Passing = v
+          Crossing = v
+          Tackling = v
+          Marking = v
+          Heading = v
+          FreeKick = v
+          Penalty = v }
+
+    let private allMental v =
+        { Aggression = v
+          Composure = v
+          Vision = v
+          Positioning = v
+          Bravery = v
+          WorkRate = v
+          Concentration = v
+          Leadership = v }
+
+    let private allKeeping v =
+        { Reflexes = v
+          Handling = v
+          Kicking = v
+          OneOnOne = v
+          AerialReach = v }
+
     let private makePlayer
         (id: int)
         (pos: Position)
@@ -420,6 +459,114 @@ module TacticsTests =
                   let short = TacticalSuitability.quickPick slots [ keeper ]
                   Expect.equal short.Count 1 "fewer players than slots fills what it can"
                   Expect.equal short.[0] keeper.Id "the lone keeper still takes the gloves"
+              }
+
+              test "familiarity keeps keepers in goal and outfielders out of it" {
+                  Expect.equal (TacticalSuitability.familiarity GK GK) 1.0 "a keeper is at home in goal"
+                  Expect.equal (TacticalSuitability.familiarity GK ST) 0.0 "a keeper is no striker"
+                  Expect.equal (TacticalSuitability.familiarity DC GK) 0.0 "a center back is no keeper"
+                  Expect.equal (TacticalSuitability.familiarity DC DC) 1.0 "his own position is whole"
+
+                  Expect.isTrue
+                      (TacticalSuitability.familiarity DC DM > TacticalSuitability.familiarity DC ST)
+                      "a neighbouring role suits him better than one across the pitch"
+
+                  Expect.isTrue
+                      (TacticalSuitability.familiarity DR WBR > TacticalSuitability.familiarity DR MR)
+                      "a full back steps up to wing back more easily than to the midfield line"
+              }
+
+              test "quick pick puts every man of a full squad in his own position" {
+                  let slots = FormationData.getFormation F442
+
+                  let natural =
+                      slots
+                      |> List.map (fun s ->
+                          makePlayer
+                              (10 + s.Index)
+                              s.Role
+                              (allPhysical 12)
+                              (allTechnical 12)
+                              (allMental 12)
+                              baseKeeping)
+                      |> List.map (fun p ->
+                          if p.Position = GK then
+                              { p with Goalkeeping = allKeeping 12 }
+                          else
+                              p)
+
+                  // An elite keeper who is also strong, quick and composed: his outfield ratings alone would win slots.
+                  let allRounder =
+                      makePlayer 50 GK (allPhysical 17) (allTechnical 14) (allMental 17) (allKeeping 18)
+
+                  let picks = TacticalSuitability.quickPick slots (natural @ [ allRounder ])
+                  let byId = (allRounder :: natural) |> List.map (fun p -> p.Id, p) |> Map.ofList
+                  Expect.equal picks.Count 11 "all eleven slots are filled"
+
+                  for s in slots do
+                      Expect.equal
+                          byId.[picks.[s.Index]].Position
+                          s.Role
+                          (sprintf "slot %d plays a natural %A" s.Index s.Role)
+
+                  let keeperSlot = slots |> List.find (fun s -> s.Role = GK)
+                  Expect.equal picks.[keeperSlot.Index] allRounder.Id "the better keeper takes the gloves"
+              }
+
+              test "quick pick chooses the eleven as a whole, not slot by slot" {
+                  let stopper =
+                      makePlayer
+                          60
+                          DC
+                          basePhysical
+                          { baseTechnical with
+                              Tackling = 18
+                              Marking = 18 }
+                          { baseMental with Positioning = 18 }
+                          baseKeeping
+
+                  let holder =
+                      makePlayer 61 DM (allPhysical 9) (allTechnical 9) (allMental 9) baseKeeping
+
+                  let picks =
+                      TacticalSuitability.quickPick [ slot 0 DM; slot 1 DC ] [ stopper; holder ]
+
+                  Expect.equal picks.[1] stopper.Id "the stopper stays at center back"
+                  Expect.equal picks.[0] holder.Id "the holder sits in front of him"
+              }
+
+              test "an AI team sheet never sends its spare keeper outfield" {
+                  let slots = FormationData.getFormation F442
+
+                  // No natural wide midfielders, and two keepers rated above everyone else.
+                  let squad =
+                      [ for s in slots do
+                            let role =
+                                match s.Role with
+                                | ML
+                                | MR -> MC
+                                | role -> role
+
+                            { makePlayer (100 + s.Index) role basePhysical baseTechnical baseMental baseKeeping with
+                                CurrentSkill = 100 }
+                        { keeper with
+                            Id = PlayerId 200
+                            CurrentSkill = 160 } ]
+
+                  let sheet = LineupOps.slotsBy (fun p -> float p.CurrentSkill) F442 squad
+                  let byId = squad |> List.map (fun p -> p.Id, p) |> Map.ofList
+                  Expect.isTrue (sheet |> List.forall _.PlayerId.IsSome) "the sheet is complete"
+
+                  for s in sheet do
+                      let p = byId.[s.PlayerId.Value]
+
+                      Expect.equal
+                          (p.Position = GK)
+                          (s.Role = GK)
+                          (sprintf "slot %d (%A) keeps keepers in goal only" s.Index s.Role)
+
+                  let keeperSlot = sheet |> List.find (fun s -> s.Role = GK)
+                  Expect.equal keeperSlot.PlayerId (Some(PlayerId 200)) "the better keeper starts"
               }
 
               test "familiarity memory starts empty and validates its gain" {

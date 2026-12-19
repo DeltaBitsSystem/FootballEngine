@@ -264,22 +264,26 @@ module SimulationSettings =
     let private classicBalance = BalanceConfig.defaultConfig
 
     let private realisticBalance: BalanceConfig =
-        // Realistic slightly reduces shot power so long shots are rarer and
+        // Realistic slightly reduces the instep's swing speed so long shots are rarer and
         // xG matches real-world conversion — 0.95 keeps the value close to
         // default so existing calibration is not invalidated.
         { BalanceConfig.defaultConfig with
-            Ball =
-                { BalanceConfig.defaultConfig.Ball with
-                    MaxShotSpeed = BalanceConfig.defaultConfig.Ball.MaxShotSpeed * 0.95 } }
+            Swing =
+                { BalanceConfig.defaultConfig.Swing with
+                    Instep =
+                        { BalanceConfig.defaultConfig.Swing.Instep with
+                            MaxSpeed = BalanceConfig.defaultConfig.Swing.Instep.MaxSpeed * 0.95 } } }
 
     let private arcadeBalance: BalanceConfig =
         // Arcade favours spectacle with faster shots and sprints. Values are measurably different from
         // Classic/Realistic (see tests) while staying inside
         // ConfigValidation bounds.
         { BalanceConfig.defaultConfig with
-            Ball =
-                { BalanceConfig.defaultConfig.Ball with
-                    MaxShotSpeed = 35.0<meterPerSecond> }
+            Swing =
+                { BalanceConfig.defaultConfig.Swing with
+                    Instep =
+                        { BalanceConfig.defaultConfig.Swing.Instep with
+                            MaxSpeed = BalanceConfig.defaultConfig.Swing.Instep.MaxSpeed * 1.09 } }
             Movement =
                 { BalanceConfig.defaultConfig.Movement with
                     SprintSpeed = BalanceConfig.defaultConfig.Movement.SprintSpeed * 1.05 } }

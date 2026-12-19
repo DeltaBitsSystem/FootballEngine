@@ -18,20 +18,28 @@ module MatchCorpus =
                  |> Map.toSeq
                  |> Seq.collect (fun (_, c) -> c.Fixtures |> Map.toSeq |> Seq.map snd)
                  |> Seq.filter (fun fixture ->
-                     FootballEngine.World.Phases.MatchContextBuilder.build gs fixture BalanceConfig.defaultConfig
+                     FootballEngine.World.Phases.MatchContextBuilder.buildIn
+                         MatchEnvironment.neutral
+                         gs
+                         fixture
+                         BalanceConfig.defaultConfig
                      |> Option.isSome)
                  |> Array.ofSeq
 
              gs, fixtures)
 
-    /// The corpus fixture a seed plays, under `cfg`.
-    let context (cfg: BalanceConfig) (seed: uint64) : MatchContext =
+    /// The corpus fixture a seed plays, under `cfg`, on the pitch and weather of `environment`.
+    let contextIn (environment: MatchEnvironment) (cfg: BalanceConfig) (seed: uint64) : MatchContext =
         let gs, fixtures = world.Value
         let fixture = fixtures[int (seed % uint64 fixtures.Length)]
 
-        match FootballEngine.World.Phases.MatchContextBuilder.build gs fixture cfg with
+        match FootballEngine.World.Phases.MatchContextBuilder.buildIn environment gs fixture cfg with
         | Some ctx -> ctx
         | None -> failtestf "corpus fixture %A has no context" fixture.Id
+
+    /// The corpus fixture a seed plays, under `cfg`, on the neutral environment.
+    let context (cfg: BalanceConfig) (seed: uint64) : MatchContext =
+        contextIn MatchEnvironment.neutral cfg seed
 
     /// The corpus fixture a seed plays, under `cfg`, after `edit` changes the world it is built from (both clubs'
     /// lineups, say). The fixture is the one `context` would play for the same seed.
@@ -43,9 +51,21 @@ module MatchCorpus =
         let gs, fixtures = world.Value
         let fixture = fixtures[int (seed % uint64 fixtures.Length)]
 
-        match FootballEngine.World.Phases.MatchContextBuilder.build (edit gs fixture) fixture cfg with
+        match
+            FootballEngine.World.Phases.MatchContextBuilder.buildIn
+                MatchEnvironment.neutral
+                (edit gs fixture)
+                fixture
+                cfg
+        with
         | Some ctx -> ctx
         | None -> failtestf "corpus fixture %A has no context" fixture.Id
+
+    /// The corpus fixture a seed plays, on the pitch and weather the seed and the fixture's month draw.
+    let contextDrawn (cfg: BalanceConfig) (seed: uint64) : MatchContext =
+        let _, fixtures = world.Value
+        let fixture = fixtures[int (seed % uint64 fixtures.Length)]
+        contextIn (MatchEnvironment.draw seed fixture.ScheduledDate.Month) cfg seed
 
     /// Seeds of an `n` match corpus starting at `seedBase`.
     let seeds (seedBase: uint64) (n: int) : uint64[] =
@@ -62,7 +82,13 @@ module MatchCorpus =
         while session.World.State.Flow <> MatchFlow.MatchEnded do
             match MatchSession.advanceTo (session.World.State.Tick + 1<subtick>) session with
             | Ok advance -> observe session.World advance.Events
-            | Error error -> failtestf "match did not advance: %A" error
+            | Error error ->
+                failtestf
+                    "match did not advance (seed %d, tick %d, flow %A): %A"
+                    seed
+                    session.World.State.Tick
+                    session.World.State.Flow
+                    error
 
         match MatchSession.finish session with
         | Ok outcome -> outcome.Final

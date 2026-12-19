@@ -28,15 +28,6 @@ module LineupOps =
     let private availablePlayers (players: Player list) =
         players |> List.filter (fun p -> p.Status = Available)
 
-    /// The player `score` rates highest for `pos`, from those who play it, else from anyone.
-    let bestForPositionBy (score: Player -> float) (players: Player list) (pos: Position) : Player option =
-        match players |> List.filter (fun p -> p.Position = pos) with
-        | [] -> players |> List.sortByDescending score |> List.tryHead
-        | exact -> exact |> List.sortByDescending score |> List.tryHead
-
-    let bestForPosition (players: Player list) (pos: Position) : Player option =
-        bestForPositionBy (fun p -> float p.CurrentSkill) players pos
-
     let bestFormation (players: Player list) : Formation =
         let available = availablePlayers players
 
@@ -62,31 +53,45 @@ module LineupOps =
         |> List.distinct
         |> List.length
 
-    /// The formation's slots filled in order, each with the player `score` rates highest for its role.
+    /// The formation's slots filled as a whole: the players `score` rates highest, each in a role near his own
+    /// position, so a keeper never plays outfield while an outfielder can, and the reverse.
     let slotsBy (score: Player -> float) (formation: Formation) (players: Player list) : LineupSlot list =
         let formationSlots = FormationData.getFormation formation
-        let available = availablePlayers players
 
-        let rec assign (remaining: LineupSlot list) (pool: Player list) (acc: LineupSlot list) =
-            match remaining with
-            | [] -> List.rev acc
-            | slot :: rest ->
-                let lineupSlot =
-                    { Index = slot.Index
-                      Role = slot.Role
-                      X = slot.X
-                      Y = slot.Y
-                      PlayerId = None }
+        let picks =
+            TacticalSuitability.bestAssignment
+                (fun p role -> score p * TacticalSuitability.familiarity p.Position role)
+                formationSlots
+                (availablePlayers players)
+            |> List.map (fun (slot, p) -> slot.Index, p.Id)
+            |> Map.ofList
 
-                match bestForPositionBy score pool slot.Role with
-                | None -> assign rest pool (lineupSlot :: acc)
-                | Some p ->
-                    assign
-                        rest
-                        (pool |> List.filter (fun x -> x.Id <> p.Id))
-                        ({ lineupSlot with PlayerId = Some p.Id } :: acc)
+        formationSlots
+        |> List.map (fun slot ->
+            { Index = slot.Index
+              Role = slot.Role
+              X = slot.X
+              Y = slot.Y
+              PlayerId = picks.TryFind slot.Index })
 
-        assign formationSlots available []
+    /// The empty slots taken by the best of `players` not already in the lineup, each near his own position.
+    let fillOpen (players: Player list) (slots: LineupSlot list) : LineupSlot list =
+        let used = slots |> List.choose _.PlayerId |> Set.ofList
+        let openSlots = slots |> List.filter (fun s -> s.PlayerId.IsNone)
+
+        let picks =
+            TacticalSuitability.bestAssignment
+                (fun p role -> float p.CurrentSkill * TacticalSuitability.familiarity p.Position role)
+                openSlots
+                (players |> List.filter (fun p -> not (used.Contains p.Id)))
+            |> List.map (fun (slot, p) -> slot.Index, p.Id)
+            |> Map.ofList
+
+        slots
+        |> List.map (fun slot ->
+            match picks.TryFind slot.Index with
+            | Some id -> { slot with PlayerId = Some id }
+            | None -> slot)
 
     let private buildSlots (formation: Formation) (players: Player list) : LineupSlot list =
         slotsBy (fun p -> float p.CurrentSkill) formation players

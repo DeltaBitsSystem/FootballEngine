@@ -168,7 +168,12 @@ module PositionTests =
 
                   Expect.equal pressers.Length 1 "exactly one player presses a loose ball"
                   Expect.notEqual pressers.[0] 0 "the goalkeeper is never the chaser"
-                  Expect.equal frame.Intent.TargetX.[pressers.[0]] 10.0f "the chaser targets the ball"
+                  // He reads where he meets the ball with a small, bounded error of his own.
+                  Expect.isLessThan
+                      (abs (float frame.Intent.TargetX.[pressers.[0]] - 10.0))
+                      0.5
+                      "the chaser targets the ball"
+
                   Expect.equal frame.DefensiveRoles.[pressers.[0]] DefensiveRole.FirstDefender "chaser role"
 
                   Expect.equal

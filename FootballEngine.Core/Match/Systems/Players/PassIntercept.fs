@@ -110,12 +110,19 @@ module PassIntercept =
             let length2 = max 1e-6 (lx * lx + ly * ly)
             let radius = float actions.LoftedPassLaneRadius
 
-            MatchWorld.activeSlots opponents
-            |> Array.exists (fun o ->
+            let slots = MatchWorld.activeSlots opponents
+            let mutable blocked = false
+            let mutable i = 0
+
+            while not blocked && i < slots.Length do
+                let o = slots[i]
                 let ox, oy = float opponents.PosX[o], float opponents.PosY[o]
                 let t = ((ox - ax) * lx + (oy - ay) * ly) / length2
                 let px, py = ax + t * lx - ox, ay + t * ly - oy
-                t > 0.1 && t < 0.9 && px * px + py * py < radius * radius)
+                blocked <- t > 0.1 && t < 0.9 && px * px + py * py < radius * radius
+                i <- i + 1
+
+            blocked
 
         { TargetX = targetX
           TargetY = targetY
@@ -238,8 +245,6 @@ module PassIntercept =
         let opponents = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
         let stepSeconds = float (SimulationClock.dt SimulationClock.defaultClock)
 
-        let stepsOver (distance: float) =
-            min p.MaxSteps (int (distance / float p.PlayerSpeedPerSecond / stepSeconds))
 
         let mutable nearest = System.Double.MaxValue
 
@@ -256,12 +261,13 @@ module PassIntercept =
             if nearest = System.Double.MaxValue then
                 p.MaxSteps
             else
-                stepsOver nearest
+                min p.MaxSteps (int (nearest / float p.PlayerSpeedPerSecond / stepSeconds))
 
         let receiverSteps =
-            stepsOver (
+            let distance =
                 float (MatchMath.dist (MatchWorld.posX own receiverSlot) (MatchWorld.posY own receiverSlot) dropX dropY)
-            )
+
+            min p.MaxSteps (int (distance / float p.PlayerSpeedPerSecond / stepSeconds))
 
         opponentSteps - receiverSteps
         + riskFor cfg world side receiverSlot ball offsideLine

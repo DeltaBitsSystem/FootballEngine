@@ -574,24 +574,6 @@ module SettingsView =
               DifficultyPreset.Custom ]
             |> List.map (fun preset -> presetLabel preset, preset)
 
-        let maxShotControl =
-            if isCustom then
-                sliderControl
-                    "MaxShotSpeed"
-                    20.0
-                    40.0
-                    (float currentBalance.Ball.MaxShotSpeed)
-                    true
-                    (fun x -> sprintf "%.1f m/s" x)
-                    (fun nv ->
-                        let clamped = Math.Clamp(nv, 20.0, 40.0) * 1.0<meterPerSecond>
-
-                        updateBalance (fun b ->
-                            { b with
-                                Ball = { b.Ball with MaxShotSpeed = clamped } }))
-            else
-                readOnlyPill (sprintf "%.1f m/s" (float effective.Ball.MaxShotSpeed))
-
         let sprintControl =
             if isCustom then
                 sliderControl
@@ -687,11 +669,6 @@ module SettingsView =
                       (fun v ->
                           let clamped = Math.Clamp(v, 0.0, 2.0)
                           updateSim (fun s -> { s with HomeAdvantage = clamped })) }
-              { Key = "MaxShotSpeed"
-                Label = Localization.resolve TranslationKey.SettingsMaxShotSpeedBalance []
-                Description = Localization.resolve TranslationKey.Settings2040MSEditsBall []
-                Impact = "🎯"
-                Control = maxShotControl }
               { Key = "SprintSpeed"
                 Label = Localization.resolve TranslationKey.SettingsSprintSpeedBalance []
                 Description = Localization.resolve TranslationKey.Settings611MSEditsMovement []
@@ -713,10 +690,7 @@ module SettingsView =
             else
                 [ subsection
                       (Localization.resolve TranslationKey.SettingsEffectiveBalanceReadOnly [])
-                      [ readOnlyValue
-                            (Localization.resolve TranslationKey.SettingsMaxShot [])
-                            (sprintf "%.1f m/s" (float effective.Ball.MaxShotSpeed))
-                        readOnlyValue "Sprint" (sprintf "%.1f m/s" (float effective.Movement.SprintSpeed)) ] ]
+                      [ readOnlyValue "Sprint" (sprintf "%.1f m/s" (float effective.Movement.SprintSpeed)) ] ]
 
         banner @ (visibleRows state.Settings.SearchQuery state rows) @ effectivePanel
 
@@ -905,25 +879,6 @@ module SettingsView =
                                               DragSupercritical = clamped } })))
                   motor
                       "ball"
-                      "MaxShotSpeed"
-                      "Ball.MaxShotSpeed"
-                      (Localization.resolve TranslationKey.Settings1040MS32Default [])
-                      "🎯"
-                      (sliderControl
-                          "AdvMaxShotSpeed"
-                          10.0
-                          40.0
-                          (float curBalance.Ball.MaxShotSpeed)
-                          true
-                          (fun v -> sprintf "%.1f m/s" v)
-                          (fun v ->
-                              let clamped = Math.Clamp(v, 10.0, 40.0) * 1.0<meterPerSecond>
-
-                              updateBalance (fun b ->
-                                  { b with
-                                      Ball = { b.Ball with MaxShotSpeed = clamped } })))
-                  motor
-                      "ball"
                       "BounceRestitution"
                       "Ball.BounceRestitution"
                       (Localization.resolve TranslationKey.Settings01BounceAbove1Creates [])
@@ -968,25 +923,23 @@ module SettingsView =
                                               SprintSpeed = clamped } })))
                   motor
                       "movement"
-                      "Acceleration"
-                      "Movement.Acceleration"
+                      "SprintTau"
+                      "Movement.SprintTau"
                       (Localization.resolve TranslationKey.Settings0510MS4 [])
                       "⚡"
                       (sliderControl
-                          "Acceleration"
-                          0.5
-                          10.0
-                          (float curBalance.Movement.Acceleration)
+                          "SprintTau"
+                          0.3
+                          3.0
+                          (float curBalance.Movement.SprintTau)
                           true
-                          (fun v -> sprintf "%.2f m/s²" v)
+                          (fun v -> sprintf "%.2f s" v)
                           (fun v ->
-                              let clamped = Math.Clamp(v, 0.5, 10.0) * 1.0<meterPerSecondSquared>
+                              let clamped = Math.Clamp(v, 0.3, 3.0) * 1.0<second>
 
                               updateBalance (fun b ->
                                   { b with
-                                      Movement =
-                                          { b.Movement with
-                                              Acceleration = clamped } }))) ]
+                                      Movement = { b.Movement with SprintTau = clamped } }))) ]
 
             let actionRows =
                 [ motor
@@ -1134,39 +1087,14 @@ module SettingsView =
                                           { b.Referee with
                                               HomeCardBonus = clamped } }))) ]
 
-            let environmentRows =
-                [ motor
-                      "environment"
-                      "HomeAdvantageStrength"
-                      "Environment.HomeAdvantageStrength"
-                      (Localization.resolve TranslationKey.Settings01HomeAdvantageStrength0 [])
-                      "🎯"
-                      (sliderControl
-                          "HomeAdvantageStrength"
-                          0.0
-                          1.0
-                          curBalance.Environment.HomeAdvantageStrength
-                          true
-                          (fun v -> sprintf "%.2f" v)
-                          (fun v ->
-                              let clamped = Math.Clamp(v, 0.0, 1.0)
-
-                              updateBalance (fun b ->
-                                  { b with
-                                      Environment =
-                                          { b.Environment with
-                                              HomeAdvantageStrength = clamped } }))) ]
-
-            let motorRows =
-                ballRows @ movementRows @ actionRows @ teamRows @ refereeRows @ environmentRows
+            let motorRows = ballRows @ movementRows @ actionRows @ teamRows @ refereeRows
 
             let sectionTitles =
                 [ "ball", Localization.resolve TranslationKey.SettingsBallPhysicsAndShooting []
                   "movement", Localization.resolve TranslationKey.SettingsMovementSpeedAndAcceleration []
                   "actions", Localization.resolve TranslationKey.SettingsActionsDecisionsAndFouls []
                   "team", Localization.resolve TranslationKey.SettingsTeamUrgencyAndHysteresis []
-                  "referee", Localization.resolve TranslationKey.SettingsRefereeCardsAndHomeBias []
-                  "environment", Localization.resolve TranslationKey.SettingsEnvironmentHomeAdvantage [] ]
+                  "referee", Localization.resolve TranslationKey.SettingsRefereeCardsAndHomeBias [] ]
 
             let motorSections =
                 sectionTitles

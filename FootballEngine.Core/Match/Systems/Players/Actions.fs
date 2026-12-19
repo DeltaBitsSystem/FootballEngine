@@ -136,7 +136,7 @@ module Actions =
 
                             let closing =
                                 if engaging then
-                                    float movement.SprintSpeed * (0.5 + 0.006 * float profile.Pace)
+                                    Locomotion.topSpeed movement profile
                                 else
                                     0.0
 
@@ -339,6 +339,19 @@ module Actions =
         BallFootContact.requestVolley ctx world buffer impulse TrajectoryIntent.Cleared (Some arrivalTick)
         r4
 
+    /// Only a ball the other side played is cleared first time; a shot is blocked, not cleared.
+    let private opponentBall (ctx: MatchContext) (ball: BallState) struck side =
+        not struck
+        && match ball.Impulse with
+           | Some impulse -> not (ValueOption.contains side (MatchWorld.sideOfPlayer ctx impulse.ActorId))
+           | None -> false
+
+    /// A defender already swinging at the ball does not also set to cushion it.
+    let private volleying (ball: BallState) (player: FootballEngine.PlayerId) =
+        match ball.PendingStrike with
+        | Some pending -> pending.Volley && pending.Impulse.ActorId = player
+        | None -> false
+
     let private prepareReceptions (ctx: SystemContext) (rng: Rng) (world: World) (buffer: EventBuffer) : Rng =
         let mutable rng = rng
         let ball = world.State.Ball
@@ -369,19 +382,6 @@ module Actions =
             match world.AerialClaim, ball.Impulse with
             | ValueSome claim, Some impulse when claim.Flight = impulse.ActionId -> ValueSome claim.Claimant
             | _ -> ValueNone
-
-        // Only a ball the other side played is cleared first time; a shot is blocked, not cleared.
-        let opponentBall side =
-            not struck
-            && match ball.Impulse with
-               | Some impulse -> not (ValueOption.contains side (MatchWorld.sideOfPlayer ctx.Ctx impulse.ActorId))
-               | None -> false
-
-        // A defender already swinging at the ball does not also set to cushion it.
-        let volleying (player: FootballEngine.PlayerId) =
-            match ball.PendingStrike with
-            | Some pending -> pending.Volley && pending.Impulse.ActorId = player
-            | None -> false
 
         match ball.Control with
         | BallControl.Free
@@ -467,7 +467,7 @@ module Actions =
                             && meet >= 1
                             && slot <> 0
                             && world.State.Ball.PendingStrike.IsNone
-                            && opponentBall side
+                            && opponentBall ctx.Ctx ball struck side
                             && (let struct (bx, by, bz) = path[meet]
                                 let gx = bx - float (MatchMath.ownGoalX side)
                                 let clearRange = float ctx.Ctx.Config.Actions.FirstTimeClearanceRange
@@ -497,7 +497,7 @@ module Actions =
                                     path[meet]
                                     ((bx - ox) / dt)
                                     ((by - oy) / dt)
-                        elif meets && not (volleying team.RosterIds[slot]) then
+                        elif meets && not (volleying ball team.RosterIds[slot]) then
                             ContactActionPlanner.prepare ctx world side slot ContactActionKind.ContactTrap None
                             |> ignore
         | _ -> ()

@@ -192,7 +192,7 @@ module Gate1ImpulseTests =
                              let impulse = world.State.Ball.PendingStrike.Value.Impulse
                              let v = impulse.LinearVelocity
                              let speed = sqrt (float v.X * float v.X + float v.Y * float v.Y)
-                             speed, float impulse.IntendedTarget.Value.Y |]
+                             speed, impulse.AimSigma |]
 
                   let actions = ctx.Config.Actions
 
@@ -215,9 +215,10 @@ module Gate1ImpulseTests =
 
                   Expect.isLessThan speedRatio 0.8 "a mis-hit loses pace"
 
+                  // The aim error is executed by the swing at contact; the strike carries its sigma.
                   Expect.isGreaterThan
-                      (spread (Array.map snd misHit))
-                      (2.0 * spread (Array.map snd clean))
+                      (mean (Array.map snd misHit))
+                      (2.0 * mean (Array.map snd clean))
                       "a mis-hit strays much wider"
 
                   Expect.isLessThan

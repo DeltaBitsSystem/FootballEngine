@@ -69,35 +69,34 @@ module PassInterceptTests =
                       "no opponent can reach the pass in time")
 
               testCase "offside-crossing diagonal pass accepted only with risk bonus" (fun _ ->
+                  // A rival just behind the receiver on the diagonal: somewhere along it he is near enough to cut the
+                  // pass out by a step or two, and there the offside-cross risk is what makes the pass worth it.
                   let sq = sqrt 2.0
                   let rx = 22.0 / sq
                   let ry = 22.0 / sq
-                  let rival = 21.0 / sq
-                  let world = worldWith 9 rx ry [ 1, rival, rival ]
                   let v = 22.0 / sq
                   let ball = launchedBall (v * 1.0<meterPerSecond>) (v * 1.0<meterPerSecond>)
 
-                  Expect.isFalse
-                      (PassIntercept.feasible
-                          { BaseRisk = 0; OffsideCrossRisk = 0 }
-                          testParams
-                          world
-                          ClubSide.Home
-                          9
-                          ball
-                          (homeLine world))
-                      "without the offside-cross risk the pass is not feasible"
+                  let feasibleWith risk rival =
+                      let world = worldWith 9 rx ry [ 1, rival / sq, rival / sq ]
 
-                  Expect.isTrue
-                      (PassIntercept.feasible
-                          { BaseRisk = 0; OffsideCrossRisk = 2 }
+                      PassIntercept.feasible
+                          { BaseRisk = 0
+                            OffsideCrossRisk = risk }
                           testParams
                           world
                           ClubSide.Home
                           9
                           ball
-                          (homeLine world))
-                      "the offside-cross risk bonus makes the diagonal pass feasible")
+                          (homeLine world)
+
+                  let decided =
+                      [ 15.0..0.05..21.9 ]
+                      |> List.tryFind (fun rival -> not (feasibleWith 0 rival) && feasibleWith 2 rival)
+
+                  Expect.isSome decided "the offside-cross risk bonus makes some diagonal pass feasible"
+
+                  Expect.isFalse (feasibleWith 2 15.0) "but not one a rival well ahead of the receiver cuts out")
 
               testCase "feasible is deterministic" (fun _ ->
                   let world = worldWith 9 22.0 0.0 [ 1, 12.0, 0.0 ]

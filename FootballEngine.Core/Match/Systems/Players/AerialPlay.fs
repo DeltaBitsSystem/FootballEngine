@@ -3,9 +3,9 @@ namespace FootballEngine.Core.Match
 open FootballEngine
 
 /// Aerial play. While a ball is in the air, the players who can meet its path with their heads run to the point
-/// where they would meet it. When two sides can reach it within the contest window, the winner is settled from
-/// jumping, heading, strength and timing. The winner heads it, a keeper in his box claims it, or it is left to fall
-/// to the feet. The claim is kept on World for the body to read; the strike itself goes through BallFootContact.
+/// where they would meet it. When two sides can reach it within the contest window, the ball goes to the head that
+/// meets it first: run, jump timing, reach and strength. The winner heads it, a keeper in his box claims it, or it is
+/// left to fall to the feet. The claim is kept on World for the body to read; the strike itself goes through BallFootContact.
 module AerialPlay =
 
     /// A player who can meet the flight, and the earliest tick at which he can.
@@ -27,15 +27,10 @@ module AerialPlay =
         abs (x - float (MatchMath.ownGoalX side)) <= float Pitch.PenaltyAreaDepth
         && abs y <= float Pitch.PenaltyAreaHalfWidth
 
-    /// Distance a player who starts from rest covers in `seconds`, accelerating at the body's own rate to his top speed.
-    /// A claim is only made when the claimant can get to the meeting point on the body's acceleration, not at once.
-    let private coverable (accel: float) (top: float) (seconds: float) : float =
-        let ramp = top / accel
-
-        if seconds <= ramp then
-            0.5 * accel * seconds * seconds
-        else
-            0.5 * top * ramp + top * (seconds - ramp)
+    /// Distance a player who starts from rest covers in `seconds` on his force-velocity curve. A claim is only made
+    /// when the claimant can get to the meeting point on his own legs, not at once.
+    let private coverable (tau: float) (top: float) (seconds: float) : float =
+        Locomotion.distanceFromRest top tau seconds
 
     let private runSpeed (ctx: SystemContext) (profile: PlayerProfile) : float =
         float ctx.Ctx.Config.Aerial.AerialPaceBase
@@ -65,7 +60,7 @@ module AerialPlay =
         (world: World)
         (flight: ActionId)
         (ticks: int)
-        : struct (AerialSample[] * int) =
+        : struct (System.ArraySegment<AerialSample> * int) =
         let cfg = ctx.Ctx.Config.Ball
         let dt = float (SimulationClock.dt ctx.Clock)
         let spinDecay = cfg.SpinDecay ** dt
@@ -74,17 +69,21 @@ module AerialPlay =
         let now = world.State.Tick
         let mutable state = BallDynamics.motionOf world.State.Ball
 
-        if own.Samples.Length <> ticks + 1 then
-            own.Samples <- Array.zeroCreate<AerialSample> (ticks + 1)
+        let window = ticks + 1
 
-        let samples = own.Samples
+        if own.Samples.Length <> 2 * window then
+            own.Samples <- Array.zeroCreate<AerialSample> (2 * window)
+            own.Offset <- 0
+            own.CachedValidCount <- 0
+
+        let storage = own.Samples
 
         let canShift =
             own.CachedFlight = flight
             && own.CachedTick = now - 1<subtick>
             && own.CachedValidCount >= 2
             && own.HasEndMotion
-            && (let s1 = samples[1]
+            && (let s1 = storage[own.Offset + 1]
 
                 abs (state.X - s1.Px) < 1e-3
                 && abs (state.Y - s1.Py) < 1e-3
@@ -95,8 +94,15 @@ module AerialPlay =
 
         if canShift then
             let prevCount = own.CachedValidCount
-            System.Array.Copy(samples, 1, samples, 0, prevCount - 1)
-            samples[0] <- sampleOf state
+
+            if own.Offset + 1 + window > storage.Length then
+                System.Array.Copy(storage, own.Offset + 1, storage, 0, prevCount - 1)
+                own.Offset <- 0
+            else
+                own.Offset <- own.Offset + 1
+
+            let samples = System.ArraySegment(storage, own.Offset, window)
+            storage[own.Offset] <- sampleOf state
 
             if not own.CachedSettled && prevCount - 1 <= ticks then
                 let mutable endState: BallDynamics.Motion =
@@ -113,7 +119,7 @@ module AerialPlay =
                 BallDynamics.advanceWithDecay cfg dt spinDecay (now + (prevCount - 1) * 1<subtick>) &endState
                 |> ignore
 
-                samples[prevCount - 1] <- sampleOf endState
+                storage[own.Offset + prevCount - 1] <- sampleOf endState
                 own.CachedSettled <- endState.Z <= 0.0 && abs endState.Vz <= stopCutoff
                 own.EndX <- endState.X
                 own.EndY <- endState.Y
@@ -132,7 +138,9 @@ module AerialPlay =
                 own.CachedTick <- now
                 struct (samples, validCount)
         else
-            samples[0] <- sampleOf state
+            own.Offset <- 0
+            let samples = System.ArraySegment(storage, 0, window)
+            storage[0] <- sampleOf state
             let mutable validCount = 1
             let mutable settled = state.Z <= 0.0 && abs state.Vz <= stopCutoff
             let mutable i = 1
@@ -143,7 +151,7 @@ module AerialPlay =
                 BallDynamics.advanceWithDecay cfg dt spinDecay (now + i * 1<subtick>) &state
                 |> ignore
 
-                samples[i] <- sampleOf state
+                storage[i] <- sampleOf state
                 validCount <- i + 1
                 settled <- state.Z <= 0.0 && abs state.Vz <= stopCutoff
                 i <- i + 1
@@ -169,7 +177,7 @@ module AerialPlay =
     let private candidatesOf
         (ctx: SystemContext)
         (world: World)
-        (samples: AerialSample[])
+        (samples: System.ArraySegment<AerialSample>)
         (sampleCount: int)
         (earliest: int)
         : ResizeArray<Candidate> =
@@ -224,8 +232,7 @@ module AerialPlay =
             let boundMaxY = maxY + contestRadius
             let invPerSecond = 1.0 / perSecond
 
-            let baseAccel =
-                float movement.Acceleration * MatchMath.clamp 0.1 1.0 (float movement.Smoothing)
+            let tau = float movement.SprintTau
 
             for side in MatchWorld.sides do
                 let team = MatchWorld.team world side
@@ -290,7 +297,7 @@ module AerialPlay =
                                         let seconds = float i * invPerSecond
                                         let cx = s.Px - (x0 + vx0 * seconds)
                                         let cy = s.Py - (y0 + vy0 * seconds)
-                                        let maxCorr = reach + share * coverable baseAccel speed seconds
+                                        let maxCorr = reach + share * coverable tau speed seconds
 
                                         if cx * cx + cy * cy <= maxCorr * maxCorr then
                                             hit <- i
@@ -350,50 +357,64 @@ module AerialPlay =
     /// he arrives after the first. A keeper whose hands pass their own roll wins against outfielders outright.
     let private contest (ctx: SystemContext) (rng: Rng) (contenders: Candidate[]) (earliestTick: int) : int * Rng =
         let aerial = ctx.Ctx.Config.Aerial
-        let perTenth = float ctx.Clock.SubTicksPerSecond * 0.1
+        let perSecond = float ctx.Clock.SubTicksPerSecond
         let mutable rng = rng
         let mutable best = 0
-        let mutable bestScore = System.Double.NegativeInfinity
+        let mutable bestSeconds = System.Double.PositiveInfinity
 
+        // The ball goes to the head that meets it first. Each contender's meeting time is his run to the spot, his
+        // jump's timing error, and what his body buys him there: a set defender in his own area is already under it,
+        // a higher reach meets it sooner on its fall, and the stronger shoulder holds the line both want.
         for index = 0 to contenders.Length - 1 do
             let c = contenders[index]
             let profile = MatchWorld.profileOf ctx.Ctx c.Side c.Slot
-            let struct (noise, next) = Rng.normal 0.0 aerial.DuelNoise rng
+            let arrival = float (c.Tick - earliestTick) / perSecond
+
+            // A good header times his jump: the best mistime it by a tenth of the worst.
+            let timingSigma =
+                float aerial.JumpTimingError * (1.0 - 0.9 * float profile.Heading / 100.0)
+
+            let struct (timing, next) = Rng.normal 0.0 timingSigma rng
             rng <- next
 
-            let late = aerial.LateArrivalPenalty * float (c.Tick - earliestTick) / perTenth
-
-            // A defender meeting the ball in his own box is goal-side, set and facing it; the runner has to time a
-            // run past him. Arrival order alone handed every corner aimed at a runner to the attack.
             let set =
                 if inOwnBox c.Side c.MeetX c.MeetY then
-                    aerial.OwnBoxSetAdvantage
+                    float aerial.OwnBoxSetSeconds
                 else
                     0.0
 
-            let rating =
-                float profile.Heading * 0.4
-                + float profile.JumpingReach * 0.35
-                + float profile.Strength * 0.25
+            // The height his head reaches, stature and jump together, against an average man's 2.3 m: 30 cm higher
+            // meets a falling ball the most time sooner.
+            let headReach =
+                BallFootContact.statureOf profile
+                + float aerial.JumpReachBase
+                + float aerial.JumpReachGain * float profile.JumpingReach / 100.0
 
-            let score =
+            let reach =
+                float aerial.ReachSecondsMax
+                * MatchMath.clamp -1.0 1.0 ((headReach - 2.32) / 0.3)
+
+            let strength = float aerial.StrengthSeconds * (float profile.Strength - 60.0) / 60.0
+            let meet = arrival + abs timing - set - reach - strength
+
+            let seconds =
                 if c.Keeper then
-                    let struct (handsNoise, after) = Rng.normal 0.0 aerial.DuelNoise rng
+                    let struct (handsNoise, after) = Rng.normal 0.0 aerial.KeeperClaimNoise rng
                     rng <- after
 
                     let roll =
                         float profile.Handling * 0.5 + float profile.AerialReach * 0.5 + handsNoise
 
                     if roll >= aerial.KeeperClaimFloor then
-                        1000.0 - late
+                        arrival - 1000.0
                     else
-                        rating + noise + set - late
+                        meet
                 else
-                    rating + noise + set - late
+                    meet
 
-            if score > bestScore then
+            if seconds < bestSeconds then
                 best <- index
-                bestScore <- score
+                bestSeconds <- seconds
 
         best, rng
 
@@ -416,6 +437,7 @@ module AerialPlay =
         (trajectory: TrajectoryIntent)
         (flightSeconds: float)
         (hands: bool)
+        (aim: float)
         : unit =
         let impulse =
             BallPhysics.createImpulse
@@ -427,6 +449,7 @@ module AerialPlay =
                 kind
                 (SimTick.ofSubTicks contact)
                 ExecutionContext.OpenPlay
+            |> BallPhysics.withAim aim ctx.Ctx.Config.Actions.ShotVerticalErrorRatio
 
         let arrival =
             contact
@@ -484,27 +507,19 @@ module AerialPlay =
 
         let errorSigma =
             (aerial.HeaderErrorBase + aerial.HeaderErrorSkill * (1.0 - heading))
-            * reach
             * (1.0 + aerial.HeaderTurnError * turn)
             * (if contested then 1.0 + aerial.HeaderContestError else 1.0)
 
-        let struct (lateral, r3) = Rng.normal 0.0 errorSigma r2
-
-        let struct (vertical, r4) =
-            Rng.normal 0.0 (errorSigma * cfg.Actions.ShotVerticalErrorRatio) r3
-
-        let aimY = intendedY + lateral
-        let aimZ = max 0.0 (intendedZ + vertical)
+        let aimY = intendedY
+        let aimZ = max 0.0 intendedZ
 
         let incoming =
             sqrt (sample.Pvx * sample.Pvx + sample.Pvy * sample.Pvy + sample.Pvz * sample.Pvz)
 
         let speed =
-            min
-                (float cfg.Ball.MaxShotSpeed)
-                (float aerial.HeaderSpeedBase
-                 + float aerial.HeaderSpeedHeading * heading
-                 + aerial.HeaderIncomingShare * incoming)
+            float aerial.HeaderSpeedBase
+            + float aerial.HeaderSpeedHeading * heading
+            + aerial.HeaderIncomingShare * incoming
 
         let target: Vec3 =
             { X = goalLineX * 1.0<meter>
@@ -543,8 +558,9 @@ module AerialPlay =
             ))
             launch.Seconds
             false
+            errorSigma
 
-        r4
+        r2
 
     /// A clearance sent away from the goal it defends, toward a wing, lofted over the players in front of the box.
     /// A keeper's punch is the same flight made by the hands.
@@ -636,6 +652,7 @@ module AerialPlay =
             TrajectoryIntent.Cleared
             launch.Seconds
             hands
+            0.0
 
         r4
 
@@ -741,6 +758,7 @@ module AerialPlay =
                 (TrajectoryIntent.Aimed(pid, receiver, 0.5))
                 launch.Seconds
                 false
+                0.0
         else
             let targetX, targetY, targetZ =
                 if inBox then
@@ -790,6 +808,7 @@ module AerialPlay =
                 TrajectoryIntent.Cleared
                 launch.Seconds
                 false
+                0.0
 
         r1
 
@@ -910,7 +929,7 @@ module AerialPlay =
         (world: World)
         (buffer: EventBuffer)
         (flight: ActionId)
-        (samples: AerialSample[])
+        (samples: System.ArraySegment<AerialSample>)
         (shortlisted: ResizeArray<Candidate>)
         (earliestTick: int)
         (window: int)
@@ -1137,7 +1156,9 @@ module AerialPlay =
                 && own.CachedTick = now
                 && own.CachedValidCount > 0
             then
-                let samples = own.Samples
+                let samples =
+                    System.ArraySegment(own.Samples, own.Offset, own.Samples.Length - own.Offset)
+
                 let preLimit = min limit (own.CachedValidCount - 1)
 
                 while (throughHigh.IsNone || (wantLow && throughLow.IsNone)) && i <= preLimit do

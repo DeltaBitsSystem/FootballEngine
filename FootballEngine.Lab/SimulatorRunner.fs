@@ -14,9 +14,15 @@ module SimulatorRunner =
         | Ok session -> session
         | Error error -> failwithf "match session rejected: %A" error
 
+    /// Set by `--weather`: corpus matches are played on the environment their seed draws instead of the neutral one.
+    let mutable weather = false
+
     /// The corpus fixture a seed plays, under `cfg` (MatchCorpus owns the corpus).
     let corpusContext (cfg: BalanceConfig) (seed: uint64) : MatchContext =
-        FootballEngine.Core.Tests.World.MatchCorpus.context cfg seed
+        if weather then
+            FootballEngine.Core.Tests.World.MatchCorpus.contextDrawn cfg seed
+        else
+            FootballEngine.Core.Tests.World.MatchCorpus.context cfg seed
 
     let private session (systems: SystemSpec list) (cfg: BalanceConfig) (seed: uint64) =
         sessionOf systems (corpusContext cfg seed) seed

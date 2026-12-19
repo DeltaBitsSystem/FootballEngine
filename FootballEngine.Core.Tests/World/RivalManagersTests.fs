@@ -164,16 +164,21 @@ module RivalManagersTests =
             Status = Available }
 
     /// The rival's club reduced to twelve interchangeable players, so what the coach picks can only follow tiredness.
+    /// Twelve players of the rival at the given levels and conditions: the first and the last are keepers, the ten
+    /// between cover every line, so the one choice left to the coach is which keeper starts.
     let private twelveFor (s: Scenario) (levels: int list) (condition: int list) : Scenario * Player list =
         let club = s.State.Clubs[s.Rival]
         let ids = club.Squad |> List.truncate 12
+        let positions = [ GK; DL; DC; DC; DR; DM; MC; MC; AML; AMR; ST; GK ]
 
         let players =
             List.zip3 ids levels condition
-            |> List.map (fun (id, level, cond) ->
+            |> List.zip positions
+            |> List.map (fun (position, (id, level, cond)) ->
                 let leveled = levelled level s.State.Players[id]
 
                 { leveled with
+                    Position = position
                     Fitness =
                         { leveled.Fitness with
                             Condition = cond } })

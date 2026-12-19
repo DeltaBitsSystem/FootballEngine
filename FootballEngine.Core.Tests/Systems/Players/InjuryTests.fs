@@ -22,7 +22,7 @@ module InjuryTests =
             { defaults.Config with
                 Contact =
                     { defaults.Config.Contact with
-                        FallInjuryChance = chance } }
+                        FallInjuryPerEnergy = chance } }
 
         let input =
             { MatchId = seed

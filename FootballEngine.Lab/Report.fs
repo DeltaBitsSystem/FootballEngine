@@ -74,6 +74,7 @@ module Report =
                         add $"fouls {severity}"
                     | EventData.Card(_, CardColor.Yellow) -> add "yellows"
                     | EventData.Card(_, CardColor.Red) -> add "reds"
+                    | EventData.Injury _ -> add "injuries"
                     | EventData.SetPiece(SetPieceKind.Corner, _) -> add $"corner after {lastBall}"
                     | _ -> ())
 
@@ -163,7 +164,7 @@ module Report =
             (rate "header goals" "goals")
 
         printfn
-            "  traps %.1f, lost %.1f | fouls %.1f: tactical %.1f, yellow-worthy %.1f, red-worthy %.1f | reds %.2f"
+            "  traps %.1f, lost %.1f | fouls %.1f: tactical %.1f, yellow-worthy %.1f, red-worthy %.1f | reds %.2f | injuries %.2f"
             (perMatch runs "traps")
             (perMatch runs "traps lost")
             (perMatch runs "fouls")
@@ -171,6 +172,7 @@ module Report =
             (perMatch runs "fouls YellowWorthy")
             (perMatch runs "fouls RedWorthy")
             (perMatch runs "reds")
+            (perMatch runs "injuries")
 
         let corners =
             runs
