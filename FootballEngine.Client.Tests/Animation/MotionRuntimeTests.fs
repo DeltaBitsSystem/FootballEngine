@@ -931,13 +931,18 @@ module MotionRuntimeTests =
                       PoseEvaluation.evaluateInto (config, rig, plan, time, Vector3.Zero, yaw, scratch, palette, 0)
                       |> ignore
 
-                  let before = System.GC.GetAllocatedBytesForCurrentThread()
+                  // A real allocation shows in every round; a one-off from the runtime (tier-up on a busy CI runner)
+                  // shows in one, so the quietest of three rounds is the kernel's own cost.
+                  let mutable total = System.Int64.MaxValue
 
-                  for _ = 1 to 1000 do
-                      PoseEvaluation.evaluateInto (config, rig, plan, time, Vector3.Zero, yaw, scratch, palette, 0)
-                      |> ignore
+                  for _ = 1 to 3 do
+                      let before = System.GC.GetAllocatedBytesForCurrentThread()
 
-                  let total = System.GC.GetAllocatedBytesForCurrentThread() - before
+                      for _ = 1 to 1000 do
+                          PoseEvaluation.evaluateInto (config, rig, plan, time, Vector3.Zero, yaw, scratch, palette, 0)
+                          |> ignore
+
+                      total <- min total (System.GC.GetAllocatedBytesForCurrentThread() - before)
 
                   let measure action =
                       action ()
