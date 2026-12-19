@@ -560,7 +560,7 @@ module Program =
         0
 
     /// One FNV-1a hash over every applied event of each seed's match: an optimisation must leave it unchanged.
-    /// One match's state, bit for bit: every tenth tick the ball and every active body, and every event's identity.
+    /// One match's state, bit for bit: every tick the ball and every active body, and every event in full.
     /// Two machines' traces of the same seed first differ where their arithmetic does.
     /// Every number reachable from `value`, folded bit for bit: two machines that built the same object print the same.
     let private fingerprint (value: obj) =
@@ -628,7 +628,7 @@ module Program =
         FootballEngine.Core.Tests.World.MatchCorpus.runObserved ctx seed (fun world events ->
             let tick = int world.State.Tick
 
-            if tick % 10 = 0 then
+            do
                 let ball = world.State.Ball
                 let mutable bodies = 14695981039346656037UL
 
@@ -646,16 +646,23 @@ module Program =
                             * 1099511628211UL
 
                 printfn
-                    "t %d ball %016x %016x %016x bodies %016x"
+                    "t %d ball %016x %016x %016x v %016x %016x %016x w %016x %016x %016x bodies %016x"
                     tick
                     (bits (float ball.Position.X))
                     (bits (float ball.Position.Y))
                     (bits (float ball.Position.Z))
+                    (bits (float ball.Position.Vx))
+                    (bits (float ball.Position.Vy))
+                    (bits (float ball.Position.Vz))
+                    (bits (float ball.Spin.X))
+                    (bits (float ball.Spin.Y))
+                    (bits (float ball.Spin.Z))
                     bodies
 
             for event in events do
                 let (EventId id) = MatchEvent.id event
-                printfn "e %d %016x %A" tick id (MatchEvent.kind event))
+                let text = (sprintf "%A" event.Data).Replace('\n', ' ')
+                printfn "e %d %016x %s" tick id (text.Substring(0, min 160 text.Length)))
         |> ignore
 
     let private hashCmd (ownThread: bool) (cfg: BalanceConfig) (seeds: uint64[]) =
