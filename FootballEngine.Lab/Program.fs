@@ -562,9 +562,68 @@ module Program =
     /// One FNV-1a hash over every applied event of each seed's match: an optimisation must leave it unchanged.
     /// One match's state, bit for bit: every tenth tick the ball and every active body, and every event's identity.
     /// Two machines' traces of the same seed first differ where their arithmetic does.
+    /// Every number reachable from `value`, folded bit for bit: two machines that built the same object print the same.
+    let private fingerprint (value: obj) =
+        let seen = HashSet<obj>(HashIdentity.Reference)
+        let mutable h = 14695981039346656037UL
+        let mix (x: uint64) = h <- (h ^^^ x) * 1099511628211UL
+
+        let rec walk (depth: int) (v: obj) =
+            match v with
+            | null -> mix 0UL
+            | :? float as x -> mix (uint64 (BitConverter.DoubleToInt64Bits x))
+            | :? float32 as x -> mix (uint64 (BitConverter.SingleToInt32Bits x))
+            | :? int as x -> mix (uint64 x)
+            | :? int64 as x -> mix (uint64 x)
+            | :? uint64 as x -> mix x
+            | :? bool as x -> mix (if x then 1UL else 0UL)
+            | :? string as x ->
+                for c in x do
+                    mix (uint64 c)
+            | _ when depth > 10 -> ()
+            | :? Collections.IEnumerable as xs ->
+                if seen.Add v then
+                    for x in xs do
+                        walk (depth + 1) x
+            | _ ->
+                let t = v.GetType()
+
+                if t.IsPrimitive || t.IsEnum then
+                    mix (uint64 (Convert.ToInt64 v))
+                elif t.IsValueType || seen.Add v then
+                    for p in t.GetProperties(Reflection.BindingFlags.Public ||| Reflection.BindingFlags.Instance) do
+                        if p.GetIndexParameters().Length = 0 then
+                            match
+                                (try
+                                    Some(p.GetValue v)
+                                 with _ ->
+                                     None)
+                            with
+                            | Some x -> walk (depth + 1) x
+                            | None -> ()
+
+        walk 0 value
+        h
+
     let private traceCmd (cfg: BalanceConfig) (seed: uint64) =
         let bits (x: float) = BitConverter.DoubleToInt64Bits x
         let ctx = SimulatorRunner.corpusContext cfg seed
+
+        for side in MatchWorld.sides do
+            let profiles = (MatchWorld.lineup ctx side).Profiles
+
+            for slot = 0 to profiles.Length - 1 do
+                printfn "p %A %d %016x" side slot (fingerprint (box profiles[slot]))
+
+        for p in ctx.GetType().GetProperties() do
+            match
+                (try
+                    Some(p.GetValue ctx)
+                 with _ ->
+                     None)
+            with
+            | Some v -> printfn "c %s %016x" p.Name (fingerprint v)
+            | None -> ()
 
         FootballEngine.Core.Tests.World.MatchCorpus.runObserved ctx seed (fun world events ->
             let tick = int world.State.Tick
