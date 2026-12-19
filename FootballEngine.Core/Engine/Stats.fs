@@ -1,6 +1,7 @@
 namespace FootballEngine
 
 open System
+open FootballEngine.Core.Match.DetMath
 open FootballEngine.Domain
 
 

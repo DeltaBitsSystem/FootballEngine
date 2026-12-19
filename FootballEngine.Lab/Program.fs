@@ -560,6 +560,45 @@ module Program =
         0
 
     /// One FNV-1a hash over every applied event of each seed's match: an optimisation must leave it unchanged.
+    /// One match's state, bit for bit: every tenth tick the ball and every active body, and every event's identity.
+    /// Two machines' traces of the same seed first differ where their arithmetic does.
+    let private traceCmd (cfg: BalanceConfig) (seed: uint64) =
+        let bits (x: float) = BitConverter.DoubleToInt64Bits x
+        let ctx = SimulatorRunner.corpusContext cfg seed
+
+        FootballEngine.Core.Tests.World.MatchCorpus.runObserved ctx seed (fun world events ->
+            let tick = int world.State.Tick
+
+            if tick % 10 = 0 then
+                let ball = world.State.Ball
+                let mutable bodies = 14695981039346656037UL
+
+                for side in MatchWorld.sides do
+                    let frame = (MatchWorld.team world side).Frame
+                    let active = MatchWorld.activeSlots frame
+
+                    for i = 0 to active.Length - 1 do
+                        bodies <-
+                            (bodies ^^^ uint64 (bits (float (MatchWorld.posX frame active[i]))))
+                            * 1099511628211UL
+
+                        bodies <-
+                            (bodies ^^^ uint64 (bits (float (MatchWorld.posY frame active[i]))))
+                            * 1099511628211UL
+
+                printfn
+                    "t %d ball %016x %016x %016x bodies %016x"
+                    tick
+                    (bits (float ball.Position.X))
+                    (bits (float ball.Position.Y))
+                    (bits (float ball.Position.Z))
+                    bodies
+
+            for event in events do
+                let (EventId id) = MatchEvent.id event
+                printfn "e %d %016x %A" tick id (MatchEvent.kind event))
+        |> ignore
+
     let private hashCmd (ownThread: bool) (cfg: BalanceConfig) (seeds: uint64[]) =
         let digest seed =
             let mutable hash = 14695981039346656037UL
@@ -618,6 +657,7 @@ module Program =
             "  aerial-stats [n=16]                  who wins aerial duels by height, jumping, heading and strength gap"
 
         printfn "  hash [n=4]                           event hash per seed; optimisations must keep it"
+        printfn "  trace <seed>                         one match bit for bit, to find where two machines part"
         printfn "  profile [--gate budget.txt]          time and allocation per system; --gate fails over budget"
         printfn "  diagnose [n=4]"
 
@@ -712,6 +752,9 @@ module Program =
                     label
 
             match args with
+            | [ "trace"; seed ] ->
+                traceCmd cfg (uint64 seed)
+                0
             | "hash" :: rest ->
                 hashCmd ownThread cfg (seedsFor heldOut (defaultArgs rest [ "4" ] |> List.head |> int))
                 0

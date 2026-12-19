@@ -1,6 +1,7 @@
 namespace FootballEngine
 
 open System
+open FootballEngine.Core.Match.DetMath
 open System.Threading
 
 module Distributions =
@@ -17,7 +18,7 @@ module Distributions =
         let private state = new AsyncLocal<State option>()
 
         let sampleBoxMuller (u1: float) (u2: float) =
-            Math.Sqrt(-2.0 * Math.Log u1) * Math.Cos(TwoPi * u2)
+            Math.Sqrt(-2.0 * log u1) * cos (TwoPi * u2)
 
         let get () =
             let source = RNG.sourceToken ()
@@ -48,7 +49,7 @@ module Distributions =
 
     let rec private gammaSample (shape: float) : float =
         if shape < 1.0 then
-            gammaSample (shape + 1.0) * Math.Pow(RNG.roll (), 1.0 / shape)
+            gammaSample (shape + 1.0) * pow (RNG.roll ()) (1.0 / shape)
         else
             let d = shape - 1.0 / 3.0
             let c = 1.0 / Math.Sqrt(9.0 * d)
@@ -68,7 +69,7 @@ module Distributions =
 
                 if u < 1.0 - 0.0331 * (x * x) * (x * x) then
                     accept <- true
-                elif Math.Log(u) < 0.5 * x * x + d * (1.0 - v + Math.Log v) then
+                elif log u < 0.5 * x * x + d * (1.0 - v + log v) then
                     accept <- true
 
             d * v
@@ -85,8 +86,8 @@ module Distributions =
             while not accept do
                 let u1 = RNG.roll ()
                 let u2 = RNG.roll ()
-                x <- Math.Pow(u1, 1.0 / alpha)
-                y <- Math.Pow(u2, 1.0 / b)
+                x <- pow u1 (1.0 / alpha)
+                y <- pow u2 (1.0 / b)
 
                 if x + y <= 1.0 then
                     accept <- true
@@ -100,7 +101,7 @@ module Distributions =
     let bernoulli (p: float) : bool = RNG.roll () < p
 
     let poisson (lambda: float) : int =
-        let L = Math.Exp(-lambda)
+        let L = exp (-lambda)
         let mutable k = 0
         let mutable p = 1.0
 
@@ -110,7 +111,7 @@ module Distributions =
 
         k - 1
 
-    let exponential (lambda: float) : float = -Math.Log(1.0 - RNG.roll ()) / lambda
+    let exponential (lambda: float) : float = -log(1.0 - RNG.roll ()) / lambda
 
     let pickWeighted (weights: (float * 'a) list) : 'a =
         let total = weights |> List.sumBy fst

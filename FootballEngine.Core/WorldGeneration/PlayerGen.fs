@@ -3,6 +3,7 @@ namespace FootballEngine.Generation
 open FootballEngine
 
 open System
+open FootballEngine.Core.Match.DetMath
 open FootballEngine.Domain
 open FootballEngine.Data
 open FootballEngine.Stats

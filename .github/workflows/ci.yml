@@ -94,11 +94,17 @@ jobs:
         shell: bash
         run: dotnet FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll hash 32 | tee hash-${{ matrix.os }}.txt
 
+      - name: Trace one match
+        shell: bash
+        run: dotnet FootballEngine.Lab/bin/Release/net11.0/FootballEngine.Lab.dll trace 42 > trace-${{ matrix.os }}.txt
+
       - name: Upload hash
         uses: actions/upload-artifact@v4
         with:
           name: hash-${{ matrix.os }}
-          path: hash-${{ matrix.os }}.txt
+          path: |
+            hash-${{ matrix.os }}.txt
+            trace-${{ matrix.os }}.txt
 
   determinism-compare:
     name: Determinism comparison
@@ -121,5 +127,11 @@ jobs:
             echo "Hashes match on every runner."
           else
             echo "Hashes differ between runners."
+            # The first line of seed 42's trace where a runner parts from Linux x64 is where its arithmetic does.
+            for trace in hashes/*/trace-*.txt; do
+              echo "== $trace"
+              cmp "$trace" hashes/hash-ubuntu-latest/trace-ubuntu-latest.txt | head -1 || true
+              diff "$trace" hashes/hash-ubuntu-latest/trace-ubuntu-latest.txt | head -6 || true
+            done
             exit 1
           fi

@@ -3,6 +3,7 @@ namespace FootballEngine.World.Pulse
 open FootballEngine
 
 open System
+open FootballEngine.Core.Match.DetMath
 open FootballEngine.Domain
 open FootballEngine.Domain.LineupOps
 open FootballEngine.Generation
@@ -13,7 +14,7 @@ module Pressure =
     let expectedPoints (config: WorldPulseConfig) (ownReputation: int) (rivalReputation: int) (isHome: bool) : float =
         let edge =
             config.ExpectedPointsSpread
-            * Math.Tanh(float (ownReputation - rivalReputation) / config.ReputationScale)
+            * tanh (float (ownReputation - rivalReputation) / config.ReputationScale)
 
         let venue =
             if isHome then

@@ -3,6 +3,7 @@ namespace FootballEngine.Domain
 open FootballEngine
 
 open System
+open FootballEngine.Core.Match.DetMath
 
 
 /// What a player answers to the wage on the table.
