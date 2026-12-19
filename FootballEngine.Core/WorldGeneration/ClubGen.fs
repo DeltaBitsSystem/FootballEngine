@@ -58,7 +58,7 @@ module ClubGen =
 
             betaInt 1.5 4.0 0 9999
             |> fun betaSample ->
-                let blended = int mean * 7 / 10 + betaSample * 3 / 10
+                let blended = int mean * 85 / 100 + betaSample * 15 / 100
                 Math.Clamp(blended + normalInt 0.0 sigma -600 600, 500, 9999)
 
     let private budgetForLevel (reputation: int) =
@@ -126,6 +126,7 @@ module ClubGen =
         (clubId: ClubId)
         (entry: ClubEntry)
         (rankPercentile: float)
+        (stature: float)
         (countryData: CountryData)
         (year: int)
         (nextPlayerId: unit -> PlayerId)
@@ -152,7 +153,7 @@ module ClubGen =
             authored
             @ (generatedPositions
                |> List.map (fun position ->
-                   PlayerGen.create (nextPlayerId ()) position clubId countryData entry.LeagueLevel year))
+                   PlayerGen.create (nextPlayerId ()) position clubId countryData entry.LeagueLevel stature year))
 
         let staff =
             StaffGen.rolesForClub

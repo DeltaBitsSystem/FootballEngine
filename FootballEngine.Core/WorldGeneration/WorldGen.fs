@@ -199,11 +199,18 @@ module WorldGen =
                         |> Option.map (fun i -> float i / totalClubs)
                         |> Option.defaultValue 0.5
 
+                    // 1 for the first club listed in its division, 0 for the last.
+                    let stature =
+                        match entries |> List.tryFindIndex (fun c -> c.Name = entry.Name), entries.Length with
+                        | Some i, n when n > 1 -> 1.0 - float i / float (n - 1)
+                        | _ -> 0.5
+
                     let club, players, staff =
                         ClubGen.create
                             clubId
                             entry
                             rankPercentile
+                            stature
                             countryData
                             year
                             (fun () -> PlayerId(nextId counters))

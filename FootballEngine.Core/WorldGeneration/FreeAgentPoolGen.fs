@@ -44,7 +44,7 @@ module FreeAgentPoolGen =
             let position = positions[n % positions.Length]
 
             let player =
-                PlayerGen.create (PlayerId(firstId + n)) position clubId countryData level year
+                PlayerGen.create (PlayerId(firstId + n)) position clubId countryData level 0.5 year
 
             { player with Affiliation = FreeAgent }
             |> PlayerSpells.moveTo gs.CurrentDate None false)

@@ -344,6 +344,8 @@ module ConfigValidation =
               || c.IdleFitnessLoss < 0
           then
               yield "Training post-match deltas must be >= 0"
+          if c.WeeklyConditionRecovery < 0 then
+              yield "Training.WeeklyConditionRecovery must be >= 0"
           if c.RecoveryConditionGain < 0 then
               yield "Training.RecoveryConditionGain must be >= 0"
           if c.CoachGrowthInfluence < 0.0 || c.CoachGrowthInfluence > 1.0 then

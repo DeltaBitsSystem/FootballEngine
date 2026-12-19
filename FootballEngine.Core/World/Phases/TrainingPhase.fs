@@ -332,7 +332,10 @@ module TrainingPhaseEngine =
 
         { GrowthPct = growthChanceWith cfg age tilt plan gap p.Fitness.Condition r * 100.0
           Target = target
-          ConditionDelta = condDelta + (if recoveryWeek then cfg.RecoveryConditionGain else 0)
+          ConditionDelta =
+            condDelta
+            + cfg.WeeklyConditionRecovery
+            + (if recoveryWeek then cfg.RecoveryConditionGain else 0)
           FitnessDelta = fitDelta
           InjuryPct = injuryChanceWith cfg planAdd p.Fitness.Condition r.Physio * 100.0 }
 
@@ -408,7 +411,7 @@ module TrainingPhaseEngine =
         { p with
             Fitness =
                 { p.Fitness with
-                    Condition = Scale.clamp100 (p.Fitness.Condition + condDelta)
+                    Condition = Scale.clamp100 (p.Fitness.Condition + condDelta + cfg.WeeklyConditionRecovery)
                     MatchFitness = Scale.clamp100 (p.Fitness.MatchFitness + fitDelta) } }
 
     let private applyHealthTransition (plan: IndividualPlan option) (p: Player) : Player =

@@ -526,7 +526,15 @@ module TrainingTests =
 
               test "batteries clamp to [0,100] via trainPlayer" {
                   let drained = contracted 1 ST 25 (Develop Finishing) 3 99 70 70
-                  let trainedDrained = TrainingPhaseEngine.trainPlayer quiet date None false drained
+
+                  let trainedDrained =
+                      TrainingPhaseEngine.trainPlayer
+                          { quiet with
+                              WeeklyConditionRecovery = 0 }
+                          date
+                          None
+                          false
+                          drained
 
                   Expect.equal trainedDrained.Fitness.Condition 0 "condition floors at zero instead of going negative"
                   Expect.equal trainedDrained.Fitness.MatchFitness 100 "fitness ceilings at a hundred"
@@ -838,7 +846,7 @@ module TrainingTests =
 
                   Expect.equal
                       after.Players[(PlayerId 1)].Fitness.Condition
-                      (50 + quiet.RestConditionGain)
+                      (50 + quiet.RestConditionGain + quiet.WeeklyConditionRecovery)
                       "the pro recovers on schedule"
 
                   Expect.equal

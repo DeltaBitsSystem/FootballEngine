@@ -153,7 +153,13 @@ module BeliefCalibrationTests =
                   let carries, _, _ = actions.Value
                   let judged, off = carries |> carryLoss 1.0 ||> offLoss
                   Expect.isGreaterThan judged.Length 1 "several bands of carry risk hold enough losses to judge"
-                  Expect.isEmpty off $"carry loss is within {lossRatio}x of the belief in every judged band")
+
+                  let shown =
+                      off
+                      |> Array.map (fun b -> sprintf "believed %.4f realised %.4f n=%d" b.Believed b.Realised b.Count)
+                      |> String.concat "; "
+
+                  Expect.isEmpty off $"carry loss is within {lossRatio}x of the belief in every judged band: {shown}")
 
               testCase "a ball taken is lost before the next touch as often as believed" (fun _ ->
                   let _, holds, _ = actions.Value

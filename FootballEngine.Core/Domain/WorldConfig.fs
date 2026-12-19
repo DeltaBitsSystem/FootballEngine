@@ -74,6 +74,7 @@ type WorldPulseConfig =
       FansRestlessBelow: int
       FansEuphoricFrom: int
       RegularStarterRank: int
+      RegularStarRank: int
       UnrestBenchWeeks: int
       ContractWarningMonths: int
       UnrestMoralePerWeek: int
@@ -103,7 +104,8 @@ type WorldPulseConfig =
       MaxJobOffers: int
       JobOfferDays: int
       JobContractYears: int
-      InjuryReturnTopRank: int }
+      InjuryReturnTopRank: int
+      InjuryReturnRivalTopRank: int }
 
 module WorldPulseConfig =
 
@@ -165,6 +167,8 @@ module WorldPulseConfig =
           // Only a player good enough to start feels wronged on the bench; ranks 12+ are squad players by design,
           // and counting them would produce a transfer request every month from every club's 12th and 13th man.
           RegularStarterRank = 11
+          // A club's five best players expect to play even where the formation has no place of their own.
+          RegularStarRank = 5
           // A month of league football: one missed match is rotation, four weeks in a row is being frozen out.
           UnrestBenchWeeks = 4
           // The final half-season of a contract is when a renewal is normally expected.
@@ -216,7 +220,10 @@ module WorldPulseConfig =
           JobOfferDays = 14
           JobContractYears = 2
           // Only a player among the five best of his club is a name the user's league would miss back on the pitch.
-          InjuryReturnTopRank = 5 }
+          InjuryReturnTopRank = 5
+          // Another club's return is news only for its best player: with the top five of every club in the league,
+          // returns from injury were more than a quarter of the season's stories.
+          InjuryReturnRivalTopRank = 1 }
 
     let validate (config: WorldPulseConfig) : string list =
         [ if config.NewsRetention < 1 then
@@ -375,8 +382,8 @@ module WorldPulseConfig =
               yield "WorldPulse.JobOfferDays must be >= 1"
           if config.JobContractYears < 1 then
               yield "WorldPulse.JobContractYears must be >= 1"
-          if config.InjuryReturnTopRank < 1 then
-              yield "WorldPulse.InjuryReturnTopRank must be >= 1" ]
+          if config.InjuryReturnTopRank < 1 || config.InjuryReturnRivalTopRank < 1 then
+              yield "WorldPulse.InjuryReturnTopRank and InjuryReturnRivalTopRank must be >= 1" ]
 
 
 /// Money a club earns and spends on the calendar. Per-level lists are indexed by league level, and the last entry
@@ -1443,6 +1450,7 @@ type PopulationConfig =
       GeneratedMaturityStartAge: int
       GeneratedMaturityStartShare: float
       GeneratedPeakAge: int
+      GeneratedStatureSkillSpan: float
       YouthReleaseAge: int
       WonderkidChance: float
       WonderkidPotentialBonus: int
@@ -1494,6 +1502,10 @@ module PopulationConfig =
           GeneratedMaturityStartShare = 0.8
           // Footballers reach their level around 24 and hold it until decline sets in.
           GeneratedPeakAge = 24
+          // The clubs of a division are listed biggest first. The biggest draws its players this many points above
+          // the division's level and the smallest this many below, so a giant starts stronger than a newly promoted
+          // side instead of the table being decided by the draw alone.
+          GeneratedStatureSkillSpan = 12.0
           // At nineteen a prospect the club did not promote has no further use to it and goes to the free-agent pool.
           YouthReleaseAge = 19
           // Rare enough that a wonderkid is news, common enough that one turns up in most decades of a save.
@@ -1569,6 +1581,8 @@ module PopulationConfig =
               || config.GeneratedMaturityStartShare > 1.0
           then
               yield "WorldEngine.Population.GeneratedMaturityStartShare must be in (0, 1]"
+          if config.GeneratedStatureSkillSpan < 0.0 then
+              yield "WorldEngine.Population.GeneratedStatureSkillSpan must be >= 0"
           if config.YouthPromotionAge >= config.YouthReleaseAge then
               yield "WorldEngine.Population.YouthPromotionAge must be below YouthReleaseAge"
           if config.WonderkidChance < 0.0 || config.WonderkidChance > 1.0 then

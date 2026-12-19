@@ -882,6 +882,7 @@ module MatchPhase =
 
         let gsReady =
             state
+            |> LineupOps.refreshAiForFixtures fixtures
             |> FootballEngine.World.Agents.GamePlanner.prepareForFixtures balance fixtures
             |> LineupOps.ensureForFixtures fixtures
 

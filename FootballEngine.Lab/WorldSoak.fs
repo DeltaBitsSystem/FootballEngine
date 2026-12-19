@@ -81,7 +81,9 @@ module WorldSoak =
         | None -> ModPaths.builtinsDir
 
     let private caseName (kind: NewsKind) : string =
-        (FSharpValue.GetUnionFields(kind, typeof<NewsKind>) |> fst).Name
+        match kind with
+        | NewsKind.TransferRequest(_, _, reason) -> $"TransferRequest.{reason}"
+        | _ -> (FSharpValue.GetUnionFields(kind, typeof<NewsKind>) |> fst).Name
 
     let private seasonComplete (gs: GameState) : bool =
         let relevant =
@@ -372,6 +374,27 @@ module WorldSoak =
                    |> List.length)
 
             dayMs.Add watch.Elapsed.TotalMilliseconds
+
+            if gs.CurrentDate.Day = 1 && gs.Clubs.ContainsKey start.UserClubId then
+                let club = gs.Clubs[start.UserClubId]
+                let squad = club.Squad |> List.choose gs.Players.TryFind
+                let available = squad |> List.filter (fun p -> p.Status = Available)
+                let best = available |> List.sortByDescending _.CurrentSkill |> List.truncate 11
+
+                printfn
+                    "  user-month %s: squad=%d available=%d top11=%.1f cond=%.0f morale=%d board=%d managed=%b"
+                    (gs.CurrentDate.ToString "yyyy-MM")
+                    squad.Length
+                    available.Length
+                    (best |> List.averageBy (fun p -> float p.CurrentSkill))
+                    (best |> List.averageBy (fun p -> float p.Fitness.Condition))
+                    club.Morale
+                    club.BoardConfidence
+                    (GameState.managedClub gs |> Option.isSome)
+
+            if watch.Elapsed.TotalMilliseconds > 1000.0 then
+                printfn "  slow-day %s: %.0f ms" (gs.CurrentDate.ToString "yyyy-MM-dd") watch.Elapsed.TotalMilliseconds
+
             nationalMatches <- nationalMatches + (nationalPlayed gs - playedBefore)
 
             if squadsBefore = 0 && squadsCalled gs > 0 then
@@ -413,7 +436,7 @@ module WorldSoak =
                          | _ -> 1)
 
                 for n in todays do
-                    let tag = (sprintf "%A" n.Kind).Split('(').[0].Trim()
+                    let tag = caseName n.Kind
 
                     newsKinds[tag] <-
                         (match newsKinds.TryGetValue tag with
@@ -1595,6 +1618,90 @@ module WorldSoak =
                  |> String.concat ", ")
         | None -> ()
 
+    /// The followed league's final table, the user's club marked, and the user's own season in every competition.
+    let private reportLeagueTable (gs: GameState) =
+        match
+            FootballEngine.World.Pulse.AgendaStories.followedLeague gs
+            |> Option.bind gs.Competitions.TryFind
+        with
+        | None -> ()
+        | Some comp ->
+            let name (id: ClubId) =
+                gs.Clubs
+                |> Map.tryFind id
+                |> Option.map _.Name
+                |> Option.defaultValue (string id)
+
+            printfn "  table season=%d %s:" gs.Season comp.Name
+
+            Competition.rankedStandings comp
+            |> List.iteri (fun index (id, s) ->
+                printfn
+                    "    %2d %-26s %2d %2d-%2d-%2d %3d:%-3d %3d%s"
+                    (index + 1)
+                    (name id)
+                    s.Played
+                    s.Won
+                    s.Drawn
+                    s.Lost
+                    s.GoalsFor
+                    s.GoalsAgainst
+                    s.Points
+                    (if id = gs.UserClubId then "  <- user" else "")
+
+                let xi =
+                    gs.Clubs
+                    |> Map.tryFind id
+                    |> Option.map (fun c ->
+                        c.Squad
+                        |> List.choose gs.Players.TryFind
+                        |> List.map _.CurrentSkill
+                        |> List.sortDescending
+                        |> List.truncate 11
+                        |> List.map float
+                        |> List.average)
+                    |> Option.defaultValue 0.0
+
+                let rep =
+                    gs.Clubs
+                    |> Map.tryFind id
+                    |> Option.map (fun c -> c.Reputation)
+                    |> Option.defaultValue 0
+
+                printfn "       top11=%.1f rep=%d" xi rep)
+
+            printfn "  career season=%d: %A" gs.Season (List.rev gs.CareerHistory)
+
+            if gs.Clubs.ContainsKey gs.UserClubId then
+                for c in gs.Competitions.Values do
+                    let mine =
+                        c.Fixtures.Values
+                        |> Seq.filter (fun f ->
+                            f.Played && (f.HomeClubId = gs.UserClubId || f.AwayClubId = gs.UserClubId))
+                        |> Seq.sortBy _.ScheduledDate
+                        |> List.ofSeq
+
+                    if not mine.IsEmpty then
+                        let line =
+                            mine
+                            |> List.map (fun f ->
+                                let home = f.HomeClubId = gs.UserClubId
+
+                                let us, them =
+                                    match f.HomeScore, f.AwayScore with
+                                    | Some h, Some a -> (if home then h, a else a, h)
+                                    | _ -> 0, 0
+
+                                let r =
+                                    if us > them then "W"
+                                    elif us = them then "D"
+                                    else "L"
+
+                                sprintf "%s%d-%d" r us them)
+                            |> String.concat " "
+
+                        printfn "  user season=%d %s: %s" gs.Season c.Name line
+
     let run (seasons: int) (seed: uint64) (withUser: bool) (countries: string list) : int =
         let config = WorldEngineConfig.defaults
         let modsDir = Path.Combine(Path.GetTempPath(), "fe-soak-nomods")
@@ -1731,6 +1838,7 @@ module WorldSoak =
                         windowDaysTotal <- windowDaysTotal + played.Timing.WindowDays
                         reportEconomy config.Economy $"end-s{season}" gs
                         reportNews gs
+                        reportLeagueTable gs
                         reportViolations config leagueSizesAtStart gs
 
                         printfn

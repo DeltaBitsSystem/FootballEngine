@@ -1523,6 +1523,7 @@ type TrainingConfig =
       IdleFitnessLoss: int
       // Recovery emphasis: extra condition for the whole squad that week
       RecoveryConditionGain: int
+      WeeklyConditionRecovery: int
       // Coaching staff: best rating per area blends into growth (1.0 = neutral at 10)
       CoachGrowthInfluence: float
       YouthCoachBonus: float
@@ -3160,8 +3161,8 @@ module BalanceConfig =
           CarryKeepBase = 0.99985
           // Zero: the duel itself already reads Dribbling against Tackling. Adding it to the belief made a skilled
           // side hold the ball on longer than the duel pays and turned +20 in either attribute into a losing side.
-          CarrySkillWeight = 0.0000031
-          CarryPressurePenalty = 0.012857
+          CarrySkillWeight = 0.00000411
+          CarryPressurePenalty = 0.01245
           PressureRadius = 4.0<meter>
           // Fitted by maximum likelihood on the held-out corpus once mis-hits were in: a shot from 6-11 m scores about
           // one time in four, which the older, steeper angle power believed at half that, so carriers did not work the
@@ -3190,12 +3191,14 @@ module BalanceConfig =
           ShotMaximumDistance = 25.0<meter>
           // Fitted: a settled block in front costs a carry almost nothing in the engine, where the ball is lost to a
           // challenge near it, not to bodies ahead. A prior of 0.025 believed 7 % loss where 1 % happened.
-          CarryBlockPenalty = 0.00013199
+          CarryBlockPenalty = 0.000065211
           CarryBlockRange = 15.0<meter>
           // Fitted on the default corpus once crosses were aimed into the zone and attacked: about one cross in five
           // is met, and a met cross ends in a goal about one time in twenty, near the top-flight rates. Lowered from
           // 0.143 when aerial duels were fitted to open data: fewer crosses are won, and the crosser has to believe it.
-          CrossBaseSuccess = 0.115
+          // Refitted to 0.088 (`fit-beliefs`, 2026-12-19) once a division's big clubs were generated with stronger
+          // squads: wider gaps between sides meet fewer crosses than the evenly drawn squads did.
+          CrossBaseSuccess = 0.088
           HeaderConversion = 0.13435
           // A prior until the fit measures it: a cross nobody meets is often still the attack's ball, as a corner,
           // a throw-in or a second ball. Counting every miss as the ball lost made crossing worth less than holding
@@ -3422,6 +3425,10 @@ module BalanceConfig =
           PostMatchFitnessGain = 8
           IdleFitnessLoss = 2
           RecoveryConditionGain = 10
+          // Every player gets this much condition back over a week, whatever his plan: the days between matches. One
+          // match a week (12) is recovered with room to spare; two a week wear a regular down unless he is rotated or
+          // put on Rest. Without it nothing but Rest recovered, and by May every side played on a tenth of its legs.
+          WeeklyConditionRecovery = 18
           CoachGrowthInfluence = 0.6
           YouthCoachBonus = 0.5
           // Measured on world 10: with training applied to prospects, a youth already reached his potential at 19 or 20, so

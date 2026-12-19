@@ -230,12 +230,17 @@ module PlayerGen =
         (clubId: ClubId)
         (countryData: CountryData)
         (leagueLevel: int)
+        (stature: float)
         (year: int)
         : Player =
         let population = WorldEngineConfig.defaults.Population
         let age = ageForPosition position
-        // The division sets the level a player reaches at his peak; a younger one is still on his way to it.
-        let peakSkill = currentSkillForLevel leagueLevel
+        // The division sets the level a player reaches at his peak, the club's stature within it moves him up or
+        // down; a younger one is still on his way to it.
+        let peakSkill =
+            currentSkillForLevel leagueLevel
+            + int (round ((stature - 0.5) * 2.0 * population.GeneratedStatureSkillSpan))
+            |> max 1
 
         let maturity =
             let span =
@@ -360,7 +365,7 @@ module PlayerGen =
         (skill: int)
         (potential: int)
         : Player =
-        let player = create id position clubId countryData 2 cohort
+        let player = create id position clubId countryData 2 0.5 cohort
         let prospectAge = 16
 
         { player with

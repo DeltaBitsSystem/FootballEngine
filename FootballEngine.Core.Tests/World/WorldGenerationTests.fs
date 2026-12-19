@@ -118,7 +118,63 @@ module WorldGenerationTests =
     let worldGenerationTests =
         testList
             "World generation"
-            [ testCase "saturated club memory follows actual accepted chronology and the next kickoff"
+            [ testCase "a club still listing a sold starter in its squad fields eleven of its own players"
+              <| fun _ ->
+                  let generated = generate 0xC02UL []
+
+                  let fixture =
+                      generated.Competitions.Values
+                      |> Seq.collect _.Fixtures.Values
+                      |> Seq.find (fun f -> MatchFixture.isPending f && not (GameState.isUserFixture generated f))
+
+                  let club = generated.Clubs[fixture.HomeClubId]
+                  let buyer = fixture.AwayClubId
+
+                  let sold =
+                      club.TeamSheet.Value.Slots
+                      |> List.pick _.PlayerId
+                      |> generated.Players.TryFind
+                      |> Option.get
+
+                  let contract =
+                      match sold.Affiliation with
+                      | Contracted(_, contract) -> contract
+                      | other -> failtestf "starter is not contracted: %A" other
+
+                  let moved =
+                      { generated with
+                          Players =
+                              generated.Players
+                              |> Map.add
+                                  sold.Id
+                                  { sold with
+                                      Affiliation = Contracted(buyer, contract) } }
+
+                  Expect.isNone
+                      (MatchContextBuilder.build moved fixture BalanceConfig.defaultConfig)
+                      "the stale team sheet cannot be fielded"
+
+                  let ready = LineupOps.ensureForClub fixture.HomeClubId moved
+
+                  Expect.isSome
+                      (MatchContextBuilder.build ready fixture BalanceConfig.defaultConfig)
+                      "the repaired team sheet is fielded, so the fixture is played"
+
+              testCase "the first club listed in a division starts with a stronger squad than the last"
+              <| fun _ ->
+                  let meanSkill (gs: GameState) name =
+                      let club = gs.Clubs.Values |> Seq.find (fun c -> c.Name = name)
+                      club.Squad |> List.averageBy (fun id -> float gs.Players[id].CurrentSkill)
+
+                  let gap =
+                      [ 0xC02UL; 0xC03UL; 0xC04UL ]
+                      |> List.averageBy (fun seed ->
+                          let gs = generate seed []
+                          meanSkill gs "North FC" - meanSkill gs "West FC")
+
+                  Expect.isGreaterThan gap 10.0 "a division's biggest club outranks its smallest by squad"
+
+              testCase "saturated club memory follows actual accepted chronology and the next kickoff"
               <| fun _ ->
                   let cfg = BalanceConfig.defaultConfig
                   let generated = generate 0xC02UL []
@@ -671,7 +727,7 @@ module WorldGenerationTests =
                               Technique = shift }
 
                       [ for i in 1..500 ->
-                            PlayerGen.create (PlayerId i) MC (ClubId 1) { country with Culture = culture } 1 2034
+                            PlayerGen.create (PlayerId i) MC (ClubId 1) { country with Culture = culture } 1 0.5 2034
                             |> attribute ]
                       |> List.averageBy float
 
@@ -697,7 +753,7 @@ module WorldGenerationTests =
                   let start = DateTime(2034, 7, 1)
 
                   let players =
-                      [ for i in 1..3000 -> PlayerGen.create (PlayerId i) MC (ClubId 1) country 0 2034 ]
+                      [ for i in 1..3000 -> PlayerGen.create (PlayerId i) MC (ClubId 1) country 0 0.5 2034 ]
 
                   let meanSkill (ages: int -> bool) =
                       players

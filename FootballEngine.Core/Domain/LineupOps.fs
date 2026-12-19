@@ -74,6 +74,30 @@ module LineupOps =
               Y = slot.Y
               PlayerId = picks.TryFind slot.Index })
 
+    /// The eleven a coach picks for a match: like `slotsBy`, but a player out of his own position loses only half
+    /// of what `slotsBy` takes from him, so a club's star plays on the other wing rather than watch from the bench.
+    let matchSlots (score: Player -> float) (formation: Formation) (players: Player list) : LineupSlot list =
+        let formationSlots = FormationData.getFormation formation
+
+        let picks =
+            TacticalSuitability.bestAssignment
+                (fun p role ->
+                    match TacticalSuitability.familiarity p.Position role with
+                    | 0.0 -> 0.0
+                    | fit -> score p * (0.5 + 0.5 * fit))
+                formationSlots
+                (availablePlayers players)
+            |> List.map (fun (slot, p) -> slot.Index, p.Id)
+            |> Map.ofList
+
+        formationSlots
+        |> List.map (fun slot ->
+            { Index = slot.Index
+              Role = slot.Role
+              X = slot.X
+              Y = slot.Y
+              PlayerId = picks.TryFind slot.Index })
+
     /// The empty slots taken by the best of `players` not already in the lineup, each near his own position.
     let fillOpen (players: Player list) (slots: LineupSlot list) : LineupSlot list =
         let used = slots |> List.choose _.PlayerId |> Set.ofList
@@ -115,7 +139,15 @@ module LineupOps =
     let ensureForClub (clubId: ClubId) (gs: GameState) : GameState =
         match gs.Clubs |> Map.tryFind clubId, GameState.headCoach clubId gs with
         | Some club, Some coach ->
-            let squad = club.Squad |> List.choose gs.Players.TryFind
+            // The same players the match accepts: a professional club fields only those under contract to it, so a
+            // player sold today is not kept in its team sheet while its squad list still names him.
+            let squad =
+                club.Squad
+                |> List.choose gs.Players.TryFind
+                |> List.filter (fun p ->
+                    match club.Kind with
+                    | ClubKind.Professional -> Player.clubOf p = Some clubId
+                    | _ -> true)
 
             let isComplete =
                 club.TeamSheet
@@ -131,6 +163,46 @@ module LineupOps =
                 { gs with
                     Clubs = gs.Clubs |> Map.add clubId { club with TeamSheet = Some teamSheet } }
         | _ -> gs
+
+    /// The eleven a club's coach would send out today: the best of the players under contract to it, in the formation,
+    /// philosophy and instructions the club already plays. A player below three quarters of his condition counts for
+    /// less, so a tired regular is rested while one a little short of fresh keeps his place.
+    let private pickForMatch (clubId: ClubId) (club: Club) (gs: GameState) (lineup: Lineup) : Lineup =
+        let squad =
+            club.Squad
+            |> List.choose gs.Players.TryFind
+            |> List.filter (fun p -> Player.clubOf p = Some clubId)
+
+        let fresh (p: Player) =
+            float p.CurrentSkill * min 1.0 (float (max 40 p.Fitness.Condition + 25) / 100.0)
+
+        { lineup with
+            Slots = matchSlots fresh lineup.Formation squad }
+
+    /// Every club the user does not manage picks its eleven again before a match, so a regular back from injury
+    /// returns to the side instead of his stand-in keeping the place all season.
+    let refreshAiForFixtures (fixtures: (MatchId * MatchFixture) list) (gs: GameState) : GameState =
+        let managed = GameState.managedClub gs
+
+        fixtures
+        |> List.collect (fun (_, f) -> [ f.HomeClubId; f.AwayClubId ])
+        |> List.distinct
+        |> List.fold
+            (fun (state: GameState) clubId ->
+                match state.Clubs |> Map.tryFind clubId with
+                | Some club when Some clubId <> managed && club.Kind = ClubKind.Professional ->
+                    match club.TeamSheet with
+                    | Some lineup ->
+                        { state with
+                            Clubs =
+                                state.Clubs
+                                |> Map.add
+                                    clubId
+                                    { club with
+                                        TeamSheet = Some(pickForMatch clubId club state lineup) } }
+                    | None -> state
+                | _ -> state)
+            gs
 
     let ensureForFixtures (fixtures: (MatchId * MatchFixture) list) (gs: GameState) : GameState =
         let clubIds =

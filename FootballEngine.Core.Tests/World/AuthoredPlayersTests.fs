@@ -127,7 +127,7 @@ module AuthoredPlayersTests =
     /// clubs without Players. Any other change for Players = [] breaks it.
     /// Birthdays are hashed as invariant ISO text because %A follows the machine culture and CI runs under C.UTF-8.
     let private noPlayersGoldenHash =
-        "73F0CE63A427BDF5F0FBDF41D94AD4F936261FCB4BDDCE1C2364CDAA89C79D8B"
+        "5F08E03C13F65DD319C1FA1CB9A1DC1EB8AD26EDF27477FBAD773B2C5AE9A956"
 
     let authoredPlayersTests =
         testList

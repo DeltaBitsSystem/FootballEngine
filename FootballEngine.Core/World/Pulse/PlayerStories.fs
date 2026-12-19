@@ -46,17 +46,34 @@ module PlayerStories =
         (expiry.Year - date.Year) * 12 + (expiry.Month - date.Month)
 
     /// Rank is taken over the whole contracted squad so an injured star is still the club's star.
-    let private regularIds (config: WorldPulseConfig) (squad: Player list) : Set<PlayerId> =
-        squad
-        |> List.filter (fun p -> (Player.contractOf p).IsSome)
-        |> bySkill
-        |> List.truncate config.RegularStarterRank
-        |> List.map _.Id
-        |> Set.ofList
+    /// The players the coach's best eleven holds in the formation the club plays, fatigue aside, and the club's
+    /// RegularStarRank best players (one keeper among them), who expect to play wherever the system puts them. A fourth
+    /// striker or a wing-back in a system without wing-backs is a squad player, not a regular frozen out: counting
+    /// the club's eleven best by skill made the league's most common story a transfer request. Without a team sheet
+    /// the eleven best by skill stand in.
+    let private regularIds (config: WorldPulseConfig) (gs: GameState) (clubId: ClubId) (squad: Player list) =
+        let contracted = squad |> List.filter (fun p -> (Player.contractOf p).IsSome)
+        let ranked = contracted |> bySkill
+
+        match GameState.getLineup clubId gs with
+        | Some lineup ->
+            let keepers, outfield = ranked |> List.partition (fun p -> p.Position = GK)
+
+            let stars =
+                (keepers |> List.truncate 1) @ outfield
+                |> bySkill
+                |> List.truncate config.RegularStarRank
+                |> List.map _.Id
+
+            LineupOps.matchSlots (fun p -> float p.CurrentSkill) lineup.Formation contracted
+            |> List.choose _.PlayerId
+            |> List.append stars
+            |> Set.ofList
+        | None -> ranked |> List.truncate config.RegularStarterRank |> List.map _.Id |> Set.ofList
 
     let isRegular (config: WorldPulseConfig) (gs: GameState) (player: Player) : bool =
         match Player.clubOf player with
-        | Some clubId -> regularIds config (squadOf clubId gs) |> Set.contains player.Id
+        | Some clubId -> regularIds config gs clubId (squadOf clubId gs) |> Set.contains player.Id
         | None -> false
 
     // ---- weekly unrest -----------------------------------------------------------------------------------------
@@ -188,7 +205,7 @@ module PlayerStories =
         let squad =
             squadOf clubId state |> List.filter (fun p -> (Player.contractOf p).IsSome)
 
-        let regulars = regularIds config squad
+        let regulars = regularIds config state clubId squad
 
         let eleven =
             GameState.getLineup clubId state
@@ -319,8 +336,9 @@ module PlayerStories =
                 PulseQueues = { gs.PulseQueues with Appearances = [] } },
             news
 
-    /// An injury ends on the day it was set to: the player is available from then on, and a player among the top
-    /// InjuryReturnTopRank of a club the user follows is news on his return. Injuries used to last until the roll.
+    /// An injury ends on the day it was set to: the player is available from then on. His return is news when he is
+    /// among the InjuryReturnTopRank best of the user's club, or the InjuryReturnRivalTopRank best of another club the
+    /// user follows. Injuries used to last until the roll.
     let injuryReturns (config: WorldPulseConfig) (date: DateTime) (gs: GameState) : GameState * NewsCandidate list =
         let healed =
             gs.Players
@@ -344,7 +362,12 @@ module PlayerStories =
                             squadOf clubId gs
                             |> List.filter (fun q -> (Player.contractOf q).IsSome)
                             |> bySkill
-                            |> List.truncate config.InjuryReturnTopRank
+                            |> List.truncate (
+                                if GameState.managedClub gs = Some clubId then
+                                    config.InjuryReturnTopRank
+                                else
+                                    config.InjuryReturnRivalTopRank
+                            )
 
                         if top |> List.exists (fun q -> q.Id = id) then
                             Some(
