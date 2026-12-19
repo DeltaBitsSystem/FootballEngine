@@ -1318,6 +1318,8 @@ type WorldSituationConfig =
         SituationsPerWeek: int
         /// Days an unanswered situation stays open before its default applies.
         ExpiryDays: int
+        /// Days after a player raised a situation before the same kind can be raised for him again.
+        RepeatDays: int
         /// Days a resolved situation stays in the save; older ones are dropped with their messages' context.
         KeptDays: int
         /// Skill gained since the player joined the club before he asks for more money.
@@ -1369,6 +1371,9 @@ module WorldSituationConfig =
           SituationsPerWeek = 1
           // Two weeks to answer is the usual length of a lull; the decision stops mattering after that.
           ExpiryDays = 14
+          // A player who asked for minutes and was answered, or ignored, waits two months before asking again;
+          // without it the same name filled the inbox every fortnight.
+          RepeatDays = 60
           // A season of history keeps the save small and still shows what the user decided last year.
           KeptDays = 365
           // Eight points of growth means a player has outgrown the deal he signed, not just had a good month.
@@ -1416,6 +1421,8 @@ module WorldSituationConfig =
     let validate (config: WorldSituationConfig) : string list =
         [ if config.SituationsPerWeek < 1 then
               yield "WorldEngine.Situations.SituationsPerWeek must be >= 1"
+          if config.RepeatDays < 0 then
+              yield "WorldEngine.Situations.RepeatDays must be >= 0"
           if config.ExpiryDays < 1 then
               yield "WorldEngine.Situations.ExpiryDays must be >= 1"
           if config.KeptDays < config.ExpiryDays then

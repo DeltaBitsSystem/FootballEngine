@@ -645,6 +645,11 @@ type TranslationKey =
     | ClubPulseIncomingBids
     | ClubPulseUnhappyPlayers
     | ClubPulseMarketMoves
+    | ClubPulseOpenDecisionsOne
+    | ClubPulseActivePromisesOne
+    | ClubPulseIncomingBidsOne
+    | ClubPulseUnhappyPlayersOne
+    | ClubPulseMarketMovesOne
     | ClubPulseQuiet
     | ChoiceRaiseSalary
     | ChoicePromiseNextSummer
@@ -2223,6 +2228,11 @@ module Localization =
           TranslationKey.ClubPulseIncomingBids, "{count} ofertas recibidas", "{count} incoming bids"
           TranslationKey.ClubPulseUnhappyPlayers, "{count} jugadores inquietos", "{count} unsettled players"
           TranslationKey.ClubPulseMarketMoves, "{count} movimientos en el mercado", "{count} recent market moves"
+          TranslationKey.ClubPulseOpenDecisionsOne, "1 decisión abierta", "1 open decision"
+          TranslationKey.ClubPulseActivePromisesOne, "1 promesa activa", "1 active promise"
+          TranslationKey.ClubPulseIncomingBidsOne, "1 oferta recibida", "1 incoming bid"
+          TranslationKey.ClubPulseUnhappyPlayersOne, "1 jugador inquieto", "1 unsettled player"
+          TranslationKey.ClubPulseMarketMovesOne, "1 movimiento en el mercado", "1 recent market move"
           TranslationKey.ClubPulseQuiet,
           "Vestuario tranquilo y sin ofertas pendientes.",
           "Calm dressing room and no pending bids."

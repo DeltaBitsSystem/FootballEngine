@@ -201,13 +201,27 @@ module Situations =
         |> Seq.map (fun p -> SituationKind.YouthPlea p.Id)
         |> List.ofSeq
 
-    let private playingTimeDemands (gs: GameState) : SituationKind list =
+    /// Only a regular expects minutes: a squad player out of the side is where the coach meant him to be.
+    let private playingTimeDemands
+        (config: WorldSituationConfig)
+        (pulse: WorldPulseConfig)
+        (date: DateTime)
+        (gs: GameState)
+        : SituationKind list =
+        let askedLately (pid: PlayerId) =
+            gs.Situations
+            |> List.exists (fun s ->
+                s.Kind = SituationKind.PlayingTimeDemand pid
+                && (date - s.Created).TotalDays < float config.RepeatDays)
+
         userSquad gs
         |> contracted
         |> List.filter (fun p ->
             p.Status = Available
-            && (p.Mood.Unrest = Some UnrestReason.LackOfMinutes || p.Mood.BenchWeeks >= 2)
-            && not (openFor p.Id gs))
+            && (p.Mood.Unrest = Some UnrestReason.LackOfMinutes
+                || (p.Mood.BenchWeeks >= 2 && PlayerStories.isRegular pulse gs p))
+            && not (openFor p.Id gs)
+            && not (askedLately p.Id))
         |> List.map (fun p -> SituationKind.PlayingTimeDemand p.Id)
 
     let private eligible
@@ -218,7 +232,7 @@ module Situations =
         (gs: GameState)
         =
         [ yield! wageDemands config pulse gs
-          yield! playingTimeDemands gs
+          yield! playingTimeDemands config pulse date gs
           yield! familyLeaves config date gs
           yield! tips config date gs
           yield! boardOffers config today gs

@@ -382,15 +382,22 @@ module Home =
 
         let recentDeals = gs.Market.Completed.Length + gs.Market.Loans.Count
 
+        let counted (one: TranslationKey) (many: TranslationKey) (count: int) =
+            if count = 1 then
+                Localization.resolve one []
+            else
+                Localization.resolve many [ "count", string count ]
+
         let chips: Element list =
             [ yield!
                   openDecisions
                   |> List.tryHead
                   |> Option.map (fun first ->
                       pulseChip
-                          (Localization.resolve
+                          (counted
+                              TranslationKey.ClubPulseOpenDecisionsOne
                               TranslationKey.ClubPulseOpenDecisions
-                              [ "count", string openDecisions.Length ])
+                              openDecisions.Length)
                           Palette.warning
                           (fun () -> dispatch (Navigate(Route.Inbox(InboxRoute(Some first.MessageId))))))
                   |> Option.toList
@@ -399,15 +406,19 @@ module Home =
                   |> List.tryHead
                   |> Option.map (fun (_, firstPlayer, _) ->
                       pulseChip
-                          (Localization.resolve
+                          (counted
+                              TranslationKey.ClubPulseActivePromisesOne
                               TranslationKey.ClubPulseActivePromises
-                              [ "count", string activePromises.Length ])
+                              activePromises.Length)
                           Palette.accent
                           (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail firstPlayer)))))
                   |> Option.toList
               if not incomingBids.IsEmpty then
                   pulseChip
-                      (Localization.resolve TranslationKey.ClubPulseIncomingBids [ "count", string incomingBids.Length ])
+                      (counted
+                          TranslationKey.ClubPulseIncomingBidsOne
+                          TranslationKey.ClubPulseIncomingBids
+                          incomingBids.Length)
                       Palette.success
                       (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.IncomingOffers)))
               yield!
@@ -415,15 +426,16 @@ module Home =
                   |> List.tryHead
                   |> Option.map (fun first ->
                       pulseChip
-                          (Localization.resolve
+                          (counted
+                              TranslationKey.ClubPulseUnhappyPlayersOne
                               TranslationKey.ClubPulseUnhappyPlayers
-                              [ "count", string unsettledPlayers.Length ])
+                              unsettledPlayers.Length)
                           Palette.hot
                           (fun () -> dispatch (Navigate(Route.Squad(SquadRoute.Detail first.Id)))))
                   |> Option.toList
               if recentDeals > 0 then
                   pulseChip
-                      (Localization.resolve TranslationKey.ClubPulseMarketMoves [ "count", string recentDeals ])
+                      (counted TranslationKey.ClubPulseMarketMovesOne TranslationKey.ClubPulseMarketMoves recentDeals)
                       Palette.accentAlt
                       (fun () -> dispatch (Navigate(Route.Transfers TransferRoute.History))) ]
 

@@ -603,7 +603,13 @@ module Pressure =
                       yield candidate gs (NewsKind.BoardUnrest(id, now.BoardConfidence)) NewsImportance.Notable id
                   let bandBefore, bandNow = fansBand config was.FansMood, fansBand config now.FansMood
 
-                  if bandBefore <> bandNow then
+                  // A mood that hovers on a band's edge crosses it after every result; the story runs once a month.
+                  let toldRecently =
+                      gs.News
+                      |> List.exists (fun n ->
+                          n.Kind = NewsKind.FansMood(id, bandNow) && (date - n.Date).TotalDays < 30.0)
+
+                  if bandBefore <> bandNow && not toldRecently then
                       yield candidate gs (NewsKind.FansMood(id, bandNow)) NewsImportance.Minor id ])
 
         gs, sackNews @ userNews @ unrest

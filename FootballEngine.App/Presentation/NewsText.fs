@@ -291,7 +291,7 @@ module NewsText =
                "El clima en las tribunas se refleja en el estadio y en la recaudación del club.",
                "{club} supporters are {mood}",
                "The mood on the terraces shows in the stadium and in the club's income.")
-              ("Los hinchas de {club} se muestran {mood}",
+              ("En {club}, la hinchada se muestra {mood}",
                "Lo que se dice en la calle y en las redes pesa cada vez más sobre el equipo.",
                "{club} fans are feeling {mood}",
                "What is said on the street and online weighs ever more on the team.") ],

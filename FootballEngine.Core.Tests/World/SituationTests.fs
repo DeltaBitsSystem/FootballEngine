@@ -155,6 +155,45 @@ module SituationTests =
                   let pid, fairWage = grownPlayer 10 0.9 gs
                   Expect.isFalse (kindsOf (raise fairWage) |> List.exists (isWage pid)) "a wage near the market is fair"
 
+              testCase "only a regular out of the side asks for minutes, and not again within two months"
+              <| fun _ ->
+                  let gs = isolate (baseWorld ())
+                  let ranked = userSquadContracted gs |> List.sortByDescending _.CurrentSkill
+                  let star, reserve = ranked.Head.Id, (List.last ranked).Id
+
+                  let benched pid state =
+                      state
+                      |> withPlayer pid (fun p ->
+                          { p with
+                              Mood = { p.Mood with BenchWeeks = 3 } })
+
+                  let asks pid (kinds: SituationKind list) =
+                      kinds |> List.contains (SituationKind.PlayingTimeDemand pid)
+
+                  Expect.isFalse
+                      (asks reserve (kindsOf (raise (benched reserve gs))))
+                      "the squad's last man is not a regular"
+
+                  let first = raise (benched star gs)
+                  Expect.isTrue (asks star (kindsOf first)) "a benched star asks for minutes"
+
+                  let answered =
+                      { first with
+                          Situations =
+                              first.Situations
+                              |> List.map (fun s ->
+                                  { s with
+                                      Resolved = Some s.Default
+                                      ResolvedOn = Some day0 }) }
+
+                  let on (days: float) =
+                      Situations.apply engine pulse weekStart [] (day0.AddDays days) answered
+                      |> fst
+                      |> fun state -> state.Situations |> List.filter SituationRules.isOpen |> List.map _.Kind
+
+                  Expect.isFalse (asks star (on 14.0)) "two weeks later he does not ask again"
+                  Expect.isTrue (asks star (on (float config.RepeatDays + 1.0))) "after the pause he may ask again"
+
               testCase "a player whose morale has fallen asks for leave, unless he is not low enough"
               <| fun _ ->
                   let gs = isolate (baseWorld ())
