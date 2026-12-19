@@ -213,7 +213,7 @@ Measuring on Linux and Windows (x64 and ARM64) found two causes, both fixed:
 
 `trace <seed>` prints the ball's state bit for bit every tick, every body's position and every event. A CI runner that disagrees prints the first line where it parts from Linux x64.
 
-The stage 8 gate asks for identical hashes on every supported platform for 32 seeds. The supported platforms are Linux and Windows, x64 and ARM64. The CI job hashes 32 seeds on those four runners and fails on any difference.
+The stage 8 gate asks for identical hashes on every supported platform for 32 seeds. The supported platforms are Linux and Windows, x64 and ARM64. The CI job hashes 32 seeds on those four runners and fails on any difference. CI run 50484618221 passed: all four printed `combined 3ef5a99bcd3a64a1`, and the trace of seed 42 matched line for line.
 ### Performance
 
 * `bench` single-threaded: 2.34 to 2.36 s (9.2 us/tick, about 50 MB allocated, down from 79.5 MB).
@@ -244,4 +244,4 @@ Allocations that ran on every call are gone:
 
 ### Still open
 
-* Stage 8's gate, the 32 hashes agreeing on all four runners, waits on the first CI run after a push.
+* `FootballEngine.Client` references the generated `Assets/MatchViewer/crowd.bin`, which is gitignored, so CI's build-and-test job fails before the tests. This predates the physics plan.
