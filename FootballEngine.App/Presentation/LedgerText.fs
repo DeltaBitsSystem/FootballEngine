@@ -28,6 +28,7 @@ module LedgerText =
         | LedgerItem.Sponsorship -> es' "Patrocinio" "Sponsorship"
         | LedgerItem.CompetitionPrize -> es' "Premio de competición" "Competition prize"
         | LedgerItem.OwnerCapital -> es' "Capital de los dueños" "Owner capital"
+        | LedgerItem.Dividend -> es' "Dividendo a los dueños" "Owner dividend"
         | LedgerItem.Infrastructure -> es' "Infraestructura" "Infrastructure"
 
     let cause (value: LedgerCause) =

@@ -153,8 +153,8 @@ module PopulationTests =
 
                       Expect.equal
                           c.Salary
-                          (max (decimal population.RenewRaise * 1000m<eur>) (Player.playerSalary 200))
-                          "a raise over the old wage or the market wage"
+                          (Player.playerSalary 200)
+                          "an underpaid player renews at the wage his skill commands"
                   | None -> failtest "the renewed player still has a contract"
 
               testCase "an unhappy expiring player leaves free at the roll; a happy one stays"
@@ -622,7 +622,11 @@ module PopulationTests =
 
                   // The new order sets the season's budget before the renewals, which then find room.
                   let budgeted =
-                      Economy.resetBudgets WorldEngineConfig.defaults.Economy WorldEngineConfig.defaults.Identity gs
+                      Economy.resetBudgets
+                          WorldEngineConfig.defaults.Economy
+                          WorldEngineConfig.defaults.Infrastructure
+                          WorldEngineConfig.defaults.Identity
+                          gs
 
                   let newOrder =
                       Population.renewExpiring
@@ -1065,7 +1069,7 @@ module PopulationTests =
                           |> Option.defaultValue 0m<eur>)
 
                   let wageOf (skill: int) =
-                      Finance.annualWage (max (decimal population.RenewRaise * 1000m<eur>) (Player.playerSalary skill))
+                      Finance.annualWage (Player.playerSalary skill)
 
                   let budget = keptWage + wageOf 200 + wageOf 199 + 1m<eur>
                   let allCommitted = keptWage + 5m * Finance.annualWage 1000m<eur>

@@ -413,6 +413,9 @@ type EconomyConfig =
       DebtLimitRevenueShare: float
       AmbitionWageSpan: float
       FacilitiesRevenueShare: float
+      DividendReserveRevenueShare: float
+      DividendShare: float
+      RelegationWageCut: float
       CrisisConfidencePenalty: int }
 
 module EconomyConfig =
@@ -451,15 +454,18 @@ module EconomyConfig =
           MeritBase = [ 10_000_000m<eur>; 3_000_000m<eur>; 500_000m<eur> ]
           // Each club finished below adds this to the prize, so the table pays a steady ladder rather than a cliff.
           MeritPerPositionAbove = [ 500_000m<eur>; 150_000m<eur>; 30_000m<eur> ]
-          // Staff pay is drawn from one distribution and scaled by league level. The top two levels were tuned on that
-          // flat pay; a third level earns about a quarter of the second's income, and at flat pay its staff took 40% of
-          // it and left 44% of its clubs in debt within a season (world soak ENG,ITA,JPN,NZL), so it pays a quarter.
-          StaffSalaryScaleByLevel = [ 1.0; 1.0; 0.25 ]
-          // Players are the bulk of a squad's cost, so the wage budget is a fixed share of expected income; staff and
-          // facilities (FacilitiesRevenueShare) are paid outside it, which is why the share is not 100%. At world start
-          // the median club's player wage bill is about 0.76 of expected revenue; at 0.80 the free-agent pool filled
-          // too slowly in seasons 2 to 4 (20-season soak, seed 0x5EED), so the share leaves a signing's room above it.
-          WageRevenueRatio = 0.85
+          // Staff pay is drawn from one distribution and scaled by league level. A third level earns about a quarter of
+          // the second's income, and at flat pay its staff took 40% of it and left 44% of its clubs in debt within a
+          // season (world soak ENG,ITA,JPN,NZL), so it pays a quarter. The second level earns about half of the top
+          // flight's income; at the top flight's pay its staff took 16% of it against 8% at the top, and over ten
+          // seasons (world soak, seed 7) its median club went from 60M to 13M and a fifth of its clubs into debt.
+          StaffSalaryScaleByLevel = [ 1.0; 0.6; 0.25 ]
+          // Every recurring cost is paid from this share of expected income: the staff and facilities bills first, the
+          // players from what is left. Read as players alone at 0.85, it ignored staff and facilities that cost 15% of
+          // a top-flight club's income and up to a quarter of a third-division club's, and over fifteen seasons (world
+          // soak, seed 7) 39% of the third division ended in debt. 0.97 leaves the top flight about the 0.85 it was
+          // tuned on for players, and the merit prize and transfers above the margin.
+          WageRevenueRatio = 0.97
           // A club commits half of its reserves above the board minimum to wages each season. Cash that has piled up
           // over profitable years is otherwise idle; at 0.15 median cash kept climbing for twenty seasons,
           // so half of it goes back into the squad, the most the validation allows.
@@ -476,10 +482,23 @@ module EconomyConfig =
           // A board at ambition 100 budgets wages this share above its plan and one at 0 this share below. Without a
           // board that bets beyond its income no club ever reached its debt limit, so the economy had no crises.
           AmbitionWageSpan = 0.3
-          // Ground, training centre and academy cost a twentieth of a club's expected income a year. They are the
-          // spending the wage share leaves room for; with no such bill unspent income piled up season after season,
-          // and at a tenth 13 to 28% of the clubs were in crisis each season, above the plan's 5 to 15%.
+          // Ground, training centre and academy cost a twentieth of a club's expected income a year, on top of the
+          // upkeep of each facility level, and the wage budget pays them before the players. With no such bill unspent
+          // income piled up season after season, and at a tenth 13 to 28% of the clubs were in crisis each season,
+          // above the plan's 5 to 15%.
           FacilitiesRevenueShare = 0.05
+          // Cash a club keeps at the season roll before its owners take a dividend: a year of expected income. Players
+          // are paid by skill, so a top-flight club cannot spend its whole budget and its median cash went from 53M to
+          // 349M in ten seasons (world soak, seed 7), money nothing in the game could use.
+          DividendReserveRevenueShare = 1.0
+          // The owners take half of the cash above that reserve each roll, so a hoard drains over a few seasons
+          // instead of vanishing at once, and a club that spends it on its squad keeps it.
+          DividendShare = 0.5
+          // Contracts carry a relegation clause: a relegated club's player wages fall by this share. Dropping a level
+          // costs a club about half of its income (second to third division: 840k to 150k a week of TV money), and
+          // without the clause relegated clubs carried a bill of 50 to 68M into a level that earns 30 to 47M and made up
+          // most of the third division's debtors over fifteen seasons (world soak, seed 7).
+          RelegationWageCut = 0.4
           // About two bad defeats' worth of confidence (a defeat as an even side costs about 7 in WorldPulseConfig).
           CrisisConfidencePenalty = 15 }
 
@@ -491,6 +510,12 @@ module EconomyConfig =
               yield "WorldEngine.Economy.BroadcastPerWeek must be a non-empty list of amounts >= 0"
           if config.SponsorPerReputationPerWeek < Money.zero then
               yield "WorldEngine.Economy.SponsorPerReputationPerWeek must be >= 0"
+          if config.DividendReserveRevenueShare < 0.0 then
+              yield "WorldEngine.Economy.DividendReserveRevenueShare must be >= 0"
+          if config.DividendShare < 0.0 || config.DividendShare > 1.0 then
+              yield "WorldEngine.Economy.DividendShare must be between 0 and 1"
+          if config.RelegationWageCut < 0.0 || config.RelegationWageCut >= 1.0 then
+              yield "WorldEngine.Economy.RelegationWageCut must be in [0, 1)"
           if config.StadiumBaseCapacity < 1 then
               yield "WorldEngine.Economy.StadiumBaseCapacity must be >= 1"
           if config.StadiumCapacityPerReputation < 0.0 then

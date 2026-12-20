@@ -650,6 +650,40 @@ module WorldSoak =
                 (median room)
                 (room |> List.filter (fun r -> r < 0.0) |> List.length))
 
+    // Each club in the red after the roll, with the level it played and the level it drops or rises to, so a debt
+    // that follows relegation is told apart from one a club ran up at its own level.
+    let private reportDebtors (config: EconomyConfig) (season: int) (before: GameState) (after: GameState) =
+        let levelsBefore = Economy.leagueIndex before
+        let levelsAfter = Economy.leagueIndex after
+        let players = Economy.weeklyPlayerBills after
+        let staff = Economy.weeklyStaffBills after
+
+        let level (index: Map<ClubId, int * int>) clubId =
+            index
+            |> Map.tryFind clubId
+            |> Option.map (fst >> string)
+            |> Option.defaultValue "-"
+
+        after.Clubs
+        |> Map.toList
+        |> List.filter (fun (_, club) -> club.Kind = ClubKind.Professional && club.Finance.Cash < Money.zero)
+        |> List.sortBy (fun (_, club) -> club.Finance.Cash)
+        |> List.iter (fun (clubId, club) ->
+            let annual (bills: Map<ClubId, Money>) =
+                Money.toFloat (Finance.annualWage (bills |> Map.tryFind clubId |> Option.defaultValue Money.zero))
+                / 1e6
+
+            printfn
+                "  debtor season=%d %s level=%s->%s cash=%.1fM players=%.1fM staff=%.1fM expected=%.1fM"
+                season
+                club.Name
+                (level levelsBefore clubId)
+                (level levelsAfter clubId)
+                (Money.toFloat club.Finance.Cash / 1e6)
+                (annual players)
+                (annual staff)
+                (Money.toFloat (Economy.expectedAnnualRevenue config after clubId) / 1e6))
+
     // The population targets of the world soak: how many players are in the game, how old and how good the employed
     // ones are, and how much of the best of the world a generation after the start has produced.
     let private reportPopulation (startSeason: int) (gs: GameState) =
@@ -1931,6 +1965,7 @@ module WorldSoak =
                              else
                                  String.concat " " incomeParts)
 
+                        reportDebtors config.Economy gs.Season gs rolled.NextSeasonGs
                         gs <- rolled.NextSeasonGs
                         clock <- rolled.NextSeasonClock
                         report $"roll-s{season}" gs clock None

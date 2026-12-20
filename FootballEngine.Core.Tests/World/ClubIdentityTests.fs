@@ -105,7 +105,7 @@ module ClubIdentityTests =
                                     MinimumCashReserve = 1_000_000m<eur> } } })
 
         mkState (DateTime(2026, 7, 1)) clubs [] [] []
-        |> Economy.resetBudgets WorldEngineConfig.defaults.Economy identity
+        |> Economy.resetBudgets WorldEngineConfig.defaults.Economy WorldEngineConfig.defaults.Infrastructure identity
         |> fun gs -> gs.Clubs |> Map.map (fun _ c -> c.Finance)
 
     let private budgetTests =

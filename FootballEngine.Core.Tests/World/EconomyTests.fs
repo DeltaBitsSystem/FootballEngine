@@ -31,6 +31,23 @@ module EconomyTests =
 
     let private levelEntry (values: Money list) (level: int) = values[min level (values.Length - 1)]
 
+    // The staff and facilities bills come out of the wage share before the players' budget, so every budget below is
+    // read net of them.
+    let private annualStaff (gs: GameState) (clubId: ClubId) : Money =
+        let staff =
+            gs.Staff.Values
+            |> Seq.sumBy (fun staff ->
+                match staff.Contract with
+                | Some contract when contract.ClubId = clubId -> contract.Salary
+                | _ -> 0m<eur>)
+
+        let facilities =
+            Economy.weeklyFacilitiesBills config InfrastructureConfig.defaults gs
+            |> Map.tryFind clubId
+            |> Option.defaultValue 0m<eur>
+
+        52m * (staff + facilities)
+
     let private referenceCapacity (reputation: int) = 8000.0 + 6.0 * float reputation
 
     let private referenceTicket (reputation: int) : Money =
@@ -299,7 +316,9 @@ module EconomyTests =
                           Clubs = start.Clubs |> Map.add clubId club }
 
                   let budgeted =
-                      (Economy.resetBudgets config IdentityConfig.defaults gs).Clubs[clubId].Finance
+                      (Economy.resetBudgets config InfrastructureConfig.defaults IdentityConfig.defaults gs)
+                          .Clubs[clubId]
+                          .Finance
 
                   let level, size =
                       gs.Competitions.Values
@@ -332,7 +351,7 @@ module EconomyTests =
                       decimal config.SurplusWageShare * (40_000_000m<eur> - 2_000_000m<eur>)
 
                   Expect.isTrue
-                      (abs (budgeted.WageBudget - (expected * ratio + surplusWage)) < 0.01m<eur>)
+                      (abs (budgeted.WageBudget - (expected * ratio - annualStaff gs clubId + surplusWage)) < 0.01m<eur>)
                       $"wage budget is {ratio} of expected income plus the surplus share {expected}, was {budgeted.WageBudget}"
 
                   Expect.isTrue
@@ -380,12 +399,20 @@ module EconomyTests =
                                                       MinimumCashReserve = 2_000_000m<eur> } } } }
 
                   let rich =
-                      (Economy.resetBudgets config IdentityConfig.defaults (withCash 40_000_000m<eur>))
+                      (Economy.resetBudgets
+                          config
+                          InfrastructureConfig.defaults
+                          IdentityConfig.defaults
+                          (withCash 40_000_000m<eur>))
                           .Clubs[clubId]
                           .Finance.WageBudget
 
                   let poor =
-                      (Economy.resetBudgets config IdentityConfig.defaults (withCash 2_000_000m<eur>))
+                      (Economy.resetBudgets
+                          config
+                          InfrastructureConfig.defaults
+                          IdentityConfig.defaults
+                          (withCash 2_000_000m<eur>))
                           .Clubs[clubId]
                           .Finance.WageBudget
 
@@ -420,12 +447,14 @@ module EconomyTests =
                                                       MinimumCashReserve = 2_000_000m<eur> } } } }
 
                   let budget =
-                      (Economy.resetBudgets config IdentityConfig.defaults below).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config InfrastructureConfig.defaults IdentityConfig.defaults below)
+                          .Clubs[clubId]
+                          .Finance.WageBudget
 
                   let expected = Economy.expectedAnnualRevenue config below clubId
 
                   Expect.isTrue
-                      (abs (budget - expected * decimal config.WageRevenueRatio) < 0.01m<eur>)
+                      (abs (budget - (expected * decimal config.WageRevenueRatio - annualStaff below clubId)) < 0.01m<eur>)
                       "no surplus is drawn when the cash is under the reserve"
 
               testCase
@@ -456,13 +485,19 @@ module EconomyTests =
                   let healthy = withCash 40_000_000m<eur>
                   let crisis = withCash -1_000_000_000m<eur>
                   let expected = Economy.expectedAnnualRevenue config healthy clubId
-                  let revenueBudget = expected * decimal config.WageRevenueRatio
+
+                  let revenueBudget =
+                      expected * decimal config.WageRevenueRatio - annualStaff healthy clubId
 
                   let healthyBudget =
-                      (Economy.resetBudgets config IdentityConfig.defaults healthy).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config InfrastructureConfig.defaults IdentityConfig.defaults healthy)
+                          .Clubs[clubId]
+                          .Finance.WageBudget
 
                   let crisisBudget =
-                      (Economy.resetBudgets config IdentityConfig.defaults crisis).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config InfrastructureConfig.defaults IdentityConfig.defaults crisis)
+                          .Clubs[clubId]
+                          .Finance.WageBudget
 
                   Expect.isTrue
                       (abs (
@@ -501,11 +536,14 @@ module EconomyTests =
                                                       { start.Clubs[clubId].Finance.BoardPolicy with
                                                           MinimumCashReserve = cash } } } }
 
-                      (Economy.resetBudgets config IdentityConfig.defaults gs).Clubs[clubId].Finance.WageBudget
+                      (Economy.resetBudgets config InfrastructureConfig.defaults IdentityConfig.defaults gs)
+                          .Clubs[clubId]
+                          .Finance.WageBudget
 
                   let plan =
                       Economy.expectedAnnualRevenue config start clubId
                       * decimal config.WageRevenueRatio
+                      - annualStaff start clubId
 
                   let near (expected: Money) (actual: Money) = abs (actual - expected) < 0.01m<eur>
 
@@ -660,7 +698,166 @@ module EconomyTests =
                   Expect.isEmpty (WorldEngineConfig.validate engine) "the shipped crisis line comes before insolvency"
                   Expect.exists errors (fun e -> e.Contains "DebtLimitRevenueShare") "the rule names the field" ]
 
+    let dividendTests =
+        let withCash (cash: Money) (clubId: ClubId) (gs: GameState) =
+            { gs with
+                Clubs =
+                    gs.Clubs
+                    |> Map.add
+                        clubId
+                        { gs.Clubs[clubId] with
+                            Finance =
+                                { gs.Clubs[clubId].Finance with
+                                    Cash = cash
+                                    BoardPolicy =
+                                        { gs.Clubs[clubId].Finance.BoardPolicy with
+                                            MinimumCashReserve = 0m<eur> } } } }
+
+        testList
+            "dividends"
+            [ testCase "the owners take half of the cash above a year of expected income"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+                  let expected = Economy.expectedAnnualRevenue config start clubId
+                  let gs = start |> withCash (expected + 40_000_000m<eur>) clubId
+                  let paid = Economy.payDividends config gs
+
+                  Expect.equal
+                      paid.Clubs[clubId].Finance.Cash
+                      (expected + 20_000_000m<eur>)
+                      "half of the 40M above the reserve leaves the club"
+
+                  Expect.isTrue
+                      (paid.Clubs[clubId].Finance.Ledger
+                       |> List.exists (fun entry ->
+                           entry.Debits
+                           |> List.exists (fun p -> p.Account = ExpenseAccount LedgerItem.Dividend)))
+                      "the dividend is a line on the club's accounts"
+
+              testCase "a club with no more than a year of income keeps all of it"
+              <| fun _ ->
+                  let start = generated ()
+                  let clubId = (firstClub start).Id
+                  let expected = Economy.expectedAnnualRevenue config start clubId
+                  let gs = start |> withCash expected clubId
+                  let paid = Economy.payDividends config gs
+
+                  Expect.equal paid.Clubs[clubId].Finance.Cash expected "no dividend at the reserve" ]
+
+    let relegationTests =
+        testList
+            "relegation clause"
+            [ testCase "a relegated club's contracts fall by the clause; a club that stays keeps them"
+              <| fun _ ->
+                  let before = generated ()
+                  let leagues = Economy.leagueIndex before
+
+                  let top, stays =
+                      let atTop =
+                          leagues
+                          |> Map.toList
+                          |> List.filter (fun (_, (level, _)) -> level = 0)
+                          |> List.map fst
+
+                      atTop[0], atTop[1]
+
+                  // The test world has one level, so the next season's index gets a second-level league holding only
+                  // the relegated club, copied from the top flight.
+                  let topId, topComp =
+                      before.Competitions
+                      |> Map.toList
+                      |> List.find (fun (_, comp) ->
+                          match comp.Type with
+                          | NationalLeague(LeagueLevel 0, _) -> comp.Season = before.Season
+                          | _ -> false)
+
+                  let lower =
+                      match topComp.Type with
+                      | NationalLeague(_, country) ->
+                          { topComp with
+                              Type = NationalLeague(LeagueLevel 1, country)
+                              ClubIds = [ top ] }
+                      | _ -> topComp
+
+                  let newId = (before.Competitions |> Map.keys |> Seq.max) + 1<competitionId>
+
+                  let after =
+                      { before with
+                          Competitions =
+                              before.Competitions
+                              |> Map.add
+                                  topId
+                                  { topComp with
+                                      ClubIds = topComp.ClubIds |> List.filter ((<>) top) }
+                              |> Map.add newId lower }
+
+                  let cut = Economy.applyRelegationClauses config before after
+
+                  let salaries clubId (gs: GameState) =
+                      gs.Players.Values
+                      |> Seq.choose (fun p ->
+                          match p.Affiliation with
+                          | Contracted(c, contract) when c = clubId -> Some(p.Id, contract.Salary)
+                          | _ -> None)
+                      |> Map.ofSeq
+
+                  let keep = 1m - decimal config.RelegationWageCut
+
+                  Expect.isNonEmpty (salaries top before |> Map.toList) "the relegated club has contracts"
+
+                  let cutSalaries = salaries top cut
+
+                  for KeyValue(pid, salary) in salaries top before do
+                      Expect.equal
+                          cutSalaries[pid]
+                          (Money.ofDecimal (Decimal.Round(Money.toDecimal salary * keep, 2)))
+                          "the wage falls by the clause"
+
+                  Expect.equal (salaries stays cut) (salaries stays before) "a club that stays keeps its wages" ]
+
+    let renewalTests =
+        let player skill salary =
+            let p = (generated ()).Players |> Map.toSeq |> Seq.map snd |> Seq.head
+            { p with CurrentSkill = skill }, salary
+
+        testList
+            "renewal wages"
+            [ testCase "an underpaid player renews at the wage his skill commands"
+              <| fun _ ->
+                  let p, current = player 120 1_000m<eur>
+
+                  Expect.equal
+                      (ContractRules.renewalSalary 1.1 current p)
+                      (Player.playerSalary 120)
+                      "the market wage, since a raise on the old wage falls short of it"
+
+              testCase "a fairly paid player renews with a raise"
+              <| fun _ ->
+                  let market = Player.playerSalary 120
+                  let p, current = player 120 market
+
+                  Expect.equal (ContractRules.renewalSalary 1.1 current p) (1.1m * market) "a tenth over his wage"
+
+              testCase "a declining veteran renews at most a raise over the wage his skill commands now"
+              <| fun _ ->
+                  let market = Player.playerSalary 90
+                  let p, current = player 90 (3m * market)
+
+                  Expect.equal
+                      (ContractRules.renewalSalary 1.1 current p)
+                      (1.1m * market)
+                      "the pay of his prime does not carry into the new deal" ]
+
     let tests =
         testList
             "FootballEngine.Core.World.Economy"
-            [ gateTests; weeklyTests; budgetTests; crisisTests; wageRoomTests; configTests ]
+            [ gateTests
+              weeklyTests
+              budgetTests
+              crisisTests
+              wageRoomTests
+              configTests
+              dividendTests
+              relegationTests
+              renewalTests ]

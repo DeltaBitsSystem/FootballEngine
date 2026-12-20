@@ -258,6 +258,17 @@ module ContractRules =
     let releaseClauseOf (player: Player) : Money option =
         Player.contractOf player |> Option.bind _.Clauses.ReleaseClause
 
+    /// The wage a renewal pays: a `raise` over the old wage, but never below the wage the player's skill commands now
+    /// and never above `raise` over it. A raise on the old wage alone compounded every renewal, so a declining veteran
+    /// kept the pay of his prime and lower-division wage bills outgrew their income within a few seasons.
+    let renewalSalary (raise: float) (current: Money) (p: Player) : Money =
+        let market = Player.playerSalary p.CurrentSkill
+
+        let raised (wage: Money) =
+            Money.ofDecimal (Decimal.Round(decimal raise * Money.toDecimal wage, 2))
+
+        max market (min (raised current) (raised market))
+
     /// A player has outgrown his contract when he has grown WageSkillRise points since he joined and earns less than
     /// WageSalaryShare of the wage his skill now commands. The user's squad raises it as a situation; an AI club
     /// answers it at its contract desk.

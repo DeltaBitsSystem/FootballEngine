@@ -369,6 +369,85 @@ module Economy =
         | None -> Money.zero
         | Some club -> expectedFor config (leagueIndex gs) club
 
+    /// The dividend `club`'s owners take at the roll: DividendShare of its cash above DividendReserveRevenueShare of a
+    /// year's expected income, rounded down to the cent. Zero for a club with no more than that in the bank.
+    let dividendFor (config: EconomyConfig) (leagues: Map<ClubId, int * int>) (club: Club) : Money =
+        let reserve =
+            expectedFor config leagues club * decimal config.DividendReserveRevenueShare
+
+        let excess =
+            club.Finance.Cash - max reserve club.Finance.BoardPolicy.MinimumCashReserve
+
+        if club.Kind <> ClubKind.Professional || excess <= Money.zero then
+            Money.zero
+        else
+            Money.ofDecimal (Math.Floor(Money.toDecimal excess * decimal config.DividendShare * 100m) / 100m)
+
+    /// The owners of every professional club with cash above its reserve take their dividend; run at the season roll,
+    /// before the budgets read the cash that is left.
+    let payDividends (config: EconomyConfig) (gs: GameState) : GameState =
+        let leagues = leagueIndex gs
+
+        let changed =
+            gs.Clubs
+            |> Map.toList
+            |> List.choose (fun (clubId, club) ->
+                let dividend = dividendFor config leagues club
+
+                if dividend <= Money.zero then
+                    None
+                else
+                    Finance.recordExpense
+                        gs.CurrentDate
+                        $"dividend:{int clubId}:{gs.Season}"
+                        (LedgerCause.Paid LedgerItem.Dividend)
+                        LedgerItem.Dividend
+                        dividend
+                        (Some LedgerParty.Owners)
+                        club.Finance
+                    |> Result.toOption
+                    |> Option.map (fun finance -> clubId, { club with Finance = finance }))
+
+        { gs with
+            Clubs = changed |> List.fold (fun clubs (id, club) -> Map.add id club clubs) gs.Clubs }
+
+    /// The relegation clause of every contract at a club that `after`'s leagues place below where `before`'s had it:
+    /// the player's wage falls by RelegationWageCut, rounded to the cent. A club in no league in either season has
+    /// nothing to compare and keeps its contracts.
+    let applyRelegationClauses (config: EconomyConfig) (before: GameState) (after: GameState) : GameState =
+        let levelsBefore = leagueIndex before
+        let levelsAfter = leagueIndex after
+
+        let relegated =
+            levelsAfter
+            |> Map.filter (fun clubId (level, _) ->
+                match levelsBefore |> Map.tryFind clubId with
+                | Some(previous, _) -> level > previous
+                | None -> false)
+
+        if relegated.IsEmpty then
+            after
+        else
+            let keep = 1m - decimal config.RelegationWageCut
+
+            { after with
+                Players =
+                    after.Players
+                    |> Map.map (fun _ p ->
+                        match p.Affiliation with
+                        | Contracted(clubId, contract) when relegated.ContainsKey clubId ->
+                            { p with
+                                Affiliation =
+                                    Contracted(
+                                        clubId,
+                                        { contract with
+                                            Salary =
+                                                Money.ofDecimal (
+                                                    Decimal.Round(Money.toDecimal contract.Salary * keep, 2)
+                                                ) }
+                                    ) }
+                        | _ -> p) }
+
     /// The weekly upkeep of each professional club's ground: a share of its expected income, so a bigger club runs a
     /// bigger ground, plus the upkeep of every level of its academy, training centre and scouting network. A national
     /// squad has no facilities of its own.
@@ -403,11 +482,35 @@ module Economy =
         elif club.Finance.Cash < Money.zero then Strained
         else Healthy
 
+    /// The annual bill a club pays whoever plays: its staff and the upkeep of its ground and facilities.
+    let annualFixedCosts (config: EconomyConfig) (infrastructure: InfrastructureConfig) (gs: GameState) =
+        let staff = weeklyStaffBills gs
+        let facilities = weeklyFacilitiesBills config infrastructure gs
+
+        fun (clubId: ClubId) ->
+            let weekly (bills: Map<ClubId, Money>) =
+                bills |> Map.tryFind clubId |> Option.defaultValue Money.zero
+
+            Finance.annualWage (weekly staff + weekly facilities)
+
+    /// The player wage bill a club's income can carry: WageRevenueRatio of expected income covers every recurring cost,
+    /// so the staff and facilities bills come out of it first. A third-division club whose coaches and academy take a
+    /// quarter of its income has that much less for its squad; reading the ratio as players alone left those clubs
+    /// spending past their income.
+    let playerWagePlan (config: EconomyConfig) (expected: Money) (annualFixed: Money) : Money =
+        max Money.zero (expected * decimal config.WageRevenueRatio - annualFixed)
+
     /// Sets the season's spending limits from expected income; run at world generation and at each season start.
     /// Renewals read the wage budget set here, so the season roll runs it before any contract is offered.
-    let resetBudgets (config: EconomyConfig) (identity: IdentityConfig) (gs: GameState) : GameState =
+    let resetBudgets
+        (config: EconomyConfig)
+        (infrastructure: InfrastructureConfig)
+        (identity: IdentityConfig)
+        (gs: GameState)
+        : GameState =
         let leagues = leagueIndex gs
         let bills = weeklyPlayerBills gs
+        let fixedCosts = annualFixedCosts config infrastructure gs
 
         let budgeted =
             gs.Clubs
@@ -444,7 +547,7 @@ module Economy =
                     | Strained -> risk
 
                 let wageBudget =
-                    (expected * decimal config.WageRevenueRatio + surplus)
+                    (playerWagePlan config expected (fixedCosts clubId) + surplus)
                     * decimal policy
                     * (if level = Crisis then decimal config.CrisisWageCut else 1m)
 

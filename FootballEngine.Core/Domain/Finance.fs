@@ -27,6 +27,7 @@ type LedgerItem =
     | Sponsorship
     | CompetitionPrize
     | OwnerCapital
+    | Dividend
     | Infrastructure
 
 /// Why a ledger line was posted.

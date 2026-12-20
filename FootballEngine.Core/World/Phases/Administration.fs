@@ -177,7 +177,12 @@ module Administration =
         let board = config.Board
 
         let expected = Economy.expectedAnnualRevenue config.Economy gs clubId
-        let wageCap = expected * decimal config.Economy.WageRevenueRatio
+
+        let wageCap =
+            Economy.playerWagePlan
+                config.Economy
+                expected
+                (Economy.annualFixedCosts config.Economy config.Infrastructure gs clubId)
 
         let gs = deductPoints board.AdministrationPointDeduction clubId gs
         let gs = capContracts board.AdministrationWageCeiling clubId gs

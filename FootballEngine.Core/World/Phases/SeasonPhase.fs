@@ -178,9 +178,13 @@ module SeasonPhase =
         // Objectives are read after the regenerated calendar, so each club is judged in the league it will play in.
         |> Reputation.setObjectives config.Board
         |> Administration.settlePendingDeductions
+        // A relegated club's contracts fall by their relegation clause before its budget reads the bill.
+        |> Economy.applyRelegationClauses config.Economy state
         // Deals that ran out are signed again at the club's new standing before the budgets count on them.
         |> fun s -> Economy.signSponsors config.Economy config.Sponsor false s.Season s
-        |> Economy.resetBudgets config.Economy config.Identity
+        // The owners take their share of a hoard before the budgets count the cash that is left.
+        |> Economy.payDividends config.Economy
+        |> Economy.resetBudgets config.Economy config.Infrastructure config.Identity
         // Free moves agreed in the spring take effect before any contract expires, so those players are not renewed.
         |> ContractDesk.applyPreContracts config.Market
         |> Population.renewExpiring config.Market config.Identity config.Population closingSeason closingDate

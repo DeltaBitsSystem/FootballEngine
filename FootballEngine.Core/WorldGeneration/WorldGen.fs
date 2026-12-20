@@ -695,6 +695,9 @@ module WorldGen =
 
                         // The first season's objectives come from the same expected finish as every later one.
                         gs
-                        |> FootballEngine.World.Economy.resetBudgets config.Economy config.Identity
+                        |> FootballEngine.World.Economy.resetBudgets
+                            config.Economy
+                            config.Infrastructure
+                            config.Identity
                         |> FootballEngine.World.Phases.Reputation.setObjectives config.Board
                         |> Ok)

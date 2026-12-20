@@ -292,8 +292,7 @@ module Population =
                                 let current =
                                     Player.contractOf p |> Option.map _.Salary |> Option.defaultValue Money.zero
 
-                                let salary =
-                                    max (decimal config.RenewRaise * current) (Player.playerSalary p.CurrentSkill)
+                                let salary = ContractRules.renewalSalary config.RenewRaise current p
 
                                 let wage = Finance.annualWage salary
 
