@@ -9,6 +9,8 @@ open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Domain
+open FootballEngine.Settings
+open FootballEngine.World
 open FootballEngine.Views.Ui
 open Fenix.Icons
 
@@ -190,6 +192,15 @@ module FinancesView =
             let finance = club.Finance
             let forecast = Finance.forecast finance
 
+            let dividendReserve =
+                let economy =
+                    (BalanceResolver.effectiveBalance (Some state.Settings.Save)).World.Engine.Economy
+
+                max
+                    finance.BoardPolicy.MinimumCashReserve
+                    (Economy.expectedAnnualRevenue economy gs gs.UserClubId
+                     * decimal economy.DividendReserveRevenueShare)
+
             let obligations =
                 finance.Obligations
                 |> List.filter (fun obligation ->
@@ -230,7 +241,15 @@ module FinancesView =
                       [ widthFill; gap 10f; wrap Wrap ]
                       [ fact TranslationKey.FinanceReservations (string finance.Reservations.Length)
                         fact TranslationKey.FinanceObligations (string obligations.Length)
-                        fact TranslationKey.FinanceDebt (Formatters.money finance.Debt) ]
+                        fact TranslationKey.FinanceDebt (Formatters.money finance.Debt)
+                        fact TranslationKey.FinanceDividendReserve (Formatters.money dividendReserve) ]
+                  Ui.body
+                      11.5f
+                      Palette.textDim
+                      (Localization.resolve
+                          TranslationKey.FinanceDividendHint
+                          [ "reserve", Formatters.money dividendReserve ])
+                      []
                   Toggle.create state.Finance.ShowObligations (tr TranslationKey.FinanceShowObligations) [] (fun _ ->
                       dispatch (FinanceMsg FinanceMsg.ToggleObligations))
                   if state.Finance.ShowObligations then

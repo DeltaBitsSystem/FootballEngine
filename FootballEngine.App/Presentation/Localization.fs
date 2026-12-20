@@ -278,6 +278,8 @@ type TranslationKey =
     | FinanceReservations
     | FinanceObligations
     | FinanceDebt
+    | FinanceDividendReserve
+    | FinanceDividendHint
     | FinanceLedger
     | FinanceLedgerEmpty
     | LedgerIncome
@@ -1709,6 +1711,10 @@ module Localization =
           TranslationKey.FinanceReservations, "Reservas activas", "Active reservations"
           TranslationKey.FinanceObligations, "Obligaciones pendientes", "Pending obligations"
           TranslationKey.FinanceDebt, "Deuda", "Debt"
+          TranslationKey.FinanceDividendReserve, "Reserva antes de dividendo", "Reserve before dividend"
+          TranslationKey.FinanceDividendHint,
+          "Al cierre de cada temporada, los dueños retiran la mitad de la caja que supere {reserve} (un año de ingresos esperados). Invertir en el plantel la mantiene en el club.",
+          "At each season's close, the owners take half of the cash above {reserve} (a year of expected income). Spending it on the squad keeps it in the club."
           TranslationKey.FinanceLedger, "Últimas operaciones", "Recent operations"
           TranslationKey.FinanceLedgerEmpty,
           "Todavía no hubo movimientos de caja esta temporada.",
