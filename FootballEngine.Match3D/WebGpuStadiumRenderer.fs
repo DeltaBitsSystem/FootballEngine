@@ -6,6 +6,7 @@ open System
 open System.IO
 open System.Numerics
 open Fenix.Gpu
+open Fenix.Render
 open Fenix.Engine.Render.WebGPU
 open FootballEngine.Client.Views.Components
 open Microsoft.FSharp.NativeInterop
@@ -88,7 +89,21 @@ type WebGpuStadiumRenderer
     let mutable showPitchControl = false
     let mutable hudInsets = MatchHudInsets.zero
     let mutable disposed = false
-    let pacing = FramePacing(startupClock)
+    let frameRate = FrameRateMeter()
+    let mutable frameIndex = 0L
+    // One slot per GPU pass: the shadow pass alone records up to three, and bloom one per mip.
+    let maxTimedPasses = 64
+    let mutable passTimer: GpuPassTimer option = None
+
+    let gpuMs (name: string) =
+        match passTimer with
+        | Some timer -> timer.Latest name
+        | None -> None
+
+    let timeAs (encoder: GpuEncoder) (name: string) =
+        match passTimer with
+        | Some timer -> encoder.TimeAs(timer, name)
+        | None -> ()
 
     let configureSurface (width: uint32) (height: uint32) =
         surfaceWidth <- width
@@ -267,6 +282,20 @@ type WebGpuStadiumRenderer
             invalidOp $"The match viewer asset folder was not found: {assetDirectory}"
 
         let cache = owner.Own(new RenderPipelineCache())
+        passTimer <- GpuPassTimer.TryCreate(gpu, maxTimedPasses) |> Option.map owner.Own
+        let capabilities = gpu.Capabilities
+
+        let has feature =
+            List.contains feature capabilities.Features
+
+        ViewerDiagnostics.publishAdapter
+            { AdapterName = capabilities.AdapterName
+              Backend = capabilities.Backend
+              TimestampQuery = capabilities.Timestamps
+              TextureCompressionBC = has "TextureCompressionBC"
+              IndirectFirstInstance = has "IndirectFirstInstance"
+              Float32Filterable = has "Float32Filterable"
+              TimestampPeriodNs = passTimer |> Option.map _.NanosecondsPerTick }
 
         let width = uint32 (max 1 initialWidth)
         let height = uint32 (max 1 initialHeight)
@@ -394,7 +423,9 @@ type WebGpuStadiumRenderer
             let sceneUploadMs =
                 Diagnostics.Stopwatch.GetElapsedTime(sceneStarted).TotalMilliseconds
 
+            passTimer |> Option.iter _.BeginFrame()
             let hudStarted = Diagnostics.Stopwatch.GetTimestamp()
+            timeAs encoder "HudUpdate"
 
             let overlay =
                 reading
@@ -407,12 +438,14 @@ type WebGpuStadiumRenderer
                 frame,
                 stats,
                 (if showFps || ViewerDiagnostics.profilingHud () then
-                     pacing.Performance
+                     frameRate.Reading
                  else
                      None),
                 overlay,
                 hudInsets
             )
+
+            encoder.StopTiming()
 
             if showPitchControl then
                 pitchControl.Value.Update(frame, scene.Camera.ViewProjection, stats.HomeColor, stats.AwayColor)
@@ -432,7 +465,7 @@ type WebGpuStadiumRenderer
                   Draws = draws ()
                   ShowGrassDetail = showGrassDetail }
 
-            let passTimings = Array.zeroCreate<PassTiming> (plan.Length + 3)
+            let passTimings = Array.zeroCreate<PassTiming> (plan.Length + 2)
 
             passTimings[0] <-
                 { Name = "SceneUpload"
@@ -441,31 +474,46 @@ type WebGpuStadiumRenderer
 
             passTimings[1] <-
                 { Name = "HudUpdate"
-                  GpuMs = None
+                  GpuMs = gpuMs "HudUpdate"
                   CpuMs = hudUpdateMs }
 
             for i = 0 to plan.Length - 1 do
                 let t0 = Diagnostics.Stopwatch.GetTimestamp()
+                timeAs encoder passNames[i]
                 FrameEncoder.encode encoding plan[i]
+                encoder.StopTiming()
                 let passMs = Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds
 
+                // GPU times are read back asynchronously, so they describe a frame two or three presents ago.
                 passTimings[i + 2] <-
                     { Name = passNames[i]
-                      GpuMs = None
+                      GpuMs = gpuMs passNames[i]
                       CpuMs = passMs }
 
+            passTimer |> Option.iter (fun timer -> timer.Resolve encoder)
             gpu.Poll(false)
-
-            passTimings[plan.Length + 2] <-
-                { Name = "SubmitPresent"
-                  GpuMs = None
-                  CpuMs = 0.0 }
 
             let cpuFrameMs =
                 Diagnostics.Stopwatch.GetElapsedTime(frameStarted).TotalMilliseconds
 
             presented <- true
-            pacing.Presented(surfaceWidth, surfaceHeight, cpuFrameMs, passTimings)
+
+            match frameRate.Presented startupClock.Elapsed.TotalMilliseconds with
+            | Some interval ->
+                ViewerDiagnostics.record
+                    { FrameIndex = frameIndex
+                      Width = int surfaceWidth
+                      Height = int surfaceHeight
+                      FrameIntervalMs = interval
+                      CpuFrameMs = cpuFrameMs
+                      GpuTotalMs = passTimer |> Option.bind _.LatestTotal
+                      Passes = passTimings }
+            | None ->
+                Diagnostics.Trace.WriteLine(
+                    $"Presented the first live FootballEngine stadium frame after {startupClock.Elapsed.TotalMilliseconds:F1} ms."
+                )
+
+            frameIndex <- frameIndex + 1L
 
         presented
 

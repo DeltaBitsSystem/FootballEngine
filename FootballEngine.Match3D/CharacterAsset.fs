@@ -3,8 +3,8 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.IO
 open System.Numerics
-open System.Security.Cryptography
 open System.Text.Json
+open Fenix.Engine.Core
 open SharpGLTF.Schema2
 open Fenix.Render
 open FootballEngine.Client.Animation
@@ -93,10 +93,10 @@ module CharacterAsset =
             invalidData "Unsupported character or rig schema. Rebuild the first-party pack."
 
         let expectedHash = manifest.GetProperty("file").GetProperty("sha256").GetString()
-        let actualHash = SHA256.HashData(File.ReadAllBytes path) |> Convert.ToHexString
 
-        if not (String.Equals(expectedHash, actualHash, StringComparison.OrdinalIgnoreCase)) then
-            invalidData "Character GLB does not match its motion manifest."
+        match AssetFile.readVerified path expectedHash with
+        | Ok _ -> ()
+        | Error error -> invalidData (AssetError.describe error)
 
         let geometry = manifest.GetProperty("rigGeometry")
 
@@ -105,7 +105,7 @@ module CharacterAsset =
             || not (
                 String.Equals(
                     geometry.GetProperty("glbSha256").GetString(),
-                    actualHash,
+                    expectedHash,
                     StringComparison.OrdinalIgnoreCase
                 )
             )
@@ -147,11 +147,11 @@ module CharacterAsset =
 
         let readMip (name: string, sha: string, expectedSize) =
             let texturePath = Path.Combine(Path.GetDirectoryName path, name)
-            let bytes = File.ReadAllBytes texturePath
-            let hash = SHA256.HashData(bytes) |> Convert.ToHexString
 
-            if not (String.Equals(hash, sha, StringComparison.OrdinalIgnoreCase)) then
-                invalidData $"Character texture '{name}' does not match the manifest."
+            let bytes =
+                match AssetFile.readVerified texturePath sha with
+                | Ok bytes -> bytes
+                | Error error -> invalidData (AssetError.describe error)
 
             match Png.decode bytes with
             | Error err -> invalidData $"Cannot decode character texture '{name}': {err}"

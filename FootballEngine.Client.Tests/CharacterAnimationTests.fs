@@ -716,7 +716,7 @@ let tests =
 
                   match CharacterAsset.load (Path.Combine(directory, "player.glb")) with
                   | Error message ->
-                      Expect.stringContains message "does not match the manifest" "texture integrity failure"
+                      Expect.stringContains message "does not match its manifest" "texture integrity failure"
                   | Ok _ -> failtest "modified texture was accepted"
               finally
                   Directory.Delete(directory, true))

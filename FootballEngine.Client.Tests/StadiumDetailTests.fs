@@ -240,7 +240,8 @@ let tests =
                       Expect.isEmpty shared $"{id} LOD{lod}: boxes welded along an edge")
           testCase "the shader draws the bezel as high as the kit authors it" (fun _ ->
               let shader =
-                  File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Match3D", "Shaders", "StadiumScene.wgsl"))
+                  ViewerShaders.source "StadiumScene"
+                  |> Option.defaultWith (fun () -> failtest "StadiumScene")
 
               let found =
                   Text.RegularExpressions.Regex.Match(shader, @"LED_FASCIA_BEZEL: f32 = ([0-9.]+);")

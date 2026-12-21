@@ -290,9 +290,8 @@ module FootGroundingTests =
             [ testCase "the scene shader draws the CPU skinning palette as it comes, with no second stature scale"
               <| fun _ ->
                   let shader =
-                      File.ReadAllText(
-                          Path.Combine(AppContext.BaseDirectory, "Match3D", "Shaders", "StadiumScene.wgsl")
-                      )
+                      ViewerShaders.source "StadiumScene"
+                      |> Option.defaultWith (fun () -> failtest "StadiumScene")
 
                   // The palette already carries the player's stature; the dress once scaled the skinned body again.
                   Expect.isFalse (shader.Contains "stature") "the athlete vertex stage applies no stature of its own"

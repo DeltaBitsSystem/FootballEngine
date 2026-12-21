@@ -734,7 +734,7 @@ module ShotsRunner =
                                 writer.WriteNumber("fps", Math.Round(stats.Fps, 1))
                                 writer.WriteNumber("frameIntervalMs", Math.Round(stats.FrameIntervalMs, 3))
                                 writer.WriteNumber("cpuFrameMs", Math.Round(stats.CpuFrameMs, 3))
-                                writer.WriteBoolean("gpuTimingAvailable", stats.GpuTimingAvailable)
+                                writer.WriteBoolean("gpuTimingAvailable", stats.GpuTotalMs.IsSome)
 
                                 match stats.GpuTotalMs with
                                 | Some total -> writer.WriteNumber("gpuTotalMs", Math.Round(total, 3))

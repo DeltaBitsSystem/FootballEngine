@@ -4,8 +4,8 @@ open System
 open System.Collections.Generic
 open System.IO
 open System.Numerics
-open System.Security.Cryptography
 open System.Text.Json
+open Fenix.Engine.Core
 open System.Text.RegularExpressions
 open System.Threading.Tasks
 open SharpGLTF.Schema2
@@ -207,14 +207,12 @@ module StadiumKit =
         target
 
     let private decodePng (path: string) (expectedSha: string option) (size: int) =
-        let bytes = File.ReadAllBytes path
-
-        match expectedSha with
-        | Some sha when
-            not (String.Equals(sha, Convert.ToHexString(SHA256.HashData bytes), StringComparison.OrdinalIgnoreCase))
-            ->
-            invalidData $"Kit texture '{Path.GetFileName path}' does not match kit.json."
-        | _ -> ()
+        let bytes =
+            match expectedSha with
+            | Some sha ->
+                AssetFile.readVerified path sha
+                |> Result.defaultWith (fun error -> invalidData (AssetError.describe error))
+            | None -> File.ReadAllBytes path
 
         match Png.decode bytes with
         | Error err -> invalidData $"Cannot decode kit texture '{Path.GetFileName path}': {err}"
@@ -363,17 +361,11 @@ module StadiumKit =
         let glbPath = Path.Combine(directory, "stadium-kit.glb")
 
         match sha "stadium-kit.glb" with
-        | Some expected when
-            not (
-                String.Equals(
-                    expected,
-                    Convert.ToHexString(SHA256.HashData(File.ReadAllBytes glbPath)),
-                    StringComparison.OrdinalIgnoreCase
-                )
-            )
-            ->
-            invalidData "stadium-kit.glb does not match kit.json."
-        | _ -> ()
+        | Some expected ->
+            AssetFile.readVerified glbPath expected
+            |> Result.defaultWith (fun error -> invalidData (AssetError.describe error))
+            |> ignore
+        | None -> ()
 
         let model = ModelRoot.Load glbPath
 

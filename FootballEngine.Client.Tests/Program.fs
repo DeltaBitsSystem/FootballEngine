@@ -56,6 +56,8 @@ let main argv =
               Match3DSceneTests.tests
               Match3DFrameTests.tests
               StadiumGeometryTests.tests
+              GoalNetClothTests.tests
               StadiumDetailTests.tests
               BoardsTests.tests
-              PlayReadingTests.tests ])
+              PlayReadingTests.tests
+              CrowdMeshTests.tests ])

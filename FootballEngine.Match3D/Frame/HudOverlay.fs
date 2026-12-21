@@ -72,12 +72,10 @@ type HudOverlay
             let owner = new GpuOwner()
 
             try
-                let source =
-                    match ShaderLibrary.readFile "MatchHud.wgsl" with
-                    | Ok s -> s
+                let shader =
+                    match ViewerShaders.build gpu "MatchHud" [] with
+                    | Ok shader -> owner.Own shader
                     | Error e -> raise (GpuException e)
-
-                let shader = owner.Own(gpu.CreateShader("match HUD", source))
 
                 let layout =
                     owner.Own(

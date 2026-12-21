@@ -3,8 +3,8 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.IO
 open System.Numerics
-open System.Security.Cryptography
 open System.Text.Json
+open Fenix.Engine.Core
 
 type HdrLightingSettings =
     { ExposureStops: float32
@@ -182,24 +182,19 @@ module HdrLighting =
                     entry
                     |> Option.defaultWith (fun () -> raise (InvalidDataException $"Missing HDR manifest entry: {name}"))
 
-                use stream = File.OpenRead(Path.Combine(directory, name))
+                let path = Path.Combine(directory, name)
 
                 // Reject oversized or truncated packs before allocating from untrusted on-disk lengths.
-                if stream.Length <> int64 length || entry.GetProperty("bytes").GetInt32() <> length then
+                if
+                    FileInfo(path).Length <> int64 length
+                    || entry.GetProperty("bytes").GetInt32() <> length
+                then
                     raise (InvalidDataException $"HDR texture length mismatch: {name}")
 
-                let data = Array.zeroCreate<byte> length
-                stream.ReadExactly(data.AsSpan())
-                let hash = SHA256.HashData data |> Convert.ToHexString
-
-                if
-                    data.Length <> length
-                    || entry.GetProperty("bytes").GetInt32() <> length
-                    || not (
-                        String.Equals(hash, entry.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase)
-                    )
-                then
-                    raise (InvalidDataException $"HDR texture integrity failure: {name}")
+                let data =
+                    match AssetFile.readVerified path (entry.GetProperty("sha256").GetString()) with
+                    | Ok data -> data
+                    | Error error -> raise (InvalidDataException(AssetError.describe error))
 
                 for offset in 0..2 .. data.Length - 2 do
                     let value =
@@ -231,7 +226,7 @@ module HdrLighting =
                   LutSize = 128
                   SkyWidth = 2048
                   SkyHeight = 1024
-                  ManifestSha256 = SHA256.HashData manifestBytes |> Convert.ToHexString
+                  ManifestSha256 = AssetFile.sha256Hex (ReadOnlySpan manifestBytes)
                   SunDirection = sunDirection
                   Environment = read "environment.bin" (128 * 64 * 7 * 8)
                   Brdf = read "brdf.bin" (128 * 128 * 4)

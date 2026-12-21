@@ -4,6 +4,9 @@
         FootballEngine.Client/Assets/MatchViewer/player.glb \
         FootballEngine.Client/Assets/MatchViewer/crowd.bin
 
+Output is a ChunkFile (magic FECRWD02, content version 1): chunks VARS, VERT and INDX, see
+FootballEngine.Match3D/ViewerMesh.fs.
+
 Generates 4 distinct human spectator variants (2 male, 2 female) with:
 - varied natural seated poses (hands on lap, arms crossed, leaning forward, relaxed open posture);
 - full-length trousers (no bare knees or football socks) and grounded sneakers on the tread floor;
@@ -12,6 +15,7 @@ Generates 4 distinct human spectator variants (2 male, 2 female) with:
 - real ProAthlete 2K UVs and smooth normals at 3 LODs (~1900 / ~360 / ~110 tris) for 120+ FPS.
 """
 
+import hashlib
 import math
 import pathlib
 import struct
@@ -21,8 +25,9 @@ import bpy
 import bmesh
 from mathutils import Matrix, Vector
 
-MAGIC = b"FECRWD01"
-VERSION = 3
+MAGIC = b"FECRWD02"
+CONTENT_VERSION = 1
+CONTAINER_VERSION = 1
 
 
 def material_of_mesh(obj):
@@ -328,6 +333,35 @@ def build_variant(glb_path, female: bool, pose_kind: str):
     return lod0, lod1, lod2
 
 
+def chunk_file_bytes(magic: bytes, content_version: int, chunks):
+    """Writes the ChunkFile container read by ChunkFile.read in Fenix.Engine.Core/Assets.fs."""
+    assert len(magic) == 8
+    header_bytes, entry_bytes, hash_bytes = 24, 24, 32
+
+    def align16(value):
+        return (value + 15) & ~15
+
+    offsets = []
+    offset = align16(header_bytes + len(chunks) * entry_bytes)
+    for _, payload in chunks:
+        offsets.append(offset)
+        offset = align16(offset + len(payload))
+    payload_end = offset
+
+    buf = bytearray(payload_end)
+    buf[0:8] = magic
+    struct.pack_into("<III", buf, 8, CONTAINER_VERSION, content_version, len(chunks))
+    for index, (chunk_id, payload) in enumerate(chunks):
+        assert len(chunk_id) == 4
+        at = header_bytes + index * entry_bytes
+        buf[at:at + 4] = chunk_id
+        struct.pack_into("<QQ", buf, at + 8, offsets[index], len(payload))
+        buf[offsets[index]:offsets[index] + len(payload)] = payload
+
+    body = bytes(buf)
+    return body + hashlib.sha256(body).digest()
+
+
 def pack_crowd(variants, out_path: pathlib.Path):
     all_verts = []
     all_indices = []
@@ -343,19 +377,22 @@ def pack_crowd(variants, out_path: pathlib.Path):
             entry.extend((ifirst, len(li)))
         meta.append(tuple(entry))
 
-    buf = bytearray()
-    buf += MAGIC
-    buf += struct.pack("<IIII", VERSION, len(variants), len(all_verts), len(all_indices))
-    for entry in meta:
-        buf += struct.pack("<IIIIII", *entry)
-    for px, py, pz, nx, ny, nz, u, v, mat_id in all_verts:
-        buf += struct.pack("<ffffffffI", px, py, pz, nx, ny, nz, u, v, mat_id)
-    for idx in all_indices:
-        buf += struct.pack("<I", idx)
+    variants_payload = b"".join(struct.pack("<IIIIII", *entry) for entry in meta)
+    vertices_payload = b"".join(
+        struct.pack("<ffffffffI", px, py, pz, nx, ny, nz, u, v, mat_id)
+        for px, py, pz, nx, ny, nz, u, v, mat_id in all_verts
+    )
+    indices_payload = struct.pack(f"<{len(all_indices)}I", *all_indices)
+
+    data = chunk_file_bytes(
+        MAGIC,
+        CONTENT_VERSION,
+        [(b"VARS", variants_payload), (b"VERT", vertices_payload), (b"INDX", indices_payload)],
+    )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(bytes(buf))
-    print(f"AUTHORED CROWD v3 (4 variants): {len(all_verts)} verts, {len(all_indices)//3} tris, {len(buf)} bytes -> {out_path}")
+    out_path.write_bytes(data)
+    print(f"AUTHORED CROWD FECRWD02 (4 variants): {len(all_verts)} verts, {len(all_indices)//3} tris, {len(data)} bytes -> {out_path}")
     for vi, (f0, c0, f1, c1, f2, c2) in enumerate(meta):
         print(f"  variant {vi}: LOD0={c0//3} tris, LOD1={c1//3} tris, LOD2={c2//3} tris")
 

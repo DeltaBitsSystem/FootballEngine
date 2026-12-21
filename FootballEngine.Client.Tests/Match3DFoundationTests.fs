@@ -38,22 +38,22 @@ let private sameOpaqueKey: PipelineKey =
 let tests =
     testList
         "Match3D foundation"
-        [ testCase "shader segments are concatenated in the order they are given" (fun _ ->
-              Expect.equal
-                  (ShaderLibrary.compose [ "constants;"; "lighting;"; "surface;" ])
-                  "constants;lighting;surface;"
-                  "order"
+        [ testCase "the viewer embeds every shader module the passes build from" (fun _ ->
+              for name in
+                  [ "StadiumScene"
+                    "EnvironmentLighting"
+                    "ShadowLighting"
+                    "AthleteSurface"
+                    "MatchBallSurface"
+                    "PitchSurface"
+                    "GrassDetail"
+                    "SkyBackground"
+                    "MatchHud"
+                    "PitchControlCompute"
+                    "PitchControlOverlay" ] do
+                  Expect.isSome (ViewerShaders.source name) $"{name} is embedded"
 
-              Expect.equal (ShaderLibrary.compose [ "b"; "a" ]) "ba" "reversed input stays reversed"
-              Expect.equal (ShaderLibrary.compose []) "" "no segments compose to empty source")
-          testCase "a missing shader file is reported with its name rather than a generic failure" (fun _ ->
-              let name = "NoSuchShaderForTests.wgsl"
-
-              match ShaderLibrary.readFile name with
-              | Error(ShaderCompile(file, message)) ->
-                  Expect.equal file name "file name is carried in the error"
-                  Expect.stringContains message "missing" "message says the file is missing"
-              | other -> failtestf "expected ShaderCompile for a missing file, got %A" other)
+              Expect.isNone (ViewerShaders.source "CameraUniform") "the camera struct is generated, not a file")
           testCase "an equal key returns the first pipeline and never builds a second one" (fun _ ->
               let released = ResizeArray<int>()
               use cache = new PipelineCache<PipelineKey, DisposableItem>()

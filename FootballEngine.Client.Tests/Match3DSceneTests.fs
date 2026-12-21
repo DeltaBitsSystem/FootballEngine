@@ -2,7 +2,6 @@ module FootballEngine.Client.Tests.Match3DSceneTests
 
 open System
 open System.Numerics
-open System.Text.RegularExpressions
 open Expecto
 open Fenix.Gpu
 open FootballEngine
@@ -92,136 +91,31 @@ let private expectBuilt (input: SceneInput) : SceneFrame =
 let private translationOf (matrix: Matrix4x4) =
     Vector3(matrix.M41, matrix.M42, matrix.M43)
 
-/// A WGSL struct member as the shader source declares it: name, byte offset from the start of the struct.
-type private WgslStruct =
-    { Members: (string * int) list
-      Size: int }
-
-let private wgslAlignment = 16
-
-let private roundUp (value: int) (alignment: int) =
-    (value + alignment - 1) / alignment * alignment
-
-/// Parses the camera struct line by line: each member sits on one line, and `array<...>` contains a comma that a
-/// single-regex split would break on.
-let private parseCameraStruct (source: string) : Result<WgslStruct, string> =
-    let body = Regex.Match(source, @"struct\s+Camera\s*\{(?<body>[^}]*)\}")
-
-    if not body.Success then
-        Error "struct Camera was not found in the shader source"
-    else
-        let members =
-            body.Groups["body"].Value.Split('\n')
-            |> Array.map (fun line -> line.Trim().TrimEnd(','))
-            |> Array.filter (fun line -> line.Contains ':')
-            |> Array.map (fun line ->
-                let separator = line.IndexOf ':'
-                line.Substring(0, separator).Trim(), line.Substring(separator + 1).Trim())
-            |> List.ofArray
-
-        let sizeOf (typeText: string) =
-            let arrayOfMatrices = Regex.Match(typeText, @"^array<mat4x4<f32>,\s*(\d+)>$")
-
-            match typeText with
-            | "mat4x4<f32>" -> Ok 64
-            | "vec4<f32>" -> Ok 16
-            | _ when arrayOfMatrices.Success -> Ok(64 * int arrayOfMatrices.Groups[1].Value)
-            | _ -> Error $"unsupported WGSL member type '{typeText}'"
-
-        let folded =
-            members
-            |> List.fold
-                (fun state (name, typeText) ->
-                    state
-                    |> Result.bind (fun (offsetAcc: (string * int) list, cursor: int) ->
-                        sizeOf typeText
-                        |> Result.map (fun size ->
-                            let offset = roundUp cursor wgslAlignment
-                            (name, offset) :: offsetAcc, offset + size)))
-                (Ok([], 0))
-
-        folded
-        |> Result.map (fun (reversed, end') ->
-            { Members = List.rev reversed
-              Size = roundUp end' wgslAlignment })
-
-/// Byte offsets the layout claims for each WGSL member, derived from the float32 element indices in UniformLayout.
-let private layoutOffsets =
-    [ "viewProjection", UniformLayout.viewProjection
-      "rootTransforms", UniformLayout.rootTransforms
-      "position", UniformLayout.position
-      "sunAndEnvironment", UniformLayout.sunAndEnvironment
-      "sunRadiance", UniformLayout.sunRadiance
-      "lightViewProjection", UniformLayout.lightViewProjection
-      "inverseViewProjection", UniformLayout.inverseViewProjection
-      "boardPerimeter", UniformLayout.boardPerimeter
-      "boardFascia", UniformLayout.boardFascia ]
-    |> List.map (fun (name, elementIndex) -> name, elementIndex * sizeof<float32>)
-
-let private layoutMismatches (actual: WgslStruct) (claimed: (string * int) list) (claimedSize: int) : string list =
-    let actualNames = actual.Members |> List.map fst
-    let claimedNames = claimed |> List.map fst
-
-    [ if actualNames <> claimedNames then
-          yield $"members {actualNames} do not match the layout's {claimedNames}"
-
-      for name, offset in actual.Members do
-          match List.tryFind (fun (claimedName, _) -> claimedName = name) claimed with
-          | Some(_, claimedOffset) when claimedOffset = offset -> ()
-          | Some(_, claimedOffset) -> yield $"{name} sits at byte {offset} in WGSL but the layout says {claimedOffset}"
-          | None -> yield $"{name} has no layout entry"
-
-      if actual.Size <> claimedSize then
-          yield $"struct is {actual.Size} bytes in WGSL but the layout says {claimedSize}" ]
-
-let private readCameraStruct () : WgslStruct =
-    match ShaderLibrary.readFile "CameraUniform.wgsl" with
-    | Error error -> failtest (GpuError.describe error)
-    | Ok source ->
-        match parseCameraStruct source with
-        | Error message -> failtest message
-        | Ok parsed -> parsed
-
 let tests =
     testList
         "Match3D scene"
-        [ testCase "camera uniform offsets and size match the WGSL Camera struct" (fun _ ->
-              let actual = readCameraStruct ()
+        [ testCase "the camera WGSL struct is generated from the layout the packer writes" (fun _ ->
+              let wgsl = CameraUniform.wgsl
+              Expect.stringContains wgsl "struct Camera {" "the struct"
 
-              let mismatches =
-                  layoutMismatches actual layoutOffsets (UniformLayout.elementCount * sizeof<float32>)
+              Expect.stringContains
+                  wgsl
+                  $"rootTransforms: array<mat4x4<f32>, {SceneRoot.count}>"
+                  "one root transform per scene root"
 
-              Expect.isEmpty mismatches "the uniform layout must mirror the shader's Camera struct")
-
-          testCase "a shifted uniform offset is reported by the layout comparison" (fun _ ->
-              let actual = readCameraStruct ()
-
-              // The baseline comes from the parsed shader, so the control still holds when the real layout has drifted.
-              let shifted =
-                  actual.Members
-                  |> List.map (fun (name, offset) ->
-                      if name = "sunRadiance" then
-                          name, offset + 4
-                      else
-                          name, offset)
-
-              let mismatches = layoutMismatches actual shifted actual.Size
-
-              Expect.hasLength mismatches 1 "exactly the shifted member should be reported"
-              Expect.stringContains (mismatches[0]) "sunRadiance" "the report must name the drifted member")
-
+              Expect.isLessThan (wgsl.IndexOf "position:") (wgsl.IndexOf "sunAndEnvironment:") "member order")
           testCase "uniform element indices equal the hand-derived WGSL byte offsets divided by four" (fun _ ->
               // Worked out by hand from the Camera struct: a 64-byte matrix, then 28 matrices (1792 bytes), then vectors.
-              Expect.equal UniformLayout.viewProjection 0 "viewProjection at byte 0"
-              Expect.equal UniformLayout.rootTransforms 16 "rootTransforms at byte 64"
-              Expect.equal UniformLayout.position 464 "position at byte 1856"
-              Expect.equal UniformLayout.sunAndEnvironment 468 "sunAndEnvironment at byte 1872"
-              Expect.equal UniformLayout.sunRadiance 472 "sunRadiance at byte 1888"
-              Expect.equal UniformLayout.lightViewProjection 476 "lightViewProjection at byte 1904"
-              Expect.equal UniformLayout.inverseViewProjection 492 "inverseViewProjection at byte 1968"
-              Expect.equal UniformLayout.boardPerimeter 508 "boardPerimeter at byte 2032"
-              Expect.equal UniformLayout.boardFascia 512 "boardFascia at byte 2048"
-              Expect.equal UniformLayout.elementCount 516 "the struct is 2064 bytes")
+              Expect.equal CameraUniform.viewProjection 0 "viewProjection at byte 0"
+              Expect.equal CameraUniform.rootTransforms 16 "rootTransforms at byte 64"
+              Expect.equal CameraUniform.position 464 "position at byte 1856"
+              Expect.equal CameraUniform.sunAndEnvironment 468 "sunAndEnvironment at byte 1872"
+              Expect.equal CameraUniform.sunRadiance 472 "sunRadiance at byte 1888"
+              Expect.equal CameraUniform.lightViewProjection 476 "lightViewProjection at byte 1904"
+              Expect.equal CameraUniform.inverseViewProjection 492 "inverseViewProjection at byte 1968"
+              Expect.equal CameraUniform.boardPerimeter 508 "boardPerimeter at byte 2032"
+              Expect.equal CameraUniform.boardFascia 512 "boardFascia at byte 2048"
+              Expect.equal CameraUniform.elementCount 516 "the struct is 2064 bytes")
 
           testCase "packCamera writes every named field at its layout offset" (fun _ ->
               let camera: CameraState =
@@ -263,18 +157,18 @@ let tests =
                     BoardPerimeter = Vector4(1.0f, 2.0f, 0.75f, 0.0f)
                     BoardFascia = Vector4(3.0f, 4.0f, 0.5f, 0.0f) }
 
-              let data = Array.zeroCreate<float32> UniformLayout.elementCount
-              UniformLayout.packCamera data scene
-              Expect.equal data[UniformLayout.viewProjection + 1] 2.0f "row-major M12 after M11"
-              Expect.equal data[UniformLayout.rootTransforms + 22 * 16 + 12] 22.0f "ball root translation X"
-              Expect.equal data[UniformLayout.position] 1.0f "camera position X"
-              Expect.equal data[UniformLayout.position + 3] 12.5f "wind clock sits in the w of position"
-              Expect.equal data[UniformLayout.sunAndEnvironment + 3] 0.5f "environment intensity sits in w"
-              Expect.equal data[UniformLayout.sunRadiance + 3] 0.0f "sunRadiance w is kept zero"
-              Expect.equal data[UniformLayout.lightViewProjection] 2.0f "light matrix M11"
-              Expect.equal data[UniformLayout.inverseViewProjection + 5] 0.5f "inverse matrix M22"
-              Expect.equal data[UniformLayout.boardPerimeter + 2] 0.75f "perimeter slide progress"
-              Expect.equal data[UniformLayout.boardFascia + 2] 0.5f "fascia slide progress")
+              let data = Array.zeroCreate<float32> CameraUniform.elementCount
+              CameraUniform.packCamera data scene
+              Expect.equal data[CameraUniform.viewProjection + 1] 2.0f "row-major M12 after M11"
+              Expect.equal data[CameraUniform.rootTransforms + 22 * 16 + 12] 22.0f "ball root translation X"
+              Expect.equal data[CameraUniform.position] 1.0f "camera position X"
+              Expect.equal data[CameraUniform.position + 3] 12.5f "wind clock sits in the w of position"
+              Expect.equal data[CameraUniform.sunAndEnvironment + 3] 0.5f "environment intensity sits in w"
+              Expect.equal data[CameraUniform.sunRadiance + 3] 0.0f "sunRadiance w is kept zero"
+              Expect.equal data[CameraUniform.lightViewProjection] 2.0f "light matrix M11"
+              Expect.equal data[CameraUniform.inverseViewProjection + 5] 0.5f "inverse matrix M22"
+              Expect.equal data[CameraUniform.boardPerimeter + 2] 0.75f "perimeter slide progress"
+              Expect.equal data[CameraUniform.boardFascia + 2] 0.5f "fascia slide progress")
 
           testCase "builder places 22 player roots, the ball, the stadium and the carrier marker" (fun _ ->
               let scene =
@@ -396,15 +290,15 @@ let tests =
               let second = expectBuilt input
 
               let pack scene =
-                  let data = Array.zeroCreate<float32> UniformLayout.elementCount
-                  UniformLayout.packCamera data scene
+                  let data = Array.zeroCreate<float32> CameraUniform.elementCount
+                  CameraUniform.packCamera data scene
                   data
 
               Expect.equal (pack first) (pack second) "packed uniform is stable"
 
               // The renderer reuses one scratch buffer: a pack over stale values must leave nothing of them behind.
-              let reused = Array.create UniformLayout.elementCount nanf
-              UniformLayout.packCamera reused first
+              let reused = Array.create CameraUniform.elementCount nanf
+              CameraUniform.packCamera reused first
               Expect.equal reused (pack first) "packing into a reused buffer overwrites every element"
 
               Expect.equal first.RootTransforms second.RootTransforms "root transforms are stable"

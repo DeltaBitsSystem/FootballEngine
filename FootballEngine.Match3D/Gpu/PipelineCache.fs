@@ -1,25 +1,22 @@
 namespace FootballEngine.Client.Match3D
 
 open System
-open System.IO
 open System.Runtime.InteropServices
 open Fenix.Gpu
 open Fenix.Engine.Render.WebGPU
 open Silk.NET.WebGPU
 
-module ShaderLibrary =
-    let compose (segments: string list) : string = String.Concat segments
+/// The viewer's WGSL, embedded in this assembly so a missing file cannot fail at runtime. Generated modules (the
+/// camera struct, constants decided in F#) are added per shader by name and pulled in with `#import`.
+module ViewerShaders =
+    let library = ShaderLibrary.ofAssembly (Reflection.Assembly.GetExecutingAssembly())
 
-    let shaderDirectory () =
-        Path.Combine(AppContext.BaseDirectory, "Match3D", "Shaders")
+    let source (name: string) = ShaderLibrary.tryFind name library
 
-    let readFile (name: string) : Result<string, GpuError> =
-        let path = Path.Combine(shaderDirectory (), name)
-
-        if File.Exists path then
-            Ok(File.ReadAllText path)
-        else
-            Error(ShaderCompile(name, $"the shader file is missing at {path}"))
+    let build (gpu: GpuDevice) (entry: string) (generated: (string * string) list) : Result<GpuShader, GpuError> =
+        generated
+        |> List.fold (fun shaders (name, text) -> ShaderLibrary.add name text shaders) library
+        |> ShaderLibrary.build gpu entry
 
 module GpuVertexLayout =
     let full: VertexBufferSpec =

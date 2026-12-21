@@ -3,6 +3,7 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Numerics
 open System.Runtime.InteropServices
+open Fenix.Engine.Core
 
 [<RequireQualifiedAccess>]
 type StadiumSurface =
@@ -87,12 +88,15 @@ module MatchBallMesh =
           Indices = indices }
 
 /// Seated human stadium crowd meshes (male and female anatomical variants authored from player.glb in Blender)
-/// loaded from `crowd.bin` (FECRWD01). Uv.x encodes body part (0 shirt, 1 trousers, 2 skin, 3 hair), Uv.y height AO,
-/// and Joints.x encodes the variant index (0 male, 1 female) for GPU instance filtering.
+/// loaded from `crowd.bin` (ChunkFile FECRWD02, written by Tools/MatchViewer3D/StadiumKit/author_crowd.py). Uv.x encodes
+/// body part (0 shirt, 1 trousers, 2 skin, 3 hair), Uv.y height AO, and Joints.x encodes the variant index (0 male,
+/// 1 female) for GPU instance filtering.
 module CrowdMesh =
     let instancedRoot = 0xfffffffeu
+    let private magic = "FECRWD02"
+    let private contentVersion = 1u
 
-    [<Struct>]
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
     type CrowdVariant =
         { Lod0First: uint32
           Lod0Count: uint32
@@ -101,82 +105,98 @@ module CrowdMesh =
           Lod2First: uint32
           Lod2Count: uint32 }
 
+    /// One authored vertex as stored in the VERT chunk: 36 bytes, no padding.
+    [<Struct; StructLayout(LayoutKind.Sequential)>]
+    type CrowdRawVertex =
+        { Px: float32
+          Py: float32
+          Pz: float32
+          Nx: float32
+          Ny: float32
+          Nz: float32
+          U: float32
+          V: float32
+          Surface: uint32 }
+
     type CrowdMeshData =
         { Vertices: GpuVertex array
           Indices: uint32 array
           Variants: CrowdVariant array }
 
-    let load (path: string) : Result<CrowdMeshData, string> =
-        if not (System.IO.File.Exists path) then
-            Error $"crowd mesh asset not found: {path}"
+    let private readChunks (path: string) (file: ChunkFile) =
+        match
+            ChunkFile.array<CrowdVariant> path "VARS" file,
+            ChunkFile.array<CrowdRawVertex> path "VERT" file,
+            ChunkFile.array<uint32> path "INDX" file
+        with
+        | Ok variants, Ok vertices, Ok indices -> Ok(variants, vertices, indices)
+        | Error error, _, _
+        | _, Error error, _
+        | _, _, Error error -> Error(AssetError.describe error)
+
+    let private validate
+        (path: string)
+        (variants: CrowdVariant array)
+        (raw: CrowdRawVertex array)
+        (indices: uint32 array)
+        =
+        let invalid message =
+            Error(AssetError.describe (AssetInvalid(path, message)))
+
+        let lodInside first count =
+            count % 3u = 0u && uint64 first + uint64 count <= uint64 indices.Length
+
+        if indices.Length % 3 <> 0 then
+            invalid $"its {indices.Length} indices are not whole triangles"
+        elif indices |> Array.exists (fun index -> uint64 index >= uint64 raw.Length) then
+            invalid $"an index addresses a vertex beyond the {raw.Length} vertices"
+        elif
+            variants
+            |> Array.exists (fun v ->
+                not (
+                    lodInside v.Lod0First v.Lod0Count
+                    && lodInside v.Lod1First v.Lod1Count
+                    && lodInside v.Lod2First v.Lod2Count
+                ))
+        then
+            invalid "a variant's LOD range lies outside the index buffer or is not whole triangles"
         else
-            try
-                let bytes = System.IO.File.ReadAllBytes path
-                use stream = new System.IO.MemoryStream(bytes, false)
-                use reader = new System.IO.BinaryReader(stream)
-                let magic = System.Text.Encoding.ASCII.GetString(reader.ReadBytes 8)
+            let vertices =
+                raw
+                |> Array.map (fun v ->
+                    { Position = Vector3(v.Px, v.Py, v.Pz)
+                      Normal = Vector3(v.Nx, v.Ny, v.Nz)
+                      Color = Vector4.One
+                      Uv = Vector2(v.U, v.V)
+                      RootIndex = instancedRoot
+                      Joints = Vector4.Zero
+                      Weights = Vector4.Zero
+                      Surface = v.Surface })
 
-                if magic <> "FECRWD01" then
-                    Error $"invalid crowd mesh header: {magic}"
-                else
-                    let version = reader.ReadUInt32()
+            // Tag each vertex with its owning variant index in Joints.X so the vertex shader filters by gender.
+            for vi = 0 to variants.Length - 1 do
+                let v = variants[vi]
+                let tag = Vector4(float32 vi, 0.0f, 0.0f, 0.0f)
 
-                    if version <> 3u then
-                        Error $"unsupported crowd mesh version: {version}"
-                    else
-                        let variantCount = int (reader.ReadUInt32())
-                        let vertexCount = int (reader.ReadUInt32())
-                        let indexCount = int (reader.ReadUInt32())
+                let mark first count =
+                    for k = int first to int first + int count - 1 do
+                        let idx = int indices[k]
+                        vertices[idx] <- { vertices[idx] with Joints = tag }
 
-                        let variants =
-                            Array.init variantCount (fun _ ->
-                                { Lod0First = reader.ReadUInt32()
-                                  Lod0Count = reader.ReadUInt32()
-                                  Lod1First = reader.ReadUInt32()
-                                  Lod1Count = reader.ReadUInt32()
-                                  Lod2First = reader.ReadUInt32()
-                                  Lod2Count = reader.ReadUInt32() })
+                mark v.Lod0First v.Lod0Count
+                mark v.Lod1First v.Lod1Count
+                mark v.Lod2First v.Lod2Count
 
-                        let vertices =
-                            Array.init vertexCount (fun _ ->
-                                let px = reader.ReadSingle()
-                                let py = reader.ReadSingle()
-                                let pz = reader.ReadSingle()
-                                let nx = reader.ReadSingle()
-                                let ny = reader.ReadSingle()
-                                let nz = reader.ReadSingle()
-                                let u = reader.ReadSingle()
-                                let v = reader.ReadSingle()
-                                let matId = reader.ReadUInt32()
+            Ok
+                { Vertices = vertices
+                  Indices = indices
+                  Variants = variants }
 
-                                { Position = Vector3(px, py, pz)
-                                  Normal = Vector3(nx, ny, nz)
-                                  Color = Vector4.One
-                                  Uv = Vector2(u, v)
-                                  RootIndex = instancedRoot
-                                  Joints = Vector4.Zero
-                                  Weights = Vector4.Zero
-                                  Surface = matId })
-
-                        let indices = Array.init indexCount (fun _ -> reader.ReadUInt32())
-
-                        // Tag each vertex with its owning variant index in Joints.X so the vertex shader filters by gender.
-                        for vi = 0 to variants.Length - 1 do
-                            let v = variants[vi]
-                            let tag = Vector4(float32 vi, 0.0f, 0.0f, 0.0f)
-
-                            let mark first count =
-                                for k = int first to int first + int count - 1 do
-                                    let idx = int indices[k]
-                                    vertices[idx] <- { vertices[idx] with Joints = tag }
-
-                            mark v.Lod0First v.Lod0Count
-                            mark v.Lod1First v.Lod1Count
-                            mark v.Lod2First v.Lod2Count
-
-                        Ok
-                            { Vertices = vertices
-                              Indices = indices
-                              Variants = variants }
-            with ex ->
-                Error $"failed to read crowd mesh {path}: {ex.Message}"
+    let load (path: string) : Result<CrowdMeshData, string> =
+        try
+            ChunkFile.load path magic contentVersion
+            |> Result.mapError AssetError.describe
+            |> Result.bind (readChunks path)
+            |> Result.bind (fun (variants, raw, indices) -> validate path variants raw indices)
+        with ex ->
+            Error $"failed to read crowd mesh {path}: {ex.Message}"

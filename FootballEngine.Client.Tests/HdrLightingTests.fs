@@ -191,8 +191,9 @@ let tests =
                       Expect.isGreaterThan clip.Z 0.0f "WebGPU near depth is zero"
                       Expect.isLessThan clip.Z clip.W "WebGPU far depth is one")
           testCase "caster and receiver use the configured surround extent" (fun _ ->
-              let read name =
-                  File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Match3D", "Shaders", name))
+              let read (name: string) =
+                  ViewerShaders.source (Path.GetFileNameWithoutExtension name)
+                  |> Option.defaultWith (fun () -> failtest name)
 
               let scale =
                   sprintf "const SURROUND_SCALE = %.1f;" DirectionalShadow.stadium.SurroundScale
@@ -213,8 +214,9 @@ let tests =
                   Expect.floatClose Accuracy.medium (float (near.Y / settings.SurroundScale)) (float wide.Y) "y"
                   Expect.floatClose Accuracy.medium (float near.Z) (float wide.Z) "one depth range")
           testCase "only the stadium receives the bowl's bounce" (fun _ ->
-              let read name =
-                  File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Match3D", "Shaders", name))
+              let read (name: string) =
+                  ViewerShaders.source (Path.GetFileNameWithoutExtension name)
+                  |> Option.defaultWith (fun () -> failtest name)
 
               for name in [ "AthleteSurface.wgsl"; "MatchBallSurface.wgsl"; "PitchSurface.wgsl" ] do
                   let source = read name

@@ -23,7 +23,7 @@
         <Compile Include="StadiumEnvironment.fs"/>
         <Compile Include="ViewerQuality.fs"/>
         <Compile Include="Scene\SceneBuilder.fs"/>
-        <Compile Include="Scene\UniformLayout.fs"/>
+        <Compile Include="Scene\CameraUniform.fs"/>
         <Compile Include="Scene\DrawList.fs"/>
         <Compile Include="StadiumKit.fs"/>
         <Compile Include="Boards\BoardRuns.fs"/>
@@ -44,7 +44,6 @@
         <Compile Include="Systems\GoalNetPhysics.fs"/>
         <Compile Include="Frame\SceneResources.fs"/>
         <Compile Include="Frame\HudOverlay.fs"/>
-        <Compile Include="Frame\FramePacing.fs"/>
         <Compile Include="Frame\FrameEncoder.fs"/>
         <Compile Include="WebGpuStadiumRenderer.fs"/>
         <Compile Include="StadiumScene.fs"/>
@@ -56,10 +55,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Content Include="Shaders\*.wgsl">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-            <Link>Match3D\Shaders\%(Filename)%(Extension)</Link>
-        </Content>
+        <EmbeddedResource Include="Shaders\*.wgsl" />
     </ItemGroup>
 
     <ItemGroup Condition="'$(UseFenixPackages)' != 'true'">

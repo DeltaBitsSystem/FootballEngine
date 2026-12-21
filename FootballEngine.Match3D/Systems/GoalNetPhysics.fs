@@ -3,11 +3,12 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Collections.Generic
 open System.Numerics
+open Fenix.Engine.Core
 open Fenix.Gpu
 open Silk.NET.WebGPU
 
-/// Real-time Verlet cloth simulation for both stadium goal nets (wind + ball impact + player collision).
-/// Pure CPU solver with zero per-frame allocations so it runs in < 0.15 ms/frame and is directly unit-testable.
+/// Goal-net cloth for both stadium nets: wind, ball impact and player collision on Fenix's Verlet `Cloth`.
+/// Stepping allocates nothing, so the net runs every frame and stays directly unit-testable.
 [<Sealed>]
 type GoalNetCloth
     (
@@ -20,27 +21,58 @@ type GoalNetCloth
         goalBounds: (Vector3 * Vector3)[]
     ) =
     let particleCount = restPos.Length
-    let pos = Array.copy restPos
-    let prevPos = Array.copy restPos
+
+    let clothConstraints =
+        constraints
+        |> Array.map (fun struct (a, b, restLength) ->
+            { A = a
+              B = b
+              RestLength = restLength })
+
+    let particleTriangles =
+        let triangles = Array.zeroCreate<int> indices.Length
+
+        for i = 0 to indices.Length - 1 do
+            triangles[i] <- vertexToParticle[int indices[i]]
+
+        triangles
+
     let normals = Array.zeroCreate<Vector3> particleCount
+
+    let settings =
+        { // Bleeds about 4.5% of velocity each step, so the net settles after a gust instead of ringing.
+          Damping = 0.955f
+          // Soft tether to the authored drape, so the net returns to shape between gusts instead of sagging away.
+          RestStiffness = 14.0f
+          // Well below 9.81 m/s^2: a light mesh that sags and drapes rather than falling like cloth.
+          Gravity = Vector3(0.0f, -2.4f, 0.0f)
+          // Three relaxation passes, the count the net was tuned with; each pass is a full sweep of the constraints.
+          Iterations = 3
+          // Removes most of a penetration per step, so a hit reads as a push rather than a snap.
+          ContactResponse = 0.85f
+          // Keeps the lowest free edge just above the turf, so the net never clips through the pitch.
+          Floor = ValueSome 0.02f }
+
+    let cloth = Cloth(restPos, pinned, clothConstraints, settings)
+
+    // Multi-frequency breeze: two travelling waves under a slow gust envelope, so panels billow out of phase.
+    let wind =
+        ClothForce(fun cur time ->
+            let phaseA = time * 1.9f + cur.Z * 0.85f + cur.Y * 0.55f
+            let phaseB = time * 3.7f - cur.Z * 1.35f + cur.X * 0.25f
+            let gust = 0.55f + 0.45f * MathF.Sin(time * 0.65f + cur.X * 0.08f)
+            let wx = (MathF.Sin(phaseA) * 0.70f + MathF.Sin(phaseB) * 0.35f) * 1.15f * gust
+
+            let wz =
+                (MathF.Cos(phaseA * 0.8f) * 0.50f + MathF.Sin(phaseB * 1.1f) * 0.25f)
+                * 0.75f
+                * gust
+
+            let wy = MathF.Sin(phaseA * 1.3f) * 0.20f * gust
+            Vector3(wx, wy, wz))
+
     let mutable initialized = false
     let mutable lastBallPos = Vector3(0.0f, -100.0f, 0.0f)
-
-    let clamp (lo: float32) (hi: float32) (v: float32) =
-        if v < lo then lo
-        elif v > hi then hi
-        else v
-
-    /// Closest point on segment [a, b] to point p (catches fast shots travelling between frames).
-    let closestOnSegment (a: Vector3) (b: Vector3) (p: Vector3) =
-        let ab = b - a
-        let lenSq = ab.LengthSquared()
-
-        if lenSq < 1e-6f then
-            a
-        else
-            let t = clamp 0.0f 1.0f (Vector3.Dot(p - a, ab) / lenSq)
-            a + ab * t
 
     let insideExpandedBounds (minB: Vector3) (maxB: Vector3) (p: Vector3) (pad: float32) =
         p.X >= minB.X - pad
@@ -50,32 +82,20 @@ type GoalNetCloth
         && p.Z >= minB.Z - pad
         && p.Z <= maxB.Z + pad
 
-    let recomputeVertices () =
-        Array.Clear(normals, 0, normals.Length)
+    let anyGoalNear (point: Vector3) (pad: float32) =
+        let mutable near = false
+        let mutable g = 0
 
-        let mutable i = 0
+        while not near && g < goalBounds.Length do
+            let minB, maxB = goalBounds[g]
+            near <- insideExpandedBounds minB maxB point pad
+            g <- g + 1
 
-        while i + 2 < indices.Length do
-            let p0 = vertexToParticle[int indices[i]]
-            let p1 = vertexToParticle[int indices[i + 1]]
-            let p2 = vertexToParticle[int indices[i + 2]]
-            let e1 = pos[p1] - pos[p0]
-            let e2 = pos[p2] - pos[p0]
-            let fn = Vector3.Cross(e1, e2)
-            normals[p0] <- normals[p0] + fn
-            normals[p1] <- normals[p1] + fn
-            normals[p2] <- normals[p2] + fn
-            i <- i + 3
+        near
 
-        for p = 0 to particleCount - 1 do
-            let n = normals[p]
-            let lenSq = n.LengthSquared()
-
-            normals[p] <-
-                if lenSq > 1e-8f then
-                    n / MathF.Sqrt(lenSq)
-                else
-                    Vector3.UnitY
+    let refreshVertices () =
+        cloth.ComputeNormals(ReadOnlySpan<int>(particleTriangles), Span<Vector3>(normals))
+        let positions = cloth.Positions
 
         for v = 0 to vertices.Length - 1 do
             let p = vertexToParticle[v]
@@ -83,24 +103,23 @@ type GoalNetCloth
 
             vertices[v] <-
                 { src with
-                    Position = pos[p]
+                    Position = positions[p]
                     Normal = normals[p] }
 
     /// Current world-space vertex array ready to upload to WebGPU.
     member _.Vertices = vertices
     member _.Indices = indices
     member _.ParticleCount = particleCount
-    member _.ConstraintCount = constraints.Length
-    member _.ParticlePositions = pos
+    member _.ConstraintCount = cloth.ConstraintCount
+    member _.ParticlePositions = cloth.Positions
     member _.RestPositions = restPos
     member _.Pinned = pinned
 
     /// Resets both nets cleanly to their authored stadium drape (e.g., on replay seek or new match).
     member _.Reset() =
-        Array.Copy(restPos, pos, particleCount)
-        Array.Copy(restPos, prevPos, particleCount)
+        cloth.Reset()
         initialized <- false
-        recomputeVertices ()
+        refreshVertices ()
 
     /// Advances the cloth simulation by `dt` seconds under stadium wind, ball impact, and nearby player bodies.
     member _.Step
@@ -115,14 +134,13 @@ type GoalNetCloth
         if dt <= 0.0f then
             ()
         else
-            let stepDt = clamp 0.004f 0.033f dt
-            let dtSq = stepDt * stepDt
+            let stepDt = Math.Clamp(dt, 0.004f, 0.033f)
 
             let ballVel =
                 if initialized then
                     let raw = (ballPos - lastBallPos) / stepDt
                     let speed = raw.Length()
-                    // Ignore teleport jumps (replay seeks or kickoffs) so they never blast the net.
+                    // Teleport jumps (replay seeks, kickoffs) would blast the net, so they are ignored.
                     if speed > 55.0f then Vector3.Zero else raw
                 else
                     Vector3.Zero
@@ -136,127 +154,26 @@ type GoalNetCloth
             lastBallPos <- ballPos
             initialized <- true
 
-            // 1. Verlet integration: gentle stadium wind + soft rest-shape tether + aerodynamic damping.
-            let damping = 0.955f
-            let restStiffness = 14.0f
-            let gravity = Vector3(0.0f, -2.4f, 0.0f)
+            cloth.Integrate(stepDt, windTime, wind)
 
-            for p = 0 to particleCount - 1 do
-                if not pinned[p] then
-                    let cur = pos[p]
-                    let vel = (cur - prevPos[p]) * damping
-                    prevPos[p] <- cur
-
-                    // Multi-frequency breeze across the stadium so free net panels breathe organically.
-                    let phaseA = windTime * 1.9f + cur.Z * 0.85f + cur.Y * 0.55f
-                    let phaseB = windTime * 3.7f - cur.Z * 1.35f + cur.X * 0.25f
-                    let gust = 0.55f + 0.45f * MathF.Sin(windTime * 0.65f + cur.X * 0.08f)
-                    let wx = (MathF.Sin(phaseA) * 0.70f + MathF.Sin(phaseB) * 0.35f) * 1.15f * gust
-
-                    let wz =
-                        (MathF.Cos(phaseA * 0.8f) * 0.50f + MathF.Sin(phaseB * 1.1f) * 0.25f)
-                        * 0.75f
-                        * gust
-
-                    let wy = MathF.Sin(phaseA * 1.3f) * 0.20f * gust
-                    let wind = Vector3(wx, wy, wz)
-
-                    let tether = (restPos[p] - cur) * restStiffness
-                    let acc = gravity + wind + tether
-                    pos[p] <- cur + vel + acc * dtSq
-
-            // 2. Ball impact collision (broad-phase per goal AABB, swept segment against free particles).
+            // Ball radius plus a shell, so the net is struck just before the ball's surface reaches it.
             let ballHitRadius = ballRadius + 0.18f
-            let ballHitRadiusSq = ballHitRadius * ballHitRadius
-            let ballSpeed = ballVel.Length()
-            let impulseScale = clamp 0.0f 0.42f (ballSpeed * 0.022f)
 
-            let ballNearAnyGoal =
-                goalBounds
-                |> Array.exists (fun (minB, maxB) ->
-                    insideExpandedBounds minB maxB ballPos 1.2f
-                    || insideExpandedBounds minB maxB prevBall 1.2f)
+            if anyGoalNear ballPos 1.2f || anyGoalNear prevBall 1.2f then
+                // Ball speed drags the net along at 0.022 per m/s, capped so one strike cannot fling the mesh.
+                let impulseScale = Math.Clamp(ballVel.Length() * 0.022f, 0.0f, 0.42f)
+                cloth.CollideSweptSphere(prevBall, ballPos, ballHitRadius, ballVel * (stepDt * impulseScale))
 
-            if ballNearAnyGoal then
-                for p = 0 to particleCount - 1 do
-                    if not pinned[p] then
-                        let cur = pos[p]
-                        let closest = closestOnSegment prevBall ballPos cur
-                        let delta = cur - closest
-                        let distSq = delta.LengthSquared()
-
-                        if distSq < ballHitRadiusSq then
-                            let dist = MathF.Sqrt(max 1e-6f distSq)
-
-                            let pushDir =
-                                if dist > 1e-4f then delta / dist
-                                elif ballSpeed > 0.1f then ballVel / ballSpeed
-                                else Vector3.UnitX
-
-                            let penetration = ballHitRadius - dist
-                            let push = pushDir * (penetration * 0.85f) + ballVel * (stepDt * impulseScale)
-                            pos[p] <- cur + push
-
-            // 3. Player / goalkeeper body collision when diving or running inside the goal box.
-            let bodyRadius = 0.36f
-            let bodyRadiusSq = bodyRadius * bodyRadius
-
-            for idx = 0 to min playerCount playerPositions.Length - 1 do
+            // Bodies below -10 m are not on the pitch, so they cannot touch the net.
+            for idx = 0 to (min playerCount playerPositions.Length) - 1 do
                 let body = playerPositions[idx]
 
-                if body.Y > -10.0f then
-                    let nearGoal =
-                        goalBounds
-                        |> Array.exists (fun (minB, maxB) -> insideExpandedBounds minB maxB body 0.8f)
+                if body.Y > -10.0f && anyGoalNear body 0.8f then
+                    // Column from knee to head height: the upper body and a diving keeper press the net, not the feet.
+                    cloth.CollideUprightCylinder(body, 0.36f, 0.05f, 1.80f)
 
-                    if nearGoal then
-                        for p = 0 to particleCount - 1 do
-                            if not pinned[p] then
-                                let cur = pos[p]
-
-                                if cur.Y >= body.Y + 0.05f && cur.Y <= body.Y + 1.80f then
-                                    let dx = cur.X - body.X
-                                    let dz = cur.Z - body.Z
-                                    let distSq = dx * dx + dz * dz
-
-                                    if distSq < bodyRadiusSq then
-                                        let dist = MathF.Sqrt(max 1e-6f distSq)
-                                        let nx = if dist > 1e-4f then dx / dist else 1.0f
-                                        let nz = if dist > 1e-4f then dz / dist else 0.0f
-                                        let push = bodyRadius - dist
-                                        pos[p] <- Vector3(cur.X + nx * push, cur.Y, cur.Z + nz * push)
-
-            // 4. Distance constraints (3 iterations) + turf ground floor clamp.
-            for _ = 1 to 3 do
-                for c = 0 to constraints.Length - 1 do
-                    let struct (a, b, restLen) = constraints[c]
-                    let pa = pos[a]
-                    let pb = pos[b]
-                    let d = pb - pa
-                    let len = d.Length()
-
-                    if len > 1e-5f then
-                        let diff = (len - restLen) / len
-                        let corr = d * (diff * 0.5f)
-                        let pinA = pinned[a]
-                        let pinB = pinned[b]
-
-                        if not pinA && not pinB then
-                            pos[a] <- pa + corr
-                            pos[b] <- pb - corr
-                        elif not pinA then
-                            pos[a] <- pa + corr * 2.0f
-                        elif not pinB then
-                            pos[b] <- pb - corr * 2.0f
-
-                for p = 0 to particleCount - 1 do
-                    if not pinned[p] then
-                        let cur = pos[p]
-
-                        if cur.Y < 0.02f then
-                            pos[p] <- Vector3(cur.X, 0.02f, cur.Z)
-
-            recomputeVertices ()
+            cloth.Solve()
+            refreshVertices ()
 
 module GoalNetBuilder =
     // Matches kit_pieces.py goal dimensions (7.32 x 2.44 m inside, roof y = -0.90, base y = -2.00).

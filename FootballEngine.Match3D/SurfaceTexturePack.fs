@@ -2,8 +2,8 @@ namespace FootballEngine.Client.Match3D
 
 open System
 open System.IO
-open System.Security.Cryptography
 open System.Text.Json
+open Fenix.Engine.Core
 
 type SurfaceTexturePack =
     { Size: int
@@ -40,18 +40,14 @@ module SurfaceTexturePack =
                     root.GetProperty("files").EnumerateArray()
                     |> Seq.find (fun item -> item.GetProperty("path").GetString() = name)
 
-                let data = File.ReadAllBytes(Path.Combine(directory, name))
-                let hash = SHA256.HashData data |> Convert.ToHexString
+                let path = Path.Combine(directory, name)
 
-                if
-                    data.Length <> expected
-                    || not (
-                        String.Equals(hash, entry.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase)
-                    )
-                then
+                if FileInfo(path).Length <> int64 expected then
                     raise (InvalidDataException $"Surface texture integrity failure: {name}")
 
-                data
+                match AssetFile.readVerified path (entry.GetProperty("sha256").GetString()) with
+                | Ok data -> data
+                | Error error -> raise (InvalidDataException(AssetError.describe error))
 
             Ok
                 { Size = size

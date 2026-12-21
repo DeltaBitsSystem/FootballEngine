@@ -267,41 +267,38 @@ type SceneResources
                 )
             )
 
-        let stadiumSource = ShaderLibrary.readFile "StadiumScene.wgsl" |> unwrapResult
-        let cameraUniform = ShaderLibrary.readFile "CameraUniform.wgsl" |> unwrapResult
+        // WGSL module-scope declarations are order independent; the imports only say which modules make the shader.
+        let stadiumModules =
+            [ "Stadium",
+              [ "CameraUniform"
+                "SceneConstants"
+                "StadiumScene"
+                "EnvironmentLighting"
+                "ShadowLighting"
+                "AthleteConstants"
+                "DressConstants"
+                "AthleteSurface"
+                "MatchBallSurface"
+                "PitchConstants"
+                "PitchSurface"
+                "GrassDetail"
+                "SkyBackground" ]
+              |> List.map (fun name -> $"#import {name}")
+              |> String.concat "\n"
+              "CameraUniform", CameraUniform.wgsl
+              "SceneConstants",
+              ShaderLibrary.constants
+                  [ "CHARACTER_JOINT_COUNT", UInt(uint32 character.JointCount)
+                    "OFFICIAL_FIRST_ROOT", UInt(uint32 SceneRoot.officialFirst)
+                    "OFFICIAL_ROOT_COUNT", UInt(uint32 SceneRoot.officialCount)
+                    "OFFICIAL_PALETTE_SLOT", UInt(uint32 SceneRoot.officialPalette)
+                    "SCENE_ROOT_COUNT", UInt(uint32 SceneRoot.count) ]
+              "AthleteConstants", AthleteMaterial.shaderConstants
+              "DressConstants", AthleteDress.shaderConstants
+              "PitchConstants", PitchMarkings.shaderConstants ]
 
-        let environmentLighting =
-            ShaderLibrary.readFile "EnvironmentLighting.wgsl" |> unwrapResult
-
-        let shadowLighting = ShaderLibrary.readFile "ShadowLighting.wgsl" |> unwrapResult
-        let athleteSurface = ShaderLibrary.readFile "AthleteSurface.wgsl" |> unwrapResult
-        let ballSurface = ShaderLibrary.readFile "MatchBallSurface.wgsl" |> unwrapResult
-        let pitchSurface = ShaderLibrary.readFile "PitchSurface.wgsl" |> unwrapResult
-        let grassDetail = ShaderLibrary.readFile "GrassDetail.wgsl" |> unwrapResult
-        let skyBackground = ShaderLibrary.readFile "SkyBackground.wgsl" |> unwrapResult
-
-        // Constants precede the files that consume them, so the order below is part of the shader contract.
-        let source =
-            ShaderLibrary.compose
-                [ cameraUniform
-                  stadiumSource
-                      .Replace("CHARACTER_JOINT_COUNT", $"{character.JointCount}u")
-                      .Replace("OFFICIAL_FIRST_ROOT", $"{SceneRoot.officialFirst}u")
-                      .Replace("OFFICIAL_ROOT_COUNT", $"{SceneRoot.officialCount}u")
-                      .Replace("OFFICIAL_PALETTE_SLOT", $"{SceneRoot.officialPalette}u")
-                      .Replace("SCENE_ROOT_COUNT", $"{SceneRoot.count}u")
-                  environmentLighting
-                  shadowLighting
-                  AthleteMaterial.shaderConstants
-                  AthleteDress.shaderConstants
-                  athleteSurface
-                  ballSurface
-                  PitchMarkings.shaderConstants
-                  pitchSurface
-                  grassDetail
-                  skyBackground ]
-
-        let shader = owner.Own(gpu.CreateShader("stadium", source))
+        let shader =
+            owner.Own(ViewerShaders.build gpu "Stadium" stadiumModules |> unwrapResult)
 
         let sceneLayout =
             owner.Own(
@@ -354,7 +351,7 @@ type SceneResources
                 gpu.CreateBuffer(
                     "broadcast camera and player transforms",
                     (BufferUsage.Uniform ||| BufferUsage.CopyDst),
-                    uint64 (UniformLayout.elementCount) * uint64 sizeof<float32>
+                    uint64 (CameraUniform.elementCount) * uint64 sizeof<float32>
                 )
             )
 
@@ -468,7 +465,7 @@ type SceneResources
         )
 
     let mutable disposed = false
-    let cameraScratch = Array.zeroCreate<float32> UniformLayout.elementCount
+    let cameraScratch = Array.zeroCreate<float32> CameraUniform.elementCount
 
     static member Create
         (gpu: GpuDevice, cache: RenderPipelineCache, inputs: SceneResourceInputs)
@@ -499,7 +496,7 @@ type SceneResources
 
     member _.Upload(scene: FootballEngine.Client.Match3D.SceneFrame) =
         jointBuffer.Write(ReadOnlySpan scene.JointPalettes)
-        UniformLayout.packCamera cameraScratch scene
+        CameraUniform.packCamera cameraScratch scene
         cameraBuffer.Write(ReadOnlySpan cameraScratch)
 
     interface IDisposable with

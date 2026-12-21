@@ -116,22 +116,13 @@ type PitchControlPass
             let owner = new GpuOwner()
 
             try
-                let unwrapShader (res: Result<string, GpuError>) =
-                    match res with
-                    | Ok src -> src
+                let shader entry =
+                    match ViewerShaders.build gpu entry [] with
+                    | Ok shader -> owner.Own shader
                     | Error err -> raise (GpuException err)
 
-                let computeSource =
-                    ShaderLibrary.readFile "PitchControlCompute.wgsl" |> unwrapShader
-
-                let computeShader =
-                    owner.Own(gpu.CreateShader("pitch control compute", computeSource))
-
-                let overlaySource =
-                    ShaderLibrary.readFile "PitchControlOverlay.wgsl" |> unwrapShader
-
-                let overlayShader =
-                    owner.Own(gpu.CreateShader("pitch control overlay", overlaySource))
+                let computeShader = shader "PitchControlCompute"
+                let overlayShader = shader "PitchControlOverlay"
 
                 let fieldTexture =
                     owner.Own(
