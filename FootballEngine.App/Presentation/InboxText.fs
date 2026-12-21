@@ -123,15 +123,30 @@ module InboxText =
         | InboxContent.Title(competition, season) ->
             let name = competitionName gs competition
 
+            let journey =
+                gs.Chronicle.Project
+                |> Option.bind (fun p -> ProjectText.journey gs p.Club)
+                |> Option.map (fun line -> " " + line)
+                |> Option.defaultValue ""
+
             struct (desk,
                     es' $"{name}: campeones" $"{name}: champions",
-                    es' $"Temporada {season}: el club ganó {name}." $"Season {season}: the club won {name}.")
+                    es'
+                        $"Temporada {season}: el club ganó {name}.{journey}"
+                        $"Season {season}: the club won {name}.{journey}")
         | InboxContent.Promotion(id, season) ->
+            let journey =
+                ProjectText.journey gs id
+                |> Option.map (fun line -> " " + line)
+                |> Option.defaultValue ""
+
             struct (desk,
                     es' "Ascenso confirmado" "Promotion confirmed",
                     es'
-                        $"Temporada {season}: {club id} ascendió según la tabla final."
-                        $"Season {season}: {club id} are promoted on the final table.")
+                        $"Temporada {season}: {club id} ascendió según la tabla final.{journey}"
+                        $"Season {season}: {club id} are promoted on the final table.{journey}")
+        | InboxContent.ProjectMoment m -> ProjectText.momentMessage gs m
+        | InboxContent.SeasonChapter(id, season) -> ProjectText.chapterMessage gs id season
         | InboxContent.Relegation(id, season) ->
             struct (desk,
                     es' "Descenso confirmado" "Relegation confirmed",
@@ -152,6 +167,24 @@ module InboxText =
                     es'
                         $"El informe sobre {player id} está listo. Nivel actual {lo}–{hi}, potencial {plo}–{phi}, confianza {confidence} sobre 100.{academyLine} Abrí Scouting para leerlo."
                         $"The report on {player id} is ready. Current ability {lo}–{hi}, potential {plo}–{phi}, confidence {confidence} out of 100.{academyLine} Open Scouting to read it.")
+        | InboxContent.JobOffer id when
+            gs.JobOffers |> List.exists (fun o -> o.ClubId = id && o.Approach)
+            || gs.Chronicle.Project
+               |> Option.exists (fun p ->
+                   p.Moments
+                   |> List.exists (fun m ->
+                       match m.Kind with
+                       | MomentKind.Stayed(suitor, _) -> suitor = id
+                       | _ -> false))
+            ->
+            let current =
+                gs.Chronicle.Project |> Option.map _.ClubName |> Option.defaultValue missing
+
+            struct (club id,
+                    es' $"{club id} pregunta por vos" $"{club id} ask about you",
+                    es'
+                        $"La directiva de {club id} siguió tu trabajo. {ProjectText.approachReasons gs} Te ofrece el cargo de entrenador; aceptar significa dejar {current}. La oferta está en Club, Directiva."
+                        $"The board of {club id} has followed your work. {ProjectText.approachReasons gs} They offer you the head coach job; taking it means leaving {current}. The offer is in Club, Board.")
         | InboxContent.JobOffer id ->
             struct (club id,
                     es' $"Oferta de trabajo: {club id}" $"Job offer: {club id}",
@@ -165,11 +198,24 @@ module InboxText =
                         "Una selección solo juega en las fechas internacionales. Entre ellas no hay partidos, y el plantel se convoca cuando se abre una ventana."
                         "A national squad plays only in the international windows. Between them there are no matches, and the squad is called up when a window opens.")
         | InboxContent.IncomingBid(buyer, id, fee) ->
+            let growth =
+                match gs.Chronicle.Project, gs.Players |> Map.tryFind id with
+                | Some project, Some p ->
+                    p.History
+                    |> List.tryFind (fun spell -> spell.Club = project.Club && spell.Until.IsNone)
+                    |> Option.filter (fun spell -> p.CurrentSkill - spell.SkillAtJoin >= 8)
+                    |> Option.map (fun spell ->
+                        es'
+                            $" Llegó con nivel {spell.SkillAtJoin} y hoy tiene {p.CurrentSkill}: lo que creció con vos es lo que pagan."
+                            $" He arrived at {spell.SkillAtJoin} and stands at {p.CurrentSkill} today: what he grew under you is what they are paying for.")
+                    |> Option.defaultValue ""
+                | _ -> ""
+
             struct (es' "Mesa de fichajes" "Transfer desk",
                     es' $"Oferta por {player id} de {club buyer}" $"Incoming offer: {player id} from {club buyer}",
                     es'
-                        $"{club buyer} ofreció {Formatters.money fee} por {player id}. Respondé en Fichajes, pestaña Recibidas."
-                        $"{club buyer} have bid {Formatters.money fee} for {player id}. Answer in Transfers, Incoming tab.")
+                        $"{club buyer} ofreció {Formatters.money fee} por {player id}.{growth} Respondé en Fichajes, pestaña Recibidas."
+                        $"{club buyer} have bid {Formatters.money fee} for {player id}.{growth} Answer in Transfers, Incoming tab.")
         | InboxContent.ContractRunningOut id ->
             struct (squad,
                     es' $"Contrato por vencer: {player id}" $"Contract running out: {player id}",

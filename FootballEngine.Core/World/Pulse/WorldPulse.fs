@@ -36,6 +36,9 @@ module WorldPulse =
         // Situations read the day's debuts before PlayerStories drains the appearance queue.
         let gs, situationNews = Situations.apply engine config today fresh date gs
 
+        // The user's project reads the day's matches before the desk publishes, so a moment and its news agree.
+        let gs = ProjectStories.daily engine config fresh gs
+
         let gs, milestoneNews = PlayerStories.milestones config date gs
         let gs, injuryNews = PlayerStories.injuryReturns config date gs
         // Transfers settle before the weekly pass so a player who just moved is not judged on his old club.

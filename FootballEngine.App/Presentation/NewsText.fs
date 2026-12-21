@@ -784,7 +784,22 @@ module NewsText =
 
         let label = $"news:{NewsId.value item.Id}"
 
-        Localization.resolveVariant label hEs hEn parameters, Localization.resolveVariant label bEs bEn parameters
+        // The world names the user's journey when his club, risen from where he found it, makes the news.
+        let journey =
+            match item.Kind with
+            | NewsKind.Upset(c, _, _, _)
+            | NewsKind.Promotion(c, _)
+            | NewsKind.Champion(c, _)
+            | NewsKind.ClubRising(c, _)
+            | NewsKind.BigWin(c, _, _, _)
+            | NewsKind.TransferDone(_, _, c, _) ->
+                ProjectText.journey gs c
+                |> Option.map (fun line -> " " + line)
+                |> Option.defaultValue ""
+            | _ -> ""
+
+        Localization.resolveVariant label hEs hEn parameters,
+        Localization.resolveVariant label bEs bEn parameters + journey
 
     /// How many phrasings the kind has; exposed so tests can prove variation without reaching into templates.
     let variantCount (gs: GameState) (kind: NewsKind) : int = (variants gs kind |> fst).Length

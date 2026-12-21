@@ -21,6 +21,8 @@
         <Compile Include="Views\Pages\Inbox.fs"/>
         <Compile Include="Views\Pages\Calendar.fs"/>
         <Compile Include="Views\Pages\News.fs"/>
+        <Compile Include="Views\Pages\Jobs.fs"/>
+        <Compile Include="Views\Pages\ClubHistory.fs"/>
         <Compile Include="Views\Pages\Board.fs"/>
         <Compile Include="Views\Pages\Finances.fs"/>
         <Compile Include="Views\Pages\Training.fs"/>
@@ -29,7 +31,6 @@
         <Compile Include="Views\Pages\Transfers.fs"/>
         <Compile Include="Views\Pages\Settings.fs"/>
         <Compile Include="Views\Pages\ModEditor.fs"/>
-        <Compile Include="Views\Pages\Jobs.fs"/>
         <Compile Include="Views\Pages\EntityProfiles.fs"/>
         <Compile Include="Views\Pages\MatchView.fs"/>
         <Compile Include="Views\Shell.fs"/>

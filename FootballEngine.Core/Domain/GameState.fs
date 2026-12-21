@@ -13,12 +13,16 @@ module JobOfferId =
     let value (JobOfferId v) = v
 
 type JobOffer =
-    { Id: JobOfferId
-      ClubId: ClubId
-      Offered: DateTime
-      Expires: DateTime
-      Salary: Money
-      ContractYears: int }
+    {
+        Id: JobOfferId
+        ClubId: ClubId
+        Offered: DateTime
+        Expires: DateTime
+        Salary: Money
+        ContractYears: int
+        /// A bigger club sounding out the user while he still has a job: taking it means leaving his club.
+        Approach: bool
+    }
 
 /// One of the user's own engine matches as a rival can study it: the plan he took in and how it ended. Only matches
 /// the user plays (and that reach TV) are here; rivals read nothing else.
@@ -121,6 +125,8 @@ type GameState =
         Situations: Situation list
         /// Milestones the user's manager earned this season, by the ability each one trains. Levelled at the season roll.
         ManagerMilestones: Map<ManagerAbility, int>
+        /// The user's project at his club and the ones before it.
+        Chronicle: Chronicle
     }
 
 module GameState =

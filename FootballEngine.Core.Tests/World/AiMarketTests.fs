@@ -167,6 +167,7 @@ module AiMarketTests =
           InternationalRecords = Map.empty
           Situations = []
           ManagerMilestones = Map.empty
+          Chronicle = Chronicle.empty
           Season = date.Year
           TrainingWeeksApplied = 0
           Clubs = clubs |> List.map (fun c -> c.Id, c) |> Map.ofList

@@ -114,6 +114,7 @@ let main argv =
           FootballEngine.Core.Tests.World.RivalManagersTests.integration
           FootballEngine.Core.Tests.Systems.Manager.ManagerBrainTests.matchTests
           FootballEngine.Core.Tests.World.Pulse.MatchStoriesTests.tests
+          FootballEngine.Core.Tests.World.Pulse.ProjectStoriesTests.tests
           FootballEngine.Core.Tests.World.Pulse.PressureTests.tests
           FootballEngine.Core.Tests.World.Pulse.JobMarketTests.tests
           FootballEngine.Core.Tests.World.Pulse.PlayerStoriesTests.tests

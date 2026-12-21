@@ -46,6 +46,12 @@ let private everyContent (player: PlayerId) (club: ClubId) (competition: Competi
       InboxContent.SeasonDevelopment(2026, [ player, 4 ])
       InboxContent.Title(competition, 2026)
       InboxContent.Promotion(club, 2026)
+      InboxContent.ProjectMoment
+          { Date = DateTime(2026, 9, 1)
+            Season = 2026
+            Club = club
+            Kind = MomentKind.GiantSlain(ClubId 2) }
+      InboxContent.SeasonChapter(club, 2026)
       InboxContent.Relegation(club, 2026)
       InboxContent.ScoutingReport(player, (60, 70), (70, 85), 64, true)
       InboxContent.JobOffer club

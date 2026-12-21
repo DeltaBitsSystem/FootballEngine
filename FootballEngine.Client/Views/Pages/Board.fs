@@ -95,7 +95,7 @@ module BoardView =
                | _ -> false)
         |> List.truncate 5
 
-    let view (state: State) (_dispatch: Msg -> unit) : Element =
+    let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
             match gs.Clubs |> Map.tryFind gs.UserClubId with
@@ -152,5 +152,6 @@ module BoardView =
                           (if news.IsEmpty then
                                muted (tr TranslationKey.BoardNoPressure)
                            else
-                               vstack [ widthFill; gap 8f ] (news |> List.map (fun item -> NewsView.card gs item))) ]
+                               vstack [ widthFill; gap 8f ] (news |> List.map (fun item -> NewsView.card gs item)))
+                      yield! ClubHistoryView.sections dispatch gs ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

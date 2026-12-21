@@ -97,6 +97,7 @@ module C07LongRunTests =
           InternationalRecords = Map.empty
           Situations = []
           ManagerMilestones = Map.empty
+          Chronicle = Chronicle.empty
           Season = 2026
           TrainingWeeksApplied = 0
           Clubs = [ 1..8 ] |> List.map (fun id -> ClubId id, club (ClubId id)) |> Map.ofList

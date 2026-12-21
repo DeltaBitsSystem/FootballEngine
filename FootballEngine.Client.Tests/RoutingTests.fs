@@ -134,6 +134,7 @@ let matchNavigationTests =
                     InternationalRecords = Map.empty
                     Situations = []
                     ManagerMilestones = Map.empty
+                    Chronicle = Chronicle.empty
                     Season = 2026
                     TrainingWeeksApplied = 0
                     Clubs = Map.empty

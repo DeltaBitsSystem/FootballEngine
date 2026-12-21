@@ -194,7 +194,16 @@ let private accountName (item: string) =
 /// What schema 23 stored: an inbox message as its sender, subject and body; a ledger line's cause, accounts, bills and
 /// counterparties as the English names their writers used; finance events with a free-text reason. A typed message is
 /// written with its case as the subject. Objects are found by shape, as the 23 -> 24 step finds them.
+/// Schema 25 added the user's chronicle and marked a job offer that is a bigger club's approach.
+let private asSchema24 (root: JsonNode) =
+    for owner in objectsIn root do
+        if owner.ContainsKey "Chronicle" && owner.ContainsKey "CurrentDate" then
+            removeField owner "Chronicle"
+        elif owner.ContainsKey "Approach" && owner.ContainsKey "ContractYears" then
+            removeField owner "Approach"
+
 let private asSchema23 (clubNames: Map<int, string>) (root: JsonNode) =
+    asSchema24 root
     let has (names: string list) (owner: JsonObject) = names |> List.forall owner.ContainsKey
 
     let caseText (node: JsonNode) =
@@ -294,6 +303,8 @@ let private representableIn23 (state: GameState) : GameState =
         | other -> other
 
     { state with
+        Chronicle = Chronicle.empty
+        JobOffers = state.JobOffers |> List.map (fun offer -> { offer with Approach = false })
         Inbox = state.Inbox |> List.map recorded
         Clubs =
             state.Clubs
@@ -732,6 +743,7 @@ let private expectedAfter (keepReleased: bool) (original: GameState) : GameState
         InternationalRecords = Map.empty
         Situations = []
         ManagerMilestones = Map.empty
+        Chronicle = Chronicle.empty
         Market =
             { original.Market with
                 Knowledge =

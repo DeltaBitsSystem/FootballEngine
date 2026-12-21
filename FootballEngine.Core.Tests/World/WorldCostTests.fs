@@ -119,6 +119,7 @@ module WorldCostTests =
           InternationalRecords = Map.empty
           Situations = []
           ManagerMilestones = Map.empty
+          Chronicle = Chronicle.empty
           Season = start.Year
           TrainingWeeksApplied = 0
           Clubs = Map [ (ClubId 1), club ]

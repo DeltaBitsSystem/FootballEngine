@@ -77,11 +77,40 @@ module JobMarket =
             (Inbox.create date (InboxContent.JobOffer club.Id) InboxMessageCategory.BoardUpdate false)
             gs
 
-    /// Daily. Expired offers drop; new ones arrive weekly, or at once whenever the user has none to consider.
+    /// The user stayed: an approach he turned down or let run out is a moment of his project.
+    let private stayed (date: DateTime) (offer: JobOffer) (gs: GameState) : GameState =
+        match gs.Chronicle.Project, gs.Clubs |> Map.tryFind offer.ClubId with
+        | Some project, Some suitor when offer.Approach ->
+            let m =
+                { Date = date
+                  Season = gs.Season
+                  Club = project.Club
+                  Kind = MomentKind.Stayed(suitor.Id, suitor.Name) }
+
+            { gs with
+                Chronicle =
+                    { gs.Chronicle with
+                        Project =
+                            Some
+                                { project with
+                                    Moments = m :: project.Moments } } }
+        | _ -> gs
+
+    /// Daily. Expired offers drop; new ones arrive weekly, or at once whenever the user has none to consider. A user with
+    /// a club keeps only the approaches of bigger clubs, and one that runs out unanswered is a moment he stayed.
     let refresh (config: WorldPulseConfig) (weekly: bool) (date: DateTime) (gs: GameState) : GameState =
         match GameState.managedClub gs with
         | Some _ when gs.JobOffers.IsEmpty -> gs
-        | Some _ -> { gs with JobOffers = [] }
+        | Some _ ->
+            let alive, gone =
+                gs.JobOffers
+                |> List.partition (fun offer -> offer.Approach && isActive date offer)
+
+            if gone.IsEmpty then
+                gs
+            else
+                gone
+                |> List.fold (fun state offer -> stayed date offer state) { gs with JobOffers = alive }
         | None ->
             let alive =
                 activeOffers date gs
@@ -106,7 +135,8 @@ module JobMarket =
                               Offered = date
                               Expires = date.AddDays(float config.JobOfferDays)
                               Salary = salaryAt club.Id state
-                              ContractYears = config.JobContractYears }
+                              ContractYears = config.JobContractYears
+                              Approach = false }
 
                         { state with
                             JobOffers = state.JobOffers @ [ offer ] }
@@ -114,8 +144,13 @@ module JobMarket =
                     gs
 
     let decline (offerId: JobOfferId) (gs: GameState) : GameState =
-        { gs with
-            JobOffers = gs.JobOffers |> List.filter (fun offer -> offer.Id <> offerId) }
+        let declined = gs.JobOffers |> List.filter (fun offer -> offer.Id = offerId)
+
+        let gs =
+            { gs with
+                JobOffers = gs.JobOffers |> List.filter (fun offer -> offer.Id <> offerId) }
+
+        declined |> List.fold (fun state offer -> stayed gs.CurrentDate offer state) gs
 
     /// The club's head coaches leave so the user is the only one; his lineup is rebuilt for the new squad.
     let accept
@@ -125,6 +160,13 @@ module JobMarket =
         (gs: GameState)
         : Result<GameState, string> =
         let offer = gs.JobOffers |> List.tryFind (fun o -> o.Id = offerId)
+
+        // Taking a bigger club's approach means leaving the current one first.
+        let gs =
+            match GameState.managedClub gs, offer with
+            | Some _, Some approach when approach.Approach && isActive date approach ->
+                Career.resign date gs.UserStaffId gs
+            | _ -> gs
 
         match GameState.managedClub gs, offer, GameState.userManager gs with
         | Some _, _, _ -> Error "The manager already has a club"

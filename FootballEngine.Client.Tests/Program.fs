@@ -19,6 +19,7 @@ let main argv =
               SaveMigrationTests.tests
               routingTests
               NewsPageTests.tests
+              ProjectTextTests.tests
               JobsPageTests.tests
               EntityLinkTests.tests
               LocalizedTextTests.tests

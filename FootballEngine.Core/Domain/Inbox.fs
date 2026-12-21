@@ -48,6 +48,10 @@ type InboxContent =
     | BoardConcern
     | BoardUltimatum
     | Dismissed
+    /// A moment of the user's project at his club worth a message of its own.
+    | ProjectMoment of moment: Moment
+    /// The season's chapter of the user's project closed: how it compares with the day he arrived.
+    | SeasonChapter of club: ClubId * season: int
     /// A decision; the situation that carries the message holds what it is about.
     | Decision
     /// A message a save stored as text before messages were typed; it is shown as it was written.

@@ -1539,8 +1539,8 @@ module Localization =
           TranslationKey.WorldAroundSeeAll, "Ver todas las noticias", "See all news"
           TranslationKey.WorldAroundQuiet, "Sin novedades por ahora.", "Nothing to report yet."
           TranslationKey.BoardSubtitle,
-          "Cómo te ve la directiva y cómo se siente la hinchada con tu gestión.",
-          "How the board sees you and how supporters feel about your work."
+          "Cómo te ve la directiva, cómo se siente la hinchada y lo que construiste desde que llegaste.",
+          "How the board sees you, how supporters feel and what you have built since you arrived."
           TranslationKey.BoardConfidenceTitle, "Confianza de la directiva", "Board confidence"
           TranslationKey.BoardFansTitle, "Humor de la hinchada", "Supporters' mood"
           TranslationKey.BoardZoneSafe, "Respaldo firme", "Firm backing"

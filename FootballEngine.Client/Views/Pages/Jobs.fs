@@ -18,7 +18,7 @@ module JobsView =
     let private muted (text: string) : Element =
         Ui.body 13f Palette.textMuted text [ textWrap true ]
 
-    let private offerCard (gs: GameState) (dispatch: Msg -> unit) (offer: JobOffer) : Element =
+    let offerCard (gs: GameState) (dispatch: Msg -> unit) (offer: JobOffer) : Element =
         let kit = ClubIdentity.kitOf gs offer.ClubId
 
         let league =

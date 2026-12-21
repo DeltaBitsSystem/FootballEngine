@@ -38,6 +38,11 @@ module Formatters =
 
     let pct (v: int) : string = $"{v}%%"
 
+    /// A count with thousands grouped the way the active language writes them: 12.500 or 12,500.
+    let thousands (value: int) : string =
+        let separator = if Localization.active () = Locale.Es then "." else ","
+        value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", separator)
+
     let relativeDate (date: DateTime) (currentDate: DateTime) : string =
         let daysAgo = int (currentDate - date).TotalDays
 

@@ -652,6 +652,39 @@ module WorldSoak =
 
     // Each club in the red after the roll, with the level it played and the level it drops or rises to, so a debt
     // that follows relegation is told apart from one a club ran up at its own level.
+    /// The user's project after each roll: its size stays a handful of entries per season however long the career.
+    let private reportChronicle (season: int) (gs: GameState) =
+        match gs.Chronicle.Project with
+        | Some project ->
+            let latest = Chronicle.latest project
+
+            let kinds =
+                project.Moments
+                |> List.countBy (fun m ->
+                    let text = sprintf "%A" m.Kind
+                    text.Split(' ')[0])
+                |> List.map (fun (k, n) -> $"{k}={n}")
+                |> String.concat " "
+
+            printfn
+                "  project season=%d club=%s level=%A rank=%A->%A rep=%d->%d crowd=%d->%d chapters=%d moments=%d legends=%d past=%d approaches=%d [%s]"
+                season
+                project.ClubName
+                latest.Level
+                project.Origin.OverallRank
+                latest.OverallRank
+                project.Origin.Reputation
+                latest.Reputation
+                project.Origin.AverageAttendance
+                latest.AverageAttendance
+                project.Chapters.Length
+                project.Moments.Length
+                project.Legends.Length
+                gs.Chronicle.Past.Length
+                (gs.JobOffers |> List.filter _.Approach |> List.length)
+                kinds
+        | None -> printfn "  project season=%d none past=%d" season gs.Chronicle.Past.Length
+
     let private reportDebtors (config: EconomyConfig) (season: int) (before: GameState) (after: GameState) =
         let levelsBefore = Economy.leagueIndex before
         let levelsAfter = Economy.leagueIndex after
@@ -1966,6 +1999,7 @@ module WorldSoak =
                                  String.concat " " incomeParts)
 
                         reportDebtors config.Economy gs.Season gs rolled.NextSeasonGs
+                        reportChronicle gs.Season rolled.NextSeasonGs
                         gs <- rolled.NextSeasonGs
                         clock <- rolled.NextSeasonClock
                         report $"roll-s{season}" gs clock None

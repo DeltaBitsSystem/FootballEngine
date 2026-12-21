@@ -89,6 +89,7 @@ let state date dataLock =
       InternationalRecords = Map.empty
       Situations = []
       ManagerMilestones = Map.empty
+      Chronicle = Chronicle.empty
       Season = 1
       TrainingWeeksApplied = 0
       Clubs = Map.empty
@@ -1692,7 +1693,8 @@ let generatedCareerTests =
                         Offered = gs.CurrentDate
                         Expires = gs.CurrentDate.AddDays 14.0
                         Salary = 75_000m<eur>
-                        ContractYears = 2 } ]
+                        ContractYears = 2
+                        Approach = false } ]
                 Ids = { gs.Ids with JobOffer = 8 } }
 
         let root = tempRoot ()

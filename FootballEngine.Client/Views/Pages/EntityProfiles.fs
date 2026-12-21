@@ -1002,6 +1002,9 @@ module EntityProfiles =
                             (tr "País" "Country")
                             (Ui.countryLink countryName s.Nationality (Palette.bodyBold 12f Palette.accent) dispatch []) ]
                   hstack [ widthFill; gap 12f; align Align.Start ] [ coachingCard; knowledgeCard ]
+                  match ClubHistoryView.legacyPanel gs with
+                  | Some legacy when staffId = gs.UserStaffId -> legacy
+                  | _ -> ()
                   Ui.card
                       [ widthFill; padding 16f; gap 8f ]
                       [ Ui.eyebrowColor

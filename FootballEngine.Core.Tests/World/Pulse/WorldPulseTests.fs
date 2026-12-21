@@ -38,6 +38,7 @@ module WorldPulseTests =
           InternationalRecords = Map.empty
           Situations = []
           ManagerMilestones = Map.empty
+          Chronicle = Chronicle.empty
           Season = 2030
           TrainingWeeksApplied = 0
           Clubs = Map.empty

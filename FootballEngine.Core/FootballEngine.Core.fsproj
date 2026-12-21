@@ -53,6 +53,7 @@
     <Compile Include="Domain\Competition.fs"/>
     <Compile Include="Domain\CountryData.fs"/>
     <Compile Include="Domain\Negotiation.fs"/>
+    <Compile Include="Domain\Chronicle.fs"/>
     <Compile Include="Domain\Inbox.fs"/>
     <Compile Include="Domain\Situation.fs"/>
     <Compile Include="Domain\DataLock.fs"/>
@@ -242,6 +243,7 @@
     <Compile Include="World\Pulse\SeasonCeremony.fs"/>
     <Compile Include="World\Pulse\AgendaStories.fs"/>
     <Compile Include="World\Pulse\Situations.fs"/>
+    <Compile Include="World\Pulse\ProjectStories.fs"/>
     <Compile Include="World\Pulse\WorldPulse.fs"/>
     <Compile Include="World\Phases\NationalTeams.fs"/>
     <Compile Include="World\WorldScheduler.fs"/>

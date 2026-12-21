@@ -105,7 +105,14 @@ type WorldPulseConfig =
       JobOfferDays: int
       JobContractYears: int
       InjuryReturnTopRank: int
-      InjuryReturnRivalTopRank: int }
+      InjuryReturnRivalTopRank: int
+      LegendSeasons: int
+      LegendAppearances: int
+      LegendPromotions: int
+      GiantReputationGap: int
+      ApproachRankBeat: int
+      ApproachReputationGap: int
+      ApproachDays: int }
 
 module WorldPulseConfig =
 
@@ -223,7 +230,21 @@ module WorldPulseConfig =
           InjuryReturnTopRank = 5
           // Another club's return is news only for its best player: with the top five of every club in the league,
           // returns from injury were more than a quarter of the season's stories.
-          InjuryReturnRivalTopRank = 1 }
+          InjuryReturnRivalTopRank = 1
+          // A legend gave the club years of the user's time: four seasons and a hundred and twenty matches, about
+          // thirty a season as a regular, or four seasons and two promotions won together.
+          LegendSeasons = 4
+          LegendAppearances = 120
+          LegendPromotions = 2
+          // A giant slain is a win over one of the top three a top division expects, from a club at least this far
+          // below it: the same gap that makes a result an upset.
+          GiantReputationGap = 1500
+          // A bigger club sounds the user out after a season he finished this many places above the club's expected
+          // rank, or one with a promotion or a trophy.
+          ApproachRankBeat = 3
+          // The suitor stands at least this far above the user's club, so the approach is a step up and not sideways.
+          ApproachReputationGap = 800
+          ApproachDays = 21 }
 
     let validate (config: WorldPulseConfig) : string list =
         [ if config.NewsRetention < 1 then
@@ -376,6 +397,16 @@ module WorldPulseConfig =
               yield "WorldPulse.SackReputationFactor must be in (0, 1]"
           if config.JobReputationReach < 0 then
               yield "WorldPulse.JobReputationReach must be >= 0"
+          if
+              config.LegendSeasons < 1
+              || config.LegendAppearances < 1
+              || config.LegendPromotions < 1
+          then
+              yield "WorldPulse legend thresholds must be >= 1"
+          if config.GiantReputationGap < 0 || config.ApproachReputationGap < 0 then
+              yield "WorldPulse reputation gaps must be >= 0"
+          if config.ApproachRankBeat < 1 || config.ApproachDays < 1 then
+              yield "WorldPulse.ApproachRankBeat and ApproachDays must be >= 1"
           if config.JobOffersPerWeek < 1 || config.MaxJobOffers < config.JobOffersPerWeek then
               yield "WorldPulse job offers must satisfy 1 <= JobOffersPerWeek <= MaxJobOffers"
           if config.JobOfferDays < 1 then

@@ -24,7 +24,7 @@ module SaveMigrations =
 
     /// The schema this build writes. 11 is the released format, 12+ the development formats.
     [<Literal>]
-    let CurrentSchema = 24
+    let CurrentSchema = 25
 
     let private attempt (f: unit -> 'T) : Result<'T, string> =
         try
@@ -915,6 +915,26 @@ module SaveMigrations =
         }
 
     /// Released saves are schema 11. Schemas 12 to 23 exist only in development builds; all of them load.
+    // Schema 24 -> 25: the user's project is remembered. A career starts with an empty chronicle, opened the next day
+    // at the club he runs, and every job offer it holds is an ordinary one, not a bigger club's approach.
+    let private migrate24To25 (save: SavePayloadJson) : Result<SavePayloadJson, string> =
+        result {
+            let! root = objectOf "snapshot" save.Snapshot
+            let! state = child root "State"
+            do! addField state "Chronicle" (toNode Chronicle.empty)
+
+            match tryProperty state "JobOffers" with
+            | Some(:? JsonArray as offers) ->
+                for offer in offers do
+                    match offer with
+                    | :? JsonObject as o when not (o.ContainsKey "Approach") ->
+                        o.Add("Approach", JsonValue.Create false)
+                    | _ -> ()
+            | _ -> ()
+
+            return save
+        }
+
     let steps: SaveMigration list =
         [ 11, migrate11To12
           12, migrate12To13
@@ -928,7 +948,8 @@ module SaveMigrations =
           20, migrate20To21
           21, migrate21To22
           22, migrate22To23
-          23, migrate23To24 ]
+          23, migrate23To24
+          24, migrate24To25 ]
 
     /// True when the given steps bring a file of this schema to CurrentSchema. Newer files never qualify.
     let supports (migrations: SaveMigration list) (schema: int) : bool =
