@@ -3,6 +3,8 @@ namespace FootballEngine
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
+open Fenix.Controls
+open Fenix.Icons
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
 open FootballEngine.Routing
@@ -20,7 +22,7 @@ module AppViews =
               align Align.Center
               background (fill Palette.bgMain) ]
             [ label (Palette.display 40f Palette.textMain) "FOOTBALL ENGINE" []
-              Ui.loadingState "Cargando la carrera..." ]
+              EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) "Cargando la carrera..." [] ]
 
     let private fullPage (element: Element) : Element =
         vstack [ widthFill; heightFill; background (fill Palette.bgMain) ] [ element ]

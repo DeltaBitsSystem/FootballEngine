@@ -124,7 +124,6 @@ module SetupView =
     /// The page sits on the background and scrolls as one column, centred, as the original did.
     let private shell (content: Element list) : Element =
         ScrollContainer.create
-            (Palette.uiTheme ())
             [ widthFill; heightFill; background (fill Palette.bgMain) ]
             [ vstack
                   [ widthFill
@@ -135,21 +134,21 @@ module SetupView =
                     gap 28f ]
                   ([ vstack
                          [ gap 6f; alignSelf Align.Center; align Align.Center ]
-                         [ displayColor (tr TranslationKey.AppTitle) 44.0 Palette.textMain []
+                         [ Label.title (tr TranslationKey.AppTitle) [ fontSize 44f; foreground Palette.textMain ]
                            hstack
                                [ width 48f
                                  height 2f
                                  alignSelf Align.Center
                                  background (fill Palette.accent) ]
                                []
-                           Ui.eyebrowColor (tr TranslationKey.SetupEyebrow) Palette.textMuted [] ] ]
+                           Label.overline (tr TranslationKey.SetupEyebrow) [ textColor _.Muted ] ] ]
                    @ content) ]
 
     let private stepDivider (labelText: string) : Element =
         hstack
             [ widthFill; gap 12f; align Align.Center ]
             [ hstack [ height 1f; flex 1f; background (fill Palette.border) ] []
-              Ui.eyebrowColor labelText Palette.textMuted [] ]
+              Label.overline labelText [ textColor _.Muted ] ]
 
     let private heading (title: string) (description: string) : Element =
         vstack
@@ -166,21 +165,31 @@ module SetupView =
             [ widthFill; gap 10f; paddingTop 8f; align Align.Center ]
             [ match backStep with
               | Some step ->
-                  Ui.ghostButton (tr TranslationKey.Back) (Some IconKind.ArrowLeft) (fun () ->
-                      send (SetupMsg.GoToStep step) dispatch)
+                  Button.create
+                      ButtonVariant.Ghost
+                      (Ui.buttonIcon (Some IconKind.ArrowLeft))
+                      (tr TranslationKey.Back)
+                      [ onClick (fun () -> send (SetupMsg.GoToStep step) dispatch) ]
               | None ->
-                  Ui.ghostButton (tr TranslationKey.Cancel) (Some IconKind.X) (fun () ->
-                      send SetupMsg.CancelSetup dispatch)
+                  Button.create
+                      ButtonVariant.Ghost
+                      (Ui.buttonIcon (Some IconKind.X))
+                      (tr TranslationKey.Cancel)
+                      [ onClick (fun () -> send SetupMsg.CancelSetup dispatch) ]
               hstack [ flex 1f ] []
               match next with
               | Some(labelText, message) ->
-                  Ui.primaryButton labelText (Some IconKind.ArrowRight) (fun () -> send message dispatch)
+                  Button.create
+                      ButtonVariant.Primary
+                      (Ui.buttonIcon (Some IconKind.ArrowRight))
+                      labelText
+                      [ onClick (fun () -> send message dispatch) ]
               | None -> () ]
 
     // ---- Main menu -------------------------------------------------------------------------------
 
     let private menuCard (icon: IconKind) (title: string) (description: string) (action: unit -> unit) : Element =
-        Ui.card
+        Card.create
             [ flex 1f
               padding 30f
               gap 10f
@@ -188,7 +197,7 @@ module SetupView =
               cursor Fenix.Platform.Cursor.Hand
               onClick action ]
             [ UiIcons.draw icon 40f Palette.textMain
-              Ui.displayColor title 26.0 Palette.accent [ textAlign TextAlign.Center ]
+              Label.title title ([ fontSize 26f; foreground Palette.accent ] @ [ textAlign TextAlign.Center ])
               label (Palette.body 12f Palette.textMuted) description [ textAlign TextAlign.Center; textWrap true ] ]
 
     let private mainMenu (state: State) (dispatch: Msg -> unit) : Element =
@@ -197,11 +206,12 @@ module SetupView =
             [ stepDivider (tr TranslationKey.SetupStepStart)
               heading (tr TranslationKey.SetupStartTitle) (tr TranslationKey.SetupStartSub)
               if not state.ModLoadErrors.IsEmpty then
-                  Ui.banner
-                      Ui.BannerLevel.Error
+                  Banner.create
+                      Tone.Danger
+                      (UiIcons.glyph IconKind.AlertCircle)
                       (tr TranslationKey.SetupWorldNotReady)
                       (String.concat " · " state.ModLoadErrors)
-                      IconKind.AlertCircle
+                      []
               hstack
                   [ widthFill; gap 12f ]
                   [ menuCard
@@ -249,22 +259,25 @@ module SetupView =
 
         let mainButton =
             if isPrimary then
-                Ui.primaryButton (tr TranslationKey.SetupMainChosen) None ignore
+                Button.primary (tr TranslationKey.SetupMainChosen) [ onClick ignore ]
             else
-                Ui.secondaryButton (tr TranslationKey.SetupSetMain) None (fun () ->
-                    send (SetupMsg.SelectPrimaryCountry code) dispatch)
+                Button.secondary
+                    (tr TranslationKey.SetupSetMain)
+                    [ onClick (fun () -> send (SetupMsg.SelectPrimaryCountry code) dispatch) ]
 
         let secondaryButton =
             if isPrimary then
-                Ui.secondaryButtonWithState (tr TranslationKey.SetupAddSimulated) None (ControlState.Disabled "") ignore
+                Button.secondary (tr TranslationKey.SetupAddSimulated) [ disabledBecause "" ]
             elif isSecondary then
-                Ui.secondaryButton (tr TranslationKey.SetupRemoveSimulated) None (fun () ->
-                    send (SetupMsg.ToggleSecondaryCountry code) dispatch)
+                Button.secondary
+                    (tr TranslationKey.SetupRemoveSimulated)
+                    [ onClick (fun () -> send (SetupMsg.ToggleSecondaryCountry code) dispatch) ]
             else
-                Ui.secondaryButton (tr TranslationKey.SetupAddSimulated) None (fun () ->
-                    send (SetupMsg.ToggleSecondaryCountry code) dispatch)
+                Button.secondary
+                    (tr TranslationKey.SetupAddSimulated)
+                    [ onClick (fun () -> send (SetupMsg.ToggleSecondaryCountry code) dispatch) ]
 
-        Ui.card
+        Card.create
             [ flex 1f; padding 15f; gap 0f; border borderStyle ]
             [ hstack
                   [ widthFill; gap 14f; align Align.Center ]
@@ -272,7 +285,7 @@ module SetupView =
                     vstack
                         [ gap 3f; flex 1f ]
                         [ label (Palette.bodyBold 16f Palette.textMain) country.Country.Name [ textMaxLines 1 ]
-                          Ui.eyebrowColor (tr statusKey) statusColor [] ]
+                          Label.overline (tr statusKey) [ foreground statusColor ] ]
                     vstack [ gap 6f; shrink 0f; width 150f ] [ mainButton; secondaryButton ] ] ]
 
     let private countryRows (state: State) (countries: CountryData list) (dispatch: Msg -> unit) : Element =
@@ -347,18 +360,18 @@ module SetupView =
         vstack
             [ widthFill; gap 14f ]
             [ TextInput.create
-                  (Palette.uiTheme ())
                   state.Setup.CountrySearch
                   (tr TranslationKey.SetupCountrySearch)
                   [ widthFill; height 42f ]
                   (fun text -> send (SetupMsg.SearchCountries text) dispatch)
               if groups.IsEmpty then
-                  Ui.card
+                  Card.create
                       [ widthFill ]
-                      [ Ui.emptyState
-                            IconKind.Search
+                      [ EmptyState.create
+                            (UiIcons.glyph IconKind.Search)
                             (tr TranslationKey.SetupNoCountryMatch)
-                            (tr TranslationKey.SetupNoCountryMatchSub) ]
+                            (tr TranslationKey.SetupNoCountryMatchSub)
+                            [] ]
               else
                   vstack
                       [ widthFill; gap 20f ]
@@ -413,9 +426,9 @@ module SetupView =
                                     (Localization.resolve TranslationKey.SetupClubCount [ "count", string clubCount ])
                                     [] ] ]
 
-        Ui.card
+        Card.create
             [ widthFill; padding 14f; gap 10f ]
-            [ Ui.eyebrowColor (tr TranslationKey.SetupLeagueHeading) Palette.textDim []
+            [ Label.overline (tr TranslationKey.SetupLeagueHeading) [ textColor _.Dim ]
               body ]
 
     // ---- Manager ---------------------------------------------------------------------------------
@@ -499,17 +512,16 @@ module SetupView =
                 |> List.filter (fun club -> club.LeagueLevel = level)
                 |> List.sortByDescending (fun club -> club.Reputation |> Option.defaultValue 0)
 
-            Ui.card
+            Card.create
                 [ widthFill; overflow Overflow.Hidden ]
                 [ ScrollContainer.create
-                      (Palette.uiTheme ())
                       [ widthFill; height 430f ]
                       [ vstack
                             [ widthFill ]
                             [ for index, club in List.indexed clubs ->
                                   clubRow index club (state.Setup.SelectedClubName = Some club.Name) dispatch ] ] ]
         | _ ->
-            Ui.card
+            Card.create
                 [ widthFill; padding 18f ]
                 [ label (Palette.body 13f Palette.textMuted) (tr TranslationKey.SetupPickLeagueFirst) [] ]
 
@@ -632,8 +644,11 @@ module SetupView =
             vstack
                 [ gap 12f ]
                 [ label (Palette.body 13f Palette.danger) message [ textWrap true ]
-                  Ui.primaryButton (tr TranslationKey.SetupRetry) (Some IconKind.Refresh) (fun () ->
-                      dispatch (SetupMsg OpenLoadGame)) ]
+                  Button.create
+                      ButtonVariant.Primary
+                      (Ui.buttonIcon (Some IconKind.Refresh))
+                      (tr TranslationKey.SetupRetry)
+                      [ onClick (fun () -> dispatch (SetupMsg OpenLoadGame)) ] ]
         | LoadingSlot(slot, _) ->
             label
                 (Palette.body 14f Palette.textMuted)
@@ -646,10 +661,16 @@ module SetupView =
                   label (Palette.body 13f Palette.textMuted) (loadErrorText error) [ textWrap true ]
                   hstack
                       [ gap 8f ]
-                      [ Ui.primaryButton (tr TranslationKey.SetupRetry) (Some IconKind.Refresh) (fun () ->
-                            dispatch (PersistenceMsg(PersistenceMsg.LoadSlot slot)))
-                        Ui.ghostButton (tr TranslationKey.SetupBackToMenu) (Some IconKind.ArrowLeft) (fun () ->
-                            dispatch (SetupMsg CloseLoadGame)) ] ]
+                      [ Button.create
+                            ButtonVariant.Primary
+                            (Ui.buttonIcon (Some IconKind.Refresh))
+                            (tr TranslationKey.SetupRetry)
+                            [ onClick (fun () -> dispatch (PersistenceMsg(PersistenceMsg.LoadSlot slot))) ]
+                        Button.create
+                            ButtonVariant.Ghost
+                            (Ui.buttonIcon (Some IconKind.ArrowLeft))
+                            (tr TranslationKey.SetupBackToMenu)
+                            [ onClick (fun () -> dispatch (SetupMsg CloseLoadGame)) ] ] ]
         | LoadClosed -> label (Palette.body 14f Palette.textMuted) "" []
         | SlotsReady slots ->
             if slots.IsEmpty then
@@ -682,18 +703,17 @@ module SetupView =
             shell
                 [ stepDivider (tr TranslationKey.SetupStepManager)
                   heading (tr TranslationKey.SetupManagerTitle) (tr TranslationKey.SetupManagerSub)
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 18f; gap 10f ]
-                      [ Ui.eyebrowColor (tr TranslationKey.SetupManagerName) Palette.textDim []
+                      [ Label.overline (tr TranslationKey.SetupManagerName) [ textColor _.Dim ]
                         TextInput.create
-                            (Palette.uiTheme ())
                             state.Setup.ManagerName
                             (tr TranslationKey.SetupManagerName)
                             [ widthFill; height 42f ]
                             (fun name -> send (SetupMsg.UpdateManagerName name) dispatch) ]
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 18f; gap 10f ]
-                      [ Ui.eyebrowColor (tr TranslationKey.SetupManagementStyle) Palette.textDim []
+                      [ Label.overline (tr TranslationKey.SetupManagementStyle) [ textColor _.Dim ]
                         styleGrid state dispatch ]
                   navRow
                       (Some CountrySelection)
@@ -718,15 +738,15 @@ module SetupView =
             shell
                 [ stepDivider (tr TranslationKey.SetupStepOptions)
                   heading (tr TranslationKey.SetupOptionsTitle) (tr TranslationKey.SetupOptionsSub)
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 18f; gap 10f ]
-                      [ Ui.eyebrowColor (tr TranslationKey.SetupDifficulty) Palette.textDim []
+                      [ Label.overline (tr TranslationKey.SetupDifficulty) [ textColor _.Dim ]
                         difficultyGrid state dispatch ]
                   match selectedCountryData state with
                   | Some country ->
-                      Ui.card
+                      Card.create
                           [ widthFill; padding 18f; gap 8f ]
-                          [ Ui.eyebrowColor (tr TranslationKey.SetupDataRules) Palette.textDim []
+                          [ Label.overline (tr TranslationKey.SetupDataRules) [ textColor _.Dim ]
                             label
                                 (Palette.body 13f Palette.textMain)
                                 (Localization.resolve
@@ -768,7 +788,7 @@ module SetupView =
             shell
                 [ stepDivider (tr TranslationKey.SetupStepSummary)
                   heading (tr TranslationKey.SetupSummaryTitle) (tr TranslationKey.SetupSummarySub)
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 18f; gap 12f ]
                       [ summaryRow (tr TranslationKey.SetupSummaryCountry) countryName
                         summaryRow (tr TranslationKey.SetupSummaryLeague) leagueName
@@ -791,8 +811,8 @@ module SetupView =
             shell
                 [ stepDivider (tr TranslationKey.SetupStepLoad)
                   heading (tr TranslationKey.SetupLoadTitle) (tr TranslationKey.SetupLoadSub)
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 18f; gap 12f ]
-                      [ Ui.eyebrowColor (tr TranslationKey.SetupSavedCareers) Palette.textDim []
+                      [ Label.overline (tr TranslationKey.SetupSavedCareers) [ textColor _.Dim ]
                         loadBody state dispatch ]
                   navRow None None dispatch ]

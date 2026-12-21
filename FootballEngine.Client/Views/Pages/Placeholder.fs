@@ -3,6 +3,7 @@ namespace FootballEngine.Views
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.Routing
@@ -37,16 +38,17 @@ module Placeholder =
 
     let view (route: Route) (dispatch: Msg -> unit) : Element =
         Ui.scrollPage
-            [ Ui.pageHeader (title route) (Some "Base Fenix · pantalla pendiente de port") None []
-              Ui.card
+            [ PageHeader.create (title route) (Some "Base Fenix · pantalla pendiente de port") [] []
+              Card.create
                   [ widthFill; padding 28f; gap 12f ]
-                  [ Ui.eyebrowColor "En port" Palette.textDim []
+                  [ Label.overline "En port" [ textColor _.Dim ]
                     label
                         (Palette.body 13f Palette.textSub)
                         "El shell, el estado de la carrera, el guardado y el visor 3D ya corren sobre Fenix. Esta pantalla todavía no tiene su vista migrada; las sesiones de páginas la completan con los mismos datos de AppState."
                         [ textWrap true; width 760f ]
                     hstack
                         [ gap 10f; paddingTop 8f ]
-                        [ Ui.primaryButton "IR A HOY" None (fun () -> dispatch (Navigate Route.Home))
-                          Ui.secondaryButton "ABRIR BANDEJA" None (fun () ->
-                              dispatch (Navigate(Route.Inbox(InboxRoute None)))) ] ] ]
+                        [ Button.primary "IR A HOY" [ onClick (fun () -> dispatch (Navigate Route.Home)) ]
+                          Button.secondary
+                              "ABRIR BANDEJA"
+                              [ onClick (fun () -> dispatch (Navigate(Route.Inbox(InboxRoute None)))) ] ] ] ]

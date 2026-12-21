@@ -3,6 +3,7 @@ namespace FootballEngine.Views
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
@@ -14,9 +15,6 @@ open FootballEngine.Views.Ui
 module JobsView =
 
     let private tr key = Localization.resolve key []
-
-    let private muted (text: string) : Element =
-        Ui.body 13f Palette.textMuted text [ textWrap true ]
 
     let offerCard (gs: GameState) (dispatch: Msg -> unit) (offer: JobOffer) : Element =
         let kit = ClubIdentity.kitOf gs offer.ClubId
@@ -41,14 +39,16 @@ module JobsView =
             |> Map.tryFind offer.ClubId
             |> Option.exists (fun club -> club.Kind <> ClubKind.Professional)
 
-        Ui.card
+        Card.create
             [ widthFill; padding 22f; gap 0f ]
             [ hstack
                   [ widthFill; gap 18f; align Align.Center ]
                   [ Ui.crest kit 56f
                     vstack
                         [ gap 4f; flex 1f ]
-                        [ Ui.displayColor (Formatters.clubName gs offer.ClubId) 26.0 Palette.textMain []
+                        [ Label.title
+                              (Formatters.clubName gs offer.ClubId)
+                              [ fontSize 26f; foreground Palette.textMain ]
                           if league <> "" then
                               label (Palette.body 13f Palette.textSub) league [ textMaxLines 1 ]
                           label
@@ -57,27 +57,31 @@ module JobsView =
                                   TranslationKey.JobsTerms
                                   [ "salary", Formatters.money offer.Salary; "years", string offer.ContractYears ])
                               []
-                          muted (Localization.resolve TranslationKey.JobsBoardMood [ "value", string confidence ])
+                          Label.muted
+                              (Localization.resolve TranslationKey.JobsBoardMood [ "value", string confidence ])
+                              [ textWrap true ]
                           if isNational then
-                              muted (tr TranslationKey.JobsNationalSquad)
+                              Label.muted (tr TranslationKey.JobsNationalSquad) [ textWrap true ]
                           label
                               (Palette.body 12f Palette.textDim)
                               (Localization.resolve TranslationKey.JobsExpires [ "days", string daysLeft ])
                               [] ]
                     vstack
                         [ gap 8f; shrink 0f ]
-                        [ Ui.primaryButton (tr TranslationKey.JobsAccept) None (fun () ->
-                              dispatch (CareerMsg(AcceptJobOffer offer.Id)))
-                          Ui.secondaryButton (tr TranslationKey.JobsDecline) None (fun () ->
-                              dispatch (CareerMsg(DeclineJobOffer offer.Id))) ] ] ]
+                        [ Button.primary
+                              (tr TranslationKey.JobsAccept)
+                              [ onClick (fun () -> dispatch (CareerMsg(AcceptJobOffer offer.Id))) ]
+                          Button.secondary
+                              (tr TranslationKey.JobsDecline)
+                              [ onClick (fun () -> dispatch (CareerMsg(DeclineJobOffer offer.Id))) ] ] ] ]
 
     let private careerPanel (gs: GameState) : Element =
         let reputation =
             GameState.userManager gs |> Option.map _.Reputation |> Option.defaultValue 0
 
-        Ui.card
+        Card.create
             [ widthFill; padding 22f; gap 10f ]
-            [ Ui.eyebrowColor (tr TranslationKey.JobsCareerTitle) Palette.textDim []
+            [ Label.overline (tr TranslationKey.JobsCareerTitle) [ textColor _.Dim ]
               label
                   (Palette.bodyBold 15f Palette.textMain)
                   (Localization.resolve TranslationKey.JobsReputation [ "value", string reputation ])
@@ -102,17 +106,19 @@ module JobsView =
                 |> Option.defaultValue ""
 
             Ui.scrollPage
-                [ Ui.pageHeader
+                [ PageHeader.create
                       (tr TranslationKey.JobsTitle)
                       (Some(Localization.resolve TranslationKey.JobsSubtitle [ "club", clubName ]))
-                      None
                       []
-                  Ui.eyebrowColor (tr TranslationKey.JobsOffersTitle) Palette.textDim []
+                      []
+                  Label.overline (tr TranslationKey.JobsOffersTitle) [ textColor _.Dim ]
                   if offers.IsEmpty then
-                      Ui.card
+                      Card.create
                           [ widthFill; padding 22f; gap 6f ]
-                          [ Ui.displayColor (tr TranslationKey.JobsNoOffersTitle) 22.0 Palette.textMain []
-                            muted (tr TranslationKey.JobsNoOffersSub) ]
+                          [ Label.title
+                                (tr TranslationKey.JobsNoOffersTitle)
+                                [ fontSize 22f; foreground Palette.textMain ]
+                            Label.muted (tr TranslationKey.JobsNoOffersSub) [ textWrap true ] ]
                   else
                       vstack [ widthFill; gap 12f ] [ for offer in offers -> offerCard gs dispatch offer ]
                   careerPanel gs ]

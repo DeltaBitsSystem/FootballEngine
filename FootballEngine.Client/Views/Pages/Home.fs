@@ -37,7 +37,7 @@ module Home =
         hstack
             [ gap 12f; align Align.Center ]
             [ Ui.crest (ClubIdentity.kitOf gs clubId) 38f
-              Ui.displayColor (Formatters.clubName gs clubId) 34.0 color [ textMaxLines 1 ] ]
+              Label.title (Formatters.clubName gs clubId) ([ fontSize 34f; foreground color ] @ [ textMaxLines 1 ]) ]
 
     /// Link-style action in a panel header or footer; the label is uppercase like the other controls.
     let private linkLabel (text: string) (action: unit -> unit) : Element =
@@ -45,20 +45,6 @@ module Home =
             (Palette.bodyBold 11.5f Palette.accent)
             (text.ToUpperInvariant())
             [ cursor Fenix.Platform.Cursor.Hand; onClick action ]
-
-    /// Panel title bar: icon and title on the left, trailing controls on the right.
-    let private panelHeader (icon: IconKind) (title: string) (trailing: Element list) : Element =
-        hstack
-            [ widthFill
-              gap 8f
-              paddingHorizontal 16f
-              paddingVertical 12f
-              background (fill Palette.bgSubtle)
-              borderBottom (stroke Palette.border)
-              align Align.Center ]
-            ([ UiIcons.draw icon 16f Palette.accent
-               Ui.bold 12f Palette.textMain (title.ToUpperInvariant()) [ flex 1f ] ]
-             @ trailing)
 
     let private emptyLine (text: string) : Element =
         Ui.body 12.5f Palette.textMuted text [ paddingVertical 12f; paddingHorizontal 16f ]
@@ -99,7 +85,7 @@ module Home =
                       "lost", string lost ]
 
         let column (title: string) (content: Element) : Element =
-            vstack [ gap 4f ] [ Ui.eyebrowColor title Palette.textMuted []; content ]
+            vstack [ gap 4f ] [ Label.overline title [ textColor _.Muted ]; content ]
 
         vstack
             [ widthFill
@@ -112,7 +98,7 @@ module Home =
                   [ gap 8f; align Align.Center; wrap Wrap ]
                   [ UiIcons.draw IconKind.Whistle 17f Palette.accent
                     Ui.bold 14.5f Palette.textMain vm.CoachName []
-                    Ui.chip vm.Archetype Palette.accent (Palette.accent.WithOpacity 0.12f) Palette.accent ]
+                    Badge.create Tone.Accent (vm.Archetype.ToUpperInvariant()) [] ]
               Ui.body 12.5f Palette.textSub vm.Behaviour [ textWrap true; widthFill ]
               hstack
                   [ gap 26f; wrap Wrap ]
@@ -184,8 +170,7 @@ module Home =
               if not chips.IsEmpty then
                   hstack
                       [ gap 6f; wrap Wrap ]
-                      [ for chip in chips ->
-                            Ui.chip chip chipColor (Palette.hot.WithOpacity 0.13f) (Palette.hot.WithOpacity 0.33f) ]
+                      [ for chip in chips -> Badge.color chipColor (chip.ToUpperInvariant()) [] ]
               label
                   (Palette.bodyBold 13f Palette.accent)
                   (tr TranslationKey.AdjustTactics)
@@ -193,13 +178,10 @@ module Home =
                     onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ] ]
 
     let private actionButton (labelText: string) (enabled: bool) (action: unit -> unit) : Element =
-        let state =
-            if enabled then
-                Ui.ControlState.Default
-            else
-                Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle)
-
-        Ui.secondaryButtonWithState labelText None state action
+        if enabled then
+            Button.secondary labelText [ onClick action ]
+        else
+            Button.secondary labelText [ disabledBecause (tr TranslationKey.DisabledTitle) ]
 
     /// The match-day hero: the next fixture as a scoreboard line, the lineup status, the actions the day allows and
     /// the rival's read of the user beside them.
@@ -214,21 +196,19 @@ module Home =
                 let isHome = fixture.HomeClubId = gs.UserClubId
 
                 [ if isToday then
-                      Ui.chip
-                          (tr TranslationKey.MatchdayBadge)
-                          Palette.accent
-                          (Palette.accent.WithOpacity 0.14f)
-                          Palette.accent
+                      Badge.create Tone.Accent ((tr TranslationKey.MatchdayBadge).ToUpperInvariant()) []
                   else
-                      Ui.chip
-                          (Localization.resolve TranslationKey.NextMatchBadge [ "date", longDate fixture.ScheduledDate ])
-                          Palette.textSub
-                          Palette.bgElevated
-                          Palette.border
+                      Badge.create
+                          Tone.Neutral
+                          ((Localization.resolve
+                              TranslationKey.NextMatchBadge
+                              [ "date", longDate fixture.ScheduledDate ])
+                              .ToUpperInvariant())
+                          []
                   hstack
                       [ gap 18f; align Align.Center; widthFill ]
                       [ teamLine gs fixture.HomeClubId Palette.textMain
-                        Ui.displayColor (tr TranslationKey.Versus) 22.0 Palette.textDim []
+                        Label.title (tr TranslationKey.Versus) [ fontSize 22f; foreground Palette.textDim ]
                         teamLine gs fixture.AwayClubId Palette.textSub ]
                   Ui.body
                       14f
@@ -447,7 +427,7 @@ module Home =
               background (fill Palette.bgCard)
               border (stroke Palette.border)
               cornerRadius 10f ]
-            [ Ui.eyebrowColor (tr TranslationKey.ClubPulseTitle) Palette.accent []
+            [ Label.overline (tr TranslationKey.ClubPulseTitle) [ foreground Palette.accent ]
               if chips.IsEmpty then
                   Ui.body 13f Palette.textMuted (tr TranslationKey.ClubPulseQuiet) []
               else
@@ -504,34 +484,38 @@ module Home =
                   paddingVertical 10f
                   align Align.Center
                   borderBottom (stroke Palette.border) ]
-                [ Ui.badge categoryLabel color
+                [ Badge.color color (categoryLabel.ToUpperInvariant()) []
                   vstack
                       [ gap 2f; flex 1f ]
                       [ Ui.bold 14f Palette.textMain subject [ textMaxLines 1 ]
                         Ui.body 12.5f Palette.textMuted $"{sender} · {body}" [ textMaxLines 1 ] ]
-                  Ui.primaryButton (tr TranslationKey.InboxOpen) None (fun () ->
-                      dispatch (InboxMsg(SelectMessage message.Id))
-                      dispatch (Navigate(Route.Inbox(InboxRoute(Some message.Id)))))
-                  Ui.ghostButton (tr TranslationKey.InboxLater) None (fun () ->
-                      dispatch (InboxMsg(MarkAsRead message.Id))) ]
+                  Button.primary
+                      (tr TranslationKey.InboxOpen)
+                      [ onClick (fun () ->
+                            dispatch (InboxMsg(SelectMessage message.Id))
+                            dispatch (Navigate(Route.Inbox(InboxRoute(Some message.Id))))) ]
+                  Button.ghost
+                      (tr TranslationKey.InboxLater)
+                      [ onClick (fun () -> dispatch (InboxMsg(MarkAsRead message.Id))) ] ]
 
         let seeAll =
             linkLabel (Localization.resolve TranslationKey.InboxSeeAll [ "count", string gs.Inbox.Length ]) (fun () ->
                 dispatch (Navigate(Route.Inbox(InboxRoute None))))
 
-        Ui.panelCard
-            (panelHeader IconKind.Mail (tr TranslationKey.InboxImportantTitle) [ seeAll ])
-            (vstack
-                [ widthFill; paddingHorizontal 18f; paddingBottom 8f ]
-                [ if important.IsEmpty then
-                      Ui.body 13f Palette.textMuted (tr TranslationKey.InboxAllClear) [ paddingVertical 12f ]
-                  yield! important |> List.map row
-                  if routine > 0 then
-                      Ui.body
-                          12.5f
-                          Palette.textMuted
-                          (Localization.resolve TranslationKey.InboxRoutineHint [ "count", string routine ])
-                          [ paddingTop 10f ] ])
+        Panel.withHeader
+            (Panel.header (Some(UiIcons.glyph IconKind.Mail)) (tr TranslationKey.InboxImportantTitle) [ seeAll ])
+            []
+            [ (vstack
+                  [ widthFill; paddingHorizontal 18f; paddingBottom 8f ]
+                  [ if important.IsEmpty then
+                        Ui.body 13f Palette.textMuted (tr TranslationKey.InboxAllClear) [ paddingVertical 12f ]
+                    yield! important |> List.map row
+                    if routine > 0 then
+                        Ui.body
+                            12.5f
+                            Palette.textMuted
+                            (Localization.resolve TranslationKey.InboxRoutineHint [ "count", string routine ])
+                            [ paddingTop 10f ] ]) ]
 
     /// The day's headlines from the wider world, so a quiet inbox never means a quiet game.
     let private worldPanel (gs: GameState) (dispatch: Msg -> unit) : Element =
@@ -564,30 +548,14 @@ module Home =
 
         let seeAll = linkLabel (tr TranslationKey.WorldAroundSeeAll) goNews
 
-        Ui.panelCard
-            (panelHeader IconKind.Speakerphone (tr TranslationKey.WorldAroundTitle) [ seeAll ])
-            (vstack
-                [ widthFill; gap 4f; paddingHorizontal 18f; paddingBottom 12f ]
-                [ if top.IsEmpty then
-                      Ui.body 13f Palette.textMuted (tr TranslationKey.WorldAroundQuiet) [ paddingVertical 8f ]
-                  yield! top |> List.map row ])
-
-    let private statCard (icon: IconKind) (title: string) (value: string) (sub: string) : Element =
-        vstack
-            [ flex 1f
-              minWidth 180f
-              gap 6f
-              padding 16f
-              background (fill Palette.bgCard)
-              border (stroke Palette.border)
-              cornerRadius 10f ]
-            [ hstack
-                  [ gap 8f; align Align.Center ]
-                  [ UiIcons.draw icon 15f Palette.accent
-                    Ui.eyebrowColor title Palette.textMuted [] ]
-              Ui.displayColor value 26.0 Palette.textMain []
-              if sub <> "" then
-                  Ui.body 12f Palette.textMuted sub [] ]
+        Panel.withHeader
+            (Panel.header (Some(UiIcons.glyph IconKind.Speakerphone)) (tr TranslationKey.WorldAroundTitle) [ seeAll ])
+            []
+            [ (vstack
+                  [ widthFill; gap 4f; paddingHorizontal 18f; paddingBottom 12f ]
+                  [ if top.IsEmpty then
+                        Ui.body 13f Palette.textMuted (tr TranslationKey.WorldAroundQuiet) [ paddingVertical 8f ]
+                    yield! top |> List.map row ]) ]
 
     /// The four figures a manager checks first: cash, league place, recent form and the mood of the dressing room.
     let private summaryBar (gs: GameState) (pos: int option) (total: int option) (standing: LeagueStanding option) =
@@ -626,14 +594,34 @@ module Home =
 
         hstack
             [ widthFill; gap 12f; wrap Wrap ]
-            [ statCard
-                  IconKind.BuildingBank
-                  (tr TranslationKey.StatCash)
-                  $"€{int (userTeam.Finance.Cash / 1_000_000m<eur>)}M"
-                  (tr TranslationKey.StatCashSub)
-              statCard IconKind.Trophy (tr TranslationKey.StatPosition) position positionSub
-              statCard IconKind.BallFootball (tr TranslationKey.StatForm) form formSub
-              statCard IconKind.MoodSmile (tr TranslationKey.StatMorale) $"{userTeam.Morale}%%" moraleSub ]
+            [ Stat.tile
+                  { Stat.spec (tr TranslationKey.StatCash) $"€{int (userTeam.Finance.Cash / 1_000_000m<eur>)}M" with
+                      Icon = Some(UiIcons.glyph IconKind.BuildingBank)
+                      Detail =
+                          (if (tr TranslationKey.StatCashSub) <> "" then
+                               Some(tr TranslationKey.StatCashSub)
+                           else
+                               None)
+                      ValueSize = Some 26f }
+                  [ flex 1f; minWidth 180f ]
+              Stat.tile
+                  { Stat.spec (tr TranslationKey.StatPosition) position with
+                      Icon = Some(UiIcons.glyph IconKind.Trophy)
+                      Detail = (if positionSub <> "" then Some positionSub else None)
+                      ValueSize = Some 26f }
+                  [ flex 1f; minWidth 180f ]
+              Stat.tile
+                  { Stat.spec (tr TranslationKey.StatForm) form with
+                      Icon = Some(UiIcons.glyph IconKind.BallFootball)
+                      Detail = (if formSub <> "" then Some formSub else None)
+                      ValueSize = Some 26f }
+                  [ flex 1f; minWidth 180f ]
+              Stat.tile
+                  { Stat.spec (tr TranslationKey.StatMorale) $"{userTeam.Morale}%%" with
+                      Icon = Some(UiIcons.glyph IconKind.MoodSmile)
+                      Detail = (if moraleSub <> "" then Some moraleSub else None)
+                      ValueSize = Some 26f }
+                  [ flex 1f; minWidth 180f ] ]
 
     /// The league's standings, with the user's row marked and the position badges coloured by what they mean.
     type private TableRow =
@@ -747,13 +735,13 @@ module Home =
                 emptyLine (tr TranslationKey.NoStandings)
             else
                 ScrollContainer.create
-                    (Palette.uiTheme ())
                     [ widthFill; maxHeight 420f ]
                     [ vstack [ widthFill ] [ for table in rows -> row table ] ]
 
-        Ui.panelCard
-            (panelHeader IconKind.Trophy (tr TranslationKey.StatPosition) [])
-            (vstack [ widthFill ] [ header; body ])
+        Panel.withHeader
+            (Panel.header (Some(UiIcons.glyph IconKind.Trophy)) (tr TranslationKey.StatPosition) [])
+            []
+            [ (vstack [ widthFill ] [ header; body ]) ]
 
     /// What the selected league plays, read from the plans its sides fielded, with where it stands among all leagues
     /// on each dial: "the league that presses most" is a measurement, not a label from the data.
@@ -833,9 +821,10 @@ module Home =
                           (Localization.resolve TranslationKey.LeagueProfileBasis [ "matches", string profile.Matches ])
                           Palette.textDim ]
 
-        Ui.panelCard
-            (panelHeader IconKind.SoccerField (tr TranslationKey.LeagueProfileTitle) [])
-            (vstack [ widthFill; padding 14f ] [ body ])
+        Panel.withHeader
+            (Panel.header (Some(UiIcons.glyph IconKind.SoccerField)) (tr TranslationKey.LeagueProfileTitle) [])
+            []
+            [ (vstack [ widthFill; padding 14f ] [ body ]) ]
 
     type private RecentResult =
         { HomeName: string
@@ -903,14 +892,15 @@ module Home =
                       [ Ui.label (Palette.display 14f resultColor) $"{result.HomeScore} - {result.AwayScore}" [] ]
                   Ui.bold 12f Palette.textMain result.AwayName [ flex 1f; textMaxLines 1 ] ]
 
-        Ui.panelCard
-            (panelHeader IconKind.BallFootball (tr TranslationKey.RecentResults) [])
-            (vstack
-                [ widthFill ]
-                (if results.IsEmpty then
-                     [ emptyLine (tr TranslationKey.NoResultsYet) ]
-                 else
-                     results |> List.map row))
+        Panel.withHeader
+            (Panel.header (Some(UiIcons.glyph IconKind.BallFootball)) (tr TranslationKey.RecentResults) [])
+            []
+            [ (vstack
+                  [ widthFill ]
+                  (if results.IsEmpty then
+                       [ emptyLine (tr TranslationKey.NoResultsYet) ]
+                   else
+                       results |> List.map row)) ]
 
     let private upcomingFixtures (gs: GameState) (count: int) : (MatchId * MatchFixture) list =
         gs.Competitions
@@ -953,14 +943,15 @@ module Home =
                   Ui.body 12.5f Palette.textMain rival [ flex 1f; textMaxLines 1 ]
                   Ui.body 11f Palette.textMuted (Formatters.shortDate fixture.ScheduledDate) [] ]
 
-        Ui.panelCard
-            (panelHeader IconKind.CalendarMonth (tr TranslationKey.UpcomingFixtures) [])
-            (vstack
-                [ widthFill ]
-                (if fixtures.IsEmpty then
-                     [ emptyLine (tr TranslationKey.NoUpcomingFixtures) ]
-                 else
-                     fixtures |> List.map row))
+        Panel.withHeader
+            (Panel.header (Some(UiIcons.glyph IconKind.CalendarMonth)) (tr TranslationKey.UpcomingFixtures) [])
+            []
+            [ (vstack
+                  [ widthFill ]
+                  (if fixtures.IsEmpty then
+                       [ emptyLine (tr TranslationKey.NoUpcomingFixtures) ]
+                   else
+                       fixtures |> List.map row)) ]
 
     /// Every competition the user can read, grouped the way the picker shows them.
     let private competitionGroups (gs: GameState) : (string * IconKind * (CompetitionId * string) list) list =
@@ -1019,7 +1010,7 @@ module Home =
                         background (fill Palette.bgElevated)
                         borderBottom (stroke Palette.border) ]
                       [ UiIcons.draw icon 13f Palette.textDim
-                        Ui.eyebrowColor groupLabel Palette.textDim [] ]
+                        Label.overline groupLabel [ textColor _.Dim ] ]
 
                   for competitionId, name in items do
                       let isActive = selected = competitionId
@@ -1092,7 +1083,7 @@ module Home =
             if notes.IsEmpty then
                 []
             else
-                [ Ui.countBadge notes.Length
+                [ Badge.count notes.Length []
                   linkLabel (tr TranslationKey.ClearAll) (fun () -> dispatch (NotificationMsg DismissAll)) ]
 
         let body: Element =
@@ -1100,13 +1091,13 @@ module Home =
                 emptyLine (tr TranslationKey.NoNotifications)
             else
                 ScrollContainer.create
-                    (Palette.uiTheme ())
                     [ widthFill; maxHeight 260f ]
                     [ vstack [ widthFill ] [ for note in notes -> notificationRow dispatch note ] ]
 
-        Ui.panelCard
-            (panelHeader IconKind.InfoCircle (tr TranslationKey.Notifications) trailing)
-            (vstack [ widthFill ] [ body ])
+        Panel.withHeader
+            (Panel.header (Some(UiIcons.glyph IconKind.InfoCircle)) (tr TranslationKey.Notifications) trailing)
+            []
+            [ (vstack [ widthFill ] [ body ]) ]
 
     /// Competition picker, the selected league's table, its profile and recent results on the left; upcoming
     /// fixtures and notifications on the right.

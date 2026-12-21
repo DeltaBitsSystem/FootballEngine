@@ -162,7 +162,8 @@ module ModEditorView =
     let private hint (text: string) : Element =
         Ui.body 11.5f Palette.textMuted text [ textWrap true ]
 
-    let private caption (text: string) : Element = Ui.eyebrowColor text Palette.textSub []
+    let private caption (text: string) : Element =
+        Label.overline text [ foreground Palette.textSub ]
 
     let private sectionTitle (title: string) (detail: string) : Element =
         vstack
@@ -170,16 +171,6 @@ module ModEditorView =
             [ Ui.bold 16f Palette.textMain title []
               if detail <> "" then
                   hint detail ]
-
-    let private card (children: Element list) : Element =
-        vstack
-            [ widthFill
-              gap 12f
-              padding 16f
-              background (fill Palette.bgCard)
-              border (stroke Palette.border)
-              cornerRadius 10f ]
-            children
 
     let private field (labelText: string) (input: Element) : Element =
         vstack [ widthFill; gap 4f ] [ caption labelText; input ]
@@ -198,7 +189,7 @@ module ModEditorView =
         hstack [ widthFill; gap spacing; align Align.Start ] cells
 
     let private textInput (value: string) (placeholder: string) (onChange: string -> unit) : Element =
-        TextInput.create (Palette.uiTheme ()) value placeholder [ widthFill; height 36f ] onChange
+        TextInput.create value placeholder [ widthFill; height 36f ] onChange
 
     let private intInput
         (value: int)
@@ -214,7 +205,7 @@ module ModEditorView =
     /// Options are (stored value, label); the dropdown shows labels and reports the stored value back.
     let private select (items: (string * string) list) (selected: string) (onChange: string -> unit) : Element =
         let choices = items |> List.map (fun (value, labelText) -> labelText, value)
-        Choice.create choices (Some selected) "" [ widthFill; height 36f ] onChange
+        ComboBox.create choices (Some selected) "" [ widthFill; height 36f ] onChange
 
     let private plainSelect (items: string list) (selected: string) (onChange: string -> unit) : Element =
         select (items |> List.map (fun item -> item, item)) selected onChange
@@ -335,13 +326,13 @@ module ModEditorView =
               | None -> () ]
 
     let private chipOf (labelText: string) (color: Color) : Element =
-        Ui.chip labelText color (color.WithOpacity 0.09f) (color.WithOpacity 0.33f)
+        Badge.color color (labelText.ToUpperInvariant()) []
 
     let private actionButton (isPrimary: bool) (labelText: string) (icon: IconKind option) (action: unit -> unit) =
         if isPrimary then
-            Ui.primaryButton labelText icon action
+            Button.create ButtonVariant.Primary (Ui.buttonIcon icon) labelText [ onClick action ]
         else
-            Ui.secondaryButton labelText icon action
+            Button.create ButtonVariant.Secondary (Ui.buttonIcon icon) labelText [ onClick action ]
 
     let private lineBadge (position: string) : Element =
         let labelText, color = lines () |> List.item (lineOf position)
@@ -361,7 +352,6 @@ module ModEditorView =
     /// The scroll area every tab shares, so each one scrolls on its own and keeps the same padding.
     let private scrollArea (horizontal: float32) (vertical: float32) (children: Element list) : Element =
         ScrollContainer.create
-            (Palette.uiTheme ())
             [ widthFill; heightFill; flex 1f ]
             [ vstack [ widthFill; gap 14f; paddingHorizontal horizontal; paddingVertical vertical ] children ]
 
@@ -496,7 +486,7 @@ module ModEditorView =
                     hint (tr TranslationKey.ModEditorWorkshopIntro) ]
 
               match state.LibraryError with
-              | Some error -> Ui.banner Ui.BannerLevel.Warning error "" IconKind.AlertTriangle
+              | Some error -> Banner.create Tone.Warning (UiIcons.glyph IconKind.AlertTriangle) error "" []
               | None -> ()
 
               hstack
@@ -563,14 +553,17 @@ module ModEditorView =
               borderBottom (stroke Palette.border) ]
             [ hstack
                   [ gap 10f; align Align.Center; flex 1f ]
-                  [ Ui.secondaryButton (tr TranslationKey.ModEditorLibrary) (Some IconKind.ArrowLeft) (fun () ->
-                        dispatch (ModEditorMsg CloseDocument))
+                  [ Button.create
+                        ButtonVariant.Secondary
+                        (Ui.buttonIcon (Some IconKind.ArrowLeft))
+                        (tr TranslationKey.ModEditorLibrary)
+                        [ onClick (fun () -> dispatch (ModEditorMsg CloseDocument)) ]
                     Ui.label (Palette.body 16f Palette.textFaint) "/" []
                     vstack
                         [ gap 1f ]
                         [ Ui.label (Palette.bodyBold 16f Palette.textMain) title [ textMaxLines 1 ]
                           Ui.label (Palette.body 10f Palette.textDim) $"{manifest.Id} · v{manifest.Version}" [] ]
-                    Ui.badge status statusColor ]
+                    Badge.color statusColor (status.ToUpperInvariant()) [] ]
               hstack
                   [ gap 6f; shrink 0f; align Align.Center ]
                   [ iconButton
@@ -717,7 +710,7 @@ module ModEditorView =
             else
                 let placeholder = tr TranslationKey.ModEditorImportPlaceholder
 
-                [ Choice.create importable None placeholder [ widthFill; paddingTop 6f ] (fun (path, code) ->
+                [ ComboBox.create importable None placeholder [ widthFill; paddingTop 6f ] (fun (path, code) ->
                       dispatch (ModEditorMsg(ImportCountry(path, code)))) ]
 
         let addCountry =
@@ -739,7 +732,6 @@ module ModEditorView =
               background (fill Palette.bgSidebar)
               borderRight (stroke Palette.border) ]
             [ ScrollContainer.create
-                  (Palette.uiTheme ())
                   [ widthFill; heightFill; flex 1f ]
                   [ vstack
                         [ widthFill; gap 1f; padding 10f ]
@@ -788,7 +780,8 @@ module ModEditorView =
             28f
             24f
             [ sectionTitle (tr TranslationKey.ModEditorModDetails) (tr TranslationKey.ModEditorDetailsIntro)
-              card
+              Card.create
+                  [ widthFill; gap 12f; padding 16f ]
                   [ row
                         16f
                         [ flexCell
@@ -829,7 +822,8 @@ module ModEditorView =
                   "modeditor.advanced"
                   false
                   (tr TranslationKey.ModEditorAdvancedOptions)
-                  (card
+                  (Card.create
+                      [ widthFill; gap 12f; padding 16f ]
                       [ fieldWithHint
                             (tr TranslationKey.ModEditorLoadPriority)
                             (tr TranslationKey.ModEditorLoadPriorityHelp)
@@ -920,7 +914,8 @@ module ModEditorView =
 
         vstack
             [ widthFill; gap 14f ]
-            [ card
+            [ Card.create
+                  [ widthFill; gap 12f; padding 16f ]
                   [ row
                         16f
                         [ flexCell
@@ -940,7 +935,6 @@ module ModEditorView =
                                    else
                                        tr TranslationKey.ModEditorCodeHelp)
                                   (TextInput.create
-                                      (Palette.uiTheme ())
                                       code
                                       ""
                                       [ widthFill
@@ -962,9 +956,10 @@ module ModEditorView =
                                       edit "confederation" (fun c ->
                                           { c with
                                               Country = { c.Country with Confederation = value } })))) ] ]
-              card [ cultureEditor country edit ]
+              Card.create [ widthFill; gap 12f; padding 16f ] [ cultureEditor country edit ]
               // Removal sits apart from the fields so it is never hit by accident while editing them.
-              card
+              Card.create
+                  [ widthFill; gap 12f; padding 16f ]
                   [ row
                         16f
                         [ flexCell
@@ -980,10 +975,11 @@ module ModEditorView =
                                     ) ])
                           fixedCell
                               200f
-                              (Ui.secondaryButton
+                              (Button.create
+                                  ButtonVariant.Secondary
+                                  (Ui.buttonIcon (Some IconKind.Trash))
                                   (tr TranslationKey.ModEditorRemoveCountry)
-                                  (Some IconKind.Trash)
-                                  (fun () -> dispatch (ModEditorMsg(RemoveCountry code)))) ] ] ]
+                                  [ onClick (fun () -> dispatch (ModEditorMsg(RemoveCountry code))) ]) ] ] ]
 
     let private leaguesSection (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
         let code = country.Country.Code
@@ -1153,13 +1149,11 @@ module ModEditorView =
             [ hstack
                   [ widthFill; paddingHorizontal 10f; paddingTop 10f; shrink 0f ]
                   [ TextInput.create
-                        (Palette.uiTheme ())
                         state.SearchQuery
                         (tr TranslationKey.ModEditorSearchClub)
                         [ widthFill; height 34f ]
                         (fun text -> dispatch (ModEditorMsg(SearchMod text))) ]
               ScrollContainer.create
-                  (Palette.uiTheme ())
                   [ widthFill; heightFill; flex 1f ]
                   [ vstack
                         [ widthFill; gap 1f; paddingHorizontal 6f; paddingBottom 12f ]
@@ -1228,7 +1222,7 @@ module ModEditorView =
                                 swatch
                                 (String.Equals(swatch, value, StringComparison.OrdinalIgnoreCase))
                                 (fun () -> setKit fieldName (apply swatch))
-                        TextInput.create (Palette.uiTheme ()) value "#RRGGBB" [ width 110f; height 34f ] (fun text ->
+                        TextInput.create value "#RRGGBB" [ width 110f; height 34f ] (fun text ->
                             let text = text.Trim()
                             let text = if text.StartsWith "#" then text else "#" + text
 
@@ -1367,7 +1361,6 @@ module ModEditorView =
                   fixedCell
                       60f
                       (TextInput.create
-                          (Palette.uiTheme ())
                           (player.Nationality |> Option.defaultValue "")
                           code
                           [ widthFill; height 36f ]
@@ -1413,7 +1406,6 @@ module ModEditorView =
                           hstack [ gap 6f; wrap Wrap.Wrap ] lineCounts ]
                     if club.Players.Length > 6 then
                         TextInput.create
-                            (Palette.uiTheme ())
                             state.PlayerQuery
                             (tr TranslationKey.ModEditorSearchPlayer)
                             [ width 180f; height 34f ]
@@ -1516,7 +1508,8 @@ module ModEditorView =
 
         vstack
             [ widthFill; gap 14f; maxWidth 1100f ]
-            [ card
+            [ Card.create
+                  [ widthFill; gap 12f; padding 16f ]
                   [ hstack
                         [ widthFill; gap 20f; align Align.Start ]
                         [ Ui.crest (kitOf club) 104f
@@ -1579,8 +1572,8 @@ module ModEditorView =
                                       )
                                   )
                               )) ] ]
-              card [ kitEditor club edit ]
-              card [ playerTable state code club edit update dispatch ] ]
+              Card.create [ widthFill; gap 12f; padding 16f ] [ kitEditor club edit ]
+              Card.create [ widthFill; gap 12f; padding 16f ] [ playerTable state code club edit update dispatch ] ]
 
     let private cupsSection (country: CountryDataDto) (dispatch: Msg -> unit) : Element =
         let code = country.Country.Code
@@ -1604,7 +1597,8 @@ module ModEditorView =
                   let editCup updater =
                       dispatch (ModEditorMsg(UpdateCup(code, index, updater)))
 
-                  card
+                  Card.create
+                      [ widthFill; gap 12f; padding 16f ]
                       [ hstack
                             [ widthFill; gap 12f; align Align.Start ]
                             [ flexCell
@@ -1679,7 +1673,8 @@ module ModEditorView =
             (values: string list)
             (apply: string list -> NamePoolDto -> NamePoolDto)
             =
-            card
+            Card.create
+                [ widthFill; gap 12f; padding 16f ]
                 [ sectionTitle $"{title} · {values.Length}" ""
                   TextArea.create (String.concat "\n" values) "" [ widthFill; height 180f ] (fun text ->
                       dispatch (
@@ -1764,10 +1759,11 @@ module ModEditorView =
             scrollArea
                 28f
                 24f
-                [ Ui.emptyState
-                      IconKind.Home
+                [ EmptyState.create
+                      (UiIcons.glyph IconKind.Home)
                       (tr TranslationKey.ModEditorPickCountry)
-                      (tr TranslationKey.ModEditorPickCountryHelp) ]
+                      (tr TranslationKey.ModEditorPickCountryHelp)
+                      [] ]
         | Some country ->
             let body: Element =
                 match state.ActiveSubTab with
@@ -1786,10 +1782,11 @@ module ModEditorView =
                               scrollArea
                                   24f
                                   20f
-                                  [ Ui.emptyState
-                                        IconKind.SoccerField
+                                  [ EmptyState.create
+                                        (UiIcons.glyph IconKind.SoccerField)
                                         (tr TranslationKey.ModEditorPickClub)
-                                        (tr TranslationKey.ModEditorPickClubHelp) ] ]
+                                        (tr TranslationKey.ModEditorPickClubHelp)
+                                        [] ] ]
                 | ModEditorSubTab.Leagues -> scrollArea 24f 20f [ leaguesSection country dispatch ]
                 | ModEditorSubTab.Cups -> scrollArea 24f 20f [ cupsSection country dispatch ]
                 | ModEditorSubTab.NamePool -> scrollArea 24f 20f [ namesSection country dispatch ]
@@ -1814,7 +1811,8 @@ module ModEditorView =
                   let edit updater =
                       dispatch (ModEditorMsg(UpdateInternationalComp(index, updater)))
 
-                  card
+                  Card.create
+                      [ widthFill; gap 12f; padding 16f ]
                       [ hstack
                             [ widthFill; gap 12f; align Align.Start ]
                             [ flexCell
@@ -1909,15 +1907,19 @@ module ModEditorView =
                         Ui.label (Palette.body 10f Palette.textDim) location [ textWrap true ] ]
               match target with
               | Some(code, club) ->
-                  Ui.secondaryButton (tr TranslationKey.ModEditorGo) (Some IconKind.ArrowRight) (fun () ->
-                      dispatch (ModEditorMsg(SetTab ModEditorTab.World))
-                      dispatch (ModEditorMsg(SelectCountry(Some code)))
+                  Button.create
+                      ButtonVariant.Secondary
+                      (Ui.buttonIcon (Some IconKind.ArrowRight))
+                      (tr TranslationKey.ModEditorGo)
+                      [ onClick (fun () ->
+                            dispatch (ModEditorMsg(SetTab ModEditorTab.World))
+                            dispatch (ModEditorMsg(SelectCountry(Some code)))
 
-                      match club with
-                      | Some index ->
-                          dispatch (ModEditorMsg(SetSubTab ModEditorSubTab.Clubs))
-                          dispatch (ModEditorMsg(SelectEditorClub(Some index)))
-                      | None -> dispatch (ModEditorMsg(SetSubTab ModEditorSubTab.General)))
+                            match club with
+                            | Some index ->
+                                dispatch (ModEditorMsg(SetSubTab ModEditorSubTab.Clubs))
+                                dispatch (ModEditorMsg(SelectEditorClub(Some index)))
+                            | None -> dispatch (ModEditorMsg(SetSubTab ModEditorSubTab.General))) ]
               | None -> () ]
 
     let private publishTab (state: ModEditorState) (dispatch: Msg -> unit) : Element =
@@ -1943,36 +1945,37 @@ module ModEditorView =
             match state.PublishStatus with
             | Published(path, true) when not state.IsDirty ->
                 Some(
-                    Ui.banner
-                        Ui.BannerLevel.Success
+                    Banner.create
+                        Tone.Success
+                        (UiIcons.glyph IconKind.CircleCheckFilled)
                         (trp TranslationKey.ModEditorPublishedEnabled [ "file", IO.Path.GetFileName path ])
                         ""
-                        IconKind.CircleCheckFilled
+                        []
                 )
             | Published(path, false) when not state.IsDirty ->
                 Some(
-                    Ui.banner
-                        Ui.BannerLevel.Success
+                    Banner.create
+                        Tone.Success
+                        (UiIcons.glyph IconKind.CircleCheckFilled)
                         (trp TranslationKey.ModEditorPublishedDisabled [ "file", IO.Path.GetFileName path ])
                         ""
-                        IconKind.CircleCheckFilled
+                        []
                 )
-            | PublishFailed error -> Some(Ui.banner Ui.BannerLevel.Error error "" IconKind.AlertCircleFilled)
+            | PublishFailed error ->
+                Some(Banner.create Tone.Danger (UiIcons.glyph IconKind.AlertCircleFilled) error "" [])
             | _ -> None
 
         let publishButton (labelText: string) (isPrimary: bool) (enable: bool) : Element =
-            let buttonState =
+            let publishProps =
                 if canPublish then
-                    Ui.ControlState.Default
+                    [ onClick (fun () -> dispatch (ModEditorMsg(PublishMod enable))) ]
                 else
-                    Ui.ControlState.Disabled ""
+                    [ disabledBecause "" ]
 
             if isPrimary then
-                Ui.primaryButtonWithState labelText None buttonState (fun () ->
-                    dispatch (ModEditorMsg(PublishMod enable)))
+                Button.primary labelText publishProps
             else
-                Ui.secondaryButtonWithState labelText None buttonState (fun () ->
-                    dispatch (ModEditorMsg(PublishMod enable)))
+                Button.secondary labelText publishProps
 
         vstack
             [ widthFill; gap 14f ]
@@ -1980,7 +1983,8 @@ module ModEditorView =
               match outcome with
               | Some banner -> banner
               | None -> ()
-              card
+              Card.create
+                  [ widthFill; gap 12f; padding 16f ]
                   [ if detailsReady then
                         checkRow
                             IconKind.CircleCheckFilled
@@ -2037,7 +2041,8 @@ module ModEditorView =
                             [ widthFill; gap 8f; paddingLeft 30f ]
                             [ for diagnostic in state.Errors do
                                   diagnosticCard state diagnostic dispatch ] ]
-              card
+              Card.create
+                  [ widthFill; gap 12f; padding 16f ]
                   [ hstack
                         [ widthFill; gap 16f; align Align.Center ]
                         [ vstack
@@ -2065,8 +2070,11 @@ module ModEditorView =
                         paddingVertical 10f
                         background (fill Palette.bgSidebar)
                         borderBottom (stroke Palette.border) ]
-                      [ Ui.secondaryButton (tr TranslationKey.ModEditorMainMenu) (Some IconKind.ArrowLeft) (fun () ->
-                            dispatch GoBack) ]
+                      [ Button.create
+                            ButtonVariant.Secondary
+                            (Ui.buttonIcon (Some IconKind.ArrowLeft))
+                            (tr TranslationKey.ModEditorMainMenu)
+                            [ onClick (fun () -> dispatch GoBack) ] ]
                   scrollArea 32f 28f [ startView editor dispatch ] ]
         else
             let content: Element =

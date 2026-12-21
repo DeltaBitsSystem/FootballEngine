@@ -17,23 +17,6 @@ open Fenix.Icons
 /// `Palette.sync` refreshes from the game's appearance settings on every view.
 module Ui =
 
-    [<RequireQualifiedAccess>]
-    type ControlState =
-        | Default
-        | Hover
-        | Pressed
-        | Focused
-        | Disabled of reason: string
-        | Loading
-        | Error of message: string
-
-    [<RequireQualifiedAccess>]
-    type BannerLevel =
-        | Info
-        | Success
-        | Warning
-        | Error
-
     let fill = Palette.fill
     let stroke = Palette.stroke
 
@@ -46,192 +29,28 @@ module Ui =
     let bold size color content props =
         label (Palette.bodyBold size color) content props
 
-    /// Scoreboard type: condensed, heavy and upper case.
-    let display (content: string) (size: float) (color: string) props =
-        label (Palette.display (float32 size) (Palette.color color)) (content.ToUpperInvariant()) props
-
-    let displayColor (content: string) (size: float) (color: Color) props =
-        label (Palette.display (float32 size) color) (content.ToUpperInvariant()) props
-
-    let eyebrow (content: string) (color: string) props =
-        label (Palette.bodyBold 10.5f (Palette.color color)) (content.ToUpperInvariant()) props
-
-    let eyebrowColor (content: string) (color: Color) props =
-        label (Palette.bodyBold 10.5f color) (content.ToUpperInvariant()) props
-
-    let muted content props =
-        label (Palette.body 12f Palette.textMuted) content props
-
-    let card (props: Prop list) (children: Element list) : Element =
-        vstack
-            ([ background (fill Palette.bgCard)
-               border (stroke Palette.border)
-               cornerRadius 10f ]
-             @ props)
-            children
-
-    let panelCard (header: Element) (content: Element) : Element =
-        vstack
-            [ widthFill
-              background (fill Palette.bgCard)
-              border (stroke Palette.border)
-              cornerRadius 10f
-              overflow Overflow.Hidden ]
-            [ header; content ]
-
-    let chip (labelText: string) (foregroundColor: Color) (backgroundColor: Color) (borderColor: Color) : Element =
-        hstack
-            [ background (fill backgroundColor)
-              border (stroke borderColor)
-              cornerRadius 999f
-              paddingHorizontal 11f
-              paddingVertical 5f
-              shrink 0f
-              align Align.Center
-              alignSelf Align.Start ]
-            [ label (Palette.bodyBold 10.5f foregroundColor) (labelText.ToUpperInvariant()) [ height 14f ] ]
-
-    let badge (text: string) (color: Color) : Element =
-        chip text color (color.WithOpacity 0.16f) color
-
-    let countBadge (count: int) : Element =
-        hstack
-            [ background (fill Palette.hot)
-              cornerRadius 5f
-              paddingHorizontal 7f
-              height 20f
-              align Align.Center ]
-            [ label (Palette.bodyBold 11f Palette.onAccent) (string count) [ height 14f ] ]
+    /// The tone a position reads in: keepers, defenders, midfielders, forwards.
+    let positionTone (position: Position) : Tone =
+        match position with
+        | GK -> Tone.Warning
+        | DC
+        | DL
+        | DR
+        | WBL
+        | WBR -> Tone.Info
+        | DM
+        | MC
+        | ML
+        | MR -> Tone.Success
+        | AMC
+        | AML
+        | AMR
+        | ST -> Tone.Highlight
 
     let positionBadge (position: Position) : Element =
-        let color =
-            match position with
-            | GK -> Palette.warning
-            | DC
-            | DL
-            | DR
-            | WBL
-            | WBR -> Palette.accentAlt
-            | DM
-            | MC
-            | ML
-            | MR -> Palette.success
-            | AMC
-            | AML
-            | AMR
-            | ST -> Palette.hot
+        Badge.create (positionTone position) (string position) [ fontSize 9.5f ]
 
-        hstack
-            [ background (fill (color.WithOpacity 0.16f))
-              cornerRadius 4f
-              paddingHorizontal 6f
-              height 18f
-              align Align.Center ]
-            [ label (Palette.bodyBold 9.5f color) (string position) [ height 12f ] ]
-
-    let private buttonColor (variant: string) (state: ControlState) =
-        match variant, state with
-        | "primary", (ControlState.Disabled _ | ControlState.Loading) ->
-            Palette.disabledSurface, Palette.disabledText, Palette.border
-        | "primary", _ -> Palette.accent, Palette.onAccent, Palette.accent
-        | "secondary", (ControlState.Disabled _ | ControlState.Loading) ->
-            Palette.disabledSurface, Palette.disabledText, Palette.border
-        | "secondary", _ -> Palette.bgElevated, Palette.textMain, Palette.borderStrong
-        | "ghost", (ControlState.Disabled _ | ControlState.Loading) ->
-            Color.Transparent, Palette.disabledText, Color.Transparent
-        | "ghost", _ -> Color.Transparent, Palette.textSub, Color.Transparent
-        | "danger", (ControlState.Disabled _ | ControlState.Loading) ->
-            Palette.disabledSurface, Palette.disabledText, Palette.border
-        | "danger", _ -> Palette.danger, Palette.textMain, Palette.danger
-        | _ -> Palette.accent, Palette.onAccent, Palette.accent
-
-    let private stateEnabled =
-        function
-        | ControlState.Disabled _
-        | ControlState.Loading -> false
-        | _ -> true
-
-    let private button
-        (variant: string)
-        (labelText: string)
-        (iconKind: IconKind option)
-        (state: ControlState)
-        (action: unit -> unit)
-        (props: Prop list)
-        : Element =
-        let isEnabled = stateEnabled state
-        let backgroundValue, foreground, borderColor = buttonColor variant state
-        let heightValue = if variant = "ghost" then 34f else 40f
-
-        let tooltipProps =
-            match state with
-            | ControlState.Disabled reason when reason <> "" -> [ tooltip reason ]
-            | ControlState.Error message -> [ tooltip message ]
-            | _ -> []
-
-        let glyph = iconKind |> Option.map UiIcons.glyph
-        let command = if isEnabled then [ onClick action ] else [ enabled false ]
-
-        IconButton.create
-            glyph
-            labelText
-            ([ textStyle (Palette.bodyBold 13f foreground)
-               background (fill backgroundValue)
-               border (stroke borderColor)
-               cornerRadius 8f
-               paddingHorizontal 16f
-               height heightValue
-               shrink 0f
-               justify Justify.Center
-               align Align.Center ]
-             @ tooltipProps
-             @ command
-             @ props)
-
-    let primaryButtonWithState label icon state onClick =
-        button "primary" label icon state onClick []
-
-    let primaryButton label icon onClick =
-        primaryButtonWithState label icon ControlState.Default onClick
-
-    let secondaryButtonWithState label icon state onClick =
-        button "secondary" label icon state onClick []
-
-    let secondaryButton label icon onClick =
-        secondaryButtonWithState label icon ControlState.Default onClick
-
-    let ghostButtonWithState label icon state onClick =
-        button "ghost" label icon state onClick []
-
-    let ghostButton label icon onClick =
-        ghostButtonWithState label icon ControlState.Default onClick
-
-    let dangerButtonWithState label icon state onClick =
-        button "danger" label icon state onClick []
-
-    let dangerButton label icon onClick =
-        dangerButtonWithState label icon ControlState.Default onClick
-
-    let iconOnlyButtonTip
-        (kind: IconKind)
-        (size: float32)
-        (color: Color)
-        (tooltipText: string)
-        (action: unit -> unit)
-        : Element =
-        IconButton.createIconOnly
-            tooltipText
-            (UiIcons.glyph kind)
-            [ width size
-              height size
-              cornerRadius 6f
-              background (fill Color.Transparent)
-              border (stroke Color.Transparent)
-              textStyle (Palette.body 13f color)
-              onClick action ]
-
-    let iconOnlyButton (kind: IconKind) (size: float32) (color: Color) (action: unit -> unit) : Element =
-        iconOnlyButtonTip kind size color (string kind) action
+    let buttonIcon (kind: IconKind option) = kind |> Option.map UiIcons.glyph
 
     let crest (kit: ClubKit) (size: float32) : Element =
         let primary = Palette.color kit.Primary
@@ -500,23 +319,6 @@ module Ui =
                           None
                       )) ]
 
-    let divider: Element =
-        hstack [ widthFill; height 1f; background (fill Palette.border) ] []
-
-    let statSized (size: float32) (title: string) (value: string) (color: Color) : Element =
-        vstack
-            [ gap 3f ]
-            [ label (Palette.bodyBold 10.5f Palette.textMuted) (title.ToUpperInvariant()) []
-              label (Palette.display size color) value [ textMaxLines 1 ] ]
-
-    let stat (title: string) (value: string) (color: Color) : Element = statSized 22f title value color
-
-    let sectionTitle (title: string) : Element =
-        label
-            (Palette.bodyBold 10.5f Palette.textDim)
-            (title.ToUpperInvariant())
-            [ paddingTop 14f; paddingBottom 4f; paddingLeft 12f ]
-
     let navItem
         (kind: IconKind)
         (labelText: string)
@@ -526,7 +328,7 @@ module Ui =
         : Element =
         let badgeElements =
             match badgeCount with
-            | Some count when count > 0 -> [ countBadge count ]
+            | Some count when count > 0 -> [ Badge.count count [] ]
             | _ -> []
 
         hstack
@@ -553,81 +355,8 @@ module Ui =
                    [ grow 1f; textMaxLines 1 ] ]
              @ badgeElements)
 
-    let pageHeader
-        (title: string)
-        (context: string option)
-        (primaryAction: Element option)
-        (secondaryActions: Element list)
-        : Element =
-        hstack
-            [ widthFill; align Align.Center; paddingBottom 18f ]
-            [ vstack
-                  [ gap 2f; flex 1f ]
-                  [ label (Palette.display 32f Palette.textMain) (title.ToUpperInvariant()) []
-                    match context with
-                    | Some text -> label (Palette.body 12.5f Palette.textMuted) text []
-                    | None -> () ]
-              hstack
-                  [ gap 10f; shrink 0f; align Align.Center ]
-                  ([ yield! secondaryActions
-                     match primaryAction with
-                     | Some action -> yield action
-                     | None -> () ]) ]
-
-    let sectionHeaderContent (title: string) (description: string option) (action: Element option) : Element =
-        hstack
-            [ widthFill
-              paddingVertical 12f
-              borderBottom (stroke Palette.border)
-              align Align.Center ]
-            [ vstack
-                  [ gap 2f; flex 1f ]
-                  [ label (Palette.display 20f Palette.textMain) (title.ToUpperInvariant()) []
-                    match description with
-                    | Some text -> label (Palette.body 12f Palette.textSub) text []
-                    | None -> () ]
-              match action with
-              | Some view -> view
-              | None -> () ]
-
-    let emptyState (kind: IconKind) (title: string) (subtitle: string) : Element =
-        vstack
-            [ widthFill; gap 8f; padding 28f; align Align.Center; justify Justify.Center ]
-            [ UiIcons.draw kind 28f Palette.textDim
-              label (Palette.bodyBold 15f Palette.textMain) title [ textAlign TextAlign.Center ]
-              label (Palette.body 12.5f Palette.textMuted) subtitle [ textAlign TextAlign.Center; textWrap true ] ]
-
-    let loadingState (message: string) : Element =
-        vstack
-            [ widthFill; heightFill; gap 10f; align Align.Center; justify Justify.Center ]
-            [ UiIcons.draw IconKind.ClockHour4 26f Palette.accent
-              label (Palette.body 13f Palette.textSub) message [] ]
-
-    let banner (level: BannerLevel) (title: string) (message: string) (kind: IconKind) : Element =
-        let color =
-            match level with
-            | BannerLevel.Info -> Palette.accentAlt
-            | BannerLevel.Success -> Palette.success
-            | BannerLevel.Warning -> Palette.warning
-            | BannerLevel.Error -> Palette.danger
-
-        hstack
-            [ widthFill
-              gap 12f
-              padding 14f
-              cornerRadius 8f
-              align Align.Start
-              background (fill (color.WithOpacity 0.12f))
-              border (stroke (color.WithOpacity 0.45f)) ]
-            [ UiIcons.draw kind 18f color
-              vstack
-                  [ gap 3f; flex 1f ]
-                  [ label (Palette.bodyBold 13f color) title []
-                    label (Palette.body 12.5f Palette.textSub) message [ textWrap true ] ] ]
-
     let scrollPage (children: Element list) : Element =
         ScrollContainer.create
-            (Palette.uiTheme ())
             [ widthFill; heightFill ]
             [ vstack [ gap 16f; padding 24f; paddingBottom 34f; widthFill ] children ]
 

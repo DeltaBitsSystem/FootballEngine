@@ -4,6 +4,7 @@ open System
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
@@ -101,9 +102,12 @@ module SquadView =
                 | Moderate -> Palette.warning
                 | _ -> Palette.danger
 
-            [ Ui.badge (tr TranslationKey.StatusInjured) color ]
+            [ Badge.color color ((tr TranslationKey.StatusInjured).ToUpperInvariant()) [] ]
         | Suspended days ->
-            [ Ui.badge (Localization.resolve TranslationKey.StatusSuspended [ "days", string days ]) Palette.warning ]
+            [ Badge.create
+                  Tone.Warning
+                  ((Localization.resolve TranslationKey.StatusSuspended [ "days", string days ]).ToUpperInvariant())
+                  [] ]
         | Available -> []
 
     /// A dense squad row: position chip, who, how fit, value and current level.
@@ -156,7 +160,9 @@ module SquadView =
                   (Palette.body 12.5f Palette.textSub)
                   $"€{int (Player.playerValue player.CurrentSkill / 1_000_000m<eur>)}M"
                   [ width 70f; shrink 0f; textAlign TextAlign.Right ]
-              Ui.displayColor (string player.CurrentSkill) 24.0 Palette.textMain [ width 48f; shrink 0f ] ]
+              Label.title
+                  (string player.CurrentSkill)
+                  ([ fontSize 24f; foreground Palette.textMain ] @ [ width 48f; shrink 0f ]) ]
 
     let private lineHeader (line: TranslationKey) : Element =
         hstack
@@ -165,7 +171,7 @@ module SquadView =
               paddingVertical 7f
               background (fill Palette.bgElevated)
               borderBottom (stroke Palette.border) ]
-            [ Ui.eyebrowColor (tr line) Palette.textDim [] ]
+            [ Label.overline (tr line) [ textColor _.Dim ] ]
 
     let private figure (labelKey: TranslationKey) (value: string) (color: Color) : Element =
         vstack
@@ -176,7 +182,7 @@ module SquadView =
               gap 2f
               minWidth 120f ]
             [ label (Palette.body 12f Palette.textMuted) (tr labelKey) []
-              Ui.displayColor value 26.0 color [] ]
+              Label.title value [ fontSize 26f; foreground color ] ]
 
     let private moraleCauseText (cause: MoraleCause) : string =
         match cause with
@@ -221,7 +227,7 @@ module SquadView =
                   cornerRadius 6f
                   background (fill (Palette.warning.WithOpacity 0.11f))
                   border (stroke (Palette.warning.WithOpacity 0.6f)) ]
-                [ Ui.eyebrowColor (tr TranslationKey.ActivePromiseTitle) Palette.warning []
+                [ Label.overline (tr TranslationKey.ActivePromiseTitle) [ foreground Palette.warning ]
                   Ui.bold 13f Palette.textMain description [ textWrap true ] ])
 
     let private moraleHistory (player: Player) : Element =
@@ -232,7 +238,7 @@ module SquadView =
               cornerRadius 6f
               background (fill Palette.bgElevated)
               border (stroke Palette.border) ]
-            [ Ui.eyebrowColor (tr TranslationKey.MoraleHistoryTitle) (moraleColor player.Mood.Morale) []
+            [ Label.overline (tr TranslationKey.MoraleHistoryTitle) [ foreground (moraleColor player.Mood.Morale) ]
               if player.Mood.RecentEvents.IsEmpty then
                   Ui.body 12f Palette.textMuted (tr TranslationKey.MoraleHistoryEmpty) []
               else
@@ -319,7 +325,10 @@ module SquadView =
             [ widthFill; gap 12f; align Align.Center; paddingVertical 4f ]
             [ label (Palette.body 13.5f Palette.textSub) (tr labelKey) [ width 130f; shrink 0f ]
               meter fraction barColor None
-              Ui.displayColor (string value) 20.0 Palette.textMain [ width 34f; shrink 0f; textAlign TextAlign.Right ] ]
+              Label.title
+                  (string value)
+                  ([ fontSize 20f; foreground Palette.textMain ]
+                   @ [ width 34f; shrink 0f; textAlign TextAlign.Right ]) ]
 
     let private detailPanel
         (player: Player option)
@@ -330,17 +339,18 @@ module SquadView =
         : Element =
         match player with
         | None ->
-            Ui.card
+            Card.create
                 [ width 420f; shrink 0f; padding 24f ]
-                [ Ui.emptyState
-                      IconKind.UsersGroup
+                [ EmptyState.create
+                      (UiIcons.glyph IconKind.UsersGroup)
                       (tr TranslationKey.SelectPlayer)
-                      (tr TranslationKey.SelectPlayerHint) ]
+                      (tr TranslationKey.SelectPlayerHint)
+                      [] ]
         | Some p ->
             let kit = if p.Position = GK then ClubIdentity.keeperKit else clubKit
             let tint = positionTint p.Position
 
-            Ui.card
+            Card.create
                 [ width 420f; shrink 0f; overflow Overflow.Hidden ]
                 [ vstack
                       [ widthFill
@@ -391,7 +401,9 @@ module SquadView =
                         | None -> ()
                         moraleHistory p
                         for group in statGroupsFor p do
-                            Ui.eyebrowColor (tr group.Title) group.Color [ paddingTop 14f; paddingBottom 4f ]
+                            Label.overline
+                                (tr group.Title)
+                                ([ foreground group.Color ] @ [ paddingTop 14f; paddingBottom 4f ])
 
                             for statKey, value in group.Stats do
                                 statRow statKey value group.Color ] ]
@@ -429,9 +441,9 @@ module SquadView =
                 let text = tr key
 
                 if sort = target then
-                    Ui.primaryButton text None (fun () -> dispatch (SquadMsg(SquadMsg.SetSort target)))
+                    Button.primary text [ onClick (fun () -> dispatch (SquadMsg(SquadMsg.SetSort target))) ]
                 else
-                    Ui.secondaryButton text None (fun () -> dispatch (SquadMsg(SquadMsg.SetSort target)))
+                    Button.secondary text [ onClick (fun () -> dispatch (SquadMsg(SquadMsg.SetSort target))) ]
 
             let rows =
                 groups
@@ -451,17 +463,17 @@ module SquadView =
                     header @ playerRows)
 
             Ui.scrollPage
-                [ Ui.pageHeader
+                [ PageHeader.create
                       (tr TranslationKey.SquadTitle)
                       (Some summary)
-                      None
                       [ sortButton SortField.ByPosition TranslationKey.SortByLine
                         sortButton SortField.ByCA TranslationKey.SortBySkill
                         sortButton SortField.ByAge TranslationKey.SortByAge
                         sortButton SortField.ByValue TranslationKey.SortByValue
                         sortButton SortField.ByName TranslationKey.SortByName ]
+                      []
                   hstack
                       [ gap 20f; align Align.Start; widthFill ]
-                      [ Ui.card [ flex 1f; overflow Overflow.Hidden ] rows
+                      [ Card.create [ flex 1f; overflow Overflow.Hidden ] rows
                         detailPanel selected gs.CurrentDate clubKit gs.Situations dispatch ] ]
         | _ -> vstack [] []

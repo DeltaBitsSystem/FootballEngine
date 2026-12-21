@@ -4,6 +4,7 @@ open System
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
@@ -144,7 +145,10 @@ module InboxView =
                     hstack
                         [ widthFill; gap 6f; align Align.Center ]
                         [ if hasOpenAction message then
-                              Ui.badge (Localization.resolve TranslationKey.InboxDecisions []) Palette.warning
+                              Badge.create
+                                  Tone.Warning
+                                  ((Localization.resolve TranslationKey.InboxDecisions []).ToUpperInvariant())
+                                  []
                           Ui.body 11f Palette.textMuted body [ textMaxLines 1; flex 1f ] ] ] ]
 
     let private messageList
@@ -154,7 +158,7 @@ module InboxView =
         (currentDate: DateTime)
         (dispatch: Msg -> unit)
         : Element =
-        Ui.card
+        Card.create
             [ width 400f; shrink 0f; padding 8f; gap 2f ]
             [ for message in messages -> listRow game message (selectedId = Some message.Id) currentDate dispatch ]
 
@@ -168,13 +172,13 @@ module InboxView =
 
         let areaKey, areaRoute = areaOf message.Category
 
-        Ui.card
+        Card.create
             [ flex 1f; padding 22f; gap 12f ]
             [ hstack
                   [ widthFill; gap 12f; align Align.Start ]
                   [ vstack
                         [ gap 10f; flex 1f ]
-                        [ Ui.badge (categoryLabel message.Category) color
+                        [ Badge.color color ((categoryLabel message.Category).ToUpperInvariant()) []
                           label (Palette.display 22f Palette.textMain) subject [ textWrap true ]
                           hstack
                               [ gap 8f; align Align.Center ]
@@ -185,35 +189,37 @@ module InboxView =
                     if hasAction && situation.IsNone then
                         hstack
                             [ tooltip (Localization.resolve TranslationKey.MarkReviewedHint []) ]
-                            [ Ui.primaryButton (Localization.resolve TranslationKey.MarkReviewed []) None (fun () ->
-                                  dispatch (InboxMsg(InboxMsg.MarkActionTaken message.Id))) ] ]
-              Ui.divider
+                            [ Button.primary
+                                  (Localization.resolve TranslationKey.MarkReviewed [])
+                                  [ onClick (fun () -> dispatch (InboxMsg(InboxMsg.MarkActionTaken message.Id))) ] ] ]
+              Divider.horizontal []
               Ui.body 14f Palette.textSub body [ textWrap true; widthFill ]
               match situation with
               | Some open' ->
-                  Ui.divider
+                  Divider.horizontal []
 
                   hstack
                       [ gap 10f; wrap Wrap ]
                       [ for choice in open'.Options ->
-                            Ui.secondaryButton (choiceLabel choice) None (fun () ->
-                                dispatch (InboxMsg(InboxMsg.AnswerSituation(open'.Id, choice)))) ]
+                            Button.secondary
+                                (choiceLabel choice)
+                                [ onClick (fun () -> dispatch (InboxMsg(InboxMsg.AnswerSituation(open'.Id, choice)))) ] ]
               | None -> ()
-              Ui.divider
+              Divider.horizontal []
               hstack
                   [ gap 10f; wrap Wrap ]
-                  [ Ui.secondaryButton
+                  [ Button.secondary
                         (Localization.resolve TranslationKey.ReviewArea [ "area", Localization.resolve areaKey [] ])
-                        None
-                        (fun () -> dispatch (Navigate areaRoute)) ] ]
+                        [ onClick (fun () -> dispatch (Navigate areaRoute)) ] ] ]
 
     let private noSelection: Element =
-        Ui.card
+        Card.create
             [ flex 1f; padding 24f ]
-            [ Ui.emptyState
-                  IconKind.Mail
+            [ EmptyState.create
+                  (UiIcons.glyph IconKind.Mail)
                   (Localization.resolve TranslationKey.InboxSelectMessage [])
-                  (Localization.resolve TranslationKey.InboxSelectMessageHint []) ]
+                  (Localization.resolve TranslationKey.InboxSelectMessageHint [])
+                  [] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
@@ -235,22 +241,17 @@ module InboxView =
                 else
                     None
 
-            let filterButton (text: string) (active: bool) (action: unit -> unit) : Element =
-                if active then
-                    Ui.primaryButton text None action
-                else
-                    Ui.secondaryButton text None action
-
             let allActive = not state.Inbox.RequiresActionOnly && not state.Inbox.UnreadOnly
 
             let content =
                 if messages.IsEmpty then
-                    Ui.card
+                    Card.create
                         [ widthFill ]
-                        [ Ui.emptyState
-                              IconKind.Inbox
+                        [ EmptyState.create
+                              (UiIcons.glyph IconKind.Inbox)
                               (Localization.resolve TranslationKey.NoMessagesInFilter [])
-                              (Localization.resolve TranslationKey.ClearFilters []) ]
+                              (Localization.resolve TranslationKey.ClearFilters [])
+                              [] ]
                 else
                     hstack
                         [ gap 16f; align Align.Start; widthFill ]
@@ -260,21 +261,27 @@ module InboxView =
                           | None -> noSelection ]
 
             Ui.scrollPage
-                [ Ui.pageHeader (Localization.resolve TranslationKey.InboxTitle []) unreadContext None []
+                [ PageHeader.create (Localization.resolve TranslationKey.InboxTitle []) unreadContext [] []
                   hstack
                       [ gap 8f; wrap Wrap; paddingBottom 4f ]
-                      [ filterButton (Localization.resolve TranslationKey.InboxAll []) allActive (fun () ->
-                            dispatch (InboxMsg(InboxMsg.SetRequiresActionOnly false))
-                            dispatch (InboxMsg(InboxMsg.SetUnreadOnly false))
-                            dispatch (InboxMsg(InboxMsg.SetCategoryFilter AllInboxCategories)))
-                        filterButton
-                            (Localization.resolve TranslationKey.InboxDecisions [])
+                      [ Button.toggle
+                            allActive
+                            (Localization.resolve TranslationKey.InboxAll [])
+                            [ onClick (fun () ->
+                                  dispatch (InboxMsg(InboxMsg.SetRequiresActionOnly false))
+                                  dispatch (InboxMsg(InboxMsg.SetUnreadOnly false))
+                                  dispatch (InboxMsg(InboxMsg.SetCategoryFilter AllInboxCategories))) ]
+                        Button.toggle
                             state.Inbox.RequiresActionOnly
-                            (fun () ->
-                                dispatch (InboxMsg(InboxMsg.SetRequiresActionOnly(not state.Inbox.RequiresActionOnly))))
-                        filterButton
-                            (Localization.resolve TranslationKey.InboxUnread [])
+                            (Localization.resolve TranslationKey.InboxDecisions [])
+                            [ onClick (fun () ->
+                                  dispatch (
+                                      InboxMsg(InboxMsg.SetRequiresActionOnly(not state.Inbox.RequiresActionOnly))
+                                  )) ]
+                        Button.toggle
                             state.Inbox.UnreadOnly
-                            (fun () -> dispatch (InboxMsg(InboxMsg.SetUnreadOnly(not state.Inbox.UnreadOnly)))) ]
+                            (Localization.resolve TranslationKey.InboxUnread [])
+                            [ onClick (fun () ->
+                                  dispatch (InboxMsg(InboxMsg.SetUnreadOnly(not state.Inbox.UnreadOnly)))) ] ]
                   content ]
         | _ -> vstack [] []

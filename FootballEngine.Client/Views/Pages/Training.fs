@@ -157,7 +157,7 @@ module TrainingView =
         Ui.progressBar (float32 value) 100f color [ width barWidth; height barHeight; shrink 0f ]
 
     let private sectionLabel (text: string) : Element =
-        Ui.eyebrowColor text Palette.textDim [ paddingBottom 8f ]
+        Label.overline text ([ textColor _.Dim ] @ [ paddingBottom 8f ])
 
     let private emphasisChip
         (gs: GameState)
@@ -309,7 +309,8 @@ module TrainingView =
                yield! congestionBanner
                hstack [ widthFill; gap 8f; wrap Wrap ] chips ])
 
-    let private unitTag (text: string) (color: Color) : Element = Ui.badge text color
+    let private unitTag (text: string) (color: Color) : Element =
+        Badge.color color (text.ToUpperInvariant()) []
 
     let private playerRow (ctx: RowCtx) (p: Player) (isSelected: bool) (dispatch: Msg -> unit) : Element =
         let chipText, chipColor = planChipText p
@@ -486,13 +487,14 @@ module TrainingView =
             | Injured(sev, until) ->
                 let days = max 0 (int (until - gs.CurrentDate).TotalDays)
 
-                [ Ui.banner
-                      BannerLevel.Warning
+                [ Banner.create
+                      Tone.Warning
+                      (UiIcons.glyph IconKind.Ambulance)
                       (Localization.resolve
                           TranslationKey.TrainingRehabBanner
                           [ "severity", string sev; "days", string days ])
                       (tr TranslationKey.TrainingRehabResume)
-                      IconKind.Ambulance ]
+                      [] ]
             | _ -> []
 
         let isDevelop =
@@ -549,7 +551,7 @@ module TrainingView =
         let conditionText, conditionColor = previewCondition
 
         let thisWeek =
-            Ui.card
+            Card.create
                 [ widthFill; paddingHorizontal 14f; paddingVertical 12f; gap 10f ]
                 [ label
                       (Palette.bodyBold 12f Palette.textDim)
@@ -575,7 +577,6 @@ module TrainingView =
                 player.CurrentSkill * 100 / player.PotentialSkill
 
         ScrollContainer.create
-            (Palette.uiTheme ())
             [ widthFill; heightFill ]
             [ vstack
                   [ widthFill; gap 12f; padding 20f ]
@@ -600,7 +601,7 @@ module TrainingView =
 
     let private bulkBar (dispatch: Msg -> unit) : Element =
         let bulkButton (labelText: string) (rule: TrainingRule) =
-            Ui.secondaryButton labelText None (fun () -> dispatch (TrainingMsg(TrainingMsg.BulkApply rule)))
+            Button.secondary labelText [ onClick (fun () -> dispatch (TrainingMsg(TrainingMsg.BulkApply rule))) ]
 
         hstack
             [ widthFill
@@ -645,7 +646,6 @@ module TrainingView =
                     [ widthFill; heightFill; grow 1f ]
                     [ bulkBar dispatch
                       ScrollContainer.create
-                          (Palette.uiTheme ())
                           [ widthFill; heightFill; grow 1f ]
                           [ vstack
                                 [ widthFill; gap 0f ]
@@ -659,10 +659,11 @@ module TrainingView =
                 match effectivePlayer with
                 | Some player -> detailPanel gs cfg player dispatch
                 | None ->
-                    Ui.emptyState
-                        IconKind.UsersGroup
+                    EmptyState.create
+                        (UiIcons.glyph IconKind.UsersGroup)
                         (tr TranslationKey.TrainingSelectPlayer)
                         (tr TranslationKey.TrainingSelectPlayerHint)
+                        []
 
             vstack
                 [ widthFill; heightFill ]
@@ -677,4 +678,4 @@ module TrainingView =
                               background (fill Palette.bgSidebar)
                               borderLeft (stroke Palette.border) ]
                             [ detailColumn ] ] ]
-        | _ -> Ui.loadingState (tr TranslationKey.Loading)
+        | _ -> EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) (tr TranslationKey.Loading) []

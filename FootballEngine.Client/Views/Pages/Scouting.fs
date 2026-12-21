@@ -73,7 +73,7 @@ module ScoutingView =
             | Some knowledge -> reportLines knowledge
             | None -> [ Ui.body 11f Palette.textSub (tr TranslationKey.ScoutingNoReportYet) [] ]
 
-        Ui.card
+        Card.create
             [ widthFill; padding 14f; gap 5f ]
             ([ playerEl
                label (Palette.body 10f Palette.accent) (ScoutingSlice.status row) []
@@ -86,12 +86,6 @@ module ScoutingView =
                          $"· {Formatters.shortDate row.Assignment.Due} · {Formatters.money row.Assignment.Cost}"
                          [] ] ]
              @ reports)
-
-    let private pickButton (text: string) (selected: bool) (onClick: unit -> unit) : Element =
-        if selected then
-            Ui.primaryButton text None onClick
-        else
-            Ui.secondaryButton text None onClick
 
     let private candidateRow (player: Player) (gs: GameState) (selected: bool) (dispatch: Msg -> unit) : Element =
         let clubName =
@@ -146,45 +140,47 @@ module ScoutingView =
             |> List.sortBy _.Name
             |> List.truncate 24
 
-        Ui.card
+        Card.create
             [ widthFill; padding 14f; gap 8f ]
-            [ Ui.displayColor (tr TranslationKey.ScoutingNewAssignment) 16.0 Palette.textMain []
+            [ Label.title (tr TranslationKey.ScoutingNewAssignment) [ fontSize 16f; foreground Palette.textMain ]
               Ui.body 11f Palette.textMuted (tr TranslationKey.ScoutingNewAssignmentHint) [ textWrap true ]
-              Ui.card
+              Card.create
                   [ widthFill; height 196f; overflow Overflow.Hidden ]
                   [ ScrollContainer.create
-                        (Palette.uiTheme ())
                         [ widthFill; heightFill ]
                         [ vstack
                               [ widthFill ]
                               [ for player in candidates ->
                                     candidateRow player gs (transfer.ScoutingPlayerId = Some player.Id) dispatch ] ] ]
               if staff.IsEmpty then
-                  Ui.emptyState IconKind.Tie (tr TranslationKey.ScoutingNoScout) (tr TranslationKey.ScoutingNoScoutHint)
+                  EmptyState.create
+                      (UiIcons.glyph IconKind.Tie)
+                      (tr TranslationKey.ScoutingNoScout)
+                      (tr TranslationKey.ScoutingNoScoutHint)
+                      []
               else
                   hstack
                       [ gap 6f; wrap Wrap ]
                       [ for staffMember in staff ->
-                            pickButton
-                                $"{staffMember.Name} · {staffMember.Knowledge.JudgingPlayerAbility}"
+                            Button.toggle
                                 (transfer.ScoutingScoutId = Some staffMember.Id)
-                                (fun () -> dispatch (TransferMsg(SelectScoutingScout(Some staffMember.Id)))) ]
+                                $"{staffMember.Name} · {staffMember.Knowledge.JudgingPlayerAbility}"
+                                [ onClick (fun () -> dispatch (TransferMsg(SelectScoutingScout(Some staffMember.Id)))) ] ]
               hstack
                   [ gap 6f; align Align.Center ]
                   [ TextInput.create
-                        (Palette.uiTheme ())
                         transfer.ScoutingCostText
                         (tr TranslationKey.ScoutingCostPlaceholder)
                         [ flex 1f; height 40f ]
                         (fun value -> dispatch (TransferMsg(SetScoutingCost value)))
                     TextInput.create
-                        (Palette.uiTheme ())
                         transfer.ScoutingDaysText
                         (tr TranslationKey.ScoutingDaysPlaceholder)
                         [ flex 1f; height 40f ]
                         (fun value -> dispatch (TransferMsg(SetScoutingDays value)))
-                    Ui.primaryButton (tr TranslationKey.ScoutingCreateAssignment) None (fun () ->
-                        dispatch (TransferMsg CreateScoutingAssignment)) ] ]
+                    Button.primary
+                        (tr TranslationKey.ScoutingCreateAssignment)
+                        [ onClick (fun () -> dispatch (TransferMsg CreateScoutingAssignment)) ] ] ]
 
     let private shortlistRow (player: Player) (gs: GameState) (dispatch: Msg -> unit) : Element =
         let confidenceText =
@@ -206,10 +202,12 @@ module ScoutingView =
                   [ gap 3f; flex 1f ]
                   [ Ui.playerLink player.Name player.Id (Palette.bodyBold 12.5f Palette.textMain) dispatch []
                     label (Palette.body 10f Palette.textMuted) confidenceText [] ]
-              Ui.secondaryButton (tr TranslationKey.ScoutingMakeOffer) None (fun () ->
-                  dispatch (TransferMsg(OpenScoutingOffer player.Id)))
-              Ui.secondaryButton (tr TranslationKey.ScoutingRemove) None (fun () ->
-                  dispatch (TransferMsg(TransferMsg.ToggleShortlist player.Id))) ]
+              Button.secondary
+                  (tr TranslationKey.ScoutingMakeOffer)
+                  [ onClick (fun () -> dispatch (TransferMsg(OpenScoutingOffer player.Id))) ]
+              Button.secondary
+                  (tr TranslationKey.ScoutingRemove)
+                  [ onClick (fun () -> dispatch (TransferMsg(TransferMsg.ToggleShortlist player.Id))) ] ]
 
     let private shortlistPanel (gs: GameState) (dispatch: Msg -> unit) : Element =
         let players =
@@ -218,16 +216,17 @@ module ScoutingView =
 
         let body: Element list =
             if players.IsEmpty then
-                [ Ui.emptyState
-                      IconKind.Star
+                [ EmptyState.create
+                      (UiIcons.glyph IconKind.Star)
                       (tr TranslationKey.ScoutingShortlistEmpty)
-                      (tr TranslationKey.ScoutingShortlistEmptyHint) ]
+                      (tr TranslationKey.ScoutingShortlistEmptyHint)
+                      [] ]
             else
                 players |> List.map (fun player -> shortlistRow player gs dispatch)
 
-        Ui.card
+        Card.create
             [ widthFill; padding 14f; gap 6f ]
-            (Ui.displayColor (tr TranslationKey.ScoutingShortlist) 16.0 Palette.textMain []
+            (Label.title (tr TranslationKey.ScoutingShortlist) [ fontSize 16f; foreground Palette.textMain ]
              :: body)
 
     let private scoutingContent (state: State) (gs: GameState) (dispatch: Msg -> unit) : Element =
@@ -235,12 +234,13 @@ module ScoutingView =
 
         let assignmentBody: Element list =
             if assignments.IsEmpty then
-                [ Ui.card
+                [ Card.create
                       [ widthFill ]
-                      [ Ui.emptyState
-                            IconKind.Binoculars
+                      [ EmptyState.create
+                            (UiIcons.glyph IconKind.Binoculars)
                             (tr TranslationKey.ScoutingNoAssignments)
-                            (tr TranslationKey.ScoutingNoAssignmentsHint) ] ]
+                            (tr TranslationKey.ScoutingNoAssignmentsHint)
+                            [] ] ]
             else
                 assignments |> List.map (fun row -> assignmentCard row gs dispatch)
 
@@ -249,10 +249,12 @@ module ScoutingView =
                   [ widthFill; justify Justify.Center; align Align.Start ]
                   [ vstack
                         [ widthFill; maxWidth 980f; gap 14f ]
-                        ([ Ui.pageHeader (tr TranslationKey.Scouting) None None []
+                        ([ PageHeader.create (tr TranslationKey.Scouting) None [] []
                            createPanel state.Transfer gs dispatch
                            shortlistPanel gs dispatch
-                           Ui.displayColor (tr TranslationKey.ScoutingAssignmentsTitle) 16.0 Palette.textMain [] ]
+                           Label.title
+                               (tr TranslationKey.ScoutingAssignmentsTitle)
+                               [ fontSize 16f; foreground Palette.textMain ] ]
                          @ assignmentBody) ] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =

@@ -143,7 +143,6 @@ module SettingsView =
               shrink 0f
               opacity (if isEnabled then 1f else 0.5f) ]
             [ Slider.create
-                  (Palette.uiTheme ())
                   (float32 value)
                   (float32 minValue)
                   (float32 maxValue)
@@ -184,15 +183,10 @@ module SettingsView =
         (controlWidth: float32)
         (onChange: string -> unit)
         : Element =
-        TextInput.create
-            (Palette.uiTheme ())
-            value
-            placeholder
-            [ width controlWidth; height 34f; key ("settings." + id) ]
-            onChange
+        TextInput.create value placeholder [ width controlWidth; height 34f; key ("settings." + id) ] onChange
 
     let private choiceControl (id: string) (choices: (string * 'a) list) (selected: 'a) (onPick: 'a -> unit) : Element =
-        Choice.create choices (Some selected) "" [ width 240f; height 34f; key ("settings." + id) ] onPick
+        ComboBox.create choices (Some selected) "" [ width 240f; height 34f; key ("settings." + id) ] onPick
 
     let private readOnlyValue (labelText: string) (value: string) : Element =
         hstack
@@ -282,7 +276,8 @@ module SettingsView =
     let private iconButton (kind: IconKind) (tip: string) (isEnabled: bool) (action: unit -> unit) : Element =
         let command = if isEnabled then [ onClick action ] else [ enabled false ]
 
-        IconButton.create
+        Button.create
+            ButtonVariant.Secondary
             (Some(UiIcons.glyph kind))
             ""
             ([ width 28f
@@ -307,7 +302,7 @@ module SettingsView =
             [ hstack
                   [ gap 8f; align Align.Center; flex 1f ]
                   [ UiIcons.draw icon 14f Palette.accent
-                    Ui.eyebrowColor title Palette.textMuted [] ]
+                    Label.overline title [ textColor _.Muted ] ]
               iconButton IconKind.Refresh (Localization.resolve TranslationKey.SettingsResetThisSection []) true onReset ]
 
     /// A card with no visible rows disappears entirely.
@@ -321,12 +316,8 @@ module SettingsView =
         if rows.IsEmpty then
             []
         else
-            [ vstack
-                  [ widthFill
-                    background (fill Palette.bgCard)
-                    border (stroke Palette.border)
-                    cornerRadius 10f
-                    overflow Overflow.Hidden ]
+            [ Card.create
+                  [ widthFill; overflow Overflow.Hidden ]
                   [ cardHeader title icon (fun () -> dispatch (SettingsMsg(ResetCategory category)))
                     vstack [ widthFill ] rows ] ]
 
@@ -1108,12 +1099,14 @@ module SettingsView =
                     if rows.IsEmpty then None else Some(subsection title rows))
 
             let restoreButton =
-                primaryButton (Localization.resolve TranslationKey.SettingsRestoreDefaultBalance []) None (fun () ->
-                    updateSave dispatch (fun save ->
-                        { save with
-                            Simulation =
-                                { save.Simulation with
-                                    BalanceOverrides = None } }))
+                Button.primary
+                    (Localization.resolve TranslationKey.SettingsRestoreDefaultBalance [])
+                    [ onClick (fun () ->
+                          updateSave dispatch (fun save ->
+                              { save with
+                                  Simulation =
+                                      { save.Simulation with
+                                          BalanceOverrides = None } })) ]
 
             let importExport =
                 vstack
@@ -1130,10 +1123,12 @@ module SettingsView =
                           (fun text -> importJsonDraft <- text)
                       hstack
                           [ gap 8f ]
-                          [ primaryButton (Localization.resolve TranslationKey.SettingsExport []) None (fun () ->
-                                dispatch (SettingsMsg Export))
-                            secondaryButton (Localization.resolve TranslationKey.SettingsImport []) None (fun () ->
-                                dispatch (SettingsMsg(Import importJsonDraft))) ]
+                          [ Button.primary
+                                (Localization.resolve TranslationKey.SettingsExport [])
+                                [ onClick (fun () -> dispatch (SettingsMsg Export)) ]
+                            Button.secondary
+                                (Localization.resolve TranslationKey.SettingsImport [])
+                                [ onClick (fun () -> dispatch (SettingsMsg(Import importJsonDraft))) ] ]
                       label
                           (Palette.body 10f Palette.textDim)
                           (Localization.resolve TranslationKey.SettingsExportCopiesJSONToTheClipboard [])
@@ -1221,7 +1216,8 @@ module SettingsView =
                                         ActiveMods = current |> List.filter ((<>) modId) }))
 
                 let moveButton (kind: IconKind) (isDisabled: bool) (target: int) =
-                    IconButton.create
+                    Button.create
+                        ButtonVariant.Secondary
                         (Some(UiIcons.glyph kind))
                         ""
                         ([ width 28f
@@ -1266,19 +1262,22 @@ module SettingsView =
                   paddingHorizontal 16f
                   paddingVertical 12f
                   borderBottom (stroke Palette.border) ]
-                [ primaryButton (Localization.resolve TranslationKey.SettingsReloadMods []) None (fun () ->
-                      dispatch ReloadMods)
-                  secondaryButton (Localization.resolve TranslationKey.SettingsOpenModsFolder []) None (fun () ->
-                      dispatch (
-                          NotificationMsg(
-                              PushNotification
-                                  { Id = 0
-                                    Icon = IconKind.Folder
-                                    Title = Localization.resolve TranslationKey.SettingsModsFolder []
-                                    Body = ModPaths.modsDir
-                                    IsRead = false }
-                          )
-                      )) ]
+                [ Button.primary
+                      (Localization.resolve TranslationKey.SettingsReloadMods [])
+                      [ onClick (fun () -> dispatch ReloadMods) ]
+                  Button.secondary
+                      (Localization.resolve TranslationKey.SettingsOpenModsFolder [])
+                      [ onClick (fun () ->
+                            dispatch (
+                                NotificationMsg(
+                                    PushNotification
+                                        { Id = 0
+                                          Icon = IconKind.Folder
+                                          Title = Localization.resolve TranslationKey.SettingsModsFolder []
+                                          Body = ModPaths.modsDir
+                                          IsRead = false }
+                                )
+                            )) ] ]
 
         let errorPanel: Element list =
             if state.ModLoadErrors.IsEmpty then
@@ -1366,7 +1365,6 @@ module SettingsView =
               background (fill Palette.bgSidebar)
               borderBottom (stroke Palette.border) ]
             [ TextInput.create
-                  (Palette.uiTheme ())
                   settings.SearchQuery
                   (Localization.resolve TranslationKey.SettingsSearchSettingsEGThemeSound [])
                   [ width 280f; height 36f; shrink 0f; key "settings.search" ]
@@ -1376,28 +1374,27 @@ module SettingsView =
               hstack [ grow 1f ] []
               hstack
                   [ gap 6f; shrink 0f; align Align.Center ]
-                  [ secondaryButton (Localization.resolve TranslationKey.SettingsImport []) None (fun () ->
-                        dispatch (SettingsMsg(Import importJsonDraft)))
-                    secondaryButton (Localization.resolve TranslationKey.SettingsExport []) None (fun () ->
-                        dispatch (SettingsMsg Export))
-                    secondaryButton (Localization.resolve TranslationKey.SettingsReset []) None (fun () ->
-                        dispatch (SettingsMsg resetAction))
-                    secondaryButtonWithState
+                  [ Button.secondary
+                        (Localization.resolve TranslationKey.SettingsImport [])
+                        [ onClick (fun () -> dispatch (SettingsMsg(Import importJsonDraft))) ]
+                    Button.secondary
+                        (Localization.resolve TranslationKey.SettingsExport [])
+                        [ onClick (fun () -> dispatch (SettingsMsg Export)) ]
+                    Button.secondary
+                        (Localization.resolve TranslationKey.SettingsReset [])
+                        [ onClick (fun () -> dispatch (SettingsMsg resetAction)) ]
+                    Button.secondary
                         (Localization.resolve TranslationKey.SettingsUndo [])
-                        None
                         (if settings.History.IsEmpty then
-                             ControlState.Disabled ""
+                             [ disabledBecause "" ]
                          else
-                             ControlState.Default)
-                        (fun () -> dispatch (SettingsMsg Undo))
-                    secondaryButtonWithState
+                             [ onClick (fun () -> dispatch (SettingsMsg Undo)) ])
+                    Button.secondary
                         (Localization.resolve TranslationKey.SettingsRedo [])
-                        None
                         (if settings.Future.IsEmpty then
-                             ControlState.Disabled ""
+                             [ disabledBecause "" ]
                          else
-                             ControlState.Default)
-                        (fun () -> dispatch (SettingsMsg Redo)) ] ]
+                             [ onClick (fun () -> dispatch (SettingsMsg Redo)) ]) ] ]
 
     let private navButton (category: SettingsCategory) (state: State) (dispatch: Msg -> unit) : Element =
         let isActive = state.Settings.SelectedCategory = category
@@ -1440,7 +1437,9 @@ module SettingsView =
               padding 8f
               background (fill Palette.bgSidebar)
               borderRight (stroke Palette.border) ]
-            [ Ui.sectionTitle (Localization.resolve TranslationKey.SettingsCategories [])
+            [ Label.overline
+                  (Localization.resolve TranslationKey.SettingsCategories [])
+                  [ textColor _.Dim; paddingTop 14f; paddingBottom 4f; paddingLeft 12f ]
               vstack
                   [ widthFill; gap 2f ]
                   [ item SettingsCategory.All
@@ -1518,7 +1517,6 @@ module SettingsView =
         let cards = cardsFor state dispatch state.Settings.SelectedCategory
 
         ScrollContainer.create
-            (Palette.uiTheme ())
             [ widthFill; heightFill; flex 1f ]
             [ vstack [ widthFill; maxWidth 780f; padding 16f; gap 16f ] cards ]
 
@@ -1527,9 +1525,6 @@ module SettingsView =
             [ widthFill; align Align.Center; paddingVertical 3f; gap 8f ]
             [ label (Palette.body 11f Palette.textMuted) labelText [ grow 1f; textWrap true ]
               label (Palette.bodyBold 11f Palette.textMain) value [] ]
-
-    let private divider: Element =
-        hstack [ widthFill; height 1f; background (fill Palette.border) ] []
 
     let private diffs (g: GlobalSettings) (state: State) : (string * string) list =
         let m = g.MatchView
@@ -1718,7 +1713,7 @@ module SettingsView =
             if state.Settings.ValidationErrors.IsEmpty then
                 []
             else
-                [ divider
+                [ Divider.horizontal []
                   vstack
                       [ widthFill; gap 6f ]
                       ([ label
@@ -1736,10 +1731,12 @@ module SettingsView =
                       (Palette.bodyBold 11f Palette.textMain)
                       (Localization.resolve TranslationKey.SettingsQuickActions [])
                       []
-                  primaryButton (Localization.resolve TranslationKey.SettingsSaveNow []) None (fun () ->
-                      dispatch (SettingsMsg SaveSettings))
-                  ghostButton (Localization.resolve TranslationKey.SettingsRestoreAll []) None (fun () ->
-                      dispatch (SettingsMsg ResetAll)) ]
+                  Button.primary
+                      (Localization.resolve TranslationKey.SettingsSaveNow [])
+                      [ onClick (fun () -> dispatch (SettingsMsg SaveSettings)) ]
+                  Button.ghost
+                      (Localization.resolve TranslationKey.SettingsRestoreAll [])
+                      [ onClick (fun () -> dispatch (SettingsMsg ResetAll)) ] ]
 
         vstack
             [ width 250f
@@ -1755,13 +1752,14 @@ module SettingsView =
                     align Align.Center
                     borderBottom (stroke Palette.border) ]
                   [ UiIcons.draw IconKind.InfoCircle 14f Palette.accent
-                    Ui.eyebrowColor (Localization.resolve TranslationKey.SettingsPreview []) Palette.textMuted [] ]
+                    Label.overline (Localization.resolve TranslationKey.SettingsPreview []) [ textColor _.Muted ] ]
               ScrollContainer.create
-                  (Palette.uiTheme ())
                   [ widthFill; heightFill; flex 1f ]
                   [ vstack
                         [ widthFill; gap 12f; padding 16f ]
-                        ([ swatch; divider; diffBlock ] @ validationBlock @ [ divider; actions ]) ] ]
+                        ([ swatch; Divider.horizontal []; diffBlock ]
+                         @ validationBlock
+                         @ [ Divider.horizontal []; actions ]) ] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         vstack

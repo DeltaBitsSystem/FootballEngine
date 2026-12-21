@@ -18,11 +18,6 @@ module ClubHistoryView =
     let private es' (es: string) (en: string) =
         if Localization.active () = Locale.Es then es else en
 
-    let private muted (text: string) : Element = Ui.body 14f Palette.textMuted text []
-
-    let private panel (title: string) (content: Element) : Element =
-        Ui.card [ widthFill; padding 22f; gap 12f ] [ Ui.eyebrowColor title Palette.textDim []; content ]
-
     /// Then and now of one measure, coloured by whether it went up.
     let private compare (title: string) (before: string) (after: string) (better: bool option) : Element =
         let color =
@@ -31,9 +26,9 @@ module ClubHistoryView =
             | Some false -> Palette.danger
             | None -> Palette.textMain
 
-        Ui.card
+        Card.create
             [ flex 1f; padding 18f; gap 8f ]
-            [ Ui.eyebrowColor title Palette.textDim []
+            [ Label.overline title [ textColor _.Dim ]
               label (Palette.display 22f color) after [ textMaxLines 1 ]
               label
                   (Palette.body 13f Palette.textMuted)
@@ -52,14 +47,15 @@ module ClubHistoryView =
                 Labels = points |> List.map (fun (season, _) -> string season)
                 FormatValue = format }
 
-        panel
+        Panel.create
             title
-            (LineChart.createWith
-                style
-                [ { Name = title
-                    Values = points |> List.map snd
-                    Color = Some Palette.accent } ]
-                [ widthFill; height 180f ])
+            [ padding 22f ]
+            [ (LineChart.createWith
+                  style
+                  [ { Name = title
+                      Values = points |> List.map snd
+                      Color = Some Palette.accent } ]
+                  [ widthFill; height 180f ]) ]
 
     let private momentRow (gs: GameState) (m: Moment) : Element =
         let color =
@@ -116,11 +112,19 @@ module ClubHistoryView =
     let private legendRow (dispatch: Msg -> unit) (legend: ClubLegend) : Element =
         let tags =
             [ if legend.Academy then
-                  yield Ui.badge (es' "CANTERA" "ACADEMY") Palette.accent
+                  yield Badge.create Tone.Accent ((es' "CANTERA" "ACADEMY").ToUpperInvariant()) []
               if legend.Promotions > 0 then
-                  yield Ui.badge (es' $"{legend.Promotions} ASC." $"{legend.Promotions} PROM.") Palette.success
+                  yield
+                      Badge.create
+                          Tone.Success
+                          ((es' $"{legend.Promotions} ASC." $"{legend.Promotions} PROM.").ToUpperInvariant())
+                          []
               if legend.Trophies > 0 then
-                  yield Ui.badge (es' $"{legend.Trophies} TÍT." $"{legend.Trophies} TROPH.") Palette.warning ]
+                  yield
+                      Badge.create
+                          Tone.Warning
+                          ((es' $"{legend.Trophies} TÍT." $"{legend.Trophies} TROPH.").ToUpperInvariant())
+                          [] ]
 
         hstack
             [ widthFill; gap 12f; align Align.Center ]
@@ -149,17 +153,17 @@ module ClubHistoryView =
                   [ widthFill; gap 12f ]
                   [ label (Palette.bodyBold 15f Palette.textMain) s.ClubName [ flex 1f ]
                     label (Palette.body 13f Palette.textMuted) $"{s.From}–{s.Until}" [] ]
-              muted (
-                  es'
+              Label.muted
+                  (es'
                       $"De {level s.StartLevel} a {level s.BestLevel} · reputación {s.StartReputation} → {s.EndReputation} · {s.Promotions} ascensos{trophies}"
-                      $"From {level s.StartLevel} to {level s.BestLevel} · reputation {s.StartReputation} → {s.EndReputation} · {s.Promotions} promotions{trophies}"
-              )
+                      $"From {level s.StartLevel} to {level s.BestLevel} · reputation {s.StartReputation} → {s.EndReputation} · {s.Promotions} promotions{trophies}")
+                  []
               if s.OffersDeclined > 0 then
-                  muted (
-                      es'
+                  Label.muted
+                      (es'
                           $"Rechazó {s.OffersDeclined} ofertas para quedarse."
-                          $"Turned down {s.OffersDeclined} offers to stay."
-                  ) ]
+                          $"Turned down {s.OffersDeclined} offers to stay.")
+                      [] ]
 
     let private body (dispatch: Msg -> unit) (gs: GameState) (project: ClubProject) : Element list =
         let o = project.Origin
@@ -202,13 +206,14 @@ module ClubHistoryView =
                         (int (Money.toDecimal o.SquadValue / 1000m))
                         (int (Money.toDecimal now.SquadValue / 1000m))) ]
           if project.Chapters.IsEmpty then
-              panel
+              Panel.create
                   (es' "La curva" "The curve")
-                  (muted (
-                      es'
-                          "La curva aparece al cerrar tu primera temporada completa."
-                          "The curve appears once your first full season closes."
-                  ))
+                  [ padding 22f ]
+                  [ (Label.muted
+                        (es'
+                            "La curva aparece al cerrar tu primera temporada completa."
+                            "The curve appears once your first full season closes.")
+                        []) ]
           else
               hstack
                   [ widthFill; gap 12f ]
@@ -226,28 +231,30 @@ module ClubHistoryView =
               [ widthFill; gap 12f; align Align.Start ]
               [ vstack
                     [ flex 1f; gap 12f ]
-                    [ panel
+                    [ Panel.create
                           (es' "Momentos" "Moments")
-                          (vstack
-                              [ widthFill; gap 10f ]
-                              (project.Moments |> List.truncate 40 |> List.map (momentRow gs))) ]
+                          [ padding 22f ]
+                          [ vstack
+                                [ widthFill; gap 10f ]
+                                (project.Moments |> List.truncate 40 |> List.map (momentRow gs)) ] ]
                 vstack
                     [ flex 1f; gap 12f ]
-                    [ panel (es' "Récords" "Records") (recordLines gs project.Records)
-                      panel
+                    [ Panel.create (es' "Récords" "Records") [ padding 22f ] [ recordLines gs project.Records ]
+                      Panel.create
                           (es' "Leyendas" "Legends")
-                          (if project.Legends.IsEmpty then
-                               muted (
-                                   es'
-                                       "Un jugador se vuelve leyenda con años en el club, ascensos o títulos ganados con vos."
-                                       "A player becomes a legend with years at the club, or promotions or trophies won with you."
-                               )
-                           else
-                               vstack
-                                   [ widthFill; gap 10f ]
-                                   (project.Legends
-                                    |> List.sortBy (fun l -> -(l.Promotions * 100 + l.Trophies * 100 + l.Appearances))
-                                    |> List.map (legendRow dispatch))) ] ] ]
+                          [ padding 22f ]
+                          [ if project.Legends.IsEmpty then
+                                Label.muted
+                                    (es'
+                                        "Un jugador se vuelve leyenda con años en el club, ascensos o títulos ganados con vos."
+                                        "A player becomes a legend with years at the club, or promotions or trophies won with you.")
+                                    []
+                            else
+                                vstack
+                                    [ widthFill; gap 10f ]
+                                    (project.Legends
+                                     |> List.sortBy (fun l -> -(l.Promotions * 100 + l.Trophies * 100 + l.Appearances))
+                                     |> List.map (legendRow dispatch)) ] ] ] ]
 
     /// The user's legacy across clubs, also shown on his staff profile.
     let legacyPanel (gs: GameState) : Element option =
@@ -255,9 +262,10 @@ module ClubHistoryView =
         | [] -> None
         | summaries ->
             Some(
-                panel
+                Panel.create
                     (es' $"Legado de {GameState.userManagerName gs}" $"{GameState.userManagerName gs}'s legacy")
-                    (vstack [ widthFill; gap 14f ] (summaries |> List.map legacyRow))
+                    [ padding 22f ]
+                    [ (vstack [ widthFill; gap 14f ] (summaries |> List.map legacyRow)) ]
             )
 
     /// The club's journey since the user arrived, read on the board page beside its objectives and supporters: the
@@ -271,10 +279,10 @@ module ClubHistoryView =
                 |> List.filter _.Approach
 
             [ if not approaches.IsEmpty then
-                  Ui.eyebrowColor (es' "Te buscan" "They want you") Palette.accent []
+                  Label.overline (es' "Te buscan" "They want you") [ foreground Palette.accent ]
                   vstack [ widthFill; gap 12f ] [ for offer in approaches -> JobsView.offerCard gs dispatch offer ]
-              Ui.sectionTitle (
-                  es' $"El recorrido desde {project.Origin.Season}" $"The journey since {project.Origin.Season}"
-              )
+              Label.overline
+                  (es' $"El recorrido desde {project.Origin.Season}" $"The journey since {project.Origin.Season}")
+                  [ textColor _.Dim; paddingTop 14f; paddingBottom 4f; paddingLeft 12f ]
               yield! body dispatch gs project ]
         | _ -> []

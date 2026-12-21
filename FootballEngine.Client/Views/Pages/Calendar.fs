@@ -76,12 +76,6 @@ module CalendarView =
             | Some index -> index + 2
             | None -> 0
 
-    let private filterButton (labelText: string) (active: bool) (action: unit -> unit) : Element =
-        if active then
-            Ui.primaryButton labelText None action
-        else
-            Ui.secondaryButton labelText None action
-
     let private fixtureScore (fixture: MatchFixture) : string option =
         match fixture.HomeScore, fixture.AwayScore with
         | Some home, Some away -> Some $"{home} - {away}"
@@ -118,8 +112,7 @@ module CalendarView =
         let outcome =
             match fixtureScore fixture with
             | Some score -> label (Palette.display 26f Palette.textMain) score []
-            | None when isNext ->
-                Ui.chip (tr TranslationKey.FixtureNext) Palette.accent (Palette.accent.WithOpacity 0.14f) Palette.accent
+            | None when isNext -> Badge.create Tone.Accent ((tr TranslationKey.FixtureNext).ToUpperInvariant()) []
             | None -> label (Palette.body 13f Palette.textMuted) (tr TranslationKey.FixturePending) []
 
         let venue =
@@ -266,22 +259,24 @@ module CalendarView =
     let private monthBar (anchor: DateTime) (dispatch: Msg -> unit) : Element =
         hstack
             [ widthFill; gap 10f; align Align.Center ]
-            [ Ui.iconOnlyButtonTip
-                  IconKind.ChevronLeft
-                  32f
-                  Palette.textSub
+            [ Button.icon
                   (tr TranslationKey.CalendarPreviousMonth)
-                  (fun () -> dispatch (CalendarMsg(CalendarMsg.MoveMonth -1)))
+                  (UiIcons.glyph IconKind.ChevronLeft)
+                  [ width 32f
+                    height 32f
+                    foreground Palette.textSub
+                    onClick (fun () -> dispatch (CalendarMsg(CalendarMsg.MoveMonth -1))) ]
               label
                   (Palette.display 22f Palette.textMain)
                   (anchor.ToString("MMMM yyyy", culture ()).ToUpperInvariant())
                   []
-              Ui.iconOnlyButtonTip
-                  IconKind.ChevronRight
-                  32f
-                  Palette.textSub
+              Button.icon
                   (tr TranslationKey.CalendarNextMonth)
-                  (fun () -> dispatch (CalendarMsg(CalendarMsg.MoveMonth 1))) ]
+                  (UiIcons.glyph IconKind.ChevronRight)
+                  [ width 32f
+                    height 32f
+                    foreground Palette.textSub
+                    onClick (fun () -> dispatch (CalendarMsg(CalendarMsg.MoveMonth 1))) ] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
@@ -333,17 +328,18 @@ module CalendarView =
                     vstack
                         [ widthFill; gap 12f ]
                         [ monthBar anchor dispatch
-                          Ui.card
+                          Card.create
                               [ widthFill; overflow Overflow.Hidden ]
                               [ vstack [ widthFill; padding 10f ] [ monthGrid gs state rows dispatch ] ] ]
                 | AgendaView ->
                     if rows.IsEmpty then
-                        Ui.card
+                        Card.create
                             [ widthFill ]
-                            [ Ui.emptyState
-                                  IconKind.CalendarMonth
+                            [ EmptyState.create
+                                  (UiIcons.glyph IconKind.CalendarMonth)
                                   (tr TranslationKey.CalendarNoFixtures)
-                                  (tr TranslationKey.CalendarNoFixturesSub) ]
+                                  (tr TranslationKey.CalendarNoFixturesSub)
+                                  [] ]
                     else
                         let months =
                             rows
@@ -353,7 +349,7 @@ module CalendarView =
                         vstack
                             [ widthFill; gap 14f ]
                             [ for (year, month), items in months ->
-                                  Ui.card
+                                  Card.create
                                       [ widthFill; overflow Overflow.Hidden ]
                                       [ hstack
                                             [ widthFill
@@ -362,45 +358,46 @@ module CalendarView =
                                               align Align.Center
                                               background (fill Palette.bgElevated)
                                               borderBottom (stroke Palette.border) ]
-                                            [ Ui.eyebrowColor
+                                            [ Label.overline
                                                   (DateTime(year, month, 1).ToString("MMMM yyyy", culture ()))
-                                                  Palette.textDim
-                                                  [] ]
+                                                  [ textColor _.Dim ] ]
                                         vstack
                                             [ widthFill ]
                                             [ for item in items -> agendaRow gs state nextDate item dispatch ] ] ]
 
             Ui.scrollPage
-                [ Ui.pageHeader
+                [ PageHeader.create
                       (tr TranslationKey.CalendarTitle)
                       (Some(
                           Localization.resolve
                               TranslationKey.CalendarSummary
                               [ "season", string gs.Season; "count", string userFixtures.Length ]
                       ))
-                      None
+                      []
                       []
                   hstack
                       [ widthFill; gap 12f; wrap Wrap; align Align.Center ]
-                      [ filterButton (tr TranslationKey.CalendarViewMonth) (state.Calendar.View = MonthView) (fun () ->
-                            setView MonthView)
-                        filterButton
-                            (tr TranslationKey.CalendarViewAgenda)
+                      [ Button.toggle
+                            (state.Calendar.View = MonthView)
+                            (tr TranslationKey.CalendarViewMonth)
+                            [ onClick (fun () -> setView MonthView) ]
+                        Button.toggle
                             (state.Calendar.View = AgendaView)
-                            (fun () -> setView AgendaView)
+                            (tr TranslationKey.CalendarViewAgenda)
+                            [ onClick (fun () -> setView AgendaView) ]
                         label (Palette.body 12f Palette.textDim) "|" []
-                        filterButton
-                            (tr TranslationKey.CalendarDateFuture)
+                        Button.toggle
                             (state.Calendar.DateFilter = FutureCalendarDates)
-                            (fun () -> setDate FutureCalendarDates)
-                        filterButton
-                            (tr TranslationKey.CalendarDatePast)
+                            (tr TranslationKey.CalendarDateFuture)
+                            [ onClick (fun () -> setDate FutureCalendarDates) ]
+                        Button.toggle
                             (state.Calendar.DateFilter = PastCalendarDates)
-                            (fun () -> setDate PastCalendarDates)
-                        filterButton
-                            (tr TranslationKey.CalendarDateAll)
+                            (tr TranslationKey.CalendarDatePast)
+                            [ onClick (fun () -> setDate PastCalendarDates) ]
+                        Button.toggle
                             (state.Calendar.DateFilter = AllCalendarDates)
-                            (fun () -> setDate AllCalendarDates) ]
+                            (tr TranslationKey.CalendarDateAll)
+                            [ onClick (fun () -> setDate AllCalendarDates) ] ]
                   hstack
                       [ widthFill; gap 12f; wrap Wrap ]
                       [ vstack
@@ -410,9 +407,9 @@ module CalendarView =
                                   ((tr TranslationKey.CalendarTeam).ToUpperInvariant())
                                   []
                               ComboBox.create
-                                  (Palette.uiTheme ())
-                                  teamItems
-                                  (selectedTeamIndex state teams)
+                                  (ComboBox.indexed teamItems)
+                                  (Some(selectedTeamIndex state teams))
+                                  ""
                                   [ widthFill; height 38f ]
                                   (fun index ->
                                       let filter =
@@ -429,9 +426,9 @@ module CalendarView =
                                   ((tr TranslationKey.CalendarCompetition).ToUpperInvariant())
                                   []
                               ComboBox.create
-                                  (Palette.uiTheme ())
-                                  competitionItems
-                                  competitionIndex
+                                  (ComboBox.indexed competitionItems)
+                                  (Some competitionIndex)
+                                  ""
                                   [ widthFill; height 38f ]
                                   (fun index ->
                                       let filter = if index = 0 then None else Some competitions[index - 1].Id

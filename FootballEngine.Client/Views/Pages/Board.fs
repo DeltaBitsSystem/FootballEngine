@@ -3,6 +3,7 @@ namespace FootballEngine.Views
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
+open Fenix.Controls
 open Fenix.Render
 open FootballEngine
 open FootballEngine.AppMsgs
@@ -49,17 +50,14 @@ module BoardView =
         | BoardObjective.Relegation -> TranslationKey.ObjectiveRelegation
 
     let private gauge (title: TranslationKey) (value: int) (verdict: TranslationKey) (color: Color) : Element =
-        Ui.card
+        Card.create
             [ flex 1f; padding 22f; gap 10f ]
-            [ Ui.eyebrowColor (tr title) Palette.textDim []
+            [ Label.overline (tr title) [ textColor _.Dim ]
               hstack
                   [ gap 12f; align Align.Center ]
-                  [ label (Palette.display 56f color) (string value) []
-                    hstack [ alignSelf Align.Center ] [ Ui.badge ((tr verdict).ToUpperInvariant()) color ] ]
+                  [ Label.display (string value) [ fontSize 56f; foreground color ]
+                    hstack [ alignSelf Align.Center ] [ Badge.color color ((tr verdict).ToUpperInvariant()) [] ] ]
               Ui.progressBar (float32 value) 100f color [ widthFill; height 8f ] ]
-
-    let private panel (title: string) (content: Element) : Element =
-        Ui.card [ widthFill; padding 22f; gap 12f ] [ Ui.eyebrowColor title Palette.textDim []; content ]
 
     let private resultChip (outcome: MatchOutcomeTag) : Element =
         let letter, color =
@@ -77,8 +75,6 @@ module BoardView =
               background (fill (color.WithOpacity 0.2f))
               border (stroke (color.WithOpacity 0.53f)) ]
             [ label (Palette.bodyBold 14f color) letter [ textAlign TextAlign.Center ] ]
-
-    let private muted (text: string) : Element = Ui.body 14f Palette.textMuted text []
 
     /// Pressure news about the user's club, newest first.
     let pressureNews (gs: GameState) : NewsItem list =
@@ -116,7 +112,7 @@ module BoardView =
                 let news = pressureNews gs
 
                 Ui.scrollPage
-                    [ Ui.pageHeader (tr TranslationKey.Board) (Some(tr TranslationKey.BoardSubtitle)) None []
+                    [ PageHeader.create (tr TranslationKey.Board) (Some(tr TranslationKey.BoardSubtitle)) [] []
                       hstack
                           [ widthFill; gap 12f ]
                           [ gauge
@@ -125,33 +121,39 @@ module BoardView =
                                 confidenceKey
                                 (zoneColor confidenceKey)
                             gauge TranslationKey.BoardFansTitle club.FansMood fansKey (fansColor fansKey) ]
-                      panel
+                      Panel.create
                           (tr TranslationKey.BoardObjectiveTitle)
-                          (vstack
-                              [ gap 6f ]
-                              [ label (Palette.bodyBold 20f Palette.textMain) (tr (objectiveKey club.BoardObjective)) []
-                                if club.ObjectiveExpectedRank > 0 then
-                                    muted (
-                                        Localization.resolve
-                                            TranslationKey.BoardExpectedFinish
-                                            [ "rank", string club.ObjectiveExpectedRank ]
-                                    )
-                                muted (
-                                    tr TranslationKey.BoardPatienceTitle
-                                    + ": "
-                                    + tr (patienceKey club.Board.Patience)
-                                ) ])
-                      panel
+                          [ padding 22f ]
+                          [ vstack
+                                [ gap 6f ]
+                                [ label
+                                      (Palette.bodyBold 20f Palette.textMain)
+                                      (tr (objectiveKey club.BoardObjective))
+                                      []
+                                  if club.ObjectiveExpectedRank > 0 then
+                                      Label.muted
+                                          (Localization.resolve
+                                              TranslationKey.BoardExpectedFinish
+                                              [ "rank", string club.ObjectiveExpectedRank ])
+                                          []
+                                  Label.muted
+                                      (tr TranslationKey.BoardPatienceTitle
+                                       + ": "
+                                       + tr (patienceKey club.Board.Patience))
+                                      [] ] ]
+                      Panel.create
                           (tr TranslationKey.BoardRecentForm)
-                          (if recent.IsEmpty then
-                               muted (tr TranslationKey.BoardNoResults)
-                           else
-                               hstack [ gap 8f; wrap Wrap ] (recent |> List.map resultChip))
-                      panel
+                          [ padding 22f ]
+                          [ if recent.IsEmpty then
+                                Label.muted (tr TranslationKey.BoardNoResults) []
+                            else
+                                hstack [ gap 8f; wrap Wrap ] (recent |> List.map resultChip) ]
+                      Panel.create
                           (tr TranslationKey.BoardPressureNews)
-                          (if news.IsEmpty then
-                               muted (tr TranslationKey.BoardNoPressure)
-                           else
-                               vstack [ widthFill; gap 8f ] (news |> List.map (fun item -> NewsView.card gs item)))
+                          [ padding 22f ]
+                          [ if news.IsEmpty then
+                                Label.muted (tr TranslationKey.BoardNoPressure) []
+                            else
+                                vstack [ widthFill; gap 8f ] (news |> List.map (fun item -> NewsView.card gs item)) ]
                       yield! ClubHistoryView.sections dispatch gs ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

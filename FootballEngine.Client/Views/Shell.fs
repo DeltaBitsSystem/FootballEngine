@@ -116,7 +116,11 @@ module Shell =
                   let items = section.Items |> List.choose navItem
 
                   if not items.IsEmpty then
-                      yield Ui.sectionTitle (tr section.Title)
+                      yield
+                          Label.overline
+                              (tr section.Title)
+                              [ textColor _.Dim; paddingTop 14f; paddingBottom 4f; paddingLeft 12f ]
+
                       yield! items ]
 
         vstack
@@ -130,10 +134,10 @@ module Shell =
                   [ match game, state.Mode with
                     | Some gs, InGame(_, NotEmployed) -> unemployedCard gs dispatch
                     | Some gs, _ -> clubCard gs dispatch
-                    | None, _ -> Ui.displayColor "Football Engine" 22.0 Palette.textMain [] ]
-              divider
-              ScrollContainer.create (Palette.uiTheme ()) [ widthFill; flex 1f; padding 10f; gap 1f ] sections
-              divider
+                    | None, _ -> Label.title "Football Engine" [ fontSize 22f; foreground Palette.textMain ] ]
+              Divider.horizontal []
+              ScrollContainer.create [ widthFill; flex 1f; padding 10f; gap 1f ] sections
+              Divider.horizontal []
               vstack
                   [ padding 10f; gap 1f ]
                   [ match navItem Navigation.settingsItem with
@@ -202,10 +206,9 @@ module Shell =
               background (fill Palette.bgMain) ]
             [ vstack
                   [ gap 1f; flex 1f ]
-                  [ Ui.displayColor dayText 30.0 Palette.textMain [ textMaxLines 1 ]
+                  [ Label.title dayText ([ fontSize 30f; foreground Palette.textMain ] @ [ textMaxLines 1 ])
                     label (Palette.body 11.5f Palette.textMuted) seasonText [ textMaxLines 1 ] ]
               TextInput.create
-                  (Palette.uiTheme ())
                   state.GlobalSearchQuery
                   (tr TranslationKey.SearchPlaceholder)
                   [ width 260f
@@ -215,34 +218,40 @@ module Shell =
                   (fun query -> dispatch (SearchGlobal query))
               hstack
                   [ gap 8f; shrink 0f; align Align.Center ]
-                  [ Ui.iconOnlyButtonTip IconKind.ChevronLeft 36f Palette.textSub (tr TranslationKey.Back) (fun () ->
-                        dispatch GoBack)
-                    Ui.iconOnlyButtonTip
-                        IconKind.ChevronRight
-                        36f
-                        Palette.textSub
+                  [ Button.icon
+                        (tr TranslationKey.Back)
+                        (UiIcons.glyph IconKind.ChevronLeft)
+                        [ width 36f
+                          height 36f
+                          foreground Palette.textSub
+                          onClick (fun () -> dispatch GoBack) ]
+                    Button.icon
                         (tr TranslationKey.Forward)
-                        (fun () -> dispatch GoForward)
+                        (UiIcons.glyph IconKind.ChevronRight)
+                        [ width 36f
+                          height 36f
+                          foreground Palette.textSub
+                          onClick (fun () -> dispatch GoForward) ]
                     if state.SaveStatus <> SaveIdle then
                         label (Palette.body 11.5f saveColor) saveText []
-                    Ui.secondaryButton (tr TranslationKey.ManualSave) None (fun () ->
-                        if state.IsProcessing then
-                            ()
-                        else
-                            dispatch (PersistenceMsg SaveCurrent)) ]
-              Ui.primaryButtonWithState
+                    Button.secondary
+                        (tr TranslationKey.ManualSave)
+                        [ onClick (fun () ->
+                              if state.IsProcessing then
+                                  ()
+                              else
+                                  dispatch (PersistenceMsg SaveCurrent)) ] ]
+              Button.primary
                   actionLabel
-                  None
                   (if canContinue && not state.IsProcessing then
-                       Ui.ControlState.Default
+                       [ onClick (fun () -> dispatch actionMessage) ]
                    else
-                       Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle))
-                  (fun () -> dispatch actionMessage) ]
+                       [ disabledBecause (tr TranslationKey.DisabledTitle) ]) ]
 
     /// The shell around a page. `dispatch` is applied to both the shell controls and the page.
     let view (state: State) (page: Element) (dispatch: Msg -> unit) : Element =
         let main =
-            vstack [ flex 1f; heightFill; gap 0f ] [ header state dispatch; divider; page ]
+            vstack [ flex 1f; heightFill; gap 0f ] [ header state dispatch; Divider.horizontal []; page ]
 
         hstack
             [ widthFill; heightFill; background (fill Palette.bgMain) ]

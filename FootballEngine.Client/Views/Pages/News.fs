@@ -4,6 +4,7 @@ open System
 open Fenix.Core
 open Fenix.Dsl
 open Fenix.Dsl.Props
+open Fenix.Controls
 open FootballEngine
 open FootballEngine.AppMsgs
 open FootballEngine.AppTypes
@@ -104,8 +105,11 @@ module NewsView =
                         [ hstack
                               [ gap 6f; align Align.Center ]
                               [ if item.Importance >= NewsImportance.Major then
-                                    Ui.badge ((tr TranslationKey.NewsMajorChip).ToUpperInvariant()) Palette.hot
-                                Ui.badge ((tr category).ToUpperInvariant()) color ]
+                                    Badge.create
+                                        Tone.Highlight
+                                        ((tr TranslationKey.NewsMajorChip).ToUpperInvariant())
+                                        []
+                                Badge.color color ((tr category).ToUpperInvariant()) [] ]
                           label
                               (if isHeadline then
                                    Palette.bodyBold 20f Palette.textMain
@@ -114,15 +118,6 @@ module NewsView =
                               headline
                               [ textWrap true ]
                           Ui.body 13f Palette.textMuted body [ textWrap true ] ] ] ]
-
-    let private filterButton (state: State) (dispatch: Msg -> unit) (filter: NewsFilter) (labelKey: TranslationKey) =
-        let action () =
-            dispatch (NewsMsg(NewsMsg.SetNewsFilter filter))
-
-        if state.News.Filter = filter then
-            Ui.primaryButton (tr labelKey) None action
-        else
-            Ui.secondaryButton (tr labelKey) None action
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
@@ -135,24 +130,40 @@ module NewsView =
 
             let sections =
                 [ for day, items in days do
-                      yield Ui.eyebrowColor (day.ToString("dddd d MMMM", culture ())) Palette.textDim [ paddingTop 14f ]
+                      yield
+                          Label.overline
+                              (day.ToString("dddd d MMMM", culture ()))
+                              ([ textColor _.Dim ] @ [ paddingTop 14f ])
 
                       yield vstack [ widthFill; gap 8f ] [ for item in items -> card gs item ] ]
 
             Ui.scrollPage
-                [ Ui.pageHeader
+                [ PageHeader.create
                       (tr TranslationKey.News)
                       (Some(tr TranslationKey.NewsSubtitle))
-                      None
-                      [ filterButton state dispatch NewsMyClub TranslationKey.NewsFilterClub
-                        filterButton state dispatch NewsMyLeague TranslationKey.NewsFilterLeague
-                        filterButton state dispatch NewsWorld TranslationKey.NewsFilterWorld
-                        filterButton state dispatch NewsEverything TranslationKey.NewsFilterAll ]
+                      [ Button.toggle
+                            (state.News.Filter = NewsMyClub)
+                            (tr TranslationKey.NewsFilterClub)
+                            [ onClick (fun () -> dispatch (NewsMsg(NewsMsg.SetNewsFilter NewsMyClub))) ]
+                        Button.toggle
+                            (state.News.Filter = NewsMyLeague)
+                            (tr TranslationKey.NewsFilterLeague)
+                            [ onClick (fun () -> dispatch (NewsMsg(NewsMsg.SetNewsFilter NewsMyLeague))) ]
+                        Button.toggle
+                            (state.News.Filter = NewsWorld)
+                            (tr TranslationKey.NewsFilterWorld)
+                            [ onClick (fun () -> dispatch (NewsMsg(NewsMsg.SetNewsFilter NewsWorld))) ]
+                        Button.toggle
+                            (state.News.Filter = NewsEverything)
+                            (tr TranslationKey.NewsFilterAll)
+                            [ onClick (fun () -> dispatch (NewsMsg(NewsMsg.SetNewsFilter NewsEverything))) ] ]
+                      []
                   if days.IsEmpty then
-                      Ui.emptyState
-                          IconKind.Speakerphone
+                      EmptyState.create
+                          (UiIcons.glyph IconKind.Speakerphone)
                           (tr TranslationKey.NewsEmptyTitle)
                           (tr TranslationKey.NewsEmptySub)
+                          []
                   else
                       yield! sections ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

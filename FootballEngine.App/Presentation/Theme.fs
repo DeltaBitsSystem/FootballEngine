@@ -39,14 +39,6 @@ module Theme =
           DisabledSurface: string
           DisabledText: string }
 
-    // Theme hex strings carry alpha first (AARRGGBB), the order `Views/Ui` decodes: appending
-    // an alpha suffix ("#rrggbb" + "18") used to render as an opaque muddy tone. Centralize the
-    // conversion so call sites can't get the order wrong.
-    let withAlpha (alphaHex: string) (hex: string) : string =
-        let value = hex.TrimStart('#')
-        let rgb = if value.Length = 8 then value.Substring(2, 6) else value
-        $"#{alphaHex.TrimStart('#')}{rgb}"
-
     /// Red, green and blue bytes of "#RRGGBB" or "#AARRGGBB".
     let rgbOf (hex: string) : byte * byte * byte =
         let value = hex.TrimStart('#')
@@ -169,40 +161,10 @@ module Theme =
             palette
 
     // Runtime colour values. Views read these names at render time; `usePalette` rewrites them.
-    let mutable BgMain = night.BgMain
-    let mutable BgSidebar = night.BgSidebar
-    let mutable BgCard = night.BgCard
-    let mutable BgCardHover = night.BgCardHover
-    let mutable Surface3 = night.BgCardHover
-    let mutable BgElevated = night.BgElevated
-    let mutable BgSubtle = night.BgSubtle
-    let mutable Border = night.Border
-    let mutable BorderLight = night.BorderLight
-    let mutable BorderStrong = night.BorderStrong
-    let mutable TextMain = night.TextMain
-    let mutable TextSub = night.TextSub
-    let mutable TextMuted = night.TextMuted
-    let mutable TextDim = night.TextDim
-    let mutable TextFaint = night.TextFaint
     let mutable Accent = night.Accent
-    let mutable AccentHover = night.AccentHover
-    let mutable AccentPressed = night.AccentPressed
-    let mutable AccentLight = withAlpha "24" night.Accent
-    let mutable OnAccent = night.OnAccent
-    let mutable AccentAlt = night.AccentAlt
-    let mutable Info = night.AccentAlt
     let mutable Success = night.Success
-    let mutable Positive = night.Success
     let mutable Warning = night.Warning
-    let mutable WarningLight = withAlpha "24" night.Warning
     let mutable Danger = night.Danger
-    let mutable Negative = night.Danger
-    let mutable Hot = night.Hot
-    let mutable Pitch = night.Pitch
-    let mutable PitchStripe = night.PitchStripe
-    let mutable DragBorder = night.AccentAlt
-    let mutable DragOverlay = withAlpha "22" night.AccentAlt
-    let mutable FocusRing = night.FocusRing
 
     // Crisp editorial geometry: sharp architectural corners (2-6 px) instead of bubbly SaaS pills.
     let RadiusXs = 2.0
@@ -250,58 +212,16 @@ module Theme =
           LineHeading: float
           TabularNumerals: string }
 
-    type SpacingTokens =
-        { Xs: float
-          Sm: float
-          Md: float
-          Lg: float
-          Xl: float
-          Xxl: float
-          Xxxl: float }
-
     type RadiusTokens =
         { Control: float
           Panel: float
           Hero: float
           Pill: float }
 
-    type ControlTokens =
-        { CompactHeight: float
-          StandardHeight: float
-          ActionHeight: float
-          MinimumTarget: float }
-
-    type FocusTokens =
-        { RingColor: string
-          RingWidth: float
-          RingOffset: float }
-
-    type LayoutMode =
-        | Compact
-        | Standard
-        | Wide
-
-    type DensityTokens =
-        { Mode: LayoutMode
-          RowHeight: float
-          PanelPadding: float
-          ControlGap: float }
-
-    type MotionTokens =
-        { FastMs: float
-          StandardMs: float
-          SlowMs: float
-          Reduced: bool }
-
     type ThemeTokens =
         { Colors: ColorTokens
           Typography: TypographyTokens
-          Spacing: SpacingTokens
-          Radii: RadiusTokens
-          Controls: ControlTokens
-          Focus: FocusTokens
-          Density: DensityTokens
-          Motion: MotionTokens }
+          Radii: RadiusTokens }
 
     let private colorsFromPalette (palette: ThemePalette) : ColorTokens =
         { Canvas = palette.BgMain
@@ -344,105 +264,20 @@ module Theme =
           LineHeading = readable 26.0 28.0
           TabularNumerals = "tnum" }
 
-    let private spacingFor (mode: LayoutMode) : SpacingTokens =
-        match mode with
-        | LayoutMode.Compact ->
-            { Xs = 4.0
-              Sm = 8.0
-              Md = 12.0
-              Lg = 16.0
-              Xl = 20.0
-              Xxl = 24.0
-              Xxxl = 32.0 }
-        | LayoutMode.Standard
-        | LayoutMode.Wide ->
-            { Xs = 4.0
-              Sm = 8.0
-              Md = 12.0
-              Lg = 16.0
-              Xl = 24.0
-              Xxl = 32.0
-              Xxxl = 48.0 }
-
-    let private densityFor (mode: LayoutMode) : DensityTokens =
-        match mode with
-        | LayoutMode.Compact ->
-            { Mode = mode
-              RowHeight = 40.0
-              PanelPadding = 18.0
-              ControlGap = 8.0 }
-        | LayoutMode.Standard ->
-            { Mode = mode
-              RowHeight = 48.0
-              PanelPadding = 22.0
-              ControlGap = 12.0 }
-        | LayoutMode.Wide ->
-            { Mode = mode
-              RowHeight = 52.0
-              PanelPadding = 28.0
-              ControlGap = 16.0 }
-
-    let layoutModeForWidth (width: float) : LayoutMode =
-        if Double.IsNaN width || width < 1280.0 then
-            LayoutMode.Compact
-        elif width >= 1680.0 then
-            LayoutMode.Wide
-        else
-            LayoutMode.Standard
-
-    let private tokensForMode (settings: AppearanceSettings) (mode: LayoutMode) : ThemeTokens =
-        let palette = paletteForSettings settings
-        let reduced = not settings.Animations
-
-        { Colors = colorsFromPalette palette
+    let tokensForSettings (settings: AppearanceSettings) : ThemeTokens =
+        { Colors = colorsFromPalette (paletteForSettings settings)
           Typography = typographyFor settings.FontScale
-          Spacing = spacingFor mode
           Radii =
             { Control = RadiusSm
               Panel = RadiusMd
               Hero = RadiusMd
-              Pill = RadiusSm }
-          Controls =
-            { CompactHeight = 36.0
-              StandardHeight = 44.0
-              ActionHeight = 52.0
-              MinimumTarget = 44.0 }
-          Focus =
-            { RingColor = palette.FocusRing
-              RingWidth = 2.0
-              RingOffset = 2.0 }
-          Density = densityFor mode
-          Motion =
-            { FastMs = if reduced then 0.0 else 120.0
-              StandardMs = if reduced then 0.0 else 180.0
-              SlowMs = if reduced then 0.0 else 240.0
-              Reduced = reduced } }
-
-    let tokensForSettings (settings: AppearanceSettings) : ThemeTokens =
-        let mode =
-            match settings.Density with
-            | Density.Compact -> LayoutMode.Compact
-            | Density.Comfortable -> LayoutMode.Standard
-
-        tokensForMode settings mode
-
-    let tokensForWidth (settings: AppearanceSettings) (width: float) : ThemeTokens =
-        let mode =
-            if settings.Density = Density.Compact then
-                LayoutMode.Compact
-            else
-                layoutModeForWidth width
-
-        tokensForMode settings mode
+              Pill = RadiusSm } }
 
     let defaultTokens = tokensForSettings AppearanceSettings.defaults
     let currentTokens: ThemeTokens ref = ref defaultTokens
 
     let currentPalette: ThemePalette ref =
         ref (paletteForSettings AppearanceSettings.defaults)
-
-    let colorsForSettings (settings: AppearanceSettings) = (tokensForSettings settings).Colors
-    let currentColors () = currentTokens.Value.Colors
 
     /// Makes the palette current everywhere: the named colours views read and the token record.
     let usePalette (palette: ThemePalette) =
@@ -452,40 +287,10 @@ module Theme =
             { currentTokens.Value with
                 Colors = colorsFromPalette palette }
 
-        BgMain <- palette.BgMain
-        BgSidebar <- palette.BgSidebar
-        BgCard <- palette.BgCard
-        BgCardHover <- palette.BgCardHover
-        Surface3 <- palette.BgCardHover
-        BgElevated <- palette.BgElevated
-        BgSubtle <- palette.BgSubtle
-        Border <- palette.Border
-        BorderLight <- palette.BorderLight
-        BorderStrong <- palette.BorderStrong
-        TextMain <- palette.TextMain
-        TextSub <- palette.TextSub
-        TextMuted <- palette.TextMuted
-        TextDim <- palette.TextDim
-        TextFaint <- palette.TextFaint
         Accent <- palette.Accent
-        AccentHover <- palette.AccentHover
-        AccentPressed <- palette.AccentPressed
-        AccentLight <- withAlpha "24" palette.Accent
-        OnAccent <- palette.OnAccent
-        AccentAlt <- palette.AccentAlt
-        Info <- palette.AccentAlt
         Success <- palette.Success
-        Positive <- palette.Success
         Warning <- palette.Warning
-        WarningLight <- withAlpha "24" palette.Warning
         Danger <- palette.Danger
-        Negative <- palette.Danger
-        Hot <- palette.Hot
-        Pitch <- palette.Pitch
-        PitchStripe <- palette.PitchStripe
-        DragBorder <- palette.AccentAlt
-        DragOverlay <- withAlpha "22" palette.AccentAlt
-        FocusRing <- palette.FocusRing
 
 
     let applySettings (settings: AppearanceSettings) : unit =
@@ -496,21 +301,3 @@ module Theme =
         if morale > 72 then Success
         elif morale > 45 then Warning
         else Danger
-
-    /// Position chips: amber keepers, blue defenders, grass-green midfield, orange attack.
-    let positionColor (pos: Domain.Position) =
-        match pos with
-        | Domain.GK -> Warning
-        | Domain.DC
-        | Domain.DL
-        | Domain.DR
-        | Domain.WBL
-        | Domain.WBR -> AccentAlt
-        | Domain.DM
-        | Domain.MC
-        | Domain.ML
-        | Domain.MR -> Success
-        | Domain.AMC
-        | Domain.AML
-        | Domain.AMR
-        | Domain.ST -> Hot

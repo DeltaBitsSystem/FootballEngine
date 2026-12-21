@@ -26,22 +26,6 @@ module EntityProfiles =
                    Ui.label (Palette.body 11.5f Palette.textDim) "›" [] ]
              @ [ Ui.label (Palette.body 11.5f Palette.textMuted) current [ textMaxLines 1 ] ])
 
-    let private statTile (labelText: string) (valueText: string) (color: Color) : Element =
-        Ui.card
-            [ flex 1f; padding 12f; gap 4f ]
-            [ Ui.eyebrowColor labelText Palette.textMuted []
-              Ui.displayColor valueText 20.0 color [ textMaxLines 1 ] ]
-
-    let private kvRow (labelText: string) (valueEl: Element) : Element =
-        hstack
-            [ widthFill
-              paddingVertical 6f
-              gap 12f
-              align Align.Center
-              borderBottom (stroke Palette.border) ]
-            [ Ui.label (Palette.body 12f Palette.textMuted) labelText [ flex 1f; shrink 0f ]
-              valueEl ]
-
     let private attrBar (name: string) (value: int) (color: Color) : Element =
         hstack
             [ widthFill; gap 8f; align Align.Center; paddingVertical 2f ]
@@ -53,9 +37,9 @@ module EntityProfiles =
                   [ width 28f; shrink 0f; textAlign TextAlign.Right ] ]
 
     let private attrCard (title: string) (color: Color) (rows: (string * int) list) : Element =
-        Ui.card
+        Card.create
             [ flex 1f; padding 14f; gap 6f ]
-            (Ui.eyebrowColor title color [ paddingBottom 4f ]
+            (Label.overline title ([ foreground color ] @ [ paddingBottom 4f ])
              :: (rows |> List.map (fun (k, v) -> attrBar k v color)))
 
     let private confederationName (conf: Confederation) =
@@ -137,35 +121,54 @@ module EntityProfiles =
         let recentTransfers = gs.Market.Completed |> List.truncate 10
 
         Ui.scrollPage
-            [ Ui.pageHeader
+            [ PageHeader.create
                   (tr "Explorador del Mundo" "World Explorer")
                   (Some(
                       tr
                           $"Temporada {gs.Season} · {gs.Countries.Count} países · {gs.Competitions.Count} competiciones · {gs.Clubs.Count} clubes"
                           $"Season {gs.Season} · {gs.Countries.Count} countries · {gs.Competitions.Count} competitions · {gs.Clubs.Count} clubs"
                   ))
-                  None
+                  []
                   []
               hstack
                   [ widthFill; gap 12f ]
-                  [ statTile (tr "Países" "Countries") (string gs.Countries.Count) Palette.accent
-                    statTile (tr "Competiciones" "Competitions") (string gs.Competitions.Count) Palette.accentAlt
-                    statTile (tr "Clubes" "Clubs") (string gs.Clubs.Count) Palette.success
-                    statTile (tr "Jugadores" "Players") (string gs.Players.Count) Palette.warning
-                    statTile "Staff" (string gs.Staff.Count) Palette.textMain ]
+                  [ Stat.tile
+                        { Stat.spec (tr "Países" "Countries") (string gs.Countries.Count) with
+                            Tone = Tone.Accent
+                            ValueSize = Some 20f }
+                        []
+                    Stat.tile
+                        { Stat.spec (tr "Competiciones" "Competitions") (string gs.Competitions.Count) with
+                            Tone = Tone.Info
+                            ValueSize = Some 20f }
+                        []
+                    Stat.tile
+                        { Stat.spec (tr "Clubes" "Clubs") (string gs.Clubs.Count) with
+                            Tone = Tone.Success
+                            ValueSize = Some 20f }
+                        []
+                    Stat.tile
+                        { Stat.spec (tr "Jugadores" "Players") (string gs.Players.Count) with
+                            Tone = Tone.Warning
+                            ValueSize = Some 20f }
+                        []
+                    Stat.tile
+                        { Stat.spec "Staff" (string gs.Staff.Count) with
+                            Tone = Tone.Neutral
+                            ValueSize = Some 20f }
+                        [] ]
               if not internationalComps.IsEmpty then
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 16f; gap 10f ]
-                      [ Ui.eyebrowColor
+                      [ Label.overline
                             (tr
                                 "Competiciones Internacionales y Continentales"
                                 "International & Continental Competitions")
-                            Palette.accent
-                            []
+                            [ foreground Palette.accent ]
                         hstack
                             [ widthFill; gap 8f; wrap Wrap ]
                             [ for comp in internationalComps do
-                                  Ui.card
+                                  Card.create
                                       [ padding 10f; gap 4f; width 260f ]
                                       [ Ui.competitionLink
                                             comp.Name
@@ -182,9 +185,9 @@ module EntityProfiles =
                                                 (tr "clubes" "clubs"))
                                             [] ] ] ]
               for conf, countries in countriesByConf do
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 16f; gap 10f ]
-                      [ Ui.eyebrowColor (confederationName conf) Palette.accentAlt []
+                      [ Label.overline (confederationName conf) [ foreground Palette.accentAlt ]
                         hstack
                             [ widthFill; gap 10f; wrap Wrap ]
                             [ for cd in countries |> List.sortBy (fun c -> c.Country.Name) do
@@ -204,11 +207,11 @@ module EntityProfiles =
                                              | _ -> false)
                                       |> Seq.length
 
-                                  Ui.card
+                                  Card.create
                                       [ padding 12f; gap 4f; width 220f ]
                                       [ hstack
                                             [ gap 6f; align Align.Center ]
-                                            [ Ui.badge cd.Country.Code Palette.accent
+                                            [ Badge.create Tone.Accent (cd.Country.Code.ToUpperInvariant()) []
                                               Ui.countryLink
                                                   cd.Country.Name
                                                   cd.Country.Code
@@ -228,9 +231,9 @@ module EntityProfiles =
                                                      (tr "clubes" "clubs"))
                                             [] ] ] ]
               if not recentTransfers.IsEmpty then
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 16f; gap 8f ]
-                      [ Ui.eyebrowColor (tr "Mercado reciente" "Recent Market Transfers") Palette.warning []
+                      [ Label.overline (tr "Mercado reciente" "Recent Market Transfers") [ foreground Palette.warning ]
                         for (t: CompletedTransfer) in recentTransfers do
                             let playerName =
                                 gs.Players
@@ -275,7 +278,11 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] code dispatch
-                  Ui.emptyState IconKind.Trophy (tr "País no encontrado" "Country not found") code ]
+                  EmptyState.create
+                      (UiIcons.glyph IconKind.Trophy)
+                      (tr "País no encontrado" "Country not found")
+                      code
+                      [] ]
         | Some cd ->
             let comps =
                 gs.Competitions
@@ -293,22 +300,31 @@ module EntityProfiles =
 
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] cd.Country.Name dispatch
-                  Ui.pageHeader
+                  PageHeader.create
                       $"{cd.Country.Flag} {cd.Country.Name}"
                       (Some $"{confederationName cd.Country.Confederation} · {cd.Country.Code}")
-                      None
+                      []
                       []
                   hstack
                       [ widthFill; gap 12f ]
-                      [ statTile (tr "Competiciones" "Competitions") (string comps.Length) Palette.accent
-                        statTile (tr "Clubes" "Clubs") (string clubs.Length) Palette.success
-                        statTile
-                            (tr "Ligas en pirámide" "Pyramid Tiers")
-                            (string cd.LeagueNames.Length)
-                            Palette.accentAlt ]
-                  Ui.card
+                      [ Stat.tile
+                            { Stat.spec (tr "Competiciones" "Competitions") (string comps.Length) with
+                                Tone = Tone.Accent
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Clubes" "Clubs") (string clubs.Length) with
+                                Tone = Tone.Success
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Ligas en pirámide" "Pyramid Tiers") (string cd.LeagueNames.Length) with
+                                Tone = Tone.Info
+                                ValueSize = Some 20f }
+                            [] ]
+                  Card.create
                       [ widthFill; padding 16f; gap 8f ]
-                      [ Ui.eyebrowColor (tr "Competiciones" "Competitions") Palette.accent []
+                      [ Label.overline (tr "Competiciones" "Competitions") [ foreground Palette.accent ]
                         if comps.IsEmpty then
                             Ui.body
                                 12f
@@ -334,9 +350,9 @@ module EntityProfiles =
                                           (Palette.body 11.5f Palette.textMuted)
                                           (sprintf "%d %s" comp.ClubIds.Length (tr "clubes" "clubs"))
                                           [] ] ]
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 16f; gap 8f ]
-                      [ Ui.eyebrowColor (tr "Clubes" "Clubs") Palette.success []
+                      [ Label.overline (tr "Clubes" "Clubs") [ foreground Palette.success ]
                         for club in clubs do
                             let kit = ClubIdentity.kitOf gs club.Id
 
@@ -381,7 +397,11 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int compId}" dispatch
-                  Ui.emptyState IconKind.Trophy (tr "Competición no encontrada" "Competition not found") "" ]
+                  EmptyState.create
+                      (UiIcons.glyph IconKind.Trophy)
+                      (tr "Competición no encontrada" "Competition not found")
+                      ""
+                      [] ]
         | Some comp ->
             let crumbs =
                 [ tr "Mundo" "World", Route.World
@@ -411,7 +431,7 @@ module EntityProfiles =
 
             Ui.scrollPage
                 [ breadcrumb crumbs comp.Name dispatch
-                  Ui.pageHeader
+                  PageHeader.create
                       comp.Name
                       (Some(
                           sprintf
@@ -422,12 +442,12 @@ module EntityProfiles =
                               comp.ClubIds.Length
                               (tr "clubes" "clubs")
                       ))
-                      None
+                      []
                       []
                   if not standings.IsEmpty then
-                      Ui.card
+                      Card.create
                           [ widthFill; padding 16f; gap 6f ]
-                          [ Ui.eyebrowColor (tr "Tabla de Posiciones" "Standings") Palette.accent []
+                          [ Label.overline (tr "Tabla de Posiciones" "Standings") [ foreground Palette.accent ]
                             hstack
                                 [ widthFill; paddingVertical 6f; gap 8f; borderBottom (stroke Palette.border) ]
                                 [ Ui.label (Palette.bodyBold 10f Palette.textMuted) "#" [ width 28f ]
@@ -506,9 +526,9 @@ module EntityProfiles =
                                           (string row.Points)
                                           [ width 36f; textAlign TextAlign.Right ] ] ]
                   if not comp.KnockoutTies.IsEmpty then
-                      Ui.card
+                      Card.create
                           [ widthFill; padding 16f; gap 6f ]
-                          [ Ui.eyebrowColor (tr "Eliminatorias" "Knockout Ties") Palette.warning []
+                          [ Label.overline (tr "Eliminatorias" "Knockout Ties") [ foreground Palette.warning ]
                             for _, tie in comp.KnockoutTies |> Map.toList do
                                 let scoreText =
                                     tie.AggregateScore
@@ -539,12 +559,11 @@ module EntityProfiles =
                                           dispatch
                                           [ flex 1f ] ] ]
                   if not recentFixtures.IsEmpty then
-                      Ui.card
+                      Card.create
                           [ widthFill; padding 16f; gap 6f ]
-                          [ Ui.eyebrowColor
+                          [ Label.overline
                                 (tr "Partidos recientes y próximos" "Recent & Upcoming Fixtures")
-                                Palette.accentAlt
-                                []
+                                [ foreground Palette.accentAlt ]
                             for f in recentFixtures do
                                 let score =
                                     match f.Played, f.HomeScore, f.AwayScore with
@@ -589,7 +608,7 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int clubId}" dispatch
-                  Ui.emptyState IconKind.Shield (tr "Club no encontrado" "Club not found") "" ]
+                  EmptyState.create (UiIcons.glyph IconKind.Shield) (tr "Club no encontrado" "Club not found") "" [] ]
         | Some club ->
             let countryName =
                 gs.Countries
@@ -629,7 +648,7 @@ module EntityProfiles =
                             48f
                         vstack
                             [ flex 1f; gap 4f ]
-                            [ Ui.displayColor club.Name 24.0 Palette.textMain []
+                            [ Label.title club.Name [ fontSize 24f; foreground Palette.textMain ]
                               hstack
                                   [ gap 6f; align Align.Center ]
                                   [ Ui.countryLink
@@ -645,28 +664,43 @@ module EntityProfiles =
                                         [] ] ] ]
                   hstack
                       [ widthFill; gap 12f ]
-                      [ statTile (tr "Moral" "Morale") $"{club.Morale}%%" Palette.success
-                        statTile (tr "Directiva" "Board Confidence") $"{club.BoardConfidence}%%" Palette.accent
-                        statTile (tr "Hinchada" "Fans Mood") $"{club.FansMood}%%" Palette.accentAlt
-                        statTile
-                            (tr "Presupuesto fichajes" "Transfer Budget")
-                            (Formatters.money (Finance.availableForTransfers club.Finance))
-                            Palette.warning ]
+                      [ Stat.tile
+                            { Stat.spec (tr "Moral" "Morale") $"{club.Morale}%%" with
+                                Tone = Tone.Success
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Directiva" "Board Confidence") $"{club.BoardConfidence}%%" with
+                                Tone = Tone.Accent
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Hinchada" "Fans Mood") $"{club.FansMood}%%" with
+                                Tone = Tone.Info
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec
+                                  (tr "Presupuesto fichajes" "Transfer Budget")
+                                  (Formatters.money (Finance.availableForTransfers club.Finance)) with
+                                Tone = Tone.Warning
+                                ValueSize = Some 20f }
+                            [] ]
                   hstack
                       [ widthFill; gap 14f; align Align.Start ]
-                      [ Ui.card
+                      [ Card.create
                             [ flex 1f; padding 16f; gap 6f ]
-                            [ Ui.eyebrowColor
+                            [ Label.overline
                                   (tr "Identidad e Infraestructura" "Identity & Facilities")
-                                  Palette.accent
-                                  []
-                              kvRow
+                                  [ foreground Palette.accent ]
+                              KeyValue.row
                                   (tr "Modelo de club" "Club Model")
                                   (Ui.label
                                       (Palette.bodyBold 12f Palette.textMain)
                                       (clubModelLabel club.Identity.Model)
                                       [])
-                              kvRow
+                                  []
+                              KeyValue.row
                                   (tr "Filosofía" "Philosophy")
                                   (Ui.label
                                       (Palette.bodyBold 12f Palette.textMain)
@@ -674,12 +708,14 @@ module EntityProfiles =
                                        |> Option.map philosophyLabel
                                        |> Option.defaultValue (tr "Flexible" "Flexible"))
                                       [])
-                              kvRow
+                                  []
+                              KeyValue.row
                                   (tr "Cantera / Entrenamiento / Scouting" "Academy / Training / Scouting")
                                   (Ui.label
                                       (Palette.bodyBold 12f Palette.textMain)
                                       $"{club.Infrastructure.Academy} / {club.Infrastructure.Training} / {club.Infrastructure.Scouting}"
                                       [])
+                                  []
                               vstack
                                   [ widthFill; gap 6f; paddingVertical 6f ]
                                   [ Ui.label (Palette.body 12f Palette.textMuted) (tr "Competiciones" "Competitions") []
@@ -692,9 +728,9 @@ module EntityProfiles =
                                                   (Palette.bodyBold 12f Palette.accent)
                                                   dispatch
                                                   [] ] ] ]
-                        Ui.card
+                        Card.create
                             [ flex 1f; padding 16f; gap 6f ]
-                            [ Ui.eyebrowColor (tr "Cuerpo Técnico" "Coaching & Staff") Palette.accentAlt []
+                            [ Label.overline (tr "Cuerpo Técnico" "Coaching & Staff") [ foreground Palette.accentAlt ]
                               if staffList.IsEmpty then
                                   Ui.body 12f Palette.textMuted (tr "Sin staff registrado." "No staff registered.") []
                               else
@@ -712,9 +748,11 @@ module EntityProfiles =
                                                 dispatch
                                                 [ flex 1f ]
                                             Ui.label (Palette.body 11.5f Palette.textMuted) (staffRoleLabel s.Role) [] ] ] ]
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 16f; gap 6f ]
-                      [ Ui.eyebrowColor (tr $"Plantilla ({squad.Length})" $"Squad ({squad.Length})") Palette.success []
+                      [ Label.overline
+                            (tr $"Plantilla ({squad.Length})" $"Squad ({squad.Length})")
+                            [ foreground Palette.success ]
                         for p in squad do
                             hstack
                                 [ widthFill
@@ -753,7 +791,11 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int playerId}" dispatch
-                  Ui.emptyState IconKind.UsersGroup (tr "Jugador no encontrado" "Player not found") "" ]
+                  EmptyState.create
+                      (UiIcons.glyph IconKind.UsersGroup)
+                      (tr "Jugador no encontrado" "Player not found")
+                      ""
+                      [] ]
         | Some p ->
             let clubOpt = Player.clubOf p |> Option.bind gs.Clubs.TryFind
 
@@ -851,7 +893,7 @@ module EntityProfiles =
                       [ Ui.positionBadge p.Position
                         vstack
                             [ flex 1f; gap 4f ]
-                            [ Ui.displayColor p.Name 24.0 Palette.textMain []
+                            [ Label.title p.Name [ fontSize 24f; foreground Palette.textMain ]
                               hstack
                                   [ gap 6f; align Align.Center ]
                                   [ Ui.countryLink
@@ -872,34 +914,47 @@ module EntityProfiles =
                                     | None -> () ] ] ]
                   hstack
                       [ widthFill; gap 12f ]
-                      [ statTile
-                            (Localization.resolve TranslationKey.TransferColCaPa [])
-                            $"{p.CurrentSkill} / {p.PotentialSkill}"
-                            Palette.accent
-                        statTile
-                            (tr "Valor" "Value")
-                            (Formatters.money (Player.playerValue p.CurrentSkill))
-                            Palette.textMain
-                        statTile (tr "Moral" "Morale") $"{p.Mood.Morale}%%" Palette.success
-                        statTile
-                            (Localization.resolve TranslationKey.PlayerMatchFitness [])
-                            $"{p.Fitness.MatchFitness}%%"
-                            Palette.warning ]
-                  Ui.card
+                      [ Stat.tile
+                            { Stat.spec
+                                  (Localization.resolve TranslationKey.TransferColCaPa [])
+                                  $"{p.CurrentSkill} / {p.PotentialSkill}" with
+                                Tone = Tone.Accent
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Valor" "Value") (Formatters.money (Player.playerValue p.CurrentSkill)) with
+                                Tone = Tone.Neutral
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Moral" "Morale") $"{p.Mood.Morale}%%" with
+                                Tone = Tone.Success
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec
+                                  (Localization.resolve TranslationKey.PlayerMatchFitness [])
+                                  $"{p.Fitness.MatchFitness}%%" with
+                                Tone = Tone.Warning
+                                ValueSize = Some 20f }
+                            [] ]
+                  Card.create
                       [ widthFill; padding 14f; gap 4f ]
-                      [ Ui.eyebrowColor (tr "Contrato y Estado" "Contract & Status") Palette.textMuted []
-                        kvRow (tr "Situación" "Affiliation") contractEl
-                        kvRow
+                      [ Label.overline (tr "Contrato y Estado" "Contract & Status") [ textColor _.Muted ]
+                        KeyValue.row (tr "Situación" "Affiliation") contractEl []
+                        KeyValue.row
                             (tr "Pie hábil" "Preferred Foot")
                             (Ui.label (Palette.bodyBold 12f Palette.textMain) (Formatters.foot p.PreferredFoot) [])
-                        kvRow
+                            []
+                        KeyValue.row
                             (tr "Reputación" "Reputation")
-                            (Ui.label (Palette.bodyBold 12f Palette.textMain) (string p.Reputation) []) ]
+                            (Ui.label (Palette.bodyBold 12f Palette.textMain) (string p.Reputation) [])
+                            [] ]
                   hstack [ widthFill; gap 12f; align Align.Start ] [ primaryCard; physicalCard; mentalCard ]
                   if not p.History.IsEmpty then
-                      Ui.card
+                      Card.create
                           [ widthFill; padding 16f; gap 6f ]
-                          [ Ui.eyebrowColor (tr "Trayectoria" "Career History") Palette.accent []
+                          [ Label.overline (tr "Trayectoria" "Career History") [ foreground Palette.accent ]
                             for spell in p.History do
                                 let period =
                                     match spell.Until with
@@ -935,7 +990,7 @@ module EntityProfiles =
         | None ->
             Ui.scrollPage
                 [ breadcrumb [ tr "Mundo" "World", Route.World ] $"#{int staffId}" dispatch
-                  Ui.emptyState IconKind.Tie (tr "Staff no encontrado" "Staff not found") "" ]
+                  EmptyState.create (UiIcons.glyph IconKind.Tie) (tr "Staff no encontrado" "Staff not found") "" [] ]
         | Some s ->
             let clubOpt = Staff.clubId s |> Option.bind gs.Clubs.TryFind
 
@@ -975,54 +1030,68 @@ module EntityProfiles =
 
             Ui.scrollPage
                 [ breadcrumb crumbs s.Name dispatch
-                  Ui.pageHeader
+                  PageHeader.create
                       s.Name
                       (Some
                           $"{staffRoleLabel s.Role} · {Formatters.years (Staff.age gs.CurrentDate s)} · {badgeLabel s.Badge}")
-                      None
+                      []
                       []
                   hstack
                       [ widthFill; gap 12f ]
-                      [ statTile (tr "Nacionalidad" "Nationality") countryName Palette.accentAlt
-                        statTile (tr "Reputación" "Reputation") (string s.Reputation) Palette.accent
-                        statTile
-                            (tr "Salario" "Salary")
-                            (match s.Contract with
-                             | Some c -> Formatters.salary c.Salary
-                             | None -> tr "Libre" "Free")
-                            Palette.warning ]
-                  Ui.card
+                      [ Stat.tile
+                            { Stat.spec (tr "Nacionalidad" "Nationality") countryName with
+                                Tone = Tone.Info
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec (tr "Reputación" "Reputation") (string s.Reputation) with
+                                Tone = Tone.Accent
+                                ValueSize = Some 20f }
+                            []
+                        Stat.tile
+                            { Stat.spec
+                                  (tr "Salario" "Salary")
+                                  (match s.Contract with
+                                   | Some c -> Formatters.salary c.Salary
+                                   | None -> tr "Libre" "Free") with
+                                Tone = Tone.Warning
+                                ValueSize = Some 20f }
+                            [] ]
+                  Card.create
                       [ widthFill; padding 14f; gap 4f ]
-                      [ kvRow
+                      [ KeyValue.row
                             (tr "Club actual" "Current Club")
                             (match clubOpt with
                              | Some c -> Ui.clubLink c.Name c.Id (Palette.bodyBold 12.5f Palette.accent) dispatch []
                              | None -> Ui.label (Palette.body 12f Palette.textMuted) (tr "Sin club" "Unemployed") [])
-                        kvRow
+                            []
+                        KeyValue.row
                             (tr "País" "Country")
-                            (Ui.countryLink countryName s.Nationality (Palette.bodyBold 12f Palette.accent) dispatch []) ]
+                            (Ui.countryLink countryName s.Nationality (Palette.bodyBold 12f Palette.accent) dispatch [])
+                            [] ]
                   hstack [ widthFill; gap 12f; align Align.Start ] [ coachingCard; knowledgeCard ]
                   match ClubHistoryView.legacyPanel gs with
                   | Some legacy when staffId = gs.UserStaffId -> legacy
                   | _ -> ()
-                  Ui.card
+                  Card.create
                       [ widthFill; padding 16f; gap 8f ]
-                      [ Ui.eyebrowColor
+                      [ Label.overline
                             (tr "Mente Táctica y Personalidad del DT" "Manager Mind & Tactical Identity")
-                            Palette.warning
-                            []
-                        kvRow
+                            [ foreground Palette.warning ]
+                        KeyValue.row
                             (tr "Filosofía" "Philosophy")
                             (Ui.label (Palette.bodyBold 12f Palette.textMain) (philosophyLabel s.Mind.Philosophy) [])
-                        kvRow
+                            []
+                        KeyValue.row
                             (tr "Audacia / Temperamento / Orgullo" "Boldness / Temperament / Pride")
                             (Ui.label
                                 (Palette.bodyBold 12f Palette.textMain)
                                 $"{s.Mind.Boldness} / {s.Mind.Temperament} / {s.Mind.Pride}"
                                 [])
+                            []
                         match s.Mind.LastPlan with
                         | Some plan ->
-                            kvRow
+                            KeyValue.row
                                 (tr "Último plan táctico" "Last Tactical Plan")
                                 (hstack
                                     [ gap 8f; align Align.Center ]
@@ -1036,12 +1105,12 @@ module EntityProfiles =
                                           (Palette.body 12f Palette.textSub)
                                           $"{Formatters.formationLabel plan.Formation} · {plan.Approach}"
                                           [] ])
+                                []
                         | None -> ()
                         if not s.Mind.Rivals.IsEmpty then
-                            Ui.eyebrowColor
+                            Label.overline
                                 (tr "Historial frente a rivales" "Rival Records")
-                                Palette.textMuted
-                                [ paddingTop 6f ]
+                                ([ textColor _.Muted ] @ [ paddingTop 6f ])
 
                             for rivalStaffId, record in s.Mind.Rivals |> Map.toList |> List.truncate 8 do
                                 let rivalName =

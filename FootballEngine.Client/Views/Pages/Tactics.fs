@@ -336,7 +336,7 @@ module TacticsView =
               paddingBottom 8f
               align Align.Center ]
             [ UiIcons.draw icon 18f color
-              displayColor title 16.0 Palette.textMain [ textMaxLines 1 ] ]
+              Label.title title ([ fontSize 16f; foreground Palette.textMain ] @ [ textMaxLines 1 ]) ]
 
     /// A two-state chip used for the formation, the philosophy, marking and movement choices.
     let private choiceChip (text: string) (active: bool) (press: unit -> unit) : Element =
@@ -392,7 +392,7 @@ module TacticsView =
                       [ for choice, text in row -> choiceChip text (choice = current) (fun () -> select choice) ] ]
 
     let private formationSection (currentFormation: Formation) (send: Msg -> unit) : Element =
-        Ui.card
+        Card.create
             [ widthFill ]
             [ sectionHeader
                   IconKind.SoccerField
@@ -461,7 +461,7 @@ module TacticsView =
                   [ textWrap true ] ]
 
     let private playbookSection (current: TacticalInstructions) (send: Msg -> unit) : Element =
-        Ui.card
+        Card.create
             [ widthFill ]
             [ sectionHeader IconKind.Bolt Palette.warning (Localization.resolve TranslationKey.TacticsPlaybooks [])
               vstack
@@ -541,7 +541,7 @@ module TacticsView =
         let choiceDescription (text: string) =
             label (Palette.body 11f Palette.textDim) text [ textWrap true ]
 
-        Ui.card
+        Card.create
             [ widthFill ]
             [ header
               vstack
@@ -552,7 +552,7 @@ module TacticsView =
                               (Palette.body 12f Palette.textMuted)
                               (Localization.resolve TranslationKey.TacticsPhilosophy [])
                               []
-                          Ui.badge philosophyName Palette.accent ]
+                          Badge.create Tone.Accent (philosophyName.ToUpperInvariant()) [] ]
                     choiceGrid
                         [ for p in Philosophy.all -> p, Localization.resolve (TacticsText.philosophy p) [] ]
                         philosophy
@@ -641,15 +641,15 @@ module TacticsView =
                       (Localization.resolve TranslationKey.ChooseForSlot [ "role", string slot.Role ])
                       []
                   ScrollContainer.create
-                      (Palette.uiTheme ())
                       [ widthFill; height 180f ]
                       [ vstack
                             [ widthFill; gap 2f ]
                             [ for player in candidates -> candidateRow lineup slot player send ] ]
                   hstack
                       [ widthFill; justify Justify.End ]
-                      [ Ui.ghostButton (Localization.resolve TranslationKey.Cancel []) None (fun () ->
-                            send (TacticsMsg(TacticsMsg.SelectSlot None))) ] ]
+                      [ Button.ghost
+                            (Localization.resolve TranslationKey.Cancel [])
+                            [ onClick (fun () -> send (TacticsMsg(TacticsMsg.SelectSlot None))) ] ] ]
 
         vstack
             [ widthFill; gap 6f; padding 12f ]
@@ -696,18 +696,19 @@ module TacticsView =
               label (Palette.body 11f Palette.textDim) nextLine [ flex 1f; textWrap true; textAlign TextAlign.Center ]
               hstack
                   [ gap 8f; align Align.Center; shrink 0f ]
-                  [ Ui.secondaryButtonWithState
+                  [ Button.create
+                        ButtonVariant.Secondary
+                        (Ui.buttonIcon (Some IconKind.ArrowBackUp))
                         (Localization.resolve TranslationKey.UndoLineup [])
-                        (Some IconKind.ArrowBackUp)
                         (if history.IsEmpty then
-                             Ui.ControlState.Disabled ""
+                             [ disabledBecause "" ]
                          else
-                             Ui.ControlState.Default)
-                        (fun () -> send (TacticsMsg TacticsMsg.UndoTactics))
-                    Ui.primaryButton
+                             [ onClick (fun () -> send (TacticsMsg TacticsMsg.UndoTactics)) ])
+                    Button.create
+                        ButtonVariant.Primary
+                        (Ui.buttonIcon (Some IconKind.ArrowsExchange))
                         (Localization.resolve TranslationKey.SuggestLineup [])
-                        (Some IconKind.ArrowsExchange)
-                        (fun () -> send (TacticsMsg TacticsMsg.QuickPick)) ] ]
+                        [ onClick (fun () -> send (TacticsMsg TacticsMsg.QuickPick)) ] ] ]
 
     // ── Right column: selection ───────────────────────────────────────
 
@@ -830,7 +831,7 @@ module TacticsView =
         let columnHeader (key: TranslationKey) =
             label (Palette.bodyBold 8f Palette.textMuted) ((Localization.resolve key []).ToUpperInvariant()) []
 
-        Ui.card
+        Card.create
             [ width 280f; shrink 0f; heightFill ]
             ([ hstack
                    [ widthFill
@@ -841,12 +842,10 @@ module TacticsView =
                      paddingBottom 8f
                      align Align.Center ]
                    [ UiIcons.draw IconKind.UsersGroup 18f Palette.accent
-                     displayColor
+                     Label.title
                          (Localization.resolve TranslationKey.TacticsSelection [])
-                         16.0
-                         Palette.textMain
-                         [ textMaxLines 1 ]
-                     Ui.countBadge (starterIds.Count + benchPlayers.Length) ] ]
+                         ([ fontSize 16f; foreground Palette.textMain ] @ [ textMaxLines 1 ])
+                     Badge.count (starterIds.Count + benchPlayers.Length) [] ] ]
              @ advice
              @ [ hstack
                      [ widthFill
@@ -862,7 +861,6 @@ module TacticsView =
                            [ columnHeader TranslationKey.ColSuitability ]
                        hstack [ width 40f; shrink 0f; justify Justify.End ] [ columnHeader TranslationKey.ColFitness ] ]
                  ScrollContainer.create
-                     (Palette.uiTheme ())
                      [ widthFill; flex 1f ]
                      [ vstack
                            [ widthFill ]
@@ -962,7 +960,6 @@ module TacticsView =
                   hstack
                       [ widthFill; flex 1f; gap 0f ]
                       [ ScrollContainer.create
-                            (Palette.uiTheme ())
                             [ width 256f
                               shrink 0f
                               heightFill

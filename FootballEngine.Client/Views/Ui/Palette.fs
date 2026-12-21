@@ -5,56 +5,143 @@ open Fenix.Dsl
 
 module GameTheme = FootballEngine.Theme
 
-/// Fenix colours and type styles built from the game's own palette. `sync` runs once per
-/// view so an appearance change in Settings reaches every screen without rebuilding modules.
+/// The Fenix theme built from the game's palette, and the colours views still read directly.
+/// `sync` rebuilds both when Settings changes the palette; otherwise it is a reference check.
 module Palette =
 
-    /// The game writes alpha first (#AARRGGBB); Fenix reads #RRGGBB or #RRGGBBAA.
-    let color (hex: string) : Color =
-        let value = hex.TrimStart('#')
-
-        if value.Length = 8 then
-            let channel index =
-                System.Convert.ToByte(value.Substring(index * 2, 2), 16)
-
-            Color.rgba (channel 1) (channel 2) (channel 3) (channel 0)
-        else
-            Color.hex hex
+    let color (hex: string) : Color = Color.hex hex
 
     let fill value = { Color = value }
     let stroke colorValue = { Width = 1f; Color = colorValue }
 
-    let mutable bgMain = color GameTheme.night.BgMain
-    let mutable bgSidebar = color GameTheme.night.BgSidebar
-    let mutable bgCard = color GameTheme.night.BgCard
-    let mutable bgCardHover = color GameTheme.night.BgCardHover
-    let mutable bgElevated = color GameTheme.night.BgElevated
-    let mutable bgSubtle = color GameTheme.night.BgSubtle
-    let mutable border = color GameTheme.night.Border
-    let mutable borderLight = color GameTheme.night.BorderLight
-    let mutable borderStrong = color GameTheme.night.BorderStrong
-    let mutable textMain = color GameTheme.night.TextMain
-    let mutable textSub = color GameTheme.night.TextSub
-    let mutable textMuted = color GameTheme.night.TextMuted
-    let mutable textDim = color GameTheme.night.TextDim
-    let mutable textFaint = color GameTheme.night.TextFaint
-    let mutable accent = color GameTheme.night.Accent
-    let mutable accentHover = color GameTheme.night.AccentHover
-    let mutable accentPressed = color GameTheme.night.AccentPressed
-    let mutable onAccent = color GameTheme.night.OnAccent
-    let mutable accentAlt = color GameTheme.night.AccentAlt
-    let mutable success = color GameTheme.night.Success
-    let mutable warning = color GameTheme.night.Warning
-    let mutable danger = color GameTheme.night.Danger
-    let mutable hot = color GameTheme.night.Hot
-    let mutable pitch = color GameTheme.night.Pitch
-    let mutable pitchStripe = color GameTheme.night.PitchStripe
-    let mutable focusRing = color GameTheme.night.FocusRing
-    let mutable disabledSurface = color GameTheme.night.DisabledSurface
-    let mutable disabledText = color GameTheme.night.DisabledText
-
     let displayFamily = GameTheme.DisplayFont
     let bodyFamily = GameTheme.TextFontName
+
+    let private paletteOf (source: GameTheme.ThemePalette) : ThemePalette =
+        { Variant = Dark
+          Background = color source.BgMain
+          Chrome = color source.BgSidebar
+          Surface = color source.BgCard
+          SurfaceRaised = color source.BgElevated
+          SurfaceSunken = color source.BgSubtle
+          Hover = color source.BgCardHover
+          Pressed = color source.BgElevated
+          Border = color source.Border
+          BorderStrong = color source.BorderStrong
+          Text = color source.TextMain
+          TextSecondary = color source.TextSub
+          TextMuted = color source.TextMuted
+          TextDim = color source.TextDim
+          TextFaint = color source.TextFaint
+          Accent = color source.Accent
+          AccentHover = color source.AccentHover
+          AccentPressed = color source.AccentPressed
+          OnAccent = color source.OnAccent
+          Info = color source.AccentAlt
+          Success = color source.Success
+          Warning = color source.Warning
+          Danger = color source.Danger
+          Highlight = color source.Hot
+          DisabledSurface = color source.DisabledSurface
+          DisabledText = color source.DisabledText
+          Tooltip = color source.BgElevated
+          TooltipText = color source.TextMain
+          UiFamily = bodyFamily
+          DisplayFamily = displayFamily
+          MonoFamily = "JetBrains Mono" }
+
+    let private build (source: GameTheme.ThemePalette) : Theme =
+        let palette = paletteOf source
+        let theme = Theme.fromPalette "Stadium Night" Comfortable 8f palette
+
+        let style family size colorValue bold : ThemeTextStyle =
+            { FontFamily = family
+              Size = size
+              Color = colorValue
+              Bold = bold
+              Italic = false }
+
+        let sized (control: ThemeControl) height =
+            { control with
+                MinHeight = height
+                Padding =
+                    { Left = 16f
+                      Right = 16f
+                      Top = 0f
+                      Bottom = 0f } }
+
+        { theme with
+            Text =
+                { theme.Text with
+                    Primary = style bodyFamily 14f palette.Text false
+                    Secondary = style bodyFamily 13f palette.TextSecondary false
+                    Muted = style bodyFamily 12f palette.TextMuted false
+                    Dim = style bodyFamily 11f palette.TextDim false }
+            Typography =
+                { theme.Typography with
+                    Display = style displayFamily 32f palette.Text true
+                    Title = style displayFamily 20f palette.Text true
+                    Heading = style bodyFamily 15f palette.Text true
+                    Body = style bodyFamily 13f palette.Text false
+                    Label = style bodyFamily 12f palette.TextSecondary false
+                    Caption = style bodyFamily 11.5f palette.TextMuted false
+                    Overline = style bodyFamily 10.5f palette.TextMuted true
+                    UppercaseTitles = true }
+            Buttons =
+                { Primary = sized theme.Buttons.Primary 40f
+                  Secondary = sized theme.Buttons.Secondary 40f
+                  Ghost = sized theme.Buttons.Ghost 34f
+                  Danger = sized theme.Buttons.Danger 40f }
+            Interactive =
+                { theme.Interactive with
+                    HoverBorder = color source.BorderLight }
+            Input =
+                { theme.Input with
+                    Background = palette.SurfaceSunken
+                    Placeholder = palette.TextDim
+                    HoverBorder = color source.BorderLight
+                    Height = 38f }
+            Table =
+                { theme.Table with
+                    HeaderBackground = palette.SurfaceRaised
+                    HeaderText = palette.TextMuted
+                    RowBackground = palette.Surface
+                    AlternateRowBackground = palette.SurfaceSunken
+                    RowText = palette.TextSecondary
+                    Grid = palette.Border.WithOpacity 0.47f
+                    SelectedBackground = palette.Accent.WithOpacity 0.16f
+                    SelectedText = palette.Text } }
+
+    let mutable private source = GameTheme.night
+    let mutable private current = build GameTheme.night
+
+    /// The theme for the current appearance settings.
+    let theme () = current
+
+    let mutable bgMain = current.Background
+    let mutable bgSidebar = current.Chrome.Sidebar
+    let mutable bgCard = current.Surface
+    let mutable bgCardHover = current.Interactive.HoverBackground
+    let mutable bgElevated = current.SurfaceRaised
+    let mutable bgSubtle = current.SurfaceSunken
+    let mutable border = current.Border.Default
+    let mutable borderLight = current.Interactive.HoverBorder
+    let mutable borderStrong = current.Border.Strong
+    let mutable textMain = current.Text.Primary.Color
+    let mutable textSub = current.Text.Secondary.Color
+    let mutable textMuted = current.Text.Muted.Color
+    let mutable textDim = current.Text.Dim.Color
+    let mutable textFaint = current.Text.Faint.Color
+    let mutable accent = current.Accent.Primary
+    let mutable onAccent = current.Text.OnAccent.Color
+    let mutable accentAlt = current.Info
+    let mutable success = current.Success
+    let mutable warning = current.Warning
+    let mutable danger = current.Danger
+    let mutable hot = current.Highlight
+    let mutable pitch = color GameTheme.night.Pitch
+    let mutable pitchStripe = color GameTheme.night.PitchStripe
+    let mutable disabledSurface = current.Interactive.DisabledBackground
 
     let text (size: float32) (colorValue: Color) (bold: bool) (family: string) : TextStyle =
         { FontFamily = family
@@ -73,130 +160,30 @@ module Palette =
     let sync () =
         let palette = GameTheme.currentPalette.Value
 
-        bgMain <- color palette.BgMain
-        bgSidebar <- color palette.BgSidebar
-        bgCard <- color palette.BgCard
-        bgCardHover <- color palette.BgCardHover
-        bgElevated <- color palette.BgElevated
-        bgSubtle <- color palette.BgSubtle
-        border <- color palette.Border
-        borderLight <- color palette.BorderLight
-        borderStrong <- color palette.BorderStrong
-        textMain <- color palette.TextMain
-        textSub <- color palette.TextSub
-        textMuted <- color palette.TextMuted
-        textDim <- color palette.TextDim
-        textFaint <- color palette.TextFaint
-        accent <- color palette.Accent
-        accentHover <- color palette.AccentHover
-        accentPressed <- color palette.AccentPressed
-        onAccent <- color palette.OnAccent
-        accentAlt <- color palette.AccentAlt
-        success <- color palette.Success
-        warning <- color palette.Warning
-        danger <- color palette.Danger
-        hot <- color palette.Hot
-        pitch <- color palette.Pitch
-        pitchStripe <- color palette.PitchStripe
-        focusRing <- color palette.FocusRing
-        disabledSurface <- color palette.DisabledSurface
-        disabledText <- color palette.DisabledText
-
-    let uiTheme () =
-        let dark = Themes.dark
-
-        { dark with
-            Name = "Stadium Night"
-            Background = bgMain
-            Surface = bgCard
-            SurfaceRaised = bgElevated
-            Accent =
-                { dark.Accent with
-                    Primary = accent
-                    Hover = accentHover
-                    Subtle =
-                        { R = accent.R
-                          G = accent.G
-                          B = accent.B
-                          A = 56uy } }
-            Text =
-                { dark.Text with
-                    Primary =
-                        { dark.Text.Primary with
-                            FontFamily = bodyFamily
-                            Size = 14f
-                            Color = textMain }
-                    Secondary =
-                        { dark.Text.Secondary with
-                            FontFamily = bodyFamily
-                            Size = 13f
-                            Color = textSub }
-                    Muted =
-                        { dark.Text.Muted with
-                            FontFamily = bodyFamily
-                            Size = 12f
-                            Color = textMuted }
-                    Dim =
-                        { dark.Text.Dim with
-                            FontFamily = bodyFamily
-                            Size = 11f
-                            Color = textDim }
-                    OnAccent =
-                        { dark.Text.OnAccent with
-                            FontFamily = bodyFamily
-                            Color = onAccent } }
-            Danger = danger
-            Success = success
-            Warning = warning
-            Info = accentAlt
-            Border = { Default = border; Width = 1f }
-            CornerRadius = 8f
-            Chrome =
-                { dark.Chrome with
-                    MenuBar = bgSidebar
-                    Toolbar = bgCard
-                    Sidebar = bgSidebar
-                    StatusBar = bgSidebar
-                    Canvas = bgMain
-                    Border = border }
-            Interactive =
-                { dark.Interactive with
-                    HoverBackground = bgCardHover
-                    PressedBackground = bgElevated
-                    HoverBorder = borderLight
-                    PressedBorder = borderStrong }
-            Input =
-                { dark.Input with
-                    Background = bgSubtle
-                    Border = border
-                    Text = textMain
-                    Placeholder = textDim
-                    Caret = accent
-                    Selection =
-                        { R = accent.R
-                          G = accent.G
-                          B = accent.B
-                          A = 64uy }
-                    SelectionText = textMain
-                    HoverBorder = borderLight
-                    FocusBorder = accent
-                    Height = 38f
-                    Radius = 8f }
-            Table =
-                { dark.Table with
-                    HeaderBackground = bgElevated
-                    HeaderText = textMuted
-                    RowBackground = bgCard
-                    AlternateRowBackground = bgSubtle
-                    RowText = textSub
-                    Grid =
-                        { R = border.R
-                          G = border.G
-                          B = border.B
-                          A = 120uy }
-                    SelectedBackground =
-                        { R = accent.R
-                          G = accent.G
-                          B = accent.B
-                          A = 40uy }
-                    SelectedText = textMain } }
+        if not (obj.ReferenceEquals(palette, source)) then
+            source <- palette
+            current <- build palette
+            bgMain <- current.Background
+            bgSidebar <- current.Chrome.Sidebar
+            bgCard <- current.Surface
+            bgCardHover <- current.Interactive.HoverBackground
+            bgElevated <- current.SurfaceRaised
+            bgSubtle <- current.SurfaceSunken
+            border <- current.Border.Default
+            borderLight <- current.Interactive.HoverBorder
+            borderStrong <- current.Border.Strong
+            textMain <- current.Text.Primary.Color
+            textSub <- current.Text.Secondary.Color
+            textMuted <- current.Text.Muted.Color
+            textDim <- current.Text.Dim.Color
+            textFaint <- current.Text.Faint.Color
+            accent <- current.Accent.Primary
+            onAccent <- current.Text.OnAccent.Color
+            accentAlt <- current.Info
+            success <- current.Success
+            warning <- current.Warning
+            danger <- current.Danger
+            hot <- current.Highlight
+            pitch <- color palette.Pitch
+            pitchStripe <- color palette.PitchStripe
+            disabledSurface <- current.Interactive.DisabledBackground

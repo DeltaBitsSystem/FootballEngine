@@ -136,7 +136,7 @@ module TransfersView =
         (tooltipText: string)
         (action: unit -> unit)
         : Element =
-        Ui.iconOnlyButtonTip kind size color tooltipText action
+        Button.icon tooltipText (UiIcons.glyph kind) [ width size; height size; foreground color; onClick action ]
 
     /// One market row. The watch star stops at its own click in Fenix, so selecting a row
     /// stays the only action on the rest of the row.
@@ -198,7 +198,7 @@ module TransfersView =
     let private statGroup (title: string) (stats: (string * int) list) (color: Color) : Element =
         vstack
             [ widthFill; gap 4f; paddingBottom 14f ]
-            [ Ui.eyebrowColor title Palette.textMuted [ paddingBottom 4f ]
+            [ Label.overline title ([ textColor _.Muted ] @ [ paddingBottom 4f ])
               yield! stats |> List.map (fun (name, value) -> statBar name value color) ]
 
     let private infoRow (labelText: string) (value: string) (valueColor: Color) : Element =
@@ -208,8 +208,8 @@ module TransfersView =
               hstack [ flex 1f ] []
               label (Palette.bodyBold 12f valueColor) value [] ]
 
-    let private statusBanner (level: Ui.BannerLevel) (kind: IconKind) (text: string) : Element =
-        Ui.banner level text "" kind
+    let private statusBanner (level: Tone) (kind: IconKind) (text: string) : Element =
+        Banner.create level (UiIcons.glyph kind) text "" []
 
     let private actionRow (left: Element) (right: Element) : Element =
         hstack [ widthFill; gap 8f; align Align.Center; paddingVertical 8f ] [ left; hstack [ flex 1f ] []; right ]
@@ -229,51 +229,56 @@ module TransfersView =
                       (tr TranslationKey.TransferCapacity)
                       (Formatters.money (Finance.availableForTransfers buyer.Finance))
                       Palette.accent
-                  Ui.divider
+                  Divider.horizontal []
                   if not canAffordIt then
-                      statusBanner
-                          Ui.BannerLevel.Error
-                          IconKind.AlertTriangle
-                          (tr TranslationKey.TransferInsufficientBudget)
-                  statusBanner Ui.BannerLevel.Warning IconKind.Hourglass (tr TranslationKey.TransferWaitingClub)
+                      statusBanner Tone.Danger IconKind.AlertTriangle (tr TranslationKey.TransferInsufficientBudget)
+                  statusBanner Tone.Warning IconKind.Hourglass (tr TranslationKey.TransferWaitingClub)
                   actionRow
-                      (Ui.ghostButton (tr TranslationKey.TransferWithdraw) None (fun () ->
-                          dispatch (TransferMsg(WithdrawOffer neg.Id))))
+                      (Button.ghost
+                          (tr TranslationKey.TransferWithdraw)
+                          [ onClick (fun () -> dispatch (TransferMsg(WithdrawOffer neg.Id))) ])
                       (hstack [] []) ]
 
             | NegotiationStage.RejectedByClub(_, reason) ->
-                [ statusBanner Ui.BannerLevel.Error IconKind.AlertCircleFilled reason
+                [ statusBanner Tone.Danger IconKind.AlertCircleFilled reason
                   infoRow
                       (tr TranslationKey.TransferMarketValue)
                       (Formatters.money (Player.playerValue p.CurrentSkill))
                       Palette.textSub
                   actionRow
-                      (Ui.ghostButton (tr TranslationKey.TransferGiveUp) None (fun () ->
-                          dispatch (TransferMsg(ClearNegotiation neg.Id))))
-                      (Ui.primaryButton (tr TranslationKey.TransferCounterOffer) (Some IconKind.Plus) (fun () ->
-                          let higherFee = Player.playerValue p.CurrentSkill * 1.15m
-                          dispatch (TransferMsg(CounterOffer(neg.Id, higherFee, None))))) ]
+                      (Button.ghost
+                          (tr TranslationKey.TransferGiveUp)
+                          [ onClick (fun () -> dispatch (TransferMsg(ClearNegotiation neg.Id))) ])
+                      (Button.create
+                          ButtonVariant.Primary
+                          (Ui.buttonIcon (Some IconKind.Plus))
+                          (tr TranslationKey.TransferCounterOffer)
+                          [ onClick (fun () ->
+                                let higherFee = Player.playerValue p.CurrentSkill * 1.15m
+                                dispatch (TransferMsg(CounterOffer(neg.Id, higherFee, None)))) ]) ]
 
             | NegotiationStage.CounterReceived(fee, counter) ->
                 [ statusBanner
-                      Ui.BannerLevel.Info
+                      Tone.Info
                       IconKind.InfoCircle
                       (trWith TranslationKey.TransferCounterMade [ "amount", Formatters.money counter ])
                   infoRow (tr TranslationKey.TransferYourFee) (Formatters.money fee) Palette.textSub
                   infoRow (tr TranslationKey.TransferCounter) (Formatters.money counter) Palette.accentAlt
                   actionRow
-                      (Ui.ghostButton (tr TranslationKey.TransferReject) None (fun () ->
-                          dispatch (TransferMsg(ClearNegotiation neg.Id))))
-                      (Ui.primaryButton
+                      (Button.ghost
+                          (tr TranslationKey.TransferReject)
+                          [ onClick (fun () -> dispatch (TransferMsg(ClearNegotiation neg.Id))) ])
+                      (Button.create
+                          ButtonVariant.Primary
+                          (Ui.buttonIcon (Some IconKind.CircleCheckFilled))
                           (tr TranslationKey.TransferAcceptCounter)
-                          (Some IconKind.CircleCheckFilled)
-                          (fun () -> dispatch (TransferMsg(CounterOffer(neg.Id, counter, None))))) ]
+                          [ onClick (fun () -> dispatch (TransferMsg(CounterOffer(neg.Id, counter, None)))) ]) ]
 
             | NegotiationStage.AwaitingPlayerResponse(fee, salary) ->
                 let currentSalary =
                     Player.contractOf p |> Option.map _.Salary |> Option.defaultValue 0m<eur>
 
-                [ statusBanner Ui.BannerLevel.Warning IconKind.Hourglass (tr TranslationKey.TransferWaitingPlayer)
+                [ statusBanner Tone.Warning IconKind.Hourglass (tr TranslationKey.TransferWaitingPlayer)
                   infoRow (tr TranslationKey.TransferFeeLabel) (Formatters.money fee) Palette.accent
                   infoRow (tr TranslationKey.TransferSalary) (Formatters.salary salary) Palette.textSub
                   infoRow
@@ -282,17 +287,21 @@ module TransfersView =
                       Palette.textMuted ]
 
             | NegotiationStage.RejectedByPlayer(fee, salary, reason) ->
-                [ statusBanner Ui.BannerLevel.Error IconKind.AlertCircleFilled reason
+                [ statusBanner Tone.Danger IconKind.AlertCircleFilled reason
                   infoRow (tr TranslationKey.TransferFeeLabel) (Formatters.money fee) Palette.textSub
                   infoRow (tr TranslationKey.TransferSalaryOffered) (Formatters.salary salary) Palette.danger
                   actionRow
-                      (Ui.ghostButton (tr TranslationKey.TransferAbandon) None (fun () ->
-                          dispatch (TransferMsg(ClearNegotiation neg.Id))))
-                      (Ui.primaryButton (tr TranslationKey.TransferImproveSalary) (Some IconKind.Plus) (fun () ->
-                          dispatch (TransferMsg(CounterOffer(neg.Id, fee, Some(salary * 1.2m)))))) ]
+                      (Button.ghost
+                          (tr TranslationKey.TransferAbandon)
+                          [ onClick (fun () -> dispatch (TransferMsg(ClearNegotiation neg.Id))) ])
+                      (Button.create
+                          ButtonVariant.Primary
+                          (Ui.buttonIcon (Some IconKind.Plus))
+                          (tr TranslationKey.TransferImproveSalary)
+                          [ onClick (fun () -> dispatch (TransferMsg(CounterOffer(neg.Id, fee, Some(salary * 1.2m))))) ]) ]
 
             | NegotiationStage.Agreed(fee, salary, years) ->
-                [ statusBanner Ui.BannerLevel.Success IconKind.CircleCheckFilled (tr TranslationKey.TransferAgreed)
+                [ statusBanner Tone.Success IconKind.CircleCheckFilled (tr TranslationKey.TransferAgreed)
                   infoRow (tr TranslationKey.TransferFeeLabel) (Formatters.money fee) Palette.accent
                   infoRow (tr TranslationKey.TransferSalary) (Formatters.salary salary) Palette.textSub
                   infoRow
@@ -302,18 +311,21 @@ module TransfersView =
 
             | NegotiationStage.Collapsed reason ->
                 [ statusBanner
-                      Ui.BannerLevel.Error
+                      Tone.Danger
                       IconKind.AlertCircleFilled
                       (trWith TranslationKey.TransferCollapsed [ "reason", reason ])
                   actionRow
                       (hstack [] [])
-                      (Ui.primaryButton (tr TranslationKey.TransferDismiss) (Some IconKind.X) (fun () ->
-                          dispatch (TransferMsg(ClearNegotiation neg.Id)))) ]
+                      (Button.create
+                          ButtonVariant.Primary
+                          (Ui.buttonIcon (Some IconKind.X))
+                          (tr TranslationKey.TransferDismiss)
+                          [ onClick (fun () -> dispatch (TransferMsg(ClearNegotiation neg.Id))) ]) ]
 
             | NegotiationStage.Approaching ->
-                [ statusBanner Ui.BannerLevel.Warning IconKind.Hourglass (tr TranslationKey.TransferPreparing) ]
+                [ statusBanner Tone.Warning IconKind.Hourglass (tr TranslationKey.TransferPreparing) ]
 
-        Ui.card
+        Card.create
             [ widthFill; padding 16f; gap 10f ]
             [ hstack
                   [ gap 8f; align Align.Center ]
@@ -322,7 +334,7 @@ module TransfersView =
               vstack [ widthFill; gap 12f ] stepContent ]
 
     let private pendingOfferPanel (draft: PendingOffer) (dispatch: Msg -> unit) : Element =
-        Ui.card
+        Card.create
             [ widthFill; padding 16f; gap 10f ]
             [ label (Palette.bodyBold 13f Palette.textMain) (tr TranslationKey.TransferReviewTitle) []
               label (Palette.body 12f Palette.textMuted) (tr TranslationKey.TransferReviewSub) [ textWrap true ]
@@ -330,8 +342,11 @@ module TransfersView =
               infoRow (tr TranslationKey.TransferSalary) (Formatters.salary draft.Salary) Palette.textSub
               actionRow
                   (hstack [] [])
-                  (Ui.primaryButton (tr TranslationKey.TransferSendOffer) (Some IconKind.CircleCheckFilled) (fun () ->
-                      dispatch (TransferMsg TransferMsg.SubmitOffer))) ]
+                  (Button.create
+                      ButtonVariant.Primary
+                      (Ui.buttonIcon (Some IconKind.CircleCheckFilled))
+                      (tr TranslationKey.TransferSendOffer)
+                      [ onClick (fun () -> dispatch (TransferMsg TransferMsg.SubmitOffer)) ]) ]
 
     let private playerDetail
         (p: Player)
@@ -363,7 +378,7 @@ module TransfersView =
                             [ Ui.playerLink p.Name p.Id (Palette.display 16f Palette.textMain) dispatch []
                               hstack
                                   [ gap 8f; align Align.Center ]
-                                  [ Ui.badge (string p.Position) posColor
+                                  [ Badge.color posColor ((string p.Position).ToUpperInvariant()) []
                                     match Player.clubOf p with
                                     | Some cid ->
                                         Ui.clubLink clubName cid (Palette.body 11f Palette.textMuted) dispatch []
@@ -372,38 +387,47 @@ module TransfersView =
                       [ widthFill; gap 12f ]
                       [ hstack
                             [ flex 1f ]
-                            [ Ui.statSized
-                                  18f
-                                  (tr TranslationKey.TransferColCaPa)
-                                  $"{p.CurrentSkill} / {p.PotentialSkill}"
-                                  Palette.accent ]
+                            [ Stat.view
+                                  { Stat.spec
+                                        (tr TranslationKey.TransferColCaPa)
+                                        $"{p.CurrentSkill} / {p.PotentialSkill}" with
+                                      Tone = Tone.Accent
+                                      ValueSize = Some 18f }
+                                  [] ]
                         hstack
                             [ flex 1f ]
-                            [ Ui.statSized
-                                  18f
-                                  (tr TranslationKey.ColValue)
-                                  (Formatters.money (Player.playerValue p.CurrentSkill))
-                                  Palette.textMain ]
+                            [ Stat.view
+                                  { Stat.spec
+                                        (tr TranslationKey.ColValue)
+                                        (Formatters.money (Player.playerValue p.CurrentSkill)) with
+                                      Tone = Tone.Neutral
+                                      ValueSize = Some 18f }
+                                  [] ]
                         hstack
                             [ flex 1f ]
-                            [ Ui.statSized
-                                  18f
-                                  (tr TranslationKey.ColWage)
-                                  (Formatters.salary contractSalary)
-                                  Palette.textMain ] ] ]
+                            [ Stat.view
+                                  { Stat.spec (tr TranslationKey.ColWage) (Formatters.salary contractSalary) with
+                                      Tone = Tone.Neutral
+                                      ValueSize = Some 18f }
+                                  [] ] ] ]
 
         let watchButton =
-            Ui.secondaryButton
+            Button.create
+                ButtonVariant.Secondary
+                (Ui.buttonIcon (Some IconKind.StarFilled))
                 (if isWatched then
                      tr TranslationKey.TransferOnWatchlist
                  else
                      tr TranslationKey.TransferAddWatchlist)
-                (Some IconKind.StarFilled)
-                (fun () -> dispatch (TransferMsg(WatchToggle p.Id)))
+                [ onClick (fun () -> dispatch (TransferMsg(WatchToggle p.Id))) ]
 
         let offerButton =
-            Ui.primaryButton (tr TranslationKey.TransferMakeOffer) (Some IconKind.ArrowsExchange) (fun () ->
-                dispatch (TransferMsg(TransferMsg.MakeOffer(p.Id, suggestedFee p, suggestedSalary p))))
+            Button.create
+                ButtonVariant.Primary
+                (Ui.buttonIcon (Some IconKind.ArrowsExchange))
+                (tr TranslationKey.TransferMakeOffer)
+                [ onClick (fun () ->
+                      dispatch (TransferMsg(TransferMsg.MakeOffer(p.Id, suggestedFee p, suggestedSalary p)))) ]
 
         let actions =
             match activeNeg, pendingOffer with
@@ -435,7 +459,6 @@ module TransfersView =
 
         let body =
             ScrollContainer.create
-                (Palette.uiTheme ())
                 [ widthFill; flex 1f ]
                 [ vstack
                       [ widthFill; gap 0f; padding 20f ]
@@ -557,13 +580,13 @@ module TransfersView =
             | _ -> Money.zero, TranslationKey.TransferStatusApproaching, Palette.textMuted
 
         if incoming.IsEmpty then
-            Ui.emptyState
-                IconKind.Plus
+            EmptyState.create
+                (UiIcons.glyph IconKind.Plus)
                 (tr TranslationKey.TransferNoIncomingTitle)
                 (tr TranslationKey.TransferNoIncomingSub)
+                []
         else
             ScrollContainer.create
-                (Palette.uiTheme ())
                 [ widthFill; flex 1f ]
                 [ vstack
                       [ widthFill ]
@@ -595,14 +618,16 @@ module TransfersView =
                                                 [ "club", clubNameOf gs.Clubs neg.BuyerClubId ])
                                             [] ]
                                   label (Palette.bodyBold 12f Palette.textSub) (Formatters.money fee) []
-                                  Ui.chip (tr statusKey) color (color.WithOpacity 0.09f) (color.WithOpacity 0.33f)
+                                  Badge.color color ((tr statusKey).ToUpperInvariant()) []
                                   if isAwaitingUser then
                                       hstack
                                           [ gap 6f ]
-                                          [ Ui.primaryButton (tr TranslationKey.TransferAccept) None (fun () ->
-                                                dispatch (TransferMsg(AcceptIncomingOffer neg.Id)))
-                                            Ui.dangerButton (tr TranslationKey.TransferReject) None (fun () ->
-                                                dispatch (TransferMsg(RejectIncomingOffer neg.Id))) ]
+                                          [ Button.primary
+                                                (tr TranslationKey.TransferAccept)
+                                                [ onClick (fun () -> dispatch (TransferMsg(AcceptIncomingOffer neg.Id))) ]
+                                            Button.danger
+                                                (tr TranslationKey.TransferReject)
+                                                [ onClick (fun () -> dispatch (TransferMsg(RejectIncomingOffer neg.Id))) ] ]
                                   else
                                       hstack [] [] ] ] ]
 
@@ -639,13 +664,13 @@ module TransfersView =
             | _ -> Money.zero
 
         if active.IsEmpty then
-            Ui.emptyState
-                IconKind.ArrowsExchange
+            EmptyState.create
+                (UiIcons.glyph IconKind.ArrowsExchange)
                 (tr TranslationKey.TransferNoOutgoingTitle)
                 (tr TranslationKey.TransferNoOutgoingSub)
+                []
         else
             ScrollContainer.create
-                (Palette.uiTheme ())
                 [ widthFill; flex 1f ]
                 [ vstack
                       [ widthFill ]
@@ -671,7 +696,7 @@ module TransfersView =
                                       (nameOf gs.Players neg.PlayerId)
                                       [ flex 1f ]
                                   label (Palette.bodyBold 12f Palette.textSub) (Formatters.money (feeOf neg)) []
-                                  Ui.chip (tr statusKey) color (color.WithOpacity 0.09f) (color.WithOpacity 0.33f)
+                                  Badge.color color ((tr statusKey).ToUpperInvariant()) []
                                   if canWithdraw then
                                       iconButton
                                           IconKind.X
@@ -690,10 +715,11 @@ module TransfersView =
     let private watchlistView (ts: TransferState) (gs: GameState) (dispatch: Msg -> unit) : Element =
         match ts.WatchlistIds with
         | [] ->
-            Ui.emptyState
-                IconKind.StarFilled
+            EmptyState.create
+                (UiIcons.glyph IconKind.StarFilled)
                 (tr TranslationKey.TransferWatchlistEmptyTitle)
                 (tr TranslationKey.TransferWatchlistEmptySub)
+                []
         | ids ->
             let watched = ts.CachedPlayers |> List.filter (fun p -> List.contains p.Id ids)
             let buyer = gs.Clubs[gs.UserClubId]
@@ -712,10 +738,11 @@ module TransfersView =
                     |> Option.bind (fun pid -> watched |> List.tryFind (fun p -> p.Id = pid))
                 with
                 | None ->
-                    Ui.emptyState
-                        IconKind.Target
+                    EmptyState.create
+                        (UiIcons.glyph IconKind.Target)
                         (tr TranslationKey.TransferNoSelectionTitle)
                         (tr TranslationKey.TransferNoSelectionSub)
+                        []
                 | Some p -> playerDetail p (cachedClubName ts p.Id) true buyer userNeg ts.PendingOffer dispatch
 
             hstack
@@ -724,7 +751,6 @@ module TransfersView =
                       [ flex 1f; heightFill; borderRight (stroke Palette.border) ]
                       [ listHeader ()
                         ScrollContainer.create
-                            (Palette.uiTheme ())
                             [ widthFill; flex 1f ]
                             [ vstack
                                   [ widthFill ]
@@ -755,15 +781,15 @@ module TransfersView =
 
         let list =
             if ts.IsLoading then
-                Ui.loadingState (tr TranslationKey.Loading)
+                EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) (tr TranslationKey.Loading) []
             elif pagedPlayers.IsEmpty then
-                Ui.emptyState
-                    IconKind.Search
+                EmptyState.create
+                    (UiIcons.glyph IconKind.Search)
                     (tr TranslationKey.TransferNoPlayersTitle)
                     (tr TranslationKey.TransferNoPlayersSub)
+                    []
             else
                 ScrollContainer.create
-                    (Palette.uiTheme ())
                     [ widthFill; flex 1f ]
                     [ vstack
                           [ widthFill ]
@@ -781,13 +807,19 @@ module TransfersView =
         let detail =
             match effectiveSelectedId with
             | None ->
-                Ui.emptyState
-                    IconKind.Target
+                EmptyState.create
+                    (UiIcons.glyph IconKind.Target)
                     (tr TranslationKey.TransferNoSelectionTitle)
                     (tr TranslationKey.TransferNoSelectionSub)
+                    []
             | Some pid ->
                 match ts.CachedPlayers |> List.tryFind (fun p -> p.Id = pid) with
-                | None -> Ui.emptyState IconKind.AlertCircleFilled (tr TranslationKey.TransferPlayerNotFoundTitle) ""
+                | None ->
+                    EmptyState.create
+                        (UiIcons.glyph IconKind.AlertCircleFilled)
+                        (tr TranslationKey.TransferPlayerNotFoundTitle)
+                        ""
+                        []
                 | Some p ->
                     let userNeg =
                         ts.ActiveNegotiationId
@@ -821,7 +853,6 @@ module TransfersView =
               background (fill Palette.bgSidebar)
               borderBottom (stroke Palette.border) ]
             [ TextInput.create
-                  (Palette.uiTheme ())
                   ts.SearchQuery
                   (tr TranslationKey.TransferSearchPlaceholder)
                   [ flex 1f; height 36f ]
@@ -832,9 +863,9 @@ module TransfersView =
                         let label' = tr (positionFilterKey filter)
 
                         if ts.PositionFilter = filter then
-                            Ui.primaryButton label' None (fun () -> dispatch (TransferMsg(FilterChange filter)))
+                            Button.primary label' [ onClick (fun () -> dispatch (TransferMsg(FilterChange filter))) ]
                         else
-                            Ui.ghostButton label' None (fun () -> dispatch (TransferMsg(FilterChange filter))) ] ]
+                            Button.ghost label' [ onClick (fun () -> dispatch (TransferMsg(FilterChange filter))) ] ] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
@@ -844,11 +875,15 @@ module TransfersView =
             let userBudget = Finance.availableForTransfers buyer.Finance
 
             let header =
-                Ui.pageHeader
+                PageHeader.create
                     (tr TranslationKey.TransfersTitle)
                     (Some(tr TranslationKey.TransfersSubtitle))
-                    None
-                    [ Ui.stat (tr TranslationKey.TransfersBudget) (Formatters.money userBudget) Palette.accent ]
+                    [ Stat.view
+                          { Stat.spec (tr TranslationKey.TransfersBudget) (Formatters.money userBudget) with
+                              Tone = Tone.Accent
+                              ValueSize = Some 22f }
+                          [] ]
+                    []
 
             let tabBar =
                 hstack
@@ -869,13 +904,13 @@ module TransfersView =
                 | OutgoingOffers -> outgoingNegotiationsView gs dispatch
                 | TransferHistory ->
                     if ts.TransferHistory.IsEmpty then
-                        Ui.emptyState
-                            IconKind.FileText
+                        EmptyState.create
+                            (UiIcons.glyph IconKind.FileText)
                             (tr TranslationKey.TransferNoHistoryTitle)
                             (tr TranslationKey.TransferNoHistorySub)
+                            []
                     else
                         ScrollContainer.create
-                            (Palette.uiTheme ())
                             [ widthFill; flex 1f ]
                             [ vstack
                                   [ widthFill ]
@@ -889,4 +924,4 @@ module TransfersView =
                   if showsFilters then
                       filterBar ts dispatch
                   vstack [ widthFill; heightFill; flex 1f ] [ content ] ]
-        | _ -> Ui.loadingState (tr TranslationKey.Loading)
+        | _ -> EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) (tr TranslationKey.Loading) []

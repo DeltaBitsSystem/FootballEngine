@@ -274,7 +274,7 @@ let main args =
         |> App.withSize 1600f 1000f
         |> App.withTheme (fun _ ->
             Palette.sync ()
-            Palette.uiTheme ())
+            Palette.theme ())
         |> App.withScene
             (fun gpu ->
                 let scene =

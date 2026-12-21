@@ -122,17 +122,13 @@ module MatchView =
     let private text (size: float32) (color: Color) (value: string) : Element =
         label (Palette.body size color) value [ textWrap true ]
 
-    let private sectionTitle (value: string) : Element =
-        label (Palette.bodyBold 11.5f Palette.textMuted) (value.ToUpperInvariant()) [ paddingTop 4f ]
-
     let private hint (value: string) : Element =
         label (Palette.body 12f Palette.textDim) value [ textWrap true; widthFill ]
 
-    let private card (children: Element list) : Element =
-        Ui.card [ widthFill; padding 12f; gap 8f ] children
-
     let private panelSection (title: string) (children: Element list) : Element =
-        Ui.card [ widthFill; padding 20f; gap 12f ] (label (Palette.bodyBold 12f Palette.accent) title [] :: children)
+        Card.create
+            [ widthFill; padding 20f; gap 12f ]
+            (label (Palette.bodyBold 12f Palette.accent) title [] :: children)
 
     /// Kit colours arrive packed 0xFFRRGGBB; zero means the club has none and the fallback stands in.
     /// A dark kit is lifted halfway to white, or a black bar would vanish on the night panels.
@@ -387,23 +383,6 @@ module MatchView =
               cornerRadius 4f
               background (fill (color.WithOpacity 0.19f)) ]
 
-    let private chip (value: string) (selected: bool) (canAct: bool) (action: unit -> unit) : Element =
-        let color = if selected then Palette.onAccent else Palette.textSub
-
-        hstack
-            ([ height 28f
-               paddingHorizontal 12f
-               cornerRadius 14f
-               align Align.Center
-               shrink 0f
-               background (fill (if selected then Palette.accent else Palette.bgElevated))
-               border (stroke (if selected then Palette.accent else Palette.borderLight)) ]
-             @ if canAct then
-                   [ cursor Fenix.Platform.Cursor.Hand; onClick action ]
-               else
-                   [ enabled false ])
-            [ label (Palette.bodyBold 12f (if canAct then color else Palette.disabledText)) value [] ]
-
     /// One player row: name and state on the left, energy on the right. Clicking it runs `action` when given.
     let private playerRow
         (live: LiveMatchState)
@@ -543,7 +522,8 @@ module MatchView =
                 let share = 100.0 * float home.Touches / float touches
                 share, 100.0 - share
 
-        card
+        Card.create
+            [ widthFill; padding 12f; gap 8f ]
             [ hstack
                   [ widthFill; justify Justify.SpaceBetween ]
                   [ label (Palette.bodyBold 12f (homeColor live)) live.Fixture.Home.ShortName []
@@ -616,7 +596,10 @@ module MatchView =
             Drawing.create [ widthFill; height 104f ] (fun context ->
                 ChanceChart.paint context.Canvas context.Bounds chart)
 
-        card [ sectionTitle (tr TranslationKey.MatchChanceFlow); plot ]
+        Card.create
+            [ widthFill; padding 12f; gap 8f ]
+            [ Label.overline (tr TranslationKey.MatchChanceFlow) [ textColor _.Muted; paddingTop 4f ]
+              plot ]
 
     let private quickPlans (live: LiveMatchState) (dispatch: Msg -> unit) : Element =
         let ours, theirs =
@@ -635,7 +618,7 @@ module MatchView =
 
         vstack
             [ widthFill; gap 6f ]
-            (sectionTitle (tr TranslationKey.MatchQuickPlans)
+            (Label.overline (tr TranslationKey.MatchQuickPlans) [ textColor _.Muted; paddingTop 4f ]
              :: (TacticalPlaybook.all
                  |> List.map (fun playbook ->
                      let keys = TacticsText.playbook playbook
@@ -672,7 +655,7 @@ module MatchView =
 
         vstack
             [ widthFill; gap 6f ]
-            (sectionTitle (tr TranslationKey.MatchCommentary)
+            (Label.overline (tr TranslationKey.MatchCommentary) [ textColor _.Muted; paddingTop 4f ]
              :: (if entries.IsEmpty then
                      [ hint (tr TranslationKey.MatchCommentaryEmpty) ]
                  else
@@ -750,37 +733,53 @@ module MatchView =
         let canAct = canManage live
 
         [ hint (tr TranslationKey.MatchTacticsHint)
-          card
-              [ sectionTitle (tr TranslationKey.TacticsFormation)
+          Card.create
+              [ widthFill; padding 12f; gap 8f ]
+              [ Label.overline (tr TranslationKey.TacticsFormation) [ textColor _.Muted; paddingTop 4f ]
                 hstack
                     [ widthFill; gap 6f; wrap Wrap.Wrap ]
                     [ for formation in FormationLineups.all ->
-                          chip
-                              (RivalCoachPresenter.formationLabel formation)
+                          Button.toggle
                               (string formation = plan.Formation)
-                              canAct
-                              (fun () ->
-                                  if string formation <> plan.Formation then
-                                      submit live dispatch (ChangeFormation formation)) ] ]
-          card (
-              [ sectionTitle (tr TranslationKey.TacticsHowWePlay) ]
-              @ [ for instruction in TacticalInstructions.all -> dial live dispatch plan instruction ]
-          )
-          card
-              [ sectionTitle (tr TranslationKey.TacticsMarking)
+                              (RivalCoachPresenter.formationLabel formation)
+                              (if canAct then
+                                   [ onClick (fun () ->
+                                         if string formation <> plan.Formation then
+                                             submit live dispatch (ChangeFormation formation)) ]
+                               else
+                                   [ enabled false ]) ] ]
+          Card.create
+              [ widthFill; padding 12f; gap 8f ]
+              ([ Label.overline (tr TranslationKey.TacticsHowWePlay) [ textColor _.Muted; paddingTop 4f ] ]
+               @ [ for instruction in TacticalInstructions.all -> dial live dispatch plan instruction ])
+          Card.create
+              [ widthFill; padding 12f; gap 8f ]
+              [ Label.overline (tr TranslationKey.TacticsMarking) [ textColor _.Muted; paddingTop 4f ]
                 hstack
                     [ widthFill; gap 6f; wrap Wrap.Wrap ]
                     [ for marking in [ Marking.Zonal; Marking.Mixed; Marking.ManToMan ] ->
-                          chip (tr (TacticsText.marking marking)) (marking = plan.Marking) canAct (fun () ->
-                              if marking <> plan.Marking then
-                                  submit live dispatch (SetMarking marking)) ]
-                sectionTitle (tr TranslationKey.TacticsMovement)
+                          Button.toggle
+                              (marking = plan.Marking)
+                              (tr (TacticsText.marking marking))
+                              (if canAct then
+                                   [ onClick (fun () ->
+                                         if marking <> plan.Marking then
+                                             submit live dispatch (SetMarking marking)) ]
+                               else
+                                   [ enabled false ]) ]
+                Label.overline (tr TranslationKey.TacticsMovement) [ textColor _.Muted; paddingTop 4f ]
                 hstack
                     [ widthFill; gap 6f; wrap Wrap.Wrap ]
                     [ for movement in [ Movement.Fixed; Movement.Free ] ->
-                          chip (tr (TacticsText.movement movement)) (movement = plan.Movement) canAct (fun () ->
-                              if movement <> plan.Movement then
-                                  submit live dispatch (SetMovement movement)) ] ] ]
+                          Button.toggle
+                              (movement = plan.Movement)
+                              (tr (TacticsText.movement movement))
+                              (if canAct then
+                                   [ onClick (fun () ->
+                                         if movement <> plan.Movement then
+                                             submit live dispatch (SetMovement movement)) ]
+                               else
+                                   [ enabled false ]) ] ] ]
 
     // ── Players and substitutions ───────────────────────────────────
 
@@ -800,11 +799,11 @@ module MatchView =
         let onPitch = squad.Players |> Array.filter (fun player -> player.Status = OnPitch)
         let others = squad.Players |> Array.filter (fun player -> player.Status <> OnPitch)
 
-        [ sectionTitle (tr TranslationKey.MatchYourTeam)
+        [ Label.overline (tr TranslationKey.MatchYourTeam) [ textColor _.Muted; paddingTop 4f ]
           yield!
               onPitch
               |> Array.map (fun player -> playerRow live player (Some(playerDetail player)) (select player))
-          sectionTitle (tr TranslationKey.MatchPlayerOnBench)
+          Label.overline (tr TranslationKey.MatchPlayerOnBench) [ textColor _.Muted; paddingTop 4f ]
           yield!
               others
               |> Array.map (fun player ->
@@ -829,7 +828,7 @@ module MatchView =
         let header =
             hstack
                 [ widthFill; justify Justify.SpaceBetween; align Align.Center ]
-                [ sectionTitle (tr TranslationKey.MatchSubstitutions)
+                [ Label.overline (tr TranslationKey.MatchSubstitutions) [ textColor _.Muted; paddingTop 4f ]
                   label
                       (Palette.bodyBold 12f (if used >= maxSubs then Palette.warning else Palette.textSub))
                       (Localization.resolve
@@ -869,7 +868,7 @@ module MatchView =
                         // The tired and the injured are the usual reasons to change, so they come first.
                         |> Array.sortBy (fun player -> (if player.Status = Injured then 0 else 1), player.Condition)
 
-                    [ sectionTitle (tr TranslationKey.MatchSubPickOff)
+                    [ Label.overline (tr TranslationKey.MatchSubPickOff) [ textColor _.Muted; paddingTop 4f ]
                       yield!
                           candidates
                           |> Array.map (fun player ->
@@ -892,11 +891,12 @@ module MatchView =
 
                     [ hstack
                           [ widthFill; justify Justify.SpaceBetween; align Align.Center ]
-                          [ sectionTitle (
-                                Localization.resolve TranslationKey.MatchSubPickOn [ "name", playerName live outgoing ]
-                            )
-                            Ui.ghostButton (tr TranslationKey.MatchSubCancel) None (fun () ->
-                                dispatch (LiveMsg(LiveMsg.SelectSubstitutionOutgoing None))) ]
+                          [ Label.overline
+                                (Localization.resolve TranslationKey.MatchSubPickOn [ "name", playerName live outgoing ])
+                                [ textColor _.Muted; paddingTop 4f ]
+                            Button.ghost
+                                (tr TranslationKey.MatchSubCancel)
+                                [ onClick (fun () -> dispatch (LiveMsg(LiveMsg.SelectSubstitutionOutgoing None))) ] ]
                       if bench.Length = 0 then
                           hint (tr TranslationKey.MatchNoEligibleSubstitute)
                       yield!
@@ -931,10 +931,7 @@ module MatchView =
         hstack
             [ width panelWidth; heightFill; background (fill Palette.bgSidebar) ]
             [ vstack [ width 1f; heightFill; background (fill Palette.border) ] []
-              ScrollContainer.create
-                  (Palette.uiTheme ())
-                  [ widthFill; heightFill ]
-                  [ vstack [ widthFill; gap 10f; padding 14f ] children ] ]
+              ScrollContainer.create [ widthFill; heightFill ] [ vstack [ widthFill; gap 10f; padding 14f ] children ] ]
 
     let private keyMomentBanner (live: LiveMatchState) (dispatch: Msg -> unit) : Element =
         match live.Status with
@@ -950,7 +947,7 @@ module MatchView =
                       [ gap 2f ]
                       [ label (Palette.bodyBold 11f Palette.accent) (tr TranslationKey.MatchKeyMoment) []
                         label (Palette.bodyBold 16f Palette.textMain) (keyMomentText reason) [] ]
-                  Ui.primaryButton (tr TranslationKey.MatchResume) None (fun () -> dispatch (LiveMsg TogglePause)) ]
+                  Button.primary (tr TranslationKey.MatchResume) [ onClick (fun () -> dispatch (LiveMsg TogglePause)) ] ]
         | _ -> vstack [] []
 
     /// The last managerial order and what became of it; an applied one fades after a few seconds of play.
@@ -1113,9 +1110,12 @@ module MatchView =
         (action: unit -> unit)
         : Element =
         let color =
-            if not canAct then Palette.disabledText
-            elif selected then Palette.accent
-            else Palette.textSub
+            if not canAct then
+                (Palette.theme ()).Interactive.DisabledForeground
+            elif selected then
+                Palette.accent
+            else
+                Palette.textSub
 
         hstack
             ([ height 34f
@@ -1155,9 +1155,9 @@ module MatchView =
 
         let highlightSelector =
             ComboBox.create
-                (Palette.uiTheme ())
-                (highlightChoices |> Array.map (fun (_, key) -> tr key) |> List.ofArray)
-                highlightIndex
+                (ComboBox.indexed (highlightChoices |> Array.map (fun (_, key) -> tr key) |> List.ofArray))
+                (Some highlightIndex)
+                ""
                 [ width 144f; enabled canChangeFilter ]
                 (fun index ->
                     let mode, _ = highlightChoices[index]
@@ -1177,9 +1177,9 @@ module MatchView =
 
         let cameraSelector =
             ComboBox.create
-                (Palette.uiTheme ())
-                (cameraChoices |> Array.map (fun (_, key) -> tr key) |> List.ofArray)
-                cameraIndex
+                (ComboBox.indexed (cameraChoices |> Array.map (fun (_, key) -> tr key) |> List.ofArray))
+                (Some cameraIndex)
+                ""
                 [ width 144f ]
                 (fun index ->
                     let mode, _ = cameraChoices[index]
@@ -1325,7 +1325,7 @@ module MatchView =
             |> List.tryFindIndex (fun (_, value) -> value = selected)
             |> Option.defaultValue 0
 
-        ComboBox.create (Palette.uiTheme ()) (List.map fst choices) index [ widthFill ] (fun chosen ->
+        ComboBox.create (ComboBox.indexed (List.map fst choices)) (Some index) "" [ widthFill ] (fun chosen ->
             let _, value = List.item chosen choices
 
             if value <> selected then
@@ -1433,7 +1433,7 @@ module MatchView =
         let record (snapshot: ObservationSnapshot) (entry: ObservationEntry) : Element =
             let (ObservationId id) = entry.Id
 
-            Ui.card
+            Card.create
                 [ widthFill; padding 10f; gap 6f ]
                 (label
                     (Palette.bodyBold 12f Palette.accent)
@@ -1497,110 +1497,117 @@ module MatchView =
               tickInput filter.FromTick (fun tick -> setFilter { filter with FromTick = tick })
               evidenceLabel (tr TranslationKey.EvidenceUntilTick)
               tickInput filter.UntilTick (fun tick -> setFilter { filter with UntilTick = tick })
-              Ui.secondaryButton (tr TranslationKey.EvidenceReset) None (fun () ->
-                  setFilter
-                      { filter with
-                          Action = None
-                          Event = None
-                          FromTick = 0<subtick>
-                          UntilTick = System.Int32.MaxValue * 1<subtick> })
-              Ui.secondaryButtonWithState
+              Button.secondary
+                  (tr TranslationKey.EvidenceReset)
+                  [ onClick (fun () ->
+                        setFilter
+                            { filter with
+                                Action = None
+                                Event = None
+                                FromTick = 0<subtick>
+                                UntilTick = System.Int32.MaxValue * 1<subtick> }) ]
+              Button.secondary
                   (tr TranslationKey.EvidenceCaptureSelected)
-                  None
                   (match runtimeId, live.Ui.SelectedPlayerId with
-                   | Some _, Some _ -> Ui.ControlState.Default
-                   | _ -> Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle))
-                  (fun () ->
-                      let capture =
-                          match runtimeId, live.Ui.SelectedPlayerId with
-                          | Some rid, Some id ->
-                              MatchRuntime.selectUpcoming
-                                  rid
-                                  id
-                                  (SimulationClock.defaultClock.SubTicksPerSecond * 60 * 1<tickDelta>)
-                          | None, _ -> Result.Error(tr TranslationKey.EvidenceCaptureUnavailable)
-                          | _, None -> Result.Error(tr TranslationKey.EvidenceSelectFirst)
+                   | Some _, Some _ ->
+                       [ onClick (fun () ->
+                             let capture =
+                                 match runtimeId, live.Ui.SelectedPlayerId with
+                                 | Some rid, Some id ->
+                                     MatchRuntime.selectUpcoming
+                                         rid
+                                         id
+                                         (SimulationClock.defaultClock.SubTicksPerSecond * 60 * 1<tickDelta>)
+                                 | None, _ -> Result.Error(tr TranslationKey.EvidenceCaptureUnavailable)
+                                 | _, None -> Result.Error(tr TranslationKey.EvidenceSelectFirst)
 
-                      match capture with
-                      | Result.Ok() ->
-                          notify
-                              dispatch
-                              (tr TranslationKey.EvidenceCaptureStarted)
-                              (tr TranslationKey.EvidenceCaptureStartedBody)
-                      | Result.Error error -> notify dispatch (tr TranslationKey.EvidenceCaptureUnavailable) error)
-              Ui.secondaryButtonWithState
+                             match capture with
+                             | Result.Ok() ->
+                                 notify
+                                     dispatch
+                                     (tr TranslationKey.EvidenceCaptureStarted)
+                                     (tr TranslationKey.EvidenceCaptureStartedBody)
+                             | Result.Error error ->
+                                 notify dispatch (tr TranslationKey.EvidenceCaptureUnavailable) error) ]
+                   | _ -> [ disabledBecause (tr TranslationKey.DisabledTitle) ])
+              Button.secondary
                   (tr TranslationKey.EvidenceStopCapture)
-                  None
                   (if runtimeId.IsSome then
-                       Ui.ControlState.Default
+                       [ onClick (fun () ->
+                             match runtimeId with
+                             | Some rid ->
+                                 match MatchRuntime.selectObservation rid None with
+                                 | Result.Ok() ->
+                                     notify
+                                         dispatch
+                                         (tr TranslationKey.EvidenceCaptureStopped)
+                                         (tr TranslationKey.EvidenceCaptureStoppedBody)
+                                 | Result.Error error ->
+                                     notify dispatch (tr TranslationKey.EvidenceCaptureUnavailable) error
+                             | None ->
+                                 notify
+                                     dispatch
+                                     (tr TranslationKey.EvidenceCaptureUnavailable)
+                                     (tr TranslationKey.EvidenceCaptureUnavailable)) ]
                    else
-                       Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle))
-                  (fun () ->
-                      match runtimeId with
-                      | Some rid ->
-                          match MatchRuntime.selectObservation rid None with
-                          | Result.Ok() ->
-                              notify
-                                  dispatch
-                                  (tr TranslationKey.EvidenceCaptureStopped)
-                                  (tr TranslationKey.EvidenceCaptureStoppedBody)
-                          | Result.Error error -> notify dispatch (tr TranslationKey.EvidenceCaptureUnavailable) error
-                      | None ->
-                          notify
-                              dispatch
-                              (tr TranslationKey.EvidenceCaptureUnavailable)
-                              (tr TranslationKey.EvidenceCaptureUnavailable))
-              Ui.secondaryButtonWithState
+                       [ disabledBecause (tr TranslationKey.DisabledTitle) ])
+              Button.secondary
                   (tr TranslationKey.EvidenceExport)
-                  None
                   (if runtimeId.IsSome then
-                       Ui.ControlState.Default
+                       [ onClick (fun () ->
+                             async {
+                                 let! captured =
+                                     match runtimeId with
+                                     | Some rid -> MatchRuntime.captureObservation rid |> Async.AwaitTask
+                                     | None -> async.Return(Result.Error(tr TranslationKey.EvidenceExportUnavailable))
+
+                                 match captured with
+                                 | Result.Error error ->
+                                     notify dispatch (tr TranslationKey.EvidenceExportUnavailable) error
+                                 | Result.Ok archive ->
+                                     let! saved =
+                                         System.Threading.Tasks.Task.Run(fun () ->
+                                             try
+                                                 let folder =
+                                                     System.IO.Path.Combine(
+                                                         System.Environment.GetFolderPath(
+                                                             System.Environment.SpecialFolder.LocalApplicationData
+                                                         ),
+                                                         "FootballEngine",
+                                                         "Diagnostics"
+                                                     )
+
+                                                 System.IO.Directory.CreateDirectory folder |> ignore
+
+                                                 let path =
+                                                     System.IO.Path.Combine(
+                                                         folder,
+                                                         sprintf
+                                                             "match-%d-%s.json"
+                                                             archive.Input.MatchId
+                                                             (System.DateTime.UtcNow.ToString(
+                                                                 "yyyyMMdd-HHmmss-fffffff"
+                                                             ))
+                                                     )
+
+                                                 System.IO.File.WriteAllText(
+                                                     path,
+                                                     MatchObservationArchive.encode archive
+                                                 )
+
+                                                 Result.Ok path
+                                             with error ->
+                                                 Result.Error error.Message)
+                                         |> Async.AwaitTask
+
+                                     match saved with
+                                     | Result.Ok path -> notify dispatch (tr TranslationKey.EvidenceExported) path
+                                     | Result.Error error ->
+                                         notify dispatch (tr TranslationKey.EvidenceExportFailed) error
+                             }
+                             |> Async.StartImmediate) ]
                    else
-                       Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle))
-                  (fun () ->
-                      async {
-                          let! captured =
-                              match runtimeId with
-                              | Some rid -> MatchRuntime.captureObservation rid |> Async.AwaitTask
-                              | None -> async.Return(Result.Error(tr TranslationKey.EvidenceExportUnavailable))
-
-                          match captured with
-                          | Result.Error error -> notify dispatch (tr TranslationKey.EvidenceExportUnavailable) error
-                          | Result.Ok archive ->
-                              let! saved =
-                                  System.Threading.Tasks.Task.Run(fun () ->
-                                      try
-                                          let folder =
-                                              System.IO.Path.Combine(
-                                                  System.Environment.GetFolderPath(
-                                                      System.Environment.SpecialFolder.LocalApplicationData
-                                                  ),
-                                                  "FootballEngine",
-                                                  "Diagnostics"
-                                              )
-
-                                          System.IO.Directory.CreateDirectory folder |> ignore
-
-                                          let path =
-                                              System.IO.Path.Combine(
-                                                  folder,
-                                                  sprintf
-                                                      "match-%d-%s.json"
-                                                      archive.Input.MatchId
-                                                      (System.DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fffffff"))
-                                              )
-
-                                          System.IO.File.WriteAllText(path, MatchObservationArchive.encode archive)
-                                          Result.Ok path
-                                      with error ->
-                                          Result.Error error.Message)
-                                  |> Async.AwaitTask
-
-                              match saved with
-                              | Result.Ok path -> notify dispatch (tr TranslationKey.EvidenceExported) path
-                              | Result.Error error -> notify dispatch (tr TranslationKey.EvidenceExportFailed) error
-                      }
-                      |> Async.StartImmediate) ]
+                       [ disabledBecause (tr TranslationKey.DisabledTitle) ]) ]
 
         vstack
             [ width 380f
@@ -1610,7 +1617,7 @@ module MatchView =
               background (fill Palette.bgSidebar)
               border (stroke Palette.border) ]
             [ label (Palette.bodyBold 12f Palette.accent) (tr TranslationKey.MatchEvidenceTitle) []
-              ScrollContainer.create (Palette.uiTheme ()) [ widthFill; heightFill; gap 10f ] (controls @ rows) ]
+              ScrollContainer.create [ widthFill; heightFill; gap 10f ] (controls @ rows) ]
 
     let private momentColor (kind: ReplayMomentKind) : Color =
         // Same palette as the match timeline: goals green, cards yellow and red, set pieces warm.
@@ -1707,13 +1714,11 @@ module MatchView =
                     ))
 
         let stepButton (caption: string) (target: int option) : Element =
-            Ui.secondaryButtonWithState
+            Button.secondary
                 caption
-                None
                 (match target with
-                 | Some _ -> Ui.ControlState.Default
-                 | None -> Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle))
-                (fun () -> target |> Option.iter seek)
+                 | Some _ -> [ onClick (fun () -> target |> Option.iter seek) ]
+                 | None -> [ disabledBecause (tr TranslationKey.DisabledTitle) ])
 
         hstack
             [ widthFill
@@ -1890,7 +1895,7 @@ module MatchView =
                 tags pattern
             | None -> tr TranslationKey.RivalUnknownTitle, tr TranslationKey.RivalUnknownBody, []
 
-        Ui.card
+        Card.create
             [ widthFill; padding 16f; gap 10f ]
             [ hstack
                   [ gap 8f; align Align.Center ]
@@ -1910,8 +1915,9 @@ module MatchView =
                               background (fill (Palette.hot.WithOpacity 0.13f)) ] ]
               hstack
                   []
-                  [ Ui.ghostButton (tr TranslationKey.AdjustTactics) None (fun () ->
-                        dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ] ]
+                  [ Button.ghost
+                        (tr TranslationKey.AdjustTactics)
+                        [ onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ] ] ]
 
     /// The rows of the pre-match scoreboard: crest bar, club name and the goals of the match so far.
     let private scoreboard
@@ -1972,11 +1978,11 @@ module MatchView =
                     && fixture.ScheduledDate.Date = gs.CurrentDate.Date
                     && MatchFixture.involves gs.UserClubId fixture))
 
-        let startState =
+        let startProps =
             if canStart then
-                Ui.ControlState.Default
+                [ onClick (fun () -> dispatch (Navigate(Route.Match(matchId, MatchPhase.Live)))) ]
             else
-                Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle)
+                [ disabledBecause (tr TranslationKey.DisabledTitle) ]
 
         let currentPlan =
             match TacticsSlice.Query.currentLineup gs with
@@ -2013,20 +2019,19 @@ module MatchView =
                      yield
                          hstack
                              [ gap 10f; wrap Wrap.Wrap ]
-                             [ Ui.primaryButtonWithState
-                                   (tr TranslationKey.StartPreparedMatch)
-                                   None
-                                   startState
-                                   (fun () -> dispatch (Navigate(Route.Match(matchId, MatchPhase.Live))))
+                             [ Button.primary (tr TranslationKey.StartPreparedMatch) startProps
                                if not readiness.IsReady then
-                                   Ui.secondaryButton
+                                   Button.create
+                                       ButtonVariant.Secondary
+                                       (Ui.buttonIcon (Some IconKind.ArrowsExchange))
                                        (tr TranslationKey.SuggestLineup)
-                                       (Some IconKind.ArrowsExchange)
-                                       (fun () -> dispatch (TacticsMsg TacticsMsg.QuickPick))
-                               Ui.secondaryButton (tr TranslationKey.ReviewLineup) None (fun () ->
-                                   dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
-                               Ui.secondaryButton (tr TranslationKey.ReturnHome) None (fun () ->
-                                   dispatch (Navigate Route.Home)) ] ])
+                                       [ onClick (fun () -> dispatch (TacticsMsg TacticsMsg.QuickPick)) ]
+                               Button.secondary
+                                   (tr TranslationKey.ReviewLineup)
+                                   [ onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ]
+                               Button.secondary
+                                   (tr TranslationKey.ReturnHome)
+                                   [ onClick (fun () -> dispatch (Navigate Route.Home)) ] ] ])
               yield! opponent ]
         )
 
@@ -2446,11 +2451,13 @@ module MatchView =
                       (CausePhrases.sentence gs fixture report.Clock cause.Cause)
                       [ flex 1f; textWrap true ]
                   if hasRecording then
-                      Ui.secondaryButton (tr TranslationKey.CauseWatch) None (fun () ->
-                          let lead =
-                              causeLeadSeconds * SimulationClock.defaultClock.SubTicksPerSecond * 1<subtick>
+                      Button.secondary
+                          (tr TranslationKey.CauseWatch)
+                          [ onClick (fun () ->
+                                let lead =
+                                    causeLeadSeconds * SimulationClock.defaultClock.SubTicksPerSecond * 1<subtick>
 
-                          dispatch (LiveMsg(LiveMsg.OpenReplay(matchId, max 0<subtick> (cause.At - lead))))) ]
+                                dispatch (LiveMsg(LiveMsg.OpenReplay(matchId, max 0<subtick> (cause.At - lead))))) ] ]
 
         panelSection
             (tr TranslationKey.CausesTitle)
@@ -2579,11 +2586,13 @@ module MatchView =
                     Palette.accent
                     [ text 14f Palette.textMain (CausePhrases.sentence gs fixture report.Clock top.Cause)
                       if hasRecording then
-                          Ui.secondaryButton (tr TranslationKey.CauseWatch) None (fun () ->
-                              let lead =
-                                  causeLeadSeconds * SimulationClock.defaultClock.SubTicksPerSecond * 1<subtick>
+                          Button.secondary
+                              (tr TranslationKey.CauseWatch)
+                              [ onClick (fun () ->
+                                    let lead =
+                                        causeLeadSeconds * SimulationClock.defaultClock.SubTicksPerSecond * 1<subtick>
 
-                              dispatch (LiveMsg(LiveMsg.OpenReplay(matchId, max 0<subtick> (top.At - lead))))) ]
+                                    dispatch (LiveMsg(LiveMsg.OpenReplay(matchId, max 0<subtick> (top.At - lead))))) ] ]
             | [] ->
                 digestCard
                     (tr TranslationKey.DigestTurningPoint)
@@ -2707,45 +2716,42 @@ module MatchView =
             hstack
                 [ gap 10f; wrap Wrap.Wrap; justify Justify.Center ]
                 [ if pending.IsSome then
-                      Ui.primaryButtonWithState
+                      Button.primary
                           (tr TranslationKey.ConfirmMatchResult)
-                          None
                           (if state.IsProcessing then
-                               Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle)
+                               [ disabledBecause (tr TranslationKey.DisabledTitle) ]
                            else
-                               Ui.ControlState.Default)
-                          (fun () -> dispatch (LiveMsg LiveMsg.ConfirmFinish))
+                               [ onClick (fun () -> dispatch (LiveMsg LiveMsg.ConfirmFinish)) ])
                   elif result.IsNone then
-                      Ui.primaryButton (tr TranslationKey.PrepareNextMatch) None (fun () ->
-                          dispatch (Navigate(Route.Match(matchId, MatchPhase.Prematch))))
+                      Button.primary
+                          (tr TranslationKey.PrepareNextMatch)
+                          [ onClick (fun () -> dispatch (Navigate(Route.Match(matchId, MatchPhase.Prematch)))) ]
                   else
                       let canContinue = CareerJourneyText.canContinue state
 
-                      Ui.primaryButtonWithState
+                      Button.primary
                           (tr TranslationKey.NextMatchFast)
-                          None
                           (if canContinue then
-                               Ui.ControlState.Default
+                               [ onClick (fun () -> dispatch (SimMsg AdvanceToNextEvent)) ]
                            else
-                               Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle))
-                          (fun () -> dispatch (SimMsg AdvanceToNextEvent))
+                               [ disabledBecause (tr TranslationKey.DisabledTitle) ])
 
-                      Ui.secondaryButtonWithState
+                      Button.secondary
                           (CareerJourneyText.continueLabel state)
-                          None
                           (if canContinue then
-                               Ui.ControlState.Default
+                               [ onClick (fun () -> dispatch (SimMsg ContinueCareer)) ]
                            else
-                               Ui.ControlState.Disabled(tr TranslationKey.DisabledTitle))
-                          (fun () -> dispatch (SimMsg ContinueCareer))
+                               [ disabledBecause (tr TranslationKey.DisabledTitle) ])
 
                       if hasRecording then
-                          Ui.secondaryButton (tr TranslationKey.WatchReplay) None (fun () ->
-                              dispatch (LiveMsg(LiveMsg.OpenReplay(matchId, 0<subtick>))))
+                          Button.secondary
+                              (tr TranslationKey.WatchReplay)
+                              [ onClick (fun () -> dispatch (LiveMsg(LiveMsg.OpenReplay(matchId, 0<subtick>)))) ]
 
-                      Ui.secondaryButton (tr TranslationKey.ReviewLineup) None (fun () ->
-                          dispatch (Navigate(Route.Tactics TacticsRoute.Overview)))
-                  Ui.secondaryButton (tr TranslationKey.ReturnHome) None (fun () -> dispatch (Navigate Route.Home)) ]
+                      Button.secondary
+                          (tr TranslationKey.ReviewLineup)
+                          [ onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ]
+                  Button.secondary (tr TranslationKey.ReturnHome) [ onClick (fun () -> dispatch (Navigate Route.Home)) ] ]
 
         let errorLine: Element list =
             match state.Match.Error with
@@ -2761,7 +2767,7 @@ module MatchView =
             | _ -> []
 
         Ui.scrollPage (
-            [ Ui.card [ widthFill; padding 24f; gap 16f ] ([ header ] @ errorLine @ [ actions ]) ]
+            [ Card.create [ widthFill; padding 24f; gap 16f ] ([ header ] @ errorLine @ [ actions ]) ]
             @ details
         )
 
@@ -2778,4 +2784,4 @@ module MatchView =
                 | Some live -> liveView state state.Match.RuntimeId live dispatch
                 | None -> noMatch state.Match.Error
             | MatchPhase.Postmatch -> postmatch state gs matchId dispatch
-        | _ -> Ui.loadingState (tr TranslationKey.MatchLoading)
+        | _ -> EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) (tr TranslationKey.MatchLoading) []
