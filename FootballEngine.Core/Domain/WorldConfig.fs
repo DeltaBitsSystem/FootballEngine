@@ -231,10 +231,11 @@ module WorldPulseConfig =
           // Another club's return is news only for its best player: with the top five of every club in the league,
           // returns from injury were more than a quarter of the season's stories.
           InjuryReturnRivalTopRank = 1
-          // A legend gave the club years of the user's time: four seasons and a hundred and twenty matches, about
-          // thirty a season as a regular, or four seasons and two promotions won together.
-          LegendSeasons = 4
-          LegendAppearances = 120
+          // A legend gave the club years of the user's time: six seasons and a hundred and eighty matches, about thirty a
+          // season as a regular, or six seasons and two promotions won together. A squad turns over in about four
+          // seasons, so few stay that long and a long career names a handful per club.
+          LegendSeasons = 6
+          LegendAppearances = 180
           LegendPromotions = 2
           // A giant slain is a win over one of the top three a top division expects, from a club at least this far
           // below it: the same gap that makes a result an upset.

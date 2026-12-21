@@ -293,13 +293,13 @@ module ProjectStoriesTests =
                       |> List.filter (fun p -> Player.clubOf p = Some user)
                       |> List.head
 
-                  let from = DateTime(gs.Season - 5, 8, 1)
+                  let from = DateTime(gs.Season - 8, 8, 1)
 
                   let spell =
                       { Club = user
                         From = from
                         Until = None
-                        Appearances = 150
+                        Appearances = 200
                         Goals = 20
                         Youth = false
                         SkillAtJoin = veteran.CurrentSkill }
@@ -319,9 +319,9 @@ module ProjectStoriesTests =
                                           { project gs with
                                               Baseline = Map.empty
                                               Chapters =
-                                                  [ { chapter with Season = gs.Season - 1 }
-                                                    { chapter with Season = gs.Season - 2 }
-                                                    { chapter with Season = gs.Season - 3 } ] } } }
+                                                  [ for back in 1 .. config.LegendSeasons - 1 ->
+                                                        { chapter with
+                                                            Season = gs.Season - back } ] } } }
 
                   let once = ProjectStories.closeSeason config gs (finishedSeason gs [] [])
                   let twice = ProjectStories.closeSeason config once (finishedSeason once [] [])
@@ -335,7 +335,7 @@ module ProjectStoriesTests =
 
                   Expect.equal named.Length 1 "named once"
                   let legend = (project twice).Legends |> List.find (fun l -> l.Player = veteran.Id)
-                  Expect.equal legend.Appearances 150 "his numbers"
+                  Expect.equal legend.Appearances 200 "his numbers"
                   Expect.isGreaterThanOrEqual legend.Seasons config.LegendSeasons "seasons of the project"
 
               testCase "matches played before the user arrived do not make a legend"
@@ -372,7 +372,7 @@ module ProjectStoriesTests =
                                           { project gs with
                                               Baseline = Map.add veteran.Id (290, 39) Map.empty
                                               Chapters =
-                                                  [ for back in 1..3 ->
+                                                  [ for back in 1 .. config.LegendSeasons - 1 ->
                                                         { chapter with
                                                             Season = gs.Season - back } ] } } }
 
