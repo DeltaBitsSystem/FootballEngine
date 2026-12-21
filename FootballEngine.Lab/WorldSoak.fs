@@ -232,6 +232,22 @@ module WorldSoak =
              | _ -> 0)
             + 1
 
+    /// Holds the user's board at a floor every day, so a soak can follow one club for decades: the bot does not manage
+    /// well enough to keep a job, and the chronicle needs a long stay to be measured.
+    let mutable private keepUser = false
+
+    let private steadyBoard (gs: GameState) =
+        match GameState.managedClub gs with
+        | Some id when keepUser && gs.Clubs[id].BoardConfidence < 70 ->
+            { gs with
+                Clubs =
+                    gs.Clubs
+                    |> Map.add
+                        id
+                        { gs.Clubs[id] with
+                            BoardConfidence = 70 } }
+        | _ -> gs
+
     let private playSeason
         (balance: BalanceConfig)
         (config: WorldEngineConfig)
@@ -310,7 +326,7 @@ module WorldSoak =
 
             match WorldScheduler.executeDayWithBalance (balance, RunThroughMatches, clock, gs) with
             | Ok day ->
-                gs <- day.State
+                gs <- steadyBoard day.State
                 clock <- day.Clock
             | Error f ->
                 failure <- Some(sprintf "phase %A: %s" f.Phase f.Message)
@@ -1798,7 +1814,16 @@ module WorldSoak =
 
                         printfn "  user season=%d %s: %s" gs.Season c.Name line
 
-    let run (seasons: int) (seed: uint64) (withUser: bool) (userClub: string option) (countries: string list) : int =
+    let run
+        (seasons: int)
+        (seed: uint64)
+        (withUser: bool)
+        (userClub: string option)
+        (countries: string list)
+        (keep: bool)
+        : int =
+        keepUser <- keep
+
         let config = WorldEngineConfig.defaults
         let modsDir = Path.Combine(Path.GetTempPath(), "fe-soak-nomods")
         Directory.CreateDirectory modsDir |> ignore

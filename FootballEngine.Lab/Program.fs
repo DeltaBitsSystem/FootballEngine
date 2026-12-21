@@ -798,7 +798,7 @@ module Program =
             "  world-bench <seasons> <ARG,BRA,...> [seed=0x5EED] [--days N] [--cups]  time the world loop per season (or N days), print a digest (and cup progress)"
 
         printfn
-            "  world [seasons=3] [seed=0x5EED] [--with-user | --user-club NAME] [--countries ARG,BRA]  run the shipped world through the daily loop, print metrics"
+            "  world [seasons=3] [seed=0x5EED] [--with-user | --user-club NAME] [--keep-user] [--countries ARG,BRA]  run the shipped world through the daily loop, print metrics"
 
         1
 
@@ -1217,5 +1217,5 @@ module Program =
                 let seed =
                     rest |> List.tryItem 1 |> Option.map uint64 |> Option.defaultValue 0x5EEDUL
 
-                WorldSoak.run seasons seed withUser userClub countries
+                WorldSoak.run seasons seed withUser userClub countries (List.contains "--keep-user" rest)
             | _ -> usage ()
