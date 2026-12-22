@@ -95,6 +95,17 @@ module Projection =
             Stamina = profile.Stamina * r
             Agility = profile.Agility * r }
 
+    /// Morale made real: a confident player keeps his head and works for the others, a miserable one does neither.
+    /// It moves the mind only, so mood and tired legs stay two problems with two remedies.
+    let withMorale (factor: float32) (profile: PlayerProfile) : PlayerProfile =
+        let scaled (value: float32) = min EngineAttributeMax (value * factor)
+
+        { profile with
+            Composure = scaled profile.Composure
+            DecisionMaking = scaled profile.DecisionMaking
+            Anticipation = scaled profile.Anticipation
+            Teamwork = scaled profile.Teamwork }
+
     /// Domain Player -> engine PlayerProfile. The ONLY place Domain types appear in the match engine.
     let toProfile (p: FootballEngine.Domain.Player) : PlayerProfile =
         let phys = p.Physical

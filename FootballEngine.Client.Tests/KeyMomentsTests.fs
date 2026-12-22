@@ -192,7 +192,9 @@ let unitTests =
                               Name = "Perez"
                               Condition = value } ] }
 
-              let d1, s1 = stepKeyMoments (tired 0.60 (seconds 10)) KeyMoments.init
+              let d1, s1 =
+                  stepKeyMoments (tired (KeyMoments.tiredCondition + 0.01) (seconds 10)) KeyMoments.init
+
               Expect.isNone s1 "above the threshold nothing happens"
               let d2, s2 = stepKeyMoments (tired 0.48 (seconds 11)) d1
               Expect.equal s2 (Some(PlayerTiring("Perez", 48))) "crossing the threshold announces the player"
@@ -200,6 +202,26 @@ let unitTests =
               Expect.isNone s3 "already announced"
               let _, s4 = stepKeyMoments (tired 0.30 (seconds 400)) d3
               Expect.isNone s4 "never repeated for the same player in the match"
+
+          testCase "a side that tires together stops once for the most spent, then waits before the next name"
+          <| fun _ ->
+              let spent tick =
+                  { baseInput tick with
+                      UserPlayers =
+                          [ for id, name, condition in [ 1, "Perez", 0.50; 2, "Gomez", 0.40; 3, "Sosa", 0.45 ] ->
+                                { Id = PlayerId id
+                                  Name = name
+                                  Condition = condition } ] }
+
+              let d1, s1 = stepKeyMoments (spent (seconds 10)) KeyMoments.init
+              Expect.equal s1 (Some(PlayerTiring("Gomez", 40))) "the most spent player is named first"
+              let d2, s2 = stepKeyMoments (spent (seconds 20)) d1
+              Expect.isNone s2 "the others do not stop the match right after"
+
+              let _, s3 =
+                  stepKeyMoments (spent (seconds (10 + KeyMoments.tiredAlertSpacingSeconds))) d2
+
+              Expect.equal s3 (Some(PlayerTiring("Sosa", 45))) "the next one is named once there was time to act"
 
           testCase "a rival substitution stops, the user's own substitution does not"
           <| fun _ ->

@@ -411,6 +411,38 @@ module WorldSoak =
                     club.BoardObjective
                     club.ObjectiveExpectedRank
 
+                // Whether a season wears clubs down or everybody plays fresh to the end, read off each club's best eleven.
+                let legs =
+                    gs.Clubs.Values
+                    |> Seq.choose (fun c ->
+                        let best =
+                            c.Squad
+                            |> List.choose gs.Players.TryFind
+                            |> List.filter (fun p -> p.Status = Available)
+                            |> List.sortByDescending _.CurrentSkill
+                            |> List.truncate 11
+
+                        if best.IsEmpty then
+                            None
+                        else
+                            Some(best |> List.averageBy (fun p -> float p.Fitness.Condition)))
+                    |> Seq.sort
+                    |> Array.ofSeq
+
+                if legs.Length > 0 then
+                    printfn
+                        "  legs %s: median morale=%d worst tenth=%.0f median=%.0f best tenth=%.0f"
+                        (gs.CurrentDate.ToString "yyyy-MM")
+                        (gs.Players.Values
+                         |> Seq.filter (fun p -> (Player.clubOf p).IsSome)
+                         |> Seq.map _.Mood.Morale
+                         |> Seq.sort
+                         |> Array.ofSeq
+                         |> fun morale -> morale[morale.Length / 2])
+                        legs[legs.Length / 10]
+                        legs[legs.Length / 2]
+                        legs[legs.Length * 9 / 10]
+
             for pid, clubs in
                 gs.Clubs
                 |> Seq.collect (fun (KeyValue(cid, c)) -> c.Squad |> List.map (fun pid -> pid, cid))

@@ -338,6 +338,12 @@ module ConfigValidation =
               yield "Training.ReadinessConditionWeight must be in [0, 1]"
           if c.ReadinessFloor < 0.0 || c.ReadinessFloor > 1.0 then
               yield "Training.ReadinessFloor must be in [0, 1]"
+          if c.MoraleEffect < 0.0 || c.MoraleEffect > 0.5 then
+              yield "Training.MoraleEffect must be in [0, 0.5]"
+          if c.NeutralMorale < 0 || c.NeutralMorale > 100 then
+              yield "Training.NeutralMorale must be in [0, 100]"
+          if c.PostMatchStaminaRelief < 0.0 || c.PostMatchStaminaRelief > 1.0 then
+              yield "Training.PostMatchStaminaRelief must be in [0, 1]"
           if
               c.PostMatchConditionCost < 0
               || c.PostMatchFitnessGain < 0

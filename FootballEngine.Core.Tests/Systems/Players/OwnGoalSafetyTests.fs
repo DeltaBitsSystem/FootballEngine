@@ -185,10 +185,10 @@ module OwnGoalSafetyTests =
               testCase "own goals are rare across the corpus they were found in"
               <| fun _ ->
                   // Seeds 1-12 gave 7 own goals in 26 goals. Top leagues see about one goal in twenty-five go in off
-                  // the defending side; more than three in a corpus of this size would be well outside that.
-                  let mutable goals, own = 0, 0
-
-                  for seed in 1UL .. 12UL do
+                  // the defending side, and 120 held-out matches gave 18 in 388. Twelve matches cannot tell that rate
+                  // from twice it, so the corpus is three times the one the defect was found in and the bound is a
+                  // share of its goals: far above chance at the healthy rate, far below the quarter it caught.
+                  let playOne seed =
                       let input =
                           { MatchId = seed
                             Context = ctx
@@ -212,14 +212,17 @@ module OwnGoalSafetyTests =
                           else
                               None
 
-                      for e in session.Events do
+                      session.Events
+                      |> Seq.choose (fun e ->
                           match e.Data with
                           | EventData.Goal(side, scorer, _, _) ->
-                              goals <- goals + 1
+                              Some(scorer |> Option.exists (fun p -> sideOf p = Some(MatchWorld.oppOf side)))
+                          | _ -> None)
+                      |> Array.ofSeq
 
-                              if scorer |> Option.exists (fun p -> sideOf p = Some(MatchWorld.oppOf side)) then
-                                  own <- own + 1
-                          | _ -> ()
+                  let goals = [| 1UL .. 36UL |] |> Array.Parallel.collect playOne
+                  let own = goals |> Array.filter id |> Array.length
 
-                  Expect.isGreaterThan goals 10 "the corpus still has goals to judge"
-                  Expect.isLessThanOrEqual own 3 $"{own} own goals in {goals}" ]
+                  Expect.isGreaterThan goals.Length 60 "the corpus still has goals to judge"
+
+                  Expect.isLessThan (float own / float goals.Length) 0.10 $"{own} own goals in {goals.Length}" ]

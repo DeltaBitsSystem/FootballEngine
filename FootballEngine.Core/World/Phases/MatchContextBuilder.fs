@@ -36,6 +36,9 @@ module MatchContextBuilder =
 
         float32 t.ReadinessFloor + (1.0f - float32 t.ReadinessFloor) * mixed
 
+    let private moraleFactorOf (t: TrainingConfig) (p: Player) : float32 =
+        float32 (1.0 + t.MoraleEffect * float (p.Mood.Morale - t.NeutralMorale) / 100.0)
+
     let private roleOfPosition (position: Position) : SlotRole =
         match position with
         | Position.GK -> SlotRole.Goalkeeper
@@ -118,7 +121,9 @@ module MatchContextBuilder =
                                         Role = roleOfPosition role }
                                 | None -> Projection.toProfile player
 
-                            Projection.withReadiness (readinessOf training player) profile)
+                            profile
+                            |> Projection.withReadiness (readinessOf training player)
+                            |> Projection.withMorale (moraleFactorOf training player))
 
                     let starterPositions =
                         starterData

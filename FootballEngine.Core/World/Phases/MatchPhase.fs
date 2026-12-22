@@ -555,6 +555,13 @@ module MatchOutcome =
 
                 if alreadyPlayed then None else Some outcome)
 
+    /// Condition a match takes out of a player: by the minute, less for the fitter man.
+    let matchCost (cfg: TrainingConfig) (stamina: int) (minutes: int) : int =
+        // 12 of 20 is the stamina of an ordinary professional, the one the cost is written for.
+        let relief = cfg.PostMatchStaminaRelief * (float stamina / 20.0 - 0.6)
+
+        int (Math.Round(float cfg.PostMatchConditionCost * (1.0 - relief) * float minutes / 90.0))
+
     /// Playing costs condition and builds sharpness; squad members who don't play
     /// lose rhythm. Participation stats are the authority, so substitutes and
     /// players sent off are charged from their actual minutes, not the saved lineup.
@@ -564,23 +571,12 @@ module MatchOutcome =
         if outcomes.Length = 0 then
             gs
         else
-            let played =
+            let minutes =
                 outcomes
-                |> Array.collect (fun o ->
-                    Array.append
-                        (o.HomePlayerStats
-                         |> Array.choose (fun stats ->
-                             if stats.MinutesPlayed > 0 then
-                                 Some stats.PlayerId
-                             else
-                                 None))
-                        (o.AwayPlayerStats
-                         |> Array.choose (fun stats ->
-                             if stats.MinutesPlayed > 0 then
-                                 Some stats.PlayerId
-                             else
-                                 None)))
-                |> Set.ofArray
+                |> Seq.collect (fun o -> Seq.append o.HomePlayerStats o.AwayPlayerStats)
+                |> Seq.filter (fun stats -> stats.MinutesPlayed > 0)
+                |> Seq.map (fun stats -> stats.PlayerId, stats.MinutesPlayed)
+                |> Map.ofSeq
 
             let involved =
                 outcomes
@@ -588,13 +584,14 @@ module MatchOutcome =
                 |> Set.ofArray
 
             let loaded (p: Player) =
-                if Set.contains p.Id played then
+                match Map.tryFind p.Id minutes with
+                | Some played ->
                     { p with
                         Fitness =
                             { p.Fitness with
-                                Condition = max 0 (p.Fitness.Condition - cfg.PostMatchConditionCost)
+                                Condition = max 0 (p.Fitness.Condition - matchCost cfg p.Physical.Stamina played)
                                 MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain) } }
-                else
+                | None ->
                     { p with
                         Fitness =
                             { p.Fitness with
@@ -604,7 +601,7 @@ module MatchOutcome =
             // instead of mapping every player in the world on each matchday.
             let touched =
                 Seq.append
-                    played
+                    minutes.Keys
                     (involved
                      |> Seq.collect (fun clubId -> GameState.affiliatedPlayers clubId gs)
                      |> Seq.map _.Id)

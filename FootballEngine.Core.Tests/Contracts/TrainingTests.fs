@@ -632,6 +632,21 @@ module TrainingTests =
                   Expect.equal trained.CurrentSkill young.CurrentSkill "and keeps every CA point"
               }
 
+              test "withMorale moves the head and leaves the legs" {
+                  let profile =
+                      FootballEngine.Core.Match.Projection.toProfile (contracted 1 ST 24 Perform 80 70 70 70)
+
+                  let low = FootballEngine.Core.Match.Projection.withMorale 0.9f profile
+                  Expect.isLessThan low.Composure profile.Composure "a miserable player loses his composure"
+                  Expect.isLessThan low.DecisionMaking profile.DecisionMaking "and decides worse"
+                  Expect.equal low.Pace profile.Pace "but runs as fast"
+
+                  Expect.isLessThanOrEqual
+                      (FootballEngine.Core.Match.Projection.withMorale 5f profile).Composure
+                      100f
+                      "confidence has a ceiling"
+              }
+
               test "withReadiness scales only physicals" {
                   let profile = TestBuilders.makeProfile 1 FootballEngine.Core.Match.SlotRole.Striker
                   let halved = FootballEngine.Core.Match.Projection.withReadiness 0.5f profile
@@ -742,17 +757,35 @@ module TrainingTests =
                   let idle = after.Players[(PlayerId 2)]
                   let awayPlayed = after.Players[(PlayerId 3)]
 
-                  Expect.equal played.Fitness.Condition (80 - cfg.PostMatchConditionCost) "ninety minutes cost legs"
+                  Expect.equal
+                      played.Fitness.Condition
+                      (80 - MatchOutcome.matchCost cfg 10 90)
+                      "ninety minutes cost legs"
+
                   Expect.equal played.Fitness.MatchFitness (70 + cfg.PostMatchFitnessGain) "and build sharpness"
                   Expect.equal idle.Fitness.Condition 80 "the bench keeps its legs"
                   Expect.equal idle.Fitness.MatchFitness (70 - cfg.IdleFitnessLoss) "but loses rhythm"
 
                   Expect.equal
                       awayPlayed.Fitness.Condition
-                      (80 - cfg.PostMatchConditionCost)
+                      (80 - MatchOutcome.matchCost cfg 10 90)
                       "away starters pay the same price"
 
                   Expect.equal after.Players[(PlayerId 4)] bystander "clubs outside the fixture are untouched"
+              }
+
+              test "a match costs by the minute and less for the fitter man" {
+                  let cost = MatchOutcome.matchCost baseTraining
+                  Expect.equal (cost 12 90) baseTraining.PostMatchConditionCost "the written cost is a full match"
+                  Expect.isLessThan (cost 12 30) (cost 12 90 / 2) "half an hour is well under half the price"
+                  Expect.isLessThan (cost 20 90) (cost 12 90) "stamina saves legs"
+                  Expect.isGreaterThan (cost 4 90) (cost 12 90) "and lacking it costs them"
+
+                  let weekly =
+                      baseTraining.WeeklyConditionRecovery + baseTraining.PerformConditionGain
+
+                  Expect.isLessThanOrEqual (cost 12 90) weekly "a week recovers one match"
+                  Expect.isGreaterThan (2 * cost 12 90) weekly "but not two"
               }
 
               test "applyPostMatchLoad with no outcomes changes nothing" {
@@ -817,7 +850,7 @@ module TrainingTests =
 
                   Expect.equal
                       after.Players[(PlayerId 2)].Fitness.Condition
-                      (80 - baseTraining.PostMatchConditionCost)
+                      (80 - MatchOutcome.matchCost baseTraining 10 35)
                       "the actual substitute is charged"
 
                   Expect.equal

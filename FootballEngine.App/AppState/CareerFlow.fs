@@ -15,10 +15,14 @@ module CareerFlow =
         | AdvanceDay of DateTime
 
     type LineupReadiness =
-        { SlotCount: int
-          EmptySlots: int
-          UnavailableStarters: string list
-          HasDuplicates: bool }
+        {
+            SlotCount: int
+            EmptySlots: int
+            UnavailableStarters: string list
+            /// Starters whose legs would ask their coach for a rest, most spent first. They can play; it will show.
+            TiredStarters: (string * int) list
+            HasDuplicates: bool
+        }
 
         member this.IsReady =
             this.SlotCount = 11
@@ -43,7 +47,15 @@ module CareerFlow =
                 match Map.tryFind id gs.Players with
                 | Some player when Player.clubOf player = Some gs.UserClubId && player.Status = Available -> None
                 | Some player -> Some player.Name
-                | None -> Some(GameState.playerName gs id |> Option.defaultValue (string (int id)))) }
+                | None -> Some(GameState.playerName gs id |> Option.defaultValue (string (int id))))
+          TiredStarters =
+            ids
+            |> List.choose gs.Players.TryFind
+            |> List.filter (fun player ->
+                player.Status = Available
+                && player.Fitness.Condition < WorldEngineConfig.defaults.RestBelowCondition)
+            |> List.sortBy _.Fitness.Condition
+            |> List.map (fun player -> player.Name, player.Fitness.Condition) }
 
     let todayFixture (gs: GameState) =
         GameState.getUserNextFixture gs

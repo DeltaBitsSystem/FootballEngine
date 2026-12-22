@@ -1461,8 +1461,12 @@ type TrainingConfig =
       // Readiness: how condition/fitness scale engine physicals in Projection
       ReadinessConditionWeight: float
       ReadinessFloor: float
-      // Post-match: playing costs condition, builds sharpness; idleness dulls it
+      // Morale: share the mental attributes move over the whole morale scale, and the morale that moves nothing
+      MoraleEffect: float
+      NeutralMorale: int
+      // Post-match: playing costs condition by the minute, builds sharpness; idleness dulls it
       PostMatchConditionCost: int
+      PostMatchStaminaRelief: float
       PostMatchFitnessGain: int
       IdleFitnessLoss: int
       // Recovery emphasis: extra condition for the whole squad that week
@@ -1951,9 +1955,9 @@ module BalanceConfig =
           ReserveDistance = 160.0<meter>
           ReserveRefillSeconds = 30.0<second>
           StaminaDrainGain = 0.8
-          // A side that sits deep ends a match near 0.80 and one that presses high near 0.77, so the second half
-          // brings tired players to change. At 0.00006 every side ended near 0.88 whatever it played.
-          ConditionDecayPerSecond = 0.00035
+          // Regulars end a match near 0.74 (Lab `fatigue`), so the last half hour is played by tired men and a change made in time shows.
+          // At 0.00035 they ended near 0.80, above every threshold a manager reacts to, and fresh legs meant little.
+          ConditionDecayPerSecond = 0.00055
           // A sprint, near the top speed of the squad.
           ConditionEffortSpeed = 8.0<meterPerSecond>
           // High-speed running is what tires a footballer, not distance: squared, a sprint costs about three times a
@@ -3038,10 +3042,12 @@ module BalanceConfig =
           // checked on held-out seeds by the BeliefCalibration suite. The rounds swing between a side that shoots more
           // and one that passes more, so the pass curve and the carry pressure take the last round's maximum likelihood
           // instead of the damped mean. Refit them after any change that moves outcomes.
-          ThreatPeak = 0.26703
-          ThreatDecay = 12.51<meter>
-          ThreatWidthPower = 0.22121
-          ThreatFloor = 0.0045354
+          // The possession value was refitted alone after players began to tire (96 matches, one damped round): the
+          // earlier curve overrated a ball 11 to 20 m out by about half. The other beliefs held on held-out seeds.
+          ThreatPeak = 0.27597
+          ThreatDecay = 11.409<meter>
+          ThreatWidthPower = 0.18557
+          ThreatFloor = 0.0047881
           PassMarginScale = 0.5
           PassCompletionCeiling = 0.89462
           PassCompletionFloor = 0.74958
@@ -3312,13 +3318,23 @@ module BalanceConfig =
           TiredInjuryScale = 0.03
           ReadinessConditionWeight = 0.5
           ReadinessFloor = 0.82
-          PostMatchConditionCost = 12
+          // A dressing room at 90 plays about 4% above its attributes in the head and one at 30 about 5% below: enough to
+          // turn a tight match over a season, never enough to make a poor side a good one.
+          MoraleEffect = 0.15
+          // The middle of the world's median over a season (65 in August to 79 in May, Lab `world`), so an ordinary mood
+          // changes nothing.
+          NeutralMorale = 72
+          // Ninety minutes for a player of average stamina, about what a week gives back. At 12 a week with two matches
+          // was recovered in full, so a manager never had a reason to rotate.
+          PostMatchConditionCost = 22
+          // The fittest player in the world pays about a fifth less than the average one, the least fit a quarter more.
+          PostMatchStaminaRelief = 0.5
           PostMatchFitnessGain = 8
           IdleFitnessLoss = 2
           RecoveryConditionGain = 10
-          // Every player gets this much condition back over a week, whatever his plan: the days between matches. One
-          // match a week (12) is recovered with room to spare; two a week wear a regular down unless he is rotated or
-          // put on Rest. Without it nothing but Rest recovered, and by May every side played on a tenth of its legs.
+          // Every player gets this much condition back over a week, whatever his plan: the days between matches. With a
+          // Perform week on top, one full match is recovered; two a week wear a regular down unless he is rotated or put
+          // on Rest. Without it nothing but Rest recovered, and by May every side played on a tenth of its legs.
           WeeklyConditionRecovery = 18
           CoachGrowthInfluence = 0.6
           YouthCoachBonus = 0.5
