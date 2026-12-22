@@ -628,6 +628,26 @@ module AppState =
                 Finance = FinanceSlice.update m state.Finance },
             Cmd.none
 
+        | StadiumMsg(StadiumMsg.ConsiderWork work) -> { state with StadiumWork = work }, Cmd.none
+
+        | StadiumMsg(StadiumMsg.OrderWork work) ->
+            withGame (fun gs ->
+                match manage (BuildStadium work) gs with
+                | Ok newGs ->
+                    { state with
+                        StadiumWork = None
+                        Mode = InGame(newGs, managerEmployment newGs) },
+                    SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
+                | Error refused ->
+                    let reason =
+                        match refused with
+                        | StadiumRefused refusal -> StadiumText.refusal refusal
+                        | _ -> StadiumText.refusal StadiumRefusal.NotOnOffer
+
+                    { state with StadiumWork = None }
+                    |> pushNotification IconKind.AlertCircle (StadiumText.work work) reason,
+                    Cmd.none)
+
         | CalendarMsg m ->
             { state with
                 Calendar = CalendarSlice.update m state.Calendar },

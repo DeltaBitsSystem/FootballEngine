@@ -100,6 +100,10 @@ module AppMsgs =
 
     type NewsMsg = SetNewsFilter of NewsFilter
 
+    type StadiumMsg =
+        | ConsiderWork of StadiumWork option
+        | OrderWork of StadiumWork
+
     type CareerMsg =
         | AcceptJobOffer of offerId: JobOfferId
         | DeclineJobOffer of offerId: JobOfferId
@@ -224,6 +228,7 @@ module AppMsgs =
         | CalendarMsg of CalendarMsg
         | NewsMsg of NewsMsg
         | CareerMsg of CareerMsg
+        | StadiumMsg of StadiumMsg
         | NotificationMsg of NotificationMsg
         | ModEditorMsg of ModEditorMsg
         | SettingsMsg of SettingsMsg

@@ -155,5 +155,6 @@ module BoardView =
                                 Label.muted (tr TranslationKey.BoardNoPressure) []
                             else
                                 vstack [ widthFill; gap 8f ] (news |> List.map (fun item -> NewsView.card gs item)) ]
+                      yield! StadiumView.sections world.Engine state.StadiumWork dispatch gs club
                       yield! ClubHistoryView.sections dispatch gs ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

@@ -250,6 +250,7 @@ module AppTypes =
           Tactics: TacticsState
           Training: TrainingState
           Finance: FinanceState
+          StadiumWork: StadiumWork option
           Calendar: CalendarState
           News: NewsState
           Inbox: InboxState
@@ -361,6 +362,7 @@ module AppTypes =
               SelectedSlot = None
               History = [] }
           Training = { SelectedPlayer = None }
+          StadiumWork = None
           Finance =
             { SelectedOperationId = None
               ShowObligations = true
