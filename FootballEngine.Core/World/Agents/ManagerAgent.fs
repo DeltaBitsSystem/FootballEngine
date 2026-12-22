@@ -83,15 +83,9 @@ module ManagerAgent =
         (balance: BalanceConfig)
         (state: GameState)
         : Listing =
-        // The whole day's agents wait on this build, so its pure per-club and per-position parts run in parallel; each
-        // result is stored under its own key, so the listing does not depend on which thread finished first.
-        let squads =
-            let clubIds = state.Clubs |> Map.keys |> Array.ofSeq
-
-            clubIds
-            |> Array.Parallel.map (fun clubId -> contractedSquadOf clubId state)
-            |> Array.zip clubIds
-            |> Map.ofArray
+        // Built on one thread on purpose: the day's agents block the pool's workers while they wait for this listing, so
+        // a parallel step in here finds no free worker and the whole day stalls until the pool grows.
+        let squads = state.Clubs |> Map.map (fun clubId _ -> contractedSquadOf clubId state)
 
         let ranks = squads |> Map.map (fun _ squad -> TransferNegotiation.skillRanks squad)
 
@@ -116,8 +110,7 @@ module ManagerAgent =
                 | _ -> None)
             |> List.ofSeq
             |> List.groupBy (fun (p, _) -> p.Position)
-            |> Array.ofList
-            |> Array.Parallel.map (fun (position, offers) ->
+            |> List.map (fun (position, offers) ->
                 let offers =
                     offers |> List.sortByDescending (fun (p, _) -> p.CurrentSkill) |> Array.ofList
 
@@ -133,7 +126,7 @@ module ManagerAgent =
                 position,
                 { Offers = offers
                   Floors = minTree floors })
-            |> Map.ofArray
+            |> Map.ofList
 
         let homes = System.Collections.Generic.Dictionary<ClubId * Position, int list>()
 
