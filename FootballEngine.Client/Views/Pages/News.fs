@@ -135,7 +135,7 @@ module NewsView =
                               (day.ToString("dddd d MMMM", culture ()))
                               ([ textColor _.Dim ] @ [ paddingTop 14f ])
 
-                      yield vstack [ widthFill; gap 8f ] [ for item in items -> card gs item ] ]
+                      yield Ui.cards 460f [ for item in items -> card gs item ] ]
 
             Ui.scrollPage
                 [ PageHeader.create

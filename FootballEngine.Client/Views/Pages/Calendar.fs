@@ -93,21 +93,21 @@ module CalendarView =
         let isNext = Some fixture.ScheduledDate = nextDate && MatchFixture.isPending fixture
         let selected = state.Calendar.SelectedFixtureId = Some fixture.Id
 
-        let team (clubId: ClubId) =
-            hstack
-                [ gap 10f; align Align.Center ]
-                [ Ui.crest (ClubIdentity.kitOf gs clubId) 28f
-                  Ui.clubLink
-                      (Formatters.clubName gs clubId)
-                      clubId
-                      (Palette.bodyBold
-                          14f
-                          (if clubId = gs.UserClubId then
-                               Palette.textMain
-                           else
-                               Palette.textSub))
-                      dispatch
-                      [] ]
+        let teamName (clubId: ClubId) =
+            Ui.clubLink
+                (Formatters.clubName gs clubId)
+                clubId
+                (Palette.bodyBold
+                    15f
+                    (if clubId = gs.UserClubId then
+                         Palette.textMain
+                     else
+                         Palette.textSub))
+                dispatch
+                []
+
+        let crest clubId =
+            Ui.crest (ClubIdentity.kitOf gs clubId) 28f
 
         let outcome =
             match fixtureScore fixture with
@@ -152,17 +152,25 @@ module CalendarView =
                   [ width 56f; align Align.Center; gap 0f ]
                   [ label (Palette.display 26f Palette.textMain) (fixture.ScheduledDate.ToString("dd")) []
                     label (Palette.body 11.5f Palette.textMuted) (fixture.ScheduledDate.ToString("ddd", culture ())) [] ]
-              vstack [ gap 5f; flex 1f ] [ team fixture.HomeClubId; team fixture.AwayClubId ]
+              // Home and away meet at a fixed centre, so a column of fixtures reads as a fixture list.
+              hstack
+                  [ flex 1f; gap 14f; align Align.Center ]
+                  [ hstack
+                        [ flex 1f; gap 12f; align Align.Center; justify Justify.End ]
+                        [ teamName fixture.HomeClubId; crest fixture.HomeClubId ]
+                    hstack [ width 90f; shrink 0f; justify Justify.Center; align Align.Center ] [ outcome ]
+                    hstack
+                        [ flex 1f; gap 12f; align Align.Center ]
+                        [ crest fixture.AwayClubId; teamName fixture.AwayClubId ] ]
               vstack
-                  [ gap 6f; align Align.End; width 200f ]
+                  [ gap 4f; align Align.End; width 190f; shrink 0f ]
                   [ Ui.competitionLink
                         competition.Name
                         competition.Id
                         (Palette.body 13f Palette.textSub)
                         dispatch
                         [ textAlign TextAlign.Right ]
-                    label (Palette.bodyBold 12f venueColor) (tr venue) [ textAlign TextAlign.Right ] ]
-              hstack [ width 120f; justify Justify.End; align Align.Center ] [ outcome ] ]
+                    label (Palette.bodyBold 12f venueColor) (tr venue) [ textAlign TextAlign.Right ] ] ]
 
     /// The month grid: six weeks from the first week that holds the first day, so every fixture of the month has a cell.
     let private monthCell
@@ -376,63 +384,65 @@ module CalendarView =
                       []
                       []
                   hstack
-                      [ widthFill; gap 12f; wrap Wrap; align Align.Center ]
-                      [ Button.toggle
-                            (state.Calendar.View = MonthView)
-                            (tr TranslationKey.CalendarViewMonth)
-                            [ onClick (fun () -> setView MonthView) ]
-                        Button.toggle
-                            (state.Calendar.View = AgendaView)
-                            (tr TranslationKey.CalendarViewAgenda)
-                            [ onClick (fun () -> setView AgendaView) ]
-                        label (Palette.body 12f Palette.textDim) "|" []
-                        Button.toggle
-                            (state.Calendar.DateFilter = FutureCalendarDates)
-                            (tr TranslationKey.CalendarDateFuture)
-                            [ onClick (fun () -> setDate FutureCalendarDates) ]
-                        Button.toggle
-                            (state.Calendar.DateFilter = PastCalendarDates)
-                            (tr TranslationKey.CalendarDatePast)
-                            [ onClick (fun () -> setDate PastCalendarDates) ]
-                        Button.toggle
-                            (state.Calendar.DateFilter = AllCalendarDates)
-                            (tr TranslationKey.CalendarDateAll)
-                            [ onClick (fun () -> setDate AllCalendarDates) ] ]
-                  hstack
-                      [ widthFill; gap 12f; wrap Wrap ]
-                      [ vstack
-                            [ gap 4f; width 300f ]
-                            [ label
-                                  (Palette.bodyBold 10.5f Palette.textMuted)
-                                  ((tr TranslationKey.CalendarTeam).ToUpperInvariant())
-                                  []
-                              ComboBox.create
-                                  (ComboBox.indexed teamItems)
-                                  (Some(selectedTeamIndex state teams))
-                                  ""
-                                  [ widthFill; height 38f ]
-                                  (fun index ->
-                                      let filter =
-                                          match index with
-                                          | 0 -> MyTeam
-                                          | 1 -> AllTeams
-                                          | _ -> SelectedTeam teams[index - 2]
+                      [ widthFill; gap 12f; align Align.End ]
+                      [ hstack
+                            [ gap 12f; wrap Wrap; align Align.Center; flex 1f ]
+                            [ Button.toggle
+                                  (state.Calendar.View = MonthView)
+                                  (tr TranslationKey.CalendarViewMonth)
+                                  [ onClick (fun () -> setView MonthView) ]
+                              Button.toggle
+                                  (state.Calendar.View = AgendaView)
+                                  (tr TranslationKey.CalendarViewAgenda)
+                                  [ onClick (fun () -> setView AgendaView) ]
+                              label (Palette.body 12f Palette.textDim) "|" []
+                              Button.toggle
+                                  (state.Calendar.DateFilter = FutureCalendarDates)
+                                  (tr TranslationKey.CalendarDateFuture)
+                                  [ onClick (fun () -> setDate FutureCalendarDates) ]
+                              Button.toggle
+                                  (state.Calendar.DateFilter = PastCalendarDates)
+                                  (tr TranslationKey.CalendarDatePast)
+                                  [ onClick (fun () -> setDate PastCalendarDates) ]
+                              Button.toggle
+                                  (state.Calendar.DateFilter = AllCalendarDates)
+                                  (tr TranslationKey.CalendarDateAll)
+                                  [ onClick (fun () -> setDate AllCalendarDates) ] ]
+                        hstack
+                            [ gap 12f; shrink 0f ]
+                            [ vstack
+                                  [ gap 4f; width 260f ]
+                                  [ label
+                                        (Palette.bodyBold 10.5f Palette.textMuted)
+                                        ((tr TranslationKey.CalendarTeam).ToUpperInvariant())
+                                        []
+                                    ComboBox.create
+                                        (ComboBox.indexed teamItems)
+                                        (Some(selectedTeamIndex state teams))
+                                        ""
+                                        [ widthFill; height 38f ]
+                                        (fun index ->
+                                            let filter =
+                                                match index with
+                                                | 0 -> MyTeam
+                                                | 1 -> AllTeams
+                                                | _ -> SelectedTeam teams[index - 2]
 
-                                      dispatch (CalendarMsg(CalendarMsg.SetTeamFilter filter))) ]
-                        vstack
-                            [ gap 4f; width 300f ]
-                            [ label
-                                  (Palette.bodyBold 10.5f Palette.textMuted)
-                                  ((tr TranslationKey.CalendarCompetition).ToUpperInvariant())
-                                  []
-                              ComboBox.create
-                                  (ComboBox.indexed competitionItems)
-                                  (Some competitionIndex)
-                                  ""
-                                  [ widthFill; height 38f ]
-                                  (fun index ->
-                                      let filter = if index = 0 then None else Some competitions[index - 1].Id
+                                            dispatch (CalendarMsg(CalendarMsg.SetTeamFilter filter))) ]
+                              vstack
+                                  [ gap 4f; width 260f ]
+                                  [ label
+                                        (Palette.bodyBold 10.5f Palette.textMuted)
+                                        ((tr TranslationKey.CalendarCompetition).ToUpperInvariant())
+                                        []
+                                    ComboBox.create
+                                        (ComboBox.indexed competitionItems)
+                                        (Some competitionIndex)
+                                        ""
+                                        [ widthFill; height 38f ]
+                                        (fun index ->
+                                            let filter = if index = 0 then None else Some competitions[index - 1].Id
 
-                                      dispatch (CalendarMsg(CalendarMsg.SetCompetitionFilter filter))) ] ]
+                                            dispatch (CalendarMsg(CalendarMsg.SetCompetitionFilter filter))) ] ] ]
                   body ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

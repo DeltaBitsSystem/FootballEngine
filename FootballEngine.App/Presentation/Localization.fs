@@ -255,7 +255,6 @@ type TranslationKey =
     | FinanceForecast
     | FinanceForecastSub
     | FinanceReservations
-    | FinanceObligations
     | FinanceDebt
     | FinanceDividendReserve
     | FinanceDividendHint
@@ -419,7 +418,6 @@ type TranslationKey =
     | MoraleLow
     | ClearAll
     | Notifications
-    | NoNotifications
     | UpcomingFixtures
     | NoUpcomingFixtures
     | RecentResults
@@ -1133,7 +1131,7 @@ type TranslationKey =
     | FinanceSortOldest
     | FinanceSortLargest
     | FinanceSortSmallest
-    | FinanceShowObligations
+    | FinanceStanding
     | FinanceObligationsTitle
     | FinanceNoObligations
     | FinanceDue
@@ -1586,7 +1584,6 @@ module Localization =
           TranslationKey.FinanceForecast, "Previsión", "Forecast"
           TranslationKey.FinanceForecastSub, "30 días", "30 days"
           TranslationKey.FinanceReservations, "Reservas activas", "Active reservations"
-          TranslationKey.FinanceObligations, "Obligaciones pendientes", "Pending obligations"
           TranslationKey.FinanceDebt, "Deuda", "Debt"
           TranslationKey.FinanceDividendReserve, "Reserva antes de dividendo", "Reserve before dividend"
           TranslationKey.FinanceDividendHint,
@@ -1824,7 +1821,6 @@ module Localization =
           TranslationKey.MoraleLow, "Baja", "Low"
           TranslationKey.ClearAll, "Limpiar todo", "Clear all"
           TranslationKey.Notifications, "Notificaciones", "Notifications"
-          TranslationKey.NoNotifications, "Sin notificaciones", "No notifications"
           TranslationKey.UpcomingFixtures, "Próximos partidos", "Upcoming fixtures"
           TranslationKey.NoUpcomingFixtures, "No hay partidos programados", "No upcoming fixtures"
           TranslationKey.RecentResults, "Últimos resultados", "Recent results"
@@ -2822,7 +2818,7 @@ module Localization =
           TranslationKey.FinanceSortOldest, "Más antiguos", "Oldest"
           TranslationKey.FinanceSortLargest, "Mayores", "Largest"
           TranslationKey.FinanceSortSmallest, "Menores", "Smallest"
-          TranslationKey.FinanceShowObligations, "Mostrar obligaciones", "Show obligations"
+          TranslationKey.FinanceStanding, "Situación", "Standing"
           TranslationKey.FinanceObligationsTitle, "Obligaciones pendientes", "Pending obligations"
           TranslationKey.FinanceNoObligations, "No hay obligaciones pendientes.", "No pending obligations."
           TranslationKey.FinanceDue, "Vence {date}", "Due {date}"

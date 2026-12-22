@@ -59,23 +59,6 @@ module BoardView =
                     hstack [ alignSelf Align.Center ] [ Badge.color color ((tr verdict).ToUpperInvariant()) [] ] ]
               Ui.progressBar (float32 value) 100f color [ widthFill; height 8f ] ]
 
-    let private resultChip (outcome: MatchOutcomeTag) : Element =
-        let letter, color =
-            match outcome with
-            | MatchOutcomeTag.Won -> tr TranslationKey.ResultLetterWin, Palette.success
-            | MatchOutcomeTag.Drawn -> tr TranslationKey.ResultLetterDraw, Palette.warning
-            | MatchOutcomeTag.Lost -> tr TranslationKey.ResultLetterLoss, Palette.danger
-
-        hstack
-            [ width 34f
-              height 34f
-              cornerRadius 6f
-              align Align.Center
-              justify Justify.Center
-              background (fill (color.WithOpacity 0.2f))
-              border (stroke (color.WithOpacity 0.53f)) ]
-            [ label (Palette.bodyBold 14f color) letter [ textAlign TextAlign.Center ] ]
-
     /// Pressure news about the user's club, newest first.
     let pressureNews (gs: GameState) : NewsItem list =
         gs.News
@@ -120,39 +103,46 @@ module BoardView =
                                 confidenceKey
                                 (zoneColor confidenceKey)
                             gauge TranslationKey.BoardFansTitle club.FansMood fansKey (fansColor fansKey) ]
-                      Panel.create
-                          (tr TranslationKey.BoardObjectiveTitle)
-                          [ padding 22f ]
-                          [ vstack
-                                [ gap 6f ]
-                                [ label
-                                      (Palette.bodyBold 20f Palette.textMain)
-                                      (tr (objectiveKey club.BoardObjective))
-                                      []
-                                  if club.ObjectiveExpectedRank > 0 then
-                                      Label.muted
-                                          (Localization.resolve
-                                              TranslationKey.BoardExpectedFinish
-                                              [ "rank", string club.ObjectiveExpectedRank ])
-                                          []
-                                  Label.muted
-                                      (tr TranslationKey.BoardPatienceTitle
-                                       + ": "
-                                       + tr (patienceKey club.Board.Patience))
-                                      [] ] ]
-                      Panel.create
-                          (tr TranslationKey.BoardRecentForm)
-                          [ padding 22f ]
-                          [ if recent.IsEmpty then
-                                Label.muted (tr TranslationKey.BoardNoResults) []
-                            else
-                                hstack [ gap 8f; wrap Wrap ] (recent |> List.map resultChip) ]
-                      Panel.create
-                          (tr TranslationKey.BoardPressureNews)
-                          [ padding 22f ]
-                          [ if news.IsEmpty then
-                                Label.muted (tr TranslationKey.BoardNoPressure) []
-                            else
-                                vstack [ widthFill; gap 8f ] (news |> List.map (fun item -> NewsView.card gs item)) ]
+                      Ui.cards
+                          230f
+                          [ Panel.create
+                                (tr TranslationKey.BoardObjectiveTitle)
+                                [ padding 22f ]
+                                [ vstack
+                                      [ gap 6f ]
+                                      [ label
+                                            (Palette.bodyBold 20f Palette.textMain)
+                                            (tr (objectiveKey club.BoardObjective))
+                                            []
+                                        if club.ObjectiveExpectedRank > 0 then
+                                            Label.muted
+                                                (Localization.resolve
+                                                    TranslationKey.BoardExpectedFinish
+                                                    [ "rank", string club.ObjectiveExpectedRank ])
+                                                []
+                                        Label.muted
+                                            (tr TranslationKey.BoardPatienceTitle
+                                             + ": "
+                                             + tr (patienceKey club.Board.Patience))
+                                            [] ] ]
+                            Panel.create
+                                (tr TranslationKey.BoardRecentForm)
+                                [ padding 22f ]
+                                [ if recent.IsEmpty then
+                                      Label.muted (tr TranslationKey.BoardNoResults) []
+                                  else
+                                      hstack
+                                          [ gap 8f; wrap Wrap ]
+                                          (recent |> List.map (fun outcome -> Ui.resultChip outcome 34f)) ]
+                            if news.IsEmpty then
+                                Panel.create
+                                    (tr TranslationKey.BoardPressureNews)
+                                    [ padding 22f ]
+                                    [ Label.muted (tr TranslationKey.BoardNoPressure) [ textWrap true ] ] ]
+                      if not news.IsEmpty then
+                          Panel.create
+                              (tr TranslationKey.BoardPressureNews)
+                              [ padding 22f ]
+                              [ Ui.cards 460f (news |> List.map (NewsView.card gs)) ]
                       yield! ClubHistoryView.sections dispatch gs ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

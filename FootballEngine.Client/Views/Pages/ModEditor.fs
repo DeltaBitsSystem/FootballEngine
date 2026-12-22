@@ -384,7 +384,7 @@ module ModEditorView =
         (action: unit -> unit)
         : Element =
         hstack
-            ([ width 300f
+            ([ widthFill
                height 128f
                padding 18f
                cornerRadius 10f
@@ -438,7 +438,7 @@ module ModEditorView =
             | _ -> "MOD"
 
         hstack
-            [ width 260f
+            [ widthFill
               paddingHorizontal 14f
               paddingVertical 12f
               gap 12f
@@ -472,14 +472,14 @@ module ModEditorView =
                   if empty <> "" then
                       hint empty
               else
-                  hstack [ widthFill; wrap Wrap.Wrap; gap 10f ] tiles ]
+                  Ui.cards 240f tiles ]
 
     let private startView (state: ModEditorState) (dispatch: Msg -> unit) : Element =
         let userMods = state.Library |> List.filter (fun entry -> not entry.IsBuiltin)
         let baseWorld = state.Library |> List.filter _.IsBuiltin
 
         vstack
-            [ widthFill; gap 28f; maxWidth 1100f ]
+            [ widthFill; gap 28f ]
             [ vstack
                   [ gap 4f; widthFill ]
                   [ Ui.label (Palette.display 26f Palette.textMain) (tr TranslationKey.ModEditorWorkshopTitle) []
@@ -489,8 +489,8 @@ module ModEditorView =
               | Some error -> Banner.create Tone.Warning (UiIcons.glyph IconKind.AlertTriangle) error "" []
               | None -> ()
 
-              hstack
-                  [ gap 12f; wrap Wrap.Wrap ]
+              Ui.cards
+                  260f
                   [ if state.HasDraft then
                         actionCard
                             IconKind.FilePencil
@@ -1507,7 +1507,7 @@ module ModEditorView =
                         Identity = value |> Option.map Philosophy.code }))
 
         vstack
-            [ widthFill; gap 14f; maxWidth 1100f ]
+            [ widthFill; gap 14f ]
             [ Card.create
                   [ widthFill; gap 12f; padding 16f ]
                   [ hstack

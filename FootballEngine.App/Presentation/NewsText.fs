@@ -695,19 +695,26 @@ module NewsText =
                 else
                     es' $"baja {-places} puestos" $"drops {-places} places"
 
+            // Level on points or a single point apart are the tables people talk about; "0 points clear" is not a sentence.
+            let lead =
+                match gap with
+                | 0 -> es' "comparte los puntos con el segundo" "level on points with second"
+                | 1 -> es' "le saca un punto al segundo" "a point clear of second"
+                | _ -> es' $"le saca {gap} puntos al segundo" $"{gap} points clear of second"
+
             [ ("Tras la fecha en {competition}: {mover} {move}",
-               "{leader} sigue arriba con {gap} puntos de ventaja sobre el segundo.",
+               "{leader} sigue arriba y {lead}.",
                "After the round in {competition}: {mover} {move}",
-               "{leader} stay on top, {gap} points clear of second.")
+               "{leader} stay on top, {lead}.")
               ("Movimientos en {competition}: {mover} se mueve con fuerza",
-               "En la cima, {leader} aventaja por {gap} puntos.",
+               "En la cima, {leader} {lead}.",
                "Movers in {competition}: {mover} on the move",
-               "At the top, {leader} lead by {gap} points.") ],
+               "{leader} are top, {lead}.") ],
             [ "competition", competitionName gs c
               "mover", club mover
               "move", moveWord
               "leader", club leader
-              "gap", n gap ]
+              "lead", lead ]
         | NewsKind.TableWatch(c, me, rival, place, gap) ->
             let standing =
                 if gap = 0 then

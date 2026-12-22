@@ -128,7 +128,6 @@ module AppTypes =
 
     type FinanceState =
         { SelectedOperationId: string option
-          ShowObligations: bool
           LedgerFilter: FinanceLedgerFilter
           LedgerSort: FinanceLedgerSort }
 
@@ -320,7 +319,6 @@ module AppTypes =
           Training = { SelectedPlayer = None }
           Finance =
             { SelectedOperationId = None
-              ShowObligations = true
               LedgerFilter = AllLedgerEntries
               LedgerSort = NewestLedgerFirst }
           Calendar =

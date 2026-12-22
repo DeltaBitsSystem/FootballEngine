@@ -32,7 +32,36 @@ module CompetitionTests =
     let competitionTests =
         testList
             "Competition"
-            [ testCase "league schedule has no club collision"
+            [ testCase "a place's zone is the fate the season's end gives it"
+              <| fun _ ->
+                  let comp =
+                      { league with
+                          ClubIds = [ for id in 1..10 -> ClubId id ]
+                          Type =
+                              NationalLeague(
+                                  LeagueLevel 1,
+                                  { PointsForWin = 3
+                                    PointsForDraw = 1
+                                    Tiebreakers = [ GoalDifference ]
+                                    Promotion = [ AutomaticPromotion 2; PlayoffPromotion 1 ]
+                                    Relegation = [ AutomaticRelegation 1; PlayoffRelegation 1 ] }
+                              ) }
+
+                  Expect.equal
+                      [ for place in 1..10 -> Competition.zoneAt comp place ]
+                      [ TableZone.Promotion
+                        TableZone.Promotion
+                        TableZone.Playoff
+                        TableZone.Playoff
+                        TableZone.Middle
+                        TableZone.Middle
+                        TableZone.Middle
+                        TableZone.Playoff
+                        TableZone.Playoff
+                        TableZone.Relegation ]
+                      "automatic places, then the pair each playoff takes"
+
+              testCase "league schedule has no club collision"
               <| fun _ ->
                   let fixtures, _ =
                       FixtureGen.forLeague

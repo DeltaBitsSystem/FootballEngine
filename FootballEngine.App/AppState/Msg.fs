@@ -96,7 +96,6 @@ module AppMsgs =
         | SelectOperation of operationId: string option
         | SetLedgerFilter of FinanceLedgerFilter
         | SetLedgerSort of FinanceLedgerSort
-        | ToggleObligations
 
     type CalendarMsg =
         | SetView of CalendarView
