@@ -8,10 +8,14 @@ struct GrassVertexOutput {
     @location(5) @interpolate(flat) root: vec2<f32>,
 }
 
-// 180 x 180 cells of 9.5 cm, four triangular blades each: ~440 blades per square metre inside an 8.5 m radius.
-const GRASS_GRID: u32 = 180u;
-const GRASS_CELL: f32 = 0.095;
+// 224 x 224 cells of 7.8 cm, six triangular blades each: ~990 blades per square metre inside an 8.5 m radius. The turf
+// shader's relief already draws the sward; these are the tips that stand proud of it, break its silhouette and cover
+// the edge of a sole.
+const GRASS_GRID: u32 = 224u;
+const GRASS_CELL: f32 = 0.078;
 const GRASS_RADIUS: f32 = 8.5;
+const BLADE_GLOSS: f32 = 1.6;
+const BLADE_TRANSMIT: f32 = 0.16;
 
 @vertex fn grassVs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> GrassVertexOutput {
     // World-anchored cells retain blade identities when the close camera or ball moves across the pitch.
@@ -24,13 +28,14 @@ const GRASS_RADIUS: f32 = 8.5;
     let root = (vec2<f32>(cell) + jitter) * GRASS_CELL;
     let angle = materialHash(seed + vec2<i32>(7, 5)) * 6.28318530718;
     let across = vec2<f32>(cos(angle), sin(angle));
-    let height = 0.024 + materialHash(seed + vec2<i32>(43, 11)) * 0.018;
-    let width = 0.005 + materialHash(seed + vec2<i32>(3, 23)) * 0.003;
+    // Wet paint mats the blades it coats, so a line lies lower than the turf beside it instead of bristling.
+    let matted = select(1.0, 0.45, pitchPaintDistance(root) < 0.0);
+    let height = (0.016 + materialHash(seed + vec2<i32>(43, 11)) * 0.016) * matted;
+    let width = 0.0032 + materialHash(seed + vec2<i32>(3, 23)) * 0.0018;
     var coordinates = array<vec2<f32>, 3>(vec2<f32>(-0.5, 0.0), vec2<f32>(0.5, 0.0), vec2<f32>(0.0, 1.0));
     let coordinate = coordinates[vertex % 3u];
     // Blades lean with their mowing band (same rule as the turf shader), so close detail and stripes agree.
-    let band = sin((root.x + PITCH_HALF_LENGTH) / PITCH_MOWING_BAND * 3.14159265359);
-    let lean = select(-1.0, 1.0, band > 0.0);
+    let lean = mowingLean(root);
     // Wind: a slow travelling gust plus a per-blade flutter. Short match turf barely moves; tips more than roots.
     let time = camera.position.w;
     let gust = sin(dot(root, vec2<f32>(0.21, 0.13)) - time * 1.3) * 0.5 + 0.5;
@@ -55,21 +60,33 @@ const GRASS_RADIUS: f32 = 8.5;
 @fragment fn grassFs(input: GrassVertexOutput, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     // Pigment, paint and stripes come from the base turf so the blade field never reads as a different island.
     let footprint = max(length(dpdx(input.world)), length(dpdy(input.world)));
-    let uv = input.world.xz * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
-    let grass = grassSample(uv, dpdx(uv), dpdy(uv));
-    var base = grass.colour * mix(0.88, 1.10, input.tint);
+    let uv = input.root * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
+    // One blade is one plant: the tuft's own pigment, not whatever texel each of its pixels falls on.
+    let tuft = textureSampleLevel(surfaceAlbedo, surfaceSampler, uv, 0, 5.0).rgb;
+    var base = tuft * turfGrowth(input.root, footprint) * mix(0.80, 1.22, input.tint);
     // Older blades yellow at the tip; young ones stay saturated. Roots sit in the canopy's shade.
     base = mix(base, base * vec3<f32>(1.15, 1.08, 0.70), input.height * input.height * input.tint * 0.6);
     let normal = select(-input.bladeNormal, input.bladeNormal, front);
     // Paint coats the blades too, or they draw green and black specks over every line.
     if pitchPaintDistance(input.root) < 0.0 {
-        base = vec3<f32>(0.69, 0.70, 0.65);
+        base = PAINT_PIGMENT * mix(0.80, 1.0, input.tint);
     }
-    // A thin blade passes light to its far side, so neither face of it may fall to black.
-    // Darken blade roots slightly so close-up turf reads with real canopy depth rather than flat carpet.
-    let ao = mix(0.76, 1.0, input.height);
+    // Little light reaches the foot of a blade between its neighbours; the tip stands in the open.
+    let ao = mix(0.50, 1.0, input.height);
     let visibility = sunlightVisibility(input.world, vec3<f32>(0.0, 1.0, 0.0));
-    let radiance = shadeCanopy(base, normalize(normal * 0.22 + vec3<f32>(0.0, 1.0, 0.0)), input.world, 0.74, ao, visibility, 1.0);
+    var radiance = shadeCanopy(base, normalize(normal * 0.22 + vec3<f32>(0.0, 1.0, 0.0)), input.world, 0.74, ao, visibility, 1.0);
+    // A leaf is a thin waxed strip: its own tilt, not the sward's, decides where it glints, and with the sun behind it
+    // the light comes through yellow-green. Paint is matte and opaque, so a coated blade does neither.
+    if pitchPaintDistance(input.root) >= 0.0 {
+        let light = camera.sunAndEnvironment.xyz;
+        let view = normalize(camera.position.xyz - input.world);
+        let sun = camera.sunRadiance.rgb * visibility;
+        let leaf = normalize(input.bladeNormal + vec3<f32>(0.0, 0.55 * input.height + 0.5 * (input.tint - 0.5), 0.0));
+        let half = normalize(light + view);
+        let glint = pow(abs(dot(leaf, half)), 48.0) * (0.04 + 0.96 * pow(1.0 - clamp(dot(view, half), 0.0, 1.0), 5.0));
+        let through = abs(dot(leaf, light)) * select(0.0, 1.0, dot(leaf, light) * dot(leaf, view) < 0.0);
+        radiance += sun * input.height * (glint * BLADE_GLOSS + base * vec3<f32>(1.10, 1.20, 0.40) * through * BLADE_TRANSMIT);
+    }
     // Fade by coverage and by sub-pixel size so the field dissolves into the turf texture instead of shimmering.
     let fade = input.coverage * (1.0 - smoothstep(0.012, 0.03, footprint));
     return vec4<f32>(radiance, fade);

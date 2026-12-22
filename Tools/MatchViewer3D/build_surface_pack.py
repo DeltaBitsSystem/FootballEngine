@@ -33,13 +33,20 @@ concrete = {}
 for key, name in (('diff', 'concrete_albedo.png'), ('nor_gl', 'concrete_normal.png'), ('arm', 'concrete_orm.png')):
     concrete[key], record = load(KIT / name)
     sources.append(record)
-# Calibrate the rendered blades to the pitch's target linear colour while keeping per-blade variation.
+# Calibrate the rendered blades to the pitch's target linear colour while keeping per-blade variation. The target puts
+# sunlit turf where broadcast photographs put it on screen (sRGB red about 0.75 of green, blue about 0.4, luminance
+# 0.15 to 0.4); a darker, purer green is the first thing that reads as a painted floor.
+TURF_COLOUR = np.array([0.120, 0.183, 0.046])
 colour = grass['Color']
 linear = np.where(colour <= 0.04045, colour/12.92, ((colour+0.055)/1.055)**2.4)
-linear = np.clip((linear/linear.mean(axis=(0, 1)))**0.82 * [0.055, 0.115, 0.018], 0, 1)
+linear = linear/linear.mean(axis=(0, 1))
+# Half the hue spread of the modelled blades: straw and sheaths stay visible without speckling the near field.
+luminance = linear @ [0.2126, 0.7152, 0.0722]
+linear = luminance[..., None]*(linear/luminance[..., None])**0.5
+linear = np.clip(linear/linear.mean(axis=(0, 1)) * TURF_COLOUR, 0, 1)
 turf = np.where(linear <= 0.0031308, linear*12.92, 1.055*linear**(1/2.4)-0.055)
 normal = grass['NormalGL']
-arm = np.stack([grass['ARM'][..., 0], np.clip(grass['ARM'][..., 1], 0.78, 1), np.zeros((size, size))], axis=-1)
+arm = np.stack([grass['ARM'][..., 0], np.clip(grass['ARM'][..., 1], 0.78, 1), grass['ARM'][..., 2]], axis=-1)
 channels = {'albedo': [turf, concrete['diff']], 'normal': [normal, concrete['nor_gl']], 'arm': [arm, concrete['arm']]}
 outputs = []
 # Normal variance survives in roughness even after the normal itself is renormalized at each mip.
@@ -79,7 +86,7 @@ for kind, layers in channels.items():
     path.write_bytes(packed)
     outputs.append(dict(path=path.name, sha256=hashlib.sha256(packed).hexdigest(), bytes=len(packed)))
 (OUT/'manifest.json').write_text(json.dumps(dict(schema=1, size=size, layers=2, levels=11,
-    layout='mip-major/layer-major RGBA8', albedo='sRGB', normal='OpenGL tangent-space', arm='AO/roughness/metallic linear',
+    layout='mip-major/layer-major RGBA8', albedo='sRGB', normal='OpenGL tangent-space', arm='AO/roughness/metallic linear; the turf layer holds canopy height instead of metallic',
     mipFiltering='linear-light albedo; normalized normals; GGX alpha-squared roughness with accumulated normal variance',
     materials=['FootballEngine turf: 1.0 metre/tile, pitch colour calibration', 'FootballEngine kit concrete: 2 metres/tile'],
     author='FootballEngine', license='LicenseRef-FootballEngine',

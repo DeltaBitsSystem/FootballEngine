@@ -11,6 +11,11 @@ const BOWL_GAIN: f32 = 2.1;
 const OPEN_NEUTRAL: f32 = 0.75;
 const OPEN_AIR: f32 = 0.0;
 const IN_BOWL: f32 = 1.0;
+// In shade the clear sky's blue meets light bounced off sunlit turf, stands and people, and a broadcast camera is
+// balanced between the two. The map holds only the sky, which alone turns white posts and lines cyan.
+const SHADE_NEUTRAL: f32 = 0.80;
+// The same bounce, as energy: shaded turf keeps its colour instead of falling to black.
+const SHADE_GAIN: f32 = 1.70;
 const LUMINANCE: vec3<f32> = vec3<f32>(0.2126, 0.7152, 0.0722);
 
 fn groundBounce(radiance: vec3<f32>, downward: f32, neutral: f32, gain: f32) -> vec3<f32> {
@@ -58,10 +63,10 @@ fn shadeMaterial(base: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let integratedBrdf = textureSampleLevel(environmentBrdf, environmentSampler, lookup, 0.0).rg;
     let grazing = max(vec3<f32>(1.0 - filteredRoughness), f0);
     let environmentFresnel = f0 + (grazing - f0) * pow(1.0 - nv, 5.0);
-    // Shadowed turf and players under a stadium roof still receive open-sky diffuse skylight; a restrained cool lift
-    // keeps shadows broadcast-readable without turning white goalposts or pitch lines cyan-blue.
-    let shadowSkyFill = mix(vec3<f32>(1.26, 1.30, 1.38), vec3<f32>(1.0), visibility);
-    let diffuseIbl = irradianceOverPi * base * (vec3<f32>(1.0) - environmentFresnel) * (1.0 - metallic) * shadowSkyFill;
+    // Faces turned from the sun are as shaded as faces under a roof, so both lose the cast; only the latter gain fill.
+    let sunlit = visibility * smoothstep(0.0, 0.25, nl);
+    let skyFill = mix(irradianceOverPi, vec3<f32>(dot(irradianceOverPi, LUMINANCE)), SHADE_NEUTRAL * (1.0 - sunlit)) * mix(SHADE_GAIN, 1.0, visibility);
+    let diffuseIbl = skyFill * base * (vec3<f32>(1.0) - environmentFresnel) * (1.0 - metallic);
     let specularIbl = radiance * (f0 * integratedBrdf.x + integratedBrdf.y);
     // Cavity AO attenuates diffuse light; grazing reflections need view/roughness-aware specular occlusion.
     let specularOcclusion = clamp(pow(nv + ao, exp2(-16.0 * filteredRoughness - 1.0)) - 1.0 + ao, 0.0, 1.0);

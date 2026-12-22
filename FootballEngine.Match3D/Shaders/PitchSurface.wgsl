@@ -1,10 +1,29 @@
 struct GrassSample {
     colour: vec3<f32>,
     normal: vec3<f32>,
+    // Ambient occlusion, roughness, and canopy height as a share of CANOPY_DEPTH's full depth.
     properties: vec3<f32>,
 }
 
-fn grassSample(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> GrassSample {
+// The three randomly shifted copies of the tile that meet at this point, and how much each shows.
+struct GrassTiles {
+    offsets: array<vec2<f32>, 3>,
+    weights: vec3<f32>,
+    dominant: u32,
+}
+
+// How sharply one copy takes over from the next. Plain averages of three swards wash out every blade.
+const TILE_SHARPNESS: f32 = 4.0;
+// Depth the relief march gives the sward. Match turf is cut near 25 mm; soles press the top few of them.
+const CANOPY_DEPTH: f32 = 0.022;
+const RELIEF_STEPS: i32 = 8;
+const CANOPY_SHADOW_STEPS: i32 = 4;
+// Relief pays for itself while a pixel is smaller than a tuft; past that the mips already average the parallax out.
+const RELIEF_FADE: vec2<f32> = vec2<f32>(0.012, 0.030);
+// Mean sunlight the canopy lets through to itself, used where single blades are no longer resolved.
+const CANOPY_SUN: f32 = 0.84;
+
+fn grassTiles(uv: vec2<f32>) -> GrassTiles {
     // Continuous triangular blending hides repeated tufts without UV seams or changing mip footprints.
     let skew = vec2<f32>(uv.x - uv.y * 0.577350269, uv.y * 1.154700538) * 0.22;
     let cell = vec2<i32>(floor(skew));
@@ -15,19 +34,112 @@ fn grassSample(uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> GrassSample {
         vertices = array<vec2<i32>, 3>(cell + vec2<i32>(1, 1), cell + vec2<i32>(0, 1), cell + vec2<i32>(1, 0));
         weights = vec3<f32>(f.x + f.y - 1.0, 1.0 - f.x, 1.0 - f.y);
     }
-    var result: GrassSample;
-    result.colour = vec3<f32>(0.0);
-    result.normal = vec3<f32>(0.0);
-    result.properties = vec3<f32>(0.0);
+    var tiles: GrassTiles;
+    weights = pow(weights, vec3<f32>(TILE_SHARPNESS));
+    tiles.weights = weights / (weights.x + weights.y + weights.z);
     for (var i = 0u; i < 3u; i += 1u) {
-        let offset = vec2<f32>(materialHash(vertices[i]), materialHash(vertices[i] + vec2<i32>(17, 53))) * 31.0;
-        let coordinate = uv + offset;
-        result.colour += textureSampleGrad(surfaceAlbedo, surfaceSampler, coordinate, 0, dx, dy).rgb * weights[i];
-        result.normal += (textureSampleGrad(surfaceNormalMap, surfaceSampler, coordinate, 0, dx, dy).rgb * 2.0 - 1.0) * weights[i];
-        result.properties += textureSampleGrad(surfaceArm, surfaceSampler, coordinate, 0, dx, dy).rgb * weights[i];
+        tiles.offsets[i] = vec2<f32>(materialHash(vertices[i]), materialHash(vertices[i] + vec2<i32>(17, 53))) * 31.0;
+        if tiles.weights[i] > tiles.weights[tiles.dominant] {
+            tiles.dominant = i;
+        }
+    }
+    return tiles;
+}
+
+fn grassSample(tilesIn: GrassTiles, uv: vec2<f32>, dx: vec2<f32>, dy: vec2<f32>) -> GrassSample {
+    var tiles = tilesIn;
+    var result: GrassSample;
+    for (var i = 0u; i < 3u; i += 1u) {
+        // Sharpened weights leave most points with one visible copy; the others are not worth three fetches each.
+        if tiles.weights[i] < 0.02 {
+            continue;
+        }
+        let coordinate = uv + tiles.offsets[i];
+        result.colour += textureSampleGrad(surfaceAlbedo, surfaceSampler, coordinate, 0, dx, dy).rgb * tiles.weights[i];
+        result.normal += (textureSampleGrad(surfaceNormalMap, surfaceSampler, coordinate, 0, dx, dy).rgb * 2.0 - 1.0) * tiles.weights[i];
+        result.properties += textureSampleGrad(surfaceArm, surfaceSampler, coordinate, 0, dx, dy).rgb * tiles.weights[i];
     }
     result.normal = normalize(result.normal);
     return result;
+}
+
+fn canopyHeight(uv: vec2<f32>, level: f32) -> f32 {
+    return textureSampleLevel(surfaceArm, surfaceSampler, uv, 0, level).b;
+}
+
+struct CanopyHit {
+    // Shift from the point on the turf plane to the blade the eye really meets, in tile coordinates.
+    shift: vec2<f32>,
+    sun: f32,
+}
+
+// Follows the view ray down through the sward until it meets a blade, then looks back up towards the sun. Every pixel
+// near the lens finds its own blade, its own gap and its own small shadow, at a density no blade geometry could draw.
+fn canopyRelief(uv: vec2<f32>, view: vec3<f32>, footprint: f32) -> CanopyHit {
+    let level = max(log2(footprint / PITCH_GRASS_TILE * f32(textureDimensions(surfaceArm).x)) - 0.5, 0.0);
+    // Near the horizon the ray would cross many tufts per step and tear, so its slope is bounded.
+    let slope = view.xz * vec2<f32>(-1.0, 1.0) / max(view.y, 0.30) * CANOPY_DEPTH / PITCH_GRASS_TILE;
+    var depth = 0.0;
+    var above = 1.0 - canopyHeight(uv, level);
+    var before = above;
+    let stride = 1.0 / f32(RELIEF_STEPS);
+    for (var i = 0; i < RELIEF_STEPS && above > depth; i += 1) {
+        before = above - depth;
+        depth += stride;
+        above = 1.0 - canopyHeight(uv + slope * depth, level);
+    }
+    // One secant step lands between the last two layers, so the steps do not show as terraces.
+    let past = depth - above;
+    depth -= stride * clamp(past / max(past + before, 0.0001), 0.0, 1.0);
+    var hit: CanopyHit;
+    hit.shift = slope * depth;
+    let light = camera.sunAndEnvironment.xyz;
+    let climb = light.xz * vec2<f32>(1.0, -1.0) / max(light.y, 0.25) * CANOPY_DEPTH / PITCH_GRASS_TILE;
+    var blocked = 0.0;
+    for (var i = 1; i <= CANOPY_SHADOW_STEPS; i += 1) {
+        let rise = 0.5 * f32(i) / f32(CANOPY_SHADOW_STEPS);
+        blocked = max(blocked, canopyHeight(uv + hit.shift + climb * rise, level) - (1.0 - depth) - rise);
+    }
+    // Thin blades pass part of the light, so even a covered one keeps some sun.
+    hit.sun = 1.0 - 0.85 * smoothstep(0.0, 0.26, blocked);
+    return hit;
+}
+
+// Clumps: the tile read again at a larger size, always from a mip coarse enough to have lost its blades. Enlarged
+// blades are the tell of a stretched floor texture; only the soft unevenness between tufts may be reused.
+const CLUMP_TILE: f32 = 5.3;
+const CLUMP_LEVEL: f32 = 4.0;
+const CLUMP_CONTRAST: f32 = 0.55;
+
+// Growth over the ground, as a tint on the tile's pigment. Shared by the turf and the blades that stand on it.
+fn turfGrowth(point: vec2<f32>, footprint: f32) -> vec3<f32> {
+    let mean = textureSampleLevel(surfaceAlbedo, surfaceSampler, vec2<f32>(0.5), 0, 10.0).rgb;
+    // Turned so no repeat lines up with the pitch's own straight lines.
+    let turned = mat2x2<f32>(0.825, 0.565, -0.565, 0.825) * point / CLUMP_TILE;
+    let level = max(log2(footprint / CLUMP_TILE * f32(textureDimensions(surfaceAlbedo).x)), CLUMP_LEVEL);
+    let clump = textureSampleLevel(surfaceAlbedo, surfaceSampler, turned, 0, level).rgb / mean;
+    var tint = mix(vec3<f32>(1.0), clump, CLUMP_CONTRAST);
+    let growth = materialNoise(point * 0.37 + vec2<f32>(13.7, -8.1)) * 0.6 + materialNoise(point * 1.25 + vec2<f32>(-4.3, 23.6)) * 0.4;
+    tint *= mix(vec3<f32>(0.95, 0.965, 0.94), vec3<f32>(1.045, 1.03, 1.01), smoothstep(0.2, 0.8, growth));
+    // Real pitches vary in hue, not only brightness: lusher patches beside drier yellow-green ones over tens of
+    // metres, which is what an aerial camera reads as a living surface.
+    let hue = materialNoise(point * 0.045 + vec2<f32>(31.0, -12.0)) * 0.7 + materialNoise(point * 0.16 + vec2<f32>(-3.0, 8.0)) * 0.3;
+    return tint * mix(vec3<f32>(1.05, 1.01, 0.94), vec3<f32>(0.95, 1.0, 1.02), smoothstep(0.3, 0.7, hue));
+}
+
+// Which way the mower left the blades at this point, from -1 to 1 across a band, zero along its edge.
+fn mowingLean(point: vec2<f32>) -> f32 {
+    let across = (point.x + PITCH_HALF_LENGTH) / PITCH_MOWING_BAND;
+    let edge = round(across);
+    // Each pass is steered by hand: its edge wanders a few centimetres over metres, and tufts straddle the cut.
+    let wander = (materialNoise(vec2<f32>(point.y * 0.23, edge * 7.31)) - 0.5) * 0.14
+        + (materialNoise(vec2<f32>(point.y * 1.9, edge * 3.77)) - 0.5) * 0.05
+        + (materialNoise(point * 11.0) - 0.5) * 0.12;
+    let placed = across + wander / PITCH_MOWING_BAND;
+    let lean = smoothstep(-0.05, 0.05, sin(placed * 3.14159265359)) * 2.0 - 1.0;
+    // Neither two passes nor all of one press the grass equally.
+    let pressed = materialHash(vec2<i32>(i32(floor(placed)), 41));
+    return lean * (0.90 + 0.10 * pressed) * (0.90 + 0.20 * materialNoise(point * 0.55 + vec2<f32>(3.1, 17.9)));
 }
 
 fn pitchSegmentDistance(point: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
@@ -87,61 +199,57 @@ fn paintFilterWidth(point: vec2<f32>, paintDistance: f32, dx: vec2<f32>, dy: vec
     return max(width * 0.65, 0.0005);
 }
 
+// Water-based line paint, slightly warm and never the pure white of a screen colour.
+const PAINT_PIGMENT: vec3<f32> = vec3<f32>(0.71, 0.715, 0.67);
+const PAINT_GAP_COVER: f32 = 0.45;
+
 fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
-    let uv = world.xz * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
-    let grass = grassSample(uv, dx.xz * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE, dy.xz * vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE);
+    let toTile = vec2<f32>(1.0, -1.0) / PITCH_GRASS_TILE;
+    let uv = world.xz * toTile;
     let footprint = max(length(dx.xz), length(dy.xz));
+    let view = normalize(camera.position.xyz - world);
+    var tiles = grassTiles(uv);
+    let reliefFade = 1.0 - smoothstep(RELIEF_FADE.x, RELIEF_FADE.y, footprint);
+    var hit = CanopyHit(vec2<f32>(0.0), CANOPY_SUN);
+    if reliefFade > 0.0 {
+        hit = canopyRelief(uv + tiles.offsets[tiles.dominant], view, footprint);
+        hit.shift *= reliefFade;
+        hit.sun = mix(CANOPY_SUN, hit.sun, reliefFade);
+    }
+    let grass = grassSample(tiles, uv + hit.shift, dx.xz * toTile, dy.xz * toTile);
     let bladeDetail = 1.0 - smoothstep(0.025, 0.14, footprint);
-    var normal = normalize(vec3<f32>(grass.normal.x * 0.50, grass.normal.z, -grass.normal.y * 0.50));
-    var base = grass.colour;
-    let clumps = materialNoise(world.xz * 0.65);
-    let broad = materialNoise(world.xz * 0.11);
-    // Broadcast views resolve patches of growth, not individual blades; keep variation in metre-scale pigment.
-    let growth = materialNoise(world.xz * 0.37 + vec2<f32>(13.7, -8.1));
-    let fineGrowth = materialNoise(world.xz * 1.25 + vec2<f32>(-4.3, 23.6));
-    let growthBlend = smoothstep(0.25, 0.78, growth * 0.72 + fineGrowth * 0.28);
-    base *= 0.90 + 0.12 * clumps + 0.08 * broad;
-    base *= mix(vec3<f32>(0.93, 0.96, 0.87), vec3<f32>(1.05, 1.02, 0.95), growthBlend);
-    // Distant turf keeps a grain: blade tufts (~8 cm) and sward texture (~30 cm) that the 1 m tile loses once it is
-    // mip-filtered. Each octave fades out as its size drops below a pixel, so far grass stays fine but never sparkles.
-    let tuftFade = 1.0 - smoothstep(0.03, 0.09, footprint);
-    let swardFade = 1.0 - smoothstep(0.10, 0.35, footprint);
-    let tuft = (materialNoise(world.xz * 12.5 + vec2<f32>(5.1, 2.7)) - 0.5) * tuftFade;
-    let sward = (materialNoise(world.xz * 3.3 + vec2<f32>(-7.7, 1.9)) - 0.5) * swardFade;
-    base *= 1.0 + 0.16 * tuft + 0.12 * sward;
-    // Real pitches vary in hue, not only brightness: lusher blue-green patches beside drier yellow-green ones over
-    // tens of metres, which is what an aerial camera reads as a living surface.
-    let hue = materialNoise(world.xz * 0.045 + vec2<f32>(31.0, -12.0)) * 0.7 + materialNoise(world.xz * 0.16 + vec2<f32>(-3.0, 8.0)) * 0.3;
-    base *= mix(vec3<f32>(1.06, 1.03, 0.82), vec3<f32>(0.92, 1.0, 1.08), smoothstep(0.3, 0.7, hue));
+    var normal = normalize(vec3<f32>(grass.normal.x * 0.72, grass.normal.z, -grass.normal.y * 0.72));
+    var base = grass.colour * turfGrowth(world.xz, footprint);
 
     // Mowing stripes are not paint: the mower travels across the pitch (along z) and leaves the blades of each band
     // leaning one way. A band looks light when its blades lean away from the viewer (we see their lit, waxy upper
-    // sides) and dark when they lean towards us (shadowed tips). A subtle longitudinal cross-cut adds broadcast depth.
-    let fray = (materialNoise(vec2<f32>(world.z * 1.7, 9.4)) - 0.5) * 0.008;
-    let bandPosition = (world.x + PITCH_HALF_LENGTH) / PITCH_MOWING_BAND + fray;
-    let leanSign = smoothstep(-0.02, 0.02, sin(bandPosition * 3.14159265359)) * 2.0 - 1.0;
+    // sides) and dark when they lean towards us (shadowed tips). A second, lighter pass along the pitch crosses the
+    // first, which gives the checkerboard of a well kept ground.
+    let leanSign = mowingLean(world.xz);
     let crossBand = (world.z + PITCH_HALF_WIDTH) / (PITCH_MOWING_BAND * 1.15);
-    let crossSign = smoothstep(-0.03, 0.03, sin(crossBand * 3.14159265359)) * 2.0 - 1.0;
+    let crossSign = smoothstep(-0.12, 0.12, sin(crossBand * 3.14159265359)) * 2.0 - 1.0;
     let onPitch = surface != 3u;
     let lean = select(0.0, leanSign, onPitch);
     let crossLean = select(0.0, crossSign, onPitch);
-    let view = normalize(camera.position.xyz - world);
     let viewFlat = normalize(vec2<f32>(view.x, view.z) + vec2<f32>(1e-4, 0.0));
     // Grazing views see more blade side, so the stripe contrast grows as the camera lowers.
     let grazing = 1.0 - clamp(view.y, 0.0, 1.0);
     // From overhead the view no longer separates the bands; the sun does: bands leaning towards it reflect more.
     let sunSide = select(-1.0, 1.0, camera.sunAndEnvironment.z >= 0.0);
-    let stripe = -lean * viewFlat.y * (0.062 + 0.105 * grazing)
-        + lean * sunSide * 0.082 * (1.0 - grazing)
-        + crossLean * (-viewFlat.x * 0.022 + 0.012);
+    let stripe = -lean * viewFlat.y * (0.050 + 0.075 * grazing)
+        + lean * sunSide * 0.070 * (1.0 - grazing)
+        - crossLean * viewFlat.x * (0.040 + 0.065 * grazing)
+        + crossLean * 0.040 * (1.0 - grazing);
     // Surround apron turf is cut shorter and reads slightly darker so the playing pitch frames cleanly.
     let apronScale = select(0.84, 1.0, onPitch);
     base *= (1.0 + stripe) * apronScale;
     // The leaning canopy also faces the sun differently: tilt the shading normal with the blades.
-    normal = normalize(normal + vec3<f32>(crossLean * 0.05, 0.0, lean * 0.24));
+    normal = normalize(normal + vec3<f32>(crossLean * 0.11, 0.0, lean * 0.10));
 
     // Match wear: goalkeeper stance zone, penalty spots, centre spot and linesman touchline tracks.
-    let wearNoise = 0.50 + 0.35 * growth + 0.15 * clumps;
+    // Studs open the sward tuft by tuft: wear follows the clumps and shows first where the canopy is low.
+    let scuff = materialNoise(world.xz * 2.3) * 0.5 + materialNoise(world.xz * 9.0 + vec2<f32>(6.3, 1.2)) * 0.5;
+    let wearNoise = 0.25 + 1.0 * scuff + 0.35 * (0.42 - grass.properties.b) * bladeDetail;
     let goalDistance = vec2<f32>((abs(world.x) - (PITCH_HALF_LENGTH - 1.4)) / 3.4, world.z / 4.2);
     let goalWear = exp(-dot(goalDistance, goalDistance) * 1.6);
     let penaltySpotPos = vec2<f32>(PITCH_HALF_LENGTH - PITCH_PENALTY_SPOT_DISTANCE, 0.0);
@@ -151,11 +259,12 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     let assistantTrack = exp(-pow((abs(world.z) - (PITCH_HALF_WIDTH + 0.85)) / 0.65, 2.0))
         * smoothstep(0.0, 6.0, PITCH_HALF_LENGTH - abs(world.x));
     let wear = clamp(max(max(goalWear * 0.42, penWear * 0.22), max(centreWear * 0.09, assistantTrack * 0.18)) * wearNoise, 0.0, 0.55);
-    base = mix(base, vec3<f32>(0.13, 0.095, 0.036), wear);
+    base = mix(base, vec3<f32>(0.150, 0.118, 0.062), wear);
 
     let paintDistance = pitchPaintDistance(world.xz);
     let filterWidth = paintFilterWidth(world.xz, paintDistance, dx.xz, dy.xz, footprint);
-    let edgeVariation = (materialNoise(world.xz * 95.0) - 0.5) * 0.003 * bladeDetail;
+    // The sprayer's edge lands on separate blades, so up close it is ragged by a blade or two.
+    let edgeVariation = ((materialNoise(world.xz * 160.0) - 0.5) * 0.012 + (materialNoise(world.xz * 34.0) - 0.5) * 0.010) * bladeDetail;
     // Integrating the narrow stroke preserves subpixel paint instead of fattening far-away lines.
     let inner = smoothstep(-filterWidth, filterWidth, paintDistance + PITCH_HALF_STROKE + PITCH_HALF_STROKE);
     let outer = smoothstep(-filterWidth, filterWidth, paintDistance + edgeVariation);
@@ -164,14 +273,18 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
     let spotWidth = max(footprint * 0.65, 0.0005);
     let spotCoverage = 1.0 - smoothstep(-spotWidth, spotWidth, spotDistance);
     let paint = max(clamp(inner - outer, 0.0, 1.0), spotCoverage);
-    let pigment = vec3<f32>(0.76, 0.77, 0.72) * (0.92 + 0.08 * grass.properties.r);
-    base = mix(base, pigment, paint * (0.96 + 0.04 * grass.properties.r));
+    // Paint sits on the blades it reached: gaps between tufts stay green, and boots thin it where play is heaviest.
+    let reached = mix(PAINT_GAP_COVER, 1.0, smoothstep(0.08, 0.34, grass.properties.b));
+    let coat = reached * (0.90 + 0.10 * materialNoise(world.xz * 1.4 + vec2<f32>(8.8, 2.4))) * (1.0 - 0.45 * wear);
+    let pigment = PAINT_PIGMENT * (0.86 + 0.14 * grass.properties.r / 0.53);
+    base = mix(base, min(pigment, vec3<f32>(0.80)), paint * coat);
     // Paint coats blades: it retains the grass normal and local occlusion rather than becoming a floating white ribbon.
     // Blades leaning away expose their smoother waxy cuticle; worn soil and paint stay matte.
     let stripeRoughness = clamp(grass.properties.g - stripe * 0.28 + wear * 0.14, 0.72, 0.98);
     let roughness = mix(stripeRoughness, 0.92, paint);
-    let ao = mix(0.80, 1.0, grass.properties.r);
-    let visibility = sunlightVisibility(world, vec3<f32>(0.0, 1.0, 0.0));
+    let ao = mix(0.42, 1.0, grass.properties.r);
+    // Paint fills the small gaps that would shade a bare sward.
+    let visibility = sunlightVisibility(world, vec3<f32>(0.0, 1.0, 0.0)) * mix(hit.sun, 1.0, 0.5 * paint);
     return shadeCanopy(base, normal, world, roughness, ao, visibility, 1.0 - paint);
 }
 
@@ -179,7 +292,7 @@ fn shadePitch(world: vec3<f32>, surface: u32, dx: vec3<f32>, dy: vec3<f32>) -> v
 // - translucency: looking towards the sun, light passes through the blades and they glow yellow-green;
 // - hotspot: with the sun behind the viewer the blades hide their own shadows and the canopy brightens;
 // - grazing shift: at low angles we see blade sides instead of soil gaps, lighter and a little yellower;
-// - cuticle sheen: the waxy blade surface adds a soft, bluish grazing highlight.
+// - cuticle sheen: the waxy blade surface adds a soft grazing highlight, tinted by the leaf it passes through.
 // `canopy` fades the effects out under paint, which coats the blades flat.
 fn shadeCanopy(baseIn: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness: f32, ao: f32, visibility: f32, canopy: f32) -> vec3<f32> {
     let light = camera.sunAndEnvironment.xyz;
@@ -192,8 +305,8 @@ fn shadeCanopy(baseIn: vec3<f32>, normal: vec3<f32>, world: vec3<f32>, roughness
     let back = pow(clamp(dot(-view, light), 0.0, 1.0), 4.0);
     let transmitted = base * vec3<f32>(0.85, 1.15, 0.45) * sun * back * (0.10 + 0.25 * sideView) * canopy;
     let hotspot = pow(clamp(dot(view, light), 0.0, 1.0), 12.0) * 0.18 * canopy;
-    let sheen = pow(1.0 - nv, 5.0) * 0.05 * canopy;
+    let sheen = pow(1.0 - nv, 5.0) * 0.035 * canopy;
     radiance += transmitted + base * sun * max(dot(normal, light), 0.0) * hotspot / 3.14159265359;
-    radiance += vec3<f32>(0.85, 0.92, 1.0) * sheen * (sun * 0.25 + camera.sunAndEnvironment.w * 0.2);
+    radiance += vec3<f32>(0.90, 1.0, 0.78) * sheen * (sun * 0.25 + camera.sunAndEnvironment.w * 0.2);
     return radiance;
 }

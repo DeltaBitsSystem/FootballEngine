@@ -1,11 +1,11 @@
 """Original pitch turf: thousands of modelled grass blades rendered top-down into a seamless PBR tile.
 
-    blender -b --factory-startup --python Tools/MatchViewer3D/Surfaces/author_turf.py -- [--res 1024] [--samples 32]
+    blender -b --factory-startup --python Tools/MatchViewer3D/Surfaces/author_turf.py -- [--res 1024] [--samples 16]
 
-The tile covers 1.0 m. Blades are instanced by Geometry Nodes on a 3x3 grid of the same seeded point set, so
-blades that cross an edge continue on the opposite side and the crop is seamless by construction.
+The tile covers 1.0 m. Blades are instanced by Geometry Nodes on a seeded point set whose border is repeated on the
+opposite side, so blades that cross an edge continue and the crop is seamless by construction.
 Passes are lighting-independent (diffuse colour, normals, ambient occlusion), so nothing is baked twice at
-runtime. Output: Tools/MatchViewer3D/Surfaces/_passes/{albedo,normal,ao}.exr; run turf_pack.py for the PNG sources.
+runtime. Output: Tools/MatchViewer3D/Surfaces/_passes/{albedo,normal,ao,height}.exr; run turf_pack.py for the PNG sources.
 """
 
 import math
@@ -18,29 +18,70 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 SEED = 9127
 TILE = 1.0
+# 51 x 51 tillers of 26 shoots: a dense, closely mown match surface that hides nearly all of its thatch.
+TUFTS = 51 * 51
+BLADES_PER_TUFT = 26
+TUFT_RADIUS = 0.010
+STRAW = 0.035
+BLADE_HEIGHT = 0.030
+# Longest blade reach over the tile border, with margin.
+BORDER = 0.06
+# Height that maps to one in the height pass; the tallest upright blades just reach it.
+CANOPY_HEIGHT = 0.036
 
 
 def args():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     res = int(a[a.index("--res") + 1]) if "--res" in a else 1024
-    samples = int(a[a.index("--samples") + 1]) if "--samples" in a else 32
+    samples = int(a[a.index("--samples") + 1]) if "--samples" in a else 16
     return res, samples
 
 
+def field():
+    """Every blade of one tile as arrays: tufts of shoots that splay out from a shared crown.
+
+    Ryegrass grows in tillers, so blades cluster and share a tone. Independent uniform blades average to a flat
+    carpet a few centimetres up the mip chain; tufts keep structure at the sizes a broadcast camera resolves."""
+    rng = np.random.default_rng(SEED)
+    # A jittered grid, not free points: random crowns leave bare holes that the eye finds in every repeat.
+    side = math.isqrt(TUFTS)
+    grid = np.stack(np.meshgrid(np.arange(side), np.arange(side)), -1).reshape(-1, 2)
+    crowns = (grid + rng.uniform(-0.15, 1.15, (TUFTS, 2))) / side * TILE - TILE / 2
+    vigour = rng.normal(0, 1, TUFTS)
+    tone = rng.normal(0, 1, TUFTS)
+    heading = rng.uniform(0, 2 * math.pi, TUFTS)
+    owner = np.repeat(np.arange(TUFTS), BLADES_PER_TUFT)
+    n = len(owner)
+    offset = rng.normal(0, TUFT_RADIUS, (n, 2))
+    root = crowns[owner] + offset
+    # Wrapped into the tile, so the copies in render() continue every tuft across the border.
+    root = (root + TILE / 2) % TILE - TILE / 2
+    outward = np.arctan2(offset[:, 1], offset[:, 0])
+    # The blade bends towards its own +Y; it splays outward with enough scatter that no rosette reads as a flower.
+    yaw = np.where(rng.random(n) < 0.6, outward, heading[owner]) + rng.normal(0, 0.8, n) - math.pi / 2
+    tilt = np.clip(rng.normal(0.62, 0.28, n), 0.05, 1.25)
+    scale = np.clip(1 + 0.12 * vigour[owner] + rng.normal(0, 0.16, n), 0.55, 1.45)
+    shade = np.clip(0.48 + 0.13 * tone[owner] + rng.normal(0, 0.17, n), 0, 0.93)
+    # A few shoots per hundred have died back to straw, as in any mown sward.
+    shade[rng.random(n) < STRAW] = 1.0
+    return root, np.stack([-tilt, np.zeros(n), yaw], 1), scale, shade
+
+
 def blade_mesh():
-    """A 28 mm blade: tapered strip of 4 segments with a gentle bend, base at the origin."""
+    """A 30 mm blade: tapered strip with a folded midrib and a gentle bend, base at the origin."""
     me = bpy.data.meshes.new("blade")
     verts, faces = [], []
-    seg = 4
+    seg = 5
     for i in range(seg + 1):
         t = i / seg
-        w = 0.0017 * (1 - t) + 0.0002
-        bend = 0.006 * t * t
-        z = 0.028 * t
-        verts += [(-w, bend, z), (w, bend, z)]
+        w = 0.0018 * (1 - t ** 2.2) + 0.00015
+        bend = 0.009 * t * t
+        z = BLADE_HEIGHT * t
+        # The fold gives each half its own normal, which is what makes a blade catch light on one side.
+        verts += [(-w, bend, z), (0, bend - 0.25 * w, z), (w, bend, z)]
     for i in range(seg):
-        a = i * 2
-        faces.append((a, a + 1, a + 3, a + 2))
+        a = i * 3
+        faces += [(a, a + 1, a + 4, a + 3), (a + 1, a + 2, a + 5, a + 4)]
     me.from_pydata(verts, [], faces)
     obj = bpy.data.objects.new("blade", me)
     bpy.context.scene.collection.objects.link(obj)
@@ -49,34 +90,31 @@ def blade_mesh():
     mat.use_nodes = True
     nt = mat.node_tree
     bsdf = nt.nodes["Principled BSDF"]
-    # Per-blade colour from the instance's random value: young bright blades, older yellowed ones, dark bases.
+    # Per-blade pigment: old shaded blades, healthy ones, pale young ones, and straw at the very top of the ramp.
     attr = nt.nodes.new("ShaderNodeAttribute")
     attr.attribute_type = "INSTANCER"
     attr.attribute_name = "shade"
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     e = ramp.color_ramp.elements
-    e[0].position, e[0].color = 0.0, (0.030, 0.085, 0.012, 1)
-    e[1].position, e[1].color = 1.0, (0.085, 0.170, 0.030, 1)
-    mid = e.new(0.7)
-    mid.color = (0.065, 0.150, 0.022, 1)
+    e[0].position, e[0].color = 0.0, (0.026, 0.056, 0.012, 1)
+    e[1].position, e[1].color = 1.0, (0.230, 0.185, 0.085, 1)
+    for position, colour in ((0.45, (0.058, 0.108, 0.022, 1)), (0.93, (0.120, 0.185, 0.048, 1)), (0.96, (0.170, 0.170, 0.070, 1))):
+        e.new(position).color = colour
     nt.links.new(attr.outputs["Fac"], ramp.inputs["Fac"])
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     nt.links.new(tc.outputs["Object"], sep.inputs[0])
-    tip = nt.nodes.new("ShaderNodeMapRange")
-    tip.inputs["From Max"].default_value = 0.028
-    tip.inputs["To Min"].default_value = 0.55
-    tip.inputs["To Max"].default_value = 1.15
-    nt.links.new(sep.outputs["Z"], tip.inputs["Value"])
+    # The sheath at the foot of a blade is paler and yellower pigment, not shadow.
+    sheath = nt.nodes.new("ShaderNodeMapRange")
+    sheath.inputs["From Max"].default_value = 0.012
+    sheath.inputs["To Min"].default_value = 0.45
+    sheath.inputs["To Max"].default_value = 0.0
+    nt.links.new(sep.outputs["Z"], sheath.inputs["Value"])
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
-    mix.blend_type = "MULTIPLY"
-    mix.inputs[0].default_value = 1.0
+    nt.links.new(sheath.outputs["Result"], mix.inputs[0])
     nt.links.new(ramp.outputs["Color"], mix.inputs[6])
-    comb = nt.nodes.new("ShaderNodeCombineColor")
-    for i in range(3):
-        nt.links.new(tip.outputs["Result"], comb.inputs[i])
-    nt.links.new(comb.outputs[0], mix.inputs[7])
+    mix.inputs[7].default_value = (0.105, 0.120, 0.045, 1)
     nt.links.new(mix.outputs[2], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.78
     me.materials.append(mat)
@@ -97,8 +135,8 @@ def soil():
     n.inputs["Scale"].default_value = 60.0
     n.inputs["Detail"].default_value = 8.0
     r = nt.nodes.new("ShaderNodeValToRGB")
-    r.color_ramp.elements[0].color = (0.020, 0.030, 0.010, 1)
-    r.color_ramp.elements[1].color = (0.050, 0.060, 0.020, 1)
+    r.color_ramp.elements[0].color = (0.030, 0.026, 0.014, 1)
+    r.color_ramp.elements[1].color = (0.085, 0.070, 0.036, 1)
     nt.links.new(n.outputs["Fac"], r.inputs["Fac"])
     nt.links.new(r.outputs["Color"], bsdf.inputs["Base Color"])
     bsdf.inputs["Roughness"].default_value = 0.95
@@ -107,9 +145,24 @@ def soil():
 
 
 def blades(blade):
-    """Seeded points on one tile, copied to the 3x3 neighbourhood, each instancing a randomly posed blade."""
+    """The tile's blades and every copy that reaches over its border, instanced on one point mesh."""
+    root, rotation, scale, shade = field()
+    points, rotations, scales, shades = [], [], [], []
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            moved = root + np.array([dx, dy]) * TILE
+            # Copies carry the same pose, so a blade that crosses an edge meets its twin.
+            near = np.all(np.abs(moved) < TILE / 2 + BORDER, axis=1)
+            points.append(np.column_stack([moved[near], np.zeros(near.sum())]))
+            rotations.append(rotation[near]); scales.append(scale[near]); shades.append(shade[near])
+    points, rotations = np.concatenate(points), np.concatenate(rotations)
+    scales, shades = np.concatenate(scales), np.concatenate(shades)
     me = bpy.data.meshes.new("field")
-    me.from_pydata([(-TILE / 2, -TILE / 2, 0), (TILE / 2, -TILE / 2, 0), (TILE / 2, TILE / 2, 0), (-TILE / 2, TILE / 2, 0)], [], [(0, 1, 2, 3)])
+    me.vertices.add(len(points))
+    me.vertices.foreach_set("co", points.astype(np.float32).ravel())
+    for name, kind, field_name, values in (("pose", "FLOAT_VECTOR", "vector", rotations), ("size", "FLOAT", "value", scales),
+                                           ("tone", "FLOAT", "value", shades)):
+        me.attributes.new(name, kind, "POINT").data.foreach_set(field_name, values.astype(np.float32).ravel())
     obj = bpy.data.objects.new("field", me)
     bpy.context.scene.collection.objects.link(obj)
     gn = bpy.data.node_groups.new("turf", "GeometryNodeTree")
@@ -117,51 +170,29 @@ def blades(blade):
     gn.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
     N, L = gn.nodes, gn.links
     gi, go = N.new("NodeGroupInput"), N.new("NodeGroupOutput")
-    dist = N.new("GeometryNodeDistributePointsOnFaces")
-    # ~30k shoots per square metre: a dense, closely mown match surface.
-    dist.inputs["Density"].default_value = 30000.0
-    dist.inputs["Seed"].default_value = SEED
-    L.new(gi.outputs[0], dist.inputs["Mesh"])
-    join = N.new("GeometryNodeJoinGeometry")
-    for dx in (-1, 0, 1):
-        for dy in (-1, 0, 1):
-            tr = N.new("GeometryNodeTransform")
-            tr.inputs["Translation"].default_value = (dx * TILE, dy * TILE, 0)
-            L.new(dist.outputs["Points"], tr.inputs["Geometry"])
-            L.new(tr.outputs[0], join.inputs[0])
+
+    def named(name, kind):
+        node = N.new("GeometryNodeInputNamedAttribute")
+        node.data_type = kind
+        node.inputs["Name"].default_value = name
+        return node.outputs["Attribute"]
+
     inst = N.new("GeometryNodeInstanceOnPoints")
     info = N.new("GeometryNodeObjectInfo")
     info.inputs["Object"].default_value = blade
-    L.new(join.outputs[0], inst.inputs["Points"])
+    L.new(gi.outputs[0], inst.inputs["Points"])
     L.new(info.outputs["Geometry"], inst.inputs["Instance"])
-    # Random pose from the point id: the 3x3 copies share ids, so a blade crossing an edge matches its twin.
-    idn = N.new("GeometryNodeInputID")
-    rot = N.new("FunctionNodeRandomValue")
-    rot.data_type = "FLOAT_VECTOR"
-    rot.inputs["Min"].default_value = (-0.55, -0.55, 0.0)
-    rot.inputs["Max"].default_value = (0.55, 0.55, 2 * math.pi)
-    rot.inputs["Seed"].default_value = SEED + 1
-    L.new(idn.outputs[0], rot.inputs["ID"])
-    L.new(rot.outputs["Value"], inst.inputs["Rotation"])
-    sc = N.new("FunctionNodeRandomValue")
-    sc.data_type = "FLOAT"
-    sc.inputs["Min"].default_value = 0.65
-    sc.inputs["Max"].default_value = 1.25
-    sc.inputs["Seed"].default_value = SEED + 2
-    L.new(idn.outputs[0], sc.inputs["ID"])
-    L.new(sc.outputs["Value"], inst.inputs["Scale"])
-    shade = N.new("FunctionNodeRandomValue")
-    shade.data_type = "FLOAT"
-    shade.inputs["Seed"].default_value = SEED + 3
-    L.new(idn.outputs[0], shade.inputs["ID"])
+    L.new(named("pose", "FLOAT_VECTOR"), inst.inputs["Rotation"])
+    L.new(named("size", "FLOAT"), inst.inputs["Scale"])
     store = N.new("GeometryNodeStoreNamedAttribute")
     store.data_type = "FLOAT"
     store.domain = "INSTANCE"
     store.inputs["Name"].default_value = "shade"
     L.new(inst.outputs[0], store.inputs["Geometry"])
-    L.new(shade.outputs["Value"], store.inputs["Value"])
+    L.new(named("tone", "FLOAT"), store.inputs["Value"])
     L.new(store.outputs[0], go.inputs[0])
     obj.modifiers.new("turf", "NODES").node_group = gn
+    print("BLADES", len(root), "with borders", len(points))
     return obj
 
 
@@ -198,6 +229,16 @@ def _override(kind):
         vm.inputs[2].default_value = (0.5, 0.5, 0.5)
         nt.links.new(geo.outputs["Normal"], vm.inputs[0])
         nt.links.new(vm.outputs[0], em.inputs["Color"])
+    elif kind == "height":
+        # The pitch shader marches the view ray through this canopy height (PitchSurface.wgsl).
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        scale = nt.nodes.new("ShaderNodeMath")
+        scale.operation = "DIVIDE"
+        scale.inputs[1].default_value = CANOPY_HEIGHT
+        nt.links.new(geo.outputs["Position"], sep.inputs[0])
+        nt.links.new(sep.outputs["Z"], scale.inputs[0])
+        nt.links.new(scale.outputs[0], em.inputs["Color"])
     else:
         ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
         # Occlusion at blade scale: the crevices between shoots, not the whole tile.
@@ -229,7 +270,7 @@ def render(res, samples):
     scene.collection.objects.link(cam)
     scene.camera = cam
     vl = scene.view_layers[0]
-    for kind in ("normal", "ao"):
+    for kind in ("normal", "ao", "height"):
         vl.material_override = _override(kind)
         scene.render.filepath = os.path.join(HERE, "_passes", f"{kind}.exr")
         bpy.ops.render.render(write_still=True)

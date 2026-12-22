@@ -6,7 +6,7 @@
   "layout": "mip-major/layer-major RGBA8",
   "albedo": "sRGB",
   "normal": "OpenGL tangent-space",
-  "arm": "AO/roughness/metallic linear",
+  "arm": "AO/roughness/metallic linear; the turf layer holds canopy height instead of metallic",
   "mipFiltering": "linear-light albedo; normalized normals; GGX alpha-squared roughness with accumulated normal variance",
   "materials": [
     "FootballEngine turf: 1.0 metre/tile, pitch colour calibration",
@@ -18,15 +18,15 @@
   "sources": [
     {
       "path": "Tools/MatchViewer3D/Surfaces/turf_albedo.png",
-      "sha256": "a621fe130e51beb262b228353ec61455f45dd2b49f1b4bce9c8abbb579ea4f4a"
+      "sha256": "4e95e0193f8a7f99ba0c7c03c686476d338a1261509e6ce3021bddb560442de2"
     },
     {
       "path": "Tools/MatchViewer3D/Surfaces/turf_normal.png",
-      "sha256": "493c928f67e9d3764b6ff160e5f5cbee8f8679a1082f10ef9b213895ba6dcdfd"
+      "sha256": "7e953c98ab0ecdf751cb6a8f578db79ff837fe9023e642e88aeae6c15b73d4d8"
     },
     {
       "path": "Tools/MatchViewer3D/Surfaces/turf_arm.png",
-      "sha256": "e69dd05d0357bc7e10022d2a32b9cc796306e18014c054869df07e00977ad466"
+      "sha256": "769f498eea788c52084401f9c7847bd853eebe256613825ba16c921fe6a2da0a"
     },
     {
       "path": "FootballEngine.Client/Assets/MatchViewer/StadiumKit/Textures/concrete_albedo.png",
@@ -44,17 +44,17 @@
   "files": [
     {
       "path": "albedo.bin",
-      "sha256": "ecb1b6c62eb8e9aa677a0085d601f7de162ea7fe4f65e1f4492ab45418b4d9f8",
+      "sha256": "547401956594c709185e8822bd50472e42969866716bb614925baece3cf8d968",
       "bytes": 11184808
     },
     {
       "path": "normal.bin",
-      "sha256": "3614d783211c26dbeaedcc2e1e3b9299a0b2529a9df043cf33c22b9b4cbb88e1",
+      "sha256": "266da2fa8ca34152783d32931a7b6ddb1a149cd6071fde0fa028a1bb35afea4e",
       "bytes": 11184808
     },
     {
       "path": "arm.bin",
-      "sha256": "4d48c9f16e3bae5ca120d5d5ed39e288623b441d92939b5e68aa63a72a6689d2",
+      "sha256": "9302e17311dcb0dc0bdf25226060cc1328e5d91c61afe7c5b239d514eacb86fb",
       "bytes": 11184808
     }
   ]

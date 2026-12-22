@@ -119,7 +119,7 @@ def build(output,samples):
         atomic_write(output/name,data)
         authoring_files.append({'path':name,'sha256':sha(data)})
     radiance=(np.array(settings['directSun']['color'])*settings['directSun']['energy']).tolist()
-    presentation={'exposureStops':-.35,'environmentIntensity':.65,'sunDirection':sun.tolist(),'sunRadiance':radiance}
+    presentation={'exposureStops':-.05,'environmentIntensity':.65,'sunDirection':sun.tolist(),'sunRadiance':radiance}
     manifest={
         'schema':3,'width':128,'height':64,'layers':7,'specularLayers':6,'diffuseLayer':6,'lutSize':128,
         'skyWidth':2048,'skyHeight':1024,'samples':samples,'roughness':[0,.2,.4,.6,.8,1],
