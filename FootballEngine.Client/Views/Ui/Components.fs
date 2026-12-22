@@ -294,6 +294,31 @@ module Ui =
             maximum
             props
 
+    /// A bar for a value that may only be known as a range: solid up to what is certain, faint up to what is
+    /// possible. A known value fills it like any other bar.
+    let rangeBar (range: int * int) (maximum: int) (color: Color) (props: Prop list) : Element =
+        Drawing.create props (fun context ->
+            let bounds = context.Bounds
+            let radius = bounds.Height / 2f
+            // A stub this short reads as a dash, so a squeezed column keeps its figure and drops the bar.
+            let isReadable = bounds.Width >= 20f
+
+            let bar (value: int) (fillColor: Color) =
+                let share = min 1f (max 0f (float32 value / float32 (max 1 maximum)))
+
+                if isReadable && share > 0f then
+                    context.Canvas.DrawRoundedRect(
+                        { bounds with
+                            Width = bounds.Width * share },
+                        radius,
+                        Some(fill fillColor),
+                        None
+                    )
+
+            bar maximum Palette.bgElevated
+            bar (snd range) (color.WithOpacity 0.35f)
+            bar (fst range) color)
+
     let stars (count: int) : Element =
         hstack
             [ gap 3f; align Align.Center ]
@@ -355,10 +380,81 @@ module Ui =
                    [ grow 1f; textMaxLines 1 ] ]
              @ badgeElements)
 
+    /// The one distance between the blocks of a page, so every screen breathes the same.
+    let gutter = 16f
+
     let scrollPage (children: Element list) : Element =
         ScrollContainer.create
             [ widthFill; heightFill ]
-            [ vstack [ gap 16f; padding 24f; paddingBottom 34f; widthFill ] children ]
+            [ vstack [ gap gutter; padding 24f; paddingBottom 34f; widthFill ] children ]
+
+    /// A page whose last block takes the height the others leave, for a list and its detail that scroll apart.
+    let fixedPage (children: Element list) : Element =
+        vstack [ gap gutter; padding 24f; widthFill; heightFill ] children
+
+    /// Cards of the same kind: as many per row as fit, always filling the width.
+    let cards (minColumn: float32) (children: Element list) : Element =
+        autoGrid minColumn [ widthFill; gap gutter ] children
+
+    /// Side by side stacks of panels that drop to one column when `minColumn` no longer fits twice, which is what
+    /// a small window or a large interface scale gives.
+    let columns (minColumn: float32) (stacks: Element list list) : Element =
+        autoGrid
+            minColumn
+            [ widthFill; gap gutter; align Align.Start ]
+            [ for stack in stacks |> List.filter (List.isEmpty >> not) -> vstack [ widthFill; gap gutter ] stack ]
+
+    /// One line of a table. Rows and header built from the same `tracks` line up, and proportional tracks spread the
+    /// figures over the whole width instead of leaving a void between the name and the numbers.
+    let tableRow (tracks: Dim list) (props: Prop list) (cells: Element list) : Element =
+        grid
+            tracks
+            ([ widthFill
+               gap 12f
+               paddingHorizontal 16f
+               paddingVertical 8f
+               align Align.Center
+               borderBottom (stroke Palette.border) ]
+             @ props)
+            cells
+
+    let tableHeader (tracks: Dim list) (titles: string list) : Element =
+        tableRow
+            tracks
+            [ background (fill Palette.bgElevated); paddingVertical 9f ]
+            [ for title in titles ->
+                  label (Palette.bodyBold 10f Palette.textDim) (title.ToUpperInvariant()) [ textMaxLines 1 ] ]
+
+    /// The accent edge that marks the selected line of a list.
+    let selectionMark (selected: bool) (markHeight: float32) : Element =
+        hstack
+            [ width 3f
+              height markHeight
+              cornerRadius 2f
+              shrink 0f
+              background (fill (if selected then Palette.accent else Color.Transparent)) ]
+            []
+
+    /// A result as a coloured letter, from the point of view of the club it belongs to.
+    let resultChip (outcome: MatchOutcomeTag) (size: float32) : Element =
+        let letter, color =
+            match outcome with
+            | MatchOutcomeTag.Won -> TranslationKey.ResultLetterWin, Palette.success
+            | MatchOutcomeTag.Drawn -> TranslationKey.ResultLetterDraw, Palette.warning
+            | MatchOutcomeTag.Lost -> TranslationKey.ResultLetterLoss, Palette.danger
+
+        hstack
+            [ width size
+              height size
+              cornerRadius 6f
+              align Align.Center
+              justify Justify.Center
+              background (fill (color.WithOpacity 0.2f))
+              border (stroke (color.WithOpacity 0.53f)) ]
+            [ label
+                  (Palette.bodyBold (size * 0.42f) color)
+                  (Localization.resolve letter [])
+                  [ textAlign TextAlign.Center ] ]
 
     let entityLink
         (text: string)
@@ -421,3 +517,75 @@ module Ui =
         (props: Prop list)
         : Element =
         entityLink text style (Route.Country countryCode) dispatch props
+
+    let private flagCode (flagEmoji: string option) (countryCode: string) : string =
+        let decodeEmoji (value: string) =
+            let scalars = value.EnumerateRunes() |> Seq.map _.Value |> Seq.toArray
+
+            if
+                scalars.Length = 2
+                && scalars.[0] >= 0x1F1E6
+                && scalars.[0] <= 0x1F1FF
+                && scalars.[1] >= 0x1F1E6
+                && scalars.[1] <= 0x1F1FF
+            then
+                let first = char (int 'a' + (scalars.[0] - 0x1F1E6))
+                let second = char (int 'a' + (scalars.[1] - 0x1F1E6))
+                Some($"{first}{second}")
+            elif scalars.Length >= 5 && scalars.[0] = 0x1F3F4 then
+                let tag =
+                    scalars
+                    |> Array.skip 1
+                    |> Array.takeWhile (fun v -> v >= 0xE0061 && v <= 0xE007A)
+                    |> Array.map (fun v -> char (int 'a' + (v - 0xE0061)))
+                    |> System.String
+
+                match tag with
+                | "gbeng" -> Some "gb-eng"
+                | "gbsct" -> Some "gb-sct"
+                | "gbwls" -> Some "gb-wls"
+                | _ -> None
+            else
+                None
+
+        match flagEmoji |> Option.bind decodeEmoji with
+        | Some iso -> iso
+        | None ->
+            match countryCode.Trim().ToUpperInvariant() with
+            | "ARG" -> "ar"
+            | "AUS" -> "au"
+            | "BRA" -> "br"
+            | "CHI" -> "cl"
+            | "CHN" -> "cn"
+            | "COL" -> "co"
+            | "CRC" -> "cr"
+            | "EGY" -> "eg"
+            | "ENG" -> "gb-eng"
+            | "ESP" -> "es"
+            | "FIJ" -> "fj"
+            | "FRA" -> "fr"
+            | "GER" -> "de"
+            | "GHA" -> "gh"
+            | "GUA" -> "gt"
+            | "HON" -> "hn"
+            | "ITA" -> "it"
+            | "JPN" -> "jp"
+            | "KOR" -> "kr"
+            | "KSA" -> "sa"
+            | "MAR" -> "ma"
+            | "MEX" -> "mx"
+            | "NGA" -> "ng"
+            | "NZL" -> "nz"
+            | "PNG" -> "pg"
+            | "RSA" -> "za"
+            | "SCO" -> "gb-sct"
+            | "SOL" -> "sb"
+            | "URU" -> "uy"
+            | "USA" -> "us"
+            | "VAN" -> "vu"
+            | "WAL" -> "gb-wls"
+            | other when other.Length = 2 -> other.ToLowerInvariant()
+            | other -> other.ToLowerInvariant()
+
+    let flag (country: Country) (size: float32) : Element =
+        Flag.create (flagCode country.Flag country.Code) [ width size ]

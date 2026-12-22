@@ -15,6 +15,13 @@ module Formatters =
         elif v >= 1_000m then $"€{v / 1_000m:F0}K"
         else $"€{v:F0}"
 
+    /// What a move cost. A free one says so: "€0" reads as a missing figure.
+    let fee (amount: Money) : string =
+        if amount = Money.zero then
+            Localization.resolveVariant "free-transfer" "Libre" "Free" []
+        else
+            money amount
+
     let salary (v: Money) : string =
         Localization.resolveVariant "salary" "{money}/sem" "{money}/wk" [ "money", money v ]
 
@@ -70,28 +77,6 @@ module Formatters =
 
     let clubName (gs: GameState) (clubId: ClubId) =
         gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue "—"
-
-    let clubNameCheck = clubName
-
-    let clubDisplayName (gs: GameState) (clubId: ClubId) =
-        gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue "—"
-
-    let positionLine (position: Position) =
-        match position with
-        | GK -> 0
-        | DR
-        | DC
-        | DL
-        | WBR
-        | WBL -> 1
-        | DM
-        | MR
-        | MC
-        | ML -> 2
-        | AMR
-        | AMC
-        | AML
-        | ST -> 3
 
     let formationLabel (formation: Formation) =
         let es = Localization.active () = Locale.Es
