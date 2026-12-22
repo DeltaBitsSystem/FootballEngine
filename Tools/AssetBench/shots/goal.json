@@ -1,6 +1,10 @@
 {
   "shots": [
-    { "name": "goal-three-quarter", "second": 1, "eye": [47.5, 1.7, 4.2], "target": [53.0, 1.2, 0.0], "fov": 40 },
-    { "name": "goal-top-corner", "second": 1, "eye": [50.2, 1.8, 2.2], "target": [53.0, 2.35, 3.66], "fov": 35 }
+    { "name": "goal-three-quarter", "second": 1, "eye": [44.0, 1.7, 6.2], "target": [53.4, 1.15, 0.0], "fov": 48 },
+    { "name": "goal-top-corner", "second": 1, "eye": [50.2, 1.8, 2.2], "target": [53.0, 2.35, 3.66], "fov": 35 },
+    { "name": "goal-side", "second": 1, "eye": [52.2, 1.7, 11.5], "target": [53.6, 1.2, 1.5], "fov": 45 },
+    { "name": "goal-behind", "second": 1, "eye": [56.9, 1.7, 5.6], "target": [53.0, 1.1, -0.6], "fov": 60 },
+    { "name": "goal-foot", "second": 1, "eye": [51.2, 0.9, 2.4], "target": [52.6, 0.15, 3.72], "fov": 35 },
+    { "name": "goal-broadcast", "second": 1, "eye": [40.0, 18.0, 58.0], "target": [48.0, 0.5, 0.0], "fov": 22 }
   ]
 }

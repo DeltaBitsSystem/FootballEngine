@@ -1,0 +1,11 @@
+{
+  "shots": [
+    { "name": "broadcast", "second": 1, "eye": [0.0, 16.0, -48.0], "target": [0.0, 0.9, 0.0], "fov": 30 },
+    { "name": "players", "second": 1, "eye": [4.5, 2.3, -6.5], "target": [0.0, 0.9, 0.0], "fov": 32 },
+    { "name": "shirt", "second": 1, "eye": [1.8, 1.6, -2.4], "target": [0.0, 1.2, 0.0], "fov": 32 },
+    { "name": "turf", "second": 1, "eye": [6.0, 1.2, -10.0], "target": [7.5, 0.0, -6.0], "fov": 32 },
+    { "name": "behind-goal", "second": 1, "eye": [62.0, 9.0, 3.0], "target": [40.0, 0.0, 0.0], "fov": 48 },
+    { "name": "stand", "second": 1, "eye": [10.0, 3.0, 20.0], "target": [6.0, 5.0, 50.0], "fov": 32 },
+    { "name": "tactical", "second": 1, "eye": [0.0, 62.0, -60.0], "target": [0.0, 0.0, 0.0], "fov": 60 }
+  ]
+}

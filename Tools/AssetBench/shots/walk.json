@@ -1,0 +1,14 @@
+{
+  "shots": [
+    { "name": "arrive", "second": 1, "eye": [0.0, 1.7, 33.0], "target": [0.0, 1.5, 0.0], "fov": 55 },
+    { "name": "touchline", "second": 1, "eye": [12.0, 1.7, 34.6], "target": [-20.0, 0.6, 33.0], "fov": 55 },
+    { "name": "bench", "second": 1, "eye": [8.0, 1.7, 33.5], "target": [12.0, 1.0, 38.5], "fov": 55 },
+    { "name": "circle", "second": 1, "eye": [5.0, 1.7, -5.0], "target": [0.0, 1.1, 0.0], "fov": 55 },
+    { "name": "face-to-face", "second": 1, "eye": [1.35, 1.7, -1.45], "target": [0.1, 1.25, 0.2], "fov": 55 },
+    { "name": "look-down", "second": 1, "eye": [-1.5, 1.7, -1.5], "target": [-0.3, 0.0, -0.3], "fov": 55 },
+    { "name": "crouch-ball", "second": 1, "eye": [-0.9, 0.45, -0.9], "target": [0.0, 0.10, 0.0], "fov": 55 },
+    { "name": "goalmouth", "second": 1, "eye": [46.0, 1.7, -3.0], "target": [53.0, 1.1, 1.0], "fov": 55 },
+    { "name": "stand-front", "second": 1, "eye": [22.0, 1.7, 37.0], "target": [22.0, 3.2, 46.0], "fov": 55 },
+    { "name": "from-the-seats", "second": 1, "eye": [6.0, 9.5, 50.0], "target": [0.0, 0.0, 5.0], "fov": 55 }
+  ]
+}

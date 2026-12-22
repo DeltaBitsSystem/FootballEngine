@@ -205,8 +205,8 @@ def net_mask(nt, bsdf, tile):
 
 
 NET_CELL = 0.12  # stadium nets: 120 mm square mesh
-NET_CORD = 0.004  # 4 mm braided cord
-NET_KNOT = 0.0105  # knot diameter where cords cross
+NET_CORD = 0.005  # 5 mm braided cord, the heavy match grade that reads white from the stands
+NET_KNOT = 0.0125  # knot diameter where cords cross
 
 
 def net_mask_maps(res, tile):

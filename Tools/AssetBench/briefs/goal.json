@@ -1,7 +1,7 @@
 {
  "id": "goal",
- "summary": "Regulation goal frame: 7.32 x 2.44 m inside, 12 cm posts and crossbar, freestanding depth frame that the runtime net hangs from. White powder-coated aluminium.",
- "references": "Laws of the Game, Law 1: posts and crossbar of the same width and depth, not exceeding 12 cm, white. Stadium goals: elliptical or round 120 mm aluminium profiles, mitred welded top corners, ground frame and rear stanchions in 50 to 60 mm tube, net hooks or a clip channel along posts and crossbar.",
+ "summary": "Regulation goal frame: 7.32 x 2.44 m inside, 12 cm posts and crossbar, socketed into the ground, with a box net held by two free-standing poles and a white ground rail. White powder-coated aluminium.",
+ "references": "Laws of the Game, Law 1: posts and crossbar of the same width and depth, not exceeding 12 cm, white. Stadium goals: elliptical or round 120 mm aluminium profiles, mitred welded top corners, box net 2 m deep pulled back by cords from two free-standing dark poles, white ground rail along the hem, clip channel along posts and crossbar.",
  "source": {
   "kind": "kit-piece",
   "piece": "goal"
@@ -22,19 +22,18 @@
  },
  "materials": [
   "painted_steel:white",
-  "painted_steel:charcoal",
-  "galvanized"
+  "painted_steel:charcoal"
  ],
  "dimensions": {
   "min": [
-   -3.78,
-   -2.05,
-   0.0
+   -4.51,
+   -3.4,
+   -0.03
   ],
   "max": [
-   3.78,
-   0.06,
-   2.56
+   4.51,
+   0.07,
+   2.97
   ],
   "tolerance": 0.04
  },

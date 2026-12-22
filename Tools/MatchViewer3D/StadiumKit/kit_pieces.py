@@ -329,85 +329,103 @@ def roof_truss(lod=0, span=30.0, root_depth=4.0, tip_depth=1.2):
 
 
 GOAL_W, GOAL_H = 7.32, 2.44
-GOAL_FACE, GOAL_DEPTH = 0.12, 0.10
-GOAL_TUBE_R = 0.03  # 60 mm net-support tube: the thinnest that stays three pixels wide at broadcast distance
-GOAL_ROOF_Y, GOAL_BASE_Y = -0.9, -2.0
-GOAL_ROOF_Z = GOAL_H + GOAL_TUBE_R
-GOAL_RAIL_Z = 0.015
+# As thick as the painted line is wide (Law 1), so the foot covers the line edge to edge.
+GOAL_FACE, GOAL_DEPTH = 0.12, 0.12
+# The match engine stops the ball on a box this deep, so the net must be that box or shots pass through what is drawn.
+GOAL_NET_DEPTH = 2.0
+GOAL_NET_TOP = GOAL_H + 0.03
+GOAL_NET_LOW = 0.045
+# How far the top rear line hangs at its middle between the two poles.
+GOAL_LINE_SAG = 0.07
+GOAL_POLE = (GOAL_W / 2 + 0.80, -GOAL_NET_DEPTH - 1.35)
+GOAL_POLE_HEIGHT = 2.95
+GOAL_POLE_R = 0.038
+GOAL_CORD_R = 0.006
+GOAL_RAIL_R = 0.025
+# How far the free edges give between their fixed ends: the roof's sides sink, the rear corners bow towards the bar.
+GOAL_EDGE_SAG = 0.08
+GOAL_CORNER_BOW = 0.07
 
 
 def _goal_xc():
     return GOAL_W / 2 + GOAL_FACE / 2
 
 
-def goal(lod=0):
-    """FIFA goal, 7.32 x 2.44 m inside. Origin at the goal-line centre, net behind (-Y).
+# The net is clipped to the middle of each post's back, not to the edge of the opening.
+GOAL_NET_HALF = GOAL_W / 2 + GOAL_FACE / 2
 
-    Posts and crossbar are one mitred member of 120 x 100 mm elliptical section, as welded stadium goals are. The
-    depth frame (roof bars, rear stanchions, ground frame) carries the net; goal_net() hangs from the same lines.
+
+def _rear_line_z(x):
+    """Height of the cord that carries the net's top rear edge, tensioned between its two corners."""
+    return GOAL_NET_TOP - GOAL_LINE_SAG * (1.0 - (x / GOAL_NET_HALF) ** 2)
+
+
+def goal(lod=0):
+    """Stadium goal, 7.32 x 2.44 m inside. Origin at the goal-line centre, net behind (-Y).
+
+    Posts and crossbar are one mitred member of 120 mm round section, socketed into the ground. Two
+    free-standing poles behind the goal pull the net's rear corners out with long cords, and a low white tube holds
+    the hem down, so nothing but net stands between the bar and the ground. goal_net() hangs from the same lines.
     """
     b = MeshBuilder("goal")
     xc, zc = _goal_xc(), GOAL_H + GOAL_FACE / 2
-    sides = (24, 12, 8)[lod]
-    b.sweep([(-xc, 0, 0.0), (-xc, 0, zc), (xc, 0, zc), (xc, 0, 0.0)], ellipse_profile(GOAL_FACE, GOAL_DEPTH, sides),
-            WHITE, normal=(0, 1, 0))
-    tube = ellipse_profile(2 * GOAL_TUBE_R, 2 * GOAL_TUBE_R, (14, 8, 6)[lod])
-    for x in (-xc, xc):
-        # Roof bar and stanchion are one tube with a tight factory bend, ending on the ground frame.
-        b.sweep([(x, -GOAL_DEPTH / 2, GOAL_ROOF_Z), (x, GOAL_ROOF_Y, GOAL_ROOF_Z), (x, GOAL_BASE_Y, 0.04)], tube,
-                WHITE, normal=(1, 0, 0), bend_radius=0.12 if lod < 2 else 0.0, bend_segments=(5, 3, 1)[lod])
-    # The rear roof bar butts into both side tubes instead of running through them.
-    b.sweep([(-xc + GOAL_TUBE_R, GOAL_ROOF_Y, GOAL_ROOF_Z), (xc - GOAL_TUBE_R, GOAL_ROOF_Y, GOAL_ROOF_Z)], tube, WHITE)
-    rail = rounded_rect_profile(0.06, 0.03, 0.008, (2, 1, 0)[lod])
-    # Ground frame: one mitred U of flat section, so its corners are welded, not overlapping rails.
-    b.sweep([(-xc, -GOAL_DEPTH / 2, GOAL_RAIL_Z), (-xc, GOAL_BASE_Y, GOAL_RAIL_Z), (xc, GOAL_BASE_Y, GOAL_RAIL_Z),
-             (xc, -GOAL_DEPTH / 2, GOAL_RAIL_Z)], rail, WHITE, normal=(0, 0, 1))
+    b.sweep([(-xc, 0, -0.03), (-xc, 0, zc), (xc, 0, zc), (xc, 0, -0.03)],
+            ellipse_profile(GOAL_FACE, GOAL_DEPTH, (32, 16, 8)[lod]), WHITE, normal=(0, 1, 0))
+    px, py = GOAL_POLE
+    for s in (-1, 1):
+        b.tube((s * px, py, -0.03), (s * px, py, GOAL_POLE_HEIGHT), GOAL_POLE_R, DARK, sides=(16, 8, 5)[lod])
+    b.sweep([(-GOAL_NET_HALF, -GOAL_DEPTH / 2, GOAL_RAIL_R), (-GOAL_NET_HALF, -GOAL_NET_DEPTH, GOAL_RAIL_R),
+             (GOAL_NET_HALF, -GOAL_NET_DEPTH, GOAL_RAIL_R), (GOAL_NET_HALF, -GOAL_DEPTH / 2, GOAL_RAIL_R)],
+            ellipse_profile(2 * GOAL_RAIL_R, 2 * GOAL_RAIL_R, (12, 6, 4)[lod]), WHITE,
+            bend_radius=0.10 if lod == 0 else 0.0, bend_segments=5)
+    if lod == 2:
+        return b
+    cord_sides = (6, 4)[lod]
+    corner = GOAL_NET_HALF
+    # Top rear cord, in short chords so its sag is a curve.
+    chords = (16, 8)[lod]
+    xs = [corner * (2 * k / chords - 1) for k in range(chords + 1)]
+    b.sweep([(x, -GOAL_NET_DEPTH, _rear_line_z(x)) for x in xs], ellipse_profile(2 * GOAL_CORD_R, 2 * GOAL_CORD_R, cord_sides),
+            WHITE)
+    for s in (-1, 1):
+        rear = (s * corner, -GOAL_NET_DEPTH, GOAL_NET_TOP)
+        pole = (s * (px - GOAL_POLE_R), py + GOAL_POLE_R, GOAL_POLE_HEIGHT - 0.10)
+        b.tube(rear, pole, GOAL_CORD_R, WHITE, sides=cord_sides, caps=False)
     if lod == 0:
-        charcoal = "painted_steel:charcoal"
-        # Recessed net-clip channel running along the back face of both posts and the crossbar.
+        # Net channel let into the back of the frame, where the clips slide.
         channel = rounded_rect_profile(0.018, 0.010, 0.002, 0)
         ch_y = -GOAL_DEPTH / 2 - 0.003
-        b.sweep([(-xc, ch_y, 0.06), (-xc, ch_y, zc - 0.02), (xc, ch_y, zc - 0.02), (xc, ch_y, 0.06)],
-                channel, charcoal, normal=(0, 1, 0))
-        # Individual net-retaining C-clips along the posts and crossbar (visible at eye level and CloseUp).
+        b.sweep([(-xc, ch_y, 0.06), (-xc, ch_y, zc - 0.02), (xc, ch_y, zc - 0.02), (xc, ch_y, 0.06)], channel, DARK,
+                normal=(0, 1, 0))
         for x in (-xc, xc):
-            for k in range(1, 8):
-                hz = 0.28 * k
-                if hz < GOAL_H - 0.10:
-                    b.box((x, ch_y - 0.008, hz), (0.014, 0.018, 0.022), charcoal)
+            for k in range(1, 9):
+                b.box((x, ch_y - 0.008, 0.28 * k), (0.014, 0.018, 0.022), DARK)
         for k in range(-9, 10):
-            hx = k * 0.36
-            if abs(hx) < GOAL_W / 2 - 0.15:
-                b.box((hx, ch_y - 0.008, zc - 0.015), (0.022, 0.018, 0.014), charcoal)
-        for x in (-xc, xc):
-            s = 1 if x > 0 else -1
-            # Galvanized pitch-entry socket collar at the base of each post.
-            b.box((x, 0.0, 0.012), (GOAL_FACE + 0.014, GOAL_DEPTH + 0.014, 0.024), "galvanized")
-            # Galvanized foot plate where the stanchion bolts onto the ground frame.
-            b.box((x, GOAL_BASE_Y + 0.02, 0.033), (0.11, 0.12, 0.008), "galvanized")
-            # Charcoal rear counterweight / anchor shoe on the ground rail (matches real stadium goals).
-            b.box((x - s * 0.45, GOAL_BASE_Y, 0.042), (0.28, 0.095, 0.055), charcoal)
-            # Hinge plate at the post foot, on the inside so it never thickens the post seen from the pitch.
-            b.box((x - s * 0.045, -GOAL_DEPTH / 2 - 0.05, 0.04), (0.012, 0.09, 0.05), "galvanized")
-            # Diagonal brace stiffening the rear roof-to-stanchion corner.
-            b.tube((x, GOAL_ROOF_Y + 0.24, GOAL_ROOF_Z), (x, GOAL_ROOF_Y - 0.12, GOAL_ROOF_Z - 0.26),
-                   0.014, WHITE, sides=6, caps=False)
+            b.box((k * 0.36, ch_y - 0.008, zc - 0.015), (0.022, 0.018, 0.014), DARK)
+        for s in (-1, 1):
+            # Ground sockets end level with the turf, so only a dark rim shows round the foot.
+            b.sweep([(s * xc, 0, -0.03), (s * xc, 0, 0.005)], ellipse_profile(GOAL_FACE + 0.014, GOAL_DEPTH + 0.014, 24),
+                    DARK, normal=(0, 1, 0))
+            b.tube((s * px, py, -0.03), (s * px, py, 0.012), GOAL_POLE_R + 0.016, DARK, sides=16)
+            # Domed cap, clamp band and the cleat the cord is made fast to at hand height.
+            b.tube((s * px, py, GOAL_POLE_HEIGHT), (s * px, py, GOAL_POLE_HEIGHT + 0.018), GOAL_POLE_R * 0.72, DARK, sides=16)
+            b.tube((s * px, py, GOAL_POLE_HEIGHT - 0.125), (s * px, py, GOAL_POLE_HEIGHT - 0.075), GOAL_POLE_R + 0.005,
+                   DARK, sides=16)
+            b.box((s * (px - GOAL_POLE_R - 0.012), py, 1.25), (0.024, 0.022, 0.12), DARK)
+            b.tube((s * (px - GOAL_POLE_R - 0.004), py + 0.012, 1.25), (s * (px - GOAL_POLE_R - 0.004), py + 0.012, GOAL_POLE_HEIGHT - 0.10),
+                   GOAL_CORD_R * 0.8, WHITE, sides=5, caps=False)
     return b
 
 
-def _net_panel(b, corner, du, dv, nu, nv, sag, uv_size, bounds=None):
-    """A net panel spanned by du, dv from corner, displaced by sag(u, v) -> vector; UVs in metres / tile.
-
-    bounds(v) -> (u0, u1) trims each row so a side panel follows the sloping stanchion instead of a rectangle.
-    """
+def _net_panel(b, corner, du, dv, nu, nv, sag, uv_size):
+    """A net panel spanned by du, dv from corner, displaced by sag(u, v) -> vector; UVs in metres / tile."""
     corner, du, dv = Vector(corner), Vector(du), Vector(dv)
     rows = []
     for j in range(nv + 1):
         v = j / nv
-        u0, u1 = bounds(v) if bounds else (0.0, 1.0)
         row = []
         for i in range(nu + 1):
-            u = u0 + (u1 - u0) * i / nu
+            u = i / nu
             p = corner + du * u + dv * v + sag(u, v)
             row.append((b.bm.verts.new(p), (u * du.length / uv_size, v * dv.length / uv_size)))
         rows.append(row)
@@ -423,60 +441,45 @@ def _net_panel(b, corner, du, dv, nu, nv, sag, uv_size, bounds=None):
 
 
 def goal_net(lod=0):
-    """The net as hung on a stadium goal: slack roof, a back that bellies out, sides cut to the depth frame.
+    """The net as hung on a stadium goal: a box with a slack roof, a back that bellies out and pools at the hem.
 
-    It is drawn as authored (nothing simulates it at runtime), so the rest shape is what players see; a flat taut
-    grid is what made the old net read as a fence.
+    This is the rest shape the runtime cloth returns to, so a flat taut grid here would read as a fence in play.
     """
     b = MeshBuilder("goal_net")
     tile = 0.48
-    xi = GOAL_W / 2
+    xi = GOAL_NET_HALF
     step = (0.12, 0.3, 0.6)[lod]
-    top, low = GOAL_ROOF_Z - 0.01, GOAL_RAIL_Z + 0.02
+    top, low = GOAL_NET_TOP, GOAL_NET_LOW
     front = -GOAL_DEPTH / 2 - 0.01
-    span = lambda length: max(2, round(length / step))
+    depth = -GOAL_NET_DEPTH - front
+    height = top - low
+    # Panels that share an edge share its divisions, so the runtime welds them into one cloth.
+    across, along, up = (max(2, round(length / step)) for length in (2 * xi, -depth, height))
     bell = lambda t: math.sin(math.pi * t)
+    line_drop = lambda u: _rear_line_z(xi * (2 * u - 1)) - top
 
     def ripple(u, v, seed):
         # Hand-hung nets are never uniform: low, fixed ripples keep the cords from reading as a welded grid.
         return 0.012 * bell(u) * bell(v) * (math.sin(7.3 * u + 2.1 * v + seed) + 0.6 * math.sin(3.1 * v - 4.7 * u + 2 * seed))
 
     def roof_sag(u, v):
-        return Vector((0, 0, -0.1 * bell(u) * bell(v) ** 0.8 + ripple(u, v, 0.4)))
+        return Vector((0, 0, line_drop(u) * v - (GOAL_EDGE_SAG + 0.05 * bell(u) ** 0.7) * bell(v) + ripple(u, v, 0.4)))
 
-    _net_panel(b, (-xi, front, top), (2 * xi, 0, 0), (0, GOAL_ROOF_Y - front, 0), span(2 * xi), span(0.85),
-               roof_sag, tile)
-    back_len = math.hypot(GOAL_BASE_Y - GOAL_ROOF_Y, top - low)
+    _net_panel(b, (-xi, front, top), (2 * xi, 0, 0), (0, depth, 0), across, along, roof_sag, tile)
 
     def back_sag(u, v):
-        # Weight pulls the lower back outwards and down; the top is held by the roof bar.
-        w = bell(u) ** 0.6 * math.sin(math.pi * v ** 0.8) ** 0.9
-        return Vector((0, -0.18 * w + ripple(u, v, 1.3), -0.07 * w))
+        # The cloth is cut longer than the drop: its weight gathers low down and pushes the back outwards.
+        w = bell(u) ** 0.5 * math.sin(math.pi * v ** 0.75) ** 0.9
+        bow = GOAL_CORNER_BOW * bell(v) * abs(2 * u - 1) ** 6
+        return Vector((0, bow - 0.13 * w + ripple(u, v, 1.3), line_drop(u) * v - 0.05 * w))
 
-    _net_panel(b, (-xi, GOAL_BASE_Y, low), (2 * xi, 0, 0), (0, GOAL_ROOF_Y - GOAL_BASE_Y, top - low),
-               span(2 * xi), span(back_len), back_sag, tile)
+    _net_panel(b, (-xi, -GOAL_NET_DEPTH, low), (2 * xi, 0, 0), (0, 0, height), across, up, back_sag, tile)
     for s in (-1, 1):
-        x = s * (xi + 0.005)
-
-        def depth_at(v):
-            # The panel's rear edge rides the stanchion from the ground frame up to the roof bar.
-            z = low + (top - low) * v
-            return GOAL_BASE_Y + (GOAL_ROOF_Y - GOAL_BASE_Y) * (z - low) / (top - low)
-
-        full = GOAL_BASE_Y - front
-
-        # The stanchion's factory bend cuts the top rear corner; the panel follows it instead of overhanging.
-        bend_cut = 0.12 * math.tan(math.atan2(top - low, GOAL_ROOF_Y - GOAL_BASE_Y) / 2 + math.pi / 4) * 0.5
-
-        def bounds(v):
-            return (0.0, (depth_at(v) - front + bend_cut * v ** 12) / full)
-
         def side_sag(u, v, s=s):
-            return Vector((s * (0.05 * bell(min(u * 1.15, 1.0)) * bell(v) + ripple(u, v, 2.2 + s)), 0,
-                           -0.02 * bell(u) * bell(v)))
+            return Vector((s * (0.06 * bell(u) * bell(v ** 0.8) + ripple(u, v, 2.2 + s)),
+                           GOAL_CORNER_BOW * bell(v) * u ** 3, -GOAL_EDGE_SAG * bell(u) * v ** 2))
 
-        _net_panel(b, (x, front, low), (0, full, 0), (0, 0, top - low), span(1.5), span(top - low), side_sag, tile,
-                   bounds)
+        _net_panel(b, (s * xi, front, low), (0, depth, 0), (0, 0, height), along, up, side_sag, tile)
     return b
 
 
