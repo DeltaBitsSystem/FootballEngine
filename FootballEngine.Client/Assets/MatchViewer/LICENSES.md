@@ -23,7 +23,7 @@ client already ships); the glyph shapes are the font's, the outline and layout a
 ## Surface pack
 
 The pitch turf and concrete layers are original FootballEngine content. The turf is thousands of modelled grass
-blades instanced by Geometry Nodes and rendered top-down (albedo, normals, occlusion) by
+blades instanced by Geometry Nodes and rendered top-down (albedo, normals, occlusion, canopy height) by
 `Tools/MatchViewer3D/Surfaces/author_turf.py`, converted by `turf_pack.py`; the concrete is the stadium kit's baked
 procedural material. `Tools/MatchViewer3D/build_surface_pack.py` builds the GPU mip chains offline from those sources
 only; nothing is downloaded. The earlier ambientCG and Poly Haven CC0 sources were removed from the pack.

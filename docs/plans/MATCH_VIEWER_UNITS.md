@@ -20,6 +20,8 @@ Assets (read-only):
   subpixel grid from UV × `screens[i]` size / `ledPixelPitchMetres` (0.01 m), content is runtime emissive
   (placeholder: scrolling bands in club colours). `net` alpha = albedo red (alpha-to-coverage under MSAA).
   `lamp_lens` emissive. Every piece has lod0/1/2 nodes and `fromDistance` thresholds.
+- (Replaced: grounds are now designed in F#, see `MATCH_VIEWER_ENGINE.md`. The Python layout remains as a preview
+  stage and the golden file is gone.)
 - `Tools/MatchViewer3D/StadiumKit/stadium_layout.py` is the executable specification; port it exactly.
   `Assets/MatchViewer/StadiumKit/layout-golden.json` holds six test vectors (input, full layout, per-tier
   profile + seat digests, lamp/target/beam/roof-sheet digests).
@@ -33,7 +35,7 @@ Work:
    Tests compare against every golden field: exact for ints/strings, |Δ| ≤ 1e-3 for rounded floats.
 2. `StadiumIdentity` = { Reputation; LeagueLevel; Seed = home ClubId; Primary; Secondary } built from the
    fixture's home club (GameState + ClubIdentity kit). Flows into the renderer at match start and in the harness;
-   add `--viewer-stadium <rep>,<level>,<seed>` to the harness.
+   add `--viewer-stadium <seats>,<seed>` to the harness.
 3. Geometry: terraces/tier bands (extrude `tier_profile` along `front_frames`, 2 m step, caps on straight runs,
    inter-tier band glass if `vip_band` else charcoal), roof sheets (`roof_sheets` quads), procedural pitch
    (105×68 + runoff to the stand fronts, existing PitchSurface shader), all with world-box UVs / tileMetres.

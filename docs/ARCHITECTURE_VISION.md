@@ -210,7 +210,7 @@ The mod editor comes first. The game ships its own world, and players must be ab
 
 **Today**
 
-- **Works:** a career calendar with competitions, training, finances, youth intake, pressure from board and fans, a job market for managers, news and stories from what happened. The editor creates, validates and publishes mod packages locally.
+- **Works:** a career calendar with competitions, training, finances, stadium works, youth intake, pressure from board and fans, a job market for managers, news and stories from what happened. The editor creates, validates and publishes mod packages locally.
 - **Works:** the transfer market. AI clubs look for players their scouting network reaches, bid against each other within a short window, pay release clauses, agree sell-on shares, sign pre-contracts and loan out prospects who need minutes. Players choose a move on wages, minutes and the club's standing. Clubs build academies, training centres and scouting networks, sign shirt deals that run for seasons, and pass through financial control (alert, wage cap, registration embargo) when their debt grows. No place is reserved for young players, but a patient club credits a young player's untapped potential when its coach picks the team each month, when it renews contracts and when it promotes from its academy, so its model decides how much youth it plays. `FootballEngine.Lab world-validate` runs several seasons headless and judges the result.
 - **Partial:** the market's screens. They show the user's own talks; the auction, clauses and pre-contracts reach the user through news, not a dedicated view.
 - **Partial:** background matches use starter quality, the coach's reading and home advantage. They ignore tactics, fatigue and the matchup.
@@ -298,7 +298,7 @@ The viewer must answer three questions: **what is happening, why, and what can I
 
 **Today**
 
-- **Works:** a 3D viewer with five cameras, animated players, a stadium built for each club, live play, replays with seeking and a timeline. Key moments are the default, with fast forward between them.
+- **Works:** a 3D viewer with five cameras, animated players, a stadium designed for each club that grows with the works it pays for, live play, replays with seeking and a timeline. Key moments are the default, with fast forward between them.
 - **Partial:** key moments stop for goals, red cards, rival changes, your tiring players and half time. Chances and penalties slow to real time but do not stop. There is no signal for a flank being beaten.
 - **Partial:** causes. An evidence inspector can show recorded causal links, but it is a tool for inspection and not yet an explanation a player would understand at a glance.
 - **Goal:** causes readable from the pitch, tactical overlays, slow motion, a match director that knows what matters, and every decision available at the moment it is needed.

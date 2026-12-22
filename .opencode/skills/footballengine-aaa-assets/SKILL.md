@@ -110,6 +110,8 @@ Promote into a scratch run folder if the live assets must stay untouched, and ca
 - the fixed scenes: `--viewer-scenes`;
 - a close-up replay clip: `--video-goal-at <sec> --viewer-camera CloseUp --match-seed 7`;
 - close-ups from a camera placed at the subject: `--viewer-inspect <shots.json>` (see `Tools/AssetBench/shots/`);
+  `materials.json` holds the fixed lenses for before and after pairs, and `walk.json` walks the ground at eye height
+  with a normal lens: stand next to things instead of zooming in on them;
 - a before and after at the same moment and camera.
 
 Render every capture, the fixed scenes included, natively at 2560x1440 (`--shots-size 2560x1440`, on headless

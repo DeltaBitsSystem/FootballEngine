@@ -142,8 +142,14 @@ How to add things now:
 
 - `StadiumKit.fs` loads `StadiumKit/kit.json` (sha-checked), the kit mesh with separate opaque/blended index
   ranges per LOD, and the albedo/normal/ORM texture arrays with CPU mips. `StadiumGeometry.fs` is pure: it turns
-  `StadiumIdentity` (reputation, league level, seed = home ClubId, club colours) into the generated stands, roof,
+  `StadiumIdentity` (the club's `StadiumPlan` and colours) into the generated stands, roof,
   ground, the instance table (3 `vec4` per instance: position+yaw, scale, tint) and seat clusters.
+- What a ground looks like is decided in three steps. `Core/Domain/Stadium.fs` holds the plan: a design seed and how
+  far each stand, its roof and the corners have been built, with the price of the next work. `StadiumDesign.fs` draws
+  the character from the seed (front, roof structure, steel, masonry, seats), so it never changes with size.
+  `StadiumLayout.fs` sizes the stands by rules: every row sees the touchline over the row in front, no stair is
+  steeper than 34 degrees, upper tiers leave head room below. `StadiumStructure.fs` raises frame, front and roof on
+  one structural grid. Tests check the rules, not exact numbers.
 - `Systems/StadiumSystem.fs` uploads the kit once, rebuilds when the identity changes (the renderer resets the
   static shadow cache) and each frame emits per-cluster LOD batches.
 - `Draw` gained `FirstIndex`/`FirstInstance`; `DrawLayer` gained `BlendedLayer` (premultiplied alpha, no depth
@@ -151,5 +157,5 @@ How to add things now:
 - Scene bindings 13–15 are the kit texture arrays, 16 the instance storage buffer; kit vertices carry
   `SceneRoot.instanced`. The camera uniform carries `clubPrimary`/`clubSecondary` (468 floats).
 - Identity flows from `ClubMatchIdentity` (now with `Reputation`, `LeagueLevel`) through
-  `MatchPitchControl` → `SetStadium`; the harness pins it with `--viewer-stadium rep,level,seed`.
+  `MatchPitchControl` → `SetStadium`; the harness pins it with `--viewer-stadium seats,seed`.
 

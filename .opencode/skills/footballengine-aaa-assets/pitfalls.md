@@ -64,7 +64,9 @@ Read once before starting, and append new entries when a session loses time to s
   LODs need a renderer change.
 - **Players:** `player-hair.glb` is not loaded; hair comes from `FE Hair` in `player.glb`.
 - **Rig:** thigh 0.4402556 and shin 0.4352585 are fixed by contract. Boots must keep the sole and toe-edge contacts.
-- **Net:** the goal net is static. Nothing simulates it at runtime, so its authored rest shape is what players see.
+- **Net:** the runtime simulates the goal net from `goal_net` LOD1 and returns it to its authored rest shape, so both
+  matter. `GoalNetPhysics.isPinnedLocal` repeats the goal's dimensions: change them together, and keep the net's box
+  equal to the match engine's (`Pitch.GoalDepth`) or the ball flies through what is drawn.
 - **Cameras:** the behind-the-goal camera never sees the near goal, and the close-up camera always looks toward
   the left goal. Choose bench views the game can actually show.
 
@@ -170,3 +172,18 @@ Read once before starting, and append new entries when a session loses time to s
   native size: too late leaves arcs, too early leaves a blank sheet.
 - Seat colour is judged as a mass: fifty thousand seats in a pale shirt colour read as untextured.
 - A piece rebuilt from one LOD breaks the others: per-item tapers on merged strips, accents that exist only up close.
+
+## Materials
+
+- Do not enlarge a texture to fake variation at distance. Blades drawn six times their size read as an old console
+  game. Take the variation from a blurred mip, and keep blades at their real size.
+- Calibrate colour by ratios measured on several photographs (red to green, blue to green) and by luminance, not by
+  eye. The turf had drifted to a dark blue green, then to lime, and both looked right alone.
+- Shade is lit by the sky, so a blue sky turns black cloth navy and white paint cyan. Check a black kit and a white
+  line in the shade after any lighting change.
+- Cloth in the shade hides its folds: the sky lights it from everywhere. The folds need their own occlusion, taken
+  from the normal map in the shader and never painted into the albedo.
+- Judge sharpness on the window's own pixels. The UI's supersampling can soften the scene after it has been rendered,
+  and no texture work recovers that.
+- A lookup guarded by `if name in table` hides a wrong name: the redness of knees and elbows did nothing for a whole
+  paint. Fail when the data is missing.
