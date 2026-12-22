@@ -691,7 +691,11 @@ module WorldGen =
                         let gs =
                             { gs with
                                 Clubs =
-                                    FootballEngine.World.ClubInfrastructure.assignAll config.Infrastructure gs.Clubs }
+                                    FootballEngine.World.ClubInfrastructure.assignAll
+                                        config.Economy
+                                        config.Stadium
+                                        config.Infrastructure
+                                        gs.Clubs }
                             |> FootballEngine.World.Economy.signSponsors config.Economy config.Sponsor true gs.Season
 
                         // The first season's objectives come from the same expected finish as every later one.

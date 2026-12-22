@@ -183,6 +183,9 @@ module ClubGen =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
+              // WorldGen builds the ground once it knows what the economy expects of the club.
+              Stadium = Stadium.forCapacity (int clubId) 0
+              StadiumProject = None
               TeamSheet = Some(autoLineup philosophy None players (bestFormation players))
               Identity = FootballEngine.World.ClubPolicy.neutral WorldEngineConfig.defaults.Identity entry.Identity
               Infrastructure = FootballEngine.World.ClubInfrastructure.none }

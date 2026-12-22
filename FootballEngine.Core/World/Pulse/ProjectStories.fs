@@ -89,7 +89,15 @@ module ProjectStories =
           BestSkill = best |> Option.map _.CurrentSkill |> Option.defaultValue 0 }
 
     let private expectedCrowd (economy: EconomyConfig) (rivalry: RivalryConfig) (club: Club) =
-        Economy.attendance economy rivalry club.Reputation club.Reputation club.FansMood false false
+        Economy.attendance
+            economy
+            rivalry
+            (Stadium.capacity club.Stadium)
+            club.Reputation
+            club.Reputation
+            club.FansMood
+            false
+            false
 
     let private moment (gs: GameState) (club: ClubId) (kind: MomentKind) : Moment =
         { Date = gs.CurrentDate
@@ -250,6 +258,7 @@ module ProjectStories =
                             Economy.attendance
                                 engine.Economy
                                 engine.Rivalry
+                                (Stadium.capacity own.Stadium)
                                 own.Reputation
                                 away.Reputation
                                 own.FansMood

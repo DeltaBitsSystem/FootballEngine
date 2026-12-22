@@ -96,9 +96,16 @@ module Economy =
         atLevel config.MeritBase level
         + decimal below * atLevel config.MeritPerPositionAbove level
 
-    let capacity (config: EconomyConfig) (reputation: int) : float =
-        float config.StadiumBaseCapacity
-        + config.StadiumCapacityPerReputation * float reputation
+    /// People who would come to a match if every one of them found a seat.
+    let support (config: EconomyConfig) (reputation: int) : float =
+        float config.SupportBase + config.SupportPerReputation * float reputation
+
+    /// The crowd an ordinary match draws, before anyone is turned away.
+    let ordinaryCrowd (config: EconomyConfig) (reputation: int) : float =
+        support config reputation * config.FillBase
+
+    let private seated (seats: int) (crowd: float) =
+        min seats (int (Math.Round(crowd, MidpointRounding.AwayFromZero)))
 
     // Mood runs 0..100, so (mood - 50) / 50 is the fans' pull from -1 (hostile) to +1 (euphoric).
     let fillRate
@@ -130,6 +137,7 @@ module Economy =
     let attendance
         (config: EconomyConfig)
         (rivalryConfig: RivalryConfig)
+        (seats: int)
         (homeReputation: int)
         (awayReputation: int)
         (fansMood: int)
@@ -139,28 +147,28 @@ module Economy =
         let fill =
             fillRate config rivalryConfig homeReputation awayReputation fansMood cupTie rivalry
 
-        Math.Round(capacity config homeReputation * fill, MidpointRounding.AwayFromZero)
-        |> int
+        seated seats (support config homeReputation * fill)
 
     let ticketPrice (config: EconomyConfig) (reputation: int) : Money =
         config.TicketBase + config.TicketPerReputation * decimal reputation
 
-    let private gateAtFill (config: EconomyConfig) (reputation: int) (fill: float) : Money =
-        let seats =
-            Math.Round(capacity config reputation * fill, MidpointRounding.AwayFromZero)
+    let private ordinaryGate (config: EconomyConfig) (club: Club) : Money =
+        let crowd =
+            seated (Stadium.capacity club.Stadium) (ordinaryCrowd config club.Reputation)
 
-        decimal seats * ticketPrice config reputation
+        decimal crowd * ticketPrice config club.Reputation
 
     let gateReceipts
         (config: EconomyConfig)
         (rivalryConfig: RivalryConfig)
+        (seats: int)
         (homeReputation: int)
         (awayReputation: int)
         (fansMood: int)
         (cupTie: bool)
         (rivalry: bool)
         : Money =
-        decimal (attendance config rivalryConfig homeReputation awayReputation fansMood cupTie rivalry)
+        decimal (attendance config rivalryConfig seats homeReputation awayReputation fansMood cupTie rivalry)
         * ticketPrice config homeReputation
 
     // Several phases of one day read the bills of the same player map; the totals are summed once per map instance,
@@ -314,6 +322,7 @@ module Economy =
                 gateReceipts
                     config
                     rivalryConfig
+                    (Stadium.capacity home.Stadium)
                     home.Reputation
                     away.Reputation
                     home.FansMood
@@ -350,7 +359,7 @@ module Economy =
             leagues |> Map.tryFind club.Id |> Option.defaultValue (Int32.MaxValue, 0)
 
         let weekly = broadcastPerWeek config level + sponsorshipPerWeek config club
-        let gate = gateAtFill config club.Reputation config.FillBase
+        let gate = ordinaryGate config club
 
         // A club outside every league earns no prize, so merit is only counted for a club that has a table to finish in.
         let merit =

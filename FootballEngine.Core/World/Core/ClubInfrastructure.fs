@@ -31,10 +31,25 @@ module ClubInfrastructure =
           Training = l
           Scouting = l }
 
-    /// Gives every professional club its starting levels; national teams own no facilities.
-    let assignAll (config: InfrastructureConfig) (clubs: Map<ClubId, Club>) : Map<ClubId, Club> =
+    /// Seats a generated club's ground starts with; every seat after that is built and paid for.
+    let private startingSeats (economy: EconomyConfig) (stadium: StadiumConfig) (club: Club) =
+        stadium.StartingShare
+        * (float economy.SupportBase + economy.SupportPerReputation * float club.Reputation)
+        |> int
+
+    /// Gives every club its ground and every professional club its starting levels; national teams own no facilities.
+    let assignAll
+        (economy: EconomyConfig)
+        (stadium: StadiumConfig)
+        (config: InfrastructureConfig)
+        (clubs: Map<ClubId, Club>)
+        : Map<ClubId, Club> =
         clubs
         |> Map.map (fun _ club ->
+            let club =
+                { club with
+                    Stadium = Stadium.forCapacity (int club.Id) (startingSeats economy stadium club) }
+
             match club.Kind with
             | ClubKind.Professional ->
                 { club with

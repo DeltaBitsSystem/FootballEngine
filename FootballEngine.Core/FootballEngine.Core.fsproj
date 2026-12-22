@@ -41,8 +41,10 @@
     <Compile Include="Match\Contracts\Rng.fs"/>
     <Compile Include="Domain\Scouting.fs"/>
     <Compile Include="Domain\MarketTypes.fs"/>
+    <Compile Include="Domain\Stadium.fs"/>
     <Compile Include="Domain\Finance.fs"/>
     <Compile Include="Domain\Club.fs"/>
+    <Compile Include="Domain\StadiumWorks.fs"/>
     <Compile Include="Domain\Staff.fs"/>
     <Compile Include="Domain\ManagerMind.fs"/>
     <Compile Include="Match\Contracts\Clock.fs"/>

@@ -18,6 +18,7 @@ type ManagerCommand =
     | ToggleShortlist of PlayerId
     | AssignScouting of player: PlayerId * scout: StaffId * cost: Money * days: int
     | SetLineup of Lineup option
+    | BuildStadium of StadiumWork
     | MarkMessageRead of MessageId
     | MarkMessageActionTaken of MessageId
 
@@ -29,6 +30,7 @@ type ManagerError =
     | InvalidScoutingTerms
     | ScoutingRefused of TransferReason
     | NoHeadCoach
+    | StadiumRefused of StadiumRefusal
     | UnknownMessage
     | ManagerNotFound
 
@@ -40,6 +42,7 @@ type ManagerEvent =
     | ShortlistRemoved of PlayerId
     | ScoutingCommissioned of ScoutingAssignment
     | LineupSet of Lineup option
+    | StadiumCommissioned of StadiumWork
     | MessageRead of MessageId
     | MessageActionTaken of MessageId
 
@@ -147,6 +150,13 @@ module ManagerCommands =
             match GameState.headCoach gs.UserClubId gs with
             | Some _ -> Ok [ LineupSet lineup ]
             | None -> Error NoHeadCoach
+        | BuildStadium work ->
+            match GameState.managedClub gs |> Option.bind (fun id -> gs.Clubs |> Map.tryFind id) with
+            | None -> Error(StadiumRefused StadiumRefusal.NotOnOffer)
+            | Some club ->
+                StadiumWorks.commission config.Stadium gs.CurrentDate work club
+                |> Result.map (fun _ -> [ StadiumCommissioned work ])
+                |> Result.mapError StadiumRefused
         | MarkMessageRead id ->
             if gs.Inbox |> List.exists (fun m -> m.Id = id) then
                 Ok [ MessageRead id ]
@@ -197,6 +207,15 @@ module ManagerCommands =
                 | Ok charged -> charged
                 | Error _ -> gs
         | LineupSet lineup -> GameState.setLineup gs.UserClubId lineup gs
+        | StadiumCommissioned work ->
+            { gs with
+                Clubs =
+                    gs.Clubs
+                    |> Map.change
+                        gs.UserClubId
+                        (Option.map (fun club ->
+                            StadiumWorks.commission config.Stadium gs.CurrentDate work club
+                            |> Result.defaultValue club)) }
         | MessageRead id -> GameState.markMessageAsRead id gs
         | MessageActionTaken id -> GameState.markMessageActionTaken id gs
 

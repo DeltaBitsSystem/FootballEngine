@@ -41,6 +41,8 @@ type LedgerCause =
     | Received of LedgerItem
     /// A facility is raised to this level.
     | Construction of Facility * level: int
+    /// Works on the home ground, or a new one.
+    | StadiumWorks of StadiumWork
 
 /// Who is on the other side of a ledger line.
 [<RequireQualifiedAccess>]

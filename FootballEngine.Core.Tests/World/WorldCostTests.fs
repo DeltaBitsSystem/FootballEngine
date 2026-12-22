@@ -109,6 +109,8 @@ module WorldCostTests =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
+              Stadium = Stadium.forCapacity 1 12000
+              StadiumProject = None
               TeamSheet = None
               Identity = FootballEngine.World.ClubPolicy.neutral IdentityConfig.defaults None
               // A reputation of 100 starts a club with no facilities, so the week's only bill is its wages.

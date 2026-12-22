@@ -238,10 +238,26 @@ module RivalryTests =
                   let config = WorldEngineConfig.defaults.Economy
 
                   let stranger =
-                      FootballEngine.World.Economy.attendance config RivalryConfig.defaults 6000 6000 50 false false
+                      FootballEngine.World.Economy.attendance
+                          config
+                          RivalryConfig.defaults
+                          100_000
+                          6000
+                          6000
+                          50
+                          false
+                          false
 
                   let derby =
-                      FootballEngine.World.Economy.attendance config RivalryConfig.defaults 6000 6000 50 false true
+                      FootballEngine.World.Economy.attendance
+                          config
+                          RivalryConfig.defaults
+                          100_000
+                          6000
+                          6000
+                          50
+                          false
+                          true
 
                   Expect.isGreaterThan derby stranger "the derby sells more seats" ]
 

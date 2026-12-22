@@ -668,6 +668,8 @@ let private richCareer () : GameState =
                     Board = { Patience = 70; Ambition = 30 }
                     AcademyQuality = 1.2
                     AcademyRevealed = true
+                    Stadium = Stadium.forCapacity 1 12000
+                    StadiumProject = None
                     Finance =
                         { club.Finance with
                             Archive =
@@ -760,6 +762,8 @@ let private expectedAfter (keepReleased: bool) (original: GameState) : GameState
                     LastAdministration = None
                     AcademyQuality = 1.0
                     AcademyRevealed = false
+                    Stadium = Stadium.forCapacity 1 12000
+                    StadiumProject = None
                     Finance =
                         { club.Finance with
                             Archive = (if keepReleased then club.Finance.Archive else []) } })

@@ -144,6 +144,10 @@ type Club =
         Identity: ClubIdentity
         /// The levels of the club's academy, training centre and scouting network.
         Infrastructure: Infrastructure
+        /// The home ground: its design for life and how much of it has been built.
+        Stadium: StadiumPlan
+        /// Works in progress; matches go on in the ground as it stands until they open.
+        StadiumProject: StadiumProject option
     }
 
 module Club =

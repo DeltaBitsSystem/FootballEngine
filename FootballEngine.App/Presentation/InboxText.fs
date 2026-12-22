@@ -145,6 +145,9 @@ module InboxText =
                     es'
                         $"Temporada {season}: {club id} ascendió según la tabla final.{journey}"
                         $"Season {season}: {club id} are promoted on the final table.{journey}")
+        | InboxContent.StadiumOpened(id, work, seats) ->
+            let subject, body = StadiumText.opened (club id) work seats
+            struct (desk, subject, body)
         | InboxContent.ProjectMoment m -> ProjectText.momentMessage gs m
         | InboxContent.SeasonChapter(id, season) -> ProjectText.chapterMessage gs id season
         | InboxContent.Relegation(id, season) ->

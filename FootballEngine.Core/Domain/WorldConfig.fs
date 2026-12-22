@@ -424,8 +424,8 @@ module WorldPulseConfig =
 type EconomyConfig =
     { BroadcastPerWeek: Money list
       SponsorPerReputationPerWeek: Money
-      StadiumBaseCapacity: int
-      StadiumCapacityPerReputation: float
+      SupportBase: int
+      SupportPerReputation: float
       RivalReputationGap: float
       FillMin: float
       FillBase: float
@@ -459,10 +459,10 @@ module EconomyConfig =
           // Sponsorship follows standing. Tuned with the soak from 135: at 135 the top flight's median reached 2.04x its
           // start by season 3; at 67.5 the second tier's median fell to 0.9M and two clubs went insolvent.
           SponsorPerReputationPerWeek = 115m<eur>
-          // Every club has at least this many seats, so a small club's gate is not a rounding error on its budget.
-          StadiumBaseCapacity = 8000
-          // Capacity grows with reputation: a 9999 club fills about 68k seats, a 500 club about 11k.
-          StadiumCapacityPerReputation = 6.0
+          // Every club has at least this many followers, so a small club's gate is not a rounding error on its budget.
+          SupportBase = 8000
+          // Support grows with reputation: a 9999 club could fill about 68k seats, a 500 club about 11k.
+          SupportPerReputation = 6.0
           // Reputation spans 500..9999, so this gap is the full scale: the rivalry weight is the crowd effect of that gap.
           RivalReputationGap = 10000.0
           // Even a club nobody follows sells a quarter of its seats; below that a fixture would be played to an empty ground.
@@ -548,10 +548,10 @@ module EconomyConfig =
               yield "WorldEngine.Economy.DividendShare must be between 0 and 1"
           if config.RelegationWageCut < 0.0 || config.RelegationWageCut >= 1.0 then
               yield "WorldEngine.Economy.RelegationWageCut must be in [0, 1)"
-          if config.StadiumBaseCapacity < 1 then
-              yield "WorldEngine.Economy.StadiumBaseCapacity must be >= 1"
-          if config.StadiumCapacityPerReputation < 0.0 then
-              yield "WorldEngine.Economy.StadiumCapacityPerReputation must be >= 0"
+          if config.SupportBase < 1 then
+              yield "WorldEngine.Economy.SupportBase must be >= 1"
+          if config.SupportPerReputation < 0.0 then
+              yield "WorldEngine.Economy.SupportPerReputation must be >= 0"
           if config.RivalReputationGap <= 0.0 then
               yield "WorldEngine.Economy.RivalReputationGap must be > 0"
           if config.FillMin <= 0.0 || config.FillMin > 1.0 then
@@ -2161,6 +2161,80 @@ module InfrastructureConfig =
           if config.ScoutingBaseError < 0 || config.ScoutingErrorPerLevel < 0 then
               yield "WorldEngine.Infrastructure scouting errors must be >= 0" ]
 
+/// What building seats and roofs costs, how long it takes, and when a club run by the computer builds.
+type StadiumConfig =
+    {
+        /// Share of its support a generated club can seat, so good days sell out and more seats have a use.
+        StartingShare: float
+        /// Euros per seat by the tier it stands in, bottom first; the last entry serves every tier above.
+        SeatCostByTier: Money list
+        RoofCostPerSeat: Money
+        /// Design, permits and a site kept safe beside a pitch in use: paid once per work, whatever its size.
+        SiteCost: Money
+        /// Land, roads and services of a new ground, on top of building it.
+        NewGroundCost: Money
+        /// How many seats a new ground offers for each seat of the old one.
+        NewGroundGrowth: float
+        /// Designs the architects put in front of the board at a time.
+        NewGroundDesigns: int
+        SetupDays: int
+        /// Days for a work of one million euros; the time grows with the square root of the cost.
+        DaysPerRootMillion: float
+        /// A computer-run club adds seats when an ordinary crowd would fill this share of its ground.
+        CrowdedShare: float
+        /// Such a club spends at most this share of the cash above its reserve on one work.
+        CashShare: float
+    }
+
+module StadiumConfig =
+
+    let defaults =
+        { // An ordinary crowd is 0.70 of support, so a ground starts about four fifths full.
+          StartingShare = 0.85
+          // Lower tiers stand on the ground; each tier above pays for its own columns, stairs and concourse.
+          SeatCostByTier = [ 1_900m<eur>; 4_200m<eur>; 6_500m<eur> ]
+          // A roof's girders and columns cost about half a lower-tier seat for each seat they cover.
+          RoofCostPerSeat = 1_100m<eur>
+          // A quarter of the smallest extension, so many small works cost more than one planned well.
+          SiteCost = 750_000m<eur>
+          // Moving has to cost clearly more than extending, or no club would ever keep its old ground.
+          NewGroundCost = 25_000_000m<eur>
+          // A club moves to grow: a third more seats is a step it can fill within a few good seasons.
+          NewGroundGrowth = 1.35
+          // Enough to choose from, few enough to compare on one screen.
+          NewGroundDesigns = 3
+          // Two months of tenders and permits before the first machine arrives.
+          SetupDays = 45
+          // Thirty million take about a year and a large new ground about two and a half: bigger sites get more crews.
+          DaysPerRootMillion = 55.0
+          // Above this, half of the home matches already turn people away.
+          CrowdedShare = 0.97
+          // The rest of the cash stays for wages and transfers.
+          CashShare = 0.6 }
+
+    let validate (config: StadiumConfig) : string list =
+        [ if config.StartingShare <= 0.0 then
+              yield "WorldEngine.Stadium.StartingShare must be > 0"
+          if
+              config.SeatCostByTier.IsEmpty
+              || config.SeatCostByTier |> List.exists (fun cost -> cost < Money.zero)
+          then
+              yield "WorldEngine.Stadium.SeatCostByTier must be a non-empty list of amounts >= 0"
+          if
+              config.RoofCostPerSeat < Money.zero
+              || config.SiteCost < Money.zero
+              || config.NewGroundCost < Money.zero
+          then
+              yield "WorldEngine.Stadium costs must be >= 0"
+          if config.NewGroundGrowth < 1.0 then
+              yield "WorldEngine.Stadium.NewGroundGrowth must be >= 1"
+          if config.NewGroundDesigns < 1 then
+              yield "WorldEngine.Stadium.NewGroundDesigns must be >= 1"
+          if config.SetupDays < 0 || config.DaysPerRootMillion < 0.0 then
+              yield "WorldEngine.Stadium days must be >= 0"
+          if config.CrowdedShare <= 0.0 || config.CashShare < 0.0 || config.CashShare > 1.0 then
+              yield "WorldEngine.Stadium.CrowdedShare must be > 0 and CashShare in [0, 1]" ]
+
 /// Sponsorship as a contract: signed at a value read from the club's standing, paid weekly, and renegotiated only when
 /// it runs out, so a club's rise or fall reaches its shirt money seasons later.
 type SponsorConfig =
@@ -2260,6 +2334,7 @@ type WorldEngineConfig =
       Scouting: ScoutingConfig
       Identity: IdentityConfig
       Infrastructure: InfrastructureConfig
+      Stadium: StadiumConfig
       Sponsor: SponsorConfig
       FinanceControl: FinanceControlConfig }
 
@@ -2328,6 +2403,7 @@ module WorldEngineConfig =
           Scouting = ScoutingConfig.defaults
           Identity = IdentityConfig.defaults
           Infrastructure = InfrastructureConfig.defaults
+          Stadium = StadiumConfig.defaults
           Sponsor = SponsorConfig.defaults
           FinanceControl = FinanceControlConfig.defaults }
 
@@ -2374,6 +2450,7 @@ module WorldEngineConfig =
           yield! ScoutingConfig.validate config.Scouting
           yield! IdentityConfig.validate config.Identity
           yield! InfrastructureConfig.validate config.Infrastructure
+          yield! StadiumConfig.validate config.Stadium
           yield! SponsorConfig.validate config.Sponsor
           yield! FinanceControlConfig.validate config.FinanceControl
           yield! NationalTeamConfig.validate config.NationalTeams

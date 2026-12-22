@@ -658,6 +658,14 @@ let discriminatedUnionRoundtripTests =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
+              Stadium = Stadium.forCapacity 1 12000
+              StadiumProject =
+                Some
+                    { Work = MoveTo 77
+                      Result = Stadium.forCapacity 77 30000
+                      Cost = 90_000_000m<eur>
+                      Started = date
+                      Opens = date.AddDays 500.0 }
               TeamSheet = None }
 
         let game =
@@ -678,6 +686,8 @@ let discriminatedUnionRoundtripTests =
         | Ok loaded ->
             Expect.equal loaded.WorldClock.PhaseHistory savedClock.PhaseHistory "phase history round-trips"
             Expect.equal loaded.State.Clubs[club.Id].Finance finance "financial unions round-trip"
+            Expect.equal loaded.State.Clubs[club.Id].Stadium club.Stadium "the ground round-trips"
+            Expect.equal loaded.State.Clubs[club.Id].StadiumProject club.StadiumProject "the works round-trip"
         | Error error -> failtestf "union roundtrip failed: %A" error
 
 let newCareerReplacementTests =
@@ -830,6 +840,8 @@ let fullStateTests =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
+              Stadium = Stadium.forCapacity 1 12000
+              StadiumProject = None
               TeamSheet = None }
 
         let news =
@@ -1331,6 +1343,8 @@ let chunkTests =
               LastAdministration = None
               AcademyQuality = 1.0
               AcademyRevealed = false
+              Stadium = Stadium.forCapacity 1 12000
+              StadiumProject = None
               TeamSheet = None }
 
         let first =

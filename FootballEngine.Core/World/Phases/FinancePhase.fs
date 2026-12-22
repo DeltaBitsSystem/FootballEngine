@@ -140,6 +140,34 @@ module FinancePhase =
         |> Seq.sortBy _.Id
         |> Seq.fold (fun state fixture -> Economy.creditMatchday config rivalry gs.CurrentDate fixture state) gs
 
+    /// Hands over the works due today and tells the user when they are his own.
+    let private openStadiums (gs: GameState) : GameState =
+        let opened =
+            gs.Clubs
+            |> Map.toList
+            |> List.choose (fun (id, club) ->
+                match club.StadiumProject, StadiumWorks.openOn gs.CurrentDate club with
+                | Some project, Some ready -> Some(id, project, ready)
+                | _ -> None)
+
+        (gs, opened)
+        ||> List.fold (fun state (id, project, ready) ->
+            let next =
+                { state with
+                    Clubs = state.Clubs |> Map.add id ready }
+
+            if GameState.managedClub state = Some id then
+                let message =
+                    Inbox.create
+                        state.CurrentDate
+                        (InboxContent.StadiumOpened(id, project.Work, Stadium.capacity ready.Stadium))
+                        InboxMessageCategory.BoardUpdate
+                        false
+
+                GameState.addInboxMessage message next
+            else
+                next)
+
     /// The day's money: overdue marks, the Monday postings, the day's gates, administration and the monthly compaction.
     let run (ctx: WorldContext) (gs: GameState) : GameState =
         let config = ctx.Engine
@@ -152,7 +180,9 @@ module FinancePhase =
             else
                 marked
 
-        let withReceipts = creditMatchdays config.Economy config.Rivalry paid
+        // The day's gates are counted in the old ground: works open once its last match is over.
+        let withReceipts =
+            creditMatchdays config.Economy config.Rivalry paid |> openStadiums
 
         // Administration reads the month's closing cash, so it runs after the month's postings and before compaction.
         let settled = Administration.apply config ctx.Pulse withReceipts
@@ -171,7 +201,17 @@ module FinancePhase =
                     if FinanceControl.embargoed controlled.Finance then
                         controlled
                     else
-                        ClubInfrastructure.build config.Infrastructure gs.CurrentDate controlled
+                        let built = ClubInfrastructure.build config.Infrastructure gs.CurrentDate controlled
+
+                        // The user's ground is the user's decision; every other club follows its crowd.
+                        if GameState.managedClub gs = Some club.Id then
+                            built
+                        else
+                            StadiumWorks.buildForCrowd
+                                config.Stadium
+                                (Economy.ordinaryCrowd config.Economy built.Reputation)
+                                gs.CurrentDate
+                                built
                 | ClubKind.NationalTeam _ -> club
 
             { settled with

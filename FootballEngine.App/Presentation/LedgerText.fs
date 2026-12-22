@@ -38,6 +38,7 @@ module LedgerText =
         | LedgerCause.Received what -> es' $"{item what}: cobrado" $"{item what}: received"
         | LedgerCause.Construction(what, level) ->
             es' $"Obra: {facility what}, nivel {level}" $"Construction: {facility what}, level {level}"
+        | LedgerCause.StadiumWorks what -> es' $"Obra: {StadiumText.work what}" $"Construction: {StadiumText.work what}"
 
     let party (gs: GameState) (value: LedgerParty) =
         match value with

@@ -108,27 +108,27 @@ module EconomyTests =
             [ testCase "grow with the home club's reputation"
               <| fun _ ->
                   let small =
-                      Economy.gateReceipts config RivalryConfig.defaults 3000 3000 50 false false
+                      Economy.gateReceipts config RivalryConfig.defaults 100_000 3000 3000 50 false false
 
                   let large =
-                      Economy.gateReceipts config RivalryConfig.defaults 6000 6000 50 false false
+                      Economy.gateReceipts config RivalryConfig.defaults 100_000 6000 6000 50 false false
 
                   Expect.isGreaterThan large small "a bigger club sells more seats at a higher price"
 
               testCase "grow with the fans' mood, all else equal"
               <| fun _ ->
                   let sullen =
-                      Economy.gateReceipts config RivalryConfig.defaults 6000 6000 20 false false
+                      Economy.gateReceipts config RivalryConfig.defaults 100_000 6000 6000 20 false false
 
                   let euphoric =
-                      Economy.gateReceipts config RivalryConfig.defaults 6000 6000 90 false false
+                      Economy.gateReceipts config RivalryConfig.defaults 100_000 6000 6000 90 false false
 
                   Expect.isGreaterThan euphoric sullen "a euphoric crowd fills more of the stadium"
 
               testCase "match the stated formula at the base fill"
               <| fun _ ->
                   Expect.equal
-                      (Economy.gateReceipts config RivalryConfig.defaults 6000 6000 50 false false)
+                      (Economy.gateReceipts config RivalryConfig.defaults 100_000 6000 6000 50 false false)
                       (referenceGate 6000 6000 50 false)
                       "neutral mood and equal sides leave the base fill"
 
@@ -141,16 +141,23 @@ module EconomyTests =
                           FillRivalWeight = 0.5 }
 
                   Expect.equal
-                      (Economy.attendance packed RivalryConfig.defaults 500 9999 100 true false)
+                      (Economy.attendance packed RivalryConfig.defaults 100_000 500 9999 100 true false)
                       (int (Math.Round(referenceCapacity 500, MidpointRounding.AwayFromZero)))
                       "a full house is the capacity, however strong the fans"
+
+              testCase "never sell a seat that is not there"
+              <| fun _ ->
+                  let sold =
+                      Economy.attendance config RivalryConfig.defaults 12_000 6000 6000 50 false false
+
+                  Expect.equal sold 12_000 "a small ground turns the rest of the crowd away"
 
               testCase "never sell fewer than the fill floor"
               <| fun _ ->
                   let empty = { config with FillBase = 0.10 }
 
                   Expect.equal
-                      (Economy.attendance empty RivalryConfig.defaults 6000 6000 50 false false)
+                      (Economy.attendance empty RivalryConfig.defaults 100_000 6000 6000 50 false false)
                       (int (Math.Round(referenceCapacity 6000 * config.FillMin, MidpointRounding.AwayFromZero)))
                       "a club never plays to less than the floor share of its seats" ]
 

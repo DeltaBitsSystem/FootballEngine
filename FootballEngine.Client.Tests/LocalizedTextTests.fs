@@ -51,6 +51,7 @@ let private everyContent (player: PlayerId) (club: ClubId) (competition: Competi
             Season = 2026
             Club = club
             Kind = MomentKind.GiantSlain(ClubId 2) }
+      InboxContent.StadiumOpened(club, StadiumWork.CloseCorners, 31000)
       InboxContent.SeasonChapter(club, 2026)
       InboxContent.Relegation(club, 2026)
       InboxContent.ScoutingReport(player, (60, 70), (70, 85), 64, true)
