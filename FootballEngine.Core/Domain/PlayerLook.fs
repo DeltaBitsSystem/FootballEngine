@@ -155,9 +155,6 @@ module PlayerLook =
 
     let parseHairStyle = parseWith hairStyles hairStyleId
     let parseHairColour = parseWith hairColours hairColourId
-    let parseBeardStyle = parseWith beardStyles beardStyleId
-    let parseSleeves = parseWith [| ShortSleeves; LongSleeves |] sleeveId
-    let parseBuild = parseWith builds buildId
 
     let isColour (text: string) =
         text.Length = 7

@@ -51,8 +51,7 @@ module CollectiveAudit =
           RiskTaking = 50.0f
           Flair = 50.0f
           Leadership = 50.0f
-          Consistency = 50.0f
-          BigGameMentality = 50.0f }
+          Consistency = 50.0f }
 
     let flattenProfile (skill: float32) (p: PlayerProfile) : PlayerProfile =
         { p with

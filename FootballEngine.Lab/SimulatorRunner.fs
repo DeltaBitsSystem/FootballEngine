@@ -81,13 +81,3 @@ module SimulatorRunner =
         let seeds = [| for i in 0 .. n - 1 -> seedBase + uint64 i * 1013UL |]
         let worlds = seeds |> Array.Parallel.map (fun s -> runOne cfg s)
         worlds |> Array.map Metrics.ofWorld |> Array.toList
-
-    /// Quick evaluation: 1 match (deterministic seed) for fast iterations.
-    let evalQuick (cfg: BalanceConfig) (seedBase: uint64) : float =
-        let m = runMatches cfg seedBase 1 |> List.head
-        ErrorCalculator.error [ m ]
-
-    /// Stable evaluation: `n` matches averaged.
-    let evalStable (cfg: BalanceConfig) (seedBase: uint64) (n: int) : float =
-        let ms = runMatches cfg seedBase n
-        ErrorCalculator.error ms

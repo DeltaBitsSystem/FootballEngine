@@ -154,9 +154,6 @@ module Palette =
     let bodyBold size colorValue = text size colorValue true bodyFamily
     let display size colorValue = text size colorValue true displayFamily
 
-    let displayLight size colorValue =
-        text size colorValue false displayFamily
-
     let sync () =
         let palette = GameTheme.currentPalette.Value
 

@@ -10,31 +10,27 @@ module MatchEvent =
     let yellowCard = IconKind.RectangleVertical
     let redCard = IconKind.RectangleVerticalFilled
     let injury = IconKind.Ambulance
-    let subOn = IconKind.CircleArrowUp
-    let subOff = IconKind.CircleArrowDown
-    let penaltyMiss = IconKind.Target
-    let freeKickMiss = IconKind.Flag
+
     let corner = IconKind.FlagFilled
     let pass = IconKind.ArrowsExchange
-    let passIncomplete = IconKind.PlugConnectedX
+
     let dribble = IconKind.Run
-    let dribbleFail = IconKind.Run
+
     let tackle = IconKind.Shoe
-    let tackleFail = IconKind.Shoe
+
     let cross = IconKind.Flag2
     let longBall = IconKind.ChartAreaLine
-    let shotBlocked = IconKind.ShieldFilled
-    let shotOffTarget = IconKind.ArrowRight
+
     let save = IconKind.HandStop
     let foul = IconKind.Whistle
 
 module Nav =
-    let skipFirst = IconKind.PlayerSkipBack
+
     let rewind = IconKind.PlayerTrackPrev
     let prev = IconKind.ChevronLeft
     let next = IconKind.ChevronRight
     let fastForward = IconKind.PlayerTrackNext
-    let skipLast = IconKind.PlayerSkipForward
+
     let play = IconKind.PlayerPlay
     let pause = IconKind.PlayerPause
     let stop = IconKind.PlayerStop
@@ -65,19 +61,14 @@ module IconName =
     let menu = IconKind.Menu2
     let back = IconKind.ArrowLeft
     let next = IconKind.ArrowRight
-    let soccer = IconKind.BallFootball
-    let lightning = IconKind.Bolt
+
     let training = IconKind.Barbell
     let chart = IconKind.ChartBar
     let inbox = IconKind.Mail
-    let inboxArrowDown = IconKind.Inbox
-    let mailOpen = IconKind.Mail
+
     let school = IconKind.School
     let bullhorn = IconKind.Speakerphone
     let decision = IconKind.HelpCircle
-    let fileDocumentEdit = IconKind.FilePencil
-    let ambulance = IconKind.Ambulance
-    let hourglass = IconKind.Hourglass
 
 module PlayerIcon =
     let condition = IconKind.Heartbeat

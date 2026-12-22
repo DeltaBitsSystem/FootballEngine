@@ -368,14 +368,8 @@ module Competition =
                       RelegationCandidates = relegationCandidates }
         | _ -> None
 
-    let unplayedFixtures (comp: Competition) =
-        comp.Fixtures |> Map.filter (fun _ f -> MatchFixture.isPending f)
-
     let isComplete (comp: Competition) =
         comp.Fixtures |> Map.forall (fun _ fixture -> fixture.Played)
-
-    let fixturesFor (clubId: ClubId) (comp: Competition) =
-        comp.Fixtures |> Map.filter (fun _ f -> MatchFixture.involves clubId f)
 
     let validateCalendar (comp: Competition) : Result<unit, CompetitionConflict list> =
         let participantSet = comp.ClubIds |> Set.ofList

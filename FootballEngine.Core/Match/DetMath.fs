@@ -14,7 +14,7 @@ module DetMath =
 
     let private ln2Hi = 6.93147180369123816490e-01
     let private ln2Lo = 1.90821492927058770002e-10
-    let private invLn2 = 1.44269504088896338700e+00
+
     let private halfPi = 1.57079632679489655800e+00
     let private pi = 3.14159265358979311600e+00
 

@@ -58,7 +58,7 @@ module MatchHudLayout =
     let scoreHeight = 64.0f
     let fpsWidth = 148.0f
     let fpsHeight = 30.0f
-    let rightWidth = fpsWidth
+
     let mapWidth = 238.0f
     let mapHeight = 128.0f
 
@@ -66,8 +66,6 @@ module MatchHudLayout =
         let s = scale width
         let rightMargin = insets.Right / s
         max (scoreX + scoreWidth + 12.0f) (float32 width / s - rightMargin - fpsWidth - 18.0f)
-
-    let rightX width = fpsX width MatchHudInsets.zero
 
     let carrierYWith width height (insets: MatchHudInsets) =
         let s = scale width

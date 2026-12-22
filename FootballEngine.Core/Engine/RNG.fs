@@ -44,16 +44,6 @@ module RNG =
         | None -> state.Generator.NextDouble()
         | Some _ -> float (nextSeededUInt64 state >>> 11) / 9007199254740992.0
 
-    let private nextIntFromState (state: RngState) (lo: int) (hi: int) =
-        match state.SeededState with
-        | None -> state.Generator.Next(lo, hi + 1)
-        | Some _ ->
-            if hi < lo then
-                invalidArg "hi" "The upper bound must not be lower than the lower bound."
-
-            let range = uint64 (int64 hi - int64 lo + 1L)
-            int (int64 lo + int64 (nextSeededUInt64 state % range))
-
     let withSeed (seed: uint64) (work: unit -> 'a) : 'a =
         let previous = scopedRng.Value
 
@@ -72,6 +62,3 @@ module RNG =
 
     let uniform (lo: float) (hi: float) : float =
         lo + (hi - lo) * nextDouble (currentState ())
-
-    let nextInt (lo: int) (hi: int) : int =
-        nextIntFromState (currentState ()) lo hi

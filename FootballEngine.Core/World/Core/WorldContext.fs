@@ -142,9 +142,6 @@ module WorldIndex =
         | Some(level, _) -> level
         | None -> Int32.MaxValue
 
-    let weeklyWages (index: WorldIndex) (clubId: ClubId) : Money =
-        index.WageBills |> Map.tryFind clubId |> Option.defaultValue Money.zero
-
 module WorldContext =
 
     /// The day's context for `gs`, whose CurrentDate is the day being run.

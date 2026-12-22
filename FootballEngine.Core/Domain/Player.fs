@@ -218,26 +218,12 @@ type Player =
 
 module PlayerHealth =
 
-    let weeklyLoad (plan: IndividualPlan option) =
-        match plan with
-        | None -> 0
-        | Some Rest -> 5
-        | Some Perform -> 25
-        | Some(Develop _) -> 40
-
     let recover (recovery: int) (p: Player) =
         { p with
             Fitness =
                 { p.Fitness with
                     Fatigue = Scale.clamp100 (p.Fitness.Fatigue - recovery)
                     RecentLoad = Scale.clamp100 (p.Fitness.RecentLoad - recovery) } }
-
-    let applyTrainingLoad (load: int) (p: Player) =
-        { p with
-            Fitness =
-                { p.Fitness with
-                    Fatigue = Scale.clamp100 (p.Fitness.Fatigue + load)
-                    RecentLoad = Scale.clamp100 (p.Fitness.RecentLoad + load) } }
 
 /// The player's memory of clubs. Every affiliation change goes through `moveTo`, so the open spell always names the club
 /// he is at, and a closed spell always says when he left it.

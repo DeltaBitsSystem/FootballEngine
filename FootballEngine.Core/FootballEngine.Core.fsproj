@@ -66,7 +66,6 @@
     <Compile Include="Domain\Contracts.fs"/>
     <Compile Include="Domain\Selection.fs"/>
     <Compile Include="Domain\WorldNews.fs"/>
-    <Compile Include="Domain\AutosaveQueue.fs"/>
     <Compile Include="Domain\Transfer.fs"/>
     <Compile Include="Domain\Transfers.fs"/>
     <Compile Include="Domain\ManagerCommands.fs"/>

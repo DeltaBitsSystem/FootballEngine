@@ -396,7 +396,7 @@ type EmergentState =
       mutable PressingIntensity: float32
       mutable WingplayBias: float32
       mutable FatigueFactor: float32
-      // R9 — adaptive channel counters (windowed by PatternWindow): which flank
+      // R9 — adaptive channel counters: which flank
       // the team has been attacking from. Feed the Cross-vs-Pass bias.
       mutable ChannelCenter: float32
       mutable ChannelLeft: float32

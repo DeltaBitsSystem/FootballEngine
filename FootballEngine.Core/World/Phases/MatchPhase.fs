@@ -86,11 +86,6 @@ module MatchOutcome =
             | EventData.Foul(fouler, _, _, _, _) -> addFoul fouler stats
             | _ -> stats)
 
-    /// Event-only extraction deliberately reports no inferred playing time. The
-    /// complete extraction below supplies minutes from the match-owned intervals.
-    let extractPlayerStatsFromEvents (events: MatchEvent list) =
-        eventStats events |> Map.values |> Array.ofSeq
-
     let private minutesPlayed
         (endAt: int<subtick>)
         (intervals: FootballEngine.Core.Match.ParticipationInterval[])
@@ -250,15 +245,6 @@ module MatchOutcome =
         // Morale moves; nobody changes club, so the affiliation index carries over to the new player map.
         { moved with
             Players = GameState.keepAffiliations gs.Players moved.Players }
-
-    let updateAfterMatch
-        (homeScore: int)
-        (awayScore: int)
-        (homeId: ClubId)
-        (awayId: ClubId)
-        (gs: GameState)
-        : GameState =
-        updateAfterMatches [| homeScore, awayScore, homeId, awayId |] gs
 
     // A matchday asks for this map more than once from the same competitions; it spans every fixture of the world, so
     // it is built once per competitions map instance.
@@ -843,24 +829,6 @@ module MatchPhase =
         | None -> fun _ -> false
         | Some club -> MatchFixture.involves club
 
-    let simulateFixtureWithBalance balance fixtureId fixture gs : FixtureOutcome option =
-        simulateFixtureExecutionWithBalance balance fixtureId fixture gs
-        |> Option.map fst
-
-    let simulateFixture (fixtureId: MatchId) (fixture: MatchFixture) (gs: GameState) : FixtureOutcome option =
-        let balance = WeightMergeSettings.mergeWithOverridesSave None
-        simulateFixtureWithBalance balance fixtureId fixture gs
-
-    /// Save-aware variant: derives effective BalanceConfig from SaveSettings.
-    let simulateFixtureWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (fixtureId: MatchId)
-        (fixture: MatchFixture)
-        (gs: GameState)
-        : FixtureOutcome option =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        simulateFixtureWithBalance balance fixtureId fixture gs
-
     /// The engine for the user's own fixtures, the background model for every other one.
     let simulateFixtureForWorldWithBalance
         (balance: BalanceConfig)
@@ -1071,10 +1039,6 @@ module MatchPhase =
                 match getAiFixturesToday state with
                 | [] -> state
                 | fixtures -> runFixturesWithBalance balance fixtures state }
-
-    let makeWithSave (saveOpt: FootballEngine.Settings.SaveSettings option) : WorldPhase =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        makeWithBalance balance
 
     let make: WorldPhase =
         { Tag = Match

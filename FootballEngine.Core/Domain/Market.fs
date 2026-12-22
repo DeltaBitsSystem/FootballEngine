@@ -97,25 +97,6 @@ module TransferMarket =
     let promoteYouthToFloor now clubId playerId salary years role minutes game =
         promote false now clubId playerId salary years role minutes game
 
-    let activateReleaseClause (now: DateTime) (contractId: ContractId) (state: MarketState) =
-        match state.Contracts.TryFind contractId with
-        | Some contract ->
-            match
-                contract.Clauses
-                |> List.tryPick (function
-                    | ReleaseClause fee -> Some fee
-                    | _ -> None)
-            with
-            | Some fee when fee > Money.zero ->
-                Ok
-                    { state with
-                        Events =
-                            ContractRenewed(contractId, $"release clause activated at {now:O}; fee={fee}")
-                            :: state.Events }
-            | None -> Error(InvalidOperation "contract has no release clause")
-            | Some _ -> Error(InvalidOperation "release clause must be positive")
-        | None -> Error(InvalidOperation "Contract not found")
-
     let startLoan (loan: LoanAgreement) (state: MarketState) =
         if
             loan.Origin = loan.Destination

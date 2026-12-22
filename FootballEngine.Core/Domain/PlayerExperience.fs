@@ -55,24 +55,3 @@ module PlayerExperience =
             AssistsGiven = exp.AssistsGiven + assisted
             HighPressureMatches = exp.HighPressureMatches + (if wasHighPressure then 1 else 0)
             RivalRecord = exp.RivalRecord |> Map.add vsClub updatedRival }
-
-    let pressureExperienceBonus (exp: PlayerExperience) : float =
-        let ratio =
-            if exp.TotalMatchesPlayed = 0 then
-                0.0
-            else
-                float exp.HighPressureMatches / float exp.TotalMatchesPlayed
-
-        min 0.05 (ratio * 0.1)
-
-    let rivalConfidenceModifier (vsClub: ClubId) (exp: PlayerExperience) : float =
-        match exp.RivalRecord |> Map.tryFind vsClub with
-        | None -> 0.0
-        | Some r ->
-            let total = r.Wins + r.Losses + r.Draws
-
-            if total = 0 then
-                0.0
-            else
-                let winRate = float r.Wins / float total
-                (winRate - 0.5) * 0.10

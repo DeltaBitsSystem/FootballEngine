@@ -487,14 +487,6 @@ module LiveMatchUpdate =
         else
             values |> List.skip (List.length values - limit)
 
-    let private matchPeriod flow =
-        match flow with
-        | 5uy -> HalfTimeInterval
-        | 6uy -> ExtraTimeInterval
-        | 8uy -> PenaltyShootout
-        | 9uy -> FullTime
-        | _ -> FirstHalf
-
     let private updatePending commandId lifecycle state =
         match state.PendingCommands |> Map.tryFind commandId with
         | Some current ->

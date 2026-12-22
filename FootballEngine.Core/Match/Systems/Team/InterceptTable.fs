@@ -567,45 +567,6 @@ module InterceptTable =
           BallStep = ballStep
           SlotSteps = ourSteps }
 
-    let computeBoth (p: InterceptParams) (world: World) : InterceptState * InterceptState =
-        let ball = world.State.Ball.Position
-        let maxSteps = p.MaxSteps
-        let rolled = RolledBall(p, ball)
-
-        let sideInfo side =
-            let frame = (MatchWorld.team world side).Frame
-            let steps = Array.create frame.SlotCount maxSteps
-            let mutable bestSlot = -1
-            let mutable bestStep = maxSteps
-            let mutable secondStep = maxSteps
-
-            for slot in MatchWorld.activeSlots frame do
-                let step = rolled.StepsFor(MatchWorld.posX frame slot, MatchWorld.posY frame slot)
-                steps.[slot] <- step
-
-                if frame.SlotRoles[slot] <> SlotRole.Goalkeeper then
-                    if step < bestStep then
-                        secondStep <- bestStep
-                        bestStep <- step
-                        bestSlot <- slot
-                    elif step < secondStep then
-                        secondStep <- step
-
-            steps, bestStep, bestSlot, secondStep
-
-        let homeSteps, homeBest, _, homeSecond = sideInfo ClubSide.Home
-        let awaySteps, awayBest, _, awaySecond = sideInfo ClubSide.Away
-
-        let state steps ownBest ownSecond opponentBest =
-            { ComputedAt = world.State.Tick
-              SelfStep = ownBest
-              TeammateStep = ownSecond
-              OpponentStep = opponentBest
-              BallStep = min ownBest (min ownSecond opponentBest)
-              SlotSteps = steps }
-
-        state homeSteps homeBest homeSecond awayBest, state awaySteps awayBest awaySecond homeBest
-
     let computeBothInto (p: InterceptParams) (world: World) : unit =
         let ball = world.State.Ball.Position
         let maxSteps = p.MaxSteps

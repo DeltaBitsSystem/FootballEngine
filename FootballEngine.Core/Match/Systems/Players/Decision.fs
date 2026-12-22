@@ -295,26 +295,6 @@ module PlayerDecision =
         | ValueSome(struct (margin, _)) -> ValueSome margin
         | ValueNone -> ValueNone
 
-    /// The completion the carrier believes a pass to `s2` has; ValueNone when `s2` is no target (passMarginTo).
-    let passCompletionTo
-        (ctx: MatchContext)
-        (world: World)
-        (side: ClubSide)
-        (slot: int)
-        (pparams: InterceptTable.InterceptParams)
-        (offsideLine: float<meter>)
-        (s2: int)
-        : float voption =
-        match passMarginTo ctx world side slot pparams offsideLine s2 with
-        | ValueSome margin ->
-            ValueSome(
-                DecisionValue.passCompletion
-                    ctx.Config.ExpectedValue
-                    (float (MatchWorld.profileOf ctx side slot).Passing)
-                    margin
-            )
-        | ValueNone -> ValueNone
-
     /// The pass option set: every receiver passCompletionTo allows, worth the expected value of the pass
     /// (DecisionValue.pass) at that completion, plus a small style term. Shared by `prepare` and the test suite so
     /// pass selection is verifiable in isolation.

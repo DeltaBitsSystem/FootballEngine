@@ -350,10 +350,6 @@ module ResolvedWorldData =
 
             None
 
-    let private requiredArray ctx path properties name =
-        requiredProperty ctx path properties name
-        |> Option.bind (arrayElements ctx (childPath path name))
-
     let private stringArray (ctx: Context) (path: string) (element: JsonElement) =
         match arrayElements ctx path element with
         | None -> None

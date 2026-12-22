@@ -66,16 +66,6 @@ module Transfers =
                 { gs.Ids with
                     Negotiation = max gs.Ids.Negotiation (NegotiationId.value negotiation.Id + 1) } }
 
-    let openNegotiation
-        (buyer: ClubId)
-        (seller: ClubId)
-        (player: PlayerId)
-        (stage: NegotiationStage)
-        (deadline: DateTime)
-        (gs: GameState)
-        : GameState =
-        register (newNegotiation gs buyer seller player stage deadline) gs
-
     let closeAs (date: DateTime) (stage: NegotiationStage) (neg: Negotiation) : Negotiation =
         { neg with
             Stage = stage

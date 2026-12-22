@@ -14,7 +14,6 @@
         <Compile Include="Views\Ui\Icons.fs"/>
         <Compile Include="Views\Ui\Components.fs"/>
         <Compile Include="Views\Navigation.fs"/>
-        <Compile Include="Views\Pages\Placeholder.fs"/>
         <Compile Include="Views\Pages\Home.fs"/>
         <Compile Include="Views\Pages\Squad.fs"/>
         <Compile Include="Views\Pages\Tactics.fs"/>

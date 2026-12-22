@@ -210,11 +210,6 @@ module StadiumLayout =
         | Closed -> "closed"
         | Open -> "open"
 
-    let lightingName lighting =
-        match lighting with
-        | TowerLighting -> "towers"
-        | RoofLighting -> "roof"
-
     let facadeName facade =
         match facade with
         | Fins -> "fins"

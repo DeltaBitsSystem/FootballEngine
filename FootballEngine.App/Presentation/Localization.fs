@@ -12,11 +12,6 @@ type Locale =
 module Locale =
     let defaultValue = Es
 
-    let toCode =
-        function
-        | Es -> "es"
-        | En -> "en"
-
     let tryParse (value: string) : Locale option =
         match value with
         | value when String.Equals(value, "es", StringComparison.OrdinalIgnoreCase) -> Some Es
@@ -26,16 +21,12 @@ module Locale =
 type TranslationKey =
     | AppTitle
     | Loading
-    | Retry
     | Cancel
     | Close
     | Save
     | Continue
-    | ErrorTitle
     | DisabledTitle
-    | NoResults
     | ContinueToDate
-    | GoToMatch
     | Today
     | Inbox
     | Squad
@@ -63,12 +54,9 @@ type TranslationKey =
     | NewCareer
     | LoadGame
     | NoSaveSlots
-    | ItemsCount
-    | MatchStats
     | MatchPossession
     | MatchShots
     | MatchOnTarget
-    | MatchPasses
     | MatchBallCarrier
     | MatchFit
     | MatchTired
@@ -80,7 +68,6 @@ type TranslationKey =
     | MatchCameraTouchline
     | MatchCameraCloseUp
     | ReadPlay
-    | ReadPlayHint
     | ReadPatternThirdMan
     | ReadPatternAttractSwitch
     | ReadPatternExploitDepth
@@ -108,24 +95,20 @@ type TranslationKey =
     | ReadPasses
     | ReadPresser
     | ReadCover
-    | ReadDefensiveLine
     | MatchModeKeyMoments
     | MatchModeGoalsOnly
     | MatchModeFullMatch
     | TouchlineSubTired
-    | TouchlineRivalShift
     | TouchlineQuickTactics
     | MatchPlayers
     | MatchSubstitutions
     | MatchPause
     | MatchResume
-    | MatchLeave
     | MatchPostMatch
     | WatchReplay
     | MatchSeeking
     | ReplayPreviousMoment
     | ReplayNextMoment
-    | MatchConfirmSubstitution
     | MatchNoEligibleSubstitute
     | JourneyTitle
     | NewsChipPlayer
@@ -263,7 +246,6 @@ type TranslationKey =
     | TrainingSelectPlayerHint
     | ColValue
     | ColWage
-    | ColStatus
     | TransfersBudget
     | FinanceTitle
     | FinanceSubtitle
@@ -421,10 +403,8 @@ type TranslationKey =
     | PlayerCondition
     | PlayerLevel
     | PlayerPotential
-    | PlayerMorale
     | PlayerMatchFitness
     | PlayerContract
-    | PlayerAge
     | SelectPlayer
     | SelectPlayerHint
     | StatusInjured
@@ -435,13 +415,11 @@ type TranslationKey =
     | StatCash
     | StatCashSub
     | StatPosition
-    | StatPositionShort
     | StatForm
     | StatMorale
     | MoraleHigh
     | MoraleOkay
     | MoraleLow
-    | CopyNotification
     | ClearAll
     | Notifications
     | NoNotifications
@@ -517,7 +495,6 @@ type TranslationKey =
     | ConfirmMatchResult
     | OpenLastResult
     | ReturnHome
-    | ReviewCalendar
     | ReportComparison
     | ReportPossession
     | ReportShots
@@ -675,9 +652,6 @@ type TranslationKey =
     | SuggestLineup
     | SaveAfterMatch
     | TransferMarket
-    | LeaveMatchWarning
-    | LeaveMatch
-    | KeepPlaying
     | MatchEvidence
     | MatchChangeQueued
     | MatchChangeAccepted
@@ -721,8 +695,6 @@ type TranslationKey =
     | FormationFlat
     | MatchTacticsHint
     | MatchSubsUsed
-    | MatchSubOff
-    | MatchSubOn
     | MatchSubPickOff
     | MatchSubPickOn
     | MatchSubWaiting
@@ -733,9 +705,7 @@ type TranslationKey =
     | MatchPlayerInjured
     | MatchPlayerSentOff
     | MatchPlayerLine
-    | MatchEnergy
     | MatchYourTeam
-    | MatchRivalTeam
     | MatchCouldNotStart
     | MatchPreparingTitle
     | MatchConnectingDetail
@@ -761,7 +731,6 @@ type TranslationKey =
     | MatchCommOffside
     | OwnGoalBy
     | MatchNotPlayedYet
-    | MatchPauseOnLeave
     | MatchSessionHint
     | AdvanceFailed
     // Settings page
@@ -929,7 +898,6 @@ type TranslationKey =
     | TransferColPos
     | TransferColCa
     | TransferColCaPa
-    | TransferColFee
     | TransferSearchPlaceholder
     | TransferFilterAll
     | TransferFilterGk
@@ -1009,7 +977,6 @@ type TranslationKey =
     // Tactics page
     | TacticsAdviceWeak
     | TacticsAdviceTry
-    | TacticsPickHint
     // Inbox, Squad and Scouting pages
     | InboxUnreadCount
     | InboxSelectMessage
@@ -1034,7 +1001,6 @@ type TranslationKey =
     | ScoutingNoAssignmentsHint
     | ScoutingTargetUnavailable
     | ScoutingScoutUnavailable
-    | ScoutingAssignmentLine
     | ScoutingNoReportYet
     | ScoutingRanges
     | ScoutingMarketWage
@@ -1417,16 +1383,12 @@ module Localization =
     let private entries: (TranslationKey * string * string) list =
         [ TranslationKey.AppTitle, "Football Engine", "Football Engine"
           TranslationKey.Loading, "Cargando...", "Loading..."
-          TranslationKey.Retry, "Reintentar", "Retry"
           TranslationKey.Cancel, "Cancelar", "Cancel"
           TranslationKey.Close, "Cerrar", "Close"
           TranslationKey.Save, "Guardar", "Save"
           TranslationKey.Continue, "Continuar", "Continue"
-          TranslationKey.ErrorTitle, "No se pudo completar la accion", "The action could not be completed"
-          TranslationKey.DisabledTitle, "Accion no disponible", "Action unavailable"
-          TranslationKey.NoResults, "No hay resultados", "No results"
+          TranslationKey.DisabledTitle, "Acción no disponible", "Action unavailable"
           TranslationKey.ContinueToDate, "Continuar al {date}", "Continue to {date}"
-          TranslationKey.GoToMatch, "Ir al partido", "Go to match"
           TranslationKey.Today, "Hoy", "Today"
           TranslationKey.Inbox, "Bandeja", "Inbox"
           TranslationKey.Squad, "Plantel", "Squad"
@@ -1454,12 +1416,9 @@ module Localization =
           TranslationKey.NewCareer, "Nueva carrera", "New career"
           TranslationKey.LoadGame, "Cargar partida", "Load game"
           TranslationKey.NoSaveSlots, "No hay partidas guardadas", "No saved careers"
-          TranslationKey.ItemsCount, "{count} elementos", "{count} items"
-          TranslationKey.MatchStats, "ESTADÍSTICAS", "MATCH STATS"
           TranslationKey.MatchPossession, "POSESIÓN", "POSSESSION"
           TranslationKey.MatchShots, "TIROS", "SHOTS"
           TranslationKey.MatchOnTarget, "A PUERTA", "ON TARGET"
-          TranslationKey.MatchPasses, "PASES", "PASSES"
           TranslationKey.MatchBallCarrier, "CON BALÓN", "BALL CARRIER"
           TranslationKey.MatchFit, "EN FORMA", "FIT"
           TranslationKey.MatchTired, "CANSADO", "TIRED"
@@ -1471,9 +1430,6 @@ module Localization =
           TranslationKey.MatchCameraTouchline, "Banda", "Touchline"
           TranslationKey.MatchCameraCloseUp, "Primer plano", "Close-up"
           TranslationKey.ReadPlay, "Leer la jugada", "Read the play"
-          TranslationKey.ReadPlayHint,
-          "Muestra pases, patrones colectivos y presión según los decide el motor",
-          "Shows passes, team patterns and pressing as the engine decides them"
           TranslationKey.ReadPatternThirdMan, "Tercer hombre", "Third man"
           TranslationKey.ReadPatternAttractSwitch, "Atraer y cambiar", "Draw and switch"
           TranslationKey.ReadPatternExploitDepth, "Atacar la espalda", "Run in behind"
@@ -1501,24 +1457,20 @@ module Localization =
           TranslationKey.ReadPasses, "{count} pases", "{count} passes"
           TranslationKey.ReadPresser, "presiona", "presses"
           TranslationKey.ReadCover, "cubre", "covers"
-          TranslationKey.ReadDefensiveLine, "Línea defensiva", "Back line"
           TranslationKey.MatchModeKeyMoments, "Momentos clave", "Key moments"
           TranslationKey.MatchModeGoalsOnly, "Solo goles", "Goals only"
           TranslationKey.MatchModeFullMatch, "Partido completo", "Full match"
           TranslationKey.TouchlineSubTired, "Cambiar a {name} ({energy}%)", "Sub {name} ({energy}%)"
-          TranslationKey.TouchlineRivalShift, "Rival: {shift}", "Rival: {shift}"
           TranslationKey.TouchlineQuickTactics, "Ajustar táctica", "Adjust tactics"
           TranslationKey.MatchPlayers, "Jugadores", "Players"
           TranslationKey.MatchSubstitutions, "Cambios", "Subs"
           TranslationKey.MatchPause, "Pausa", "Pause"
           TranslationKey.MatchResume, "Reanudar", "Resume"
-          TranslationKey.MatchLeave, "Salir", "Leave"
           TranslationKey.MatchPostMatch, "Postpartido", "Post-match"
           TranslationKey.WatchReplay, "Ver repetición", "Watch replay"
           TranslationKey.MatchSeeking, "Buscando", "Seeking"
           TranslationKey.ReplayPreviousMoment, "Momento anterior", "Previous moment"
           TranslationKey.ReplayNextMoment, "Momento siguiente", "Next moment"
-          TranslationKey.MatchConfirmSubstitution, "Confirmar cambio", "Confirm substitution"
           TranslationKey.MatchNoEligibleSubstitute, "Sin suplentes disponibles", "No eligible substitute"
           TranslationKey.JourneyTitle, "Tu próxima decisión", "Your next decision"
           TranslationKey.NewsChipPlayer, "Jugador", "Player"
@@ -1694,7 +1646,6 @@ module Localization =
           "Pick a player to set their weekly plan"
           TranslationKey.ColValue, "Valor", "Value"
           TranslationKey.ColWage, "Salario", "Wage"
-          TranslationKey.ColStatus, "Estado", "Status"
           TranslationKey.TransfersBudget, "Presupuesto", "Budget"
           TranslationKey.FinanceTitle, "Finanzas", "Finances"
           TranslationKey.FinanceSubtitle,
@@ -1928,10 +1879,8 @@ module Localization =
           TranslationKey.PlayerCondition, "Estado", "Condition"
           TranslationKey.PlayerLevel, "Nivel", "Level"
           TranslationKey.PlayerPotential, "Potencial", "Potential"
-          TranslationKey.PlayerMorale, "Moral", "Morale"
           TranslationKey.PlayerMatchFitness, "Ritmo", "Match fitness"
           TranslationKey.PlayerContract, "Contrato", "Contract"
-          TranslationKey.PlayerAge, "Edad", "Age"
           TranslationKey.SelectPlayer, "Elegí un jugador", "Select a player"
           TranslationKey.SelectPlayerHint, "Tocá una fila para ver su ficha", "Pick a row to see their profile"
           TranslationKey.StatusInjured, "Lesionado", "Injured"
@@ -1942,13 +1891,11 @@ module Localization =
           TranslationKey.StatCash, "Caja", "Cash"
           TranslationKey.StatCashSub, "Disponible", "Available"
           TranslationKey.StatPosition, "Posición", "Position"
-          TranslationKey.StatPositionShort, "Pos", "Pos"
           TranslationKey.StatForm, "Racha", "Form"
           TranslationKey.StatMorale, "Moral", "Morale"
           TranslationKey.MoraleHigh, "Alta", "High"
           TranslationKey.MoraleOkay, "Bien", "Okay"
           TranslationKey.MoraleLow, "Baja", "Low"
-          TranslationKey.CopyNotification, "Copiar notificación", "Copy notification"
           TranslationKey.ClearAll, "Limpiar todo", "Clear all"
           TranslationKey.Notifications, "Notificaciones", "Notifications"
           TranslationKey.NoNotifications, "Sin notificaciones", "No notifications"
@@ -2050,7 +1997,6 @@ module Localization =
           TranslationKey.ConfirmMatchResult, "Registrar resultado y continuar", "Record result and continue"
           TranslationKey.OpenLastResult, "Revisar último resultado", "Review last result"
           TranslationKey.ReturnHome, "Volver a Hoy", "Back to Today"
-          TranslationKey.ReviewCalendar, "Ver calendario", "View calendar"
           TranslationKey.ReportComparison, "Comparación", "Comparison"
           TranslationKey.ReportPossession, "Posesión", "Possession"
           TranslationKey.ReportShots, "Remates", "Shots"
@@ -2274,11 +2220,6 @@ module Localization =
           "Registra el resultado antes de guardar la carrera. El partido en curso solo se conserva durante esta sesión.",
           "Record the result before saving the career. The active match is only retained during this session."
           TranslationKey.TransferMarket, "Mercado de fichajes", "Transfer market"
-          TranslationKey.LeaveMatchWarning,
-          "El partido en curso o su resultado pendiente no están guardados. Si sales, perderás este partido; tu último guardado se conserva.",
-          "The active match or its pending result is not saved. Leaving loses this match; your last save is retained."
-          TranslationKey.LeaveMatch, "Salir sin guardar el partido", "Leave without saving the match"
-          TranslationKey.KeepPlaying, "Seguir jugando", "Keep playing"
           TranslationKey.MatchEvidence, "Evidencia", "Evidence"
           TranslationKey.MatchChangeQueued, "Enviada", "Sent"
           TranslationKey.MatchChangeAccepted,
@@ -2340,8 +2281,6 @@ module Localization =
           "Cada cambio se aplica en la próxima decisión del equipo. Más riesgo no garantiza ocasiones.",
           "Each change takes effect at the team's next decision. More risk does not guarantee chances."
           TranslationKey.MatchSubsUsed, "{used} de {max} cambios", "{used} of {max} substitutions"
-          TranslationKey.MatchSubOff, "Sale", "Off"
-          TranslationKey.MatchSubOn, "Entra", "On"
           TranslationKey.MatchSubPickOff, "Elegí quién sale", "Pick who comes off"
           TranslationKey.MatchSubPickOn, "Elegí quién entra por {name}", "Pick who replaces {name}"
           TranslationKey.MatchSubWaiting,
@@ -2356,9 +2295,7 @@ module Localization =
           TranslationKey.MatchPlayerLine,
           "{passes} pases · {shots} tiros · {duels} duelos ganados",
           "{passes} passes · {shots} shots · {duels} duels won"
-          TranslationKey.MatchEnergy, "Energía", "Energy"
           TranslationKey.MatchYourTeam, "Tu equipo", "Your team"
-          TranslationKey.MatchRivalTeam, "Rival", "Rival"
           TranslationKey.MatchCouldNotStart, "El partido no pudo empezar", "The match could not start"
           TranslationKey.MatchPreparingTitle, "Preparando el partido", "Preparing the match"
           TranslationKey.MatchConnectingDetail,
@@ -2398,9 +2335,6 @@ module Localization =
           TranslationKey.MatchNotPlayedYet,
           "Este partido todavía no se jugó. Prepáralo y juégalo para ver aquí el resultado y por qué terminó así.",
           "This match has not been played yet. Prepare and play it to see the result and why it ended that way here."
-          TranslationKey.MatchPauseOnLeave,
-          "Volvé a Hoy y pausá el partido sin descartarlo. Retomalo con Continuar.",
-          "Return home and pause without discarding the match. Resume it with Continue."
           TranslationKey.MatchSessionHint,
           "Hay un partido en curso. Se pausa al salir de su pantalla; vuelve al partido para gestionar cambios. Los cambios en Táctica de carrera se usarán en el próximo partido, no en el actual.",
           "A match is in progress. It pauses when you leave its screen; return to the match to manage changes. Career Tactics edits apply to the next match, not the current one."
@@ -2696,7 +2630,6 @@ module Localization =
           TranslationKey.TransferColPos, "POS", "POS"
           TranslationKey.TransferColCa, "NIVEL", "CA"
           TranslationKey.TransferColCaPa, "NIVEL / POT.", "CA / PA"
-          TranslationKey.TransferColFee, "Traspaso", "Fee"
           TranslationKey.TransferSearchPlaceholder, "Buscar jugadores...", "Search players..."
           TranslationKey.TransferFilterAll, "Todos", "All"
           TranslationKey.TransferFilterGk, "ARQ", "GK"
@@ -2800,9 +2733,6 @@ module Localization =
           "{name} no rinde en {role} ({stars}★)",
           "{name} looks off at {role} ({stars}★)"
           TranslationKey.TacticsAdviceTry, "Probar a {name} ({stars}★)", "Try {name} ({stars}★)"
-          TranslationKey.TacticsPickHint,
-          "Tocá un jugador del banco o del once y después un puesto para ubicarlo.",
-          "Tap a player from the bench or the starting XI, then a position to place him."
           // Inbox, Squad and Scouting pages
           TranslationKey.InboxUnreadCount, "{count} sin leer", "{count} unread"
           TranslationKey.InboxSelectMessage, "Elegí un mensaje", "Select a message"
@@ -2837,9 +2767,6 @@ module Localization =
           "Pick a target and confirm your first scouting assignment."
           TranslationKey.ScoutingTargetUnavailable, "Objetivo no disponible", "Target unavailable"
           TranslationKey.ScoutingScoutUnavailable, "Scout no disponible", "Scout unavailable"
-          TranslationKey.ScoutingAssignmentLine,
-          "{scout} · vence {due} · costo {cost}",
-          "{scout} · due {due} · cost {cost}"
           TranslationKey.ScoutingNoReportYet,
           "Todavía no hay informe para este encargo.",
           "No report for this assignment yet."

@@ -22,13 +22,6 @@ module DomainEncoders =
         | Error e, _
         | _, Error e -> Error e
 
-    let map3 f r1 r2 r3 =
-        match r1, r2, r3 with
-        | Ok a, Ok b, Ok c -> Ok(f a b c)
-        | Error e, _, _
-        | _, Error e, _
-        | _, _, Error e -> Error e
-
     // ─── Confederation ───
 
     let confederationToString =
@@ -52,13 +45,6 @@ module DomainEncoders =
 
     // ─── TiebreakerRule ───
 
-    let tiebreakerToString =
-        function
-        | GoalDifference -> "GD"
-        | GoalsScored -> "GS"
-        | HeadToHead -> "H2H"
-        | HeadToHeadGoalDifference -> "H2HGD"
-
     let parseTiebreaker =
         function
         | "GD" -> Ok GoalDifference
@@ -68,13 +54,6 @@ module DomainEncoders =
         | s -> Error $"Unknown tiebreaker: '{s}'"
 
     // ─── TieResolution ───
-
-    let tieResolutionToString =
-        function
-        | ReplayAtNeutral -> "ReplayAtNeutral"
-        | ExtraTimeThenPenalties -> "ExtraTimeThenPenalties"
-        | AwayGoals -> "AwayGoals"
-        | PenaltiesOnly -> "PenaltiesOnly"
 
     let parseTieResolution =
         function
@@ -86,11 +65,6 @@ module DomainEncoders =
 
     // ─── LegFormat ───
 
-    let legFormatToString =
-        function
-        | SingleLeg resolution -> $"SingleLeg:{tieResolutionToString resolution}"
-        | TwoLegs resolution -> $"TwoLegs:{tieResolutionToString resolution}"
-
     let parseLegFormat (s: string) : Result<LegFormat, string> =
         if s.StartsWith "SingleLeg:" then
             parseTieResolution (s.Substring 10) |> Result.map SingleLeg
@@ -100,11 +74,6 @@ module DomainEncoders =
             Error $"Unknown leg format: '{s}'"
 
     // ─── PromotionRule ───
-
-    let promotionToString =
-        function
-        | AutomaticPromotion n -> $"AP:{n}"
-        | PlayoffPromotion n -> $"PP:{n}"
 
     let parsePromotion (s: string) : Result<PromotionRule, string> =
         let parts = s.Split(':')
@@ -119,11 +88,6 @@ module DomainEncoders =
 
     // ─── RelegationRule ───
 
-    let relegationToString =
-        function
-        | AutomaticRelegation n -> $"AR:{n}"
-        | PlayoffRelegation n -> $"PR:{n}"
-
     let parseRelegation (s: string) : Result<RelegationRule, string> =
         let parts = s.Split(':')
 
@@ -137,62 +101,7 @@ module DomainEncoders =
 
     // ─── LeagueRules ───
 
-    let leagueRulesToString (rules: LeagueRules) : string =
-        let tiebreakers =
-            rules.Tiebreakers |> List.map tiebreakerToString |> String.concat ","
-
-        let promotions = rules.Promotion |> List.map promotionToString |> String.concat ","
-
-        let relegations =
-            rules.Relegation |> List.map relegationToString |> String.concat ","
-
-        $"{rules.PointsForWin}|{rules.PointsForDraw}|{tiebreakers}|{promotions}|{relegations}"
-
-    let parseLeagueRules (s: string) : Result<LeagueRules, string> =
-        let parts = s.Split('|')
-
-        if parts.Length <> 5 then
-            Error $"Invalid league rules: '{s}'"
-        else
-            match System.Int32.TryParse(parts[0]), System.Int32.TryParse(parts[1]) with
-            | (true, pw), (true, pd) ->
-                let tbs =
-                    if parts[2] = "" then
-                        Ok []
-                    else
-                        parts[2].Split(',') |> Array.toList |> List.map parseTiebreaker |> sequenceList
-
-                let promos =
-                    if parts[3] = "" then
-                        Ok []
-                    else
-                        parts[3].Split(',') |> Array.toList |> List.map parsePromotion |> sequenceList
-
-                let relegs =
-                    if parts[4] = "" then
-                        Ok []
-                    else
-                        parts[4].Split(',') |> Array.toList |> List.map parseRelegation |> sequenceList
-
-                map3
-                    (fun tbs promos relegs ->
-                        { PointsForWin = pw
-                          PointsForDraw = pd
-                          Tiebreakers = tbs
-                          Promotion = promos
-                          Relegation = relegs })
-                    tbs
-                    promos
-                    relegs
-            | _ -> Error $"Invalid league rules (points): '{s}'"
-
     // ─── GroupRules ───
-
-    let groupRulesToString (rules: GroupRules) : string =
-        let tiebreakers =
-            rules.Tiebreakers |> List.map tiebreakerToString |> String.concat ","
-
-        $"{rules.GroupCount};{rules.TeamsPerGroup};{rules.QualifyPerGroup};{rules.PointsForWin};{rules.PointsForDraw};{tiebreakers}"
 
     let parseGroupRules (s: string) : Result<GroupRules, string> =
         let parts = s.Split(';')
@@ -227,12 +136,6 @@ module DomainEncoders =
 
     // ─── CupFormat ───
 
-    let cupFormatToString =
-        function
-        | StraightKnockout legFormat -> $"SK:{legFormatToString legFormat}"
-        | GroupThenKnockout(groupRules, legFormat) ->
-            $"GTK:{groupRulesToString groupRules}~{legFormatToString legFormat}"
-
     let parseCupFormat (s: string) : Result<CupFormat, string> =
         if s.StartsWith "GTK:" then
             let inner = s.Substring 4
@@ -251,17 +154,6 @@ module DomainEncoders =
             Error $"Unknown cup format: '{s}'"
 
     // ─── QualificationSlot ───
-
-    let qualificationSlotToString =
-        function
-        | LeaguePosition(LeagueLevel lvl, fromPos, toPos) -> $"LP:{lvl}:{fromPos}:{toPos}"
-        | CountryLeaguePosition(country, LeagueLevel lvl, fromPos, toPos) -> $"CLP:{country}:{lvl}:{fromPos}:{toPos}"
-        | CupWinner name -> $"CW:{name}"
-        | CupRunnerUp name -> $"CR:{name}"
-        | NationalCupWinners -> "NCW"
-        | NotQualifiedFor name -> $"NQ:{name}"
-        | TitleHolder -> "TH"
-        | ConfederationSlot n -> $"CS:{n}"
 
     let parseQualificationSlot (s: string) : Result<QualificationSlot, string> =
         if s.StartsWith "LP:" then
@@ -299,72 +191,4 @@ module DomainEncoders =
         else
             Error $"Unknown qualification slot: '{s}'"
 
-    // ─── CompetitionType ───
-
-    let competitionTypeToString (ct: CompetitionType) : string * string * string =
-        match ct with
-        | NationalLeague(LeagueLevel lvl, rules) -> "NationalLeague", string lvl, leagueRulesToString rules
-        | NationalCup(format, slots) ->
-            let slotStr = slots |> List.map qualificationSlotToString |> String.concat ","
-            "NationalCup", cupFormatToString format, slotStr
-        | InternationalCup(confOpt, format, slots) ->
-            let confStr = confOpt |> Option.map confederationToString |> Option.defaultValue ""
-            let slotStr = slots |> List.map qualificationSlotToString |> String.concat ","
-            "InternationalCup", $"{cupFormatToString format}~{confStr}", slotStr
-        | NationalTeamSeries confederation -> "NationalTeamSeries", confederationToString confederation, ""
-        | NationsCup format -> "NationsCup", cupFormatToString format, ""
-
-    let parseCompetitionType (tag: string) (param1: string) (param2: string) : Result<CompetitionType, string> =
-        match tag with
-        | "NationalLeague" ->
-            match System.Int32.TryParse(param1) with
-            | false, _ -> Error $"Invalid league level: '{param1}'"
-            | true, lvl ->
-                match parseLeagueRules param2 with
-                | Ok rules -> Ok(NationalLeague(LeagueLevel lvl, rules))
-                | Error e -> Error e
-        | "NationalCup" ->
-            match parseCupFormat param1 with
-            | Error e -> Error e
-            | Ok fmt ->
-                let slots =
-                    if param2 = "" then
-                        Ok []
-                    else
-                        param2.Split(',')
-                        |> Array.toList
-                        |> List.map parseQualificationSlot
-                        |> sequenceList
-
-                Result.map (fun slots -> NationalCup(fmt, slots)) slots
-        | "InternationalCup" ->
-            let idx = param1.LastIndexOf '~'
-
-            if idx < 0 then
-                Error $"Invalid InternationalCup param1 (no '~'): '{param1}'"
-            else
-                let confStr = param1[idx + 1 ..]
-
-                let conf =
-                    if confStr = "" then
-                        Ok None
-                    else
-                        parseConfederation confStr |> Result.map Some
-
-                match parseCupFormat param1[.. idx - 1], conf with
-                | Error e, _
-                | _, Error e -> Error e
-                | Ok fmt, Ok confOpt ->
-                    let slots =
-                        if param2 = "" then
-                            Ok []
-                        else
-                            param2.Split(',')
-                            |> Array.toList
-                            |> List.map parseQualificationSlot
-                            |> sequenceList
-
-                    Result.map (fun slots -> InternationalCup(confOpt, fmt, slots)) slots
-        | "NationalTeamSeries" -> parseConfederation param1 |> Result.map NationalTeamSeries
-        | "NationsCup" -> parseCupFormat param1 |> Result.map NationsCup
-        | _ -> Error $"Unknown competition type: '{tag}'"
+// ─── CompetitionType ───

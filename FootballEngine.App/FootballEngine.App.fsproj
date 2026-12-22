@@ -59,7 +59,6 @@
         <Compile Include="Presentation\Theme.fs"/>
         <Compile Include="Presentation\ClubIdentity.fs"/>
         <Compile Include="Presentation\Formatters.fs"/>
-        <Compile Include="Presentation\LineupPresenter.fs"/>
         <Compile Include="Presentation\ProjectText.fs"/>
         <Compile Include="Presentation\NewsText.fs"/>
         <Compile Include="Presentation\InboxText.fs"/>

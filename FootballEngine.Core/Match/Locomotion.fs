@@ -20,10 +20,6 @@ module Locomotion =
         float movement.SprintTau
         * max 0.4 (1.0 - movement.AgilityPerPoint * (float profile.Agility - 60.0))
 
-    /// The push his legs give from rest, as an acceleration.
-    let propulsion (movement: MovementConfig) (profile: PlayerProfile) =
-        topSpeed movement profile / tau movement profile
-
     /// The push of an average player's legs from rest: what predictions that do not know the runner assume.
     let averagePropulsion (movement: MovementConfig) =
         float movement.SprintSpeed / float movement.SprintTau
@@ -63,9 +59,6 @@ module Locomotion =
             (1.0
              - movement.ConditionForceLoss * (1.0 - float condition)
              - movement.ReserveForceLoss * (1.0 - float reserve))
-
-    /// Distance a runner braking at `grip` needs to stop from `speed`.
-    let stoppingDistance (grip: float) (speed: float) = speed * speed / (2.0 * max 1e-6 grip)
 
     /// Seconds to cover `distance` from `speed` along the run. Past a few time constants the run is at its top and
     /// the answer is closed; nearer, Newton steps from that guess converge in two or three, never more than four.

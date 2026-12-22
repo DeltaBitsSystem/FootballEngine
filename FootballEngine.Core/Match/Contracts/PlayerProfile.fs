@@ -9,8 +9,7 @@ type BehaviorProfile =
       RiskTaking: float32
       Flair: float32
       Leadership: float32
-      Consistency: float32
-      BigGameMentality: float32 }
+      Consistency: float32 }
 
 /// Engine-side player attributes — decoupled from Domain. Slot-indexed by team lineup.
 type PlayerProfile =
@@ -66,9 +65,6 @@ module Projection =
     let private norm = attribute
 
     let private norm01 (v: int) = attribute v / EngineAttributeMax
-
-    // Morale is already a 0..100 domain quantity, not a 1..20 rating.
-    let private morale01 (v: int) = float32 (max 0 (min 100 v)) / 100.0f
 
     let private roleOf (pos: FootballEngine.Domain.Position) : SlotRole =
         match pos with
@@ -141,8 +137,7 @@ module Projection =
               RiskTaking = norm01 mental.Bravery
               Flair = norm01 tech.BallControl
               Leadership = norm01 mental.Leadership
-              Consistency = norm01 mental.Concentration
-              BigGameMentality = morale01 p.Mood.Morale }
+              Consistency = norm01 mental.Concentration }
           InjuryProne = 0.1f
           Heading = norm tech.Heading
           JumpingReach = norm phys.JumpingReach

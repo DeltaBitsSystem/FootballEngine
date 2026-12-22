@@ -112,7 +112,6 @@ module OfficialActor =
     let referee = PlayerId -1
     let nearAssistant = PlayerId -2
     let farAssistant = PlayerId -3
-    let isOfficial (PlayerId id) = id < 0
 
 type MotionBoundary =
     { Tick: int<subtick>
