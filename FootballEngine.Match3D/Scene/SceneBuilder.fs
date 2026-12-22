@@ -15,6 +15,8 @@ type SceneInput =
         CameraMode: ViewerCamera
         /// Replaces the selected camera during asset review.
         Inspection: ViewerCameraFrame option
+        /// What the near stand puts between a high lens and the near touchline.
+        SightObstacles: SightObstacle list
         Aspect: float32
         /// The caller chooses the clock: the live viewer passes wall time, the harness passes a pinned value.
         TimeSeconds: float
@@ -209,11 +211,12 @@ module SceneBuilder =
         (inspection: ViewerCameraFrame option)
         (mode: ViewerCamera)
         (aspect: float32)
+        (obstacles: SightObstacle list)
         (focus: Vector3)
         : Result<CameraState, SceneError> =
         let frame =
             inspection
-            |> Option.defaultWith (fun () -> ViewerCamera.frame mode aspect focus)
+            |> Option.defaultWith (fun () -> ViewerCamera.frame mode aspect obstacles focus)
 
         let viewProjection = ViewerCamera.viewProjection aspect frame
         let mutable inverse = Matrix4x4.Identity
@@ -258,7 +261,7 @@ module SceneBuilder =
             | Ok carrier ->
                 let focus = placeActorsInto scratch.Transforms input scratch.Seats carrier
 
-                match cameraFor input.Inspection input.CameraMode input.Aspect focus with
+                match cameraFor input.Inspection input.CameraMode input.Aspect input.SightObstacles focus with
                 | Error err -> Error err
                 | Ok camera ->
                     Ok

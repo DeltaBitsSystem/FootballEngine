@@ -218,21 +218,15 @@ type private MatchRuntime
 
             let kit = domainClub |> Option.bind _.Kit
 
-            let leagueLevel =
-                SimHelpers.leagueOf gs clubId
-                |> Option.bind (fun competitionId -> gs.Competitions |> Map.tryFind competitionId)
-                |> Option.bind (fun competition ->
-                    match competition.Type with
-                    | NationalLeague(LeagueLevel level, _) -> Some level
-                    | _ -> None)
-
             { ClubId = clubId
               Name = name
               ShortName = name
               PrimaryColor = kit |> Option.map (fun kit -> packed kit.Primary) |> Option.defaultValue 0u
               SecondaryColor = kit |> Option.map (fun kit -> packed kit.Secondary) |> Option.defaultValue 0u
-              Reputation = domainClub |> Option.map _.Reputation |> Option.defaultValue 5000
-              LeagueLevel = leagueLevel
+              Stadium =
+                domainClub
+                |> Option.map _.Stadium
+                |> Option.defaultWith (fun () -> Stadium.forCapacity (int clubId) 0)
               Kit = kit }
 
         let playerNames (lineups: FootballEngine.Core.Match.Lineup array) =

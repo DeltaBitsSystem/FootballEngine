@@ -76,6 +76,32 @@ let tests =
                   (maxPinnedMove cloth)
                   1e-6f
                   "posts, crossbar and rails stay on their authored positions")
+          testCase "the drawn back net hangs where the match engine stops the ball, at every height" (fun _ ->
+              let cloth = freshCloth ()
+              let engineBack = 52.5f + float32 FootballEngine.Core.Match.Pitch.GoalDepth
+
+              // The slack middle of the roof hangs to about 2.29 m, so the back is read below it.
+              let back =
+                  cloth.RestPositions
+                  |> Array.filter (fun p -> p.X > 52.5f + 1.0f && abs p.Z < 3.0f && p.Y > 0.1f && p.Y < 2.2f)
+                  |> Array.groupBy (fun p -> int (MathF.Round(p.Y / 0.3f)))
+
+              Expect.isGreaterThan back.Length 5 "rows from the hem to the roof"
+
+              for _, row in back do
+                  let deepest = row |> Array.map _.X |> Array.max
+                  // A net sloping to the ground leaves the ball flying a metre beyond it on a high shot.
+                  Expect.isGreaterThan deepest (engineBack - 0.05f) "no row hangs in front of the engine's net"
+                  Expect.isLessThan deepest (engineBack + 0.25f) "nor out of the ball's reach")
+          testCase "panels are sewn together: no two particles share a seam position" (fun _ ->
+              let rest = (freshCloth ()).RestPositions
+              let mutable nearest = Single.MaxValue
+
+              for i in 0 .. rest.Length - 1 do
+                  for j in i + 1 .. rest.Length - 1 do
+                      nearest <- min nearest (Vector3.Distance(rest[i], rest[j]))
+
+              Expect.isGreaterThan nearest 0.05f "an unwelded seam would open under wind or a shot")
           testCase "Reset returns every particle to the authored drape" (fun _ ->
               let cloth = freshCloth ()
               shot cloth 49.0f defender |> ignore

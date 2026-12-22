@@ -1,16 +1,17 @@
-"""Reference stadium layout: club facts -> deterministic stadium description.
+"""Stand layout for look-development renders of the stadium kit in Blender (`assemble_preview.py`).
 
-Pure Python (no bpy) so it is the executable specification of the F# port (`StadiumLayout.fromClub`).
-`golden()` writes test vectors the port must reproduce. Coordinates: metres, pitch centre at the origin,
-X along the touchlines (length), Y across (width), Z up. Every placed kit piece faces the pitch along its +Y.
+Pure Python (no bpy). It is a stage for judging kit pieces, not the game's stadium: grounds are designed by
+`Core/Domain/Stadium.fs` and raised by `Match3D/Stadium*.fs`, and nothing here has to match them. Coordinates: metres,
+pitch centre at the origin, X along the touchlines (length), Y across (width), Z up. Every placed kit piece faces the
+pitch along its +Y.
 """
 
-import json
 import math
-import sys
 from dataclasses import asdict, dataclass, field
 
 PITCH_LENGTH = 105.0
+# Lines are painted inside the pitch and posts are as thick as the line, so a goal stands on the line's centre.
+GOAL_X = PITCH_LENGTH / 2 - 0.06
 PITCH_WIDTH = 68.0
 SEAT_PITCH = 0.5  # metres of row length per seat
 AISLE_EVERY = 14  # seats between aisles
@@ -451,8 +452,8 @@ def _pieces(p, rng, stands, hx, hy, lighting, facade):
 
     # The goal's net hangs behind its local -Y; yaw +90 sends it to +X, so each net points away from the pitch.
     for sx in (-1, 1):
-        put("goal", sx * PITCH_LENGTH / 2, 0.0, 0.0, 90.0 * sx)
-        put("goal_net", sx * PITCH_LENGTH / 2, 0.0, 0.0, 90.0 * sx)
+        put("goal", sx * GOAL_X, 0.0, 0.0, 90.0 * sx)
+        put("goal_net", sx * GOAL_X, 0.0, 0.0, 90.0 * sx)
         for sy in (-1, 1):
             put("corner_flag", sx * PITCH_LENGTH / 2, sy * PITCH_WIDTH / 2, 0.0, 0.0, "clubPrimary")
     # Perimeter boards: 4 m off the touchlines and 5 m behind the goal lines. On the main side they stop at the
@@ -597,7 +598,7 @@ def broadcast_gantry(main, p):
     return 0.0, my - top.back_offset(), top.top_height() + 2.5
 
 
-GOLDEN = [
+SAMPLES = [
     ("giant", 9600, 0, 7),
     ("big", 7800, 0, 11),
     ("mid_top", 5200, 0, 19),
@@ -607,52 +608,8 @@ GOLDEN = [
 ]
 
 
-def golden(path):
-    """Test vectors for the F# port: the full layout plus derived geometry digests per stand and tier."""
-    data = {}
-    for name, rep, lvl, seed in GOLDEN:
-        lay = asdict(generate(rep, lvl, seed))
-        geometry = []
-        for st in lay["stands"]:
-            for ti, t in enumerate(st["tiers"]):
-                seats = seat_positions(st, t)
-                geometry.append({
-                    "stand": st["side"], "tier": ti,
-                    "profile": tier_profile(t, ti > 0),
-                    "seatCount": len(seats),
-                    "firstSeats": seats[:3],
-                    "seatSum": [round(sum(s[k] for s in seats), 2) for k in range(4)],
-                })
-        lamps = lamp_positions(lay["pieces"], KIT_EMITTERS())
-        targets = aiming_targets(lamps)
-        beams = beam_half_angles(lamps, targets)
-        sheets = [q for st in lay["stands"] for q in roof_sheets(st)]
-        lighting = {"lampCount": len(lamps), "firstLamps": lamps[:3], "firstTargets": targets[:3],
-                    "lampSum": [round(sum(l[k] for l in lamps), 2) for k in range(3)],
-                    "targetSum": [round(sum(t[k] for t in targets), 2) for k in range(3)],
-                    "beamHalfAngleSum": round(sum(beams), 2), "firstBeams": beams[:3],
-                    "roofSheetCount": len(sheets),
-                    "roofSheetSum": round(sum(c for q in sheets for v in q for c in v), 2)}
-        data[name] = lay | {"input": {"reputation": rep, "leagueLevel": lvl, "seed": seed}, "geometry": geometry,
-                            "lighting": lighting}
-    json.dump(data, open(path, "w"), indent=1)
-
-
-def KIT_EMITTERS():
-    import os
-    kit = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "FootballEngine.Client", "Assets",
-                       "MatchViewer", "StadiumKit", "kit.json")
-    return {p["id"]: p["emitters"] for p in json.load(open(kit))["pieces"] if p["emitters"]}
-
-
-def asdict_layout(layout):
-    return asdict(layout)
-
-
 if __name__ == "__main__":
-    if len(sys.argv) > 1:
-        golden(sys.argv[1])
-    for name, rep, lvl, seed in GOLDEN:
+    for name, rep, lvl, seed in SAMPLES:
         lay = generate(rep, lvl, seed)
         print(name, lay.prestige, lay.shape, lay.lighting, lay.capacity,
               [(s["side"], len(s["tiers"]), s["roof"]) for s in lay.stands][:4])

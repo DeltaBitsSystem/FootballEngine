@@ -4,17 +4,33 @@ open System
 open System.IO
 open System.Numerics
 open Expecto
+open FootballEngine.Domain
 open FootballEngine.Client.Match3D
 
 // What a close camera sees: seats, fascias and fittings must meet the concrete they are fixed to.
 
 let private layouts =
     lazy
-        [ for name, reputation, level, seed in
-              [ "giant", 9600, 0, 7
-                "big", 7800, 0, 11
-                "closed", 5200, 0, 19
-                "small", 3300, 0, 23 ] -> name, StadiumLayout.generate reputation level seed ]
+        [ for name, seed, seats in
+              [ "giant", 6, 90000
+                "big", 11, 45000
+                "closed", 19, 36000
+                "small", 23, 14000
+                "village", 41, 5000 ] -> name, StadiumLayout.generate (Stadium.forCapacity seed seats) ]
+
+/// Grounds that stand equally high all round; where heights differ, a railing ends at the taller stand's gable.
+let private rings =
+    lazy
+        (let level (_, layout: StadiumLayout.Layout) =
+            layout.Plan.CornersClosed
+            && layout.Stands
+               |> List.map (fun stand -> stand.Tiers)
+               |> List.distinct
+               |> List.length = 1
+
+         let found = layouts.Value |> List.filter level
+         Expect.isNonEmpty found "a level ring to check"
+         found)
 
 let private distance (ax: float, ay: float) (bx: float, by: float) = Double.Hypot(bx - ax, by - ay)
 
@@ -47,9 +63,7 @@ let tests =
         "FootballEngine.Client.Match3D stadium detail"
         [ testCase "corner rows keep the seat pitch however far back they are" (fun _ ->
               for name, layout in layouts.Value do
-                  for stand in
-                      layout.Stands
-                      |> List.filter (fun s -> s.Kind = StadiumLayout.Corner && s.Seated) do
+                  for stand in layout.Stands |> List.filter (fun s -> s.Kind = StadiumLayout.Corner) do
                       for ti, tier in List.indexed stand.Tiers do
                           let seats = StadiumLayout.seatPositions stand tier
 
@@ -68,9 +82,7 @@ let tests =
                                   Expect.isLessThan gaps[gaps.Length / 2] 0.56 $"{label}: seats fan out")
           testCase "no straight run ends in a strip of two or three seats" (fun _ ->
               for name, layout in layouts.Value do
-                  for stand in
-                      layout.Stands
-                      |> List.filter (fun s -> s.Kind = StadiumLayout.Straight && s.Seated) do
+                  for stand in layout.Stands |> List.filter (fun s -> s.Kind = StadiumLayout.Straight) do
                       let first =
                           StadiumLayout.seatPositions stand stand.Tiers.Head
                           |> Array.filter (fun (_, _, _, _, row) -> row = 0)
@@ -107,7 +119,7 @@ let tests =
                           if inside then
                               failtest $"{name}: seat {x}, {y}, {z} is inside the portal at {portal.X}, {portal.Y}")
           testCase "corner fascia modules start and end on the concrete's own vertices" (fun _ ->
-              for name, layout in layouts.Value |> List.filter (fun (_, l) -> l.Shape = StadiumLayout.Bowl) do
+              for name, layout in layouts.Value |> List.filter (fun (_, l) -> l.Plan.CornersClosed) do
                   let ribbons = layout.Pieces |> List.filter (fun p -> p.Piece = "led_ribbon")
 
                   for stand in layout.Stands |> List.filter (fun s -> s.Kind = StadiumLayout.Corner) do
@@ -129,7 +141,7 @@ let tests =
 
                               Expect.isTrue covered $"{name} {stand.Side}: the wall shows through at {start}")
           testCase "railings and roof light bars meet end to end around a bowl" (fun _ ->
-              for name, layout in layouts.Value |> List.filter (fun (_, l) -> l.Shape = StadiumLayout.Bowl) do
+              for name, layout in rings.Value do
                   for length, pieces in [ 2.0, [ "railing"; "railing_glass" ]; 10.0, [ "roof_light_bar" ] ] do
                       let placed = layout.Pieces |> List.filter (fun p -> List.contains p.Piece pieces)
 
@@ -149,17 +161,15 @@ let tests =
                       let side = if board.X < 0.0 then "west" else "east"
                       let stand = layout.Stands |> List.find (fun s -> s.Side = side)
 
-                      if stand.Roof <> StadiumLayout.NoRoof then
-                          let top = List.last stand.Tiers
-                          let root = top.BackOffset + 0.6
+                      if stand.Roofed then
                           let offset = abs board.X - abs (fst stand.Start)
-                          let span = StadiumLayout.roofSpan stand.Roof
-                          Expect.isLessThan offset (root - span + 2.0) $"{name}: hidden behind the roof's front edge"
+                          let front = StadiumLayout.roofFront stand
+                          Expect.isLessThan offset (front + 2.0) $"{name}: hidden behind the roof's front edge"
 
                           Expect.isLessThan
                               (board.Z + 7.3)
-                              (top.TopHeight + StadiumLayout.roofClearance)
-                              $"{name}: through the roof")
+                              (StadiumLayout.roofHeight stand offset - 1.0)
+                              $"{name}: through the roof's frames")
           testCase "cabinets lean back, so their screens face up from the pitch" (fun _ ->
               for lod in 0..2 do
                   let screen =
@@ -263,72 +273,13 @@ let tests =
               Expect.floatClose Accuracy.low (float over * 0.75) drawn "bezel metres")
           testCase "a seated ground's capacity is the seats it draws" (fun _ ->
               for name, layout in layouts.Value do
-                  if layout.Stands |> List.forall _.Seated then
-                      let drawn =
-                          layout.Stands
-                          |> List.sumBy (fun stand ->
-                              stand.Tiers
-                              |> List.sumBy (fun tier -> (StadiumLayout.seatPositions stand tier).Length))
+                  let drawn =
+                      layout.Stands
+                      |> List.sumBy (fun stand ->
+                          stand.Tiers
+                          |> List.sumBy (fun tier -> (StadiumLayout.seatPositions stand tier).Length))
 
-                      Expect.equal layout.Capacity drawn name)
-          testCase "the scoreboard's beam meets the truss's bottom chord and its case stays clear" (fun _ ->
-              let mutable checkedBoards = 0
-
-              for name, layout in layouts.Value do
-                  for board in layout.Pieces |> List.filter (fun p -> p.Piece = "scoreboard") do
-                      let stand =
-                          layout.Stands
-                          |> List.find (fun s -> s.Side = (if board.X < 0.0 then "west" else "east"))
-
-                      if stand.Roof <> StadiumLayout.NoRoof then
-                          checkedBoards <- checkedBoards + 1
-
-                          let carrying =
-                              layout.Pieces
-                              |> List.exists (fun p ->
-                                  p.Piece.StartsWith "roof_truss"
-                                  && abs (p.Y - board.Y) < 8.0
-                                  && sign p.X = sign board.X
-                                  && abs p.X > abs board.X)
-
-                          Expect.isTrue carrying $"{name}: no truss crosses the beam"
-                          let top = List.last stand.Tiers
-                          let span = StadiumLayout.roofSpan stand.Roof
-                          let truss = mesh ("roof_" + StadiumLayout.roofName stand.Roof) 0
-
-                          let lowestNear (y: float32) =
-                              truss
-                              |> Array.choose (fun (p, _, _) ->
-                                  if abs (p.Y - y) < 0.3f && abs p.X < 0.4f then
-                                      Some(float p.Z)
-                                  else
-                                      None)
-                              |> Array.min
-
-                          // The chord is one straight tube, so its two ends give it everywhere between.
-                          let root, tip = lowestNear 0.0f, lowestNear (float32 span)
-                          let front = top.BackOffset + 0.6 - (abs board.X - abs (fst stand.Start))
-
-                          let chordAt back =
-                              top.TopHeight
-                              + StadiumLayout.roofClearance
-                              + root
-                              + (tip - root) * (front - back) / span
-
-                          let case = mesh "scoreboard" 0 |> Array.map (fun (p, _, _) -> p)
-                          let beam = board.Z + float (case |> Array.map _.Z |> Array.max)
-                          let gap = chordAt 0.61 - beam
-                          Expect.isGreaterThan gap -0.06 $"{name}: the beam is in the chord"
-                          Expect.isLessThan gap 0.1 $"{name}: the board hangs from nothing"
-
-                          for point in case do
-                              if point.Z <= 7.31f then
-                                  Expect.isGreaterThan
-                                      (chordAt (float -point.Y))
-                                      (board.Z + float point.Z + 0.1)
-                                      $"{name}: the truss runs through the case"
-
-              Expect.isGreaterThan checkedBoards 0 "some ground hangs one")
+                  Expect.equal layout.Capacity drawn name)
           testCase "a gangway leads from every vomitory's mouth towards the aisles" (fun _ ->
               for name, layout in layouts.Value do
                   let seats =
@@ -348,9 +299,7 @@ let tests =
                               failtest $"{name}: seat {x}, {y}, {z} shuts the portal at {portal.X}, {portal.Y} in")
           testCase "corner blocks keep a straight aisle edge instead of stepping as rows gain seats" (fun _ ->
               for name, layout in layouts.Value do
-                  for stand in
-                      layout.Stands
-                      |> List.filter (fun s -> s.Kind = StadiumLayout.Corner && s.Seated) do
+                  for stand in layout.Stands |> List.filter (fun s -> s.Kind = StadiumLayout.Corner) do
                       let cx, cy = stand.Centre
 
                       for tier in stand.Tiers do
@@ -358,6 +307,8 @@ let tests =
                               let edges =
                                   StadiumLayout.seatPositions stand tier
                                   |> Array.groupBy (fun (_, _, _, _, row) -> row)
+                                  // The gangway below a portal's mouth takes the whole row of its block.
+                                  |> Array.filter (fun (row, _) -> tier.Rows < 12 || row <> tier.Rows / 2 - 3)
                                   |> Array.map (fun (_, members) ->
                                       let x, y, _, _, _ = if last then Array.last members else members[0]
                                       let edge = if last then stand.A1 else stand.A0

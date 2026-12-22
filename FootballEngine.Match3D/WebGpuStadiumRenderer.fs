@@ -84,6 +84,7 @@ type WebGpuStadiumRenderer
     let mutable drawnFixture: BoardFixture option = None
     let mutable drawnMoment: ScoreboardMoment voption = ValueNone
     let mutable builtStadium: StadiumIdentity option = None
+    let mutable sightObstacles: SightObstacle list = []
     let mutable showGrassDetail = false
     let mutable showFps = true
     let mutable showPitchControl = false
@@ -196,6 +197,7 @@ type WebGpuStadiumRenderer
         let input: SceneInput =
             { CameraMode = cameraMode
               Inspection = ViewerDiagnostics.cameraPin ()
+              SightObstacles = sightObstacles
               Aspect = float32 surfaceWidth / float32 surfaceHeight
               TimeSeconds = viewing
               Frame = frame
@@ -217,11 +219,7 @@ type WebGpuStadiumRenderer
     let ensureStadium () =
         let wanted =
             match ViewerDiagnostics.stadiumPin () with
-            | Some(reputation, level, seed) ->
-                { requestedStadium with
-                    Reputation = reputation
-                    LeagueLevel = level
-                    Seed = seed }
+            | Some plan -> { requestedStadium with Plan = plan }
             | None -> requestedStadium
 
         if builtStadium <> Some wanted then
@@ -240,6 +238,7 @@ type WebGpuStadiumRenderer
                 | Ok build ->
                     unwrap (system.Rebuild build)
                     builtStadium <- Some wanted
+                    sightObstacles <- StadiumLayout.sightObstacles build.Layout
                     // The cached sun shadow still holds the previous ground.
                     resources |> Option.iter _.Shadows.InvalidateStatic()
 

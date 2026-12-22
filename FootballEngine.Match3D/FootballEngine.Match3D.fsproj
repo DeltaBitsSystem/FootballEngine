@@ -8,6 +8,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="StadiumDesign.fs"/>
         <Compile Include="StadiumLayout.fs"/>
         <Compile Include="ViewerMesh.fs"/>
         <Compile Include="PitchMarkings.fs"/>
@@ -28,6 +29,10 @@
         <Compile Include="StadiumKit.fs"/>
         <Compile Include="Boards\BoardRuns.fs"/>
         <Compile Include="Boards\BoardContent.fs"/>
+        <Compile Include="StadiumIdentity.fs"/>
+        <Compile Include="StadiumMesh.fs"/>
+        <Compile Include="StadiumStructure.fs"/>
+        <Compile Include="StadiumSite.fs"/>
         <Compile Include="StadiumGeometry.fs"/>
         <Compile Include="Boards\BoardArt.fs"/>
         <Compile Include="Frame\FramePlan.fs"/>

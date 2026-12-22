@@ -62,6 +62,7 @@ let private sun: SunState =
 let private sceneInput (mode: ViewerCamera) (frame: RenderFrame) : SceneInput =
     { CameraMode = mode
       Inspection = None
+      SightObstacles = []
       Aspect = aspect
       TimeSeconds = 12.5
       Frame = frame
@@ -141,7 +142,7 @@ let tests =
                     Inverse = Matrix4x4.CreateScale(0.5f)
                     Position = Vector3(1.0f, 2.0f, 3.0f)
                     NearPlane = 0.1f
-                    FarPlane = 500.0f
+                    FarPlane = 4000.0f
                     FieldOfView = 0.5f
                     Aspect = aspect }
 
@@ -252,7 +253,7 @@ let tests =
                   expectBuilt (sceneInput ViewerCamera.Broadcast (renderFrame carrierPlayers standardBall))
 
               let carriedFrame =
-                  ViewerCamera.frame ViewerCamera.Broadcast aspect (Vector3(3.0f, 1.0f, -4.0f))
+                  ViewerCamera.frame ViewerCamera.Broadcast aspect [] (Vector3(3.0f, 1.0f, -4.0f))
 
               Expect.equal carried.Camera.Position carriedFrame.Position "focus is the carrier's pitch position"
 
@@ -260,7 +261,7 @@ let tests =
                   expectBuilt (sceneInput ViewerCamera.Broadcast (renderFrame looseBallPlayers standardBall))
 
               let looseFrame =
-                  ViewerCamera.frame ViewerCamera.Broadcast aspect (Vector3(1.5f, 1.0f, 2.5f))
+                  ViewerCamera.frame ViewerCamera.Broadcast aspect [] (Vector3(1.5f, 1.0f, 2.5f))
 
               Expect.equal loose.Camera.Position looseFrame.Position "focus is the ball's ground position"
               Expect.isFalse (loose.Camera.Position = carried.Camera.Position) "the two focus rules must differ")

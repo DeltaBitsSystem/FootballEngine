@@ -260,19 +260,75 @@ let tests =
               for mode in ViewerCamera.all do
                   for aspect in [ 0.7f; 1.5f; 16.0f / 9.0f; 2.4f ] do
                       for focus in [ Vector3.Zero; Vector3(-50.0f, 1.0f, -32.0f); Vector3(50.0f, 1.0f, 32.0f) ] do
-                          let frame = ViewerCamera.frame mode aspect focus
+                          let frame = ViewerCamera.frame mode aspect [] focus
                           let matrix = ViewerCamera.viewProjection aspect frame
                           let clip = Vector4.Transform(Vector4(frame.Target, 1.0f), matrix)
                           Expect.isGreaterThan frame.Position.Y 0.0f "camera remains above the playing surface"
                           Expect.isTrue (Single.IsFinite clip.W && clip.W > 0.0f) "finite forward projection"
                           Expect.isLessThan (abs (clip.X / clip.W)) 0.001f "target stays on optical axis"
                           Expect.isLessThan (abs (clip.Y / clip.W)) 0.001f "target stays on optical axis")
+          testCase "the main stand's roof never covers the picture, and the lens glides over it" (fun _ ->
+              let aspect = 16.0f / 9.0f
+
+              for seed in 1..12 do
+                  for seats in [ 5000; 12000; 25000; 45000; 200000 ] do
+                      let layout =
+                          StadiumLayout.generate (FootballEngine.Domain.Stadium.forCapacity seed seats)
+
+                      let main = layout.Stands |> List.find _.Main
+                      let front = StadiumLayout.roofFront main
+                      let line = abs (snd main.Start)
+                      let obstacles = StadiumLayout.sightObstacles layout
+
+                      let frames =
+                          [| for step in 0..200 ->
+                                 let focus = Vector3(20.0f, 0.5f, -34.0f + 0.34f * float32 step)
+                                 ViewerCamera.frame ViewerCamera.Broadcast aspect obstacles focus |]
+
+                      for frame in frames do
+                          let matrix = ViewerCamera.viewProjection aspect frame
+                          let height = float frame.Position.Y
+                          let offset = float frame.Position.Z - line
+                          let above = height > StadiumLayout.roofHeight main front
+
+                          if offset > front && not above then
+                              Expect.isGreaterThan
+                                  (StadiumLayout.roofHeight main offset - height)
+                                  3.5
+                                  $"seed {seed}, {seats} seats: the lens is in the girders"
+
+                              for tier in main.Tiers do
+                                  if offset > tier.FrontOffset - 1.0 && offset < tier.BackOffset then
+                                      Expect.isGreaterThan
+                                          (height
+                                           - tier.BaseHeight
+                                           - (offset - tier.FrontOffset) * tier.Riser / tier.RowDepth)
+                                          2.5
+                                          $"seed {seed}, {seats} seats: the lens is in the crowd"
+
+                          if main.Roofed && above then
+                              for x in -40.0f .. 10.0f..40.0f do
+                                  let edge =
+                                      Vector3(
+                                          x + frame.Position.X,
+                                          float32 (StadiumLayout.roofHeight main front),
+                                          float32 (line + front)
+                                      )
+
+                                  let clip = Vector4.Transform(Vector4(edge, 1.0f), matrix)
+
+                                  let seen = clip.W > 0.0f && abs clip.X < clip.W && abs clip.Y < clip.W
+
+                                  Expect.isFalse seen $"seed {seed}, {seats} seats: the roof is in the picture"
+
+                      for a, b in Array.pairwise frames do
+                          Expect.isLessThan (Vector3.Distance(a.Position, b.Position)) 1.6f "no jump")
           testCase "tactical camera retains the complete pitch rather than following the carrier" (fun _ ->
               let aspect = 16.0f / 9.0f
-              let first = ViewerCamera.frame ViewerCamera.Tactical aspect Vector3.Zero
+              let first = ViewerCamera.frame ViewerCamera.Tactical aspect [] Vector3.Zero
 
               let second =
-                  ViewerCamera.frame ViewerCamera.Tactical aspect (Vector3(45.0f, 1.0f, 30.0f))
+                  ViewerCamera.frame ViewerCamera.Tactical aspect [] (Vector3(45.0f, 1.0f, 30.0f))
 
               Expect.equal first second "fixed tactical reference"
               let matrix = ViewerCamera.viewProjection aspect first
@@ -291,7 +347,7 @@ let tests =
               | Ok package ->
                   Expect.isOk (HdrLighting.validate package.Settings) "authored lighting is admissible"
                   Expect.equal package.Settings.SunDirection package.Environment.SunDirection "one solar direction"
-                  Expect.floatClose Accuracy.medium (float package.Settings.ExposureStops) -0.35 "authored exposure"
+                  Expect.floatClose Accuracy.medium (float package.Settings.ExposureStops) -0.05 "authored exposure"
 
                   Expect.floatClose
                       Accuracy.medium

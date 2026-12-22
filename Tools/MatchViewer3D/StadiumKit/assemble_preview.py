@@ -2,8 +2,8 @@
 
     blender -b --python assemble_preview.py -- <scenario> <out_dir> [primary #RRGGBB] [secondary #RRGGBB]
 
-This is look-development for the runtime assembler: same layout, same kit, same construction rules. It is not
-shipped; the game builds the stadium in F# from `stadium_layout` semantics.
+This is look-development for the kit's pieces. It is not shipped, and it is not the game's stadium: the game designs
+and raises each club's ground in F# (`Core/Domain/Stadium.fs`, `Match3D/Stadium*.fs`).
 """
 
 import json
@@ -492,7 +492,7 @@ def main():
     secondary = hex_rgb(a[3]) if len(a) > 3 else hex_rgb("#FFFFFF")
     which = a[4].split(",") if len(a) > 4 and a[4] else None
     night = len(a) > 5 and a[5] == "night"
-    name, rep, lvl, seed = next(g for g in sl.GOLDEN if g[0] == scenario)
+    name, rep, lvl, seed = next(g for g in sl.SAMPLES if g[0] == scenario)
     from dataclasses import asdict
 
     layout = asdict(sl.generate(rep, lvl, seed))

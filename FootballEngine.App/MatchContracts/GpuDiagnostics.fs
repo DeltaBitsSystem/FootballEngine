@@ -53,11 +53,11 @@ module ViewerDiagnostics =
 
     let windPin () = Volatile.Read(&pinnedWindSeconds)
 
-    /// Captures override the home ground (reputation, league level, seed) so generated stadiums can be compared
+    /// Captures override what the home club has built, so generated stadiums can be compared
     /// without a career whose club happens to have that profile.
-    let mutable private pinnedStadium: (int * int * int) option = None
+    let mutable private pinnedStadium: FootballEngine.Domain.StadiumPlan option = None
 
-    let pinStadium (stadium: (int * int * int) option) = Volatile.Write(&pinnedStadium, stadium)
+    let pinStadium (stadium: FootballEngine.Domain.StadiumPlan option) = Volatile.Write(&pinnedStadium, stadium)
 
     let stadiumPin () = Volatile.Read(&pinnedStadium)
 

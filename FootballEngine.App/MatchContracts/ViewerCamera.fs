@@ -17,12 +17,81 @@ type ViewerCameraFrame =
       NearPlane: float32
       FarPlane: float32 }
 
+/// A line along the near touchline that must not cross the picture, such as the main stand's roof edge: metres from
+/// the halfway axis and metres up.
+[<Struct>]
+type SightObstacle = { Out: float32; Height: float32 }
+
 module ViewerCamera =
     let all = [| Broadcast; Tactical; BehindGoal; Touchline; CloseUp |]
 
     let private radians degrees = MathF.PI * degrees / 180.0f
 
-    let frame mode aspect (focus: Vector3) =
+    let private broadcastLens = 30.0f
+    /// The broadcast lens looks down this much at midfield and this much at the near touchline.
+    let private farPitch, nearPitch = 31.0f, 45.0f
+    let private broadcastYaw = 6.0f
+    /// Steeper than this the picture turns into a map; a sliver of roof is the lesser evil.
+    let private steepestPitch = 68.0f
+
+    /// Room a lens needs below a roof's front edge: the sheet falls 1.5 m by the time it is over the lens, and the
+    /// girders hang below the sheet.
+    let private underRoof = 7.0f
+    /// A roof that leaves less than this angle below it is passed over instead.
+    let private shallowestUnder = 36.0f
+
+    /// The pitch of a lens that follows play to the near touchline past the main stand's roof. Under a high roof it
+    /// stays low enough to miss the girders; over a low one it rises until the bottom of the picture passes over
+    /// every obstacle. The least change is continuous in the target, so the lens glides instead of jumping.
+    let private pastRoof
+        aspect
+        (obstacles: SightObstacle list)
+        (targetZ: float32)
+        (distance: float32)
+        (pitch: float32)
+        =
+        let half = MathF.Tan(radians (broadcastLens / 2.0f))
+
+        let clears (degrees: float32) (obstacle: SightObstacle) =
+            let sine, cosine = MathF.Sin(radians degrees), MathF.Cos(radians degrees)
+            let turn = radians broadcastYaw
+            let out = targetZ + distance * cosine * MathF.Cos turn
+            // The lens is turned a little, so one lower corner of the picture looks further back than the other.
+            let inwards =
+                (cosine - half * sine) * MathF.Cos turn - half * aspect * MathF.Sin turn
+
+            let down = sine + half * cosine
+
+            out <= obstacle.Out
+            || (inwards > 0.0f
+                && distance * sine - (out - obstacle.Out) * down / inwards >= obstacle.Height)
+
+        let clear degrees =
+            obstacles |> List.forall (clears degrees)
+
+        let ceiling =
+            match obstacles with
+            | [] -> 90.0f
+            | _ ->
+                let lowest = obstacles |> List.map _.Height |> List.min
+
+                MathF.Asin(Math.Clamp((lowest - underRoof) / distance, 0.0f, 1.0f)) * 180.0f
+                / MathF.PI
+
+        if ceiling >= shallowestUnder then
+            min pitch ceiling
+        elif clear pitch then
+            pitch
+        else
+            let mutable low, high = pitch, steepestPitch
+
+            for _ in 1..14 do
+                let middle = (low + high) / 2.0f
+                if clear middle then high <- middle else low <- middle
+
+            high
+
+    let frame mode aspect (obstacles: SightObstacle list) (focus: Vector3) =
         let aspect = max 0.1f aspect
 
         let position, target, fov =
@@ -31,13 +100,17 @@ module ViewerCamera =
                 let distance = 48.0f * max 1.0f (1.5f / aspect)
                 // Rising rather than retreating keeps the camera out of the near-side stands.
                 let edge = Math.Clamp((focus.Z - 16.0f) / 14.0f, 0.0f, 1.0f)
-                let pitch, yaw = radians (31.0f + edge * 14.0f), radians 6.0f
+                let target = Vector3(focus.X, focus.Y, Math.Clamp(focus.Z - 2.5f, -14.0f, 22.0f))
+
+                let pitch =
+                    radians (pastRoof aspect obstacles target.Z distance (farPitch + edge * (nearPitch - farPitch)))
+
+                let yaw = radians broadcastYaw
 
                 let forward =
                     Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), -MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch))
 
-                let target = Vector3(focus.X, focus.Y, Math.Clamp(focus.Z - 2.5f, -14.0f, 22.0f))
-                target - forward * distance, target, radians 30.0f
+                target - forward * distance, target, radians broadcastLens
             | Tactical ->
                 // A fixed full-pitch overview preserves team shape instead of chasing the carrier.
                 let distance = 78.0f * max 1.0f (1.55f / aspect)
@@ -65,7 +138,7 @@ module ViewerCamera =
           Target = target
           FieldOfView = fov
           NearPlane = 0.1f
-          FarPlane = 500.0f }
+          FarPlane = 4000.0f }
 
     /// A free lens for judging assets up close in the real renderer: enlarging a broadcast capture shows its pixels,
     /// not the asset. Same clip planes as play, so depth precision is judged as it ships.
@@ -75,7 +148,7 @@ module ViewerCamera =
           // A lens outside (0, 180) degrees has no perspective; the projection would throw on the render worker.
           FieldOfView = radians (Math.Clamp(fovDegrees, 1.0f, 179.0f))
           NearPlane = 0.1f
-          FarPlane = 500.0f }
+          FarPlane = 4000.0f }
 
     /// Straight down the world up axis has no horizon to keep level, so the far touchline becomes the top of the frame.
     let private upFor (frame: ViewerCameraFrame) =

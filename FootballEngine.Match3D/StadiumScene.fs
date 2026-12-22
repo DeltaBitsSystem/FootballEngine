@@ -14,17 +14,11 @@ open Fenix.Gpu
 open Microsoft.FSharp.NativeInterop
 open Silk.NET.WebGPU
 
-/// The club id seeds the layout, so a club plays every home match in the same ground.
 module private PitchStadium =
     let ofFixture (fixture: FootballEngine.LiveMatch.FixtureContext) =
         let home = fixture.Home
 
-        StadiumIdentity.create
-            home.Reputation
-            (defaultArg home.LeagueLevel 2)
-            (int home.ClubId)
-            home.PrimaryColor
-            home.SecondaryColor
+        StadiumIdentity.create home.Stadium home.PrimaryColor home.SecondaryColor
 
 type private PitchBindingState =
     { Binding: MatchPitchBinding

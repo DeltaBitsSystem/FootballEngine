@@ -640,9 +640,11 @@ module ShotsRunner =
                             let value = opts.Args[index + 1]
 
                             match value.Split(',') |> Array.map Int32.TryParse with
-                            | [| true, reputation; true, level; true, seed |] ->
-                                ViewerDiagnostics.pinStadium (Some(reputation, level, seed))
-                            | _ -> eprintfn $"Ignoring --viewer-stadium '{value}': expected reputation,level,seed."
+                            | [| true, seats; true, seed |] ->
+                                ViewerDiagnostics.pinStadium (
+                                    Some(FootballEngine.Domain.Stadium.forCapacity seed seats)
+                                )
+                            | _ -> eprintfn $"Ignoring --viewer-stadium '{value}': expected seats,seed."
                         | _ -> ()
 
                         let options = Text.Json.JsonWriterOptions(Indented = true)

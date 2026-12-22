@@ -38,6 +38,8 @@ const FLAG_DROOP: f32 = 0.09;
 const FLAG_WAVES: vec2<f32> = vec2<f32>(1.6, 2.6);
 const FLAG_WAVE_SPEED: vec2<f32> = vec2<f32>(7.0, 11.0);
 const CROWD_SURFACE: u32 = 34u;
+const CROWD_FLOOR_LIGHT: f32 = 0.30;
+const FOLD_OCCLUSION: f32 = 8.0;
 const RIB_FADE_START = 0.11;
 const RIB_FADE_END = 0.20;
 const JOINT_COUNT: u32 = CHARACTER_JOINT_COUNT;
@@ -165,6 +167,9 @@ fn crowdHash(id: u32, salt: u32) -> f32 {
     return f32(h & 0x00ffffffu) / 16777215.0;
 }
 
+const FEET_TUCK: f32 = 0.24;
+const NET_CORD_ROUND: f32 = 0.9;
+
 fn crowdVertex(input: VertexInput, instance: u32) -> VertexOutput {
     var output: VertexOutput;
     // Empty seats and mismatched variants are pre-partitioned out on CPU when building the stadium,
@@ -181,14 +186,17 @@ fn crowdVertex(input: VertexInput, instance: u32) -> VertexOutput {
     let widthScale = mix(0.93, 1.07, h1);
     let heightScale = mix(0.95, 1.05, h2);
     let yawJitter = (h3 - 0.5) * 16.0;
-    let standing = select(0.0, 0.22, h4 > 0.88);
+    // A few lean up off the seat. Their feet stay on the step: lifting the whole body left them hanging in the air.
+    let standing = select(0.0, 0.16, h4 > 0.88) * smoothstep(0.08, 0.50, input.position.y);
+    // Feet rest back under the seat. Stretched out, the front row's went through the wall it sits behind.
+    let tucked = FEET_TUCK * (1.0 - smoothstep(0.10, 0.46, input.position.y));
     let swayWeight = clamp((input.position.y - 0.45) / 0.85, 0.0, 1.0);
     let sway = sin(camera.boardPerimeter.z * 6.2831853 + h5 * 6.2831853) * 0.012 * swayWeight;
 
     let pos = vec3<f32>(
         input.position.x * widthScale + sway,
         input.position.y * heightScale + standing,
-        input.position.z * mix(0.96, 1.04, h1) - standing * 0.18
+        input.position.z * mix(0.96, 1.04, h1) - standing * 0.18 + tucked
     );
     let yaw = place.w + yawJitter;
     let placed = kitRotate(vec3<f32>(pos.x, -pos.z, pos.y), yaw) + place.xyz;
@@ -393,6 +401,14 @@ struct KitShading {
     alpha: f32,
 }
 
+// Club colours on seats and steel are pigment left outdoors: ultraviolet greys them long before they are replaced.
+const FADE_MUTE: f32 = 0.24;
+const FADE_CHALK: f32 = 0.025;
+
+fn sunFaded(colour: vec3<f32>) -> vec3<f32> {
+    return mix(colour, vec3<f32>(dot(colour, LUMINANCE)), FADE_MUTE) * (1.0 - 2.0 * FADE_CHALK) + vec3<f32>(FADE_CHALK);
+}
+
 fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32>, dpdyWorld: vec3<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>) -> KitShading {
     // Sheets, nets and flags are seen from both sides; lighting the back face with the front normal turns roof
     // undersides into glowing ceilings.
@@ -425,8 +441,11 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
             // The net texture is a coverage mask in red; mips average it, so distant mesh fades instead of aliasing.
             alpha = albedo.r;
             base = tint * 0.9;
+            // A cord is round, not a sheet: some of it faces the sun whichever way its panel hangs, and white nylon
+            // passes part of that light on. Lit as a sheet, every panel turned from the sun went grey.
+            shadingNormal = normalize(shadingNormal + camera.sunAndEnvironment.xyz * NET_CORD_ROUND);
         } else {
-            base = albedo.rgb * tint;
+            base = albedo.rgb * select(tint, sunFaded(tint), input.params.z > 0.5);
         }
         ao = orm.r;
         roughness = clamp(orm.g, 0.05, 1.0);
@@ -554,6 +573,16 @@ fn shirtNumber(slot: u32, bind: vec3<f32>, dBindDx: vec3<f32>, dBindDy: vec3<f32
     return result;
 }
 
+// What dye on polyester can reach. Kit colours arrive as screen colours, and a channel at zero or a pure hue exists on
+// no cloth: every thread scatters a little white. The shift keeps rival kits clearly apart, and the white is tiny
+// because a blue sky would turn a greyed black navy.
+const DYE_WHITE: f32 = 0.006;
+const DYE_MUTE: f32 = 0.10;
+
+fn dyed(colour: vec3<f32>) -> vec3<f32> {
+    return mix(colour, vec3<f32>(dot(colour, LUMINANCE)), DYE_MUTE) * (1.0 - 2.0 * DYE_WHITE) + vec3<f32>(DYE_WHITE);
+}
+
 // Dress one player texel: masks to colours from his slot. Alpha is hair coverage; everything else is opaque.
 fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBindDx: vec3<f32>, dBindDy: vec3<f32>) -> vec4<f32> {
     let slot = dressSlot(root);
@@ -570,13 +599,13 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
         colour = mix(mix(colour, dressValue(slot, 1u).rgb, fill), trim, ring);
         let number = shirtNumber(slot, bind, dBindDx, dBindDy);
         colour = mix(mix(colour, dressValue(slot, 10u).rgb, number.y), dressValue(slot, 9u).rgb, number.x);
-        return vec4<f32>(colour * shade, 1.0);
+        return vec4<f32>(dyed(colour) * shade, 1.0);
     }
     if material == ATHLETE_SHORTS {
-        return vec4<f32>(mix(dressValue(slot, 3u).rgb, trim, texel.g) * shade, 1.0);
+        return vec4<f32>(dyed(mix(dressValue(slot, 3u).rgb, trim, texel.g)) * shade, 1.0);
     }
     if material == ATHLETE_SOCKS {
-        return vec4<f32>(mix(dressValue(slot, 4u).rgb, trim, texel.g) * shade, 1.0);
+        return vec4<f32>(dyed(mix(dressValue(slot, 4u).rgb, trim, texel.g)) * shade, 1.0);
     }
     if material == ATHLETE_TRIM {
         return vec4<f32>(mix(trim, dressValue(slot, 8u).rgb, texel.b) * shade, 1.0);
@@ -614,8 +643,8 @@ fn crowdDress(texel: vec4<f32>, material: u32, seatId: u32, clubPrimary: vec3<f3
     if material == ATHLETE_JERSEY || material == ATHLETE_TRIM {
         if h4 < 0.46 {
             let clubLum = dot(clubPrimary, vec3<f32>(0.2126, 0.7152, 0.0722));
-            let shirt = mix(clubPrimary, vec3<f32>(clubLum), mix(0.0, 0.14, h3)) * mix(0.76, 1.12, h5);
-            return mix(shirt, vec3<f32>(0.76, 0.76, 0.74), texel.g) * shade;
+            let shirt = mix(clubPrimary, vec3<f32>(clubLum), mix(0.04, 0.34, h3)) * mix(0.62, 1.05, h5);
+            return dyed(mix(shirt, vec3<f32>(0.76, 0.76, 0.74), texel.g)) * shade;
         }
         if h4 < 0.64 {
             return vec3<f32>(0.76, 0.76, 0.74) * mix(0.86, 1.04, h5) * shade;
@@ -696,7 +725,13 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
         let mapped = detail.rgb * 2.0 - 1.0;
         let surfaceNormal = normalize(tangent * inverseScale * mapped.x + bitangent * inverseScale * mapped.y + normal * mapped.z);
         let roughness = clamp(detail.a, 0.18, 1.0);
-        let litAthlete = shadeAthlete(albedo.rgb, surfaceNormal, normal, input.world, roughness, input.surface, texel.a);
+        // People in a full stand shade each other: light reaches heads and shoulders and little of it the laps and legs.
+        // On a player's kit the flanks of a fold see less of the sky than its crest; without this, cloth in the shade
+        // shows no folds at all, because the sky lights it from everywhere.
+        let cloth = input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS || input.surface == ATHLETE_SOCKS;
+        let foldLight = select(1.0, clamp(1.0 - FOLD_OCCLUSION * (1.0 - mapped.z / max(length(mapped), 0.001)), 0.55, 1.0), cloth);
+        let ao = select(foldLight, mix(CROWD_FLOOR_LIGHT, 1.0, smoothstep(0.25, 1.15, input.bind.y)), input.textured == 2u);
+        let litAthlete = shadeAthlete(albedo.rgb * select(1.0, mix(1.0, ao, 0.35), input.textured == 2u), surfaceNormal, normal, input.world, roughness, input.surface, texel.a, ao);
         return vec4<f32>(litAthlete, albedo.a);
     }
     if input.surface >= 16u {

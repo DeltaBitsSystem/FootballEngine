@@ -113,10 +113,8 @@ type ClubMatchIdentity =
         /// 0xFFRRGGBB, or zero when the club has no authored kit and presentation must choose a fallback.
         PrimaryColor: uint32
         SecondaryColor: uint32
-        /// The home ground is generated from these, so a club's stadium is the same every match.
-        Reputation: int
-        /// Zero-based national division; None for clubs outside any league.
-        LeagueLevel: int option
+        /// The ground the club has built, drawn the same way at every home match.
+        Stadium: FootballEngine.Domain.StadiumPlan
         /// The authored kit; None leaves the viewer to generate one from the club's name.
         Kit: FootballEngine.Domain.ClubKit option
     }

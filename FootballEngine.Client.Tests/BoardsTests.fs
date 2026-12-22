@@ -51,7 +51,7 @@ let private depthTests =
     testList
         "reversed depth"
         [ testCase "depth falls with distance and separates a recessed screen at 200 m" (fun _ ->
-              let frame = ViewerCamera.frame ViewerCamera.Broadcast 1.6f Vector3.Zero
+              let frame = ViewerCamera.frame ViewerCamera.Broadcast 1.6f [] Vector3.Zero
               let matrix = ViewerCamera.viewProjection 1.6f frame
               let forward = Vector3.Normalize(frame.Target - frame.Position)
 

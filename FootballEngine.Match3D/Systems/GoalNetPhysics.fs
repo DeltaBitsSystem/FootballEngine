@@ -176,12 +176,12 @@ type GoalNetCloth
             refreshVertices ()
 
 module GoalNetBuilder =
-    // Matches kit_pieces.py goal dimensions (7.32 x 2.44 m inside, roof y = -0.90, base y = -2.00).
-    let private halfW = 3.66f
+    // Matches kit_pieces.py: a box 2.0 m deep, the same one the match engine stops the ball on.
+    let private halfW = 3.72f
     let private goalH = 2.44f
-    let private roofY = -0.90f
-    let private baseY = -2.00f
-    let private railZ = 0.035f
+    let private netDepth = 2.0f
+    // The top rear cord hangs 4 cm below the bar's underside at its middle; the tolerance takes in that sag.
+    let private lineSag = 0.05f
 
     /// Converts a StadiumKit glTF Y-up vertex into world Y-up space, matching StadiumScene.wgsl kitVertex.
     let private kitToWorld (placeX: float32) (yawDeg: float32) (v: Vector3) =
@@ -201,25 +201,15 @@ module GoalNetBuilder =
         let ry = s * bx + c * by
         Vector3.Normalize(Vector3(rx, bz, -ry))
 
-    /// Pins particles attached to the posts, crossbar, roof bars, rear stanchions, and ground rail.
+    /// Pins what the frame, the rear cord and the ground rail hold. The roof's sides and the rear corners hang free.
     let private isPinnedLocal (gltfPos: Vector3) : bool =
-        // Blender local goal space: bx = width (-3.66..3.66), by = depth (0..-2.0), bz = height (0..2.44).
+        // Blender local goal space: bx = width (-3.72..3.72), by = depth (0..-2.0), bz = height (0..2.47).
         let bx, by, bz = gltfPos.X, -gltfPos.Z, gltfPos.Y
         let onPost = abs bx >= halfW - 0.08f && by >= -0.14f
         let onCrossbar = bz >= goalH - 0.08f && by >= -0.14f
-        let onRearRoof = bz >= goalH - 0.08f && abs (by - roofY) <= 0.09f
-        let onSideRoof = abs bx >= halfW - 0.08f && bz >= goalH - 0.08f
-        let onGroundRail = bz <= railZ + 0.06f
-
-        let onStanchion =
-            if abs bx >= halfW - 0.08f then
-                let t = Math.Clamp((bz - railZ) / (goalH - railZ), 0.0f, 1.0f)
-                let expectedY = baseY + (roofY - baseY) * t
-                abs (by - expectedY) <= 0.14f
-            else
-                false
-
-        onPost || onCrossbar || onRearRoof || onSideRoof || onGroundRail || onStanchion
+        let onRearLine = bz >= goalH - lineSag && abs (by + netDepth) <= 0.02f
+        let onHem = bz <= 0.08f
+        onPost || onCrossbar || onRearLine || onHem
 
     /// Builds a combined two-goal cloth mesh from the authored StadiumKit `goal_net` piece.
     let tryBuildFromKit (kit: StadiumKitData) : GoalNetCloth option =
@@ -259,7 +249,8 @@ module GoalNetBuilder =
                             if len > 1e-4f then
                                 constraints.Add(struct (lo, hi, len))
 
-                let placements = [| -52.5f, -90.0f; 52.5f, 90.0f |]
+                let goalX = float32 StadiumLayout.goalX
+                let placements = [| -goalX, -90.0f; goalX, 90.0f |]
 
                 for (placeX, yawDeg) in placements do
                     // Weld coincident vertices within this goal so roof, back, and side panels share edges cleanly.

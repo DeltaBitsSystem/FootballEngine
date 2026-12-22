@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Numerics
 open Expecto
+open FootballEngine.Domain
 open FootballEngine.Client.Match3D
 
 let private kitDirectory =
@@ -18,14 +19,17 @@ let private shipped =
 
 let private kit () = fst shipped.Value
 
-let private scenarios =
-    [ "giant", 9600, 0, 7; "second_div", 2800, 1, 31; "third_div", 1200, 2, 41 ]
+/// The largest ground that design reaches, a mid-table one and a village one.
+let private giant, second, village =
+    Stadium.forCapacity 6 90000, Stadium.forCapacity 31 20000, Stadium.forCapacity 41 5000
 
-let private identity reputation level seed =
-    StadiumIdentity.create reputation level seed 0xFF1E5AA8u 0xFFF2C230u
+let private scenarios = [ "giant", giant; "second", second; "village", village ]
 
-let private built reputation level seed =
-    match StadiumGeometry.build (kit ()) (identity reputation level seed) with
+let private identity plan =
+    StadiumIdentity.create plan 0xFF1E5AA8u 0xFFF2C230u
+
+let private built plan =
+    match StadiumGeometry.build (kit ()) (identity plan) with
     | Ok build -> build
     | Error error -> failtest error
 
@@ -89,8 +93,8 @@ let tests =
           testCase "every layout seat and placed piece becomes exactly one instance" (fun _ ->
               let kit = kit ()
 
-              for name, reputation, level, seed in scenarios do
-                  let build = built reputation level seed
+              for name, plan in scenarios do
+                  let build = built plan
                   let layout = build.Layout
 
                   let seats =
@@ -110,7 +114,7 @@ let tests =
                   Expect.equal (build.Instances.Length % StadiumGeometry.instanceVectors) 0 "whole instances"
                   Expect.equal total (seats + layout.Pieces.Length) $"{name} nothing extra")
           testCase "clusters tile the instance table contiguously without mixing pieces" (fun _ ->
-              let build = built 9600 0 7
+              let build = built giant
               let mutable next = 0
 
               for cluster in build.Clusters do
@@ -139,7 +143,7 @@ let tests =
                   Expect.equal (StadiumGeometry.lodFor seat distance) expected $"{distance} m")
           testCase "per-frame batches draw every instance once and coarsen with distance" (fun _ ->
               let kit = kit ()
-              let build = built 9600 0 7
+              let build = built giant
               let total = build.Instances.Length / StadiumGeometry.instanceVectors
 
               for eye in
@@ -174,10 +178,10 @@ let tests =
                   "the pitch-level camera refines nearby kit")
           testCase "clusters behind the broadcast lens are culled, the stand in front is kept" (fun _ ->
               let kit = kit ()
-              let build = built 9600 0 7
+              let build = built giant
 
               let frame =
-                  ViewerCamera.frame ViewerCamera.Broadcast 1.62f (Vector3(0.0f, 1.0f, 0.0f))
+                  ViewerCamera.frame ViewerCamera.Broadcast 1.62f [] (Vector3(0.0f, 1.0f, 0.0f))
 
               let batches =
                   StadiumGeometry.batches kit build frame.Position (ViewerCamera.viewProjection 1.62f frame)
@@ -201,7 +205,7 @@ let tests =
 
               Expect.isTrue (drawn |> List.exists (fun index -> renderedZ index < -40.0f)) "the far stand is drawn")
           testCase "seats face the pitch through the shader's instance transform" (fun _ ->
-              let build = built 5200 0 19
+              let build = built second
 
               let struct (first, count) =
                   build.PieceInstances[(StadiumKit.pieceIndex (kit ()) "seat").Value]
@@ -227,10 +231,11 @@ let tests =
                   Expect.isGreaterThan origin.Y -0.01f "seats are above ground")
           testCase "seat colours follow the layout scheme and the club colours" (fun _ ->
               let kit = kit ()
-              let palette = identity 0 0 0
+              let palette = identity giant
 
-              for reputation, level, seed in [ 9600, 0, 7; 7800, 0, 11; 1200, 2, 41 ] do
-                  let build = built reputation level seed
+              for seed in [ 1; 2; 3; 4; 5 ] do
+                  let plan = Stadium.forCapacity seed 25000
+                  let build = built plan
 
                   let struct (first, count) =
                       build.PieceInstances[(StadiumKit.pieceIndex kit "seat").Value]
@@ -270,14 +275,14 @@ let tests =
                   // Independent uniform tones differ by a third of the range on average; a gradient by almost nothing.
                   Expect.isGreaterThan (Array.average steps) ((high - low) * 0.25f) "neighbouring shells differ"
 
-                  match build.Layout.SeatColours with
-                  | StadiumLayout.Solid -> Expect.equal colours [ palette.Primary ] "solid uses the primary"
+                  match build.Layout.Design.SeatColours with
+                  | Solid -> Expect.equal colours [ palette.Primary ] "solid uses the primary"
                   | _ ->
                       Expect.equal colours.Length 2 "two-colour schemes"
                       Expect.containsAll colours [ palette.Primary; palette.Secondary ] "both club colours")
           testCase "a pale club seats its crowd on the darker club colour" (fun _ ->
               let palette primary secondary =
-                  StadiumGeometry.seatPalette (StadiumIdentity.create 9600 0 7 primary secondary)
+                  StadiumIdentity.seatPalette (StadiumIdentity.create giant primary secondary)
 
               let colour packed =
                   StadiumIdentity.linearOfPacked packed Vector3.One
@@ -300,8 +305,8 @@ let tests =
               let kit = kit ()
               let white, red = 0xFFFFFFFFu, 0xFFE2353Bu
 
-              let seatTints reputation level seed primary secondary =
-                  match StadiumGeometry.build kit (StadiumIdentity.create reputation level seed primary secondary) with
+              let seatTints plan primary secondary =
+                  match StadiumGeometry.build kit (StadiumIdentity.create plan primary secondary) with
                   | Error error -> failtest error
                   | Ok build ->
                       let struct (first, count) =
@@ -311,9 +316,9 @@ let tests =
                              let tint = build.Instances[index * 3 + 2]
                              Vector3(tint.X, tint.Y, tint.Z) |]
 
-              for reputation, level, seed in [ 9600, 0, 7; 1200, 2, 41 ] do
-                  let pale = seatTints reputation level seed white red
-                  Expect.equal pale (seatTints reputation level seed red white) "the same seats either way round"
+              for plan in [ giant; village ] do
+                  let pale = seatTints plan white red
+                  Expect.equal pale (seatTints plan red white) "the same seats either way round"
                   let reddish = pale |> Array.filter (fun tint -> tint.X > tint.Y * 2.0f)
                   Expect.isGreaterThan reddish.Length (pale.Length / 2) "the mass is the dark colour"
           testCase "a corner flag flies the club's strong colour: a white club's flag takes its dark second colour"
@@ -322,7 +327,7 @@ let tests =
               let white, red, blue = 0xFFFFFFFFu, 0xFFE2353Bu, 0xFF1D3F9Au
 
               let flagTints primary secondary =
-                  match StadiumGeometry.build kit (StadiumIdentity.create 9600 0 7 primary secondary) with
+                  match StadiumGeometry.build kit (StadiumIdentity.create giant primary secondary) with
                   | Error error -> failtest error
                   | Ok build ->
                       let struct (first, count) =
@@ -362,13 +367,17 @@ let tests =
               Expect.isLessThan (triangles 1) 120u "LOD1 inside budget"
               Expect.isLessThan (triangles 2) 30u "LOD2 inside budget")
           testCase "generation is reproducible and depends on the identity" (fun _ ->
-              let a = built 2800 1 31
-              let b = built 2800 1 31
+              let a = built second
+              let b = built second
               Expect.equal a.Instances b.Instances "same instances"
               Expect.equal a.Indices b.Indices "same stands"
-              Expect.notEqual (built 2800 1 32).Instances a.Instances "another club gets another ground")
+
+              Expect.notEqual
+                  (built (Stadium.forCapacity 32 20000)).Instances
+                  a.Instances
+                  "another club gets another ground")
           testCase "generated stands have unit normals and sane extents" (fun _ ->
-              let build = built 9600 0 7
+              let build = built giant
               Expect.equal (build.Indices.Length % 3) 0 "triangles"
 
               Expect.isTrue
@@ -403,9 +412,14 @@ let tests =
               let halfHeight = settings.Height * settings.SurroundScale / 2.0f
               let depth = settings.FarPlane - 1.0f
 
-              // Seeds 2, 9 and 18 gave the widest grounds in a sweep of 24 seeds at maximum reputation.
-              for reputation, level, seed in [ 9999, 0, 2; 9999, 0, 9; 9999, 0, 18; 9600, 0, 7; 1200, 2, 41 ] do
-                  let build = built reputation level seed
+              // The four largest grounds of 200 designs, and one with open corners.
+              let widest =
+                  [ for seed in 1..200 -> Stadium.forCapacity seed 200000 ]
+                  |> List.sortByDescending Stadium.capacity
+                  |> List.truncate 4
+
+              for plan in village :: widest do
+                  let build = built plan
 
                   let inside (point: Vector3) (radius: float32) =
                       let clip = Vector4.Transform(Vector4(point, 1.0f), matrix)
@@ -424,8 +438,8 @@ let tests =
                       build.Vertices
                       |> Array.filter (fun vertex -> vertex.Surface >= 16u && not (inside vertex.Position 0.0f))
 
-                  Expect.equal instances.Length 0 $"clusters outside for {reputation}/{level}/{seed}"
-                  Expect.equal surfaces.Length 0 $"stand vertices outside for {reputation}/{level}/{seed}")
+                  Expect.equal instances.Length 0 $"clusters outside for {plan}"
+                  Expect.equal surfaces.Length 0 $"stand vertices outside for {plan}")
           testCase "packed club colours decode to linear light with an explicit fallback" (fun _ ->
               let fallback = Vector3(0.5f, 0.25f, 0.125f)
               Expect.equal (StadiumIdentity.linearOfPacked 0u fallback) fallback "no kit colour"
