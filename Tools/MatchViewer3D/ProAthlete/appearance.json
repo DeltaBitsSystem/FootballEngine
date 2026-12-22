@@ -519,7 +519,7 @@
       "hairColour": "darkBrown",
       "boots": "#111214"
     },
-    "skinScatter": 0.14,
+    "skinScatter": 0.17,
     "hairSheen": 0.12,
     "hairCrownSheen": 0.3,
     "beardCover": 0.82
@@ -528,8 +528,8 @@
     "comment": "Hair texture shared by every cut. Width is a lock's width in metres; stretch elongates it along the growth (curly cuts keep it round); depth is its relief in the normal map and contrast its shade swing. hairlineThin is the density at the hairline and how many fringe widths inside it the hair reaches full density.",
     "width": 0.0025,
     "stretch": 8,
-    "depth": 0.0005,
-    "contrast": 0.32,
+    "depth": 0.0008,
+    "contrast": 0.46,
     "hairlineThin": [
       0.4,
       2.5

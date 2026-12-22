@@ -277,7 +277,7 @@
     "jerseyRoughness": 0.58,
     "shortsRoughness": 0.42,
     "foldBlurPx": 3.0,
-    "foldStrength": 0.6,
+    "foldStrength": 0.8,
     "foldHemFade": [
       0.012,
       0.05
@@ -289,11 +289,11 @@
     "shortsHemBand": 0.02,
     "foldSeamFadePx": 12,
     "foldNippleFade": 0.05,
-    "knitTone": 0.05,
+    "knitTone": 0.07,
     "knitDepth": 0.00012,
     "meshDepth": 0.00012,
     "twillDepth": 7e-05,
-    "knitRoughness": 0.05,
+    "knitRoughness": 0.07,
     "lipMask": [
       0.2,
       1.0
@@ -329,6 +329,38 @@
       "rows": 3,
       "glyphHeight": 0.82,
       "outlinePx": 10
+    },
+    "drape": {
+      "depth": 0.0095,
+      "pullFrequency": 17,
+      "gatherFrequency": 21,
+      "fluteFrequency": 14
+    },
+    "skinTone": {
+      "broad": 0.09,
+      "blotch": 0.07,
+      "speckle": 0.1,
+      "jointFlush": 0.16,
+      "roughness": 0.09,
+      "sweat": 0.05,
+      "jointRadius": 0.055,
+      "joints": {
+        "knee": [
+          0.104,
+          -0.03,
+          0.52
+        ],
+        "elbow": [
+          0.253,
+          -0.02,
+          1.2
+        ],
+        "wrist": [
+          0.306,
+          -0.215,
+          1.019
+        ]
+      }
     }
   },
   "genitalRelaxIterations": 40,

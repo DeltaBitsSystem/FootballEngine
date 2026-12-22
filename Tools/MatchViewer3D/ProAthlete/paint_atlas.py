@@ -139,7 +139,11 @@ rough = np.full((H, SIZE), .8, np.float32)
 
 # ---------------------------------------------------------------- skin
 m = region('skin'); p = pos[m]; n = nrm[m]
-shade = 1 + .045 * fbm(p, 9, 3, 1)
+# Skin is never one colour: broad unevenness over a hand's width, blotches over centimetres, and fine speckle that
+# survives only at close cameras. These are pigment, not shadow.
+SK = LOOK['skinTone']
+speckle = smooth(.35, .8, vnoise(p, 520, 2)) * smooth(-.1, .5, vnoise(p, 14, 3))
+shade = 1 + SK['broad'] * fbm(p, 9, 3, 1) + SK['blotch'] * fbm(p, 55, 3, 4) - SK['speckle'] * speckle
 # MakeHuman's eye joint sits behind the globe; the visible eyeball centre is measured on the eye mesh itself.
 EP = S['eyes_pos'].reshape(-1, 3)
 eyeL, eyeR = EP[EP[:, 0] > 0].mean(0), EP[EP[:, 0] < 0].mean(0)
@@ -156,7 +160,16 @@ red += .45 * gauss(p, np.array([0, lip_c[1] - .012, eyeL[2] - .028]), .009)
 red += .5 * attrs['fe_ears'][m]
 # The lip mask is narrow and soft-edged: a wide hard mask read as large painted lips at close cameras.
 lw = smooth(LOOK['lipMask'][0], LOOK['lipMask'][1], lips_w)
+# Blood shows through where skin is thin over a joint: knees, elbows and knuckles are redder than the limb around them.
+uneven = .7 + .3 * fbm(p, 40, 2, 7)
+joints = np.zeros(len(p), np.float32)
+for centre in SK['joints'].values():
+    reach = gauss(np.abs(p) * (1, 0, 0) + p * (0, 1, 1), np.array(centre), SK['jointRadius'])
+    if reach.max() < .5:
+        raise ValueError(f'A skin joint is off the body: {centre}')
+    joints += reach
 flush = np.maximum(LOOK['cheekFlush'] * np.clip(red, 0, 1), LOOK['lipFlush'] * lw)
+flush = np.maximum(flush, SK['jointFlush'] * np.clip(joints, 0, 1) * uneven)
 shade *= 1 - LOOK['lipShade'] * lw
 
 
@@ -217,9 +230,9 @@ channels[m, 2] = np.maximum(.92 * brow, LOOK['scalpTintStrength'] * scalp)
 channels[m, 3] = flush * (1 - nails)
 tzone = gauss(p, np.array([0, eyeL[1] - .02, eyeL[2] + .03]), .025) + gauss(p, np.array([0, lip_c[1] - .015, eyeL[2] - .025]), .01)
 # Lips are only a little smoother than skin: a glossy lip read as a plastic insert at the face camera.
-rough[m] = np.clip(.55 - .1 * np.clip(tzone, 0, 1) - LOOK['lipGloss'] * lw - .25 * nails + .05 * rank + .03 * fbm(p, 60, 2, 21), .3, .75)
+rough[m] = np.clip(.55 - .1 * np.clip(tzone, 0, 1) - LOOK['lipGloss'] * lw - .25 * nails + .05 * rank + SK['roughness'] * fbm(p, 38, 3, 21) - SK['sweat'], .3, .75)
 # Pores at two scales and fine forehead lines; the face tile's density lets the finer scale survive to the close camera.
-pores = vnoise(p, 1700, 31) * .00006 * (1 - lw) * (1 - nails) + vnoise(p, 420, 32) * .00005
+pores = vnoise(p, 1700, 31) * .00011 * (1 - lw) * (1 - nails) + vnoise(p, 420, 32) * .00010 + fbm(p, 120, 2, 34) * .00018
 forehead = smooth(eyeL[2] + .028, eyeL[2] + .04, p[:, 2]) * smooth(eyeL[2] + .075, eyeL[2] + .06, p[:, 2]) * front
 pores += forehead * np.sin(p[:, 2] * 1400 + 2 * vnoise(p, 80, 33)) * .00004
 height[m] = pores
@@ -357,6 +370,51 @@ def edge_distance(garment, p, coarse):
     return dist, lateral
 
 
+
+
+def ridged(q, freq, seed):
+    """Cloth folds are ridges with soft valleys, not waves: a crease has a narrow crest and wide flanks. The crest is
+    rounded, because a thread has thickness: a sharp one reads as a scratch across the shirt."""
+    warp = .35 * vnoise(q, freq * .6, seed + 40)
+    return (1 - np.sqrt(vnoise(q + warp[:, None] / freq, freq, seed) ** 2 + .035)) ** 2
+
+
+def along_folds(p, direction, stretch):
+    """Position squeezed along the fold's run, so noise sampled there makes creases that long."""
+    d = np.asarray(direction, np.float32); d = d / np.linalg.norm(d)
+    run = p @ d
+    return p - run[:, None] * d * (1 - stretch)
+
+
+def drape(garment, p):
+    """Relief in metres of the folds a garment holds while it is worn. They follow where cloth is pulled and where it
+    gathers: from the armpit across the chest, bunched above the waist, and hanging in flutes over the lower back.
+    Laid out in body space, so a fold crosses a UV seam without a step."""
+    F = LOOK['drape']
+    x, y, z = p[:, 0], p[:, 1], p[:, 2]
+    side = np.sign(x)
+    if garment == 'jersey':
+        body = 1 - smooth(.17, .22, np.abs(x))
+        pulled = np.where((side > 0)[:, None], ridged(along_folds(p, (.62, 0, .78), .16), F['pullFrequency'], 301)[:, None],
+                          ridged(along_folds(p, (-.62, 0, .78), .16), F['pullFrequency'], 302)[:, None])[:, 0]
+        near_arm = smooth(.03, .15, np.abs(x)) * smooth(1.06, 1.2, z) * (1 - smooth(1.36, 1.44, z)) * body
+        gathered = ridged(along_folds(p, (1, 0, .12), .22), F['gatherFrequency'], 303) * smooth(1.2, 1.0, z) * smooth(.9, .95, z)
+        flutes = ridged(along_folds(p, (0, 0, 1), .14), F['fluteFrequency'], 304) * smooth(1.3, 1.12, z)
+        sleeve = ridged(along_folds(p, (0, 1, .35), .3), F['gatherFrequency'], 305) * smooth(.17, .23, np.abs(x))
+        return F['depth'] * (.9 * pulled * near_arm + .8 * gathered + .7 * flutes * body + .6 * sleeve)
+    if garment == 'shorts':
+        fan = np.where((side > 0)[:, None], ridged(along_folds(p, (.5, 0, -.87), .16), F['fluteFrequency'], 311)[:, None],
+                       ridged(along_folds(p, (-.5, 0, -.87), .16), F['fluteFrequency'], 312)[:, None])[:, 0]
+        waist = ridged(along_folds(p, (0, 0, 1), .2), F['gatherFrequency'], 313) * smooth(.88, .96, z)
+        # The legs' panels meet in a tangle of small pieces between the thighs, where no fold could run on.
+        apart = smooth(.03, .08, np.abs(x)) + smooth(.80, .86, z)
+        return F['depth'] * (.8 * fan + .5 * waist) * np.clip(apart, 0, 1)
+    if garment == 'socks':
+        # A sock slips and bunches in rings above the boot; the calf stretches it smooth.
+        return F['depth'] * .35 * ridged(along_folds(p, (1, .4, 0), .2), F['gatherFrequency'] * 1.6, 321) * (1 - smooth(.13, .2, z))
+    return F['depth'] * .7 * ridged(along_folds(p, (0, 1, .3), .25), F['gatherFrequency'], 331)
+
+
 pattern = np.ones((H, SIZE), np.float32)
 accent = np.zeros((H, SIZE), np.float32)
 crest = np.zeros((H, SIZE), np.float32)
@@ -419,6 +477,8 @@ folds = (np.exp(-((p[:, 2] - 1.0) / .09) ** 2) * fbm(np.stack([p[:, 0] * 3, p[:,
          + np.exp(-((p[:, 2] - 1.3) / .06) ** 2) * side * fbm(p, 30, 2, 63))
 height[m] = (LOOK['knitDepth'] * (pique * (1 - side) + .4 * yarn + .5 * drift) - LOOK['meshDepth'] * mesh * side + folds * .0012 * (not (C.OUT / 'folds-normal.png').exists()) + emblem * .00025
              - seam * LOOK['seamDepth'] - stitch * LOOK['stitchDepth'] + cuff * np.sin(p[:, 2] * 3000 + p[:, 1] * 900) * .00006)
+# Folds die out at the taped hem and cuffs, and under the crest, whose backing holds the cloth flat.
+height[m] += drape('jersey', p) * smooth(*LOOK['foldHemFade'], ed) * (1 - .8 * np.clip(shield, 0, 1))
 # Match shirts are a smooth polyester knit with a soft sheen, not matte cotton; the rib cuff is duller.
 rough[m] = (cuff * .75 + (1 - cuff) * (LOOK['jerseyRoughness'] + .06 * side
                                          + LOOK['knitRoughness'] * (.5 * pique + yarn + drift) + .04 * fbm(p, 25, 2, 64)))
@@ -438,13 +498,14 @@ drift = fbm(p, 140, 3, 74); drift = (drift - drift.mean()) / (drift.std() + 1e-6
 pattern[m] = pattern[m] + LOOK['knitTone'] * .6 * twill
 height[m] = (LOOK['twillDepth'] * (twill + .8 * drift) - hem_stitch * .00015
              + fbm(p, 20, 2, 72) * .0008 * (not (C.OUT / 'folds-normal.png').exists()))
+height[m] += drape('shorts', p) * smooth(*LOOK['foldHemFade'], sed)
 # Match shorts are a lighter, shinier woven polyester than the shirt.
 rough[m] = LOOK['shortsRoughness'] + .5 * LOOK['knitRoughness'] * (twill + drift) + .03 * fbm(p, 25, 2, 73)
 m = region('socks'); p = pos[m]
 ang = np.arctan2(p[:, 1], p[:, 0] - np.sign(p[:, 0]) * .1)
 pattern[m] = 1 + .015 * fbm(p, 40, 2, 81)
 accent[m] = (p[:, 2] > p[:, 2].max() - .03).astype(np.float32) * (p[:, 2] < p[:, 2].max() - .018)
-height[m] = np.sin(ang * 90) * .00012
+height[m] = np.sin(ang * 90) * .00012 + drape('socks', p)
 rough[m] = .85
 
 # Long sleeve: the shirt's knit carried down the arm, so the two read as one garment at every camera.
@@ -472,7 +533,7 @@ for side in (1, -1):
     ang = np.arctan2(radial @ np.cross(axis, up), radial @ up)
     cuff[on] = smooth(SLEEVE['cuffWidth'] + .0007, SLEEVE['cuffWidth'] - .0007, along.max() - along)
     rib[on] = np.sin(ang * SLEEVE['cuffRibs']) * SLEEVE['cuffRibDepth'] * cuff[on]
-height[m] += rib
+height[m] += rib + drape('sleeve', p) * (1 - cuff)
 accent[m] = np.maximum(accent[m], cuff)
 
 for key in ('jersey', 'shorts', 'socks', 'sleeve_long'):
