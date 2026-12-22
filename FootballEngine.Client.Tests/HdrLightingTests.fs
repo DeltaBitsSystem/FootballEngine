@@ -223,7 +223,21 @@ let tests =
                   Expect.stringContains source "OPEN_AIR" name
                   Expect.isFalse (source.Contains "IN_BOWL") name
 
-              Expect.stringContains (read "StadiumScene.wgsl") "IN_BOWL) + emitted" "the kit receives it"
+              let scene = read "StadiumScene.wgsl"
+              Expect.stringContains scene "var bowl = IN_BOWL;" "the kit receives it"
+
+              Expect.stringContains
+                  scene
+                  "sunlightVisibility(input.world, normal), bowl) + emitted"
+                  "and is lit with it"
+
+              // The town stands outside the bowl: its walls and trees are the only kit surfaces that opt out.
+              let openSurfaces =
+                  scene.Split "input.surface == "
+                  |> Array.filter _.Contains("bowl = OPEN_AIR;")
+                  |> Array.map (fun branch -> branch.Substring(0, branch.IndexOf ' '))
+
+              Expect.equal openSurfaces [| "FACADE"; "FOLIAGE" |] "only the town is in the open"
               let lighting = read "EnvironmentLighting.wgsl"
               Expect.stringContains lighting "const OPEN_AIR: f32 = 0.0;" "no bounce in the open"
               Expect.stringContains lighting "const IN_BOWL: f32 = 1.0;" "full bounce in the bowl")

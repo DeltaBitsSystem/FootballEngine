@@ -32,6 +32,7 @@
         <Compile Include="StadiumIdentity.fs"/>
         <Compile Include="StadiumMesh.fs"/>
         <Compile Include="StadiumStructure.fs"/>
+        <Compile Include="StadiumDistrict.fs"/>
         <Compile Include="StadiumSite.fs"/>
         <Compile Include="StadiumGeometry.fs"/>
         <Compile Include="Boards\BoardArt.fs"/>

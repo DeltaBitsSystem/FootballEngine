@@ -51,6 +51,22 @@ type StadiumMesh(kit: StadiumKitData) =
                     Surface = uint32 surface
                     Color = Vector4.One }
 
+    /// Turns the last quad into a wall with windows: metres per bay and storey, storeys with windows, and a number that
+    /// tells buildings apart, whose half marks a ground floor of shops.
+    member _.MarkFacade(bay: float32, storey: float32, floors: float32, number: float32) =
+        for at in vertices.Count - 4 .. vertices.Count - 1 do
+            vertices[at] <-
+                { vertices[at] with
+                    Surface = uint32 StadiumSurface.Facade
+                    Joints = Vector4(bay, storey, floors, number) }
+
+    /// Turns the last vertices into leaves.
+    member _.MarkFoliage(count: int) =
+        for at in vertices.Count - count .. vertices.Count - 1 do
+            vertices[at] <-
+                { vertices[at] with
+                    Surface = uint32 StadiumSurface.Foliage }
+
     member this.Quad(material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal, uvs: Vector2[]) =
         let ia = this.Add(material, a, normal, uvs[0])
         let ib = this.Add(material, b, normal, uvs[1])

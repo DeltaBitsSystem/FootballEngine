@@ -17,6 +17,7 @@ First public snapshot after months of private development.
 * Mod editor with countries, leagues, cups, clubs, kits and squads, plus publishing and a library.
 * Calibration CLI (`Training`) that validates results on held-out matches.
 * English and Spanish interface.
+* Every club has its own stadium, drawn from architectural rules, in a town of its own. The board can extend or roof a stand, close the corners or move to a new ground.
 
 ### Changed
 
@@ -26,6 +27,7 @@ First public snapshot after months of private development.
 * Players tire more, during a match and across weeks, and morale moves how well they think.
 * Scouting shows what your staff know about a player, not his exact numbers.
 * Every page fills the window, and the interface size can be changed in the settings.
+* Turf, players, goals and nets in the match viewer are built from finer materials, and the picture is sharp at every interface size.
 * The result of your match comes with its consequences: board, supporters and dressing room.
 
 ### Fixed

@@ -386,13 +386,14 @@ let tests =
 
               for vertex in build.Vertices do
                   Expect.isLessThan (abs (vertex.Normal.Length() - 1.0f)) 0.001f "unit normal"
-                  // Only the turf skirt reaches the far plane; every built surface stays on the site.
+                  Expect.isTrue (vertex.Position.Y >= -0.001f && vertex.Position.Y < 80.0f) "between ground and roof"
+
+              // Only the turf skirt reaches the far plane; what belongs to the ground stays on its site.
+              for vertex in Array.truncate build.Scenery build.Vertices do
                   if vertex.Surface >= 16u then
                       Expect.isTrue
                           (abs vertex.Position.X < 250.0f && abs vertex.Position.Z < 250.0f)
                           "inside the site"
-
-                  Expect.isTrue (vertex.Position.Y >= -0.001f && vertex.Position.Y < 80.0f) "between ground and roof"
 
               // A tread faces up; the tier front faces the pitch.
               let concrete =
@@ -435,11 +436,52 @@ let tests =
 
                   // The turf skirt runs to the far plane on purpose; nothing above it is built out there.
                   let surfaces =
-                      build.Vertices
+                      Array.truncate build.Scenery build.Vertices
                       |> Array.filter (fun vertex -> vertex.Surface >= 16u && not (inside vertex.Position 0.0f))
 
                   Expect.equal instances.Length 0 $"clusters outside for {plan}"
                   Expect.equal surfaces.Length 0 $"stand vertices outside for {plan}")
+          testCase
+              "the town leaves the ground and the road round it clear and keeps its character as a club builds"
+              (fun _ ->
+                  let kinds = Collections.Generic.HashSet<StadiumDistrict.Character>()
+
+                  for seed in 1..24 do
+                      let build = built (Stadium.forCapacity seed 45000)
+                      let own, town = Array.splitAt build.Scenery build.Vertices
+                      kinds.Add(StadiumDistrict.characterOf seed) |> ignore
+
+                      let ground =
+                          own
+                          |> Array.filter (fun vertex -> vertex.Surface >= 16u && vertex.Position.Y > 0.5f)
+
+                      let halfX = ground |> Array.map (fun vertex -> abs vertex.Position.X) |> Array.max
+                      let halfZ = ground |> Array.map (fun vertex -> abs vertex.Position.Z) |> Array.max
+
+                      let facades =
+                          town
+                          |> Array.filter (fun vertex -> vertex.Surface = uint32 StadiumSurface.Facade)
+
+                      Expect.isGreaterThan facades.Length 400 $"seed {seed} has streets of buildings"
+
+                      for vertex in facades do
+                          Expect.isTrue
+                              (abs vertex.Position.X > halfX + 12.0f || abs vertex.Position.Z > halfZ + 12.0f)
+                              $"seed {seed}: no building on the plaza"
+
+                      // A tree or a wall that crept inside would stand on the pitch side of the stands.
+                      for vertex in town do
+                          if vertex.Surface >= 16u then
+                              Expect.isTrue
+                                  (abs vertex.Position.X > 60.0f || abs vertex.Position.Z > 45.0f)
+                                  $"seed {seed}: nothing of the town by the pitch"
+
+                  Expect.equal kinds.Count 4 "every kind of district is drawn"
+
+                  let small, large =
+                      built (Stadium.forCapacity 7 12000), built (Stadium.forCapacity 7 60000)
+
+                  Expect.notEqual small.Scenery large.Scenery "the ground itself did grow")
           testCase "packed club colours decode to linear light with an explicit fallback" (fun _ ->
               let fallback = Vector3(0.5f, 0.25f, 0.125f)
               Expect.equal (StadiumIdentity.linearOfPacked 0u fallback) fallback "no kit colour"

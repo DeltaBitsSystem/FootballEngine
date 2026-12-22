@@ -3,7 +3,7 @@ namespace FootballEngine.Client.Match3D
 open System
 open System.Numerics
 
-/// The ground a stadium stands on: pitch, run-off, plaza, lawn and the road round it.
+/// The ground a stadium stands on: pitch, run-off, plaza, the road round it and the town past that.
 module StadiumSite =
 
     /// Rings share their corner points, so neighbours meet edge to edge and never lie on top of each other.
@@ -18,6 +18,7 @@ module StadiumSite =
                    let angle = Math.PI / 2.0 * (float quarter + float step / float cornerSteps)
                    sx * (halfX - radius) + radius * Math.Cos angle, sy * (halfY - radius) + radius * Math.Sin angle |]
 
+    /// Returns the first vertex of the scenery, which no spectator reaches and the shadow maps do not have to cover.
     let lay (mesh: StadiumMesh) (layout: StadiumLayout.Layout) =
         let concrete = mesh.Material "concrete"
         let paving = mesh.Painted("concrete", Vector3(0.62f, 0.59f, 0.55f))
@@ -91,6 +92,13 @@ module StadiumSite =
         ring (around (plaza + 13.0)) (around (plaza + 13.2)) (paved paint 2.0)
         ring (around (plaza + 13.2)) (around (plaza + 16.8)) (paved asphalt 4.0)
         ring (around (plaza + 16.8)) (around (plaza + 17.2)) (paved kerb 2.0)
-        // High cameras see past the road; turf to the far plane hides the sky's lower hemisphere.
-        ring (around (plaza + 17.2)) (outline 480.0 480.0 60.0) grass
-        ring (outline 480.0 480.0 60.0) (outline 4000.0 4000.0 60.0) grass
+        let scenery = mesh.Vertices.Count
+        StadiumDistrict.plant mesh layout (around (plaza + 4.7)) 11.0
+
+        let innerX, innerY = faceX + plaza + 18.2, faceY + plaza + 18.2
+        ring (around (plaza + 17.2)) (outline innerX innerY 0.01) grass
+        let outerX, outerY = StadiumDistrict.raise mesh layout innerX innerY
+        // High cameras see past the last street; turf to the far plane hides the sky's lower hemisphere.
+        ring (outline outerX outerY 0.01) (outline 480.0 480.0 0.01) grass
+        ring (outline 480.0 480.0 0.01) (outline 4000.0 4000.0 60.0) grass
+        scenery

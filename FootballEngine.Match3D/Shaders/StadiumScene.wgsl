@@ -38,6 +38,15 @@ const FLAG_DROOP: f32 = 0.09;
 const FLAG_WAVES: vec2<f32> = vec2<f32>(1.6, 2.6);
 const FLAG_WAVE_SPEED: vec2<f32> = vec2<f32>(7.0, 11.0);
 const CROWD_SURFACE: u32 = 34u;
+// The streets around the ground (StadiumDistrict.fs). Openings are shares of a window bay and a storey.
+const FACADE: u32 = 35u;
+const FOLIAGE: u32 = 36u;
+const WINDOW_HALF: vec2<f32> = vec2<f32>(0.20, 0.25);
+const WINDOW_FRAME: vec2<f32> = vec2<f32>(0.022, 0.024);
+const SHOP_HALF: vec2<f32> = vec2<f32>(0.44, 0.40);
+// Leaves gather in clumps of half a metre, and light finds its way between them.
+const LEAF_CLUMP: f32 = 2.1;
+const LEAF_FINE: f32 = 6.5;
 const CROWD_FLOOR_LIGHT: f32 = 0.30;
 const FOLD_OCCLUSION: f32 = 8.0;
 const RIB_FADE_START = 0.11;
@@ -396,6 +405,56 @@ fn ledScreen(input: VertexOutput, normal: vec3<f32>, duvdx: vec2<f32>, duvdy: ve
     return colour * diodeMask(diodes, fade) * lit * angular * LED_RADIANCE;
 }
 
+// How much of a pixel `width` cells wide a row of bars covers, one bar per cell from `low` to `high`. Being the exact
+// average, it fades a street's windows into its walls with distance where sampling would shimmer.
+fn barCover(at: f32, width: f32, low: f32, high: f32) -> f32 {
+    let a = at - 0.5 * width;
+    let b = at + 0.5 * width;
+    let filled = (floor(b) - floor(a)) * (high - low) + clamp(fract(b), low, high) - clamp(fract(a), low, high);
+    return clamp(filled / width, 0.0, 1.0);
+}
+
+struct Street {
+    base: vec3<f32>,
+    roughness: f32,
+    ao: f32,
+}
+
+fn facade(uv: vec2<f32>, wall: vec3<f32>, params: vec4<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>, world: vec3<f32>) -> Street {
+    let width = max(abs(duvdx) + abs(duvdy), vec2<f32>(0.0005));
+    let bay = vec2<i32>(floor(uv));
+    let shop = fract(params.w) > 0.25 && uv.y < 1.0;
+    // Windows stop under the eaves or the parapet.
+    let storeys = 1.0 - smoothstep(params.z - 0.5 * width.y, params.z + 0.5 * width.y, uv.y);
+    let halfSize = select(WINDOW_HALF, SHOP_HALF, shop);
+    let centre = vec2<f32>(0.5, select(0.54, 0.46, shop));
+    let low = centre - halfSize;
+    let high = centre + halfSize;
+    let opening = barCover(uv.x, width.x, low.x, high.x) * barCover(uv.y, width.y, low.y, high.y) * storeys;
+    let pane = barCover(uv.x, width.x, low.x + WINDOW_FRAME.x, high.x - WINDOW_FRAME.x)
+        * barCover(uv.y, width.y, low.y + WINDOW_FRAME.y, high.y - WINDOW_FRAME.y) * storeys;
+    // Glass sits a hand's depth inside the wall, so the lintel shades its upper edge.
+    let lintel = barCover(uv.y, width.y, high.y - 0.10, high.y);
+    let sill = barCover(uv.x, width.x, low.x - 0.03, high.x + 0.03) * barCover(uv.y, width.y, low.y - 0.035, low.y) * storeys;
+    // Curtains and blinds make neighbours differ; a window smaller than a pixel only has the street's average.
+    let own = materialHash(bay + vec2<i32>(i32(params.w) * 37, i32(params.w) * 11));
+    let curtain = mix(select(0.0, 0.34 * own, own > 0.55), 0.10, smoothstep(0.3, 1.0, max(width.x, width.y)));
+    let glass = vec3<f32>(0.030, 0.036, 0.042) + vec3<f32>(0.92, 0.88, 0.80) * curtain;
+    let weather = materialNoise(vec2<f32>(world.x + world.z, world.y) * vec2<f32>(0.35, 0.16) + params.w)
+        * 0.6 + materialNoise(vec2<f32>(world.x - world.z, world.y) * 1.7) * 0.4;
+    var base = wall * (0.50 + 0.14 * weather);
+    base = mix(base, vec3<f32>(0.52, 0.51, 0.48), max(sill, opening - pane));
+    base = mix(base, glass * (1.0 - 0.6 * lintel), pane);
+    let foot = mix(0.72, 1.0, smoothstep(0.0, 1.6, world.y));
+    return Street(base, mix(0.90, 0.14, pane), foot * (1.0 - 0.35 * lintel * opening));
+}
+
+// Three planes of noise stand in for noise through space, so a clump keeps its shape on every side of the crown.
+fn leafNoise(world: vec3<f32>, scale: f32) -> f32 {
+    let p = world * scale;
+    return (materialNoise(p.xy + 3.1) + materialNoise(p.yz + 17.7) + materialNoise(p.zx + 41.3)) / 3.0;
+}
+
 struct KitShading {
     colour: vec3<f32>,
     alpha: f32,
@@ -422,6 +481,8 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
     var ao = 1.0;
     var alpha = input.color.a;
     var emitted = vec3<f32>(0.0);
+    // Outside the ground no stand throws its colour back.
+    var bowl = IN_BOWL;
     if input.surface < 32u {
         let layer = i32(input.surface - 16u);
         let albedo = textureSampleGrad(kitAlbedo, surfaceSampler, input.uv, layer, duvdx, duvdy);
@@ -472,11 +533,31 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         base *= 0.90 + 0.16 * weather;
         roughness = clamp(input.params.x + (0.5 - weather) * 0.16, 0.12, 0.98);
         metallic = input.params.y;
+    } else if input.surface == FACADE {
+        let street = facade(input.uv, input.color.rgb, input.params, duvdx, duvdy, input.world);
+        base = street.base;
+        roughness = street.roughness;
+        ao = street.ao;
+        bowl = OPEN_AIR;
+    } else if input.surface == FOLIAGE {
+        let footprint = length(dpdxWorld) + length(dpdyWorld);
+        let clump = mix(leafNoise(input.world, LEAF_CLUMP), 0.5, smoothstep(0.25, 0.9, footprint));
+        let fine = mix(leafNoise(input.world, LEAF_FINE), 0.5, smoothstep(0.08, 0.3, footprint));
+        let depth = 0.6 * clump + 0.4 * fine;
+        base = input.color.rgb * (0.45 + 1.1 * depth);
+        // Gaps between clumps see little sky, and the underside of a crown sees less.
+        ao = clamp((0.35 + 1.3 * (depth - 0.2)) * mix(0.55, 1.0, smoothstep(-0.7, 0.5, geometricNormal.y)), 0.15, 1.0);
+        shadingNormal = normalize(geometricNormal + 1.5 * (vec3<f32>(
+            leafNoise(input.world + vec3<f32>(9.0, 0.0, 0.0), LEAF_CLUMP),
+            leafNoise(input.world + vec3<f32>(0.0, 9.0, 0.0), LEAF_CLUMP),
+            leafNoise(input.world + vec3<f32>(0.0, 0.0, 9.0), LEAF_CLUMP)) - 0.5));
+        roughness = 0.88;
+        bowl = OPEN_AIR;
     } else {
         roughness = input.params.z;
         emitted = ledScreen(input, normal, duvdx, duvdy);
     }
-    let lit = shadeMaterial(base, shadingNormal, input.world, roughness, metallic, ao, sunlightVisibility(input.world, normal), IN_BOWL) + emitted;
+    let lit = shadeMaterial(base, shadingNormal, input.world, roughness, metallic, ao, sunlightVisibility(input.world, normal), bowl) + emitted;
     return KitShading(lit, alpha);
 }
 
@@ -775,6 +856,12 @@ fn hairCoverage(alpha: f32, pixel: vec2<f32>) -> u32 {
     var coverage = 0xffffffffu;
     if input.textured == 1u && input.surface == ATHLETE_HAIR {
         coverage = hairCoverage(colour.a, input.clipPosition.xy);
+    }
+    if input.textured == 0u && input.surface == FOLIAGE {
+        // Leaves thin out towards the crown's outline, which hides that the crown is a few dozen triangles.
+        let facing = abs(dot(normalize(input.normal), normalize(camera.position.xyz - input.world)));
+        let leaves = 0.6 * leafNoise(input.world, LEAF_CLUMP) + 0.4 * leafNoise(input.world, LEAF_FINE);
+        coverage = hairCoverage(smoothstep(0.52, 0.62, leaves + 0.40 * facing), input.clipPosition.xy);
     }
     return SceneFragment(colour, coverage);
 }

@@ -38,6 +38,8 @@ type StadiumBuild =
         /// Stands, roofs, runoff and pitch in renderer space, transformed by the identity stadium root.
         Vertices: GpuVertex[]
         Indices: uint32[]
+        /// First vertex of the town around the ground, which the shadow maps do not have to cover.
+        Scenery: int
         /// Three vec4 per instance in layout space: (x, y, z, yaw degrees), (sx, sy, sz, board run metres), (r, g, b, board panel metres).
         Instances: Vector4[]
         /// Ordered by piece, then by instance, so merged clusters stay contiguous in the instance buffer.
@@ -312,7 +314,7 @@ module StadiumGeometry =
             let out = StadiumMesh(kit)
             stands out layout
             StadiumStructure.raise out layout identity
-            StadiumSite.lay out layout
+            let scenery = StadiumSite.lay out layout
 
             let perPiece =
                 Array.init kit.Pieces.Length (fun _ -> ResizeArray<StadiumCluster * Vector4[]>())
@@ -498,6 +500,7 @@ module StadiumGeometry =
                     { Layout = layout
                       Vertices = out.Vertices.ToArray()
                       Indices = out.Indices.ToArray()
+                      Scenery = scenery
                       Instances = instances.ToArray()
                       Clusters = clusters.ToArray()
                       PieceInstances = ranges
