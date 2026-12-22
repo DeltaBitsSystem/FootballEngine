@@ -475,7 +475,7 @@ module StadiumView =
             | _ -> Some club.Stadium
 
         Card.create
-            [ flex 1f; minWidth 300f; maxWidth 380f; padding 16f; gap 10f ]
+            [ padding 16f; gap 10f ]
             [ StadiumDrawing.view quote.Result before club.Kit [ widthFill; height 178f ]
               label (Palette.bodyBold 15f Palette.textMain) title [ textMaxLines 1 ]
               label (Palette.body 13f Palette.textSub) gains [ textMaxLines 1 ]
@@ -522,7 +522,7 @@ module StadiumView =
         let moves, works = offers |> List.partition isMove
 
         let row quotes =
-            hstack [ widthFill; gap 12f; wrap Wrap ] (quotes |> List.map (offer considered dispatch club))
+            Ui.cards 300f (quotes |> List.map (offer considered dispatch club))
 
         [ Panel.create
               (es' "Estadio" "Stadium")

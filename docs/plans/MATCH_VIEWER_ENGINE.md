@@ -150,7 +150,7 @@ How to add things now:
   `StadiumLayout.fs` sizes the stands by rules: every row sees the touchline over the row in front, no stair is
   steeper than 34 degrees, upper tiers leave head room below. `StadiumStructure.fs` raises frame, front and roof on
   one structural grid. Tests check the rules, not exact numbers.
-* `StadiumDistrict.fs` draws the town around the ground from the design seed alone: terraces, an estate, works or a
+- `StadiumDistrict.fs` draws the town around the ground from the design seed alone: terraces, an estate, works or a
   suburb, with street trees and copses past the last road. The shader draws the windows, so a wall is four vertices.
   Streets far from the ground lie outside the shadow map and cast none, and a tree seen from a few metres shows its facets.
 - `Systems/StadiumSystem.fs` uploads the kit once, rebuilds when the identity changes (the renderer resets the
