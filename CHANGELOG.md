@@ -21,3 +21,15 @@ First public snapshot after months of private development.
 ### Changed
 
 * A match now simulates in 2.8 s on one core, down from 5.0 s.
+* Advancing the calendar is about twice as fast, and the game saves once per stop instead of once per day.
+* Careers created by earlier builds, and the old preferences file, are not read. The files are left where they are.
+* Players tire more, during a match and across weeks, and morale moves how well they think.
+* Scouting shows what your staff know about a player, not his exact numbers.
+* Every page fills the window, and the interface size can be changed in the settings.
+* The result of your match comes with its consequences: board, supporters and dressing room.
+
+### Fixed
+
+* Starting a new career no longer overwrites the previous one.
+* The game waits for the last save before closing.
+* Careers are always kept in the user's data folder, never in the folder the game was launched from.

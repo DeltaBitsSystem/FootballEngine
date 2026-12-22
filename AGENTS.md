@@ -30,7 +30,9 @@ dotnet fantomas .                              # format; the pre-commit hook run
 |---|---|
 | `FootballEngine.Core` | Domain, game data, world progression and the match engine. No UI, and no I/O beyond explicit adapters. |
 | `FootballEngine.Core.Tests` | Expecto suite for Core: domain, content, world, match laws and causal behaviour. |
-| `FootballEngine.Client` | Fenix app: MVU state, SQLite persistence, runtime workers, the WebGPU viewer as a Fenix scene. |
+| `FootballEngine.App` | Everything the desktop app does without drawing: MVU state, SQLite persistence, settings, localization, runtime workers and character animation. |
+| `FootballEngine.Match3D` | The WebGPU match viewer. |
+| `FootballEngine.Client` | The Fenix app: views, the program entry point, and the screenshot and smoke runs. |
 | `external/Fenix` | The Fenix toolkit as a git submodule. Fixes that Fenix needs go to the Fenix repository first, then the pin moves. |
 | `FootballEngine.Client.Tests` | Persistence, MVU, workers, presentation, animation and asset contracts. Built separately. |
 | `FootballEngine.Benchmarks` | BenchmarkDotNet micro benchmarks. Built separately. |
@@ -74,9 +76,9 @@ Systems never call each other. They talk through `World` and events: decision pr
 
 `WorldRunner` and `WorldScheduler` advance the career one day at a time through fixed phases. `Phases/` holds the season steps, `Agents/` the clubs, boards and staff, and `Supervisors/` and `Pulse/` the stories, pressure, job market and season ceremony that are written from match results. One fixed order means one source of truth: a story can only describe something that already happened, and a result is never applied twice.
 
-### The client, `FootballEngine.Client/`
+### The app, `FootballEngine.App/`, `FootballEngine.Match3D/` and `FootballEngine.Client/`
 
-`AppState/` holds the MVU state (`Types.fs`), messages (`Msg.fs`), slices and update modules. `Routing/Route.fs` has the routes, `Views/Pages` the pages, `Views/Ui` the game kit over the Fenix DSL, `Views/Shell.fs` the frame around them, `Database/` persistence, `AppState/MatchRuntime.fs` the worker that runs a live match, and `Match3D/` and `Animation/` the viewer. Rendering never decides a sporting outcome: it only draws what the engine published.
+In `App`, `AppState/` holds the MVU state (`Types.fs`), messages (`Msg.fs`), slices and update modules, with `AppState/MatchRuntime.fs` as the worker that runs a live match; `Routing/Route.fs` has the routes, `Database/` persistence, `Settings/` preferences and file locations, `Animation/` the character poses. In `Client`, `Views/Pages` has the pages, `Views/Ui` the game kit over the Fenix DSL and `Views/Shell.fs` the frame around them. `Match3D` is the viewer. Rendering never decides a sporting outcome: it only draws what the engine published.
 
 ## Design principles
 
@@ -106,7 +108,7 @@ Systems never call each other. They talk through `World` and events: decision pr
 |---|---|---|
 | `failwith`, `invalidOp`, unhandled exceptions | A crash breaks a deterministic simulation and loses a career | `Result` or `Option` |
 | `Unchecked.defaultof` | Garbage values cause bugs far from their origin | `Option` or an explicit value |
-| `printfn` for logging | Unstructured and unfilterable | `State.LogMessages`, `State.pushNotification` |
+| `printfn` for logging | Unstructured and unfilterable | `State.pushNotification` |
 | A system calling another | Hides the update order | `World` and events |
 | A magic number in a system | Cannot be tuned or validated | A named `BalanceConfig` field |
 | Behaviour without an event | Invisible to viewer, replay and tests | Emit a `MatchEvent` |

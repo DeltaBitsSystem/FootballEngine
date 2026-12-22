@@ -29,7 +29,9 @@ The goal is a football world where results are consequences, not inputs. A 2 to 
 | Project | Role |
 |---|---|
 | `FootballEngine.Core` | Domain, game data, the world engine and the match engine. No UI and no I/O beyond explicit adapters. |
-| `FootballEngine.Client` | Desktop app built on Fenix (`external/Fenix`): MVU state, SQLite persistence, runtime workers and the WebGPU match viewer. |
+| `FootballEngine.App` | What the desktop app does without drawing: MVU state, SQLite persistence, settings, runtime workers and animation. |
+| `FootballEngine.Match3D` | The WebGPU match viewer. |
+| `FootballEngine.Client` | The desktop app built on Fenix (`external/Fenix`): views and entry point. |
 | `FootballEngine.Core.Tests` | Expecto suite for domain, world, match laws and causal behaviour. |
 | `FootballEngine.Client.Tests` | Persistence, MVU, runtime workers, presentation, animation and asset contracts. |
 | `Training` | Calibration CLI: `validate`, `sweep`, `profile`, `hash`, `diagnose`. |
@@ -103,12 +105,12 @@ Countries, leagues, cups, clubs, kits and squads load from mod packages. The bui
 
 ## The client
 
-`FootballEngine.Client/`
+`FootballEngine.App/` holds everything that does not draw, `FootballEngine.Match3D/` the viewer and `FootballEngine.Client/` the views.
 
-* **MVU.** `AppState/Types.fs` holds the state, `Msg.fs` the messages, `AppState/Slices` the per page state and the `Update*` modules the transitions. Views in `Views/Pages` and `Views/Components` are pure functions of state.
+* **MVU.** `AppState/Types.fs` holds the state, `Msg.fs` the messages, `AppState/Slices` the per page state and the `Update*` modules the transitions. Views in `Views/Pages` and `Views/Ui` are pure functions of state.
 * **Workers.** Career advances and matches run off the UI thread. `AppState/MatchRuntime.fs` owns the live match: it steps the session, applies your commands (substitutions, instructions, pause, speed) and publishes poses and events. The UI is woken once per batch so fast playback never floods it.
-* **Viewer.** `Match3D/` renders with WebGPU on its own render thread; `Animation/` turns simulated motion into character poses. Rendering never decides a sporting outcome: it only draws what the engine published.
-* **Persistence.** One SQLite database per save slot (`Database/`). Snapshots and chunks are hashed and checked before loading. A save whose balance no longer matches the running engine is rejected explicitly, never silently changed. See `docs/PERSISTENCE.md`.
+* **Viewer.** `FootballEngine.Match3D/` renders with WebGPU on its own render thread; `Animation/` turns simulated motion into character poses. Rendering never decides a sporting outcome: it only draws what the engine published.
+* **Persistence.** One SQLite database per save slot (`Database/`). Snapshots and chunks are hashed and checked before loading. A save of another schema is refused with a message; one whose balance differs from the running engine loads on the running values and says so. See `docs/PERSISTENCE.md`.
 * **Localisation.** English and Spanish. User facing text goes through `Localization`, never as a hardcoded string.
 
 ## Tests
