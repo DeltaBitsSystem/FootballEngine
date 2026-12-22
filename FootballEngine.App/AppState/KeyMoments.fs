@@ -23,7 +23,12 @@ module KeyMoments =
     let goalStopDelaySeconds = 4
 
     /// A tiring player is a signal for the manager, not an emergency; below this the choice of a substitution is open.
-    let tiredCondition = 0.55
+    /// A fresh starter ends a match near 0.74, so this points at who arrived tired or ran more than the rest.
+    let tiredCondition = 0.65
+
+    /// A whole side tires within a few minutes; one stop per player would turn the last half hour into a list of
+    /// interruptions, so the next name waits until the manager has had time to act on the last one.
+    let tiredAlertSpacingSeconds = 600
 
     /// Fast-forward speed relative to real time: skips quiet stretches quickly without pinning CPU cores.
     let cruiseSpeedMultiplier = 36.0
@@ -80,6 +85,8 @@ module KeyMoments =
             Pace: Pace
             WatchUntilTick: int<subtick>
             TiredAlerted: Set<int>
+            /// The next tiring player is not announced before this tick.
+            NextTiredAlert: int<subtick>
             /// Reasons waiting to be shown, with the tick from which they may stop the match.
             Queue: (int<subtick> * KeyMomentReason) list
         }
@@ -88,6 +95,7 @@ module KeyMoments =
         { Pace = Watch
           WatchUntilTick = 0<subtick>
           TiredAlerted = Set.empty
+          NextTiredAlert = 0<subtick>
           Queue = [] }
 
     /// Reads the slice's facts off the world. Attack direction is fixed (home attacks +X for the whole match), so
@@ -278,10 +286,12 @@ module KeyMoments =
 
             // Marked on queueing, not on showing, so a tiring player is announced once even if a goal goes first.
             let tiring =
-                if admitted (PlayerTiring("", 0)) then
+                if input.Tick >= director.NextTiredAlert && admitted (PlayerTiring("", 0)) then
                     input.UserPlayers
                     |> List.filter (fun (p: OnPitchPlayer) ->
                         p.Condition < tiredCondition && not (director.TiredAlerted.Contains(idOf p.Id)))
+                    |> List.sortBy _.Condition
+                    |> List.truncate 1
                 else
                     []
 
@@ -313,6 +323,11 @@ module KeyMoments =
             { Pace = if input.Tick < watchUntil then Watch else Cruise
               WatchUntilTick = watchUntil
               TiredAlerted = tiredAlerted
+              NextTiredAlert =
+                if tiring.IsEmpty then
+                    director.NextTiredAlert
+                else
+                    input.Tick + input.SubticksPerSecond * tiredAlertSpacingSeconds * 1<subtick>
               Queue = leftover },
             stop |> Option.map snd
 

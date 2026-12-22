@@ -44,15 +44,3 @@ module InboxMessages =
 
     let generateSeasonStartMessage (date: DateTime) (season: int) : InboxMessage =
         Inbox.create date (InboxContent.SeasonStart season) InboxMessageCategory.BoardUpdate false
-
-    let generateInjuryMessage (date: DateTime) (player: Player) : InboxMessage option =
-        match player.Status with
-        | Injured(severity, until) ->
-            Some(
-                Inbox.create
-                    date
-                    (InboxContent.Injury(player.Id, severity, weeksOut date until))
-                    InboxMessageCategory.InjuryMessage
-                    true
-            )
-        | _ -> None

@@ -35,16 +35,12 @@ module AppState =
     /// One sentence per notice; the career loads either way.
     let private loadNoticeText (notice: Db.LoadNotice) : string =
         match notice with
-        | Db.SchemaMigrated(fromSchema, toSchema) ->
-            $"This save was written in schema {fromSchema} and has been updated to schema {toSchema}."
         | Db.ConfigChanged(_, _, changedPaths) ->
             let shown = changedPaths |> List.truncate 3 |> String.concat ", "
 
-            $"Game balance has changed since this career was saved ({changedPaths.Length} values differ, for example {shown}); the career now uses the current values."
-
-    let private addLog msg (state: State) =
-        { state with
-            LogMessages = msg :: state.LogMessages |> List.truncate 30 }
+            Localization.resolve
+                TranslationKey.SaveBalanceChanged
+                [ "count", string changedPaths.Length; "examples", shown ]
 
     let private headCoach (clubId: ClubId) (gs: GameState) : Staff option =
         GameState.getStaff clubId gs |> List.tryFind (fun s -> s.Role = HeadCoach)
@@ -105,24 +101,33 @@ module AppState =
                     CachedPlayers = []
                     FilteredPlayers = [] } }
 
+    /// Preferences that live outside the model: the palette, the language and the viewer's quality.
+    let private applyPreferences (settings: GlobalSettings) =
+        Theme.usePalette (Theme.paletteForSettings settings.Appearance)
+        // A language this build no longer ships keeps the active one.
+        Localization.setActiveCode settings.Appearance.Language |> ignore
+        FootballEngine.Client.Match3D.ViewerQualitySelection.select settings.MatchView.ViewerQuality
+
+    let private savePreferencesCmd (settings: GlobalSettings) : Cmd<Msg> =
+        Cmd.OfTask.either
+            (fun () -> System.Threading.Tasks.Task.Run<unit>(fun () -> SettingsStorage.save settings))
+            ()
+            (fun () -> NoOp)
+            (fun error ->
+                NotificationMsg(
+                    PushNotification
+                        { Id = 0
+                          Icon = IconKind.AlertCircle
+                          Title = Localization.resolve TranslationKey.SettingsSaveFailed []
+                          Body = error.Message
+                          IsRead = false }
+                ))
+
     let initWithGlobal (preloaded: GlobalSettings) (resolvedData: ResolvedDataSet option) () : State * Cmd<Msg> =
         let baseState = initialState resolvedData
-        // why override Settings here: initialState uses defaults, but startup may have loaded user GlobalSettings from disk
-        let stateWithPreloaded =
-            { baseState with
-                Settings = initSettingsState preloaded baseState.SaveSettings }
+        let stateWithPreloaded = { baseState with Settings = preloaded }
 
-        // why sync Theme here: ensures currentPalette matches preloaded Appearance before first view renders
-        try
-            Theme.usePalette (Theme.paletteForSettings preloaded.Appearance)
-        with _ ->
-            ()
-
-        match Localization.setActiveCode preloaded.Appearance.Language with
-        | Ok() -> ()
-        | Error _ -> ()
-
-        FootballEngine.Client.Match3D.ViewerQualitySelection.select preloaded.MatchView.ViewerQuality
+        applyPreferences preloaded
         stateWithPreloaded, Cmd.ofMsg StartupReady
 
     let initWith (bootstrap: AppBootstrap) () : State * Cmd<Msg> =
@@ -236,12 +241,6 @@ module AppState =
                 Calendar =
                     { state.Calendar with
                         SelectedFixtureId = None } }
-        | Route.Settings(SettingsRoute.Category category) ->
-            { state with
-                Settings = SettingsSlice.selectCategory category state.Settings }
-        | Route.Settings SettingsRoute.Overview ->
-            { state with
-                Settings = SettingsSlice.selectCategory SettingsCategory.All state.Settings }
         | _ -> state
 
     let private navigateTo (route: Route) (state: State) : State =
@@ -467,7 +466,7 @@ module AppState =
                     let saveSettings = loaded.SaveSettings
                     let resolvedData = loaded.ResolvedData
 
-                    match Localization.setActiveCode state.Settings.Global.Appearance.Language with
+                    match Localization.setActiveCode state.Settings.Appearance.Language with
                     | Ok() -> ()
                     | Error _ -> ()
 
@@ -482,7 +481,6 @@ module AppState =
                             WorldClock = clock
                             ResolvedData = Some resolvedData
                             SaveSettings = saveSettings
-                            Settings = initSettingsState state.Settings.Global saveSettings
                             ActiveSlot = Some slot
                             SaveStatus = Saved gs.CurrentDate
                             AdvanceTarget = None
@@ -498,8 +496,8 @@ module AppState =
                             nextState
                             |> pushNotification
                                 IconKind.AlertCircle
-                                "Save recovered"
-                                "The primary save was damaged. The previous backup was restored; the damaged file was kept."
+                                (Localization.resolve TranslationKey.SaveRecoveredTitle [])
+                                (Localization.resolve TranslationKey.SaveRecoveredBody [])
                         else
                             nextState
 
@@ -510,7 +508,7 @@ module AppState =
                             recovered
                             |> pushNotification
                                 IconKind.InfoCircle
-                                "Career updated"
+                                (Localization.resolve TranslationKey.SaveUpdatedTitle [])
                                 (notices |> List.map loadNoticeText |> String.concat " ")
 
                     announced, Cmd.none
@@ -563,7 +561,10 @@ module AppState =
                 | Error error ->
                     { state with
                         SaveStatus = SaveFailed error }
-                    |> pushNotification IconKind.AlertCircle "Save failed" error,
+                    |> pushNotification
+                        IconKind.AlertCircle
+                        (Localization.resolve TranslationKey.SaveFailedTitle [])
+                        error,
                     Cmd.none
             | _ -> state, Cmd.none
 
@@ -827,8 +828,7 @@ module AppState =
                     Tactics =
                         { state.Tactics with
                             DraggedPlayer = None
-                            SelectedSlot = None } }
-                |> addLog $"Swap made: Slot {targetIdx}",
+                            SelectedSlot = None } },
                 Cmd.none)
 
         | TacticsMsg(TacticsMsg.StartDrag id) ->
@@ -889,8 +889,7 @@ module AppState =
 
                 { state with
                     Mode = InGame(newGs, managerEmployment newGs)
-                    SelectedTactics = formation }
-                |> addLog "Quick Pick: best XI by suitability and sharpness",
+                    SelectedTactics = formation },
                 Cmd.none)
 
         | TacticsMsg TacticsMsg.UndoTactics ->
@@ -965,8 +964,7 @@ module AppState =
             withGame (fun gs ->
                 let newGs =
                     FootballEngine.World.Pulse.Situations.answer
-                        (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings))
-                            .World.Engine
+                        (FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)).World.Engine
                         situationId
                         choice
                         gs
@@ -1143,9 +1141,7 @@ module AppState =
                         match state.Mode with
                         | InGame(gs, _) ->
                             let balance =
-                                FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (
-                                    Some state.SaveSettings
-                                )
+                                FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)
 
                             match commitUserMatchJobWithBalance balance state.WorldClock gs result with
                             | Error error ->
@@ -1156,7 +1152,7 @@ module AppState =
                                     Match = MatchSlice.applyFailed error state.Match },
                                 Cmd.none
                             | Ok matchDay ->
-                                let committed, cmd = UpdateSim.handle (UserMatchDone(Ok matchDay)) state
+                                let committed, cmd = UpdateSim.handle (UserMatchDone matchDay) state
 
                                 { committed with
                                     Match =
@@ -1245,146 +1241,29 @@ module AppState =
 
         | SettingsMsg m ->
             match m with
-            | SetSearch q ->
-                { state with
-                    Settings = SettingsSlice.setSearch q state.Settings },
-                Cmd.none
-            | SelectCategory cat ->
-                { state with
-                    Settings = SettingsSlice.selectCategory cat state.Settings },
-                Cmd.none
-            | UpdateGlobal f ->
-                let next = SettingsSlice.updateGlobal f state.Settings
-                // why sync palette: theme changes without restart via paletteForSettings
-                try
-                    Theme.usePalette (Theme.paletteForSettings next.Global.Appearance)
-                with _ ->
-                    ()
+            | UpdateGlobal change ->
+                let next = change state.Settings
+                applyPreferences next
+                { state with Settings = next }, savePreferencesCmd next
+            | ResetSettings ->
+                // Mods are a choice about the world, not a preference of the screen, so they survive the reset.
+                let next =
+                    { GlobalSettings.defaults with
+                        Data = state.Settings.Data }
 
-                match Localization.setActiveCode next.Global.Appearance.Language with
-                | Ok() -> ()
-                | Error _ -> ()
+                applyPreferences next
+                { state with Settings = next }, savePreferencesCmd next
+            | ChangeDifficulty difficulty ->
+                let settings =
+                    { state.SaveSettings with
+                        Difficulty = difficulty }
 
-                FootballEngine.Client.Match3D.ViewerQualitySelection.select next.Global.MatchView.ViewerQuality
-
-                // DataSettings changes apply to the next career; an active career keeps its DataLock.
-                let dataChanged = next.Global.Data <> state.Settings.Global.Data
-                let saveCmd = if dataChanged then SettingsSlice.saveCmd next else Cmd.none
-                { state with Settings = next }, saveCmd
-            | UpdateSave f ->
-                let next = SettingsSlice.updateSave f state.Settings
-
-                let perSaveCmd =
+                let saveCmd =
                     match state.Mode with
-                    | InGame(gs, _) -> SimHelpers.saveCmdForState state gs state.WorldClock next.Save
+                    | InGame(gs, _) -> SimHelpers.saveCmdForState state gs state.WorldClock settings
                     | _ -> Cmd.none
 
-                { state with
-                    Settings = next
-                    SaveSettings = next.Save },
-                perSaveCmd
-            | ApplyPreset preset ->
-                let next = SettingsSlice.applyPreset preset state.Settings
-
-                let perSaveCmd =
-                    match state.Mode with
-                    | InGame(gs, _) -> SimHelpers.saveCmdForState state gs state.WorldClock next.Save
-                    | _ -> Cmd.none
-
-                { state with
-                    Settings = next
-                    SaveSettings = next.Save },
-                perSaveCmd
-            | ResetCategory cat ->
-                let next = SettingsSlice.resetCategory cat state.Settings
-                // why sync palette: reset may affect Appearance, so palette must follow
-                try
-                    Theme.usePalette (Theme.paletteForSettings next.Global.Appearance)
-                with _ ->
-                    ()
-
-                let perSaveCmd =
-                    match state.Mode with
-                    | InGame(gs, _) -> SimHelpers.saveCmdForState state gs state.WorldClock next.Save
-                    | _ -> Cmd.none
-
-                { state with
-                    Settings = next
-                    SaveSettings = next.Save },
-                Cmd.batch [ perSaveCmd; SettingsSlice.saveCmd next ]
-            | ResetAll ->
-                let next = SettingsSlice.resetAll state.Settings
-                // why sync palette: ResetAll restores default Appearance, so theme must reset without restart
-                try
-                    Theme.usePalette (Theme.paletteForSettings next.Global.Appearance)
-                with _ ->
-                    ()
-
-                let perSaveCmd =
-                    match state.Mode with
-                    | InGame(gs, _) -> SimHelpers.saveCmdForState state gs state.WorldClock next.Save
-                    | _ -> Cmd.none
-
-                { state with
-                    Settings = next
-                    SaveSettings = next.Save },
-                Cmd.batch [ perSaveCmd; SettingsSlice.saveCmd next ]
-            | SaveSettings ->
-                let globalCmd = SettingsSlice.saveCmd state.Settings
-
-                let perSaveCmd =
-                    match state.Mode with
-                    | InGame(gs, _) -> SimHelpers.saveCmdForState state gs state.WorldClock state.Settings.Save
-                    | _ -> Cmd.none
-
-                { state with
-                    Settings = SettingsSlice.markClean state.Settings },
-                Cmd.batch [ globalCmd; perSaveCmd ]
-            | LoadSettings -> state, SettingsSlice.loadCmd
-            | Undo ->
-                let next = SettingsSlice.undo state.Settings
-                // why sync palette: undo may revert Appearance change
-                try
-                    Theme.usePalette (Theme.paletteForSettings next.Global.Appearance)
-                with _ ->
-                    ()
-
-                { state with Settings = next }, Cmd.none
-            | Redo ->
-                let next = SettingsSlice.redo state.Settings
-                // why sync palette: redo may reapply Appearance change
-                try
-                    Theme.usePalette (Theme.paletteForSettings next.Global.Appearance)
-                with _ ->
-                    ()
-
-                { state with Settings = next }, Cmd.none
-            | Import json ->
-                match SettingsSlice.tryImport json state.Settings with
-                | Ok next ->
-                    // why sync palette: imported Appearance may differ, theme must update without restart
-                    try
-                        Theme.usePalette (Theme.paletteForSettings next.Global.Appearance)
-                    with _ ->
-                        ()
-
-                    let perSaveCmd =
-                        match state.Mode with
-                        | InGame(gs, _) -> SimHelpers.saveCmdForState state gs state.WorldClock next.Save
-                        | _ -> Cmd.none
-
-                    { state with
-                        Settings = next
-                        SaveSettings = next.Save },
-                    Cmd.batch [ perSaveCmd; SettingsSlice.saveCmd next ]
-                | Error err -> state |> pushNotification IconKind.AlertCircle "Import failed" err, Cmd.none
-            | Export ->
-                let json = SettingsSlice.exportState state.Settings
-
-                state
-                |> addLog $"Settings exported ({json.Length} chars)"
-                |> pushNotification IconKind.Copy "Settings exported" "JSON copied to log",
-                Cmd.none
+                { state with SaveSettings = settings }, saveCmd
 
         | Navigate route ->
             let nextState =
@@ -1394,11 +1273,6 @@ module AppState =
                     closeMatchRuntimeWhenLeaving state.Navigation.Current navigated.Navigation.Current navigated
 
                 match route with
-                | Route.Settings _ ->
-                    { navigated with
-                        Settings =
-                            { navigated.Settings with
-                                ValidationErrors = SettingsSlice.validateState navigated.Settings } }
                 | Route.ModEditor ->
                     { navigated with
                         ModEditor = UpdateModEditor.refreshLibrary navigated.ModEditor }
@@ -1421,7 +1295,11 @@ module AppState =
                 match nextState.Navigation.Current with
                 | Route.Match(_, MatchPhase.Live) when nextState.Match.RuntimeId.IsNone ->
                     Cmd.ofMsg (SimMsg SimulateUserFixture)
-                | Route.Transfers _ when state.Transfer.CachedPlayers.IsEmpty -> Cmd.ofMsg (TransferMsg Load)
+                | Route.Transfers _ ->
+                    match state.Navigation.Current with
+                    // The market is read again on the way in: days pass and scouts report between visits.
+                    | Route.Transfers _ when not state.Transfer.CachedPlayers.IsEmpty -> Cmd.none
+                    | _ -> Cmd.ofMsg (TransferMsg Load)
                 | _ -> Cmd.none
 
             nextState,
@@ -1448,27 +1326,21 @@ module AppState =
             { state with
                 SelectedLeagueId = leagueId },
             Cmd.none
-        | SetProcessing b ->
-            { state with
-                IsProcessing = b
-                AdvanceTarget = if b then state.AdvanceTarget else None },
-            Cmd.none
         | NoOp -> state, Cmd.none
 
         | ReloadMods ->
             match state.Mode with
             | InGame _ ->
                 { state with
-                    ModLoadErrors =
-                        [ "El contenido de una carrera activa está congelado; los cambios aplican a la próxima carrera." ] },
+                    ModLoadErrors = [ Localization.resolve TranslationKey.SettingsModsFrozen [] ] },
                 Cmd.none
             | _ ->
                 match
                     ModPackageFile.loadInstalledPackages
                         ModPaths.builtinsDir
                         ModPaths.modsDir
-                        state.Settings.Global.Data.ActiveMods
-                        state.Settings.Global.Data.ModOrder
+                        state.Settings.Data.ActiveMods
+                        state.Settings.Data.ModOrder
                 with
                 | Ok resolved ->
                     { state with

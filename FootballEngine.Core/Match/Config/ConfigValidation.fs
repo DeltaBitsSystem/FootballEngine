@@ -338,6 +338,12 @@ module ConfigValidation =
               yield "Training.ReadinessConditionWeight must be in [0, 1]"
           if c.ReadinessFloor < 0.0 || c.ReadinessFloor > 1.0 then
               yield "Training.ReadinessFloor must be in [0, 1]"
+          if c.MoraleEffect < 0.0 || c.MoraleEffect > 0.5 then
+              yield "Training.MoraleEffect must be in [0, 0.5]"
+          if c.NeutralMorale < 0 || c.NeutralMorale > 100 then
+              yield "Training.NeutralMorale must be in [0, 100]"
+          if c.PostMatchStaminaRelief < 0.0 || c.PostMatchStaminaRelief > 1.0 then
+              yield "Training.PostMatchStaminaRelief must be in [0, 1]"
           if
               c.PostMatchConditionCost < 0
               || c.PostMatchFitnessGain < 0
@@ -465,22 +471,7 @@ module ConfigValidation =
               yield "Ball.SpinDecay must be in [0, 1]"
           // ReceptionGrace 20 subticks is 0.5s at 40Hz — beyond that too forgiving
           if b.ReceptionGrace < 0<subtick> || b.ReceptionGrace > 20<subtick> then
-              yield "Ball.ReceptionGrace must be in [0, 20] subticks"
-          if b.InterceptionBonus < 0.0 || b.InterceptionBonus > 1.0 then
-              yield "Ball.InterceptionBonus must be in [0, 1]"
-          if b.SaveReflexWeight < 0.0 || b.SaveReflexWeight > 1.0 then
-              yield "Ball.SaveReflexWeight must be in [0, 1]"
-          if b.SavePositioningWeight < 0.0 || b.SavePositioningWeight > 1.0 then
-              yield "Ball.SavePositioningWeight must be in [0, 1]"
-          if b.ReceptionBase < 0.0 || b.ReceptionBase > 1.0 then
-              yield "Ball.ReceptionBase must be in [0, 1]"
-          if b.ReceptionSpacePenalty < 0.0 || b.ReceptionSpacePenalty > 1.0 then
-              yield "Ball.ReceptionSpacePenalty must be in [0, 1]"
-          if b.InterceptionPaceWeight < 0.0 || b.InterceptionPaceWeight > 1.0 then
-              yield "Ball.InterceptionPaceWeight must be in [0, 1]"
-          // Intent boost >5 would make intent dominate over pace
-          if b.InterceptionIntentBoost < 0.0 || b.InterceptionIntentBoost > 5.0 then
-              yield "Ball.InterceptionIntentBoost must be in [0, 5]" ]
+              yield "Ball.ReceptionGrace must be in [0, 20] subticks" ]
 
     let validateGait (g: GaitConfig) : string list =
         [ // Human cadence spans roughly 1-5 steps per second from walk to sprint.
@@ -587,9 +578,6 @@ module ConfigValidation =
               yield "Movement.BrakeStepShare must be in [0, 1]"
           if m.SeparationRadius < 0.5<meter> || m.SeparationRadius > 5.0<meter> then
               yield "Movement.SeparationRadius must be in [0.5, 5] m"
-          // SeparationStrength >2 would explode crowding, <0 would invert
-          if m.SeparationStrength < 0.0 || m.SeparationStrength > 2.0 then
-              yield "Movement.SeparationStrength must be in [0, 2]"
           if m.TurningRate < 0.5<radianPerSecond> || m.TurningRate > 10.0<radianPerSecond> then
               yield "Movement.TurningRate must be in [0.5, 10] rad/s"
           if
@@ -653,12 +641,6 @@ module ConfigValidation =
               || m.JumpSpeed > 5.0<meterPerSecond>
           then
               yield "Movement.JumpSpeed must be finite and in [1, 5] m/s"
-          if
-              not (System.Double.IsFinite(float m.AerialIntentRadius))
-              || m.AerialIntentRadius < 0.1<meter>
-              || m.AerialIntentRadius > 5.0<meter>
-          then
-              yield "Movement.AerialIntentRadius must be finite and in [0.1, 5] metres"
           // Smoothing outside [0,1] overshoots or inverts interpolation
           if
               m.ConditionForceLoss < 0.0
@@ -717,15 +699,6 @@ module ConfigValidation =
 
           if m.SetPieceIdlePeriod < 2.0<second> || m.SetPieceIdlePeriod > 30.0<second> then
               yield "Movement.SetPieceIdlePeriod must be in [2, 30] s"
-          if m.ConditionImpactThreshold < 0.0 || m.ConditionImpactThreshold > 1.0 then
-              yield "Movement.ConditionImpactThreshold must be in [0, 1]"
-          if m.IntentFloor < 0.0 || m.IntentFloor > 1.0 then
-              yield "Movement.IntentFloor must be in [0, 1]"
-          if m.IntentHysteresis < 0.0 || m.IntentHysteresis > 0.5 then
-              yield "Movement.IntentHysteresis must be in [0, 0.5]"
-          // Floor + hysteresis >1 would push intent above 1 and break clamp
-          if m.IntentFloor + m.IntentHysteresis > 1.0 then
-              yield "Movement.IntentFloor + IntentHysteresis must be <= 1"
           if m.CommittedRunDuration < 1<subtick> || m.CommittedRunDuration > 2000<subtick> then
               yield "Movement.CommittedRunDuration must be in [1, 2000] subticks" ]
 
@@ -955,21 +928,16 @@ module ConfigValidation =
               || c.SimultaneousTolerance > 0.01
           then
               yield "Contact.SimultaneousTolerance must be finite and in (0, 0.01]"
-          if c.SolverIterations < 1 || c.SolverIterations > 32 then
-              yield "Contact.SolverIterations must be in [1, 32]"
           if c.MaximumImpactIterations < 1 || c.MaximumImpactIterations > 64 then
               yield "Contact.MaximumImpactIterations must be in [1, 64]"
           if c.CurvedPathSegments < 1 || c.CurvedPathSegments > 16 then
-              yield "Contact.CurvedPathSegments must be in [1, 16]"
-          if c.MaximumPathError <= 0.0<meter> || c.MaximumPathError > 0.05<meter> then
-              yield "Contact.MaximumPathError must be in (0, 0.05] m" ]
+              yield "Contact.CurvedPathSegments must be in [1, 16]" ]
 
     let validateKeeper (k: KeeperConfig) : string list =
         [ for name, value, minimum, maximum in
               [ "ReactionBase", float k.ReactionBase, 0.05, 1.0
                 "ReactionSkill", float k.ReactionSkill, 0.0, float k.ReactionBase
                 "ArmReach", float k.ArmReach, 0.3, 1.2
-                "ShoulderHeightRatio", k.ShoulderHeightRatio, 0.6, 0.95
                 "BodyBlockHalfWidth", float k.BodyBlockHalfWidth, 0.1, 1.0
                 "SmotherReach", float k.SmotherReach, 0.0, 3.0
                 "LooseBallGatherSpeed", float k.LooseBallGatherSpeed, 0.0, 30.0
@@ -1044,8 +1012,6 @@ module ConfigValidation =
               yield "ContactAction.ExecutionErrorScale must be in [0, 0.5] m"
           if c.MaximumExecutionError < 0.0<meter> || c.MaximumExecutionError > 1.0<meter> then
               yield "ContactAction.MaximumExecutionError must be in [0, 1] m"
-          if c.ShieldOffset <= 0.0<meter> || c.ShieldOffset > 1.0<meter> then
-              yield "ContactAction.ShieldOffset must be in (0, 1] m"
           if
               c.NewImpactThreshold < 0.0<meterPerSecond>
               || c.NewImpactThreshold > 5.0<meterPerSecond>
@@ -1262,15 +1228,11 @@ module ConfigValidation =
               yield "Actions.PassTechnicalWeight must be in [0, 1]"
           if a.PassJitterBase < 0.0 || a.PassJitterBase > 1.0 then
               yield "Actions.PassJitterBase must be in [0, 1]"
-          if a.PassHeavyTouchChance < 0.0 || a.PassHeavyTouchChance > 1.0 then
-              yield "Actions.PassHeavyTouchChance must be in [0, 1]"
           if
               a.PassArrivalSpeed < 1.0<meterPerSecond>
               || a.PassArrivalSpeed > 20.0<meterPerSecond>
           then
               yield "Actions.PassArrivalSpeed must be in [1, 20] m/s"
-          if a.ShotQualityGate < 0.0 || a.ShotQualityGate > 1.0 then
-              yield "Actions.ShotQualityGate must be in [0, 1]"
           // AngleSpread >2 rad would wrap around, <0 would invert
           for name, value, maximum in
               [ "ShotErrorBase", a.ShotErrorBase, 0.5
@@ -1279,8 +1241,6 @@ module ConfigValidation =
                 "ShotPostMargin", float a.ShotPostMargin, float Pitch.GoalHalfWidth ] do
               if not (System.Double.IsFinite value) || value < 0.0 || value > maximum then
                   yield $"Actions.{name} must be finite and in [0, {maximum}]"
-          if a.ShotDistanceToGoalMultiplier < 0.0 || a.ShotDistanceToGoalMultiplier > 0.1 then
-              yield "Actions.ShotDistanceToGoalMultiplier must be in [0, 0.1]"
           // Beyond ~12 rev/s no foot can spin a ball; above that the curl would be fiction.
           if
               not (System.Double.IsFinite(float a.ShotCurlSpin))
@@ -1343,13 +1303,6 @@ module ConfigValidation =
               || a.CrossArrivalHeight > 2.2<meter>
           then
               yield "Actions.CrossArrivalHeight must be in [0, 2.2] m"
-          // Steepness 0 would flatten sigmoid, >20 would be step function
-          if a.DuelSteepness < 0.1 || a.DuelSteepness > 20.0 then
-              yield "Actions.DuelSteepness must be in [0.1, 20]"
-          if a.DuelMomentumBonus < 0.0 || a.DuelMomentumBonus > 1.0 then
-              yield "Actions.DuelMomentumBonus must be in [0, 1]"
-          if a.DuelFoulSeverityBias < 0.0 || a.DuelFoulSeverityBias > 1.0 then
-              yield "Actions.DuelFoulSeverityBias must be in [0, 1]"
           if a.CrossMinWidth < 0.0<meter> || a.CrossMinWidth > 34.0<meter> then
               yield "Actions.CrossMinWidth must be in [0, 34] m"
           if a.CrossMaxDepth < 5.0<meter> || a.CrossMaxDepth > 52.5<meter> then
@@ -1385,13 +1338,6 @@ module ConfigValidation =
               yield "Actions.CrossBackspin must be in [0, 20] rad/s and CrossSideSpinPerMeter within 1"
           if a.CrossTargetRadius < 1.0<meter> || a.CrossTargetRadius > 30.0<meter> then
               yield "Actions.CrossTargetRadius must be in [1, 30] m"
-          if a.GkPunchChance < 0.0 || a.GkPunchChance > 1.0 then
-              yield "Actions.GkPunchChance must be in [0, 1]"
-          if a.GkParryChance < 0.0 || a.GkParryChance > 1.0 then
-              yield "Actions.GkParryChance must be in [0, 1]"
-          // Punch + parry >1 would be two outcomes at once
-          if a.GkPunchChance + a.GkParryChance > 1.0 then
-              yield "Actions.GkPunchChance + GkParryChance must be <= 1"
           if
               a.GkDistributionPressureRadius < 1.0<meter>
               || a.GkDistributionPressureRadius > 30.0<meter>
@@ -1399,8 +1345,6 @@ module ConfigValidation =
               yield "Actions.GkDistributionPressureRadius must be in [1, 30] m"
           if a.DribbleBaseSuccess < 0.0 || a.DribbleBaseSuccess > 1.0 then
               yield "Actions.DribbleBaseSuccess must be in [0, 1]"
-          if a.DribbleRiskWeight < 0.0 || a.DribbleRiskWeight > 1.0 then
-              yield "Actions.DribbleRiskWeight must be in [0, 1]"
           if a.TackleBaseSuccess < 0.0 || a.TackleBaseSuccess > 1.0 then
               yield "Actions.TackleBaseSuccess must be in [0, 1]"
           // Temperature 0 would div/0, >5 flattens decisions to random
@@ -1408,8 +1352,6 @@ module ConfigValidation =
               yield "Actions.DecisionSoftmaxTemperature must be in [0.1, 5]"
           if a.PerceptionConeAngle < 0.0 || a.PerceptionConeAngle > 3.1416 then
               yield "Actions.PerceptionConeAngle must be in [0, pi]"
-          if a.PerceptionConeRange < 5.0<meter> || a.PerceptionConeRange > 100.0<meter> then
-              yield "Actions.PerceptionConeRange must be in [5, 100] m"
           if a.LaneClearBlockRadius < 0.5<meter> || a.LaneClearBlockRadius > 10.0<meter> then
               yield "Actions.LaneClearBlockRadius must be in [0.5, 10] m"
           if a.CognitiveFatigueSteepness < 0.1 || a.CognitiveFatigueSteepness > 10.0 then
@@ -1773,14 +1715,6 @@ module ConfigValidation =
           yield! validateSetPieceExecution s
           if s.WallDistance < 5.0<meter> || s.WallDistance > 15.0<meter> then
               yield "SetPiece.WallDistance must be in [5, 15] m"
-          if s.WallPlayers < 0 || s.WallPlayers > 10 then
-              yield "SetPiece.WallPlayers must be in [0, 10]"
-          if s.PenaltyQualityBonus < 0.0 || s.PenaltyQualityBonus > 1.0 then
-              yield "SetPiece.PenaltyQualityBonus must be in [0, 1]"
-          if s.FreeKickShotChance < 0.0 || s.FreeKickShotChance > 1.0 then
-              yield "SetPiece.FreeKickShotChance must be in [0, 1]"
-          if s.CornerTargetRadius < 1.0<meter> || s.CornerTargetRadius > 30.0<meter> then
-              yield "SetPiece.CornerTargetRadius must be in [1, 30] m"
           if s.DirectFreeKickRange < 10.0<meter> || s.DirectFreeKickRange > 50.0<meter> then
               yield "SetPiece.DirectFreeKickRange must be in [10, 50] m"
           if s.DirectFreeKickLateral < 0.0<meter> || s.DirectFreeKickLateral > 34.0<meter> then
@@ -1799,14 +1733,6 @@ module ConfigValidation =
               yield "SetPiece.CrossedFreeKickMinLateral must be in [0, 34] m"
           if s.CornerShortChance < 0.0 || s.CornerShortChance > 1.0 then
               yield "SetPiece.CornerShortChance must be in [0, 1]"
-          if s.WallArcSpread < 0.0<meter> || s.WallArcSpread > 5.0<meter> then
-              yield "SetPiece.WallArcSpread must be in [0, 5] m"
-          if s.CornerNearZoneDist < 1.0<meter> || s.CornerNearZoneDist > 20.0<meter> then
-              yield "SetPiece.CornerNearZoneDist must be in [1, 20] m"
-          if s.CornerFarZoneDist < 5.0<meter> || s.CornerFarZoneDist > 30.0<meter> then
-              yield "SetPiece.CornerFarZoneDist must be in [5, 30] m"
-          if s.CornerNearZoneDist >= s.CornerFarZoneDist then
-              yield "SetPiece.CornerNearZoneDist must be < CornerFarZoneDist"
           if s.CornerTakerOffset <= 0.0<meter> || s.CornerTakerOffset > 1.0<meter> then
               yield "SetPiece.CornerTakerOffset must be in (0, 1] m"
           if s.BallClearance < 1.0<meter> || s.BallClearance > s.WallDistance then
@@ -1815,8 +1741,6 @@ module ConfigValidation =
               yield "SetPiece.TargetTolerance must be positive"
           if s.MaxTargetDistance <= 0.0<meter> then
               yield "SetPiece.MaxTargetDistance must be positive"
-          if s.ThrowInReceiverInset <= 0.0<meter> || s.ThrowInReceiverInset > 15.0<meter> then
-              yield "SetPiece.ThrowInReceiverInset must be in (0, 15] m"
           if s.DroppedBallDistance < 1.0<meter> || s.DroppedBallDistance > 10.0<meter> then
               yield "SetPiece.DroppedBallDistance must be in [1, 10] m"
 
@@ -1837,39 +1761,11 @@ module ConfigValidation =
     let validateTeam (t: TeamConfig) : string list =
         [ if t.UtilityAttackingWeight < 0.0 || t.UtilityAttackingWeight > 5.0 then
               yield "Team.UtilityAttackingWeight must be in [0, 5]"
-          if t.UtilityDefendingWeight < 0.0 || t.UtilityDefendingWeight > 5.0 then
-              yield "Team.UtilityDefendingWeight must be in [0, 5]"
-          if t.UtilityPressWeight < 0.0 || t.UtilityPressWeight > 5.0 then
-              yield "Team.UtilityPressWeight must be in [0, 5]"
-          if t.UtilityCounterWeight < 0.0 || t.UtilityCounterWeight > 5.0 then
-              yield "Team.UtilityCounterWeight must be in [0, 5]"
-          if t.UtilityBalancedWeight < 0.0 || t.UtilityBalancedWeight > 5.0 then
-              yield "Team.UtilityBalancedWeight must be in [0, 5]"
           // Hysteresis >1 would never switch directive, <0 would flicker
           if t.DirectiveHysteresis < 0.0 || t.DirectiveHysteresis > 1.0 then
               yield "Team.DirectiveHysteresis must be in [0, 1]"
-          if t.OpponentShapeWindow < 1<subtick> || t.OpponentShapeWindow > 2000<subtick> then
-              yield "Team.OpponentShapeWindow must be in [1, 2000] subticks"
-          if t.OpponentPressureRadius < 1.0<meter> || t.OpponentPressureRadius > 30.0<meter> then
-              yield "Team.OpponentPressureRadius must be in [1, 30] m"
-          if t.UrgencyMaxDeficit < 0 || t.UrgencyMaxDeficit > 5 then
-              yield "Team.UrgencyMaxDeficit must be in [0, 5]"
-          if
-              t.MomentumStreakHalfLife < 1<subtick>
-              || t.MomentumStreakHalfLife > 5000<subtick>
-          then
-              yield "Team.MomentumStreakHalfLife must be in [1, 5000] subticks"
           if t.TransitionWindow < 1<subtick> || t.TransitionWindow > 2000<subtick> then
               yield "Team.TransitionWindow must be in [1, 2000] subticks"
-          // Shape baseline 42m is mid-pitch — <10 would be own goal, >80 offside trap impossible
-          if t.ShapeBaseLine < 10.0<meter> || t.ShapeBaseLine > 80.0<meter> then
-              yield "Team.ShapeBaseLine must be in [10, 80] m"
-          if t.ShapeBallPull < 0.0 || t.ShapeBallPull > 1.0 then
-              yield "Team.ShapeBallPull must be in [0, 1]"
-          if t.ShapeCompactShift < 0.0<meter> || t.ShapeCompactShift > 20.0<meter> then
-              yield "Team.ShapeCompactShift must be in [0, 20] m"
-          if t.ShapeWidthSpread < 0.0<meter> || t.ShapeWidthSpread > 20.0<meter> then
-              yield "Team.ShapeWidthSpread must be in [0, 20] m"
           // Emergent steps >0.5 would oscillate team shape each tick
           if t.EmergentCompactnessStep < 0.0 || t.EmergentCompactnessStep > 0.5 then
               yield "Team.EmergentCompactnessStep must be in [0, 0.5]"
@@ -1894,14 +1790,8 @@ module ConfigValidation =
               yield "Team.EmergentChannelSmoothing must be in (0, 1]"
           if t.EmergentPressThreshold < 0.0 || t.EmergentPressThreshold > 1.0 then
               yield "Team.EmergentPressThreshold must be in [0, 1]"
-          if t.ChemistryCohesionWeight < 0.0 || t.ChemistryCohesionWeight > 1.0 then
-              yield "Team.ChemistryCohesionWeight must be in [0, 1]"
           if t.RoleBiasStrength < 0.0 || t.RoleBiasStrength > 1.0 then
               yield "Team.RoleBiasStrength must be in [0, 1]"
-          if t.RolePressRadius < 1.0<meter> || t.RolePressRadius > 30.0<meter> then
-              yield "Team.RolePressRadius must be in [1, 30] m"
-          if t.RoleAnchorRadius < 5.0<meter> || t.RoleAnchorRadius > 100.0<meter> then
-              yield "Team.RoleAnchorRadius must be in [5, 100] m"
           if t.WinProbGoalDiffWeight < 0.0 || t.WinProbGoalDiffWeight > 2.0 then
               yield "Team.WinProbGoalDiffWeight must be in [0, 2]"
           if t.WinProbXgDiffWeight < 0.0 || t.WinProbXgDiffWeight > 2.0 then
@@ -1913,8 +1803,6 @@ module ConfigValidation =
               yield "Team.WinProbMinuteWeight must be in [0, 0.1]"
           if t.RiskLateMinute < 0<matchMin> || t.RiskLateMinute > 120<matchMin> then
               yield "Team.RiskLateMinute must be in [0, 120] min"
-          if t.PatternWindow < 1<subtick> || t.PatternWindow > 5000<subtick> then
-              yield "Team.PatternWindow must be in [1, 5000] subticks"
           if t.PatternCenterBias < 0.0 || t.PatternCenterBias > 1.0 then
               yield "Team.PatternCenterBias must be in [0, 1]"
           if t.PatternWingBias < 0.0 || t.PatternWingBias > 1.0 then
@@ -2081,27 +1969,17 @@ module ConfigValidation =
               || r.FoulTacticalChance > r.FoulYellowWorthyChance
           then
               yield "Referee foul sanction chances must not decrease with severity"
-          if r.VarGoalReviewDelay < 0.0<second> || r.VarGoalReviewDelay > 60.0<second> then
-              yield "Referee.VarGoalReviewDelay must be in [0, 60] s"
           // Offside margin >1m would forgive obvious offsides
           if r.VarOffsideMargin < 0.0<meter> || r.VarOffsideMargin > 1.0<meter> then
               yield "Referee.VarOffsideMargin must be in [0, 1] m"
           if r.AdvantageWindow < 1<subtick> || r.AdvantageWindow > 500<subtick> then
               yield "Referee.AdvantageWindow must be in [1, 500] subticks"
-          if r.HomeCardBonus < 0.0 || r.HomeCardBonus > 1.0 then
-              yield "Referee.HomeCardBonus must be in [0, 1]"
-          if r.CardAccumulationThreshold < 1 || r.CardAccumulationThreshold > 10 then
-              yield "Referee.CardAccumulationThreshold must be in [1, 10]"
           if r.BookedLeniency < 0.0 || r.BookedLeniency > 1.0 then
               yield "Referee.BookedLeniency must be in [0, 1]"
           if r.BookedRecklessLeniency < 0.0 || r.BookedRecklessLeniency > 1.0 then
               yield "Referee.BookedRecklessLeniency must be in [0, 1]"
           if r.LastManFactor < 0.0 || r.LastManFactor > 1.0 then
               yield "Referee.LastManFactor must be in [0, 1]"
-          if r.PromisingAttackFactor < 0.0 || r.PromisingAttackFactor > 1.0 then
-              yield "Referee.PromisingAttackFactor must be in [0, 1]"
-          if r.ZoneFactor < 0.0 || r.ZoneFactor > 1.0 then
-              yield "Referee.ZoneFactor must be in [0, 1]"
           if r.BoxContactAwardChance < 0.0 || r.BoxContactAwardChance > 1.0 then
               yield "Referee.BoxContactAwardChance must be in [0, 1]"
 
@@ -2175,12 +2053,6 @@ module ConfigValidation =
               yield "Manager.FirstSubWindowMin must be < SecondSubWindowMin"
           if m.SecondSubWindowMin >= m.ThirdSubWindowMin then
               yield "Manager.SecondSubWindowMin must be < ThirdSubWindowMin"
-          if m.ConditionSubThreshold < 0.0 || m.ConditionSubThreshold > 1.0 then
-              yield "Manager.ConditionSubThreshold must be in [0, 1]"
-          if m.AttackingSubGoalDeficit < 0 || m.AttackingSubGoalDeficit > 5 then
-              yield "Manager.AttackingSubGoalDeficit must be in [0, 5]"
-          if m.InjurySubCondition < 0.0 || m.InjurySubCondition > 1.0 then
-              yield "Manager.InjurySubCondition must be in [0, 1]"
           if m.DrawAttackingMinute < 0<matchMin> || m.DrawAttackingMinute > 120<matchMin> then
               yield "Manager.DrawAttackingMinute must be in [0, 120] min"
           if
@@ -2219,9 +2091,7 @@ module ConfigValidation =
         |> List.choose id
 
     let validateMatch (m: MatchConfig) : string list =
-        [ if m.MatchImportanceWeight < 0.0 || m.MatchImportanceWeight > 5.0 then
-              yield "Match.MatchImportanceWeight must be in [0, 5]"
-          if m.StoppageBasePerHalf < 0.0<second> || m.StoppageBasePerHalf > 300.0<second> then
+        [ if m.StoppageBasePerHalf < 0.0<second> || m.StoppageBasePerHalf > 300.0<second> then
               yield "Match.StoppageBasePerHalf must be in [0, 300] s"
           if m.StoppagePerGoal < 0.0<second> || m.StoppagePerGoal > 120.0<second> then
               yield "Match.StoppagePerGoal must be in [0, 120] s"

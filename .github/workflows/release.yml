@@ -55,6 +55,7 @@ jobs:
             --self-contained true \
             --output ./publish/${{ matrix.artifact }} \
             -p:PublishSingleFile=true \
+            -p:PublishReadyToRun=true \
             -p:IncludeNativeLibrariesForSelfExtract=true \
             -p:EnableCompressionInSingleFile=true \
             -p:VersionPrefix=${{ steps.version.outputs.VERSION }}

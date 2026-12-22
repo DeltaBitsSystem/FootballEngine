@@ -8,7 +8,7 @@ From the repository root, with the SDK selected by `global.json`:
 dotnet fsi scripts/test.fsx
 ```
 
-No global tools, Python, Bash, test adapter or extra NuGet package is needed for the runner. Expecto remains the native F# test framework. The F# script uses .NET process/XML APIs and runs the same commands on Windows, Linux and macOS; actual native UI/GPU availability is a separate environment requirement. On Unix, `./scripts/test.sh` forwards arguments to this same implementation and works outside the repository directory.
+No global tools, Python, Bash, test adapter or extra NuGet package is needed for the runner. Expecto remains the native F# test framework. The F# script uses .NET process/XML APIs and runs the same commands on Windows, Linux and macOS; actual native UI/GPU availability is a separate environment requirement.
 
 The runner:
 
@@ -51,7 +51,6 @@ This runner does not automatically execute Python/Blender probes, GPU screenshot
 - `scripts/test.fsx`: entrypoint and failure boundary.
 - `scripts/testing/TestRunner.fsx`: discovery, selection, build/execute and JUnit validation.
 - `scripts/testing/TestRunnerTests.fsx`: dependency-free infrastructure checks, run automatically before game tests.
-- `scripts/test.sh`: forwarding wrapper only.
 
 Run `dotnet fsi scripts/test.fsx --self-test` after changing infrastructure, then exercise a real passing suite, a nonexistent filter, an invalid project and failure propagation. Check fresh reports, not only console output. Expecto upgrades must revalidate real emitted JUnit for passing, failing, skipped and empty runs. Never parse colored console summaries as the success oracle.
 

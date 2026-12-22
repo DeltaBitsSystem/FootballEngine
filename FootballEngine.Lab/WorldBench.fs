@@ -169,7 +169,7 @@ module WorldBench =
                     { generated with
                         UserClubId = ClubId(-1) }
 
-                let balance = WeightMergeSettings.mergeWithOverridesSave None
+                let balance = CareerBalance.forSave None
                 let mutable clock = WorldClockOps.init ()
                 let mutable exitCode = 0
                 let mutable season = 1

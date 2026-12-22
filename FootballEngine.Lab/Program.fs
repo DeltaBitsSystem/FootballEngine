@@ -1200,12 +1200,15 @@ module Program =
                     |> Option.map (fun list -> list.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
                     |> Option.defaultValue [ "ARG" ]
 
+                let keepUser = List.contains "--keep-user" rest
+
                 // The value after a bare --countries flag is consumed with it, so it is not read as a season count.
                 let rest =
                     rest
                     |> List.indexed
                     |> List.filter (fun (index, arg) ->
                         arg <> "--with-user"
+                        && arg <> "--keep-user"
                         && arg <> "--user-club"
                         && not (index > 0 && rest[index - 1] = "--user-club")
                         && not (arg.StartsWith "--countries")
@@ -1217,5 +1220,5 @@ module Program =
                 let seed =
                     rest |> List.tryItem 1 |> Option.map uint64 |> Option.defaultValue 0x5EEDUL
 
-                WorldSoak.run seasons seed withUser userClub countries (List.contains "--keep-user" rest)
+                WorldSoak.run seasons seed withUser userClub countries keepUser
             | _ -> usage ()

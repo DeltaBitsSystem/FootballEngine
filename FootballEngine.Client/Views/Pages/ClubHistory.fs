@@ -205,16 +205,7 @@ module ClubHistoryView =
                     (direction
                         (int (Money.toDecimal o.SquadValue / 1000m))
                         (int (Money.toDecimal now.SquadValue / 1000m))) ]
-          if project.Chapters.IsEmpty then
-              Panel.create
-                  (es' "La curva" "The curve")
-                  [ padding 22f ]
-                  [ (Label.muted
-                        (es'
-                            "La curva aparece al cerrar tu primera temporada completa."
-                            "The curve appears once your first full season closes.")
-                        []) ]
-          else
+          if not project.Chapters.IsEmpty then
               hstack
                   [ widthFill; gap 12f ]
                   [ chart

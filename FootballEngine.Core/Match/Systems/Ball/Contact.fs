@@ -23,36 +23,6 @@ module BallContact =
         | IntentCode.Support -> 0.75
         | _ -> 0.55
 
-    /// Time-to-ball must be a pure function: the same race must resolve
-    /// identically whether it happens here or in the loose-ball contest, and the
-    /// match is deterministic (no Rng, no mutation). Lower is better.
-    let timeToBall
-        (ctx: MatchContext)
-        (world: World)
-        (side: ClubSide)
-        (slot: int)
-        (x: float<meter>)
-        (y: float<meter>)
-        : float =
-        let cfg = ctx.Config
-        let p = MatchWorld.profileOf ctx side slot
-        let frame = (MatchWorld.team world side).Frame
-        let d = MatchMath.dist x y (MatchWorld.posX frame slot) (MatchWorld.posY frame slot)
-        let vmax = Locomotion.topSpeed cfg.Movement p
-        let conditionFactor = 0.4 + 0.6 * float frame.Condition.[slot]
-        let intentFactor = intentFactorOf frame slot
-
-        let recovering =
-            frame.SteerIntent.Kind.[slot] = IntentCode.Recover
-            || (let vx = float frame.VelX.[slot]
-                let vy = float frame.VelY.[slot]
-                let dx = float x - float (MatchWorld.posX frame slot)
-                let dy = float y - float (MatchWorld.posY frame slot)
-                vx * dx + vy * dy > 0.0)
-
-        let recoveryBoost = if recovering then cfg.Ball.InterceptionIntentBoost else 1.0
-        d / (vmax * conditionFactor * intentFactor * recoveryBoost)
-
     let tryReachableContact
         (ctx: MatchContext)
         (world: World)
@@ -106,27 +76,6 @@ module BallContact =
         match best with
         | ValueSome struct (side, slot, pid, time, _) -> ValueSome struct (side, slot, pid, time)
         | ValueNone -> ValueNone
-
-    /// Passer's position at resolution time, plus the measured distance to the
-    /// arrival point: the scouting layer needs the origin (corridor/directness),
-    /// and the fallback keeps the event well-formed even if the passer is gone.
-    let private passerOriginAndDist
-        (ctx: MatchContext)
-        (world: World)
-        (passer: PlayerId)
-        (rx: float<meter>)
-        (ry: float<meter>)
-        : float<meter> * float<meter> * float<meter> =
-        match MatchWorld.sideOfPlayer ctx passer with
-        | ValueSome pSide ->
-            match MatchWorld.slotOf ctx pSide passer with
-            | ValueSome pSlot ->
-                let f = (MatchWorld.team world pSide).Frame
-                let px = MatchWorld.posX f pSlot
-                let py = MatchWorld.posY f pSlot
-                px, py, MatchMath.dist px py rx ry * 1.0<meter>
-            | ValueNone -> 10.0<meter>, 10.0<meter>, 10.0<meter>
-        | ValueNone -> 10.0<meter>, 10.0<meter>, 10.0<meter>
 
     let resolve (ctx: SystemContext) (rng: Rng) (world: World) (tick: int<subtick>) (buffer: EventBuffer) : Rng =
         let ball = world.State.Ball

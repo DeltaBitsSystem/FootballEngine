@@ -135,36 +135,42 @@ let tests =
               Expect.isEmpty undone.Document.Countries["ARG"].Clubs.Head.Players "undo removes the import"
           }
 
-          test "settings saved before version 2 move the old full-match default to key moments once" {
-              let v1 =
-                  { GlobalSettings.defaults with
-                      Version = 1
-                      MatchView =
-                          { GlobalSettings.defaults.MatchView with
-                              HighlightFilter = FootballEngine.Settings.All } }
-                  |> GlobalSettings.toJson
+          test "every preference survives a write and a read" {
+              let chosen: GlobalSettings =
+                  { Appearance =
+                      { Accent = "#5B9EE8"
+                        UiScale = 1.25
+                        Language = "en"
+                        HighContrast = true }
+                    MatchView =
+                      { HighlightFilter = FootballEngine.Settings.All
+                        ViewerQuality = ViewerQualityTier.Medium }
+                    Data =
+                      { ActiveMods = [ "one"; "two" ]
+                        ModOrder = [ "two"; "one" ] } }
 
-              match GlobalSettings.fromJson v1 with
-              | Error error -> failtestf "v1 settings must load: %s" error
-              | Ok migrated ->
+              Expect.equal (GlobalSettings.fromJson (GlobalSettings.toJson chosen)) (Ok chosen) "nothing is lost"
+          }
+
+          test "a preference this build cannot use takes its default and leaves the others alone" {
+              let json =
+                  """{ "accent": "red", "uiScale": 40, "language": "en", "viewerQuality": "Cinema", "activeMods": ["one"] }"""
+
+              match GlobalSettings.fromJson json with
+              | Error error -> failtestf "one bad preference must not discard the file: %s" error
+              | Ok read ->
+                  Expect.equal read.Appearance.Accent AppearanceSettings.defaults.Accent "not a colour"
+                  Expect.equal read.Appearance.UiScale 1.0 "not a size on offer"
+
                   Expect.equal
-                      migrated.MatchView.HighlightFilter
-                      FootballEngine.Settings.KeyMoments
-                      "old default migrates"
+                      read.MatchView.ViewerQuality
+                      GlobalSettings.defaults.MatchView.ViewerQuality
+                      "unknown quality"
 
-                  Expect.equal migrated.Version GlobalSettings.currentVersion "migrated settings carry the new version"
+                  Expect.equal read.Appearance.Language "en" "the language is kept"
+                  Expect.equal read.Data.ActiveMods [ "one" ] "the mods are kept"
 
-                  // A full match chosen after the migration is the player's choice and must survive a reload.
-                  let chosen =
-                      { migrated with
-                          MatchView =
-                              { migrated.MatchView with
-                                  HighlightFilter = FootballEngine.Settings.All } }
-
-                  match GlobalSettings.fromJson (GlobalSettings.toJson chosen) with
-                  | Ok reloaded ->
-                      Expect.equal reloaded.MatchView.HighlightFilter FootballEngine.Settings.All "explicit choice kept"
-                  | Error error -> failtestf "v2 settings must load: %s" error
+              Expect.isError (GlobalSettings.fromJson "[1, 2]") "a file that is not an object is reported"
           }
 
           test "an overridden country keeps the code of the entity it replaces" {

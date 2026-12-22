@@ -3,6 +3,7 @@ namespace FootballEngine
 open FootballEngine
 
 open System
+open System.Threading.Tasks
 open Fenix.Elmish
 open FootballEngine.Domain
 open FootballEngine.Data
@@ -53,81 +54,98 @@ module UpdateSetup =
                     |> Option.exists (fun club -> club.Name = clubName))
             | _ -> None)
 
-    let private saveSettingsForSetup (state: State) =
-        match state.Setup.Difficulty with
-        | None -> state.Settings.Save
-        | Some preset ->
-            { state.Settings.Save with
-                Simulation = SimulationSettings.applyPreset preset state.Settings.Save.Simulation }
+    /// Generates the world and seats the manager. It takes up to a second or two with many countries, so it runs off
+    /// the interface thread and reports in words the player can act on.
+    let private createCareer
+        (setup: SetupState)
+        (resolved: ResolvedDataSet)
+        (countryCode: CountryCode)
+        (leagueLevel: int)
+        (clubName: string)
+        (managerName: string)
+        : Result<CareerStart, string> =
+        match
+            generateNewGame
+                resolved
+                (ExecutionRandomness.newSeed ())
+                (DateTime(2026, 7, 1))
+                countryCode
+                managerName
+                setup.SecondaryCountries
+        with
+        | Error error ->
+            error.Diagnostics
+            |> List.map (fun diagnostic -> $"{diagnostic.Code}: {diagnostic.Message}")
+            |> String.concat "\n"
+            |> Error
+        | Ok generated ->
+            match generatedClubId generated countryCode leagueLevel clubName with
+            | None -> Error(Localization.resolve TranslationKey.SetupErrorClubMissing [])
+            | Some clubId ->
+                match ManagerCommands.startCareer clubId setup.ManagementStyle generated with
+                | Error _ -> Error(Localization.resolve TranslationKey.SetupErrorManager [])
+                | Ok game ->
+                    Ok
+                        { Game = game
+                          Slot = Db.nextFreeSlot ()
+                          Data = resolved
+                          Difficulty = setup.Difficulty }
 
     let private startCareer (state: State) : State * Cmd<Msg> =
-        match state.Setup.SelectedCountry, state.Setup.SelectedLeagueLevel, state.Setup.SelectedClubName with
-        | None, _, _ -> setupError "Select a primary country before continuing." state
-        | _, None, _ -> setupError "Select a league before continuing." state
-        | _, _, None -> setupError "Select a club before creating the career." state
-        | Some countryCode, Some leagueLevel, Some clubName ->
-            match state.ResolvedData with
-            | None -> setupError "World data is unavailable. Reload the installed data and try again." state
-            | Some resolved ->
-                let managerName = state.Setup.ManagerName.Trim()
+        let managerName = state.Setup.ManagerName.Trim()
 
-                if managerName.Length < 2 then
-                    setupError "Enter a manager name before creating the career." state
-                else
-                    match
-                        generateNewGame
-                            resolved
-                            (ExecutionRandomness.newSeed ())
-                            (DateTime(2026, 7, 1))
-                            countryCode
-                            managerName
-                            state.Setup.SecondaryCountries
-                    with
-                    | Error error ->
-                        let message =
-                            error.Diagnostics
-                            |> List.map (fun diagnostic -> $"{diagnostic.Code}: {diagnostic.Message}")
-                            |> String.concat "\n"
+        let refuse key =
+            setupError (Localization.resolve key []) state
 
-                        setupError message state
-                    | Ok generated ->
-                        match generatedClubId generated countryCode leagueLevel clubName with
-                        | None ->
-                            setupError
-                                "The selected club is not available in the generated league. Choose another club."
-                                state
-                        | Some clubId ->
-                            match ManagerCommands.startCareer clubId state.Setup.ManagementStyle generated with
-                            | Error _ -> setupError "The generated manager could not be found." state
-                            | Ok gameState ->
-                                let saveSettings = saveSettingsForSetup state
-                                let clock = WorldClockOps.init ()
-                                let requestId = state.PersistenceRequestId + 1UL
+        match
+            state.Setup.SelectedCountry,
+            state.Setup.SelectedLeagueLevel,
+            state.Setup.SelectedClubName,
+            state.ResolvedData
+        with
+        | None, _, _, _ -> refuse TranslationKey.SetupErrorCountry
+        | _, None, _, _ -> refuse TranslationKey.SetupErrorLeague
+        | _, _, None, _ -> refuse TranslationKey.SetupErrorClub
+        | _, _, _, None -> refuse TranslationKey.SetupErrorData
+        | _ when managerName.Length < 2 -> refuse TranslationKey.SetupErrorName
+        | Some countryCode, Some leagueLevel, Some clubName, Some resolved ->
+            let setup = state.Setup
 
-                                let nextState =
-                                    { state with
-                                        Mode = InGame(gameState, managerEmployment gameState)
-                                        Navigation =
-                                            { Current = Route.Home
-                                              Back = []
-                                              Forward = [] }
-                                        IsProcessing = false
-                                        WorldClock = clock
-                                        ResolvedData = Some resolved
-                                        SaveSettings = saveSettings
-                                        Settings = initSettingsState state.Settings.Global saveSettings
-                                        ActiveSlot = Some Db.DefaultSlot
-                                        PersistenceRequestId = requestId
-                                        SaveStatus = Saving requestId
-                                        Setup =
-                                            { state.Setup with
-                                                Step = MainMenu
-                                                LoadState = LoadClosed }
-                                        ModLoadErrors = []
-                                        LogMessages = [ $"Career started by {GameState.userManagerName gameState}" ] }
+            { state with
+                IsProcessing = true
+                ModLoadErrors = [] },
+            Cmd.OfTask.either
+                (fun () -> Task.Run(fun () -> createCareer setup resolved countryCode leagueLevel clubName managerName))
+                ()
+                (SetupMsg << CareerCreated)
+                (fun ex -> SetupMsg(CareerCreated(Error ex.Message)))
 
-                                nextState,
-                                SimHelpers.replaceSaveCmdWithRequest nextState requestId gameState clock saveSettings
+    let private openCareer (start: CareerStart) (state: State) : State * Cmd<Msg> =
+        let saveSettings: SaveSettings = { Difficulty = start.Difficulty }
+        let clock = WorldClockOps.init ()
+        let requestId = state.PersistenceRequestId + 1UL
+
+        let nextState =
+            { state with
+                Mode = InGame(start.Game, managerEmployment start.Game)
+                Navigation =
+                    { Current = Route.Home
+                      Back = []
+                      Forward = [] }
+                IsProcessing = false
+                WorldClock = clock
+                ResolvedData = Some start.Data
+                SaveSettings = saveSettings
+                ActiveSlot = Some start.Slot
+                PersistenceRequestId = requestId
+                SaveStatus = Saving requestId
+                Setup =
+                    { state.Setup with
+                        Step = MainMenu
+                        LoadState = LoadClosed }
+                ModLoadErrors = [] }
+
+        nextState, SimHelpers.replaceSaveCmdWithRequest nextState requestId start.Game clock saveSettings
 
     let handle (msg: SetupMsg) (state: State) : State * Cmd<Msg> =
         match msg with
@@ -271,4 +289,9 @@ module UpdateSetup =
                 ModLoadErrors = [] },
             Cmd.none
 
+        | StartNewGame when state.IsProcessing -> state, Cmd.none
         | StartNewGame -> startCareer state
+        // A career that arrives after the player cancelled is dropped; nothing of it was saved.
+        | CareerCreated _ when not state.IsProcessing -> state, Cmd.none
+        | CareerCreated(Ok start) -> openCareer start state
+        | CareerCreated(Error message) -> setupError message state

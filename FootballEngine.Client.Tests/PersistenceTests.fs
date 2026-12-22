@@ -126,7 +126,6 @@ let clock revision =
 
 let save root slot gs c =
     Db.configureStorageDirectoryForTests root
-    Db.initTablesForSlot slot |> Async.AwaitTask |> Async.RunSynchronously
 
     Db.saveGameInSlotAsync slot gs c saveSettings
     |> Async.AwaitTask
@@ -162,12 +161,39 @@ let isolationTests =
             Expect.equal b.ResolvedData.DataLock second.DataLock "slot B resolved snapshot"
         | left, right -> failtestf "slot load failed: %A / %A" left right
 
+let newCareerSlotTests =
+    testCase "a new career takes a slot nothing was saved in, damaged and archived careers included"
+    <| fun _ ->
+        let root = tempRoot ()
+        Db.configureStorageDirectoryForTests root
+
+        try
+            Expect.equal (Db.nextFreeSlot ()) Db.DefaultSlot "the first career opens the first slot"
+
+            let first = state (DateTime(2027, 1, 1)) (dataLock None)
+            save root Db.DefaultSlot first (clock 1UL)
+            Db.configureStorageDirectoryForTests root
+            let slot = Db.nextFreeSlot ()
+            Expect.notEqual slot Db.DefaultSlot "the first career keeps its slot"
+
+            save root slot (state (DateTime(2027, 2, 1)) (dataLock None)) (clock 1UL)
+
+            match load root Db.DefaultSlot with
+            | Ok loaded -> Expect.equal loaded.State.CurrentDate first.CurrentDate "the first career is untouched"
+            | Error error -> failtestf "the first career was lost: %A" error
+
+            Db.configureStorageDirectoryForTests root
+            // Only a backup left on disk is still somebody's career.
+            File.WriteAllText(Path.Combine(root, "career-career-3.db3.bak"), "")
+            Expect.equal (Db.nextFreeSlot ()) "career-4" "a slot with only a backup is taken"
+        finally
+            Db.configureStorageDirectoryForTests null
+
 let shutdownWriteTests =
     testCase "shutdown waits for a save without relying on the UI synchronization context"
     <| fun _ ->
         let root = tempRoot ()
         Db.configureStorageDirectoryForTests root
-        Db.initTablesForSlot "closing" |> Async.AwaitTask |> Async.RunSynchronously
         let game = state (DateTime(2027, 1, 1)) (dataLock None)
         let original = SynchronizationContext.Current
         SynchronizationContext.SetSynchronizationContext(NonPumpingSynchronizationContext())
@@ -251,7 +277,6 @@ let unknownSchemaWriteTests =
             db.Execute("CREATE TABLE ForeignCareer (Data TEXT)") |> ignore
             db.Execute("INSERT INTO ForeignCareer (Data) VALUES (?)", "important") |> ignore
 
-        Db.initTablesForSlot slot |> Async.AwaitTask |> Async.RunSynchronously
 
         let game = state (DateTime(2027, 1, 1)) (dataLock None)
 
@@ -344,7 +369,7 @@ let backupTests =
 
             Expect.isTrue
                 (notified.Notifications
-                 |> List.exists (fun note -> note.Title = "Save recovered"))
+                 |> List.exists (fun note -> note.Title = Localization.resolve TranslationKey.SaveRecoveredTitle []))
                 "recovery is visible to the player"
 
             Expect.equal
@@ -1146,7 +1171,6 @@ let outOfOrderWriteTests =
                 TeamEmphasis = EmHighPress }
 
         Db.configureStorageDirectoryForTests root
-        Db.initTablesForSlot slot |> Async.AwaitTask |> Async.RunSynchronously
 
         let stale = Db.prepareSaveInSlot slot first (clock 1UL) saveSettings false
         let latest = Db.prepareSaveInSlot slot later (clock 1UL) saveSettings false
@@ -1485,13 +1509,20 @@ let invalidSlotTests =
     <| fun _ ->
         let root = tempRoot ()
         Db.configureStorageDirectoryForTests root
+        let gs = state (DateTime(2027, 1, 1)) (dataLock None)
 
         Expect.throws
-            (fun () -> Db.initTablesForSlot "../other" |> Async.AwaitTask |> Async.RunSynchronously)
+            (fun () ->
+                Db.saveGameInSlotAsync "../other" gs (clock 0UL) saveSettings
+                |> Async.AwaitTask
+                |> Async.RunSynchronously)
             "invalid slot names are rejected"
 
         Expect.throws
-            (fun () -> Db.initTablesForSlot "Career-1" |> Async.AwaitTask |> Async.RunSynchronously)
+            (fun () ->
+                Db.saveGameInSlotAsync "Career-1" gs (clock 0UL) saveSettings
+                |> Async.AwaitTask
+                |> Async.RunSynchronously)
             "case-variant slot IDs cannot alias the same file on a case-insensitive filesystem"
 
 let incompatibleSchemaTests =
@@ -1510,7 +1541,6 @@ let incompatibleSchemaTests =
         db.Execute("INSERT INTO SaveEnvelopeEntity (SlotId, SchemaVersion) VALUES (?, ?)", slot, 4)
         |> ignore
 
-        Db.initTablesForSlot slot |> Async.AwaitTask |> Async.RunSynchronously
 
         Expect.equal
             (db.ExecuteScalar<int>("SELECT COUNT(*) FROM sqlite_master WHERE name='CareerSnapshot'"))
@@ -1611,7 +1641,6 @@ let unsupportedSnapshotTests =
             db.Execute("UPDATE CareerSnapshot SET SchemaVersion = ? WHERE Id = 1", Db.CurrentSchema + 1)
             |> ignore
 
-        Db.initTablesForSlot slot |> Async.AwaitTask |> Async.RunSynchronously
 
         match load root slot with
         | Error(Incompatible(_, _, version)) -> Expect.equal version (Db.CurrentSchema + 1) "future format is rejected"
@@ -1628,13 +1657,12 @@ let unsupportedSnapshotTests =
         | Error error -> failtestf "replacement did not load: %A" error
 
 let damagedStartupTests =
-    testCase "initializing an unreadable default save does not prevent the application from starting"
+    testCase "a new career over an unreadable save archives the damaged file"
     <| fun _ ->
         let root = tempRoot ()
         let path = Path.Combine(root, "career-career-1.db3")
         File.WriteAllBytes(path, [| 1uy; 2uy; 3uy |])
         Db.configureStorageDirectoryForTests root
-        Db.initTables () |> Async.AwaitTask |> Async.RunSynchronously
 
         let next = state (DateTime(2027, 1, 1)) (dataLock None)
 
@@ -2044,7 +2072,6 @@ let executionRandomnessTests =
             { GameState = gs
               WorldClock = clock
               PlayedMatches = []
-              Logs = []
               SeasonComplete = false }
 
         let guarded, _ = UpdateSim.handle (AppMsgs.AiMatchesDone staleAiResult) first
@@ -2207,7 +2234,8 @@ let rivalManagerTests =
 let tests =
     testList
         "Persistence"
-        [ executionRandomnessTests
+        [ newCareerSlotTests
+          executionRandomnessTests
           executionSchemaTests
           collectiveSchemaTests
           isolationTests

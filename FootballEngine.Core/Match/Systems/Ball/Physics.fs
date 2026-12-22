@@ -30,8 +30,6 @@ module BallPhysics =
         let playerValue = uint64 (max 0 player)
         ActionId((tickValue <<< 32) ^^^ ((playerValue &&& 0xFFFFFFUL) <<< 8) ^^^ strikeTag kind)
 
-    let private vec3OfSpatial (p: Spatial) : Vec3 = { X = p.X; Y = p.Y; Z = p.Z }
-
     let createImpulse
         (actor: PlayerId)
         (origin: Vec3)

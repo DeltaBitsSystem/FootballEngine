@@ -8,6 +8,7 @@ open FootballEngine.Domain
 open FootballEngine.Domain.TransferNegotiation
 open FootballEngine.Icons
 open FootballEngine.Routing
+open FootballEngine.World.Supervisors
 open AppTypes
 open AppMsgs
 
@@ -47,46 +48,52 @@ module UpdateTransfer =
     let private manage (command: ManagerCommand) (gs: GameState) : Result<GameState, ManagerError> =
         ManagerCommands.handle WorldEngineConfig.defaults gs command
 
-    let private unavailableScouting =
+    let private unavailableScouting () =
         tr "El jugador o el scout ya no están disponibles." "The player or scout is no longer available."
 
-    let private invalidScoutingTerms =
-        tr
-            "Seleccioná jugador, scout, costo válido y plazo mayor a cero."
-            "Pick a player, a scout, a valid cost and a deadline above zero."
+    let private invalidScoutingTerms () =
+        tr "Elegí un jugador y un ojeador." "Pick a player and a scout."
 
     let private createScoutingAssignment (state: State) (gs: GameState) =
         let t = state.Transfer
 
-        match
-            t.ScoutingPlayerId,
-            t.ScoutingScoutId,
-            System.Decimal.TryParse t.ScoutingCostText,
-            System.Int32.TryParse t.ScoutingDaysText
-        with
-        | Some playerId, Some scoutId, (true, cost), (true, days) ->
-            match manage (AssignScouting(playerId, scoutId, Money.ofDecimal cost, days)) gs with
-            | Error(ScoutingRefused reason) -> scoutingError (string reason) state
-            | Error InvalidScoutingTerms -> scoutingError invalidScoutingTerms state
-            | Error _ -> scoutingError unavailableScouting state
+        match t.ScoutingPlayerId, t.ScoutingScoutId with
+        | Some playerId, Some scoutId ->
+            match manage (AssignScouting(playerId, scoutId, t.ScoutingDays)) gs with
+            | Error(ScoutingRefused _) ->
+                scoutingError
+                    (tr "La caja del club no alcanza para el encargo." "The club cannot cover the assignment.")
+                    state
+            | Error ScoutBusy ->
+                scoutingError
+                    (tr "Ese ojeador ya está siguiendo a otro jugador." "That scout is already watching another player.")
+                    state
+            | Error InvalidScoutingTerms -> scoutingError (invalidScoutingTerms ()) state
+            | Error _ -> scoutingError (unavailableScouting ()) state
             | Ok newGs ->
-                let next =
-                    { state with
-                        Mode = InGame(newGs, managerEmployment newGs)
-                        Transfer =
-                            { t with
-                                ScoutingPlayerId = None
-                                ScoutingScoutId = None
-                                ScoutingCostText = ""
-                                ScoutingDaysText = "" } }
+                let scoutName =
+                    gs.Staff |> Map.tryFind scoutId |> Option.map _.Name |> Option.defaultValue ""
 
-                next
+                let playerName =
+                    gs.Players
+                    |> Map.tryFind playerId
+                    |> Option.map _.Name
+                    |> Option.defaultValue ""
+
+                { state with
+                    Mode = InGame(newGs, managerEmployment newGs)
+                    Transfer =
+                        { t with
+                            ScoutingPlayerId = None
+                            ScoutingScoutId = None } }
                 |> pushNotification
                     ClubIcon.scouting
                     (tr "Encargo creado" "Assignment created")
-                    (tr "El encargo quedó confirmado en el mercado." "The assignment is confirmed in the market."),
+                    (tr
+                        $"{scoutName} sigue a {playerName} durante {t.ScoutingDays} días."
+                        $"{scoutName} watches {playerName} for {t.ScoutingDays} days."),
                 SimHelpers.saveCmdForState state newGs state.WorldClock state.SaveSettings
-        | _ -> scoutingError invalidScoutingTerms state
+        | _ -> scoutingError (invalidScoutingTerms ()) state
 
     let private buildClubNameCache (gs: GameState) : Map<PlayerId, string> =
         gs.Players
@@ -105,28 +112,27 @@ module UpdateTransfer =
         | Attackers, ST -> true
         | _ -> false
 
-    let private matchesFilter (filter: TransferFilter) (p: Player) = isPositionInFilter filter p.Position
+    // Sorted by what the manager believes, never by the hidden rating: the order of the list would give it away.
+    let private applySort (sortBy: SortField) (asc: bool) (players: PlayerSight list) =
+        let level (sight: PlayerSight) = PlayerSight.middle sight.Skill
 
-    let private applySort (sortBy: SortField) (asc: bool) (players: Player list) =
         match sortBy, asc with
-        | ByName, true -> players |> List.sortBy _.Name
-        | ByName, false -> players |> List.sortByDescending _.Name
-        | ByCA, true -> players |> List.sortBy _.CurrentSkill
-        | ByCA, false -> players |> List.sortByDescending _.CurrentSkill
-        | ByValue, true -> players |> List.sortBy (fun p -> Player.playerValue p.CurrentSkill)
-        | ByValue, false -> players |> List.sortByDescending (fun p -> Player.playerValue p.CurrentSkill)
-        | ByAge, true -> players |> List.sortByDescending _.Birthday
-        | ByAge, false -> players |> List.sortBy _.Birthday
-        | ByPosition, true -> players |> List.sortBy _.Position
-        | ByPosition, false -> players |> List.sortByDescending _.Position
+        | ByName, true -> players |> List.sortBy _.Player.Name
+        | ByName, false -> players |> List.sortByDescending _.Player.Name
+        | (ByCA | ByValue), true -> players |> List.sortBy level
+        | (ByCA | ByValue), false -> players |> List.sortByDescending level
+        | ByAge, true -> players |> List.sortByDescending _.Player.Birthday
+        | ByAge, false -> players |> List.sortBy _.Player.Birthday
+        | ByPosition, true -> players |> List.sortBy _.Player.Position
+        | ByPosition, false -> players |> List.sortByDescending _.Player.Position
 
     let private applyFilters (t: TransferState) =
         let query = t.SearchQuery.Trim().ToLowerInvariant()
 
         t.CachedPlayers
-        |> List.filter (fun p ->
-            matchesFilter t.PositionFilter p
-            && (query = "" || p.Name.ToLowerInvariant().Contains(query)))
+        |> List.filter (fun sight ->
+            isPositionInFilter t.PositionFilter sight.Player.Position
+            && (query = "" || sight.Player.Name.ToLowerInvariant().Contains(query)))
         |> applySort t.SortBy t.SortAsc
 
     let private withFilteredPlayers (t: TransferState) =
@@ -134,58 +140,17 @@ module UpdateTransfer =
             FilteredPlayers = applyFilters t
             Page = 0 }
 
-    let private buildCacheAsync (gs: GameState) =
-        Task.Run(fun () ->
-            let clubNameCache = buildClubNameCache gs
+    /// Every player the user could sign, as he sees them, with the club each one plays for.
+    let marketOf (gs: GameState) : PlayerSight list * Map<PlayerId, string> =
+        let read = PlayerSight.reader (PlayerEye.scoutingRules ()) gs
 
-            let players =
-                gs.Players
-                |> Map.toList
-                |> List.map snd
-                |> List.filter (fun p -> Player.clubOf p |> Option.forall (fun clubId -> clubId <> gs.UserClubId))
+        let players =
+            gs.Players.Values
+            |> Seq.filter (fun p -> Player.clubOf p |> Option.forall (fun clubId -> clubId <> gs.UserClubId))
+            |> Seq.map read
+            |> List.ofSeq
 
-            players, clubNameCache)
-
-    let private recordTransfer (p: Player) (buyer: Club) (seller: Club) (fee: Money) (season: int) (t: TransferState) =
-        { t with
-            TransferHistory =
-                { PlayerId = p.Id
-                  PlayerName = p.Name
-                  FromClubName = seller.Name
-                  ToClubName = buyer.Name
-                  Fee = fee
-                  Season = season }
-                :: t.TransferHistory }
-
-    let private completeTransferAndSave
-        (p: Player)
-        (buyer: Club)
-        (seller: Club)
-        (fee: Money)
-        (_negId: int)
-        (gs: GameState)
-        (state: State)
-        : State * Cmd<Msg> =
-        let t = state.Transfer
-
-        let updatedTransfer =
-            { t with
-                ActiveNegotiationId = None
-                PendingOffer = None
-                CachedPlayers = t.CachedPlayers |> List.filter (fun x -> x.Id <> p.Id)
-                FilteredPlayers = t.FilteredPlayers |> List.filter (fun x -> x.Id <> p.Id) }
-            |> recordTransfer p buyer seller fee gs.Season
-
-        { state with
-            Mode = InGame(gs, managerEmployment gs)
-            Transfer = updatedTransfer }
-        |> pushNotification
-            NotificationIcons.win
-            (tr "Fichaje cerrado" "Transfer complete")
-            (tr
-                $"{p.Name} firmó con {buyer.Name} por {Formatters.money fee}."
-                $"{p.Name} signed for {buyer.Name} for {Formatters.money fee}."),
-        SimHelpers.saveCmdForState state gs state.WorldClock state.SaveSettings
+        players, buildClubNameCache gs
 
     /// Applies a market command; the rules live in `Transfers`, so a screen only decides what to tell the user.
     let private run (command: TransferCommand) (gs: GameState) : Result<GameState, TransferError> =
@@ -233,7 +198,7 @@ module UpdateTransfer =
             withGame (fun gs ->
                 { state with
                     State.Transfer.IsLoading = true },
-                Cmd.OfTask.perform (fun () -> buildCacheAsync gs) () (fun (players, cache) ->
+                Cmd.OfTask.perform (fun () -> Task.Run(fun () -> marketOf gs)) () (fun (players, cache) ->
                     TransferMsg(Loaded(players, cache))))
 
         | Loaded(players, cache) ->
@@ -292,17 +257,6 @@ module UpdateTransfer =
             { state with
                 State.Transfer.SelectedPlayerId = Some pid }
             |> pushRoute (Route.Transfers(TransferRoute.Player pid)),
-            Cmd.none
-
-        | WatchToggle pid ->
-            let updated =
-                if List.contains pid t.WatchlistIds then
-                    t.WatchlistIds |> List.filter ((<>) pid)
-                else
-                    pid :: t.WatchlistIds
-
-            { state with
-                State.Transfer.WatchlistIds = updated },
             Cmd.none
 
         | PageChange p -> { state with State.Transfer.Page = p }, Cmd.none
@@ -395,15 +349,29 @@ module UpdateTransfer =
                 Transfer = { t with ScoutingScoutId = scoutId } },
             Cmd.none
 
-        | SetScoutingCost value ->
+        | SetScoutingSearch value ->
             { state with
-                Transfer = { t with ScoutingCostText = value } },
+                Transfer = { t with ScoutingSearch = value } },
             Cmd.none
 
-        | SetScoutingDays value ->
+        | SetScoutingDays days ->
             { state with
-                Transfer = { t with ScoutingDaysText = value } },
+                Transfer = { t with ScoutingDays = days } },
             Cmd.none
+
+        | ScoutPlayer playerId ->
+            withGame (fun gs ->
+                let scout =
+                    ManagerCommands.scoutingStaff gs
+                    |> List.tryFind (fun s -> ManagerCommands.isScoutFree gs s.Id)
+
+                { state with
+                    Transfer =
+                        { t with
+                            ScoutingPlayerId = Some playerId
+                            ScoutingScoutId = scout |> Option.map _.Id } }
+                |> pushRoute (Route.Scouting ScoutingRoute.Overview),
+                Cmd.none)
 
         | CreateScoutingAssignment -> withGame (createScoutingAssignment state)
 
@@ -440,6 +408,6 @@ module UpdateTransfer =
                                 PendingOffer =
                                     Some
                                         { PlayerId = playerId
-                                          Fee = Player.playerValue p.CurrentSkill
-                                          Salary = suggestedSalary p } } },
+                                          Fee = PlayerSight.worth (PlayerEye.reader gs p)
+                                          Salary = PlayerSight.wage (PlayerEye.reader gs p) } } },
                     Cmd.none)

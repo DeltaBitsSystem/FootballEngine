@@ -32,7 +32,3 @@ module WorldClockOps =
     let consumeWork (work: ScheduledWork list) (clock: WorldClock) =
         { clock with
             ConsumedWork = work |> List.map _.Id |> Set.ofList |> Set.union clock.ConsumedWork }
-
-    let appendTrace (trace: WorldPhaseTrace) (clock: WorldClock) =
-        { clock with
-            PhaseHistory = clock.PhaseHistory @ [ trace ] }

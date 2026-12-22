@@ -13,14 +13,6 @@ type StaffGrade =
 
 module StaffGrade =
 
-    let toString =
-        function
-        | A -> "A"
-        | B -> "B"
-        | C -> "C"
-        | D -> "D"
-        | F -> "F"
-
     let color =
         function
         | A -> "#00d492"

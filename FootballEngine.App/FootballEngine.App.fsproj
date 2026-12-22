@@ -8,8 +8,9 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <Compile Include="Settings\AppPaths.fs"/>
         <Compile Include="Database\JsonCodec.fs"/>
-        <Compile Include="Database\SaveMigrations.fs"/>
+        <Compile Include="Database\SaveFormat.fs"/>
         <Compile Include="Database\SnapshotRepository.fs"/>
         <Compile Include="Settings\SettingsStorage.fs"/>
         <Compile Include="AppState\Icons.fs"/>
@@ -21,6 +22,8 @@
         <Compile Include="MatchContracts\ViewerQualitySelection.fs"/>
         <Compile Include="AppState\Types.fs"/>
         <Compile Include="AppState\Msg.fs"/>
+        <Compile Include="Presentation\Localization.fs"/>
+        <Compile Include="AppState\SimHelpers.fs"/>
         <Compile Include="MatchContracts\MatchVisualTypes.fs"/>
         <Compile Include="MatchContracts\MatchCamera.fs"/>
         <Compile Include="MatchContracts\MatchProjection.fs"/>
@@ -54,12 +57,11 @@
         <Compile Include="AppState\ReplayMoments.fs"/>
         <Compile Include="AppState\MatchRuntime.fs"/>
         <Compile Include="AppState\ModEditorPackage.fs"/>
-        <Compile Include="Presentation\Localization.fs"/>
         <Compile Include="Presentation\CausePhrases.fs"/>
         <Compile Include="Presentation\Theme.fs"/>
         <Compile Include="Presentation\ClubIdentity.fs"/>
         <Compile Include="Presentation\Formatters.fs"/>
-        <Compile Include="Presentation\LineupPresenter.fs"/>
+        <Compile Include="Presentation\PlayerEye.fs"/>
         <Compile Include="Presentation\ProjectText.fs"/>
         <Compile Include="Presentation\NewsText.fs"/>
         <Compile Include="Presentation\StadiumText.fs"/>
@@ -77,7 +79,6 @@
         <Compile Include="AppState\Slices\CalendarSlice.fs"/>
         <Compile Include="AppState\Slices\MatchSlice.fs"/>
         <Compile Include="AppState\Slices\ScoutingSlice.fs"/>
-        <Compile Include="AppState\Slices\SettingsSlice.fs"/>
         <Compile Include="AppState\CareerFlow.fs"/>
         <Compile Include="AppState\UpdateSetup.fs"/>
         <Compile Include="AppState\UpdateSim.fs"/>

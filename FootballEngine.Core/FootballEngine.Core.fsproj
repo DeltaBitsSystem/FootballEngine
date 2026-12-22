@@ -68,7 +68,6 @@
     <Compile Include="Domain\Contracts.fs"/>
     <Compile Include="Domain\Selection.fs"/>
     <Compile Include="Domain\WorldNews.fs"/>
-    <Compile Include="Domain\AutosaveQueue.fs"/>
     <Compile Include="Domain\Transfer.fs"/>
     <Compile Include="Domain\Transfers.fs"/>
     <Compile Include="Domain\ManagerCommands.fs"/>
@@ -106,7 +105,7 @@
     <Compile Include="Match\Config\ConfigValidation.fs"/>
     <Compile Include="Match\Config\WeightMerge.fs"/>
     <Compile Include="Settings\UserSettings.fs"/>
-    <Compile Include="Match\Config\WeightMerge.Settings.fs"/>
+    <Compile Include="Match\Config\CareerBalance.fs"/>
     <Compile Include="Match\Config\EffectiveConfig.fs"/>
      <Compile Include="Match\Stepper\Scheduler.fs"/>
        <Compile Include="Match\Shared.fs"/>
@@ -221,6 +220,7 @@
     <Compile Include="World\Supervisors\YouthSupervisor.fs"/>
     <Compile Include="World\Supervisors\FinanceSupervisor.fs"/>
     <Compile Include="World\Supervisors\ScoutingSupervisor.fs"/>
+    <Compile Include="World\Supervisors\PlayerSight.fs"/>
     <Compile Include="World\Phases\MatchContextBuilder.fs"/>
     <Compile Include="World\Phases\QuickMatch.fs"/>
     <Compile Include="World\Phases\MatchPhase.fs"/>

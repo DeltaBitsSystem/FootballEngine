@@ -2,37 +2,6 @@ namespace FootballEngine.Domain
 
 open FootballEngine
 
-/// World rules are domain data so the domain never depends on the match engine.
-[<Struct>]
-type WorldEconomyConfig =
-    { BaseCurrency: string
-      WeeklyWageReviewDays: int
-      MinimumReserve: Money }
-
-[<Struct>]
-type DevelopmentConfig =
-    { WeeklyTrainingDays: int
-      MaximumPotential: int
-      DeclineStartAge: int }
-
-[<Struct>]
-type RelationshipsConfig =
-    { MoraleDecayPerWeek: float
-      ChemistryGainPerMatch: float
-      ChemistryLossPerConflict: float }
-
-[<Struct>]
-type AiConfig =
-    { DecisionCadenceDays: int
-      MaxParallelAgents: int
-      KnowledgeHorizonDays: int }
-
-[<Struct>]
-type MemoryRetentionConfig =
-    { ScoutingDays: int
-      RivalTacticsDays: int
-      MatchTraceDays: int }
-
 /// Tuning for the World Pulse story engine: the stories, the board and fans pressure and the job market.
 [<Struct>]
 type WorldPulseConfig =
@@ -1293,20 +1262,24 @@ module RivalryConfig =
 /// is what happens to a club that stays insolvent at a month end.
 [<Struct>]
 type BoardConfig =
-    { PatienceSackShift: int
-      PatienceMatchesShift: int
-      PatienceMean: float
-      PatienceSd: float
-      AmbitionFloor: float
-      AmbitionSpan: float
-      AmbitionSd: float
-      AmbitionWinLeagueMin: int
-      AmbitionLift: int
-      AmbitionLower: int
-      PromotionRankMargin: int
-      AdministrationPointDeduction: int
-      AdministrationCooldownSeasons: int
-      AdministrationWageCeiling: float }
+    {
+        PatienceSackShift: int
+        PatienceMatchesShift: int
+        /// Confidence points the user's board gives beyond an AI club's: the difficulty of a career moves it.
+        UserLeniency: int
+        PatienceMean: float
+        PatienceSd: float
+        AmbitionFloor: float
+        AmbitionSpan: float
+        AmbitionSd: float
+        AmbitionWinLeagueMin: int
+        AmbitionLift: int
+        AmbitionLower: int
+        PromotionRankMargin: int
+        AdministrationPointDeduction: int
+        AdministrationCooldownSeasons: int
+        AdministrationWageCeiling: float
+    }
 
 module BoardConfig =
 
@@ -1315,6 +1288,8 @@ module BoardConfig =
           PatienceSackShift = 10
           // The matches a board waits before it can sack moves by 4 either way, so patience changes the timing, not just the line.
           PatienceMatchesShift = 4
+          // By default the user is judged by the same lines as every other coach.
+          UserLeniency = 0
           // Centred on the middle of the scale: most boards are neither patient nor demanding by default.
           PatienceMean = 50.0
           PatienceSd = 15.0
@@ -1344,6 +1319,10 @@ module BoardConfig =
               yield "WorldEngine.Board.PatienceSackShift must be >= 0"
           if config.PatienceMatchesShift < 0 then
               yield "WorldEngine.Board.PatienceMatchesShift must be >= 0"
+          // More than this would put the lines below zero or above the board's own warning, and either breaks the
+          // promise that a dismissal is announced.
+          if config.UserLeniency < -10 || config.UserLeniency > 10 then
+              yield "WorldEngine.Board.UserLeniency must be in [-10, 10]"
           if config.PatienceMean < 0.0 || config.PatienceMean > 100.0 then
               yield "WorldEngine.Board.PatienceMean must be in [0, 100]"
           if config.PatienceSd < 0.0 || config.AmbitionSd < 0.0 then
@@ -1805,6 +1784,14 @@ type ScoutingConfig =
         YoungMaxAge: int
         /// From this age on, decline is the story a report tells.
         VeteranMinAge: int
+        /// What one day of a scout on the road costs the club.
+        DailyCost: Money
+        /// Half-width, in skill points, of what can be told about a player nobody has scouted.
+        HearsayHalfWidth: int
+        /// Half-width, on the 1 to 20 scale, of an attribute of a player nobody has scouted.
+        HearsayAttributeHalfWidth: int
+        /// Days of watching that seeing your own player in training is worth when his potential is judged.
+        OwnPlayerDays: int
     }
 
 module ScoutingConfig =
@@ -1823,7 +1810,17 @@ module ScoutingConfig =
           // Players under 23 are still growing, so a rating for them is a projection rather than a measurement.
           YoungMaxAge = 23
           // From 31 a player's decline is the main question a report answers.
-          VeteranMinAge = 31 }
+          VeteranMinAge = 31
+          // Two weeks on one player cost about a week of a squad player's wage: cheap next to a bad signing, not free.
+          DailyCost = 1_500m<eur>
+          // Worse than the poorest week-long report by an average scout, so any report is worth having, yet narrow
+          // enough to tell a star from a reserve by reputation alone.
+          HearsayHalfWidth = 16
+          // Three points either way keeps the shape of a player readable without giving away the number.
+          HearsayAttributeHalfWidth = 3
+          // Four weeks of daily training: the staff know their own better than any report, but nobody reads a
+          // ceiling exactly.
+          OwnPlayerDays = 28 }
 
     let validate (config: ScoutingConfig) : string list =
         [ if config.BaseHalfWidth <= 0.0 then
@@ -1837,7 +1834,15 @@ module ScoutingConfig =
           if config.FormSwing < 0 then
               yield "WorldEngine.Scouting.FormSwing must be >= 0"
           if config.YoungMaxAge < 0 || config.VeteranMinAge <= config.YoungMaxAge then
-              yield "WorldEngine.Scouting age bands must satisfy 0 <= YoungMaxAge < VeteranMinAge" ]
+              yield "WorldEngine.Scouting age bands must satisfy 0 <= YoungMaxAge < VeteranMinAge"
+          if config.DailyCost < 0m<eur> then
+              yield "WorldEngine.Scouting.DailyCost must be >= 0"
+          if config.HearsayHalfWidth < config.MinHalfWidth then
+              yield "WorldEngine.Scouting.HearsayHalfWidth must be >= MinHalfWidth"
+          if config.HearsayAttributeHalfWidth < 0 then
+              yield "WorldEngine.Scouting.HearsayAttributeHalfWidth must be >= 0"
+          if config.OwnPlayerDays < 1 then
+              yield "WorldEngine.Scouting.OwnPlayerDays must be >= 1" ]
 
 /// How a club of one model spends and sells. The shares scale the season budget the economy plans for every club; the
 /// selling terms scale the price the market would ask.
@@ -2535,11 +2540,6 @@ module WorldEngineConfig =
 /// system through the WorldContext the scheduler builds each day.
 type WorldConfig =
     {
-        Economy: WorldEconomyConfig
-        Development: DevelopmentConfig
-        Relationships: RelationshipsConfig
-        Ai: AiConfig
-        MemoryRetention: MemoryRetentionConfig
         /// The rules of the career world: calendar, economy, market, population, people and scouting.
         Engine: WorldEngineConfig
         /// The rules of the stories, board pressure and job market the world writes from what happened.
@@ -2549,62 +2549,9 @@ type WorldConfig =
 module WorldConfig =
 
     let defaults =
-        { Economy =
-            { BaseCurrency = "EUR"
-              WeeklyWageReviewDays = 7
-              MinimumReserve = Money.zero }
-          Development =
-            { WeeklyTrainingDays = 7
-              MaximumPotential = 200
-              DeclineStartAge = 31 }
-          Relationships =
-            { MoraleDecayPerWeek = 0.02
-              ChemistryGainPerMatch = 0.01
-              ChemistryLossPerConflict = 0.03 }
-          Ai =
-            { DecisionCadenceDays = 1
-              MaxParallelAgents = 1
-              KnowledgeHorizonDays = 30 }
-          MemoryRetention =
-            { ScoutingDays = 365
-              RivalTacticsDays = 180
-              MatchTraceDays = 90 }
-          Engine = WorldEngineConfig.defaults
+        { Engine = WorldEngineConfig.defaults
           Pulse = WorldPulseConfig.defaults }
 
     let validate (config: WorldConfig) : string list =
         [ yield! WorldEngineConfig.validate config.Engine
-          yield! WorldPulseConfig.validate config.Pulse
-          if System.String.IsNullOrWhiteSpace config.Economy.BaseCurrency then
-              yield "World.Economy.BaseCurrency must be non-empty"
-          if config.Economy.WeeklyWageReviewDays < 1 then
-              yield "World.Economy.WeeklyWageReviewDays must be >= 1"
-          if config.Economy.MinimumReserve < Money.zero then
-              yield "World.Economy.MinimumReserve must be >= 0"
-          if
-              config.Development.WeeklyTrainingDays < 1
-              || config.Development.WeeklyTrainingDays > 7
-          then
-              yield "World.Development.WeeklyTrainingDays must be in [1, 7]"
-          if config.Development.MaximumPotential < 1 then
-              yield "World.Development.MaximumPotential must be >= 1"
-          if config.Development.DeclineStartAge < 25 then
-              yield "World.Development.DeclineStartAge must be >= 25"
-          if config.Relationships.MoraleDecayPerWeek < 0.0 then
-              yield "World.Relationships.MoraleDecayPerWeek must be >= 0"
-          if config.Relationships.ChemistryGainPerMatch < 0.0 then
-              yield "World.Relationships.ChemistryGainPerMatch must be >= 0"
-          if config.Relationships.ChemistryLossPerConflict < 0.0 then
-              yield "World.Relationships.ChemistryLossPerConflict must be >= 0"
-          if config.Ai.DecisionCadenceDays < 1 then
-              yield "World.Ai.DecisionCadenceDays must be >= 1"
-          if config.Ai.MaxParallelAgents < 1 then
-              yield "World.Ai.MaxParallelAgents must be >= 1"
-          if config.Ai.KnowledgeHorizonDays < 0 then
-              yield "World.Ai.KnowledgeHorizonDays must be >= 0"
-          if config.MemoryRetention.ScoutingDays < 1 then
-              yield "World.MemoryRetention.ScoutingDays must be >= 1"
-          if config.MemoryRetention.RivalTacticsDays < 1 then
-              yield "World.MemoryRetention.RivalTacticsDays must be >= 1"
-          if config.MemoryRetention.MatchTraceDays < 1 then
-              yield "World.MemoryRetention.MatchTraceDays must be >= 1" ]
+          yield! WorldPulseConfig.validate config.Pulse ]

@@ -14,7 +14,8 @@
         <Compile Include="Views\Ui\Icons.fs"/>
         <Compile Include="Views\Ui\Components.fs"/>
         <Compile Include="Views\Navigation.fs"/>
-        <Compile Include="Views\Pages\Placeholder.fs"/>
+        <Compile Include="Views\Pages\LineupStatus.fs"/>
+        <Compile Include="Views\Pages\RivalCard.fs"/>
         <Compile Include="Views\Pages\Home.fs"/>
         <Compile Include="Views\Pages\Squad.fs"/>
         <Compile Include="Views\Pages\Tactics.fs"/>
@@ -28,9 +29,9 @@
         <Compile Include="Views\Pages\Finances.fs"/>
         <Compile Include="Views\Pages\Training.fs"/>
         <Compile Include="Views\Pages\Scouting.fs"/>
+        <Compile Include="Views\Pages\Settings.fs"/>
         <Compile Include="Views\Pages\Setup.fs"/>
         <Compile Include="Views\Pages\Transfers.fs"/>
-        <Compile Include="Views\Pages\Settings.fs"/>
         <Compile Include="Views\Pages\ModEditor.fs"/>
         <Compile Include="Views\Pages\EntityProfiles.fs"/>
         <Compile Include="Views\Pages\MatchView.fs"/>
@@ -41,6 +42,7 @@
         <Compile Include="Shots\StartSmoke.fs"/>
         <Compile Include="Shots\LoadSmoke.fs"/>
         <Compile Include="Shots\AdvanceSmoke.fs"/>
+        <Compile Include="Shots\FlowBench.fs"/>
         <Compile Include="Program.fs"/>
     </ItemGroup>
 

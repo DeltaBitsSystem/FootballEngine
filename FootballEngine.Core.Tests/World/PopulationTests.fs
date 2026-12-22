@@ -176,7 +176,7 @@ module PopulationTests =
 
                   let rolled =
                       WorldRunner.advanceToNextSeasonWithBalance
-                          (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None)
+                          (FootballEngine.Core.Match.CareerBalance.forSave None)
                           (WorldClockOps.init ())
                           gs
 
@@ -853,8 +853,7 @@ module PopulationTests =
               <| fun _ ->
                   let gs0 = world.Value
 
-                  let balance =
-                      FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
+                  let balance = FootballEngine.Core.Match.CareerBalance.forSave None
 
                   // The fixture world has one league, where nothing can move. A second tier of four clubs makes the
                   // swap real: the top sends its bottom two down and the second tier sends its top two up.

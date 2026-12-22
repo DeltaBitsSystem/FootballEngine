@@ -393,27 +393,6 @@ module ContactDynamics =
 
         scratch.BallCandidateMask <- mask
 
-    /// The pair counterpart of markBallCandidates: a body moves at most |v|·T + ½|a|·T over the rest of the tick
-    /// (pitch clamping only shortens it), so pairs further apart than both reaches and both such paths cannot pass
-    /// findEarliest's per-segment bound in any segment. Only those pairs are scanned, in the same order.
-    let private bodyTravel (scratch: ContactScratch) remaining a =
-        let vx, vy = scratch.VelocityX[a], scratch.VelocityY[a]
-        let ax, ay = scratch.AccelerationX[a], scratch.AccelerationY[a]
-
-        let vLen =
-            if vx = 0.0 && vy = 0.0 then
-                0.0
-            else
-                sqrt (vx * vx + vy * vy)
-
-        let aLen =
-            if ax = 0.0 && ay = 0.0 then
-                0.0
-            else
-                sqrt (ax * ax + ay * ay)
-
-        scratch.Travel[a] <- vLen * remaining + 0.5 * aLen * remaining * remaining
-
     let private markPairMasks (scratch: ContactScratch) =
         let count = scratch.Count
         let bodyReach = scratch.BodyReach
@@ -1234,12 +1213,6 @@ module ContactDynamics =
             struct (alongAcceleration * ux + acrossX * acrossFactor,
                     alongAcceleration * uy + acrossY * acrossFactor,
                     total * share)
-
-    let private supportOf (frame: TeamFrame) slot =
-        if frame.PosZ[slot] > 0.0f || frame.VelZ[slot] > 0.0f then
-            BodySupport.NoBodySupport
-        else
-            BodySupport.DoubleFootSupport
 
     let private pinnedRestartExecutor (world: World) side slot =
         match world.State.Flow with

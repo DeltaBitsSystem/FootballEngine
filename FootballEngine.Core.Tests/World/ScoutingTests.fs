@@ -195,6 +195,65 @@ module WorldScoutingTests =
                               (plow <= p.PotentialSkill && p.PotentialSkill <= phigh)
                               $"potential {p.PotentialSkill} outside {plow}-{phigh} (player {i}, seed {seed})"
 
+              testCase
+                  "without a report the manager sees a wide range, with one a narrower one, and always the truth inside"
+              <| fun _ ->
+                  let gs = baseWorld ()
+
+                  let outsiders =
+                      contracted gs
+                      |> List.filter (fun p -> Player.clubOf p <> Some gs.UserClubId)
+                      |> List.truncate 200
+
+                  let hearsay = PlayerSight.reader config gs
+
+                  for p in outsiders do
+                      let sight = hearsay p
+                      let low, high = sight.Skill
+
+                      Expect.isTrue
+                          (low <= p.CurrentSkill && p.CurrentSkill <= high)
+                          $"skill {p.CurrentSkill} outside {low}-{high}"
+
+                      Expect.isNone sight.Potential "nobody judged his potential"
+                      let from, until = PlayerSight.attribute sight 3 p.Physical.Pace
+
+                      Expect.isTrue
+                          (from <= p.Physical.Pace && p.Physical.Pace <= until)
+                          $"pace {p.Physical.Pace} outside {from}-{until}"
+
+                  let exactCentres =
+                      outsiders
+                      |> List.filter (fun p -> PlayerSight.middle (hearsay p).Skill = p.CurrentSkill)
+                      |> List.length
+
+                  Expect.isLessThan exactCentres (outsiders.Length / 4) "the middle of the range does not give him away"
+
+                  let target = outsiders |> List.find (fun p -> p.CurrentSkill > 60)
+                  let scoutId, withScoutGs = withScout 15 gs
+                  let reported = commission 1 target.Id scoutId 14 withScoutGs |> onDay 14
+                  let seen = PlayerSight.reader config reported target
+                  let width (range: int * int) = snd range - fst range
+
+                  Expect.isLessThan (width seen.Skill) (width (hearsay target).Skill) "a report narrows the range"
+                  Expect.isSome seen.Potential "and judges how far he can go"
+
+              testCase "the manager reads his own players exactly today, but their potential only as a range"
+              <| fun _ ->
+                  let gs = baseWorld ()
+                  let read = PlayerSight.reader config gs
+
+                  for p in Roster.squadOf gs.UserClubId gs do
+                      let sight = read p
+                      Expect.equal sight.Skill (p.CurrentSkill, p.CurrentSkill) "his level is known"
+
+                      match sight.Potential with
+                      | None -> failtest "his staff have an opinion on every player of the squad"
+                      | Some(low, high) ->
+                          Expect.isTrue
+                              (low <= p.PotentialSkill && p.PotentialSkill <= high)
+                              $"potential {p.PotentialSkill} outside {low}-{high}"
+
               testCase "the same seed gives the same report"
               <| fun _ ->
                   let gs0 = baseWorld ()

@@ -111,8 +111,6 @@ module Distributions =
 
         k - 1
 
-    let exponential (lambda: float) : float = -log(1.0 - RNG.roll ()) / lambda
-
     let pickWeighted (weights: (float * 'a) list) : 'a =
         let total = weights |> List.sumBy fst
         let roll = RNG.uniform 0.0 total

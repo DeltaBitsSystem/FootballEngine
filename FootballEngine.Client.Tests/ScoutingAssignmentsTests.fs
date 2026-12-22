@@ -98,7 +98,15 @@ let tests =
               let secondRow = rowOf 2
 
               Expect.isSome firstRow.Knowledge "the due assignment shows the report it produced"
-              Expect.equal (ScoutingSlice.status firstRow) "Informe listo" "and is marked done"
+
+              Expect.equal
+                  (ScoutingSlice.status firstRow)
+                  (Localization.resolve TranslationKey.AssignmentReported [])
+                  "and is marked done"
 
               Expect.isNone secondRow.Knowledge "the open assignment does not inherit the first report"
-              Expect.equal (ScoutingSlice.status secondRow) "Asignado" "and is still assigned" ]
+
+              Expect.equal
+                  (ScoutingSlice.status secondRow)
+                  (Localization.resolve TranslationKey.AssignmentGiven [])
+                  "and is still assigned" ]

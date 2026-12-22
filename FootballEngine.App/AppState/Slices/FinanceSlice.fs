@@ -6,7 +6,6 @@ open FootballEngine.AppMsgs
 module FinanceSlice =
     let init: FinanceState =
         { SelectedOperationId = None
-          ShowObligations = true
           LedgerFilter = AllLedgerEntries
           LedgerSort = NewestLedgerFirst }
 
@@ -17,6 +16,3 @@ module FinanceSlice =
                 SelectedOperationId = operationId }
         | FinanceMsg.SetLedgerFilter filter -> { state with LedgerFilter = filter }
         | FinanceMsg.SetLedgerSort sort -> { state with LedgerSort = sort }
-        | FinanceMsg.ToggleObligations ->
-            { state with
-                ShowObligations = not state.ShowObligations }

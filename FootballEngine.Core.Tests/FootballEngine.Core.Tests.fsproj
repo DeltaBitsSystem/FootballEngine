@@ -108,7 +108,6 @@
     <Compile Include="Contracts\TrainingTests.fs"/>
     <Compile Include="Contracts\TacticsTests.fs"/>
     <Compile Include="Contracts\BoundaryTests.fs"/>
-    <Compile Include="Contracts\AutosaveQueueTests.fs"/>
     <Compile Include="Contracts\FinanceTests.fs"/>
      <Compile Include="Contracts\MatchSessionTests.fs"/>
      <Compile Include="Contracts\LiveSquadTests.fs"/>

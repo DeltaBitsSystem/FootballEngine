@@ -204,6 +204,14 @@ type PlayoffResolution =
       PromotionCandidates: ClubId list
       RelegationCandidates: ClubId list }
 
+/// What a place in a league table leads to at the end of the season.
+[<RequireQualifiedAccess>]
+type TableZone =
+    | Promotion
+    | Playoff
+    | Relegation
+    | Middle
+
 module Competition =
 
     let private emptyStanding clubId =
@@ -338,6 +346,29 @@ module Competition =
             | AutomaticRelegation _ -> 0
             | PlayoffRelegation n -> n)
 
+    /// What finishing at `place` means under the league's own rules. A playoff line covers one place more than its
+    /// slots on the outer side, the same span `resolvePlayoffs` draws its candidates from.
+    let zoneAt (comp: Competition) (place: int) : TableZone =
+        match comp.Type with
+        | NationalLeague(_, rules) ->
+            let autoPromotion = automaticPromotionSlots rules.Promotion
+            let playoffPromotion = playoffPromotionSlots rules.Promotion
+            let autoRelegation = automaticRelegationSlots rules.Relegation
+            let playoffRelegation = playoffRelegationSlots rules.Relegation
+            let fromBottom = comp.ClubIds.Length - place + 1
+
+            if place <= autoPromotion then
+                TableZone.Promotion
+            elif fromBottom <= autoRelegation then
+                TableZone.Relegation
+            elif playoffPromotion > 0 && place <= autoPromotion + playoffPromotion + 1 then
+                TableZone.Playoff
+            elif playoffRelegation > 0 && fromBottom <= autoRelegation + playoffRelegation + 1 then
+                TableZone.Playoff
+            else
+                TableZone.Middle
+        | _ -> TableZone.Middle
+
     /// Resolves movement from the final table. Playoff places are selected from
     /// the positions around the configured line, so a changed table changes the
     /// participants without changing the competition definition.
@@ -368,14 +399,8 @@ module Competition =
                       RelegationCandidates = relegationCandidates }
         | _ -> None
 
-    let unplayedFixtures (comp: Competition) =
-        comp.Fixtures |> Map.filter (fun _ f -> MatchFixture.isPending f)
-
     let isComplete (comp: Competition) =
         comp.Fixtures |> Map.forall (fun _ fixture -> fixture.Played)
-
-    let fixturesFor (clubId: ClubId) (comp: Competition) =
-        comp.Fixtures |> Map.filter (fun _ f -> MatchFixture.involves clubId f)
 
     let validateCalendar (comp: Competition) : Result<unit, CompetitionConflict list> =
         let participantSet = comp.ClubIds |> Set.ofList

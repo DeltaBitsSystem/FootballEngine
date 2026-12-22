@@ -100,25 +100,6 @@ module SeasonPhase =
             SeasonHistory = record :: gs.SeasonHistory }
 
 
-    let computeSeasonSummary (gs: GameState) : string list =
-        gs.Competitions
-        |> Map.tryFindKey (fun _ comp ->
-            match comp.Type, comp.Country with
-            | NationalLeague(LeagueLevel 0, _), Some c when c = gs.PrimaryCountry -> true
-            | _ -> false)
-        |> Option.bind (fun id -> gs.Competitions |> Map.tryFind id)
-        |> Option.map (fun competition ->
-            competition
-            |> Competition.rankedStandings
-            |> List.mapi (fun i (clubId, s) ->
-                let name =
-                    gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue "?"
-
-                $"{i + 1}. {name}  {s.Points}pts  {s.GoalsFor}-{s.GoalsAgainst}"))
-        |> Option.defaultValue []
-
-    // ── Pipeline de fin de temporada ───────────────────────────────────────
-
     /// A season of experience for every coach, and the rivalries nobody renewed fade.
     let private developCoaches (balance: FootballEngine.Core.Match.BalanceConfig) (state: GameState) : GameState =
         { state with

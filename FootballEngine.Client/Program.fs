@@ -13,14 +13,6 @@ open FootballEngine.Settings
 open FootballEngine.Routing
 open FootballEngine.Views
 
-let private loadSettings () =
-    try
-        match SettingsStorage.loadGlobalAsync () |> Async.RunSynchronously with
-        | Ok settings -> settings
-        | Error _ -> GlobalSettings.defaults
-    with _ ->
-        GlobalSettings.defaults
-
 let private loadResolved (settings: GlobalSettings) =
     match
         ModPackageFile.loadInstalledPackages
@@ -93,7 +85,7 @@ let private sceneSync (state: State) (scene: FootballEngine.Client.Match3D.Stadi
 
 [<EntryPoint>]
 let main args =
-    let settings = loadSettings ()
+    let settings = SettingsStorage.load ()
     let resolved = loadResolved settings
     let mutable shotsContext: Shots.Context option = None
 
@@ -138,6 +130,9 @@ let main args =
             Shots.goalCatalog seeds (Path.Combine(opts.Dir, "catalog.tsv")) demo
             exit 0)
 
+        seedsAfter "--flow-bench" 30
+        |> Option.iter (fun days -> exit (FlowBench.run days demo))
+
         seedsAfter "--match-corpus" 5
         |> Option.iter (fun count ->
             Shots.runCorpus count demo
@@ -147,9 +142,6 @@ let main args =
         printfn "[shots] demo career ready; capturing %d pages" opts.Pages.Length
     | Some _, None -> eprintfn "[shots] cannot build the demo career: resolved data is unavailable"
     | None, _ -> ()
-
-    if shotsContext.IsNone then
-        Db.initTables () |> Async.AwaitTask |> Async.RunSynchronously
 
     let wantsDemo =
         Array.contains "--demo" args
@@ -275,6 +267,7 @@ let main args =
         |> App.withTheme (fun _ ->
             Palette.sync ()
             Palette.theme ())
+        |> App.withScale (fun state -> float32 state.Settings.Appearance.UiScale)
         |> App.withScene
             (fun gpu ->
                 let scene =
@@ -315,4 +308,16 @@ let main args =
             |> App.withAutomation (AdvanceSmoke.script (automationDirectory "--smoke-advance" "fe-advance"))
         | None, false, false -> app
 
-    app |> App.run
+    let exitCode = app |> App.run
+
+    // The window is gone but the last save may still be on its way to disk, and the process must not end under it. The
+    // bound keeps a stuck disk from leaving an invisible process behind.
+    MatchRuntime.disposeAll ()
+
+    try
+        if not (Db.waitForInFlightWrites().Wait(TimeSpan.FromSeconds 20.0)) then
+            eprintfn "[save] the last save did not finish in time"
+    with :? AggregateException as error ->
+        eprintfn $"[save] the last save failed: {error.GetBaseException().Message}"
+
+    exitCode

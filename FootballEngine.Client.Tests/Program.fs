@@ -16,7 +16,7 @@ let main argv =
         (testList
             "FootballEngine.Client"
             [ tests
-              SaveMigrationTests.tests
+              SaveFormatTests.tests
               routingTests
               NewsPageTests.tests
               ProjectTextTests.tests

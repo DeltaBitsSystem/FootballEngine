@@ -15,7 +15,6 @@ open FootballEngine.LiveMatch
 
 module UpdateSim =
 
-    let private addLog = AppTypes.addLog
     let private pushNotification = AppTypes.pushNotification
     let private saveCmd = SimHelpers.saveCmdForState
     let private primaryLeagueId = SimHelpers.primaryLeagueId
@@ -29,7 +28,19 @@ module UpdateSim =
             && MatchFixture.isPending fixture
             && MatchFixture.involves gs.UserClubId fixture)
 
-    let private userMatchNotif (gs: GameState) (fixture: MatchFixture) (state: State) =
+    /// What the result moved for the user, so a match never ends in silence: what the board, the stands and the
+    /// dressing room thought before and after.
+    let private consequences (before: GameState) (after: GameState) : string list =
+        match before.Clubs |> Map.tryFind before.UserClubId, after.Clubs |> Map.tryFind after.UserClubId with
+        | Some was, Some now ->
+            [ TranslationKey.ConsequenceBoard, was.BoardConfidence, now.BoardConfidence
+              TranslationKey.ConsequenceFans, was.FansMood, now.FansMood
+              TranslationKey.ConsequenceMorale, was.Morale, now.Morale ]
+            |> List.filter (fun (_, from, until) -> from <> until)
+            |> List.map (fun (key, from, until) -> Localization.resolve key [ "from", string from; "to", string until ])
+        | _ -> []
+
+    let private userMatchNotif (before: GameState) (gs: GameState) (fixture: MatchFixture) (state: State) =
         match fixture.HomeScore, fixture.AwayScore with
         | Some h, Some a when MatchFixture.involves gs.UserClubId fixture ->
             let isHome = fixture.HomeClubId = gs.UserClubId
@@ -40,11 +51,11 @@ module UpdateSim =
 
             let outcome, icon =
                 if userScore > oppScore then
-                    "WIN", NotificationIcons.win
+                    TranslationKey.ResultWon, NotificationIcons.win
                 elif userScore < oppScore then
-                    "LOSS", NotificationIcons.loss
+                    TranslationKey.ResultLost, NotificationIcons.loss
                 else
-                    "DRAW", NotificationIcons.draw
+                    TranslationKey.ResultDrawn, NotificationIcons.draw
 
             let goals =
                 fixture.Events
@@ -58,20 +69,22 @@ module UpdateSim =
                         |> Option.map (fun p -> $"{p.Name} {minutes}'")
                     | _ -> None)
 
-            let body =
-                if goals.IsEmpty then
-                    "No goal events recorded."
-                else
-                    String.concat " · " goals
-
             let title =
-                $"{outcome}  {clubName fixture.HomeClubId} {h}-{a} {clubName fixture.AwayClubId}"
+                Localization.resolve
+                    outcome
+                    [ "score", $"{clubName fixture.HomeClubId} {h}-{a} {clubName fixture.AwayClubId}" ]
 
-            state |> pushNotification icon title body
+            state
+            |> pushNotification icon title (String.concat " · " (goals @ consequences before gs))
         | _ -> state
 
-    let private applyMatchNotifs (gs: GameState) (fixtures: (MatchId * MatchFixture) list) (state: State) =
-        fixtures |> List.fold (fun acc (_, f) -> userMatchNotif gs f acc) state
+    let private applyMatchNotifs
+        (before: GameState)
+        (gs: GameState)
+        (fixtures: (MatchId * MatchFixture) list)
+        (state: State)
+        =
+        fixtures |> List.fold (fun acc (_, f) -> userMatchNotif before gs f acc) state
 
     let private userFinishingLine (gs: GameState) (leagueId: CompetitionId) (userClubId: ClubId) =
         gs.Competitions
@@ -81,8 +94,13 @@ module UpdateSim =
 
             ranked
             |> List.tryFindIndex (fun (id, _) -> id = userClubId)
-            |> Option.map (fun idx -> $"Season ended - finished {idx + 1}/{ranked.Length}"))
-        |> Option.toList
+            |> Option.map (fun index ->
+                Localization.resolve
+                    TranslationKey.SeasonFinish
+                    [ "place", string (index + 1)
+                      "clubs", string ranked.Length
+                      "league", comp.Name ]))
+        |> Option.defaultValue ""
 
     let private leagueChangeNotif (prevGs: GameState) (newGs: GameState) (userClubId: ClubId) =
         let levelOf (gs: GameState) =
@@ -95,16 +113,17 @@ module UpdateSim =
                 | _ -> None)
 
         match levelOf prevGs, levelOf newGs with
-        | Some(old, _), Some(nw, league) when nw < old -> Some("Promoted!", $"Promoted to {league}")
-        | Some(old, _), Some(nw, league) when nw > old -> Some("Relegated", $"Relegated to {league}")
+        | Some(old, _), Some(nw, league) when nw < old ->
+            Some(NotificationIcons.promotion, TranslationKey.SeasonPromoted, league)
+        | Some(old, _), Some(nw, league) when nw > old ->
+            Some(NotificationIcons.relegation, TranslationKey.SeasonRelegated, league)
         | _ -> None
 
     let private applyDayResult (result: DayResult) (state: State) =
-        let logs =
-            if result.Logs.IsEmpty then
-                []
-            else
-                $"{result.PlayedMatches.Length} matches played" :: result.Logs
+        let before =
+            match state.Mode with
+            | InGame(gs, _) -> gs
+            | _ -> result.GameState
 
         let nextState =
             { state with
@@ -112,9 +131,8 @@ module UpdateSim =
                 IsProcessing = false
                 WorldClock = result.WorldClock
                 SaveStatus = SaveIdle
-                PersistenceRequestId = state.PersistenceRequestId + 1UL
-                LogMessages = logs @ state.LogMessages |> List.truncate 30 }
-            |> applyMatchNotifs result.GameState result.PlayedMatches
+                PersistenceRequestId = state.PersistenceRequestId + 1UL }
+            |> applyMatchNotifs before result.GameState result.PlayedMatches
 
         match state.PrevUserClubSkills, state.PrevUserClubStatus with
         | Some prevSkills, Some prevStatus ->
@@ -137,12 +155,12 @@ module UpdateSim =
 
     let private applySeasonResult (result: SeasonResult) (state: State) =
         let userLine =
-            userFinishingLine result.SeasonFinalGs state.SelectedLeagueId result.NextSeasonGs.UserClubId
+            // The league he played in, not the one the home page happens to be showing.
+            let club = result.SeasonFinalGs.UserClubId
 
-        let messages =
-            $"Season {result.NextSeasonGs.Season} begins" :: userLine @ result.Summary
-
-        let seasonBody = userLine |> String.concat " · "
+            SimHelpers.leagueOf result.SeasonFinalGs club
+            |> Option.map (fun league -> userFinishingLine result.SeasonFinalGs league club)
+            |> Option.defaultValue ""
 
         let seasonStartMsg =
             InboxMessages.generateSeasonStartMessage result.NextSeasonGs.CurrentDate result.NextSeasonGs.Season
@@ -198,18 +216,35 @@ module UpdateSim =
             { stateWithInbox with
                 IsProcessing = false
                 SelectedLeagueId = primaryLeagueId result.NextSeasonGs
-                WorldClock = result.NextSeasonClock
-                LogMessages = messages @ stateWithInbox.LogMessages |> List.truncate 50 }
+                WorldClock = result.NextSeasonClock }
             |> pushNotification
                 NotificationIcons.seasonComplete
-                $"Season {result.NextSeasonGs.Season - 1} Complete"
-                seasonBody
+                (Localization.resolve
+                    TranslationKey.SeasonComplete
+                    [ "season", string (result.NextSeasonGs.Season - 1) ])
+                userLine
 
         match leagueChangeNotif prevGs result.NextSeasonGs result.NextSeasonGs.UserClubId with
-        | Some(title, body) when title = "Promoted!" ->
-            nextState |> pushNotification NotificationIcons.promotion title body
-        | Some(title, body) -> nextState |> pushNotification NotificationIcons.relegation title body
+        | Some(icon, key, league) ->
+            nextState
+            |> pushNotification icon (Localization.resolve key [ "league", league ]) userLine
         | None -> nextState
+
+    /// The career as it stands, messages included. An advance saves once, where it stops: the days in between can be
+    /// played again from the last save with the same result.
+    let private saveNow (state: State) : Cmd<Msg> =
+        match state.Mode with
+        | InGame(gs, _) -> saveCmd state gs state.WorldClock state.SaveSettings
+        | _ -> Cmd.none
+
+    let private balanceOf (state: State) =
+        CareerBalance.forSave (Some state.SaveSettings)
+
+    /// A market left on screen while a day passes is read again, so prices, moves and reports are today's.
+    let private refreshMarket (state: State) : Cmd<Msg> =
+        match state.Navigation.Current with
+        | Route.Transfers _ -> Cmd.ofMsg (TransferMsg Load)
+        | _ -> Cmd.none
 
     let rec handle (msg: SimMsg) (state: State) : State * Cmd<Msg> =
         let tryGetGs () =
@@ -229,14 +264,16 @@ module UpdateSim =
         | CancelAdvance -> { state with AdvanceTarget = None }, Cmd.none
 
         | AdvanceFailed error ->
-            { state with
-                IsProcessing = false
-                AdvanceTarget = None }
-            |> pushNotification
-                NotificationIcons.error
-                (Localization.resolve TranslationKey.JourneyTitle [])
-                (Localization.resolve TranslationKey.AdvanceFailed [ "error", error ]),
-            Cmd.none
+            let failed =
+                { state with
+                    IsProcessing = false
+                    AdvanceTarget = None }
+                |> pushNotification
+                    NotificationIcons.error
+                    (Localization.resolve TranslationKey.JourneyTitle [])
+                    (Localization.resolve TranslationKey.AdvanceFailed [ "error", error ])
+
+            failed, saveNow failed
 
         | AdvanceToNextEvent ->
             match state.Mode, CareerFlow.continuation state with
@@ -267,15 +304,12 @@ module UpdateSim =
             | _ -> handle ContinueCareer state
 
         | Advance days ->
-
-
             if
                 days <= 0
                 || state.IsProcessing
                 || state.Match.RuntimeId.IsSome
                 || state.Match.PendingResult.IsSome
             then
-
                 state, Cmd.none
             else
                 match tryGetGs () with
@@ -309,7 +343,7 @@ module UpdateSim =
                         PrevUserClubStatus = Some prevStatus },
                     Cmd.OfTask.either
                         (fun () ->
-                            Task.Run(fun () -> advanceDaysWithSave (Some state.SaveSettings) days state.WorldClock gs))
+                            Task.Run(fun () -> advanceDaysWithBalance (balanceOf state) days state.WorldClock gs))
                         ()
                         (SimMsg << AdvanceDone)
                         (fun ex -> SimMsg(AdvanceFailed ex.Message))
@@ -343,18 +377,19 @@ module UpdateSim =
                 else
                     nextState
 
-            let baseCmd =
-                if result.SeasonComplete then
-
-                    Cmd.ofMsg (SimMsg AdvanceSeason)
-                else
-                    saveCmd state result.GameState result.WorldClock state.SaveSettings
-
-            let userMatchId = userFixture result.GameState |> Option.map fst
-
-            match userMatchId with
-            | Some matchId -> nextState, Cmd.batch [ Cmd.ofMsg (Navigate(Route.Match(matchId, Prematch))); baseCmd ]
-            | None -> nextState, Cmd.batch [ baseCmd; Cmd.ofMsg (SimMsg SimulateAiFixtures) ]
+            match userFixture result.GameState with
+            | Some(matchId, _) ->
+                nextState, Cmd.batch [ Cmd.ofMsg (Navigate(Route.Match(matchId, Prematch))); saveNow nextState ]
+            | None ->
+                nextState,
+                Cmd.ofMsg (
+                    SimMsg(
+                        if result.SeasonComplete then
+                            AdvanceSeason
+                        else
+                            SimulateAiFixtures
+                    )
+                )
 
         | SimulateUserFixture ->
             if state.Match.RuntimeId.IsSome || state.Match.PendingResult.IsSome then
@@ -378,7 +413,7 @@ module UpdateSim =
                                 gs
                                 state.WorldClock
                                 (Some state.SaveSettings)
-                                state.Settings.Global.MatchView.HighlightFilter
+                                state.Settings.MatchView.HighlightFilter
 
                         let matchState =
                             { state.Match with
@@ -401,7 +436,7 @@ module UpdateSim =
                         Cmd.none
                 | None -> state, Cmd.none
 
-        | UserMatchDone(Ok matchDay) ->
+        | UserMatchDone matchDay ->
 
             let nextState = applyDayResult matchDay.DayResult state
 
@@ -422,22 +457,19 @@ module UpdateSim =
                 | Some fixtureId -> Cmd.ofMsg (Navigate(Route.Match(fixtureId, Postmatch)))
                 | None -> Cmd.none
 
-            if matchDay.DayResult.SeasonComplete then
-                withMatch,
-                Cmd.batch
-                    [ Cmd.ofMsg (SimMsg AdvanceSeason)
-                      openMatchCmd
-                      saveCmd state matchDay.DayResult.GameState matchDay.DayResult.WorldClock state.SaveSettings ]
-            else
-                withMatch,
-                Cmd.batch
-                    [ saveCmd state matchDay.DayResult.GameState matchDay.DayResult.WorldClock state.SaveSettings
-                      openMatchCmd
-                      Cmd.ofMsg (SimMsg SimulateAiFixtures) ]
-
-        | UserMatchDone(Error _) ->
-
-            { state with IsProcessing = false }, Cmd.none
+            // Saved before the rest of the day is played: a result the user lived through is never lost.
+            withMatch,
+            Cmd.batch
+                [ saveNow withMatch
+                  openMatchCmd
+                  Cmd.ofMsg (
+                      SimMsg(
+                          if matchDay.DayResult.SeasonComplete then
+                              AdvanceSeason
+                          else
+                              SimulateAiFixtures
+                      )
+                  ) ]
 
         | SimulateAiFixtures ->
 
@@ -452,7 +484,7 @@ module UpdateSim =
             | Some gs ->
                 { state with IsProcessing = true },
                 Cmd.OfTask.either
-                    (fun () -> Task.Run(fun () -> runAiFixturesWithSave (Some state.SaveSettings) state.WorldClock gs))
+                    (fun () -> Task.Run(fun () -> runAiFixturesWithBalance (balanceOf state) state.WorldClock gs))
                     ()
                     (SimMsg << AiMatchesDone)
                     (fun ex -> SimMsg(AdvanceFailed ex.Message))
@@ -470,12 +502,11 @@ module UpdateSim =
                             Mode = InGame(result.GameState, employment)
                             IsProcessing = false
                             WorldClock = result.WorldClock }
-                        |> applyMatchNotifs result.GameState result.PlayedMatches
+                        |> applyMatchNotifs currentGs result.GameState result.PlayedMatches
 
-                    let continuation =
-                        match nextState.AdvanceTarget with
-                        | Some target when result.GameState.CurrentDate.Date < target -> Cmd.ofMsg (SimMsg(Advance 1))
-                        | _ -> Cmd.none
+                    let isTravelling =
+                        nextState.AdvanceTarget
+                        |> Option.exists (fun target -> result.GameState.CurrentDate.Date < target)
 
                     let nextState =
                         match nextState.AdvanceTarget with
@@ -484,73 +515,17 @@ module UpdateSim =
                         | _ -> nextState
 
                     nextState,
-                    Cmd.batch
-                        [ saveCmd state result.GameState result.WorldClock state.SaveSettings
-                          continuation ]
+                    (if isTravelling then
+                         Cmd.ofMsg (SimMsg(Advance 1))
+                     else
+                         Cmd.batch [ saveNow nextState; refreshMarket nextState ])
                 else
                     state, Cmd.none
             | _ -> state, Cmd.none
 
-        | SimulateSeason ->
-
-
-            if
-                state.IsProcessing
-                || state.Match.RuntimeId.IsSome
-                || state.Match.PendingResult.IsSome
-            then
-
-                state, Cmd.none
-            else
-                match tryGetGs () with
-                | None -> state, Cmd.none
-                | Some gs ->
-
-
-                    let gs = ExecutionRandomness.beginAttempt gs
-
-                    let prevSkills =
-                        GameState.getUserSquad gs
-                        |> List.map (fun p -> p.Id, p.CurrentSkill)
-                        |> Map.ofList
-
-                    let prevStatus =
-                        GameState.getUserSquad gs |> List.map (fun p -> p.Id, p.Status) |> Map.ofList
-
-                    { state with
-                        Mode = InGame(gs, managerEmployment gs)
-                        IsProcessing = true
-                        PrevUserClubSkills = Some prevSkills
-                        PrevUserClubStatus = Some prevStatus },
-                    Cmd.OfTask.either
-                        (fun () ->
-                            Task.Run(fun () ->
-                                simulateRestOfSeasonWithSave (Some state.SaveSettings) state.WorldClock gs))
-                        ()
-                        (SimMsg << SeasonAdvanceDone)
-                        (fun ex ->
-                            eprintfn $"[CRASH] SimulateSeason Error: {ex.ToString()}"
-                            SetProcessing false)
-
-
-        | SeasonAdvanceDone(Ok result) ->
-
-
-
+        | SeasonAdvanceDone result ->
             let nextState = applySeasonResult result state
-
-            match nextState.Mode with
-            | InGame(gs, _) -> nextState, saveCmd state gs result.NextSeasonClock state.SaveSettings
-            | _ -> nextState, Cmd.none
-
-        | SeasonAdvanceDone(Error NoFixturesToPlay) ->
-
-            handle AdvanceSeason { state with IsProcessing = false }
-
-        | SeasonAdvanceDone(Error(SimulationErrors errors)) ->
-            { state with IsProcessing = false }
-            |> pushNotification NotificationIcons.error "Sim Season failed" (String.concat "\n" errors),
-            Cmd.none
+            nextState, saveNow nextState
 
         | AdvanceSeason ->
 
@@ -578,10 +553,7 @@ module UpdateSim =
                         PrevUserClubStatus = Some prevStatus },
                     Cmd.OfTask.either
                         (fun () ->
-                            Task.Run(fun () ->
-                                advanceToNextSeasonWithSave (Some state.SaveSettings) state.WorldClock gs))
+                            Task.Run(fun () -> advanceToNextSeasonWithBalance (balanceOf state) state.WorldClock gs))
                         ()
-                        (SimMsg << SeasonAdvanceDone << Ok)
-                        (fun ex ->
-                            eprintfn $"[CRASH] AdvanceSeason Error: {ex.ToString()}"
-                            SetProcessing false)
+                        (SimMsg << SeasonAdvanceDone)
+                        (fun ex -> SimMsg(AdvanceFailed ex.Message))

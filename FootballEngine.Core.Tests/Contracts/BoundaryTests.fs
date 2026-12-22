@@ -14,13 +14,13 @@ module BoundaryTests =
             "FootballEngine.Core.Contracts.Boundaries"
             [ test "effective config applies mods by stable id" {
                   let mods =
-                      [ "z-last", """{ "World": { "Economy": { "BaseCurrency": "GBP" } } }"""
-                        "a-first", """{ "World": { "Economy": { "BaseCurrency": "USD" } } }""" ]
+                      [ "z-last", """{ "World": { "Engine": { "InboxKept": 60 } } }"""
+                        "a-first", """{ "World": { "Engine": { "InboxKept": 70 } } }""" ]
 
                   match EffectiveConfig.resolve mods None with
                   | Error error -> failtestf "resolution failed: %A" error
                   | Ok resolved ->
-                      Expect.equal resolved.Balance.World.Economy.BaseCurrency "GBP" "later stable mod wins"
+                      Expect.equal resolved.Balance.World.Engine.InboxKept 60 "later stable mod wins"
                       Expect.isNonEmpty resolved.Content "resolved content is stored"
                       Expect.notEqual resolved.Hash 0UL "resolved content has a fingerprint"
               }
@@ -32,7 +32,7 @@ module BoundaryTests =
                       EffectiveConfig.resolveOrPrevious
                           (Some previous)
                           []
-                          (Some """{ "World": { "Ai": { "DecisionCadenceDays": 0 } } }""")
+                          (Some """{ "World": { "Engine": { "MaxSquad": 0 } } }""")
 
                   Expect.equal resolved.Hash previous.Hash "invalid import keeps the previous content"
                   Expect.equal resolved.Revision previous.Revision "invalid import keeps the previous revision"
@@ -58,9 +58,9 @@ module BoundaryTests =
               test "world config rejects invalid operational values" {
                   let invalid: WorldConfig =
                       { WorldConfig.defaults with
-                          Ai =
-                              { WorldConfig.defaults.Ai with
-                                  MaxParallelAgents = 0 } }
+                          Engine =
+                              { WorldConfig.defaults.Engine with
+                                  MaxSquad = 0 } }
 
                   Expect.isNonEmpty (WorldConfig.validate invalid) "invalid world config is explicit"
               }

@@ -58,10 +58,6 @@ module TransitionGeometry =
 
         struct (first, second)
 
-    let restDefenders (world: World) side =
-        let struct (first, second) = restDefendersV world side
-        first, second
-
     /// A spot `distance` goal-side of where the carrier will be, on the line from the ball to the centre of the goal:
     /// the line a shot or a run at goal takes, so standing on it is what makes the carrier go round.
     let private goalSidePoint (ctx: MatchContext) (world: World) side (distance: float) =

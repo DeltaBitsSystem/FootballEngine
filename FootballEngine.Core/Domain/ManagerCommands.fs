@@ -16,7 +16,7 @@ type ManagerCommand =
     | SetTeamEmphasis of TeamEmphasis
     | ApplyTrainingRule of TrainingRule
     | ToggleShortlist of PlayerId
-    | AssignScouting of player: PlayerId * scout: StaffId * cost: Money * days: int
+    | AssignScouting of player: PlayerId * scout: StaffId * days: int
     | SetLineup of Lineup option
     | BuildStadium of StadiumWork
     | MarkMessageRead of MessageId
@@ -28,6 +28,7 @@ type ManagerError =
     | NotInYourSquad
     | UnknownScout
     | InvalidScoutingTerms
+    | ScoutBusy
     | ScoutingRefused of TransferReason
     | NoHeadCoach
     | StadiumRefused of StadiumRefusal
@@ -49,13 +50,23 @@ type ManagerEvent =
 /// The one door the manager's decisions go through: `decide` holds every rule and refusal, `evolve` only applies facts.
 module ManagerCommands =
 
-    let private scoutingStaff (gs: GameState) : Staff list =
+    /// The staff who can be sent to watch a player, best judge first.
+    let scoutingStaff (gs: GameState) : Staff list =
         GameState.getStaff gs.UserClubId gs
         |> List.filter (fun s ->
             match s.Role with
             | Scout
             | RecruitmentAnalyst -> true
             | _ -> false)
+        |> List.sortByDescending _.Knowledge.JudgingPlayerAbility
+
+    /// A scout watches one player at a time: his days, more than the fee, are what a commission spends.
+    let isScoutFree (gs: GameState) (scout: StaffId) : bool =
+        gs.Market.Assignments
+        |> Map.forall (fun _ assignment ->
+            assignment.Scout <> scout
+            || assignment.Status = AssignmentReady
+            || assignment.Status = AssignmentCancelled)
 
     let private nextScoutingId (market: MarketState) : ScoutingAssignmentId =
         market.Assignments
@@ -89,25 +100,27 @@ module ManagerCommands =
         | Some _ -> Error NotInYourSquad
 
     let private tryCommission
+        (config: WorldEngineConfig)
         (gs: GameState)
         (player: PlayerId)
         (scout: StaffId)
-        (cost: Money)
         (days: int)
         : Result<ScoutingAssignment, ManagerError> =
-        if cost < Money.zero || days <= 0 then
+        if days <= 0 then
             Error InvalidScoutingTerms
         elif not (gs.Players |> Map.containsKey player) then
             Error UnknownPlayer
         elif not (scoutingStaff gs |> List.exists (fun s -> s.Id = scout)) then
             Error UnknownScout
+        elif not (isScoutFree gs scout) then
+            Error ScoutBusy
         else
             let assignment =
                 ScoutingAssignment.assign
                     (nextScoutingId gs.Market)
                     (PlayerTarget player)
                     scout
-                    cost
+                    (config.Scouting.DailyCost * decimal days)
                     gs.CurrentDate
                     (gs.CurrentDate.AddDays(float days))
 
@@ -143,8 +156,8 @@ module ManagerCommands =
                 Ok [ ShortlistAdded playerId ]
             else
                 Error UnknownPlayer
-        | AssignScouting(player, scout, cost, days) ->
-            tryCommission gs player scout cost days
+        | AssignScouting(player, scout, days) ->
+            tryCommission config gs player scout days
             |> Result.map (fun assignment -> [ ScoutingCommissioned assignment ])
         | SetLineup lineup ->
             match GameState.headCoach gs.UserClubId gs with

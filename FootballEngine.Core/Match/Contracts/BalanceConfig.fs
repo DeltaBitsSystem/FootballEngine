@@ -44,13 +44,6 @@ type BallConfig =
         WindX: float<meterPerSecond>
         WindY: float<meterPerSecond>
         ReceptionGrace: int<subtick>
-        InterceptionBonus: float
-        SaveReflexWeight: float
-        SavePositioningWeight: float
-        ReceptionBase: float
-        ReceptionSpacePenalty: float
-        InterceptionPaceWeight: float
-        InterceptionIntentBoost: float
     }
 
 /// Movement and fatigue — speeds, acceleration, separation, smoothing, decay and
@@ -76,7 +69,6 @@ type MovementConfig =
         /// Least deceleration or turn of a step, as a share of the grip: a planted foot stops a walking body at once.
         BrakeStepShare: float
         SeparationRadius: float<meter>
-        SeparationStrength: float
         TurningRate: float<radianPerSecond>
         TurningAcceleration: float<radianPerSecondSquared>
         FacingIntentDistance: float<meter>
@@ -89,7 +81,6 @@ type MovementConfig =
         SidestepSpeed: float<meterPerSecond>
         StandingHeight: float<meter>
         JumpSpeed: float<meterPerSecond>
-        AerialIntentRadius: float<meter>
         /// Share of his force a player loses as his match condition goes from full to empty.
         ConditionForceLoss: float
         /// Share of his force a player loses with his fast reserve empty.
@@ -130,9 +121,6 @@ type MovementConfig =
         /// A player waiting at his mark for a restart sways around the ball by up to this much, over this period.
         SetPieceIdleSway: float<meter>
         SetPieceIdlePeriod: float<second>
-        ConditionImpactThreshold: float
-        IntentFloor: float
-        IntentHysteresis: float
         CommittedRunDuration: int<subtick>
         /// Share of the jog-to-sprint range a carrier uses with the ball at their feet.
         CarryEffort: float
@@ -304,10 +292,8 @@ type ContactConfig =
         VelocitySlop: float<meterPerSecond>
         ToiTolerance: float
         SimultaneousTolerance: float
-        SolverIterations: int
         MaximumImpactIterations: int
         CurvedPathSegments: int
-        MaximumPathError: float<meter>
         /// Ticks after a strike during which the striker's own body cannot touch the departing ball.
         StrikeSeparation: int<subtick>
     }
@@ -321,8 +307,6 @@ type KeeperConfig =
         ReactionSkill: float<second>
         /// Shoulder-to-glove reach without a dive.
         ArmReach: float<meter>
-        /// Shoulder height as a share of stature; the dive is measured from here.
-        ShoulderHeightRatio: float
         /// Half the width of the keeper's set body (hips, legs, arms by the side) that stops a ball without a dive.
         BodyBlockHalfWidth: float<meter>
         /// How close a keeper must be to a carrier's ball to go down on it.
@@ -483,7 +467,6 @@ type ContactActionConfig =
         MaximumReorientation: float<radian>
         ExecutionErrorScale: float<meter>
         MaximumExecutionError: float<meter>
-        ShieldOffset: float<meter>
         /// Closing speed under which two bodies touching without a challenge are resting contact, not an event.
         NewImpactThreshold: float<meterPerSecond>
         CarelessRelativeSpeed: float<meterPerSecond>
@@ -527,7 +510,6 @@ type ActionsConfig =
         PassVisionWeight: float
         PassTechnicalWeight: float
         PassJitterBase: float
-        PassHeavyTouchChance: float
         /// Speed a ground pass should still carry at the receiver; launch speed is solved from the roll model.
         PassArrivalSpeed: float<meterPerSecond>
         /// Extra arrival speed per metre: longer passes are driven so defenders get less time to close them.
@@ -573,7 +555,6 @@ type ActionsConfig =
         LoftedPassArrivalHeight: float<meter>
         /// Steps a lofted pass gives the defence to close while it hangs in the air (see PassIntercept.loftedMargin).
         LoftedPassContestSteps: int
-        ShotQualityGate: float
         /// Execution error (rad, one standard deviation) of a world-class finisher striking unopposed.
         ShotErrorBase: float
         /// Extra execution error (rad) for a finisher at 0 rather than 100.
@@ -582,7 +563,6 @@ type ActionsConfig =
         ShotVerticalErrorRatio: float
         /// Gap kept inside the post by a finisher at 0 when picking a corner; better finishers aim tighter.
         ShotPostMargin: float<meter>
-        ShotDistanceToGoalMultiplier: float
         /// Upper bound of the sidespin a shooter can impart to curl the ball around the keeper.
         ShotCurlSpin: float<radianPerSecond>
         /// Strike speed of a finisher with no strength, struck for power rather than placement.
@@ -610,9 +590,6 @@ type ActionsConfig =
         /// Mean extra elevation (rad) of a mis-hit: a ball struck under its centre climbs.
         ShotMisHitLift: float
         CrossArrivalHeight: float<meter>
-        DuelSteepness: float
-        DuelMomentumBonus: float
-        DuelFoulSeverityBias: float
         /// A cross is offered only from wider than this and within CrossMaxDepth of the goal line.
         CrossMinWidth: float<meter>
         CrossMaxDepth: float<meter>
@@ -635,15 +612,11 @@ type ActionsConfig =
         /// Backspin on a cross, and sidespin per metre the ball travels across the pitch.
         CrossBackspin: float<radianPerSecond>
         CrossSideSpinPerMeter: float
-        GkPunchChance: float
-        GkParryChance: float
         GkDistributionPressureRadius: float<meter>
         DribbleBaseSuccess: float
-        DribbleRiskWeight: float
         TackleBaseSuccess: float
         DecisionSoftmaxTemperature: float
         PerceptionConeAngle: float
-        PerceptionConeRange: float<meter>
         LaneClearBlockRadius: float<meter>
         CognitiveFatigueSteepness: float
         CognitiveFatigueFloor: float
@@ -889,10 +862,6 @@ type SetPieceConfig =
         /// The taker runs at the ball for this long before the restart is cancelled and replanned.
         ApproachTimeoutSeconds: float<second>
         WallDistance: float<meter>
-        WallPlayers: int
-        PenaltyQualityBonus: float
-        FreeKickShotChance: float
-        CornerTargetRadius: float<meter>
         DirectFreeKickRange: float<meter>
         /// Beyond this far off the centre line the angle is too narrow to shoot from, so a free kick is crossed instead.
         DirectFreeKickLateral: float<meter>
@@ -903,18 +872,12 @@ type SetPieceConfig =
         CrossedFreeKickMinLateral: float<meter>
         /// Chance that a corner offers a short option instead of the cross, drawn from the restart's identity.
         CornerShortChance: float
-        WallArcSpread: float<meter>
-        CornerNearZoneDist: float<meter>
-        CornerFarZoneDist: float<meter>
         /// How far behind the corner spot the taker waits, along the goal line into the pitch.
         CornerTakerOffset: float<meter>
         /// How far every player but the executor stands from the ball before the kick is authorized.
         BallClearance: float<meter>
         TargetTolerance: float<meter>
         MaxTargetDistance: float<meter>
-        /// How far inside the touchline a throw-in receiver is placed; the law needs the receiver on
-        /// the field, and a player chasing the ball out of play is often standing on the line itself.
-        ThrowInReceiverInset: float<meter>
         /// Law 8.2: opponents of the player receiving a dropped ball stand at least this far from the spot.
         DroppedBallDistance: float<meter>
         /// Law 8.2: the referee drops the ball, and it is in play once it touches the ground. It is held this high
@@ -1002,20 +965,8 @@ type SetPieceConfig =
 /// TeamDirector/Reactive/WinProb weights)
 type TeamConfig =
     { UtilityAttackingWeight: float
-      UtilityDefendingWeight: float
-      UtilityPressWeight: float
-      UtilityCounterWeight: float
-      UtilityBalancedWeight: float
       DirectiveHysteresis: float
-      OpponentShapeWindow: int<subtick>
-      OpponentPressureRadius: float<meter>
-      UrgencyMaxDeficit: int
-      MomentumStreakHalfLife: int<subtick>
       TransitionWindow: int<subtick>
-      ShapeBaseLine: float<meter>
-      ShapeBallPull: float
-      ShapeCompactShift: float<meter>
-      ShapeWidthSpread: float<meter>
       EmergentCompactnessStep: float
       EmergentPressingStep: float
       EmergentWingplayStep: float
@@ -1027,16 +978,12 @@ type TeamConfig =
       EmergentChannelEdge: float<meter>
       EmergentChannelSmoothing: float
       EmergentPressThreshold: float
-      ChemistryCohesionWeight: float
       RoleBiasStrength: float
-      RolePressRadius: float<meter>
-      RoleAnchorRadius: float<meter>
       WinProbGoalDiffWeight: float
       WinProbXgDiffWeight: float
       WinProbMomentumWeight: float
       WinProbMinuteWeight: float
       RiskLateMinute: int<matchMin>
-      PatternWindow: int<subtick>
       PatternCenterBias: float
       PatternWingBias: float
       TacticalFamiliarityGain: float
@@ -1101,11 +1048,8 @@ type RefereeConfig =
         FoulYellowWorthyChance: float
         FoulRedWorthyChance: float
         SecondYellowSuspension: bool
-        VarGoalReviewDelay: float<second>
         VarOffsideMargin: float<meter>
         AdvantageWindow: int<subtick>
-        HomeCardBonus: float
-        CardAccumulationThreshold: int
         LastManFactor: float
         /// Multiplies the discretionary booking chance (careless fouls and the last-man bonus) of an already booked
         /// player: referees caution a booked player again for a reckless foul, rarely for a careless one.
@@ -1113,8 +1057,6 @@ type RefereeConfig =
         /// Same for a challenge judged reckless: severity reads the offender's speed only, a proxy referees resolve in
         /// a booked player's favour when it is borderline.
         BookedRecklessLeniency: float
-        PromisingAttackFactor: float
-        ZoneFactor: float
         /// Chance a minor or tactical foul in the box is given as a penalty; the rest are waved away. Contact in
         /// the box is judged against a clearer standard than in midfield; measured 1.83 box fouls a match against
         /// about 0.3 penalties in top leagues, so about one in six box contacts is given.
@@ -1178,9 +1120,6 @@ type ManagerConfig =
         FirstSubWindowMin: int<matchMin>
         SecondSubWindowMin: int<matchMin>
         ThirdSubWindowMin: int<matchMin>
-        ConditionSubThreshold: float
-        AttackingSubGoalDeficit: int
-        InjurySubCondition: float
         RedCardCompact: bool
         DrawAttackingMinute: int<matchMin>
         WinningDefensiveMinute: int<matchMin>
@@ -1195,7 +1134,6 @@ type ManagerConfig =
 /// MatchVolumeConfig + TimingConfig parts)
 type MatchConfig =
     {
-        MatchImportanceWeight: float
         StoppageBasePerHalf: float<second>
         StoppagePerGoal: float<second>
         StoppagePerCard: float<second>
@@ -1517,8 +1455,12 @@ type TrainingConfig =
       // Readiness: how condition/fitness scale engine physicals in Projection
       ReadinessConditionWeight: float
       ReadinessFloor: float
-      // Post-match: playing costs condition, builds sharpness; idleness dulls it
+      // Morale: share the mental attributes move over the whole morale scale, and the morale that moves nothing
+      MoraleEffect: float
+      NeutralMorale: int
+      // Post-match: playing costs condition by the minute, builds sharpness; idleness dulls it
       PostMatchConditionCost: int
+      PostMatchStaminaRelief: float
       PostMatchFitnessGain: int
       IdleFitnessLoss: int
       // Recovery emphasis: extra condition for the whole squad that week
@@ -1894,14 +1836,7 @@ module BalanceConfig =
           SpinDecay = 0.99
           WindX = 0.0<meterPerSecond>
           WindY = 0.0<meterPerSecond>
-          ReceptionGrace = 6<subtick>
-          InterceptionBonus = 0.1
-          SaveReflexWeight = 0.5
-          SavePositioningWeight = 0.3
-          ReceptionBase = 0.5
-          ReceptionSpacePenalty = 0.04
-          InterceptionPaceWeight = 0.12
-          InterceptionIntentBoost = 1.25 }
+          ReceptionGrace = 6<subtick> }
 
     let defaultStrikeTechnique: StrikeTechniqueConfig =
         // A side-foot pass by an average passer (0.6) strays ~1.3 degrees, ~0.45 m over 20 m, a poor one (0.3) twice
@@ -1993,7 +1928,6 @@ module BalanceConfig =
           // A walking man turns back within half a second; at the start's floor he took 0.6 s.
           BrakeStepShare = 0.5
           SeparationRadius = 1.8<meter>
-          SeparationStrength = 0.5
           TurningRate = 3.0<radianPerSecond>
           TurningAcceleration = 12.0<radianPerSecondSquared>
           FacingIntentDistance = 0.60<meter>
@@ -2007,7 +1941,6 @@ module BalanceConfig =
           SidestepSpeed = 5.0<meterPerSecond>
           StandingHeight = 1.85<meter>
           JumpSpeed = 3.6<meterPerSecond>
-          AerialIntentRadius = 1.6<meter>
           ConditionForceLoss = 0.4
           // Repeated sprints: an empty fast reserve costs a sixth of the force, so a third sprint in quick succession
           // starts slower than the first, and half a minute at a walk restores most of it.
@@ -2016,9 +1949,9 @@ module BalanceConfig =
           ReserveDistance = 160.0<meter>
           ReserveRefillSeconds = 30.0<second>
           StaminaDrainGain = 0.8
-          // A side that sits deep ends a match near 0.80 and one that presses high near 0.77, so the second half
-          // brings tired players to change. At 0.00006 every side ended near 0.88 whatever it played.
-          ConditionDecayPerSecond = 0.00035
+          // Regulars end a match near 0.74 (Lab `fatigue`), so the last half hour is played by tired men and a change made in time shows.
+          // At 0.00035 they ended near 0.80, above every threshold a manager reacts to, and fresh legs meant little.
+          ConditionDecayPerSecond = 0.00055
           // A sprint, near the top speed of the squad.
           ConditionEffortSpeed = 8.0<meterPerSecond>
           // High-speed running is what tires a footballer, not distance: squared, a sprint costs about three times a
@@ -2050,9 +1983,6 @@ module BalanceConfig =
           // metre over several seconds reads as that, and moving round the ball never brings anyone nearer to it.
           SetPieceIdleSway = 0.6<meter>
           SetPieceIdlePeriod = 8.0<second>
-          ConditionImpactThreshold = 0.1
-          IntentFloor = 0.2
-          IntentHysteresis = 0.05
           CommittedRunDuration = 240<subtick>
           // Close control caps a carrier near 5.5 m/s: tracking data puts dribbling well below a free sprint, a
           // touch every stride cannot be kept up at full speed, and a defender at full effort can stay in his path.
@@ -2146,12 +2076,10 @@ module BalanceConfig =
           VelocitySlop = 0.05<meterPerSecond>
           ToiTolerance = 0.000001
           SimultaneousTolerance = 0.00025
-          SolverIterations = 4
           MaximumImpactIterations = 8
           // Two segments follow a curling ball as closely as four for every held-out statistic (48 matches) at 0.6 s less
           // per match.
           CurvedPathSegments = 2
-          MaximumPathError = 0.01<meter>
           // The kicking leg and body still overlap the ball while it leaves; at even a soft 9 m/s pass it is
           // ~0.9 m clear after 4 ticks, so a later touch by the striker is a genuine second touch.
           StrikeSeparation = 4<subtick> }
@@ -2162,7 +2090,6 @@ module BalanceConfig =
         { ReactionBase = 0.26<second>
           ReactionSkill = 0.14<second>
           ArmReach = 0.75<meter>
-          ShoulderHeightRatio = 0.82
           // A set keeper's stance with arms low spans about 0.9 m; a ball inside it hits him before he can move.
           BodyBlockHalfWidth = 0.45<meter>
           // A keeper spreading at a carrier's feet covers about his body length lying down from where he stood.
@@ -2332,7 +2259,6 @@ module BalanceConfig =
           MaximumReorientation = 0.45<radian>
           ExecutionErrorScale = 0.14<meter>
           MaximumExecutionError = 0.65<meter>
-          ShieldOffset = 0.34<meter>
           NewImpactThreshold = 0.72<meterPerSecond>
           // Bodies now close at the speed real legs reach in a first step, so a contact under a brisk walk is a
           // contest: at 1.2 m/s a match had 34 fouls against the top-flight ~23.
@@ -2375,7 +2301,6 @@ module BalanceConfig =
           PassVisionWeight = 0.3
           PassTechnicalWeight = 0.3
           PassJitterBase = 0.2
-          PassHeavyTouchChance = 0.05
           // Professional ground passes are struck at ~12-20 m/s; a 20 m ball still arrives at ~11 m/s, firm
           // enough that defenders get little time to close it, while a 50 m ground ball is not hit at 35 m/s.
           PassArrivalSpeed = 9.0<meterPerSecond>
@@ -2424,7 +2349,6 @@ module BalanceConfig =
           // A third of a second: a marker a stride away makes the long ball an even contest, and it brings the
           // lofted share to about sixty passes a match and aerial duels to the top-flight floor of fifteen.
           LoftedPassContestSteps = 12
-          ShotQualityGate = 0.5
           // Shots that reach the keeper decide the conversion by distance: 0.22 lands about four in ten on target
           // (Training validate) and scores 35-40 % inside 6 m but 4-5 % from 20 m, as real strikes do; the skill share
           // still makes a poor finisher (0.3) spray far wider than a good one (0.9).
@@ -2435,7 +2359,6 @@ module BalanceConfig =
           ShotErrorSkill = 0.12
           ShotVerticalErrorRatio = 0.6
           ShotPostMargin = 1.2<meter>
-          ShotDistanceToGoalMultiplier = 0.02
           // A curled finish carries roughly 5–8 rev/s of sidespin.
           ShotCurlSpin = 40.0<radianPerSecond>
           // Driven top-flight shots reach ~28 m/s and placed side-foot finishes ~15 m/s. 0.45 brings saves to ~70 %
@@ -2468,9 +2391,6 @@ module BalanceConfig =
           // Crosses are aimed at head height: at 0.9 m met crosses were trapped and lost in the box, and about 3 % of
           // them were scored against 5 to 6 % in top flights.
           CrossArrivalHeight = 1.8<meter>
-          DuelSteepness = 8.0
-          DuelMomentumBonus = 0.1
-          DuelFoulSeverityBias = 0.2
           // Wider than the six-yard box and inside the final third: a ball played in from further back is a long
           // pass, and the earlier rule offered crosses from a player's own half.
           CrossMinWidth = 18.0<meter>
@@ -2496,15 +2416,11 @@ module BalanceConfig =
           // A whipped cross dips and curls away from the keeper.
           CrossBackspin = 0.4<radianPerSecond>
           CrossSideSpinPerMeter = 0.02
-          GkPunchChance = 0.15
-          GkParryChance = 0.1
           GkDistributionPressureRadius = 15.0<meter>
           DribbleBaseSuccess = 0.375
-          DribbleRiskWeight = 0.2
           TackleBaseSuccess = 0.5
           DecisionSoftmaxTemperature = 1.0
           PerceptionConeAngle = 0.6
-          PerceptionConeRange = 35.0<meter>
           LaneClearBlockRadius = 2.5<meter>
           CognitiveFatigueSteepness = 3.0
           CognitiveFatigueFloor = 0.5
@@ -2560,10 +2476,6 @@ module BalanceConfig =
           // The taker takes about this long to walk his run-up; a longer wait means he cannot reach the ball.
           ApproachTimeoutSeconds = 4.0<second>
           WallDistance = 9.15<meter>
-          WallPlayers = 3
-          PenaltyQualityBonus = 0.3
-          FreeKickShotChance = 0.4
-          CornerTargetRadius = 10.0<meter>
           // Beyond 30 m a direct attempt is rare and mostly wasted; the wall has thinned to 3 men by then.
           DirectFreeKickRange = 30.0<meter>
           // Past 22 m off the centre line the angle to goal is too narrow to shoot from, so the kick is crossed.
@@ -2575,9 +2487,6 @@ module BalanceConfig =
           CrossedFreeKickMinLateral = 8.0<meter>
           // One corner in ten is a short option: enough that the short ball is a real threat, not the main play.
           CornerShortChance = 0.1
-          WallArcSpread = 1.5<meter>
-          CornerNearZoneDist = 6.0<meter>
-          CornerFarZoneDist = 12.0<meter>
           // A step behind the ball, well inside foot reach: a taker waiting a full metre back sat on the edge of
           // reach, was authorized, and had every strike cancelled for being out of reach.
           CornerTakerOffset = 0.6<meter>
@@ -2586,7 +2495,6 @@ module BalanceConfig =
           BallClearance = 2.0<meter>
           TargetTolerance = 1.0<meter>
           MaxTargetDistance = 70.0<meter>
-          ThrowInReceiverInset = 3.0<meter>
           // Law 8.2: opponents of the player receiving a dropped ball stand at least this far from the spot.
           DroppedBallDistance = 4.0<meter>
           // About hip height: a referee drops the ball from his hands with his arms forward, not from above his head.
@@ -2876,20 +2784,8 @@ module BalanceConfig =
 
     let defaultTeam: TeamConfig =
         { UtilityAttackingWeight = 1.0
-          UtilityDefendingWeight = 1.0
-          UtilityPressWeight = 1.0
-          UtilityCounterWeight = 1.0
-          UtilityBalancedWeight = 1.0
           DirectiveHysteresis = 0.08
-          OpponentShapeWindow = 120<subtick>
-          OpponentPressureRadius = 8.0<meter>
-          UrgencyMaxDeficit = 2
-          MomentumStreakHalfLife = 240<subtick>
           TransitionWindow = 60<subtick>
-          ShapeBaseLine = 42.0<meter>
-          ShapeBallPull = 0.3
-          ShapeCompactShift = 4.0<meter>
-          ShapeWidthSpread = 6.0<meter>
           EmergentCompactnessStep = 0.02
           EmergentPressingStep = 0.02
           EmergentWingplayStep = 0.02
@@ -2909,16 +2805,12 @@ module BalanceConfig =
           EmergentChannelSmoothing = 0.05
           // Pressing read above which a defending team turns its reading into a pressing directive.
           EmergentPressThreshold = 0.6
-          ChemistryCohesionWeight = 0.3
           RoleBiasStrength = 0.3
-          RolePressRadius = 8.0<meter>
-          RoleAnchorRadius = 35.0<meter>
           WinProbGoalDiffWeight = 0.4
           WinProbXgDiffWeight = 0.15
           WinProbMomentumWeight = 0.1
           WinProbMinuteWeight = 0.005
           RiskLateMinute = 75<matchMin>
-          PatternWindow = 600<subtick>
           PatternCenterBias = 0.15
           PatternWingBias = 0.25
           TacticalFamiliarityGain = 0.15
@@ -3022,11 +2914,8 @@ module BalanceConfig =
           FoulYellowWorthyChance = 0.85
           FoulRedWorthyChance = 0.7
           SecondYellowSuspension = true
-          VarGoalReviewDelay = 15.0<second>
           VarOffsideMargin = 0.1<meter>
           AdvantageWindow = 80<subtick>
-          HomeCardBonus = 0.05
-          CardAccumulationThreshold = 4
           // Added to the booking chance when the foul stops the last defender's man near goal. The test is a
           // proximity heuristic that also catches harmless fouls, so at 0.45 it booked ~3 per match on its own.
           LastManFactor = 0.25
@@ -3036,8 +2925,6 @@ module BalanceConfig =
           // Measured on the corpus: 14 of 23 remaining dismissals followed a speed-judged reckless foul by a booked player;
           // 0.2 brings dismissals to ~0.38 a match, about 0.15 of them straight reds.
           BookedRecklessLeniency = 0.2
-          PromisingAttackFactor = 0.2
-          ZoneFactor = 0.2
           // Measured: ~1.83 box fouls a match against ~0.3 penalties in top leagues, so about one box contact in six.
           BoxContactAwardChance = 0.16
           // Elite referees reach about 7 m/s in sprints and accelerate like an outfield player at a jog.
@@ -3068,9 +2955,6 @@ module BalanceConfig =
           FirstSubWindowMin = 45<matchMin>
           SecondSubWindowMin = 60<matchMin>
           ThirdSubWindowMin = 75<matchMin>
-          ConditionSubThreshold = 0.35
-          AttackingSubGoalDeficit = 1
-          InjurySubCondition = 0.5
           RedCardCompact = true
           DrawAttackingMinute = 70<matchMin>
           WinningDefensiveMinute = 80<matchMin>
@@ -3119,8 +3003,7 @@ module BalanceConfig =
           TurnSpeed = 0.4<meterPerSecond> }
 
     let defaultMatch: MatchConfig =
-        { MatchImportanceWeight = 1.0
-          StoppageBasePerHalf = 60.0<second>
+        { StoppageBasePerHalf = 60.0<second>
           StoppagePerGoal = 30.0<second>
           StoppagePerCard = 15.0<second>
           StoppagePerSub = 10.0<second>
@@ -3147,10 +3030,12 @@ module BalanceConfig =
           // checked on held-out seeds by the BeliefCalibration suite. The rounds swing between a side that shoots more
           // and one that passes more, so the pass curve and the carry pressure take the last round's maximum likelihood
           // instead of the damped mean. Refit them after any change that moves outcomes.
-          ThreatPeak = 0.26703
-          ThreatDecay = 12.51<meter>
-          ThreatWidthPower = 0.22121
-          ThreatFloor = 0.0045354
+          // The possession value was refitted alone after players began to tire (96 matches, one damped round): the
+          // earlier curve overrated a ball 11 to 20 m out by about half. The other beliefs held on held-out seeds.
+          ThreatPeak = 0.27597
+          ThreatDecay = 11.409<meter>
+          ThreatWidthPower = 0.18557
+          ThreatFloor = 0.0047881
           PassMarginScale = 0.5
           PassCompletionCeiling = 0.89462
           PassCompletionFloor = 0.74958
@@ -3421,13 +3306,23 @@ module BalanceConfig =
           TiredInjuryScale = 0.03
           ReadinessConditionWeight = 0.5
           ReadinessFloor = 0.82
-          PostMatchConditionCost = 12
+          // A dressing room at 90 plays about 4% above its attributes in the head and one at 30 about 5% below: enough to
+          // turn a tight match over a season, never enough to make a poor side a good one.
+          MoraleEffect = 0.15
+          // The middle of the world's median over a season (65 in August to 79 in May, Lab `world`), so an ordinary mood
+          // changes nothing.
+          NeutralMorale = 72
+          // Ninety minutes for a player of average stamina, about what a week gives back. At 12 a week with two matches
+          // was recovered in full, so a manager never had a reason to rotate.
+          PostMatchConditionCost = 22
+          // The fittest player in the world pays about a fifth less than the average one, the least fit a quarter more.
+          PostMatchStaminaRelief = 0.5
           PostMatchFitnessGain = 8
           IdleFitnessLoss = 2
           RecoveryConditionGain = 10
-          // Every player gets this much condition back over a week, whatever his plan: the days between matches. One
-          // match a week (12) is recovered with room to spare; two a week wear a regular down unless he is rotated or
-          // put on Rest. Without it nothing but Rest recovered, and by May every side played on a tenth of its legs.
+          // Every player gets this much condition back over a week, whatever his plan: the days between matches. With a
+          // Perform week on top, one full match is recovered; two a week wear a regular down unless he is rotated or put
+          // on Rest. Without it nothing but Rest recovered, and by May every side played on a tenth of its legs.
           WeeklyConditionRecovery = 18
           CoachGrowthInfluence = 0.6
           YouthCoachBonus = 0.5

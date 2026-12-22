@@ -304,9 +304,6 @@ module GameState =
             .Value
         :> Player seq
 
-    let unemployedStaff (gs: GameState) : Staff seq =
-        gs.Staff |> Map.values |> Seq.filter (fun s -> s.Status = Unemployed)
-
     let updatePlayer (p: Player) (gs: GameState) : GameState =
         { gs with
             Players = gs.Players |> Map.add p.Id p }

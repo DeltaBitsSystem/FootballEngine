@@ -16,75 +16,6 @@ open Fenix.Icons
 
 module SetupView =
 
-    let private flagCode (flagEmoji: string option) (countryCode: string) : string =
-        let decodeEmoji (value: string) =
-            let scalars = value.EnumerateRunes() |> Seq.map _.Value |> Seq.toArray
-
-            if
-                scalars.Length = 2
-                && scalars.[0] >= 0x1F1E6
-                && scalars.[0] <= 0x1F1FF
-                && scalars.[1] >= 0x1F1E6
-                && scalars.[1] <= 0x1F1FF
-            then
-                let first = char (int 'a' + (scalars.[0] - 0x1F1E6))
-                let second = char (int 'a' + (scalars.[1] - 0x1F1E6))
-                Some($"{first}{second}")
-            elif scalars.Length >= 5 && scalars.[0] = 0x1F3F4 then
-                let tag =
-                    scalars
-                    |> Array.skip 1
-                    |> Array.takeWhile (fun v -> v >= 0xE0061 && v <= 0xE007A)
-                    |> Array.map (fun v -> char (int 'a' + (v - 0xE0061)))
-                    |> System.String
-
-                match tag with
-                | "gbeng" -> Some "gb-eng"
-                | "gbsct" -> Some "gb-sct"
-                | "gbwls" -> Some "gb-wls"
-                | _ -> None
-            else
-                None
-
-        match flagEmoji |> Option.bind decodeEmoji with
-        | Some iso -> iso
-        | None ->
-            match countryCode.Trim().ToUpperInvariant() with
-            | "ARG" -> "ar"
-            | "AUS" -> "au"
-            | "BRA" -> "br"
-            | "CHI" -> "cl"
-            | "CHN" -> "cn"
-            | "COL" -> "co"
-            | "CRC" -> "cr"
-            | "EGY" -> "eg"
-            | "ENG" -> "gb-eng"
-            | "ESP" -> "es"
-            | "FIJ" -> "fj"
-            | "FRA" -> "fr"
-            | "GER" -> "de"
-            | "GHA" -> "gh"
-            | "GUA" -> "gt"
-            | "HON" -> "hn"
-            | "ITA" -> "it"
-            | "JPN" -> "jp"
-            | "KOR" -> "kr"
-            | "KSA" -> "sa"
-            | "MAR" -> "ma"
-            | "MEX" -> "mx"
-            | "NGA" -> "ng"
-            | "NZL" -> "nz"
-            | "PNG" -> "pg"
-            | "RSA" -> "za"
-            | "SCO" -> "gb-sct"
-            | "SOL" -> "sb"
-            | "URU" -> "uy"
-            | "USA" -> "us"
-            | "VAN" -> "vu"
-            | "WAL" -> "gb-wls"
-            | other when other.Length = 2 -> other.ToLowerInvariant()
-            | other -> other.ToLowerInvariant()
-
     let private tr key = Localization.resolve key []
 
     let private send (message: SetupMsg) (dispatch: Msg -> unit) = dispatch (AppMsgs.Msg.SetupMsg message)
@@ -112,14 +43,6 @@ module SetupView =
         | EmDefense -> tr TranslationKey.SetupStyleDefense
         | EmSetPieces -> tr TranslationKey.SetupStyleSetPieces
         | EmRecovery -> tr TranslationKey.SetupStyleRecovery
-
-    let private difficultyLabel (difficulty: DifficultyPreset option) : string =
-        match difficulty with
-        | None -> tr TranslationKey.SetupDifficultyDefault
-        | Some DifficultyPreset.Classic -> tr TranslationKey.SetupDifficultyClassic
-        | Some DifficultyPreset.Realistic -> tr TranslationKey.SetupDifficultyRealistic
-        | Some DifficultyPreset.Arcade -> tr TranslationKey.SetupDifficultyArcade
-        | Some DifficultyPreset.Custom -> tr TranslationKey.SetupDifficultyCustom
 
     /// The page sits on the background and scrolls as one column, centred, as the original did.
     let private shell (content: Element list) : Element =
@@ -281,7 +204,7 @@ module SetupView =
             [ flex 1f; padding 15f; gap 0f; border borderStyle ]
             [ hstack
                   [ widthFill; gap 14f; align Align.Center ]
-                  [ Flag.create (flagCode country.Country.Flag country.Country.Code) [ width 36f ]
+                  [ Ui.flag country.Country 36f
                     vstack
                         [ gap 3f; flex 1f ]
                         [ label (Palette.bodyBold 16f Palette.textMain) country.Country.Name [ textMaxLines 1 ]
@@ -527,18 +450,13 @@ module SetupView =
 
     // ---- Options and summary ---------------------------------------------------------------------
 
-    let private difficultyChoice
-        (state: State)
-        (difficulty: DifficultyPreset option)
-        (dispatch: Msg -> unit)
-        : Element =
+    let private difficultyChoice (state: State) (difficulty: Difficulty) (dispatch: Msg -> unit) : Element =
         let selected = state.Setup.Difficulty = difficulty
 
-        hstack
+        vstack
             [ flex 1f
-              height 48f
-              align Align.Center
-              justify Justify.Center
+              padding 16f
+              gap 6f
               cornerRadius 8f
               background (
                   fill (
@@ -552,21 +470,18 @@ module SetupView =
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> send (SetupMsg.SelectDifficulty difficulty) dispatch) ]
             [ label
-                  (Palette.bodyBold 13f (if selected then Palette.accent else Palette.textMain))
-                  (difficultyLabel difficulty)
-                  [ textAlign TextAlign.Center; textMaxLines 1 ] ]
+                  (Palette.bodyBold 14f (if selected then Palette.accent else Palette.textMain))
+                  (SettingsView.difficultyName difficulty)
+                  []
+              label (Palette.body 12f Palette.textMuted) (SettingsView.difficultyHint difficulty) [ textWrap true ] ]
 
     let private difficultyGrid (state: State) (dispatch: Msg -> unit) : Element =
-        let choices =
-            [ None
-              Some DifficultyPreset.Classic
-              Some DifficultyPreset.Realistic
-              Some DifficultyPreset.Arcade ]
-
         vstack
             [ widthFill; gap 10f ]
-            [ for row in choices |> List.chunkBySize 2 ->
-                  hstack [ widthFill; gap 10f ] [ for difficulty in row -> difficultyChoice state difficulty dispatch ] ]
+            [ hstack
+                  [ widthFill; gap 10f; align Align.Stretch ]
+                  [ for difficulty in Difficulty.all -> difficultyChoice state difficulty dispatch ]
+              label (Palette.body 12f Palette.textDim) (tr TranslationKey.DifficultyMatchNote) [] ]
 
     let private summaryRow (labelText: string) (value: string) : Element =
         hstack
@@ -802,11 +717,19 @@ module SetupView =
                             (tr TranslationKey.SetupSummaryClub)
                             (state.Setup.SelectedClubName
                              |> Option.defaultValue (tr TranslationKey.SetupNotSelected))
-                        summaryRow (tr TranslationKey.SetupDifficulty) (difficultyLabel state.Setup.Difficulty) ]
-                  navRow
-                      (Some OptionalSettings)
-                      (Some(tr TranslationKey.SetupCreateCareer, SetupMsg.StartNewGame))
-                      dispatch ]
+                        summaryRow
+                            (tr TranslationKey.SetupDifficulty)
+                            (SettingsView.difficultyName state.Setup.Difficulty) ]
+                  if state.IsProcessing then
+                      hstack
+                          [ gap 12f; paddingTop 8f; align Align.Center ]
+                          [ UiIcons.draw IconKind.Refresh 22f Palette.accent
+                            label (Palette.body 14f Palette.textSub) (tr TranslationKey.SetupCreatingWorld) [] ]
+                  else
+                      navRow
+                          (Some OptionalSettings)
+                          (Some(tr TranslationKey.SetupCreateCareer, SetupMsg.StartNewGame))
+                          dispatch ]
         | LoadGame ->
             shell
                 [ stepDivider (tr TranslationKey.SetupStepLoad)

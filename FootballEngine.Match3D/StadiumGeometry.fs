@@ -517,21 +517,6 @@ module StadiumGeometry =
         let inv = 1.0f / Vector3(plane.X, plane.Y, plane.Z).Length()
         Vector4(plane.X * inv, plane.Y * inv, plane.Z * inv, plane.W * inv)
 
-    /// Frustum planes (normal, offset) of a row-vector view-projection with WebGPU's [0, 1] clip depth.
-    let frustumPlanes (viewProjection: Matrix4x4) : Vector4[] =
-        let m = viewProjection
-        let c1 = Vector4(m.M11, m.M21, m.M31, m.M41)
-        let c2 = Vector4(m.M12, m.M22, m.M32, m.M42)
-        let c3 = Vector4(m.M13, m.M23, m.M33, m.M43)
-        let c4 = Vector4(m.M14, m.M24, m.M34, m.M44)
-
-        [| normalizePlane (c4 + c1)
-           normalizePlane (c4 - c1)
-           normalizePlane (c4 + c2)
-           normalizePlane (c4 - c2)
-           normalizePlane c3
-           normalizePlane (c4 - c3) |]
-
     let inline private planeOk (p: Vector4) (c: Vector3) (negR: float32) =
         p.X * c.X + p.Y * c.Y + p.Z * c.Z + p.W >= negR
 

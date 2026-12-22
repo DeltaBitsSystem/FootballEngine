@@ -431,9 +431,9 @@ You do not need this section to understand the vision. It is the bridge from the
 | The career calendar | `FootballEngine.Core/World/WorldScheduler.fs` |
 | Stories, pressure and the job market | `FootballEngine.Core/World/Pulse/` |
 | Mod content and packages | `FootballEngine.Core/GameData/` |
-| The mod editor | `FootballEngine.Client/Views/Pages/ModEditor.fs`, `FootballEngine.Client/AppState/UpdateModEditor.fs` |
-| The live match and its commands | `FootballEngine.Client/AppState/MatchRuntime.fs` |
-| Key moments | `FootballEngine.Client/AppState/KeyMoments.fs` |
-| Rendering and shaders | `FootballEngine.Client/Match3D/` |
-| Animation | `FootballEngine.Client/Animation/` |
+| The mod editor | `FootballEngine.Client/Views/Pages/ModEditor.fs`, `FootballEngine.App/AppState/UpdateModEditor.fs` |
+| The live match and its commands | `FootballEngine.App/AppState/MatchRuntime.fs` |
+| Key moments | `FootballEngine.App/AppState/KeyMoments.fs` |
+| Rendering and shaders | `FootballEngine.Match3D/` |
+| Animation | `FootballEngine.App/Animation/` |
 

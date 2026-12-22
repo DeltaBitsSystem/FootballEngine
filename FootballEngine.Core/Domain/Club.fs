@@ -152,23 +152,11 @@ type Club =
 
 module Club =
 
-    let averageSkill (players: Map<PlayerId, Player>) (club: Club) =
-        let skills =
-            club.Squad
-            |> List.choose (fun pid -> players |> Map.tryFind pid |> Option.map _.CurrentSkill)
-
-        match skills with
-        | [] -> 0
-        | s -> List.sum s / s.Length
-
     /// The middle skill of a squad: the yardstick a club's own players are judged against, so one star cannot move it.
     let medianSkill (squad: Player list) : int =
         match squad |> List.map _.CurrentSkill |> List.sort with
         | [] -> 0
         | sorted -> sorted[sorted.Length / 2]
-
-    let setObjective (objective: BoardObjective) (club: Club) =
-        { club with BoardObjective = objective }
 
     let isNationalTeam (club: Club) =
         match club.Kind with

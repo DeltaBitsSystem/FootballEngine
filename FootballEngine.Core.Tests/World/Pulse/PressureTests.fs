@@ -535,7 +535,54 @@ module PressureTests =
                   Expect.equal (after.Inbox |> List.map _.Content) [ InboxContent.BoardUltimatum ] "ultimatum once"
                   let later = run harsh (dayAfter 22) after
                   Expect.equal (later.Inbox |> List.map _.Content) [ InboxContent.BoardUltimatum ] "not repeated"
-                  Expect.equal later.Staff[later.UserStaffId] gs0.Staff[gs0.UserStaffId] "still employed" ]
+                  Expect.equal later.Staff[later.UserStaffId] gs0.Staff[gs0.UserStaffId] "still employed"
+
+              testCase "difficulty moves the user's lines and nobody else's, and keeps the warning before the dismissal"
+              <| fun _ ->
+                  let club = (baseWorld ()).Clubs |> Map.toList |> List.head |> snd
+
+                  let lines difficulty =
+                      let world = (FootballEngine.Core.Match.CareerBalance.forDifficulty difficulty).World
+                      let board = world.Engine.Board
+
+                      Pressure.ultimatumLine board world.Pulse club,
+                      Pressure.userSackLine board world.Pulse club,
+                      Pressure.sackLine board world.Pulse club
+
+                  let relaxedUltimatum, relaxedSack, relaxedAi =
+                      lines FootballEngine.Settings.Difficulty.Relaxed
+
+                  let ultimatum, sack, ai = lines FootballEngine.Settings.Difficulty.Standard
+
+                  let hardUltimatum, hardSack, hardAi =
+                      lines FootballEngine.Settings.Difficulty.Demanding
+
+                  Expect.isTrue (relaxedUltimatum < ultimatum && ultimatum < hardUltimatum) "ultimatum line"
+                  Expect.isTrue (relaxedSack < sack && sack < hardSack) "dismissal line"
+                  Expect.equal (relaxedAi, hardAi) (ai, ai) "other coaches are judged the same"
+                  Expect.equal sack ai "at the standard level the user is judged like any coach"
+
+                  for level in FootballEngine.Settings.Difficulty.all do
+                      let config = FootballEngine.Core.Match.CareerBalance.forDifficulty level
+
+                      Expect.isOk
+                          (FootballEngine.Core.Match.ConfigValidation.validateAll config)
+                          $"%A{level} is a valid configuration"
+
+                      for patience in [ 0; 50; 100 ] do
+                          let judged =
+                              { club with
+                                  Board = { club.Board with Patience = patience } }
+
+                          let board = config.World.Engine.Board
+
+                          Expect.isTrue
+                              (1 <= Pressure.userSackLine board config.World.Pulse judged
+                               && Pressure.userSackLine board config.World.Pulse judged < Pressure.ultimatumLine
+                                   board
+                                   config.World.Pulse
+                                   judged)
+                              $"%A{level} with patience {patience} warns before it dismisses" ]
 
     let private budgetTests =
         testList

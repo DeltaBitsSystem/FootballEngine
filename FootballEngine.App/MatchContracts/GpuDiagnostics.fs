@@ -22,7 +22,6 @@ module ViewerDiagnostics =
     let private accumulator = FrameTimingWindow 1000
     let mutable private adapter: AdapterReport option = None
     let mutable private showPassTimings = false
-    let mutable private nativeWindow = 0UL
 
     /// Pass breakdown in the HUD is a profiling aid and must not appear in ordinary play.
     let enableProfilingHud () = Volatile.Write(&showPassTimings, true)
@@ -33,16 +32,9 @@ module ViewerDiagnostics =
 
     let record (frame: FrameTiming) = accumulator.Add frame
 
-    let latestStats () = accumulator.Latest
-
     let publishAdapter (report: AdapterReport) = Volatile.Write(&adapter, Some report)
 
     let adapterReport () = Volatile.Read(&adapter)
-
-    /// X11 id of the renderer's child window, so a harness can capture the 3D frame without the surrounding UI.
-    let publishNativeWindow (window: uint64) = Volatile.Write(&nativeWindow, window)
-
-    let nativeWindowId () = Volatile.Read(&nativeWindow)
 
     /// Captures pin the grass wind clock to the scene's match second so repeated captures compare byte-for-byte;
     /// live play leaves it unset and follows the wall clock.
@@ -102,15 +94,6 @@ module ViewerDiagnostics =
 
     let presentationTickPin () = Volatile.Read(&pinnedPresentationTick)
 
-    // A frame-by-frame capture on a headless compositor gets no vertical blank to wait for, so its presents would
-    // queue forever; captures ask for immediate presentation instead. Read once, when the surface is configured.
-    let mutable private immediatePresent = false
-
-    let preferImmediatePresent (enabled: bool) =
-        Volatile.Write(&immediatePresent, enabled)
-
-    let wantsImmediatePresent () = Volatile.Read(&immediatePresent)
-
     // The match time of the last frame handed to the swapchain, so a capture can wait for the frame it asked for
     // instead of guessing how many frames the GPU is behind.
     let mutable private submittedTick = Double.NaN
@@ -128,8 +111,6 @@ module ViewerDiagnostics =
         Volatile.Write(&measuring, true)
 
     let endWindow () = Volatile.Write(&measuring, false)
-
-    let isMeasuring () = Volatile.Read(&measuring)
 
     let windowFrames () = accumulator.Count
 

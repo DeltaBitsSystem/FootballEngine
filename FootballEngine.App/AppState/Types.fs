@@ -74,7 +74,7 @@ module AppTypes =
           ManagerName: string
           ManagementStyle: TeamEmphasis option
           SelectedClubName: string option
-          Difficulty: DifficultyPreset option
+          Difficulty: Difficulty
           SaveSlots: SaveSlotInfo list
           LoadState: SetupLoadState }
 
@@ -90,19 +90,17 @@ module AppTypes =
           SortBy: SortField
           SortAsc: bool
           SelectedPlayerId: PlayerId option
-          WatchlistIds: PlayerId list
-          CachedPlayers: Player list
-          FilteredPlayers: Player list
+          CachedPlayers: FootballEngine.World.Supervisors.PlayerSight list
+          FilteredPlayers: FootballEngine.World.Supervisors.PlayerSight list
           ClubNameCache: Map<PlayerId, string>
           IsLoading: bool
           Page: int
-          TransferHistory: TransferRecord list
           ActiveNegotiationId: NegotiationId option
           PendingOffer: PendingOffer option
           ScoutingPlayerId: PlayerId option
           ScoutingScoutId: StaffId option
-          ScoutingCostText: string
-          ScoutingDaysText: string }
+          ScoutingSearch: string
+          ScoutingDays: int }
 
     type SquadState =
         { SortBy: SortField
@@ -130,7 +128,6 @@ module AppTypes =
 
     type FinanceState =
         { SelectedOperationId: string option
-          ShowObligations: bool
           LedgerFilter: FinanceLedgerFilter
           LedgerSort: FinanceLedgerSort }
 
@@ -207,18 +204,6 @@ module AppTypes =
             Live: FootballEngine.LiveMatch.LiveMatchState option
         }
 
-    type SettingsCategory = FootballEngine.Routing.SettingsCategory
-
-    type SettingsState =
-        { Global: GlobalSettings
-          Save: SaveSettings
-          SearchQuery: string
-          SelectedCategory: SettingsCategory
-          Dirty: bool
-          ValidationErrors: Map<string, string>
-          History: (GlobalSettings * SaveSettings) list
-          Future: (GlobalSettings * SaveSettings) list }
-
     type ManagerEmployment =
         | Employed of clubId: ClubId
         | NotEmployed
@@ -260,14 +245,13 @@ module AppTypes =
 
           Notifications: Notification list
           NextNotificationId: int
-          LogMessages: string list
           SelectedLeagueId: CompetitionId
           SelectedTactics: Formation
           WorldClock: WorldClock
           ModLoadErrors: string list
           ResolvedData: ResolvedDataSet option
           SaveSettings: SaveSettings
-          Settings: SettingsState
+          Settings: GlobalSettings
           ActiveSlot: string option
           PersistenceRequestId: uint64
           SaveStatus: SaveStatus
@@ -286,7 +270,7 @@ module AppTypes =
           ManagerName = ""
           ManagementStyle = None
           SelectedClubName = None
-          Difficulty = None
+          Difficulty = Difficulty.Standard
           SaveSlots = []
           LoadState = LoadClosed }
 
@@ -297,52 +281,24 @@ module AppTypes =
           SortBy = ByCA
           SortAsc = false
           SelectedPlayerId = None
-          WatchlistIds = []
           CachedPlayers = []
           FilteredPlayers = []
           ClubNameCache = Map.empty
           IsLoading = false
           Page = 0
-          TransferHistory = []
           ActiveNegotiationId = None
           PendingOffer = None
           ScoutingPlayerId = None
           ScoutingScoutId = None
-          ScoutingCostText = ""
-          ScoutingDaysText = "" }
+          ScoutingSearch = ""
+          // Two weeks is the first length whose report is clearly better than hearsay with an average scout.
+          ScoutingDays = 14 }
 
     let initInboxState =
         { SelectedMessageId = None
           RequiresActionOnly = false
           UnreadOnly = false
           CategoryFilter = AllInboxCategories }
-
-    let private buildValidationErrors
-        (globalSettings: GlobalSettings)
-        (saveSettings: SaveSettings)
-        : Map<string, string> =
-        // why map string->string: UI binds ValidationErrors by field key, Map allows O(log n) lookup per row
-        let gErrs =
-            match GlobalSettings.validate globalSettings with
-            | Ok _ -> []
-            | Error errs -> errs
-
-        let sErrs =
-            match SaveSettings.validate saveSettings with
-            | Ok _ -> []
-            | Error errs -> errs
-
-        (gErrs @ sErrs) |> List.map (fun e -> e, e) |> Map.ofList
-
-    let initSettingsState (globalSettings: GlobalSettings) (saveSettings: SaveSettings) : SettingsState =
-        { Global = globalSettings
-          Save = saveSettings
-          SearchQuery = ""
-          SelectedCategory = All
-          Dirty = false
-          ValidationErrors = buildValidationErrors globalSettings saveSettings
-          History = []
-          Future = [] }
 
     let initialState () : State =
         { Mode = Initializing
@@ -365,7 +321,6 @@ module AppTypes =
           StadiumWork = None
           Finance =
             { SelectedOperationId = None
-              ShowObligations = true
               LedgerFilter = AllLedgerEntries
               LedgerSort = NewestLedgerFirst }
           Calendar =
@@ -392,14 +347,13 @@ module AppTypes =
           ModEditor = ModEditorTypes.initModEditorState
           Notifications = []
           NextNotificationId = 1
-          LogMessages = [ "Football Engine 2026 Initialized" ]
           SelectedLeagueId = CompetitionId 1
           SelectedTactics = F433
           WorldClock = WorldClockOps.init ()
           ModLoadErrors = []
           ResolvedData = None
           SaveSettings = SaveSettings.defaults
-          Settings = initSettingsState GlobalSettings.defaults SaveSettings.defaults
+          Settings = GlobalSettings.defaults
           ActiveSlot = None
           PersistenceRequestId = 0UL
           SaveStatus = SaveIdle
@@ -412,10 +366,6 @@ module AppTypes =
         |> Option.bind (fun s -> if Staff.isEmployed s then Staff.clubId s else None)
         |> Option.map Employed
         |> Option.defaultValue NotEmployed
-
-    let addLog msg (state: State) =
-        { state with
-            LogMessages = msg :: state.LogMessages |> List.truncate 30 }
 
     let pushNotification icon title body (state: State) =
         let note =

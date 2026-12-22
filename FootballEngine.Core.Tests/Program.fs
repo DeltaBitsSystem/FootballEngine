@@ -57,7 +57,6 @@ open FootballEngine.Core.Tests.Contracts.ScoutingWorldTests
 open FootballEngine.Core.Tests.Contracts.TrainingTests
 open FootballEngine.Core.Tests.Contracts.TacticsTests
 open FootballEngine.Core.Tests.Contracts.BoundaryTests
-open FootballEngine.Core.Tests.Contracts.AutosaveQueueTests
 open FootballEngine.Core.Tests.Contracts.FinanceTests
 open FootballEngine.Core.Tests.Contracts.MatchSessionTests
 open FootballEngine.Core.Tests.Contracts.LivePresentationTests
@@ -207,7 +206,6 @@ let main argv =
           tacticalPlanTests
           tacticsTests
           FootballEngine.Core.Tests.Contracts.BoundaryTests.tests
-          FootballEngine.Core.Tests.Contracts.AutosaveQueueTests.tests
           FootballEngine.Core.Tests.Contracts.FinanceTests.tests
           dataLockTests
           FootballEngine.Core.Tests.GameData.ModContractTests.tests

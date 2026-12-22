@@ -173,8 +173,6 @@ module RestartId =
 
     let value (RestartId id) : uint64 = id
 
-    let isValid (RestartId id) = id <> 0UL
-
 type SetPieceKind =
     | KickOff
     | ThrowIn

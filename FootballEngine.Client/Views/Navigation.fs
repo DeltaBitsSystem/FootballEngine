@@ -90,7 +90,7 @@ module Navigation =
         | Route.Player _
         | Route.Club _
         | Route.Staff _ -> Some World
-        | Route.Settings _ -> Some Settings
+        | Route.Settings -> Some Settings
         | Route.Loading
         | Route.Setup
         | Route.ModEditor -> None
@@ -113,6 +113,6 @@ module Navigation =
         | Finances -> Some(Route.Finances FinanceRoute.Overview)
         | Board -> Some Route.Board
         | World -> Some Route.World
-        | Settings -> Some(Route.Settings SettingsRoute.Overview)
+        | Settings -> Some Route.Settings
 
     let menuItems = (menuSections |> List.collect _.Items) @ [ settingsItem ]

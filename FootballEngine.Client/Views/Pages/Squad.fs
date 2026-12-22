@@ -110,7 +110,33 @@ module SquadView =
                   [] ]
         | Available -> []
 
-    /// A dense squad row: position chip, who, how fit, value and current level.
+    let private squadTracks =
+        [ Dim.Px 3f
+          Dim.Px 50f
+          Dim.Fr 2.3f
+          Dim.Fr 0.5f
+          Dim.Fr 0.7f
+          Dim.Fr 1f
+          Dim.Fr 0.7f
+          Dim.Fr 0.9f
+          Dim.Fr 0.9f
+          Dim.Fr 0.6f ]
+
+    let private squadHeader () : Element =
+        Ui.tableHeader
+            squadTracks
+            [ ""
+              tr TranslationKey.TransferColPos
+              tr TranslationKey.ColumnPlayer
+              tr TranslationKey.SortByAge
+              tr TranslationKey.ColumnMorale
+              tr TranslationKey.ColumnCondition
+              tr TranslationKey.ColumnUntil
+              tr TranslationKey.ColumnWage
+              tr TranslationKey.SortByValue
+              tr TranslationKey.PlayerLevel ]
+
+    /// A squad row: who he is, how he is and what he costs, spread over the whole width.
     let private rowView
         (player: Player)
         (currentDate: DateTime)
@@ -118,51 +144,47 @@ module SquadView =
         (dragged: bool)
         (onSelect: unit -> unit)
         : Element =
-        hstack
-            [ widthFill
-              paddingHorizontal 14f
-              paddingVertical 8f
-              gap 12f
-              align Align.Center
+        let contract = Player.contractOf player
+
+        let cell (text: string) (color: Color) =
+            label (Palette.body 13f color) text [ textMaxLines 1 ]
+
+        // A deal inside its last year is the one a manager has to act on.
+        let expiryColor =
+            match contract with
+            | Some c when c.ExpiryYear <= currentDate.Year + 1 -> Palette.warning
+            | _ -> Palette.textSub
+
+        Ui.tableRow
+            squadTracks
+            [ height 48f
               background (fill (if selected then Palette.bgCardHover else Color.Transparent))
               borderBottom (stroke (if dragged then Palette.accentAlt else Palette.border))
               cursor Fenix.Platform.Cursor.Hand
               onClick onSelect ]
-            [ hstack
-                  [ width 3f
-                    height 36f
-                    cornerRadius 2f
-                    shrink 0f
-                    background (fill (if selected then Palette.accent else Color.Transparent)) ]
-                  []
-              hstack [ width 54f; shrink 0f; align Align.Center ] [ Ui.positionBadge player.Position ]
-              vstack
-                  [ gap 2f; flex 1f ]
-                  [ hstack
-                        [ gap 8f; align Align.Center ]
-                        (label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
-                         :: statusBadges player)
-                    label
-                        (Palette.body 12f Palette.textMuted)
-                        (Localization.resolve
-                            TranslationKey.PlayerAgeMorale
-                            [ "age", string (Player.age currentDate player)
-                              "morale", string player.Mood.Morale ])
-                        [ textMaxLines 1 ] ]
-              vstack
-                  [ gap 4f; width 110f; shrink 0f ]
-                  [ label (Palette.body 11f Palette.textMuted) $"{player.Fitness.Condition}%%" []
-                    meter
-                        (float32 player.Fitness.Condition / 100f)
+            [ Ui.selectionMark selected 30f
+              hstack [] [ Ui.positionBadge player.Position ]
+              hstack
+                  [ gap 8f; align Align.Center ]
+                  (label (Palette.bodyBold 14f Palette.textMain) player.Name [ textMaxLines 1; shrink 1f ]
+                   :: statusBadges player)
+              cell (string (Player.age currentDate player)) Palette.textSub
+              cell $"{player.Mood.Morale}%%" (moraleColor player.Mood.Morale)
+              hstack
+                  [ gap 8f; align Align.Center ]
+                  [ Ui.rangeBar
+                        (player.Fitness.Condition, player.Fitness.Condition)
+                        100
                         (conditionColor player.Fitness.Condition)
-                        (Some 110f) ]
-              label
-                  (Palette.body 12.5f Palette.textSub)
-                  $"€{int (Player.playerValue player.CurrentSkill / 1_000_000m<eur>)}M"
-                  [ width 70f; shrink 0f; textAlign TextAlign.Right ]
-              Label.title
-                  (string player.CurrentSkill)
-                  ([ fontSize 24f; foreground Palette.textMain ] @ [ width 48f; shrink 0f ]) ]
+                        [ flex 1f; height 6f ]
+                    label
+                        (Palette.body 11.5f Palette.textMuted)
+                        $"{player.Fitness.Condition}%%"
+                        [ width 36f; shrink 0f ] ]
+              cell (contract |> Option.map (_.ExpiryYear >> string) |> Option.defaultValue "—") expiryColor
+              cell (contract |> Option.map (_.Salary >> Formatters.money) |> Option.defaultValue "—") Palette.textSub
+              cell (Formatters.money (Player.playerValue player.CurrentSkill)) Palette.textSub
+              Label.title (string player.CurrentSkill) [ fontSize 21f; foreground Palette.textMain ] ]
 
     let private lineHeader (line: TranslationKey) : Element =
         hstack
@@ -179,8 +201,7 @@ module SquadView =
               cornerRadius 8f
               paddingHorizontal 12f
               paddingVertical 10f
-              gap 2f
-              minWidth 120f ]
+              gap 2f ]
             [ label (Palette.body 12f Palette.textMuted) (tr labelKey) []
               Label.title value [ fontSize 26f; foreground color ] ]
 
@@ -332,7 +353,7 @@ module SquadView =
 
     let private detailPanel
         (player: Player option)
-        (currentDate: DateTime)
+        (gs: GameState)
         (clubKit: ClubKit)
         (situations: Situation list)
         (dispatch: Msg -> unit)
@@ -340,18 +361,20 @@ module SquadView =
         match player with
         | None ->
             Card.create
-                [ width 420f; shrink 0f; padding 24f ]
+                [ width 340f; shrink 0f; padding 24f ]
                 [ EmptyState.create
                       (UiIcons.glyph IconKind.UsersGroup)
                       (tr TranslationKey.SelectPlayer)
                       (tr TranslationKey.SelectPlayerHint)
                       [] ]
         | Some p ->
+            let currentDate = gs.CurrentDate
+            let sight = PlayerEye.reader gs p
             let kit = if p.Position = GK then ClubIdentity.keeperKit else clubKit
             let tint = positionTint p.Position
 
             Card.create
-                [ width 420f; shrink 0f; overflow Overflow.Hidden ]
+                [ width 340f; shrink 0f; overflow Overflow.Hidden ]
                 [ vstack
                       [ widthFill
                         gap 14f
@@ -379,10 +402,11 @@ module SquadView =
                                                   [ "age", string (Player.age currentDate p)
                                                     "morale", string p.Mood.Morale ])
                                               [] ] ] ]
-                        hstack
-                            [ gap 8f; wrap Wrap ]
+                        autoGrid
+                            96f
+                            [ widthFill; gap 10f ]
                             [ figure TranslationKey.PlayerLevel (string p.CurrentSkill) Palette.textMain
-                              figure TranslationKey.PlayerPotential (string p.PotentialSkill) Palette.accent
+                              figure TranslationKey.PlayerPotential (PlayerEye.potential sight) Palette.accent
                               figure
                                   TranslationKey.PlayerCondition
                                   $"{p.Fitness.Condition}%%"
@@ -473,7 +497,7 @@ module SquadView =
                         sortButton SortField.ByName TranslationKey.SortByName ]
                       []
                   hstack
-                      [ gap 20f; align Align.Start; widthFill ]
-                      [ Card.create [ flex 1f; overflow Overflow.Hidden ] rows
-                        detailPanel selected gs.CurrentDate clubKit gs.Situations dispatch ] ]
+                      [ gap Ui.gutter; align Align.Start; widthFill ]
+                      [ Card.create [ flex 1f; minWidth 0f; overflow Overflow.Hidden ] (squadHeader () :: rows)
+                        detailPanel selected gs clubKit gs.Situations dispatch ] ]
         | _ -> vstack [] []

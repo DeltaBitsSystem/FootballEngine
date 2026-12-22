@@ -86,11 +86,6 @@ module MatchOutcome =
             | EventData.Foul(fouler, _, _, _, _) -> addFoul fouler stats
             | _ -> stats)
 
-    /// Event-only extraction deliberately reports no inferred playing time. The
-    /// complete extraction below supplies minutes from the match-owned intervals.
-    let extractPlayerStatsFromEvents (events: MatchEvent list) =
-        eventStats events |> Map.values |> Array.ofSeq
-
     let private minutesPlayed
         (endAt: int<subtick>)
         (intervals: FootballEngine.Core.Match.ParticipationInterval[])
@@ -250,15 +245,6 @@ module MatchOutcome =
         // Morale moves; nobody changes club, so the affiliation index carries over to the new player map.
         { moved with
             Players = GameState.keepAffiliations gs.Players moved.Players }
-
-    let updateAfterMatch
-        (homeScore: int)
-        (awayScore: int)
-        (homeId: ClubId)
-        (awayId: ClubId)
-        (gs: GameState)
-        : GameState =
-        updateAfterMatches [| homeScore, awayScore, homeId, awayId |] gs
 
     // A matchday asks for this map more than once from the same competitions; it spans every fixture of the world, so
     // it is built once per competitions map instance.
@@ -569,6 +555,13 @@ module MatchOutcome =
 
                 if alreadyPlayed then None else Some outcome)
 
+    /// Condition a match takes out of a player: by the minute, less for the fitter man.
+    let matchCost (cfg: TrainingConfig) (stamina: int) (minutes: int) : int =
+        // 12 of 20 is the stamina of an ordinary professional, the one the cost is written for.
+        let relief = cfg.PostMatchStaminaRelief * (float stamina / 20.0 - 0.6)
+
+        int (Math.Round(float cfg.PostMatchConditionCost * (1.0 - relief) * float minutes / 90.0))
+
     /// Playing costs condition and builds sharpness; squad members who don't play
     /// lose rhythm. Participation stats are the authority, so substitutes and
     /// players sent off are charged from their actual minutes, not the saved lineup.
@@ -578,23 +571,12 @@ module MatchOutcome =
         if outcomes.Length = 0 then
             gs
         else
-            let played =
+            let minutes =
                 outcomes
-                |> Array.collect (fun o ->
-                    Array.append
-                        (o.HomePlayerStats
-                         |> Array.choose (fun stats ->
-                             if stats.MinutesPlayed > 0 then
-                                 Some stats.PlayerId
-                             else
-                                 None))
-                        (o.AwayPlayerStats
-                         |> Array.choose (fun stats ->
-                             if stats.MinutesPlayed > 0 then
-                                 Some stats.PlayerId
-                             else
-                                 None)))
-                |> Set.ofArray
+                |> Seq.collect (fun o -> Seq.append o.HomePlayerStats o.AwayPlayerStats)
+                |> Seq.filter (fun stats -> stats.MinutesPlayed > 0)
+                |> Seq.map (fun stats -> stats.PlayerId, stats.MinutesPlayed)
+                |> Map.ofSeq
 
             let involved =
                 outcomes
@@ -602,13 +584,14 @@ module MatchOutcome =
                 |> Set.ofArray
 
             let loaded (p: Player) =
-                if Set.contains p.Id played then
+                match Map.tryFind p.Id minutes with
+                | Some played ->
                     { p with
                         Fitness =
                             { p.Fitness with
-                                Condition = max 0 (p.Fitness.Condition - cfg.PostMatchConditionCost)
+                                Condition = max 0 (p.Fitness.Condition - matchCost cfg p.Physical.Stamina played)
                                 MatchFitness = min 100 (p.Fitness.MatchFitness + cfg.PostMatchFitnessGain) } }
-                else
+                | None ->
                     { p with
                         Fitness =
                             { p.Fitness with
@@ -618,7 +601,7 @@ module MatchOutcome =
             // instead of mapping every player in the world on each matchday.
             let touched =
                 Seq.append
-                    played
+                    minutes.Keys
                     (involved
                      |> Seq.collect (fun clubId -> GameState.affiliatedPlayers clubId gs)
                      |> Seq.map _.Id)
@@ -843,24 +826,6 @@ module MatchPhase =
         | None -> fun _ -> false
         | Some club -> MatchFixture.involves club
 
-    let simulateFixtureWithBalance balance fixtureId fixture gs : FixtureOutcome option =
-        simulateFixtureExecutionWithBalance balance fixtureId fixture gs
-        |> Option.map fst
-
-    let simulateFixture (fixtureId: MatchId) (fixture: MatchFixture) (gs: GameState) : FixtureOutcome option =
-        let balance = WeightMergeSettings.mergeWithOverridesSave None
-        simulateFixtureWithBalance balance fixtureId fixture gs
-
-    /// Save-aware variant: derives effective BalanceConfig from SaveSettings.
-    let simulateFixtureWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (fixtureId: MatchId)
-        (fixture: MatchFixture)
-        (gs: GameState)
-        : FixtureOutcome option =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        simulateFixtureWithBalance balance fixtureId fixture gs
-
     /// The engine for the user's own fixtures, the background model for every other one.
     let simulateFixtureForWorldWithBalance
         (balance: BalanceConfig)
@@ -1053,15 +1018,7 @@ module MatchPhase =
         runFixtureExecutionsWithBalance balance fixtures state |> fst
 
     let runFixtures (fixtures: (MatchId * MatchFixture) list) (state: GameState) =
-        let balance = WeightMergeSettings.mergeWithOverridesSave None
-        runFixturesWithBalance balance fixtures state
-
-    let runFixturesWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (fixtures: (MatchId * MatchFixture) list)
-        (state: GameState)
-        =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
+        let balance = CareerBalance.forSave None
         runFixturesWithBalance balance fixtures state
 
     let makeWithBalance (balance: BalanceConfig) : WorldPhase =
@@ -1071,10 +1028,6 @@ module MatchPhase =
                 match getAiFixturesToday state with
                 | [] -> state
                 | fixtures -> runFixturesWithBalance balance fixtures state }
-
-    let makeWithSave (saveOpt: FootballEngine.Settings.SaveSettings option) : WorldPhase =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        makeWithBalance balance
 
     let make: WorldPhase =
         { Tag = Match

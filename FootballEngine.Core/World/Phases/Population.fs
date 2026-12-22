@@ -249,7 +249,9 @@ module Population =
             |> List.ofSeq
             |> List.fold
                 (fun (acc: GameState) clubId ->
-                    let squad = contractedSquad clubId acc
+                    // Read from the state before the fold: renewals never move a player, so each club still finds its own
+                    // squad there, while reading it from `acc` would rebuild the world's club index after every signing.
+                    let squad = contractedSquad clubId gs
 
                     let runningOn =
                         squad

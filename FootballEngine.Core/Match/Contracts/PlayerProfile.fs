@@ -9,8 +9,7 @@ type BehaviorProfile =
       RiskTaking: float32
       Flair: float32
       Leadership: float32
-      Consistency: float32
-      BigGameMentality: float32 }
+      Consistency: float32 }
 
 /// Engine-side player attributes — decoupled from Domain. Slot-indexed by team lineup.
 type PlayerProfile =
@@ -67,9 +66,6 @@ module Projection =
 
     let private norm01 (v: int) = attribute v / EngineAttributeMax
 
-    // Morale is already a 0..100 domain quantity, not a 1..20 rating.
-    let private morale01 (v: int) = float32 (max 0 (min 100 v)) / 100.0f
-
     let private roleOf (pos: FootballEngine.Domain.Position) : SlotRole =
         match pos with
         | FootballEngine.Domain.Position.GK -> SlotRole.Goalkeeper
@@ -98,6 +94,17 @@ module Projection =
             Strength = profile.Strength * r
             Stamina = profile.Stamina * r
             Agility = profile.Agility * r }
+
+    /// Morale made real: a confident player keeps his head and works for the others, a miserable one does neither.
+    /// It moves the mind only, so mood and tired legs stay two problems with two remedies.
+    let withMorale (factor: float32) (profile: PlayerProfile) : PlayerProfile =
+        let scaled (value: float32) = min EngineAttributeMax (value * factor)
+
+        { profile with
+            Composure = scaled profile.Composure
+            DecisionMaking = scaled profile.DecisionMaking
+            Anticipation = scaled profile.Anticipation
+            Teamwork = scaled profile.Teamwork }
 
     /// Domain Player -> engine PlayerProfile. The ONLY place Domain types appear in the match engine.
     let toProfile (p: FootballEngine.Domain.Player) : PlayerProfile =
@@ -141,8 +148,7 @@ module Projection =
               RiskTaking = norm01 mental.Bravery
               Flair = norm01 tech.BallControl
               Leadership = norm01 mental.Leadership
-              Consistency = norm01 mental.Concentration
-              BigGameMentality = morale01 p.Mood.Morale }
+              Consistency = norm01 mental.Concentration }
           InjuryProne = 0.1f
           Heading = norm tech.Heading
           JumpingReach = norm phys.JumpingReach

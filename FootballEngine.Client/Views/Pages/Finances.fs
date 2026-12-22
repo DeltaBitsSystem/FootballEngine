@@ -20,12 +20,9 @@ module FinancesView =
 
     let private fact (titleKey: TranslationKey) (value: string) : Element =
         hstack
-            [ paddingHorizontal 12f
-              paddingVertical 7f
-              cornerRadius 4f
-              background (fill Palette.bgElevated)
-              border (stroke Palette.border) ]
-            [ label (Palette.body 12.5f Palette.textSub) $"{tr titleKey}: {value}" [] ]
+            [ widthFill; gap 12f; align Align.Center ]
+            [ label (Palette.body 13f Palette.textSub) (tr titleKey) [ flex 1f; textMaxLines 1 ]
+              label (Palette.bodyBold 13f Palette.textMain) value [ shrink 0f ] ]
 
     /// The three directions a ledger entry can read as, judged by whether it moves cash.
     type private Direction =
@@ -81,7 +78,6 @@ module FinancesView =
 
         hstack
             [ widthFill
-              paddingHorizontal 20f
               paddingVertical 10f
               gap 14f
               align Align.Center
@@ -104,6 +100,9 @@ module FinancesView =
                   (Palette.display 20f Palette.textMain)
                   (Formatters.money obligation.Amount)
                   [ width 140f; textAlign TextAlign.Right ] ]
+
+    // About a month of operations: enough to read a trend without becoming an endless list.
+    let private ledgerRows = 30
 
     let private ledgerRow (state: State) (entry: LedgerEntry) (dispatch: Msg -> unit) : Element =
         let direction, color = directionStyle (directionOf entry)
@@ -166,8 +165,8 @@ module FinancesView =
                   | None -> ()
                   hstack
                       [ widthFill; gap 24f; align Align.Start ]
-                      [ vstack [ flex 1f; gap 6f ] [ postingRow (tr TranslationKey.FinancePostingDebit) entry.Debits ]
-                        vstack [ flex 1f; gap 6f ] [ postingRow (tr TranslationKey.FinancePostingCredit) entry.Credits ] ] ]
+                      [ vstack [ flex 1f ] [ postingRow (tr TranslationKey.FinancePostingDebit) entry.Debits ]
+                        vstack [ flex 1f ] [ postingRow (tr TranslationKey.FinancePostingCredit) entry.Credits ] ] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
@@ -178,7 +177,7 @@ module FinancesView =
 
             let dividendReserve =
                 let economy =
-                    (BalanceResolver.effectiveBalance (Some state.Settings.Save)).World.Engine.Economy
+                    (FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)).World.Engine.Economy
 
                 max
                     finance.BoardPolicy.MinimumCashReserve
@@ -194,7 +193,7 @@ module FinancesView =
                 finance.Ledger
                 |> List.filter (filterMatches state.Finance.LedgerFilter)
                 |> sortEntries state.Finance.LedgerSort
-                |> List.truncate 12
+                |> List.truncate ledgerRows
 
             let selectedEntries =
                 match state.Finance.SelectedOperationId with
@@ -212,14 +211,14 @@ module FinancesView =
 
             Ui.scrollPage
                 [ PageHeader.create (tr TranslationKey.FinanceTitle) (Some(tr TranslationKey.FinanceSubtitle)) [] []
-                  hstack
-                      [ widthFill; gap 12f ]
+                  Ui.cards
+                      200f
                       [ Stat.tile
                             { Stat.spec (tr TranslationKey.FinanceCash) (Formatters.money finance.Cash) with
                                 Icon = Some(UiIcons.glyph IconKind.CurrencyDollar)
                                 Detail = Some(tr TranslationKey.FinanceCashSub)
                                 ValueSize = Some 26f }
-                            [ flex 1f ]
+                            []
                         Stat.tile
                             { Stat.spec
                                   (tr TranslationKey.FinanceTransfers)
@@ -227,104 +226,98 @@ module FinancesView =
                                 Icon = Some(UiIcons.glyph IconKind.CurrencyDollar)
                                 Detail = Some(tr TranslationKey.FinanceTransfersSub)
                                 ValueSize = Some 26f }
-                            [ flex 1f ]
+                            []
                         Stat.tile
                             { Stat.spec (tr TranslationKey.FinanceWages) (Formatters.money finance.WageCommitment) with
                                 Icon = Some(UiIcons.glyph IconKind.CurrencyDollar)
                                 Detail = Some(tr TranslationKey.FinanceWagesSub)
                                 ValueSize = Some 26f }
-                            [ flex 1f ]
+                            []
                         Stat.tile
                             { Stat.spec (tr TranslationKey.FinanceForecast) (Formatters.money forecast.ExpectedCash) with
                                 Icon = Some(UiIcons.glyph IconKind.CurrencyDollar)
                                 Detail = Some(tr TranslationKey.FinanceForecastSub)
                                 ValueSize = Some 26f }
-                            [ flex 1f ] ]
+                            [] ]
                   hstack
-                      [ widthFill; gap 10f; wrap Wrap ]
-                      [ fact TranslationKey.FinanceReservations (string finance.Reservations.Length)
-                        fact TranslationKey.FinanceObligations (string obligations.Length)
-                        fact TranslationKey.FinanceDebt (Formatters.money finance.Debt)
-                        fact TranslationKey.FinanceDividendReserve (Formatters.money dividendReserve) ]
-                  Ui.body
-                      11.5f
-                      Palette.textDim
-                      (Localization.resolve
-                          TranslationKey.FinanceDividendHint
-                          [ "reserve", Formatters.money dividendReserve ])
-                      []
-                  Toggle.create state.Finance.ShowObligations (tr TranslationKey.FinanceShowObligations) [] (fun _ ->
-                      dispatch (FinanceMsg FinanceMsg.ToggleObligations))
-                  if state.Finance.ShowObligations then
-                      Card.create
-                          [ widthFill ]
-                          [ hstack
-                                [ widthFill
-                                  paddingHorizontal 20f
-                                  height 42f
-                                  align Align.Center
-                                  background (fill Palette.bgElevated) ]
-                                [ Label.overline (tr TranslationKey.FinanceObligationsTitle) [ textColor _.Muted ] ]
-                            if obligations.IsEmpty then
-                                EmptyState.create
-                                    (UiIcons.glyph IconKind.CurrencyDollar)
-                                    (tr TranslationKey.FinanceObligationsTitle)
-                                    (tr TranslationKey.FinanceNoObligations)
-                                    []
-                            else
-                                vstack [ widthFill ] [ for obligation in obligations -> obligationRow gs obligation ] ]
-                  Card.create
-                      [ widthFill ]
+                      [ widthFill; gap Ui.gutter; align Align.Start ]
                       [ vstack
-                            [ widthFill
-                              paddingHorizontal 20f
-                              paddingVertical 10f
-                              gap 10f
-                              background (fill Palette.bgElevated) ]
-                            [ Label.overline (tr TranslationKey.FinanceLedger) [ textColor _.Muted ]
-                              hstack
-                                  [ gap 8f; wrap Wrap ]
-                                  [ Button.toggle
-                                        (state.Finance.LedgerFilter = AllLedgerEntries)
-                                        (tr TranslationKey.FinanceFilterAll)
-                                        [ onClick (fun () -> setFilter AllLedgerEntries) ]
-                                    Button.toggle
-                                        (state.Finance.LedgerFilter = IncomeEntries)
-                                        (tr TranslationKey.LedgerIncome)
-                                        [ onClick (fun () -> setFilter IncomeEntries) ]
-                                    Button.toggle
-                                        (state.Finance.LedgerFilter = ExpenseEntries)
-                                        (tr TranslationKey.LedgerExpense)
-                                        [ onClick (fun () -> setFilter ExpenseEntries) ]
-                                    Button.toggle
-                                        (state.Finance.LedgerFilter = CommitmentEntries)
-                                        (tr TranslationKey.LedgerCommitment)
-                                        [ onClick (fun () -> setFilter CommitmentEntries) ] ]
-                              hstack
-                                  [ gap 8f; wrap Wrap ]
-                                  [ Button.toggle
-                                        (state.Finance.LedgerSort = NewestLedgerFirst)
-                                        (tr TranslationKey.FinanceSortNewest)
-                                        [ onClick (fun () -> setSort NewestLedgerFirst) ]
-                                    Button.toggle
-                                        (state.Finance.LedgerSort = OldestLedgerFirst)
-                                        (tr TranslationKey.FinanceSortOldest)
-                                        [ onClick (fun () -> setSort OldestLedgerFirst) ]
-                                    Button.toggle
-                                        (state.Finance.LedgerSort = LargestLedgerFirst)
-                                        (tr TranslationKey.FinanceSortLargest)
-                                        [ onClick (fun () -> setSort LargestLedgerFirst) ]
-                                    Button.toggle
-                                        (state.Finance.LedgerSort = SmallestLedgerFirst)
-                                        (tr TranslationKey.FinanceSortSmallest)
-                                        [ onClick (fun () -> setSort SmallestLedgerFirst) ] ] ]
-                        if rows.IsEmpty then
-                            EmptyState.create
-                                (UiIcons.glyph IconKind.CurrencyDollar)
-                                (tr TranslationKey.FinanceLedger)
-                                (tr TranslationKey.FinanceLedgerEmpty)
-                                []
-                        else
-                            vstack [ widthFill ] [ for entry in rows -> ledgerRow state entry dispatch ] ]
-                  operationDetail selectedEntries counterpartyOf ]
+                            [ flex 1.9f; minWidth 0f ]
+                            [ Card.create
+                                  [ widthFill ]
+                                  [ vstack
+                                        [ widthFill
+                                          paddingHorizontal 20f
+                                          paddingVertical 10f
+                                          gap 10f
+                                          background (fill Palette.bgElevated) ]
+                                        [ Label.overline (tr TranslationKey.FinanceLedger) [ textColor _.Muted ]
+                                          hstack
+                                              [ gap 8f; wrap Wrap ]
+                                              [ Button.toggle
+                                                    (state.Finance.LedgerFilter = AllLedgerEntries)
+                                                    (tr TranslationKey.FinanceFilterAll)
+                                                    [ onClick (fun () -> setFilter AllLedgerEntries) ]
+                                                Button.toggle
+                                                    (state.Finance.LedgerFilter = IncomeEntries)
+                                                    (tr TranslationKey.LedgerIncome)
+                                                    [ onClick (fun () -> setFilter IncomeEntries) ]
+                                                Button.toggle
+                                                    (state.Finance.LedgerFilter = ExpenseEntries)
+                                                    (tr TranslationKey.LedgerExpense)
+                                                    [ onClick (fun () -> setFilter ExpenseEntries) ]
+                                                Button.toggle
+                                                    (state.Finance.LedgerFilter = CommitmentEntries)
+                                                    (tr TranslationKey.LedgerCommitment)
+                                                    [ onClick (fun () -> setFilter CommitmentEntries) ] ]
+                                          hstack
+                                              [ gap 8f; wrap Wrap ]
+                                              [ Button.toggle
+                                                    (state.Finance.LedgerSort = NewestLedgerFirst)
+                                                    (tr TranslationKey.FinanceSortNewest)
+                                                    [ onClick (fun () -> setSort NewestLedgerFirst) ]
+                                                Button.toggle
+                                                    (state.Finance.LedgerSort = OldestLedgerFirst)
+                                                    (tr TranslationKey.FinanceSortOldest)
+                                                    [ onClick (fun () -> setSort OldestLedgerFirst) ]
+                                                Button.toggle
+                                                    (state.Finance.LedgerSort = LargestLedgerFirst)
+                                                    (tr TranslationKey.FinanceSortLargest)
+                                                    [ onClick (fun () -> setSort LargestLedgerFirst) ]
+                                                Button.toggle
+                                                    (state.Finance.LedgerSort = SmallestLedgerFirst)
+                                                    (tr TranslationKey.FinanceSortSmallest)
+                                                    [ onClick (fun () -> setSort SmallestLedgerFirst) ] ] ]
+                                    if rows.IsEmpty then
+                                        EmptyState.create
+                                            (UiIcons.glyph IconKind.CurrencyDollar)
+                                            (tr TranslationKey.FinanceLedger)
+                                            (tr TranslationKey.FinanceLedgerEmpty)
+                                            []
+                                    else
+                                        vstack [ widthFill ] [ for entry in rows -> ledgerRow state entry dispatch ] ] ]
+                        vstack
+                            [ flex 1f; minWidth 0f; gap Ui.gutter ]
+                            [ if not selectedEntries.IsEmpty then
+                                  operationDetail selectedEntries counterpartyOf
+                              Card.create
+                                  [ widthFill; padding 20f; gap 10f ]
+                                  [ Label.overline (tr TranslationKey.FinanceStanding) [ textColor _.Muted ]
+                                    fact TranslationKey.FinanceReservations (string finance.Reservations.Length)
+                                    fact TranslationKey.FinanceDebt (Formatters.money finance.Debt)
+                                    fact TranslationKey.FinanceDividendReserve (Formatters.money dividendReserve)
+                                    Ui.body
+                                        12f
+                                        Palette.textMuted
+                                        (Localization.resolve
+                                            TranslationKey.FinanceDividendHint
+                                            [ "reserve", Formatters.money dividendReserve ])
+                                        [ textWrap true; widthFill ] ]
+                              Card.create
+                                  [ widthFill; padding 20f; gap 4f ]
+                                  [ Label.overline (tr TranslationKey.FinanceObligationsTitle) [ textColor _.Muted ]
+                                    if obligations.IsEmpty then
+                                        Ui.body 13f Palette.textMuted (tr TranslationKey.FinanceNoObligations) []
+                                    else
+                                        yield! obligations |> List.map (obligationRow gs) ] ] ] ]
         | _ -> label (Palette.body 13f Palette.textSub) (tr TranslationKey.NoCareerLoaded) []

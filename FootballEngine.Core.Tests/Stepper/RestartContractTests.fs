@@ -72,9 +72,17 @@ module RestartContractTests =
                       let receiver =
                           plan.Targets |> Array.find (fun target -> target.Role = RestartRole.Receiver)
 
+                      let layout = ctx.Config.SetPiece.Layout
+
+                      let nearestToLine =
+                          List.min
+                              [ layout.ThrowInDownLineInset
+                                layout.ThrowInInfieldInset
+                                layout.ThrowInBackInset ]
+
                       Expect.isLessThanOrEqual
                           (abs (float receiver.Position.Y))
-                          (float Pitch.HalfWidth - float ctx.Config.SetPiece.ThrowInReceiverInset + 1e-9)
+                          (float Pitch.HalfWidth - float nearestToLine + 1e-9)
                           "the receiver is planned on the field, clear of the line"
 
                       let geometry =

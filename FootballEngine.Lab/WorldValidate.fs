@@ -331,7 +331,7 @@ module WorldValidate =
                     { generated with
                         UserClubId = ClubId(-1) }
 
-                let balance = WeightMergeSettings.mergeWithOverridesSave None
+                let balance = CareerBalance.forSave None
 
                 printfn
                     "world-validate: seasons=%d seed=0x%X countries=%s"

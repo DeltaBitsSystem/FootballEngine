@@ -159,8 +159,13 @@ module InboxView =
         (dispatch: Msg -> unit)
         : Element =
         Card.create
-            [ width 400f; shrink 0f; padding 8f; gap 2f ]
-            [ for message in messages -> listRow game message (selectedId = Some message.Id) currentDate dispatch ]
+            [ flex 1f; heightFill; padding 8f; overflow Overflow.Hidden ]
+            [ ScrollContainer.create
+                  [ widthFill; flex 1f ]
+                  [ vstack
+                        [ widthFill; gap 2f ]
+                        [ for message in messages ->
+                              listRow game message (selectedId = Some message.Id) currentDate dispatch ] ] ]
 
     let private detail (game: GameState) (message: InboxMessage) (dispatch: Msg -> unit) : Element =
         let color = categoryColor message.Category
@@ -173,7 +178,7 @@ module InboxView =
         let areaKey, areaRoute = areaOf message.Category
 
         Card.create
-            [ flex 1f; padding 22f; gap 12f ]
+            [ flex 1.7f; heightFill; padding 26f; gap 14f ]
             [ hstack
                   [ widthFill; gap 12f; align Align.Start ]
                   [ vstack
@@ -214,7 +219,7 @@ module InboxView =
 
     let private noSelection: Element =
         Card.create
-            [ flex 1f; padding 24f ]
+            [ flex 1.7f; heightFill; padding 24f ]
             [ EmptyState.create
                   (UiIcons.glyph IconKind.Mail)
                   (Localization.resolve TranslationKey.InboxSelectMessage [])
@@ -254,13 +259,13 @@ module InboxView =
                               [] ]
                 else
                     hstack
-                        [ gap 16f; align Align.Start; widthFill ]
+                        [ gap Ui.gutter; widthFill; flex 1f ]
                         [ messageList gs messages selectedId gs.CurrentDate dispatch
                           match selected with
                           | Some message -> detail gs message dispatch
                           | None -> noSelection ]
 
-            Ui.scrollPage
+            Ui.fixedPage
                 [ PageHeader.create (Localization.resolve TranslationKey.InboxTitle []) unreadContext [] []
                   hstack
                       [ gap 8f; wrap Wrap; paddingBottom 4f ]

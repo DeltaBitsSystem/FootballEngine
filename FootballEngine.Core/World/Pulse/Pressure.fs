@@ -458,7 +458,13 @@ module Pressure =
                     - float board.PatienceSackShift * patienceSwing club.Board.Patience,
                     MidpointRounding.AwayFromZero
                 )
-            ))
+             )
+             - board.UserLeniency)
+
+    /// The confidence below which the user is dismissed: the same line as any coach, moved by the career's difficulty.
+    let userSackLine (board: BoardConfig) (pulse: WorldPulseConfig) (club: Club) : int =
+        // Never zero: confidence stops there, and a line it cannot fall below would make the user undismissable.
+        max 1 (sackLine board pulse club - board.UserLeniency)
 
     /// The games a board waits before it may sack, moved by patience: a patient board waits longer.
     let matchesBeforeSack (board: BoardConfig) (pulse: WorldPulseConfig) (club: Club) : int =
@@ -575,7 +581,7 @@ module Pressure =
                 if
                     playedToday
                     && previous.BoardConfidence < ultimatumLine engine.Board config previous
-                    && now.BoardConfidence < sackLine engine.Board config now
+                    && now.BoardConfidence < userSackLine engine.Board config now
                     && matchesInCharge date now gs >= matchesBeforeSack engine.Board config now
                 then
                     dismissUser engine config date taken gs

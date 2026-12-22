@@ -29,7 +29,7 @@ let routeTests =
           roundTrip (Route.Transfers TransferRoute.Negotiations)
           roundTrip (Route.Transfers(TransferRoute.Negotiation(NegotiationId 8)))
           roundTrip (Route.Finances(FinanceRoute.Operation "winter/fees"))
-          roundTrip (Route.Settings(SettingsRoute.Category SettingsCategory.Simulation))
+          roundTrip (Route.Settings)
           roundTrip (Route.Match(MatchId 3, MatchPhase.Replay)) ]
 
 let setupLoadTests =
@@ -176,7 +176,6 @@ let matchNavigationTests =
                   { GameState = gameState
                     WorldClock = WorldClockOps.init ()
                     PlayedMatches = []
-                    Logs = []
                     SeasonComplete = false }
 
               let _, command = UpdateSim.handle (AdvanceDone result) initial

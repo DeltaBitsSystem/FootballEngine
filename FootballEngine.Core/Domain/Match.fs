@@ -101,14 +101,6 @@ module MatchFixture =
 
     let isPending (f: MatchFixture) = not f.Played
 
-    let scoreFor (clubId: ClubId) (f: MatchFixture) =
-        match f.HomeScore, f.AwayScore with
-        | Some h, Some a ->
-            if f.HomeClubId = clubId then Some(h, a)
-            elif f.AwayClubId = clubId then Some(a, h)
-            else None
-        | _ -> None
-
     /// True for knockout rounds (a draw must be resolved by extra time/shootout).
     let isKnockout (f: MatchFixture) =
         match f.Round with

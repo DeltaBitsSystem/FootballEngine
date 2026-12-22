@@ -89,15 +89,8 @@ module ConfigTests =
                         "Referee.FoulTacticalChance"
                         "Referee.FoulYellowWorthyChance"
                         "Referee.FoulRedWorthyChance"
-                        "Referee.HomeCardBonus"
-                        "Ball.SaveReflexWeight"
-                        "Ball.SavePositioningWeight"
-                        "Actions.GkPunchChance"
-                        "Actions.GkParryChance"
-                        "Actions.PassHeavyTouchChance"
                         "Actions.DribbleBaseSuccess"
-                        "Actions.TackleBaseSuccess"
-                        "SetPiece.FreeKickShotChance" ] do
+                        "Actions.TackleBaseSuccess" ] do
                       match Map.tryFind path leaves with
                       | Some(:? float as v) -> Expect.isTrue (v >= 0.0 && v <= 1.0) (sprintf "%s must be in [0,1]" path)
                       | _ -> failwithf "config field %s missing" path

@@ -5,7 +5,6 @@ open FootballEngine
 module FPoint =
     let inline ofXY (x: float) (y: float) : PositionPoint = { X = x; Y = y }
     let inline ofTuple (x: float * float) : PositionPoint = { X = fst x; Y = snd x }
-    let inline toTuple (p: PositionPoint) : float * float = p.X, p.Y
 
 /// Deterministic math shared by every system. Pure and global-free, so the
 /// same inputs always yield the same outputs — nothing here can break determinism.
@@ -22,17 +21,9 @@ module MatchMath =
         let turn = 2.0 * System.Math.PI
         angle - turn * floor ((angle + System.Math.PI) / turn)
 
-    /// Clamp a point to the pitch boundary. Used for any standing target so a
-    /// player is never pulled off the pitch by a loose ball or a restart.
-    let inline pitchClampF32 (x: float32) (y: float32) : float32 * float32 =
-        clampF32 (-(float32 Pitch.HalfLength)) (float32 Pitch.HalfLength) x,
-        clampF32 (-(float32 Pitch.HalfWidth)) (float32 Pitch.HalfWidth) y
-
     let inline pitchClamp (x: float) (y: float) : float * float =
         clamp (-(float Pitch.HalfLength)) (float Pitch.HalfLength) x,
         clamp (-(float Pitch.HalfWidth)) (float Pitch.HalfWidth) y
-
-    let inline legalStandingClamp (x: float) (y: float) : float * float = pitchClamp x y
 
     let sigmoid (k: float) (x: float) : float = 1.0 / (1.0 + exp (-k * x))
 
@@ -432,11 +423,6 @@ module MatchWorld =
                     line <- x
 
         line
-
-    let teamMomentum (world: World) (side: ClubSide) : float =
-        match side with
-        | ClubSide.Home -> max 0.0 world.State.Momentum
-        | ClubSide.Away -> max 0.0 (-world.State.Momentum)
 
     /// Every ball write goes through this helper.
     let updateBall (world: World) (f: BallState -> BallState) : unit =

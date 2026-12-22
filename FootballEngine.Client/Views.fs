@@ -22,7 +22,7 @@ module AppViews =
               align Align.Center
               background (fill Palette.bgMain) ]
             [ label (Palette.display 40f Palette.textMain) "FOOTBALL ENGINE" []
-              EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) "Cargando la carrera..." [] ]
+              EmptyState.loading (UiIcons.glyph IconKind.ClockHour4) (Localization.resolve TranslationKey.Loading []) [] ]
 
     let private fullPage (element: Element) : Element =
         vstack [ widthFill; heightFill; background (fill Palette.bgMain) ] [ element ]
@@ -48,7 +48,7 @@ module AppViews =
         | Route.Match(id, phase) -> MatchView.view state id phase dispatch
         | Route.Board -> BoardView.view state dispatch
         | Route.News -> NewsView.view state dispatch
-        | Route.Settings _ -> SettingsView.view state dispatch
+        | Route.Settings -> SettingsView.view state dispatch
         | Route.Loading -> fullPage (loadingPage ())
         | Route.Setup -> SetupView.view state dispatch
         | Route.ModEditor -> ModEditorView.view state dispatch

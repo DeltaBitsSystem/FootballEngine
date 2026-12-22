@@ -848,17 +848,6 @@ module Replay =
 
         frame.Value
 
-    let readPair (data: ReplayData) (index: int) : ReplaySnapshot * ReplaySnapshot option =
-        let current = readFrame data index
-
-        let next =
-            if index + 1 < data.Count then
-                Some(readFrame data (index + 1))
-            else
-                None
-
-        current, next
-
     /// Lazy indexed access. Consumers that need a single frame should use
     /// readFrame/readPair; this function never materializes the complete replay.
     let read (data: ReplayData) : seq<ReplaySnapshot> =

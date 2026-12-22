@@ -7,7 +7,7 @@ open FootballEngine.Core.Match
 open FootballEngine.Domain
 open FootballEngine.World.Agents
 
-let private balance = WeightMergeSettings.mergeWithOverridesSave None
+let private balance = CareerBalance.forSave None
 let private cfg = balance.RivalManager
 
 let private world () =
