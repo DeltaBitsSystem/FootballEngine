@@ -570,12 +570,7 @@ module ModEditorPackage =
     // ─── Draft ──────────────────────────────────────────────────────────────
 
     let private draftPath =
-        Path.Combine(
-            Environment.GetFolderPath Environment.SpecialFolder.LocalApplicationData,
-            "FootballEngine",
-            "mod-editor",
-            "draft.json"
-        )
+        Path.Combine(AppPaths.gameDirectory (), "mod-editor", "draft.json")
 
     /// Screenshot runs drive the editor with demo data; they must never replace the author's real draft.
     let mutable draftsEnabled = true

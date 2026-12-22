@@ -9,6 +9,7 @@ open System.Text.Json.Nodes
 open System.Threading
 open System.Threading.Tasks
 open System.Collections.Concurrent
+open System.Collections.Generic
 open System.Runtime.CompilerServices
 open SQLite
 open FootballEngine.Database
@@ -72,15 +73,13 @@ type private CareerPayload =
 
 module Db =
     [<Literal>]
-    let CurrentSchema = SaveMigrations.CurrentSchema
+    let CurrentSchema = SaveFormat.CurrentSchema
 
     [<Literal>]
     let DefaultSlot = "career-1"
 
-    /// Things the player is told about when a career loads. Neither one blocks the load.
+    /// What the player is told when a career loads. It never blocks the load.
     type LoadNotice =
-        /// The file was written under an older schema; it is migrated in memory and the next save writes CurrentSchema.
-        | SchemaMigrated of fromSchema: int * toSchema: int
         /// The saved balance differs from the running engine's; the career continues on the running values.
         | ConfigChanged of savedHash: uint64 * currentHash: uint64 * changedPaths: string list
 
@@ -106,7 +105,7 @@ module Db =
 
     let private storageDirectory () =
         if String.IsNullOrWhiteSpace databaseDirectory.Value then
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FootballEngine")
+            AppPaths.gameDirectory ()
         else
             databaseDirectory.Value
 
@@ -121,14 +120,40 @@ module Db =
 
         Path.Combine(storageDirectory (), $"career-{slot}.db3")
 
+    /// The slot a new career is written to: the first one nothing was ever saved in. A backup or an archived file
+    /// also counts as taken, since any of them can be all that is left of somebody's career.
+    let nextFreeSlot () : string =
+        let directory = storageDirectory ()
+
+        let isTaken slot =
+            Directory.Exists directory
+            && Directory.EnumerateFiles(directory, Path.GetFileName(slotPath slot) + "*")
+               |> Seq.isEmpty
+               |> not
+
+        Seq.initInfinite (fun index -> $"career-{index + 1}")
+        |> Seq.find (isTaken >> not)
+
+    /// What this process last read or wrote in full at a path. While the file still looks the same, its chunks need no
+    /// second read: rereading and rehashing a whole career on every save was most of what a save cost.
+    type private VerifiedFile =
+        { Length: int64
+          WrittenUtc: DateTime
+          Sequence: int64
+          Hashes: Dictionary<string, string> }
+
     type private SlotWriteGate() =
         let semaphore = new SemaphoreSlim(1, 1)
         let sync = obj ()
         let mutable issued = 0L
         let mutable committed = 0L
         let mutable replacementIssued = 0L
+        let mutable newest: struct (int64 * uint64 * Task) voption = ValueNone
 
         member _.Semaphore = semaphore
+
+        /// Read and written only while holding the semaphore.
+        member val Verified: VerifiedFile option = None with get, set
 
         member _.Issue(replace) =
             lock sync (fun () ->
@@ -147,6 +172,24 @@ module Db =
 
         member _.NeedsReplacement sequence =
             lock sync (fun () -> replacementIssued > committed && replacementIssued <= sequence)
+
+        /// Records a save that has started and will run once the slot is free.
+        member _.Queue(sequence, revision: uint64, completion: Task) =
+            lock sync (fun () ->
+                match newest with
+                | ValueSome(struct (current, _, _)) when current > sequence -> ()
+                | _ -> newest <- ValueSome(struct (sequence, revision, completion)))
+
+        /// A later save already waiting that holds everything this one does. Advancing several days queues a save per
+        /// day, and only the last of them is worth writing.
+        member _.CoveredBy(sequence, revision: uint64) : Task voption =
+            lock sync (fun () ->
+                match newest with
+                | ValueSome(struct (next, nextRevision, completion)) when
+                    next > sequence && nextRevision >= revision && not completion.IsCompleted
+                    ->
+                    ValueSome completion
+                | _ -> ValueNone)
 
     let private gates = ConcurrentDictionary<string, SlotWriteGate>()
     let private inFlightWrites = ConcurrentDictionary<int64, string * Task>()
@@ -188,7 +231,7 @@ module Db =
         else
             None
 
-    let private incompatibleSchemaWith (migrations: SaveMigration list) path =
+    let private incompatibleSchema path =
         match legacySchema path with
         | Some version -> Some version
         | None ->
@@ -214,21 +257,18 @@ module Db =
                 let version =
                     db.ExecuteScalar<int>("SELECT SchemaVersion FROM CareerSnapshot WHERE Id = 1")
 
-                if SaveMigrations.supports migrations version then
-                    None
-                else
-                    Some version
-
-    let private incompatibleSchema path =
-        incompatibleSchemaWith SaveMigrations.steps path
+                if version = CurrentSchema then None else Some version
 
     let private hash (bytes: byte[]) =
         Convert.ToHexString(SHA256.HashData bytes).ToLowerInvariant()
 
-    let private snapshotHash (payload: byte[]) (chunks: CareerChunk list) =
+    let private snapshotHash (payload: byte[]) (chunks: CareerChunk[]) =
         let digest = new StringBuilder(hash payload)
 
-        for chunk in chunks |> List.sortBy _.Key do
+        let ordered = Array.copy chunks
+        Array.sortInPlaceWith (fun (a: CareerChunk) b -> String.CompareOrdinal(a.Key, b.Key)) ordered
+
+        for chunk in ordered do
             digest.Append('|').Append(chunk.Key).Append(':').Append(chunk.Hash) |> ignore
 
         hash (Encoding.UTF8.GetBytes(digest.ToString()))
@@ -250,103 +290,89 @@ module Db =
         zip.CopyTo output
         Encoding.UTF8.GetString(output.ToArray())
 
+    /// Whether every stored payload still matches the hash stored beside it.
+    let private intact (chunks: CareerChunk[]) =
+        chunks
+        |> Array.Parallel.forall (fun chunk -> not (isNull chunk.Payload) && hash chunk.Payload = chunk.Hash)
+
     let private encode payload =
         compressText (JsonCodec.serialize payload)
 
     let private decodeValue<'T> (bytes: byte[]) =
         JsonCodec.deserialize<'T> (decompressText bytes)
 
-    /// Migrates the stored bytes of a payload and its chunks. The caller has already verified the stored hashes; the
-    /// returned bytes are new, so their chunk hashes are recomputed here and written only by the next save.
-    let private migrateStored
-        (migrations: SaveMigration list)
-        (schema: int)
-        (payloadBytes: byte[])
-        (chunks: CareerChunk list)
-        : Result<byte[] * CareerChunk list, string> =
-        try
-            let parse (bytes: byte[]) = JsonNode.Parse(decompressText bytes)
-
-            let stored =
-                { Snapshot = parse payloadBytes
-                  Chunks = chunks |> List.map (fun chunk -> chunk.Key, parse chunk.Payload) |> Map.ofList }
-
-            SaveMigrations.migrate migrations schema stored
-            |> Result.map (fun migrated ->
-                let rechunked =
-                    migrated.Chunks
-                    |> Map.toList
-                    |> List.map (fun (key, node) ->
-                        let bytes = compressText (node.ToJsonString())
-
-                        { Key = key
-                          Hash = hash bytes
-                          Payload = bytes })
-
-                compressText (migrated.Snapshot.ToJsonString()), rechunked)
-        with error ->
-            Error error.Message
-
     let private chunkCache = ConditionalWeakTable<obj, CareerChunk>()
 
-    let private chunksFor (state: GameState) (clock: WorldClock) =
-        let chunk prefix id value =
+    let private chunkOf (key: string) (value: 'T) : unit -> CareerChunk =
+        fun () ->
             chunkCache.GetValue(
                 box value,
                 fun _ ->
                     let bytes = encode value
 
-                    { Key = $"{prefix}:{id}"
+                    { Key = key
                       Hash = hash bytes
                       Payload = bytes }
             )
 
-        [ for KeyValue(id, player) in state.Players do
-              if player.Id <> id then
-                  invalidOp "Player map key does not match its ID."
+    let private chunksFor (state: GameState) (clock: WorldClock) : CareerChunk[] =
+        let work = ResizeArray<unit -> CareerChunk>()
 
-              chunk "player" (int id) player
-          for KeyValue(id, club) in state.Clubs do
-              if club.Id <> id then
-                  invalidOp "Club map key does not match its ID."
+        for KeyValue(id, player) in state.Players do
+            if player.Id <> id then
+                invalidOp "Player map key does not match its ID."
 
-              chunk "club" (int id) club
-          for KeyValue(id, staff) in state.Staff do
-              if staff.Id <> id then
-                  invalidOp "Staff map key does not match its ID."
+            work.Add(chunkOf $"player:{int id}" player)
 
-              chunk "staff" (int id) staff
-          for KeyValue(id, competition) in state.Competitions do
-              if competition.Id <> id then
-                  invalidOp "Competition map key does not match its ID."
+        for KeyValue(id, club) in state.Clubs do
+            if club.Id <> id then
+                invalidOp "Club map key does not match its ID."
 
-              chunk "competition" (int id) competition
-          for KeyValue(code, country) in state.Countries do
-              if country.Country.Code <> code then
-                  invalidOp "Country map key does not match its code."
+            work.Add(chunkOf $"club:{int id}" club)
 
-              chunk "country" code country
-          chunk "datalock" "snapshot" state.DataLock.Snapshot
-          // Immutable recordings stay in independent chunks so decades do not inflate every daily root write.
-          for KeyValue(id, execution) in clock.MatchExecutions do
-              let input, _ = execution
+        for KeyValue(id, staff) in state.Staff do
+            if staff.Id <> id then
+                invalidOp "Staff map key does not match its ID."
 
-              if input.MatchId <> uint64 (int id) then
-                  invalidOp "Match execution map key does not match its input ID."
+            work.Add(chunkOf $"staff:{int id}" staff)
 
-              chunk "match-execution" (int id) execution ]
+        for KeyValue(id, competition) in state.Competitions do
+            if competition.Id <> id then
+                invalidOp "Competition map key does not match its ID."
 
-    let private restoreChunks (state: GameState) (chunks: CareerChunk list) =
+            work.Add(chunkOf $"competition:{int id}" competition)
+
+        for KeyValue(code, country) in state.Countries do
+            if country.Country.Code <> code then
+                invalidOp "Country map key does not match its code."
+
+            work.Add(chunkOf $"country:{code}" country)
+
+        work.Add(chunkOf "datalock:snapshot" state.DataLock.Snapshot)
+
+        // Immutable recordings stay in independent chunks so decades do not inflate every daily root write.
+        for KeyValue(id, execution) in clock.MatchExecutions do
+            let input, _ = execution
+
+            if input.MatchId <> uint64 (int id) then
+                invalidOp "Match execution map key does not match its input ID."
+
+            work.Add(chunkOf $"match-execution:{int id}" execution)
+
+        // A training week changes every player at once; one core took a third of a second to encode a large world.
+        work.ToArray() |> Array.Parallel.map (fun build -> build ())
+
+    let private restoreChunks (state: GameState) (chunks: CareerChunk[]) =
         let snapshot =
             chunks
-            |> List.filter (fun entry -> entry.Key = "datalock:snapshot")
+            |> Array.filter (fun entry -> entry.Key = "datalock:snapshot")
             |> function
-                | [ entry ] -> decodeValue<DataSnapshot> entry.Payload
+                | [| entry |] -> decodeValue<DataSnapshot> entry.Payload
                 | _ -> invalidOp "Expected exactly one resolved data snapshot chunk."
 
         let restore prefix (keyText: 'k -> string) decodeValue =
             chunks
-            |> List.choose (fun entry ->
+            |> Array.Parallel.choose (fun entry ->
                 if entry.Key.StartsWith(prefix + ":", StringComparison.Ordinal) then
                     let id, value = decodeValue entry.Payload
 
@@ -356,7 +382,7 @@ module Db =
                     Some(id, value)
                 else
                     None)
-            |> Map.ofList
+            |> Map.ofArray
 
         { state with
             DataLock =
@@ -383,9 +409,9 @@ module Db =
                     let country = decodeValue<CountryData> payload
                     country.Country.Code, country) }
 
-    let private restoreMatchExecutions (chunks: CareerChunk list) =
+    let private restoreMatchExecutions (chunks: CareerChunk[]) =
         chunks
-        |> List.choose (fun entry ->
+        |> Array.Parallel.choose (fun entry ->
             if entry.Key.StartsWith("match-execution:", StringComparison.Ordinal) then
                 let input, commands = decodeValue<MatchInput * MatchCommand list> entry.Payload
 
@@ -398,9 +424,44 @@ module Db =
                 Some(MatchId(int input.MatchId), (input, commands))
             else
                 None)
-        |> Map.ofList
+        |> Map.ofArray
+
+    let private stampOf (path: string) =
+        let file = FileInfo path
+        file.Length, file.LastWriteTimeUtc
+
+    /// The hashes already checked at `path`, if nobody has touched the file since.
+    let private trustedHashes (gate: SlotWriteGate) (path: string) : VerifiedFile option =
+        gate.Verified
+        |> Option.filter (fun known -> File.Exists path && stampOf path = (known.Length, known.WrittenUtc))
+
+    let private remember (gate: SlotWriteGate) (path: string) sequence hashes =
+        let length, written = stampOf path
+
+        gate.Verified <-
+            Some
+                { Length = length
+                  WrittenUtc = written
+                  Sequence = sequence
+                  Hashes = hashes }
+
+    /// Keeps the confirmed career beside the primary before it is overwritten. The slot's gate is held and no
+    /// connection is open, so a primary without a sidecar is a complete database and can be copied as a file, which
+    /// costs a fraction of SQLite's page-by-page backup.
+    let private keepRecoveryCopy (path: string) =
+        let backup = path + ".bak"
+
+        if File.Exists(path + "-wal") || File.Exists(path + "-journal") then
+            use db = openRead path
+            db.Backup(backup, "main")
+        else
+            let partial = backup + ".partial"
+            File.Copy(path, partial, true)
+            // Renamed only when whole, so a crash while copying leaves the older recovery copy in place.
+            File.Move(partial, backup, true)
 
     let private saveCore
+        (gate: SlotWriteGate)
         (slot: string)
         (path: string)
         (state: GameState)
@@ -413,15 +474,15 @@ module Db =
         if not replace && not (File.Exists path) && File.Exists(path + ".bak") then
             invalidOp "Cannot save over an orphaned backup; load the slot to recover it first."
 
-        if File.Exists path then
+        let trusted = trustedHashes gate path
+        // Trust is given back only by a save that ends well.
+        gate.Verified <- None
+
+        if trusted.IsNone && File.Exists path then
             match incompatibleSchema path with
             | Some version ->
                 invalidOp $"Save schema {version} is incompatible with schema {CurrentSchema} in '{path}'."
             | None -> ()
-
-        match SaveSettings.validate settings with
-        | Error errors -> invalidOp ("Invalid save settings: " + String.concat "; " errors)
-        | Ok _ -> ()
 
         DataLock.validate state.DataLock
         |> Result.mapError (fun error -> InvalidOperationException($"Invalid DataLock: {error}"))
@@ -433,7 +494,7 @@ module Db =
             invalidArg (nameof clock) "World revision exceeds the SQLite integer range."
 
         let config =
-            EffectiveConfig.fromBalance (BalanceResolver.effectiveBalance (Some settings))
+            EffectiveConfig.fromBalance (CareerBalance.forSave (Some settings))
             |> function
                 | Ok value -> value
                 | Error error -> invalidOp $"Invalid effective balance: {error}"
@@ -462,21 +523,29 @@ module Db =
         let bytes = encode payload
         let chunks = chunksFor state clock
         let checksum = snapshotHash bytes chunks
-        use db = openDb path
-        let previous = db.Find<CareerSnapshot>(1)
-        let previousChunks = db.Table<CareerChunk>().ToList() |> List.ofSeq
 
-        if not (isNull (box previous)) && previous.SlotId <> slot then
-            invalidOp $"Snapshot belongs to slot '{previous.SlotId}', not '{slot}'."
+        let previous, stored =
+            use db = openDb path
+            let previous = db.Find<CareerSnapshot>(1)
 
-        if
-            not (isNull (box previous))
-            && (isNull previous.Payload
-                || previousChunks
-                   |> List.exists (fun chunk -> isNull chunk.Payload || hash chunk.Payload <> chunk.Hash)
-                || snapshotHash previous.Payload previousChunks <> previous.Hash)
-        then
-            invalidOp "Cannot overwrite a corrupt snapshot; load its recovery copy first."
+            if not (isNull (box previous)) && previous.SlotId <> slot then
+                invalidOp $"Snapshot belongs to slot '{previous.SlotId}', not '{slot}'."
+
+            match trusted with
+            | Some known when not (isNull (box previous)) && previous.SaveSequence = known.Sequence ->
+                previous, known.Hashes
+            | _ ->
+                let chunks = db.Table<CareerChunk>().ToArray()
+
+                if
+                    not (isNull (box previous))
+                    && (isNull previous.Payload
+                        || not (intact chunks)
+                        || snapshotHash previous.Payload chunks <> previous.Hash)
+                then
+                    invalidOp "Cannot overwrite a corrupt snapshot; load its recovery copy first."
+
+                previous, Dictionary(chunks |> Seq.map (fun chunk -> KeyValuePair(chunk.Key, chunk.Hash)))
 
         if
             not replace
@@ -486,8 +555,7 @@ module Db =
             invalidOp $"Save revision {clock.Revision} is older than stored revision {previous.WorldRevision}"
 
         if not replace && not (isNull (box previous)) then
-            // SQLite's backup API captures a consistent database, including committed WAL pages.
-            db.Backup(path + ".bak", "main")
+            keepRecoveryCopy path
 
         let sequence =
             if isNull (box previous) then
@@ -495,10 +563,8 @@ module Db =
             else
                 previous.SaveSequence + 1L
 
-        let oldHashes =
-            previousChunks |> List.map (fun chunk -> chunk.Key, chunk.Hash) |> Map.ofList
-
-        let nextKeys = chunks |> List.map _.Key |> Set.ofList
+        let nextHashes =
+            Dictionary(chunks |> Seq.map (fun chunk -> KeyValuePair(chunk.Key, chunk.Hash)))
 
         let backup = path + ".bak"
 
@@ -512,14 +578,17 @@ module Db =
                 None
 
         try
+            use db = openDb path
+
             db.RunInTransaction(fun () ->
-                for old in previousChunks do
-                    if not (nextKeys.Contains old.Key) then
-                        db.Delete<CareerChunk>(old.Key) |> ignore
+                for key in stored.Keys do
+                    if not (nextHashes.ContainsKey key) then
+                        db.Delete<CareerChunk>(key) |> ignore
 
                 for chunk in chunks do
-                    if oldHashes |> Map.tryFind chunk.Key <> Some chunk.Hash then
-                        db.InsertOrReplace chunk |> ignore
+                    match stored.TryGetValue chunk.Key with
+                    | true, current when current = chunk.Hash -> ()
+                    | _ -> db.InsertOrReplace chunk |> ignore
 
                 db.InsertOrReplace(
                     { Id = 1
@@ -555,11 +624,13 @@ module Db =
                 if replace && replacementBackupFailure.Value then
                     invalidOp "Injected replacement backup failure"
 
-                db.Backup(backup, "main")
+                keepRecoveryCopy path
             with error ->
                 raise (CommittedBackupFailure error)
 
-    let private replaceLegacy slot path state clock settings =
+        remember gate path sequence nextHashes
+
+    let private replaceLegacy gate slot path state clock settings =
 
         let oldFormat =
             if File.Exists path then
@@ -572,7 +643,7 @@ module Db =
                 None
 
         match oldFormat with
-        | None -> saveCore slot path state clock settings true
+        | None -> saveCore gate slot path state clock settings true
         | Some _ ->
             let archived = path + ".legacy-" + Guid.NewGuid().ToString("N")
             let backup = path + ".bak"
@@ -586,7 +657,7 @@ module Db =
                 if File.Exists backup then
                     File.Move(backup, archivedBackup)
 
-                saveCore slot path state clock settings true
+                saveCore gate slot path state clock settings true
             with error ->
                 if movedPrimary then
                     let failed = path + ".failed-" + Guid.NewGuid().ToString("N")
@@ -606,38 +677,68 @@ module Db =
                 | CommittedBackupFailure cause -> raise cause
                 | _ -> raise error
 
+    /// Bound when the command is made, not when it runs, so commands keep the order they were issued in.
     let prepareSaveInSlot (slot: string) (state: GameState) (clock: WorldClock) (settings: SaveSettings) replace =
         let path = slotPath slot
         let writer = gates.GetOrAdd(path, fun _ -> SlotWriteGate())
         let sequence = writer.Issue(replace)
 
         fun () ->
-            let started =
+            let finished =
+                TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+
+            writer.Queue(sequence, clock.Revision, finished.Task)
+
+            let write () =
+                // Later changes to a new career may run before its initial replacement command.
+                if replace || writer.NeedsReplacement sequence then
+                    replaceLegacy writer slot path state clock settings
+                else
+                    saveCore writer slot path state clock settings false
+
+            let rec attempt mayWaitForLater : Task<unit> =
                 task {
                     do! writer.Semaphore.WaitAsync().ConfigureAwait(false)
+                    let mutable covered = ValueNone
 
                     try
                         if not (writer.Superseded sequence) then
-                            // Later changes to a new career may run before its initial replacement command.
-                            let effectiveReplace = replace || writer.NeedsReplacement sequence
+                            if mayWaitForLater then
+                                covered <- writer.CoveredBy(sequence, clock.Revision)
 
-                            try
-                                do!
-                                    Task
-                                        .Run(fun () ->
-                                            if effectiveReplace then
-                                                replaceLegacy slot path state clock settings
-                                            else
-                                                saveCore slot path state clock settings false)
-                                        .ConfigureAwait(false)
-
-                                writer.Commit sequence
-                            with CommittedBackupFailure cause ->
-                                writer.Commit sequence
-                                raise cause
+                            if covered.IsNone then
+                                try
+                                    do! Task.Run(write).ConfigureAwait(false)
+                                    writer.Commit sequence
+                                with CommittedBackupFailure cause ->
+                                    writer.Commit sequence
+                                    raise cause
                     finally
                         writer.Semaphore.Release() |> ignore
+
+                    match covered with
+                    | ValueSome completion ->
+                        // Reported as saved only once the save that covers it is on disk; if that one fails, this
+                        // state is still the newest that can be written.
+                        do! completion.ContinueWith(Action<Task>(ignore), TaskScheduler.Default).ConfigureAwait(false)
+
+                        if not completion.IsCompletedSuccessfully then
+                            do! (attempt false).ConfigureAwait(false)
+                    | ValueNone -> ()
                 }
+
+            let started = attempt true
+
+            started.ContinueWith(
+                Action<Task>(fun run ->
+                    match run.Exception with
+                    | null -> finished.TrySetResult() |> ignore
+                    | error -> finished.TrySetException error.InnerExceptions |> ignore),
+                CancellationToken.None,
+                TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            )
+            |> ignore
 
             let id = Interlocked.Increment(&nextWriteId)
             inFlightWrites[id] <- path, started
@@ -665,104 +766,6 @@ module Db =
 
     let saveGameWithSettings state clock settings = saveGameAsync state clock settings
 
-    type AutosaveResult =
-        | Saved
-        | Coalesced
-
-    type AutosaveHandle =
-        { Completion: Task<AutosaveResult>
-          Cancel: unit -> bool }
-
-    type private AutosavePayload =
-        { Revision: uint64
-          Completion: TaskCompletionSource<AutosaveResult>
-          Cancellation: CancellationToken
-          Save: unit -> Task<unit> }
-
-    let private queueLock = obj ()
-
-    let private pending =
-        System.Collections.Generic.Dictionary<string, AutosavePayload>()
-
-    let private active = System.Collections.Generic.HashSet<string>()
-    let private activeRevision = System.Collections.Generic.Dictionary<string, uint64>()
-
-    let private runWorker slot =
-        let rec loop () =
-            let next =
-                lock queueLock (fun () ->
-                    match pending.TryGetValue slot with
-                    | true, value ->
-                        pending.Remove slot |> ignore
-                        activeRevision[slot] <- value.Revision
-                        Some value
-                    | _ ->
-                        active.Remove slot |> ignore
-                        activeRevision.Remove slot |> ignore
-                        None)
-
-            match next with
-            | None -> ()
-            | Some item ->
-                try
-                    if item.Cancellation.IsCancellationRequested then
-                        item.Completion.TrySetCanceled item.Cancellation |> ignore
-                    else
-                        item.Save() |> Async.AwaitTask |> Async.RunSynchronously
-
-                        item.Completion.TrySetResult Saved |> ignore
-                with error ->
-                    item.Completion.TrySetException error |> ignore
-
-                loop ()
-
-        Task.Run(fun () -> loop ()) |> ignore
-
-    let enqueueAutosave (slot: string) (state: GameState) (clock: WorldClock) (settings: SaveSettings) cancellation =
-        let completion =
-            TaskCompletionSource<AutosaveResult>(TaskCreationOptions.RunContinuationsAsynchronously)
-
-        let item =
-            { Revision = clock.Revision
-              Completion = completion
-              Cancellation = cancellation
-              Save = prepareSaveInSlot slot state clock settings false }
-
-        lock queueLock (fun () ->
-            let staleActive =
-                match activeRevision.TryGetValue slot with
-                | true, revision -> revision > clock.Revision
-                | _ -> false
-
-            let stalePending =
-                match pending.TryGetValue slot with
-                | true, older -> older.Revision > clock.Revision
-                | _ -> false
-
-            if staleActive || stalePending then
-                completion.TrySetException(InvalidOperationException("Autosave revision is stale"))
-                |> ignore
-            else
-                match pending.TryGetValue slot with
-                | true, older -> older.Completion.TrySetResult Coalesced |> ignore
-                | _ -> ()
-
-                pending[slot] <- item
-
-                if active.Add slot then
-                    runWorker slot)
-
-        { Completion = completion.Task
-          Cancel =
-            fun () ->
-                lock queueLock (fun () ->
-                    match pending.TryGetValue slot with
-                    | true, current when obj.ReferenceEquals(current.Completion, completion) ->
-                        pending.Remove slot |> ignore
-                        completion.TrySetCanceled cancellation |> ignore
-                        true
-                    | _ -> false) }
-
     let private manifest (dataLock: DataLock) =
         dataLock.Packages
         |> List.map (fun package ->
@@ -776,14 +779,14 @@ module Db =
     exception private UnsupportedSave of int
 
     let private effectiveFor (settings: SaveSettings) : Result<EffectiveConfig, string> =
-        BalanceResolver.effectiveBalance (Some settings)
+        CareerBalance.forSave (Some settings)
         |> EffectiveConfig.fromBalance
         |> Result.mapError (fun error -> $"Effective configuration cannot be derived from the career settings: {error}")
 
     /// A stored configuration must be intact (it parses and matches its own hash). Differing from the running engine is
     /// not damage: it becomes a notice, and the career continues on the running configuration.
     let private configCheck (saved: CareerPayload) (running: EffectiveConfig) : Result<LoadNotice option, string> =
-        if SaveMigrations.configHash saved.ConfigContent <> saved.ConfigHash then
+        if SaveFormat.configHash saved.ConfigContent <> saved.ConfigHash then
             Error "Saved effective configuration does not match its stored hash"
         else
             let savedJson =
@@ -799,21 +802,14 @@ module Db =
                 else
                     let currentNode = JsonNode.Parse running.Content
 
-                    Some(
-                        ConfigChanged(
-                            saved.ConfigHash,
-                            running.Hash,
-                            SaveMigrations.changedPaths savedNode currentNode
-                        )
-                    ))
+                    Some(ConfigChanged(saved.ConfigHash, running.Hash, SaveFormat.changedPaths savedNode currentNode)))
 
-    /// Decodes a verified (or migrated) payload into a career. Runs under loadFile's error boundary.
+    /// Decodes a verified payload into a career. Runs under loadFile's error boundary.
     let private restoreCareer
         (slot: string)
-        (schema: int)
         (gameDate: DateTime)
         (worldRevision: int64)
-        (chunks: CareerChunk list)
+        (chunks: CareerChunk[])
         (payloadBytes: byte[])
         : Result<LoadedCareer, LoadError> =
         let payload = decodeValue<CareerPayload> payloadBytes
@@ -851,15 +847,11 @@ module Db =
                       ResolvedDataHash = hash (Encoding.UTF8.GetBytes(JsonCodec.serialize dataLock.Snapshot))
                       ResolvedDataContent = JsonCodec.serialize dataLock.Snapshot }
 
-                let notices =
-                    [ if schema <> CurrentSchema then
-                          SchemaMigrated(schema, CurrentSchema)
-                      yield! Option.toList configNotice ]
+                let notices = Option.toList configNotice
 
-                match SaveEnvelope.validate envelope, SaveSettings.validate payload.Settings with
-                | Error error, _ -> Error(Corrupt(slot, error))
-                | _, Error errors -> Error(Corrupt(slot, String.concat "; " errors))
-                | Ok(), Ok settings ->
+                match SaveEnvelope.validate envelope with
+                | Error error -> Error(Corrupt(slot, error))
+                | Ok() ->
                     match ModResolution.restoreDataSet dataLock with
                     | Error error -> Error(Corrupt(slot, error.Diagnostics |> List.map _.Message |> String.concat "; "))
                     | Ok resolved ->
@@ -873,14 +865,14 @@ module Db =
                                   WorldClock =
                                     { payload.Clock with
                                         MatchExecutions = restoreMatchExecutions chunks }
-                                  SaveSettings = settings
+                                  SaveSettings = payload.Settings
                                   ResolvedData = resolved
                                   RecoveredFromBackup = false
                                   Notices = notices }
 
-    let private loadFile (migrations: SaveMigration list) slot path : Result<LoadedCareer, LoadError> =
+    let private loadFile (onVerified: int64 -> CareerChunk[] -> unit) slot path : Result<LoadedCareer, LoadError> =
         try
-            match incompatibleSchemaWith migrations path with
+            match incompatibleSchema path with
             | Some version -> raise (UnsupportedSave version)
             | None -> ()
 
@@ -889,20 +881,19 @@ module Db =
 
             if isNull (box entry) then
                 Error(Missing slot)
-            elif not (SaveMigrations.supports migrations entry.SchemaVersion) then
+            elif entry.SchemaVersion <> CurrentSchema then
                 Error(Incompatible(slot, CurrentSchema, entry.SchemaVersion))
             elif entry.SlotId <> slot || entry.SaveSequence < 1L || entry.WorldRevision < 0L then
                 Error(Corrupt(slot, "Invalid snapshot identity or sequence"))
             else
-                let chunks = db.Table<CareerChunk>().ToList() |> List.ofSeq
+                let chunks = db.Table<CareerChunk>().ToArray()
 
                 if
                     isNull entry.Payload
+                    || not (intact chunks)
                     || chunks
-                       |> List.exists (fun chunk ->
-                           isNull chunk.Payload
-                           || hash chunk.Payload <> chunk.Hash
-                           || not (
+                       |> Array.exists (fun chunk ->
+                           not (
                                [ "player:"; "club:"; "staff:"; "competition:"; "country:"; "match-execution:" ]
                                |> List.exists (fun prefix -> chunk.Key.StartsWith(prefix, StringComparison.Ordinal))
                                || chunk.Key = "datalock:snapshot"
@@ -911,17 +902,8 @@ module Db =
                 then
                     invalidOp "Snapshot checksum mismatch"
 
-                // Stored bytes were verified above; a migration only ever changes the decoded copy.
-                let stored =
-                    if entry.SchemaVersion = CurrentSchema then
-                        Ok(entry.Payload, chunks)
-                    else
-                        migrateStored migrations entry.SchemaVersion entry.Payload chunks
-
-                match stored with
-                | Error message -> Error(Corrupt(slot, "Save migration failed: " + message))
-                | Ok(payloadBytes, chunks) ->
-                    restoreCareer slot entry.SchemaVersion entry.GameDate entry.WorldRevision chunks payloadBytes
+                onVerified entry.SaveSequence chunks
+                restoreCareer slot entry.GameDate entry.WorldRevision chunks entry.Payload
         with
         | UnsupportedSave version -> Error(Incompatible(slot, CurrentSchema, version))
         | error -> Error(Corrupt(slot, error.Message))
@@ -954,24 +936,33 @@ module Db =
 
             Error(Corrupt(slot, "Backup is valid but cannot restore the primary: " + error.Message))
 
-    /// Loads a slot, migrating older schemas with `migrations`. Production uses SaveMigrations.steps; the explicit
-    /// list lets tests prove that each step is needed by removing it.
-    let loadEnvelopeWithMigrations (migrations: SaveMigration list) slot : Task<Result<LoadedCareer, LoadError>> =
+    let loadEnvelope slot : Task<Result<LoadedCareer, LoadError>> =
         task {
             let path = slotPath slot
 
             if not (File.Exists path || File.Exists(path + ".bak")) then
                 return Error(Missing slot)
             else
-                let gate = (gateFor slot).Semaphore
+                let writer = gateFor slot
+                let gate = writer.Semaphore
                 do! gate.WaitAsync()
 
                 try
+                    let rememberPrimary sequence chunks =
+                        remember
+                            writer
+                            path
+                            sequence
+                            (Dictionary(
+                                chunks
+                                |> Seq.map (fun (chunk: CareerChunk) -> KeyValuePair(chunk.Key, chunk.Hash))
+                            ))
+
                     return!
                         Task.Run(fun () ->
                             let primary =
                                 if File.Exists path then
-                                    loadFile migrations slot path
+                                    loadFile rememberPrimary slot path
                                 else
                                     Error(Missing slot)
 
@@ -980,7 +971,7 @@ module Db =
                             | Error(Incompatible _ as error) -> Error error
                             | Error error ->
                                 if File.Exists(path + ".bak") then
-                                    match loadFile migrations slot (path + ".bak") with
+                                    match loadFile (fun _ _ -> ()) slot (path + ".bak") with
                                     | Ok result ->
                                         restorePrimary slot path
                                         |> Result.map (fun () ->
@@ -992,9 +983,6 @@ module Db =
                 finally
                     gate.Release() |> ignore
         }
-
-    let loadEnvelope slot : Task<Result<LoadedCareer, LoadError>> =
-        loadEnvelopeWithMigrations SaveMigrations.steps slot
 
     let loadEnvelopeWithManifest slot expectedManifest =
         task {
@@ -1088,7 +1076,7 @@ module Db =
                                           GameDate = Some entry.GameDate
                                           LastWrittenUtc = entry.UpdatedAtUtc
                                           Status =
-                                            if SaveMigrations.supports SaveMigrations.steps entry.SchemaVersion then
+                                            if entry.SchemaVersion = CurrentSchema then
                                                 CompatibleSlot
                                             else
                                                 IncompatibleSlot(CurrentSchema, entry.SchemaVersion) }
@@ -1108,18 +1096,3 @@ module Db =
             with error ->
                 return Error error.Message
         }
-
-    let initTablesForSlot slot =
-        task {
-            Directory.CreateDirectory(storageDirectory ()) |> ignore
-
-            let path = slotPath slot
-
-            if not (File.Exists path || File.Exists(path + ".bak")) then
-                use _db = openDb path
-                ()
-
-            return ()
-        }
-
-    let initTables () = initTablesForSlot DefaultSlot

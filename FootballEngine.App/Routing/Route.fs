@@ -39,20 +39,6 @@ type FinanceRoute =
     | Overview
     | Operation of string
 
-type SettingsCategory =
-    | Appearance
-    | MatchView
-    | Simulation
-    | Career
-    | Data
-    | Scouting
-    | Advanced
-    | All
-
-type SettingsRoute =
-    | Overview
-    | Category of SettingsCategory
-
 type InboxRoute = InboxRoute of MessageId option
 
 type MatchPhase =
@@ -77,7 +63,7 @@ type Route =
     | Match of MatchId * MatchPhase
     | Board
     | News
-    | Settings of SettingsRoute
+    | Settings
     | ModEditor
     | World
     | Country of CountryCode
@@ -87,7 +73,6 @@ type Route =
     | Staff of StaffId
 
 module Route =
-    let defaultRoute = Route.Home
 
     let requiresEmployment (route: Route) =
         match route with
@@ -146,8 +131,7 @@ module Route =
         | Route.Match(id, Postmatch) -> $"/match/%d{int id}/postmatch"
         | Route.Board -> "/board"
         | Route.News -> "/news"
-        | Route.Settings SettingsRoute.Overview -> "/settings"
-        | Route.Settings(SettingsRoute.Category category) -> $"/settings/%A{category}"
+        | Route.Settings -> "/settings"
         | Route.ModEditor -> "/mods"
         | Route.World -> "/world"
         | Route.Country code -> "/world/country/" + Uri.EscapeDataString code
@@ -212,21 +196,7 @@ module Route =
             | _ -> None
         | [ "board" ] -> Some Route.Board
         | [ "news" ] -> Some Route.News
-        | [ "settings" ] -> Some(Route.Settings SettingsRoute.Overview)
-        | [ "settings"; category ] ->
-            let parsed =
-                match category with
-                | "Appearance" -> Some SettingsCategory.Appearance
-                | "MatchView" -> Some SettingsCategory.MatchView
-                | "Simulation" -> Some SettingsCategory.Simulation
-                | "Career" -> Some SettingsCategory.Career
-                | "Data" -> Some SettingsCategory.Data
-                | "Scouting" -> Some SettingsCategory.Scouting
-                | "Advanced" -> Some SettingsCategory.Advanced
-                | "All" -> Some SettingsCategory.All
-                | _ -> None
-
-            parsed |> Option.map (SettingsRoute.Category >> Route.Settings)
+        | [ "settings" ] -> Some Route.Settings
         | [ "mods" ] -> Some Route.ModEditor
         | [ "world" ] -> Some Route.World
         | [ "world"; "country"; code ] -> Some(Route.Country(Uri.UnescapeDataString code))

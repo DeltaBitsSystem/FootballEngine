@@ -216,7 +216,8 @@ let tests =
               Expect.isNone failed.AdvanceTarget "failed advance cannot keep chaining"
               Expect.equal failed.Mode state.Mode "the failed day is not applied"
               Expect.isFalse failed.Notifications.IsEmpty "the failure is visible"
-              Expect.isEmpty command "failure does not silently retry"
+              // The days travelled before the failure are saved; the effect is not run, it would write a real career.
+              Expect.hasLength command 1 "the only thing that follows is the save"
 
           testCase "a real finished match survives navigation and commits once before the next journey step"
           <| fun _ ->
@@ -228,8 +229,7 @@ let tests =
               let id, gs = scheduledCareer ()
               let clock = WorldClockOps.init ()
 
-              let balance =
-                  WeightMergeSettings.mergeWithOverridesSave (Some SaveSettings.defaults)
+              let balance = CareerBalance.forSave (Some SaveSettings.defaults)
 
               let job = WorldRunner.prepareUserMatchJobWithBalance balance clock gs id |> require
 

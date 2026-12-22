@@ -1262,20 +1262,24 @@ module RivalryConfig =
 /// is what happens to a club that stays insolvent at a month end.
 [<Struct>]
 type BoardConfig =
-    { PatienceSackShift: int
-      PatienceMatchesShift: int
-      PatienceMean: float
-      PatienceSd: float
-      AmbitionFloor: float
-      AmbitionSpan: float
-      AmbitionSd: float
-      AmbitionWinLeagueMin: int
-      AmbitionLift: int
-      AmbitionLower: int
-      PromotionRankMargin: int
-      AdministrationPointDeduction: int
-      AdministrationCooldownSeasons: int
-      AdministrationWageCeiling: float }
+    {
+        PatienceSackShift: int
+        PatienceMatchesShift: int
+        /// Confidence points the user's board gives beyond an AI club's: the difficulty of a career moves it.
+        UserLeniency: int
+        PatienceMean: float
+        PatienceSd: float
+        AmbitionFloor: float
+        AmbitionSpan: float
+        AmbitionSd: float
+        AmbitionWinLeagueMin: int
+        AmbitionLift: int
+        AmbitionLower: int
+        PromotionRankMargin: int
+        AdministrationPointDeduction: int
+        AdministrationCooldownSeasons: int
+        AdministrationWageCeiling: float
+    }
 
 module BoardConfig =
 
@@ -1284,6 +1288,8 @@ module BoardConfig =
           PatienceSackShift = 10
           // The matches a board waits before it can sack moves by 4 either way, so patience changes the timing, not just the line.
           PatienceMatchesShift = 4
+          // By default the user is judged by the same lines as every other coach.
+          UserLeniency = 0
           // Centred on the middle of the scale: most boards are neither patient nor demanding by default.
           PatienceMean = 50.0
           PatienceSd = 15.0
@@ -1313,6 +1319,10 @@ module BoardConfig =
               yield "WorldEngine.Board.PatienceSackShift must be >= 0"
           if config.PatienceMatchesShift < 0 then
               yield "WorldEngine.Board.PatienceMatchesShift must be >= 0"
+          // More than this would put the lines below zero or above the board's own warning, and either breaks the
+          // promise that a dismissal is announced.
+          if config.UserLeniency < -10 || config.UserLeniency > 10 then
+              yield "WorldEngine.Board.UserLeniency must be in [-10, 10]"
           if config.PatienceMean < 0.0 || config.PatienceMean > 100.0 then
               yield "WorldEngine.Board.PatienceMean must be in [0, 100]"
           if config.PatienceSd < 0.0 || config.AmbitionSd < 0.0 then

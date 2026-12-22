@@ -966,10 +966,6 @@ type SetPieceConfig =
 type TeamConfig =
     { UtilityAttackingWeight: float
       DirectiveHysteresis: float
-      OpponentShapeWindow: int<subtick>
-      OpponentPressureRadius: float<meter>
-      UrgencyMaxDeficit: int
-      MomentumStreakHalfLife: int<subtick>
       TransitionWindow: int<subtick>
       EmergentCompactnessStep: float
       EmergentPressingStep: float
@@ -1054,8 +1050,6 @@ type RefereeConfig =
         SecondYellowSuspension: bool
         VarOffsideMargin: float<meter>
         AdvantageWindow: int<subtick>
-        HomeCardBonus: float
-        CardAccumulationThreshold: int
         LastManFactor: float
         /// Multiplies the discretionary booking chance (careless fouls and the last-man bonus) of an already booked
         /// player: referees caution a booked player again for a reckless foul, rarely for a careless one.
@@ -2791,10 +2785,6 @@ module BalanceConfig =
     let defaultTeam: TeamConfig =
         { UtilityAttackingWeight = 1.0
           DirectiveHysteresis = 0.08
-          OpponentShapeWindow = 120<subtick>
-          OpponentPressureRadius = 8.0<meter>
-          UrgencyMaxDeficit = 2
-          MomentumStreakHalfLife = 240<subtick>
           TransitionWindow = 60<subtick>
           EmergentCompactnessStep = 0.02
           EmergentPressingStep = 0.02
@@ -2926,8 +2916,6 @@ module BalanceConfig =
           SecondYellowSuspension = true
           VarOffsideMargin = 0.1<meter>
           AdvantageWindow = 80<subtick>
-          HomeCardBonus = 0.05
-          CardAccumulationThreshold = 4
           // Added to the booking chance when the foul stops the last defender's man near goal. The test is a
           // proximity heuristic that also catches harmless fouls, so at 0.45 it booked ~3 per match on its own.
           LastManFactor = 0.25

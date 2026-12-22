@@ -1018,15 +1018,7 @@ module MatchPhase =
         runFixtureExecutionsWithBalance balance fixtures state |> fst
 
     let runFixtures (fixtures: (MatchId * MatchFixture) list) (state: GameState) =
-        let balance = WeightMergeSettings.mergeWithOverridesSave None
-        runFixturesWithBalance balance fixtures state
-
-    let runFixturesWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (fixtures: (MatchId * MatchFixture) list)
-        (state: GameState)
-        =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
+        let balance = CareerBalance.forSave None
         runFixturesWithBalance balance fixtures state
 
     let makeWithBalance (balance: BalanceConfig) : WorldPhase =

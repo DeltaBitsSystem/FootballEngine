@@ -924,6 +924,14 @@ module ShotsRunner =
                                     match (state ()).Mode with
                                     | InGame(gs, _) -> Route.Club gs.UserClubId
                                     | _ -> page
+                                | Route.Country _ ->
+                                    match (state ()).Mode with
+                                    | InGame(gs, _) -> Route.Country gs.PrimaryCountry
+                                    | _ -> page
+                                | Route.Competition _ ->
+                                    match (state ()).Mode with
+                                    | InGame(gs, _) -> Route.Competition(SimHelpers.primaryLeagueId gs)
+                                    | _ -> page
                                 | Route.Player _ ->
                                     match (state ()).Mode with
                                     | InGame(gs, _) ->

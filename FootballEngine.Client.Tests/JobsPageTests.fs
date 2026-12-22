@@ -79,11 +79,7 @@ let tests =
                     Route.Calendar ] do
                   Expect.isFalse (Route.canNavigate false route) $"{Route.toPath route} needs a club"
 
-              for route in
-                  [ Route.Home
-                    Route.News
-                    Route.Inbox(InboxRoute None)
-                    Route.Settings SettingsRoute.Overview ] do
+              for route in [ Route.Home; Route.News; Route.Inbox(InboxRoute None); Route.Settings ] do
                   Expect.isTrue (Route.canNavigate false route) $"{Route.toPath route} stays open"
 
           testCase "accepting an offer puts the career back in a club and returns home"

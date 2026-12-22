@@ -47,7 +47,7 @@ let tests =
 
           testCase "the selected tier is what the next viewer reads, and Ultra is the default"
           <| fun _ ->
-              Expect.equal MatchViewSettings.defaults.ViewerQuality ViewerQualityTier.Ultra "development default"
+              Expect.equal GlobalSettings.defaults.MatchView.ViewerQuality ViewerQualityTier.Ultra "development default"
               let before = ViewerQualitySelection.current ()
 
               try

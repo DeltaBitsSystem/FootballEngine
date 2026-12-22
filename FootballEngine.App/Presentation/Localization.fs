@@ -446,10 +446,67 @@ type TranslationKey =
     | VenueHome
     | VenueAway
     | Versus
-    | RivalStudiedTitle
-    | RivalStudiedBody
-    | RivalUnknownTitle
-    | RivalUnknownBody
+    | RivalSeenTitle
+    | SightOwn
+    | SetupErrorClubMissing
+    | SetupCreatingWorld
+    | SetupErrorCountry
+    | SetupErrorLeague
+    | SetupErrorClub
+    | SetupErrorData
+    | SetupErrorName
+    | SetupErrorManager
+    | SaveBalanceChanged
+    | SaveRecoveredTitle
+    | SaveRecoveredBody
+    | SaveUpdatedTitle
+    | SaveFailedTitle
+    | ResultWon
+    | ResultLost
+    | ResultDrawn
+    | ConsequenceBoard
+    | ConsequenceFans
+    | ConsequenceMorale
+    | SeasonFinish
+    | SeasonComplete
+    | SeasonPromoted
+    | SeasonRelegated
+    | ColumnPlan
+    | ColumnInjury
+    | ColumnGrowth
+    | RivalPlayTitle
+    | RivalPlayUnknown
+    | StyleLeftCorridor
+    | StyleCenterCorridor
+    | StyleRightCorridor
+    | StyleNearShots
+    | RivalPlayLikes
+    | WorldNoLeagues
+    | AssignmentReported
+    | AssignmentGiven
+    | AssignmentUnderWay
+    | AssignmentSuperseded
+    | AssignmentCalledOff
+    | SightReport
+    | SightHearsay
+    | SightScout
+    | ScoutingSearchPlaceholder
+    | ScoutingLength
+    | ScoutingScouts
+    | ScoutingBusy
+    | ScoutingJudging
+    | ScoutingQuote
+    | ColumnUntil
+    | ColumnPotential
+    | ColumnCondition
+    | ColumnMorale
+    | ColumnDate
+    | ColumnMove
+    | ColumnFee
+    | PrematchComparison
+    | ColumnWage
+    | ColumnPlayer
+    | RivalSeenBody
     | CorridorLeft
     | CorridorCenter
     | CorridorRight
@@ -483,6 +540,7 @@ type TranslationKey =
     | LineupCount
     | LineupEmpty
     | LineupUnavailable
+    | LineupTired
     | LineupDuplicates
     | CurrentPlan
     | ChangesNextMatch
@@ -736,160 +794,8 @@ type TranslationKey =
     // Settings page
     | SettingsAppearance
     | SettingsMatch
-    | SettingsSimulation
     | SettingsCareer
-    | SettingsData
-    | SettingsScouting
-    | SettingsAdvanced
-    | SettingsAll
-    | SettingsOn
-    | SettingsOff
-    | SettingsResetThisSection
-    | SettingsAccentColor
-    | SettingsHexLikeE2B448UsedOnButtons
-    | SettingsDensity
-    | SettingsComfortableLeavesRoomCompactTightensLists
-    | SettingsFontScale
-    | Settings07xTo15xGlobal
-    | SettingsLanguage
-    | SettingsEspaOlEnglishFullTranslationIs
-    | SettingsAnimations
-    | SettingsTurnsOnTransitionsTurningThemOff
-    | SettingsHighContrast
-    | SettingsStrongerBordersAndTextForWCAG
-    | SettingsPitchPalette
-    | SettingsGrassColorSchemeInTheTactical
-    | SettingsKeyMomentsRecommended
-    | SettingsGoalsOnly
-    | SettingsFullMatch
-    | SettingsPlaybackSpeed
-    | Settings5To60TicksPerSecond
-    | SettingsStartsWhenTheViewerOpensHandy
-    | SettingsMatchPacing
-    | SettingsTheMatchFastForwardsAndStops
-    | Settings3DQuality
-    | SettingsLowMediumHighUltraAppliesWhen
-    | Settings1To100MsEngineInterval
-    | SettingsShowXG
-    | SettingsShowsExpectedGoalsOverTheScoreboard
-    | SettingsShowPossession
-    | SettingsPossessionBarPerTeamInThe
-    | SettingsShowOverlays
-    | SettingsTacticalLayersAndArrowsTurnOff
-    | SettingsSound
-    | SettingsWhistleAndCrowdEffectsNeedsAudio
-    | SettingsPauseOnGoal
-    | SettingsStopsPlaybackWhenAGoalIs
-    | SettingsPauseOnRedCard
-    | SettingsStopsOnARedCardSo
-    | SettingsDaysBetweenAutosaves
-    | Settings1To30HowManyWorld
-    | SettingsNewsFrequency
-    | SettingsLowNormalHighControlsHowNoisy
-    | SettingsGroupInbox
-    | SettingsGroupsMessagesByTopicToAvoid
-    | SettingsTutorial
-    | SettingsShowsContextualHintsUntilYouKnow
-    | SettingsClassic
-    | SettingsRealistic
-    | SettingsArcade
-    | SettingsCustom
-    | SettingsDifficultyPreset
-    | SettingsClSicoDefaultsRealistaLowersShot
-    | SettingsRefereeStrictness
-    | Settings0LenientTo3StrictScales
-    | SettingsInjuryFrequency
-    | Settings0NeverTo3FrequentMultiplies
-    | SettingsFatigueFactor
-    | Settings0NoFatigueTo3Extreme
-    | SettingsWeatherOn
-    | SettingsTurnsOnWindAndRainAffects
-    | SettingsHomeAdvantage
-    | Settings0NoneTo2DoubledScales
-    | SettingsSprintSpeedBalance
-    | Settings611MSEditsMovement
-    | SettingsThePresetControlsTheseValuesSwitch
-    | SettingsEffectiveBalanceReadOnly
-    | SettingsAINoise
-    | Settings0ExactTo1FullyBiased
-    | SettingsMemoryHalfLife
-    | Settings130DaysHalfLifeOf
-    | SettingsMinimumConfidence
-    | Settings01ThresholdBelowItNothing
-    | SettingsUnlockEngineEditor
-    | SettingsOpensTheRawBalanceConfigEditorFor
-    | SettingsShowDebug
-    | SettingsOverlaysIDsAndTicksUsefulFor
-    | SettingsLogLevel
-    | SettingsSilentNormalVerboseControlsLogLevelAnd
-    | SettingsTurnOnToEditTheEngine
-    | SettingsEngineEditorUnlockedChangesAffectThe
-    | SettingsBalanceConfigValidationErrors
-    | Settings020MS981
-    | SettingsAirDragAtHighSpeedAbout
-    | Settings01BounceAbove1Creates
-    | Settings512MSTopSpeed
-    | Settings0510MS4
-    | Settings0151Default0
-    | Settings01BasePassQuality0
-    | Settings05MaxGoalDeficitFor
-    | Settings01DirectiveHysteresis008
-    | Settings01YellowCardChanceFor
-    | Settings01RedCardChanceFor
-    | Settings01HomeCardBias0
-    | SettingsBallPhysicsAndShooting
-    | SettingsMovementSpeedAndAcceleration
-    | SettingsActionsDecisionsAndFouls
-    | SettingsTeamUrgencyAndHysteresis
-    | SettingsRefereeCardsAndHomeBias
-    | SettingsRestoreDefaultBalance
-    | SettingsPasteExportedJSONHereToImport
-    | SettingsExport
-    | SettingsImport
-    | SettingsExportCopiesJSONToTheClipboard
-    | SettingsActive
-    | SettingsInactive
-    | SettingsReloadMods
-    | SettingsOpenModsFolder
-    | SettingsModsFolder
-    | SettingsLoadErrors
-    | SettingsNoModsConfiguredAddFoldersIn
-    | SettingsDataAndMods
-    | SettingsUnsavedChanges
-    | SettingsSynced
-    | SettingsSearchSettingsEGThemeSound
-    | SettingsGlobalCareer
     | SettingsReset
-    | SettingsUndo
-    | SettingsRedo
-    | SettingsCategories
-    | SettingsMatchViewer
-    | SettingsTheseValuesFeedScoutConfigMemoryHalfLifeDaysMinConfidenceToReport
-    | SettingsAccent
-    | SettingsFont
-    | SettingsPlayback
-    | SettingsAutosave
-    | SettingsNews
-    | SettingsReferee
-    | SettingsInjuries
-    | SettingsFatigue
-    | SettingsWeather
-    | SettingsHomeAdv
-    | SettingsOverrideOn
-    | SettingsNoOverride
-    | SettingsMinConfidence
-    | SettingsActiveMods
-    | SettingsModOrder
-    | SettingsLiveSwatch
-    | SettingsChangesVsDefault
-    | SettingsNoChangesEverythingAtDefaultValues
-    | SettingsValidation
-    | SettingsQuickActions
-    | SettingsSaveNow
-    | SettingsRestoreAll
-    | SettingsPreview
-    | SettingsModRowDescription
-    | SettingsActiveModsCount
     // Transfers page
     | TransferTabWatchlist
     | TransferTabIncoming
@@ -1299,11 +1205,6 @@ type TranslationKey =
     | SetupOptionsTitle
     | SetupOptionsSub
     | SetupDifficulty
-    | SetupDifficultyDefault
-    | SetupDifficultyClassic
-    | SetupDifficultyRealistic
-    | SetupDifficultyArcade
-    | SetupDifficultyCustom
     | SetupDataRules
     | SetupDataFacts
     | SetupDataReadOnly
@@ -1374,6 +1275,40 @@ type TranslationKey =
     | EvidenceRecordTitle
     // Match start
     | MatchFixtureNotPendingToday
+    | SettingsSubtitle
+    | SettingsLanguage
+    | SettingsLanguageHint
+    | SettingsUiScale
+    | SettingsUiScaleHint
+    | SettingsAccentColor
+    | SettingsAccentHint
+    | SettingsHighContrast
+    | SettingsHighContrastHint
+    | SettingsMatchPace
+    | SettingsMatchPaceHint
+    | SettingsQuality
+    | SettingsQualityHint
+    | SettingsQualityLow
+    | SettingsQualityMedium
+    | SettingsQualityHigh
+    | SettingsQualityUltra
+    | DifficultyRelaxed
+    | DifficultyStandard
+    | DifficultyDemanding
+    | DifficultyRelaxedHint
+    | DifficultyStandardHint
+    | DifficultyDemandingHint
+    | DifficultyMatchNote
+    | SettingsMods
+    | SettingsModsHint
+    | SettingsModsFrozen
+    | SettingsModsFolder
+    | SettingsModOrder
+    | SettingsModEarlier
+    | SettingsModLater
+    | SettingsModErrors
+    | SettingsReloadMods
+    | SettingsSaveFailed
 
 type TranslationCatalog =
     { Es: Map<TranslationKey, string>
@@ -1928,14 +1863,97 @@ module Localization =
           TranslationKey.VenueHome, "Local", "Home"
           TranslationKey.VenueAway, "De visitante", "Away"
           TranslationKey.Versus, "vs", "vs"
-          TranslationKey.RivalStudiedTitle, "El rival te estudió", "Your rival has studied you"
-          TranslationKey.RivalStudiedBody,
-          "Vio {count} de tus partidos y espera que ataques sobre todo por {corridor}.",
-          "They have watched {count} of your matches and expect you to attack mostly down {corridor}."
-          TranslationKey.RivalUnknownTitle, "El rival todavía no te conoce", "Your rival hasn't studied you yet"
-          TranslationKey.RivalUnknownBody,
-          "Es el primer cruce: no tiene informes de tu equipo.",
-          "First meeting: they have no reports on your side."
+          TranslationKey.PrematchComparison, "Cómo llegan", "How they arrive"
+          TranslationKey.ColumnWage, "Sueldo", "Wage"
+          TranslationKey.ColumnPlayer, "Jugador", "Player"
+          TranslationKey.AssignmentReported, "Informe listo", "Report ready"
+          TranslationKey.AssignmentGiven, "Sale mañana", "Leaves tomorrow"
+          TranslationKey.AssignmentUnderWay, "Siguiéndolo", "Watching him"
+          TranslationKey.AssignmentSuperseded, "Hay un informe más nuevo", "A newer report exists"
+          TranslationKey.AssignmentCalledOff, "Cancelado", "Called off"
+          TranslationKey.ColumnPlan, "Plan", "Plan"
+          TranslationKey.ColumnInjury, "Lesión", "Injury"
+          TranslationKey.ColumnGrowth, "Margen", "Room"
+          TranslationKey.RivalPlayTitle, "Cómo juega el rival", "How the rival plays"
+          TranslationKey.RivalPlayUnknown,
+          "Tu cuerpo técnico todavía no lo vio jugar lo suficiente. Cada cruce suma.",
+          "Your staff have not seen enough of them yet. Every meeting adds to it."
+          TranslationKey.RivalPlayLikes,
+          "Lo que más repite, según tu cuerpo técnico (confianza {confidence}%):",
+          "What they do most, according to your staff (confidence {confidence}%):"
+          TranslationKey.StyleLeftCorridor, "Ataca por la izquierda", "Attacks down the left"
+          TranslationKey.StyleCenterCorridor, "Ataca por el centro", "Attacks through the middle"
+          TranslationKey.StyleRightCorridor, "Ataca por la derecha", "Attacks down the right"
+          TranslationKey.StyleNearShots, "Busca rematar de cerca", "Looks for close-range shots"
+          TranslationKey.WorldNoLeagues, "Fuera de esta partida", "Outside this career"
+          TranslationKey.SaveBalanceChanged,
+          "El balance del juego cambió desde que guardaste esta carrera ({count} valores distintos, por ejemplo {examples}). Desde ahora usa los valores nuevos.",
+          "The game's balance has changed since you saved this career ({count} values differ, for example {examples}). It now uses the new values."
+          TranslationKey.SaveRecoveredTitle, "Partida recuperada", "Save recovered"
+          TranslationKey.SaveRecoveredBody,
+          "El archivo principal estaba dañado. Se cargó la copia anterior y se conservó el dañado.",
+          "The main file was damaged. The previous copy was loaded and the damaged one was kept."
+          TranslationKey.SaveUpdatedTitle, "Carrera actualizada", "Career updated"
+          TranslationKey.SaveFailedTitle, "No se pudo guardar", "Could not save"
+          TranslationKey.ResultWon, "Ganaste: {score}", "Won: {score}"
+          TranslationKey.ResultLost, "Perdiste: {score}", "Lost: {score}"
+          TranslationKey.ResultDrawn, "Empataste: {score}", "Drew: {score}"
+          TranslationKey.ConsequenceBoard, "Directiva {from} → {to}", "Board {from} → {to}"
+          TranslationKey.ConsequenceFans, "Hinchada {from} → {to}", "Supporters {from} → {to}"
+          TranslationKey.ConsequenceMorale, "Moral {from} → {to}", "Morale {from} → {to}"
+          TranslationKey.SeasonFinish,
+          "Terminaste {place}.º de {clubs} en {league}.",
+          "You finished {place} of {clubs} in {league}."
+          TranslationKey.SeasonComplete, "Terminó la temporada {season}", "Season {season} is over"
+          TranslationKey.SeasonPromoted, "¡Ascendiste a {league}!", "Promoted to {league}!"
+          TranslationKey.SeasonRelegated, "Descendiste a {league}", "Relegated to {league}"
+          TranslationKey.SetupErrorCountry, "Elegí un país para seguir.", "Select a primary country before continuing."
+          TranslationKey.SetupErrorLeague, "Elegí una liga para seguir.", "Select a league before continuing."
+          TranslationKey.SetupErrorClub,
+          "Elegí un club para crear la carrera.",
+          "Select a club before creating the career."
+          TranslationKey.SetupErrorData,
+          "No se pudieron leer los datos del mundo. Recargá los mods y probá de nuevo.",
+          "World data is unavailable. Reload the installed data and try again."
+          TranslationKey.SetupErrorName,
+          "Escribí tu nombre (dos letras como mínimo) para crear la carrera.",
+          "Enter your name (two letters at least) to create the career."
+          TranslationKey.SetupErrorManager,
+          "El mundo se creó, pero falta tu entrenador. Probá crear la carrera de nuevo.",
+          "The world was created but your manager is missing. Try creating the career again."
+          TranslationKey.SetupErrorClubMissing,
+          "Ese club no está en la liga elegida. Elegí otro.",
+          "That club is not in the chosen league. Pick another one."
+          TranslationKey.SetupCreatingWorld,
+          "Creando el mundo: clubes, planteles y calendario...",
+          "Creating the world: clubs, squads and fixtures..."
+          TranslationKey.SightOwn, "Lo ves entrenar todos los días", "You watch him train every day"
+          TranslationKey.SightReport,
+          "Informe de ojeo · confianza {confidence}%",
+          "Scout report · confidence {confidence}%"
+          TranslationKey.SightHearsay,
+          "Solo de oídas: nadie del club lo siguió todavía",
+          "Hearsay only: nobody at the club has watched him yet"
+          TranslationKey.SightScout, "Ojear", "Scout"
+          TranslationKey.ScoutingSearchPlaceholder, "Buscar por nombre o club...", "Search by name or club..."
+          TranslationKey.ScoutingLength, "Cuánto tiempo", "How long"
+          TranslationKey.ScoutingScouts, "Quién va", "Who goes"
+          TranslationKey.ScoutingBusy, "ocupado", "busy"
+          TranslationKey.ScoutingJudging, "ojo {value}", "eye {value}"
+          TranslationKey.ScoutingQuote,
+          "{days} días · {cost} · el nivel se conocería con ±{half}",
+          "{days} days · {cost} · level known to ±{half}"
+          TranslationKey.ColumnUntil, "Vence", "Until"
+          TranslationKey.ColumnPotential, "Potencial", "Potential"
+          TranslationKey.ColumnCondition, "Estado", "Condition"
+          TranslationKey.ColumnMorale, "Moral", "Morale"
+          TranslationKey.ColumnDate, "Fecha", "Date"
+          TranslationKey.ColumnMove, "Traspaso", "Move"
+          TranslationKey.ColumnFee, "Monto", "Fee"
+          TranslationKey.RivalSeenTitle, "Qué vio de tu equipo", "What he has seen of your side"
+          TranslationKey.RivalSeenBody,
+          "Partidos tuyos vistos: {count}. Espera que ataques sobre todo por {corridor}.",
+          "Matches of yours watched: {count}. He expects you to attack mostly down {corridor}."
           TranslationKey.CorridorLeft, "la izquierda", "the left"
           TranslationKey.CorridorCenter, "el centro", "the middle"
           TranslationKey.CorridorRight, "la derecha", "the right"
@@ -1964,7 +1982,7 @@ module Localization =
           TranslationKey.PrepareNextMatch, "Preparar partido", "Prepare match"
           TranslationKey.AdvanceNextEvent, "Hasta el próximo partido", "Until the next match"
           TranslationKey.AdvanceNextEventHint,
-          "Avanza día a día. Se detiene ante una nueva decisión, una baja o tu partido. No juega por ti.",
+          "Avanza día a día. Se detiene ante una nueva decisión, una baja o tu partido. No juega por vos.",
           "Advances day by day. Stops for a new decision, an unavailable player or your match. Never plays for you."
           TranslationKey.JourneyWorking, "Avanzando el día…", "Advancing the day…"
           TranslationKey.StopAfterDay, "Detener al terminar el día", "Stop after this day"
@@ -1974,6 +1992,9 @@ module Localization =
           TranslationKey.PendingDecisions, "Mensajes por revisar: {count}", "Messages to review: {count}"
           TranslationKey.LineupCount, "{count}/11 puestos asignados", "{count}/11 positions assigned"
           TranslationKey.LineupEmpty, "Faltan {count} jugadores en el once.", "{count} starting positions are empty."
+          TranslationKey.LineupTired,
+          "Llegan cansados {count}: {names}. Rinden menos y se lesionan más.",
+          "{count} arrive tired: {names}. They play below themselves and get hurt more."
           TranslationKey.LineupUnavailable, "No disponibles: {names}", "Unavailable: {names}"
           TranslationKey.LineupDuplicates,
           "Un jugador ocupa más de un puesto. Corrige el once.",
@@ -2344,284 +2365,8 @@ module Localization =
           // Settings page
           TranslationKey.SettingsAppearance, "Apariencia", "Appearance"
           TranslationKey.SettingsMatch, "Partido", "Match"
-          TranslationKey.SettingsSimulation, "Simulación", "Simulation"
           TranslationKey.SettingsCareer, "Carrera", "Career"
-          TranslationKey.SettingsData, "Datos", "Data"
-          TranslationKey.SettingsScouting, "Scouting", "Scouting"
-          TranslationKey.SettingsAdvanced, "Avanzado", "Advanced"
-          TranslationKey.SettingsAll, "Todos", "All"
-          TranslationKey.SettingsOn, "Activado", "On"
-          TranslationKey.SettingsOff, "Desactivado", "Off"
-          TranslationKey.SettingsResetThisSection, "Restablecer esta sección", "Reset this section"
-          TranslationKey.SettingsAccentColor, "Color de acento", "Accent color"
-          TranslationKey.SettingsHexLikeE2B448UsedOnButtons,
-          "Hex como #E2B448 — usado en botones y enlaces, validado en vivo",
-          "Hex like #E2B448. Used on buttons and links, checked as you type"
-          TranslationKey.SettingsDensity, "Densidad", "Density"
-          TranslationKey.SettingsComfortableLeavesRoomCompactTightensLists,
-          "Comfortable deja aire, Compact aprieta listas para más filas visibles",
-          "Comfortable leaves room, Compact tightens lists to show more rows"
-          TranslationKey.SettingsFontScale, "Escala de fuente", "Font scale"
-          TranslationKey.Settings07xTo15xGlobal,
-          "0.7x a 1.5x — escala tipográfica global, no solo zoom",
-          "0.7x to 1.5x. Global text scale, not just zoom"
-          TranslationKey.SettingsLanguage, "Idioma", "Language"
-          TranslationKey.SettingsEspaOlEnglishFullTranslationIs,
-          "Español / English — i18n futuro, hoy persiste preferencia",
-          "Español / English. Full translation is coming, for now the choice is only saved"
-          TranslationKey.SettingsAnimations, "Animaciones", "Animations"
-          TranslationKey.SettingsTurnsOnTransitionsTurningThemOff,
-          "Activa transiciones — desactivar mejora batería y reduce mareo",
-          "Turns on transitions. Turning them off saves battery and reduces motion sickness"
-          TranslationKey.SettingsHighContrast, "Alto contraste", "High contrast"
-          TranslationKey.SettingsStrongerBordersAndTextForWCAG,
-          "Refuerza bordes y texto para accesibilidad WCAG",
-          "Stronger borders and text for WCAG accessibility"
-          TranslationKey.SettingsPitchPalette, "Paleta del campo", "Pitch palette"
-          TranslationKey.SettingsGrassColorSchemeInTheTactical,
-          "Esquema de colores del césped en el visor táctico",
-          "Grass color scheme in the tactical viewer"
-          TranslationKey.SettingsKeyMomentsRecommended, "Momentos clave (recomendado)", "Key moments (recommended)"
-          TranslationKey.SettingsGoalsOnly, "Solo goles", "Goals only"
-          TranslationKey.SettingsFullMatch, "Partido completo", "Full match"
-          TranslationKey.SettingsPlaybackSpeed, "Velocidad de reproducción", "Playback speed"
-          TranslationKey.Settings5To60TicksPerSecond,
-          "5 a 60 — ticks por segundo en el visor, mayor es más fluido pero consume CPU",
-          "5 to 60 ticks per second in the viewer. Higher is smoother but uses more CPU"
-          TranslationKey.SettingsStartsWhenTheViewerOpensHandy,
-          "Inicia al abrir el visor — útil para kiosco, molesto para análisis",
-          "Starts when the viewer opens. Handy for kiosk use, annoying for analysis"
-          TranslationKey.SettingsMatchPacing, "Ritmo del partido", "Match pacing"
-          TranslationKey.SettingsTheMatchFastForwardsAndStops,
-          "El partido avanza rápido y se detiene en jugadas y señales para el DT",
-          "The match fast-forwards and stops at chances and manager signals"
-          TranslationKey.Settings3DQuality, "Calidad 3D", "3D quality"
-          TranslationKey.SettingsLowMediumHighUltraAppliesWhen,
-          "Low / Medium / High / Ultra — se aplica al abrir el próximo partido",
-          "Low / Medium / High / Ultra. Applies when the next match opens"
-          TranslationKey.Settings1To100MsEngineInterval,
-          "1 a 100 ms — intervalo del motor, menor es más suave pero más batería",
-          "1 to 100 ms engine interval. Lower is smoother but drains more battery"
-          TranslationKey.SettingsShowXG, "Mostrar xG", "Show xG"
-          TranslationKey.SettingsShowsExpectedGoalsOverTheScoreboard,
-          "Superpone expected goals en el marcador",
-          "Shows expected goals over the scoreboard"
-          TranslationKey.SettingsShowPossession, "Mostrar posesión", "Show possession"
-          TranslationKey.SettingsPossessionBarPerTeamInThe,
-          "Barra de posesión por equipo en el header",
-          "Possession bar per team in the header"
-          TranslationKey.SettingsShowOverlays, "Mostrar overlays", "Show overlays"
-          TranslationKey.SettingsTacticalLayersAndArrowsTurnOff,
-          "Capas tácticas y flechas — desactivar limpia la vista",
-          "Tactical layers and arrows. Turn off for a cleaner view"
-          TranslationKey.SettingsSound, "Sonido", "Sound"
-          TranslationKey.SettingsWhistleAndCrowdEffectsNeedsAudio,
-          "Efectos de silbato y ambiente — requiere audio",
-          "Whistle and crowd effects. Needs audio"
-          TranslationKey.SettingsPauseOnGoal, "Pausa en gol", "Pause on goal"
-          TranslationKey.SettingsStopsPlaybackWhenAGoalIs,
-          "Detiene la reproducción al marcar — ideal para celebrar",
-          "Stops playback when a goal is scored, ideal for celebrating"
-          TranslationKey.SettingsPauseOnRedCard, "Pausa en roja", "Pause on red card"
-          TranslationKey.SettingsStopsOnARedCardSo,
-          "Detiene al ver tarjeta roja — no te pierdas la polémica",
-          "Stops on a red card so you don't miss the drama"
-          TranslationKey.SettingsDaysBetweenAutosaves, "Días entre autoguardado", "Days between autosaves"
-          TranslationKey.Settings1To30HowManyWorld,
-          "1 a 30 — cada cuántos días de mundo se guarda la carrera",
-          "1 to 30. How many world days pass between career saves"
-          TranslationKey.SettingsNewsFrequency, "Frecuencia de noticias", "News frequency"
-          TranslationKey.SettingsLowNormalHighControlsHowNoisy,
-          "Low / Normal / High — controla ruido en el inbox",
-          "Low / Normal / High. Controls how noisy the inbox is"
-          TranslationKey.SettingsGroupInbox, "Agrupar inbox", "Group inbox"
-          TranslationKey.SettingsGroupsMessagesByTopicToAvoid,
-          "Agrupa mensajes por tema para no saturar",
-          "Groups messages by topic to avoid clutter"
-          TranslationKey.SettingsTutorial, "Tutorial", "Tutorial"
-          TranslationKey.SettingsShowsContextualHintsUntilYouKnow,
-          "Muestra ayudas contextuales hasta que domines la UI",
-          "Shows contextual hints until you know the UI"
-          TranslationKey.SettingsClassic, "Clásico", "Classic"
-          TranslationKey.SettingsRealistic, "Realista", "Realistic"
-          TranslationKey.SettingsArcade, "Arcade", "Arcade"
-          TranslationKey.SettingsCustom, "Personalizada", "Custom"
-          TranslationKey.SettingsDifficultyPreset, "Preset dificultad", "Difficulty preset"
-          TranslationKey.SettingsClSicoDefaultsRealistaLowersShot,
-          "Clásico = defaults, Realista baja tiro, Arcade sube velocidad — Custom desbloquea sliders",
-          "Clásico = defaults, Realista lowers shot power, Arcade raises speed. Custom unlocks the sliders"
-          TranslationKey.SettingsRefereeStrictness, "Rigor arbitral", "Referee strictness"
-          TranslationKey.Settings0LenientTo3StrictScales,
-          "0 laxo a 3 estricto — escala probabilidad de falta y severidad de tarjeta",
-          "0 lenient to 3 strict. Scales foul chance and card severity"
-          TranslationKey.SettingsInjuryFrequency, "Frecuencia lesiones", "Injury frequency"
-          TranslationKey.Settings0NeverTo3FrequentMultiplies,
-          "0 nunca a 3 frecuente — multiplica InjuryFreq en motor",
-          "0 never to 3 frequent. Multiplies InjuryFreq in the engine"
-          TranslationKey.SettingsFatigueFactor, "Factor fatiga", "Fatigue factor"
-          TranslationKey.Settings0NoFatigueTo3Extreme,
-          "0 sin fatiga a 3 extremo — afecta percepción y condición además de velocidad",
-          "0 no fatigue to 3 extreme. Affects perception and condition, not just speed"
-          TranslationKey.SettingsWeatherOn, "Clima activo", "Weather on"
-          TranslationKey.SettingsTurnsOnWindAndRainAffects,
-          "Activa viento/lluvia — afecta la resistencia del aire y la visibilidad",
-          "Turns on wind and rain. Affects air drag and visibility"
-          TranslationKey.SettingsHomeAdvantage, "Ventaja local", "Home advantage"
-          TranslationKey.Settings0NoneTo2DoubledScales,
-          "0 nula a 2 doblada — escala HomeCardBonus",
-          "0 none to 2 doubled. Scales HomeCardBonus"
-          TranslationKey.SettingsSprintSpeedBalance, "Vel. sprint (Balance)", "Sprint speed (Balance)"
-          TranslationKey.Settings611MSEditsMovement,
-          "6-11 m/s — toca Movement.SprintSpeed, visible siempre pero editable solo en Custom",
-          "6-11 m/s. Edits Movement.SprintSpeed, always visible but editable only in Custom"
-          TranslationKey.SettingsThePresetControlsTheseValuesSwitch,
-          "Preset controla estos valores — cambia a Custom para editar. Balance efectivo mostrado como lectura.",
-          "The preset controls these values. Switch to Custom to edit. Effective balance is shown read-only."
-          TranslationKey.SettingsEffectiveBalanceReadOnly,
-          "Balance efectivo (solo lectura)",
-          "Effective balance (read-only)"
-          TranslationKey.SettingsAINoise, "Ruido IA", "AI noise"
-          TranslationKey.Settings0ExactTo1FullyBiased,
-          "0 exacto a 1 sesgo total — alimenta ScoutConfig.AiReportNoise y NoiseByAbility",
-          "0 exact to 1 fully biased. Feeds ScoutConfig.AiReportNoise and NoiseByAbility"
-          TranslationKey.SettingsMemoryHalfLife, "Half-life memoria", "Memory half-life"
-          TranslationKey.Settings130DaysHalfLifeOf,
-          "1-30 días — media vida del recuerdo rival, antes de RivalPruneAfterDays",
-          "1-30 days. Half-life of rival memory, before RivalPruneAfterDays"
-          TranslationKey.SettingsMinimumConfidence, "Confianza mínima", "Minimum confidence"
-          TranslationKey.Settings01ThresholdBelowItNothing,
-          "0-1 umbral — bajo esto no se reporta, afecta CounterConfig.SignatureChangePenalty",
-          "0-1 threshold. Below it nothing is reported, affects CounterConfig.SignatureChangePenalty"
-          TranslationKey.SettingsUnlockEngineEditor, "Desbloquear editor motor", "Unlock engine editor"
-          TranslationKey.SettingsOpensTheRawBalanceConfigEditorFor,
-          "Permite abrir el editor crudo de BalanceConfig — solo depuración, sin validación extra",
-          "Opens the raw BalanceConfig editor. For debugging only, no extra validation"
-          TranslationKey.SettingsShowDebug, "Mostrar debug", "Show debug"
-          TranslationKey.SettingsOverlaysIDsAndTicksUsefulFor,
-          "Superpone IDs y ticks — útil para QA, ruidoso para juego normal",
-          "Overlays IDs and ticks. Useful for QA, noisy for normal play"
-          TranslationKey.SettingsLogLevel, "Nivel de log", "Log level"
-          TranslationKey.SettingsSilentNormalVerboseControlsLogLevelAnd,
-          "Silent/Normal/Verbose — controla LogLevel y verbosidad del pipeline de mods",
-          "Silent/Normal/Verbose. Controls LogLevel and mod pipeline verbosity"
-          TranslationKey.SettingsTurnOnToEditTheEngine,
-          "Activa para editar motor — desbloquea los deslizadores de BalanceConfig. Cambios requieren Custom preset.",
-          "Turn on to edit the engine. Unlocks the BalanceConfig sliders. Changes need the Custom preset."
-          TranslationKey.SettingsEngineEditorUnlockedChangesAffectThe,
-          "Editor motor desbloqueado — cambios afectan toda la simulación",
-          "Engine editor unlocked. Changes affect the whole simulation"
-          TranslationKey.SettingsBalanceConfigValidationErrors,
-          "Errores de validación BalanceConfig",
-          "BalanceConfig validation errors"
-          TranslationKey.Settings020MS981,
-          "0-20 m/s² — 9.81 real, 0 flota, >20 cae como piedra",
-          "0-20 m/s². 9.81 is real, 0 floats, above 20 drops like a stone"
-          TranslationKey.SettingsAirDragAtHighSpeedAbout,
-          "Resistencia del aire a alta velocidad (≈0,2) — menor = tiros que conservan más velocidad",
-          "Air drag at high speed (about 0.2). Lower means shots keep more speed"
-          TranslationKey.Settings01BounceAbove1Creates,
-          "0-1 rebote — >1 crea energía, 0 no rebota",
-          "0-1 bounce. Above 1 creates energy, 0 does not bounce"
-          TranslationKey.Settings512MSTopSpeed,
-          "5-12 m/s — Velocidad punta, 8.5 default",
-          "5-12 m/s. Top speed, 8.5 default"
-          TranslationKey.Settings0510MS4,
-          "0.3-3 s — tiempo de arranque, 1 default",
-          "0.3-3 s. Sprint time constant, 1 default"
-          TranslationKey.Settings0151Default0,
-          "0.1-5 — 1 default, 0.1 rígido, 5 aleatorio",
-          "0.1-5. 1 default, 0.1 rigid, 5 random"
-          TranslationKey.Settings01BasePassQuality0,
-          "0-1 calidad base de pase — 0.7 default",
-          "0-1 base pass quality. 0.7 default"
-          TranslationKey.Settings05MaxGoalDeficitFor,
-          "0-5 déficit máx para urgencia — 2 default",
-          "0-5 max goal deficit for urgency. 2 default"
-          TranslationKey.Settings01DirectiveHysteresis008,
-          "0-1 histéresis directiva — 0.08 default, >1 nunca cambia",
-          "0-1 directive hysteresis. 0.08 default, above 1 never changes"
-          TranslationKey.Settings01YellowCardChanceFor,
-          "0-1 prob. amarilla por falta temeraria — 0.85 default",
-          "0-1 yellow card chance for a reckless foul. 0.85 default"
-          TranslationKey.Settings01RedCardChanceFor,
-          "0-1 prob. roja por fuerza excesiva — 0.7 default",
-          "0-1 red card chance for excessive force. 0.7 default"
-          TranslationKey.Settings01HomeCardBias0,
-          "0-1 sesgo local tarjeta — 0.05 default",
-          "0-1 home card bias. 0.05 default"
-          TranslationKey.SettingsBallPhysicsAndShooting, "Ball — física y tiro", "Ball: physics and shooting"
-          TranslationKey.SettingsMovementSpeedAndAcceleration,
-          "Movement — velocidad y aceleración",
-          "Movement: speed and acceleration"
-          TranslationKey.SettingsActionsDecisionsAndFouls,
-          "Actions — decisiones y faltas",
-          "Actions: decisions and fouls"
-          TranslationKey.SettingsTeamUrgencyAndHysteresis,
-          "Team — urgencia e histéresis",
-          "Team: urgency and hysteresis"
-          TranslationKey.SettingsRefereeCardsAndHomeBias,
-          "Referee — tarjetas y sesgo local",
-          "Referee: cards and home bias"
-          TranslationKey.SettingsRestoreDefaultBalance, "Restaurar Balance por defecto", "Restore default Balance"
-          TranslationKey.SettingsPasteExportedJSONHereToImport,
-          "Pega JSON exportado aquí para importar...",
-          "Paste exported JSON here to import..."
-          TranslationKey.SettingsExport, "Exportar", "Export"
-          TranslationKey.SettingsImport, "Importar", "Import"
-          TranslationKey.SettingsExportCopiesJSONToTheClipboard,
-          "Export copia JSON al portapapeles y al log; Import valida y notifica error si falla.",
-          "Export copies JSON to the clipboard and the log. Import validates and reports an error if it fails."
-          TranslationKey.SettingsActive, "Activo", "Active"
-          TranslationKey.SettingsInactive, "Inactivo", "Inactive"
-          TranslationKey.SettingsReloadMods, "Recargar Mods", "Reload mods"
-          TranslationKey.SettingsOpenModsFolder, "Abrir carpeta Mods", "Open mods folder"
-          TranslationKey.SettingsModsFolder, "Carpeta Mods", "Mods folder"
-          TranslationKey.SettingsLoadErrors, "Errores de carga", "Load errors"
-          TranslationKey.SettingsNoModsConfiguredAddFoldersIn,
-          "No hay mods configurados — añade carpetas en Data/Mods o usa el Editor de Mods.",
-          "No mods configured. Add folders in Data/Mods or use the Mod Editor."
-          TranslationKey.SettingsDataAndMods, "Datos y mods", "Data and mods"
-          TranslationKey.SettingsUnsavedChanges, "● Cambios sin guardar", "● Unsaved changes"
-          TranslationKey.SettingsSynced, "✓ Sincronizado", "✓ Synced"
-          TranslationKey.SettingsSearchSettingsEGThemeSound,
-          "Buscar ajustes... (ej: tema, sonido)",
-          "Search settings... (e.g. theme, sound)"
-          TranslationKey.SettingsGlobalCareer, "Global · Carrera", "Global · Career"
           TranslationKey.SettingsReset, "Restablecer", "Reset"
-          TranslationKey.SettingsUndo, "Deshacer", "Undo"
-          TranslationKey.SettingsRedo, "Rehacer", "Redo"
-          TranslationKey.SettingsCategories, "Categorías", "Categories"
-          TranslationKey.SettingsMatchViewer, "Partido — Visualización", "Match: Viewer"
-          TranslationKey.SettingsTheseValuesFeedScoutConfigMemoryHalfLifeDaysMinConfidenceToReport,
-          "Estos valores alimentan ScoutConfig (MemoryHalfLifeDays, MinConfidenceToReport, AiReportNoise) y CounterConfig — afectan cuánto recuerda el rival y cuánto se ajusta el plan previo.",
-          "These values feed ScoutConfig (MemoryHalfLifeDays, MinConfidenceToReport, AiReportNoise) and CounterConfig. They control how much the rival remembers and how much the previous plan is adjusted."
-          TranslationKey.SettingsAccent, "Acento", "Accent"
-          TranslationKey.SettingsFont, "Fuente", "Font"
-          TranslationKey.SettingsPlayback, "Vel. reprod.", "Playback"
-          TranslationKey.SettingsAutosave, "Autoguardado", "Autosave"
-          TranslationKey.SettingsNews, "Noticias", "News"
-          TranslationKey.SettingsReferee, "Árbitro", "Referee"
-          TranslationKey.SettingsInjuries, "Lesiones", "Injuries"
-          TranslationKey.SettingsFatigue, "Fatiga", "Fatigue"
-          TranslationKey.SettingsWeather, "Clima", "Weather"
-          TranslationKey.SettingsHomeAdv, "Vent. local", "Home adv."
-          TranslationKey.SettingsOverrideOn, "override activo", "override on"
-          TranslationKey.SettingsNoOverride, "sin override", "no override"
-          TranslationKey.SettingsMinConfidence, "Confianza mín.", "Min. confidence"
-          TranslationKey.SettingsActiveMods, "Mods activos", "Active mods"
-          TranslationKey.SettingsModOrder, "Orden Mods", "Mod order"
-          TranslationKey.SettingsLiveSwatch, "Swatch en vivo", "Live swatch"
-          TranslationKey.SettingsChangesVsDefault, "Cambios vs Default", "Changes vs default"
-          TranslationKey.SettingsNoChangesEverythingAtDefaultValues,
-          "Sin cambios — todo en valores por defecto",
-          "No changes, everything at default values"
-          TranslationKey.SettingsValidation, "Validación", "Validation"
-          TranslationKey.SettingsQuickActions, "Acciones rápidas", "Quick actions"
-          TranslationKey.SettingsSaveNow, "Guardar ahora", "Save now"
-          TranslationKey.SettingsRestoreAll, "Restaurar todo", "Restore all"
-          TranslationKey.SettingsPreview, "Vista previa", "Preview"
-          TranslationKey.SettingsModRowDescription, "Mod {id} — orden {order}", "Mod {id}, order {order}"
-          TranslationKey.SettingsActiveModsCount, "{count} activos", "{count} active"
           // Transfers page
           TranslationKey.TransferTabWatchlist, "Seguimiento", "Watchlist"
           TranslationKey.TransferTabIncoming, "Recibidas", "Incoming"
@@ -2662,8 +2407,8 @@ module Localization =
           "Los traspasos completados aparecerán acá",
           "Completed deals will appear here"
           TranslationKey.TransferUnknown, "Desconocido", "Unknown"
-          TranslationKey.TransferOnWatchlist, "En seguimiento", "On Watchlist"
-          TranslationKey.TransferAddWatchlist, "Añadir a seguimiento", "Add to Watchlist"
+          TranslationKey.TransferOnWatchlist, "Dejar de seguir", "Unfollow"
+          TranslationKey.TransferAddWatchlist, "Seguir", "Follow"
           TranslationKey.TransferMakeOffer, "Hacer oferta", "Make Offer"
           TranslationKey.TransferNegotiationTitle, "Negociación de traspaso", "Transfer Negotiation"
           TranslationKey.TransferOfferedFee, "Traspaso ofrecido", "Offered Fee"
@@ -2741,8 +2486,8 @@ module Localization =
           "Choose a message from the list to read it"
           TranslationKey.ScoutingNewAssignment, "NUEVO ENCARGO", "NEW ASSIGNMENT"
           TranslationKey.ScoutingNewAssignmentHint,
-          "Elegí un jugador, un miembro del staff y confirmá costo y plazo.",
-          "Pick a player and a staff member, then confirm cost and deadline."
+          "Elegí a quién seguir y quién va. Cuanto más tiempo lo mire, más preciso el informe.",
+          "Pick who to watch and who goes. The longer the look, the sharper the report."
           TranslationKey.ScoutingNoScout, "No hay scout disponible", "No scout available"
           TranslationKey.ScoutingNoScoutHint,
           "Contratá un scout o analista de reclutamiento para crear encargos.",
@@ -2751,8 +2496,8 @@ module Localization =
           TranslationKey.ScoutingDaysPlaceholder, "Días", "Days"
           TranslationKey.ScoutingCreateAssignment, "Crear encargo", "Create assignment"
           TranslationKey.ScoutingFreeAgent, "Libre", "Free agent"
-          TranslationKey.ScoutingShortlist, "SHORTLIST", "SHORTLIST"
-          TranslationKey.ScoutingShortlistEmpty, "Shortlist vacía", "Shortlist empty"
+          TranslationKey.ScoutingShortlist, "SEGUIMIENTO", "SHORTLIST"
+          TranslationKey.ScoutingShortlistEmpty, "No seguís a nadie", "Shortlist empty"
           TranslationKey.ScoutingShortlistEmptyHint,
           "Agregá jugadores desde el mercado o desde un informe listo.",
           "Add players from the market or from a finished report."
@@ -3179,11 +2924,6 @@ module Localization =
           "Los valores por defecto no cambian el motor. La dificultad se aplica solo al crear la carrera.",
           "Defaults keep the engine unchanged. Difficulty applies only when the career is created."
           TranslationKey.SetupDifficulty, "Dificultad", "Difficulty"
-          TranslationKey.SetupDifficultyDefault, "Valores de la carrera", "Career defaults"
-          TranslationKey.SetupDifficultyClassic, "Clásica", "Classic"
-          TranslationKey.SetupDifficultyRealistic, "Realista", "Realistic"
-          TranslationKey.SetupDifficultyArcade, "Arcade", "Arcade"
-          TranslationKey.SetupDifficultyCustom, "Personalizada", "Custom"
           TranslationKey.SetupDataRules, "Datos y reglas", "Data and rules"
           TranslationKey.SetupDataFacts,
           "{country}: {leagues} niveles de liga, {clubs} clubes, {rules} conjuntos de reglas",
@@ -3291,7 +3031,65 @@ module Localization =
           // Match start
           TranslationKey.MatchFixtureNotPendingToday,
           "Ese partido no es un partido pendiente de tu club para hoy.",
-          "The requested fixture is not a pending match for your club today." ]
+          "The requested fixture is not a pending match for your club today."
+          TranslationKey.SettingsSubtitle,
+          "Los cambios se aplican y se guardan al instante.",
+          "Changes apply and are saved right away."
+          TranslationKey.SettingsLanguage, "Idioma", "Language"
+          TranslationKey.SettingsLanguageHint, "Cambia todos los textos del juego.", "Changes every text in the game."
+          TranslationKey.SettingsUiScale, "Tamaño de la interfaz", "Interface size"
+          TranslationKey.SettingsUiScaleHint,
+          "Agranda o achica todo a la vez: textos, botones y tablas.",
+          "Makes everything larger or smaller together: text, buttons and tables."
+          TranslationKey.SettingsAccentColor, "Color de acento", "Accent colour"
+          TranslationKey.SettingsAccentHint,
+          "El color de los botones y de lo que está seleccionado.",
+          "The colour of buttons and of whatever is selected."
+          TranslationKey.SettingsHighContrast, "Alto contraste", "High contrast"
+          TranslationKey.SettingsHighContrastHint,
+          "Bordes y textos secundarios más claros.",
+          "Brighter borders and secondary text."
+          TranslationKey.SettingsMatchPace, "Ritmo del partido", "Match pace"
+          TranslationKey.SettingsMatchPaceHint,
+          "Cuánto se ve de un partido en vivo a velocidad normal. También se cambia durante el partido.",
+          "How much of a live match plays at normal speed. It can also be changed during the match."
+          TranslationKey.SettingsQuality, "Calidad del 3D", "3D quality"
+          TranslationKey.SettingsQualityHint,
+          "Bajala si el partido no va fluido.",
+          "Lower it if the match does not run smoothly."
+          TranslationKey.SettingsQualityLow, "Baja", "Low"
+          TranslationKey.SettingsQualityMedium, "Media", "Medium"
+          TranslationKey.SettingsQualityHigh, "Alta", "High"
+          TranslationKey.SettingsQualityUltra, "Ultra", "Ultra"
+          TranslationKey.DifficultyRelaxed, "Relajada", "Relaxed"
+          TranslationKey.DifficultyStandard, "Normal", "Standard"
+          TranslationKey.DifficultyDemanding, "Exigente", "Demanding"
+          TranslationKey.DifficultyRelaxedHint,
+          "La directiva te da más margen y los rivales tardan el doble en leer cómo jugás.",
+          "The board gives you more room and rivals take twice as long to read how you play."
+          TranslationKey.DifficultyStandardHint,
+          "La directiva te juzga como a cualquier técnico y los rivales estudian lo que te funciona.",
+          "The board judges you like any other manager and rivals study what works for you."
+          TranslationKey.DifficultyDemandingHint,
+          "El ultimátum llega antes y los rivales responden a una receta ganadora en uno o dos partidos.",
+          "The ultimatum comes sooner and rivals answer a winning recipe within one or two matches."
+          TranslationKey.DifficultyMatchNote,
+          "El fútbol dentro de la cancha es el mismo en las tres.",
+          "The football on the pitch is the same in all three."
+          TranslationKey.SettingsMods, "Mundos y mods", "Worlds and mods"
+          TranslationKey.SettingsModsHint,
+          "Si dos mods cambian lo mismo, vale el último de la lista.",
+          "When two mods change the same thing, the last one in the list wins."
+          TranslationKey.SettingsModsFrozen,
+          "Esta carrera sigue con el contenido con el que empezó. Lo que cambies acá vale para la próxima.",
+          "This career keeps the content it started with. What you change here applies to the next one."
+          TranslationKey.SettingsModsFolder, "Carpeta de mods: {path}", "Mods folder: {path}"
+          TranslationKey.SettingsModOrder, "Se carga en el puesto {order}", "Loads in place {order}"
+          TranslationKey.SettingsModEarlier, "Cargar antes", "Load earlier"
+          TranslationKey.SettingsModLater, "Cargar después", "Load later"
+          TranslationKey.SettingsModErrors, "Hay contenido que no se pudo cargar", "Some content could not be loaded"
+          TranslationKey.SettingsReloadMods, "Volver a cargar", "Reload"
+          TranslationKey.SettingsSaveFailed, "No se pudieron guardar los ajustes", "The settings could not be saved" ]
 
     let catalog: TranslationCatalog =
         { Es = entries |> List.map (fun (key, es, _) -> key, es) |> Map.ofList

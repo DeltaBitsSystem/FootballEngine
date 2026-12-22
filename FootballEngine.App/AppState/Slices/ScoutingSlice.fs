@@ -84,7 +84,7 @@ module ScoutingSlice =
 
     /// Human report: noised by the staff's judging ability, seeded per day so
     /// the report is stable within a day and reproducible across replays.
-    let buildReportWithBalance (balance: BalanceConfig) (gs: GameState) : ScoutReport option =
+    let rivalReport (balance: BalanceConfig) (gs: GameState) : ScoutReport option =
         match nextOpponent gs with
         | None -> None
         | Some rivalId ->
@@ -120,26 +120,3 @@ module ScoutingSlice =
                     + uint64 (gs.CurrentDate.Ticks &&& 0xFFFFFFFFL)
 
                 Some(ScoutReport.generate cfg noise seed gs.UserClubId rivalId mem)
-
-    let buildReport (gs: GameState) : ScoutReport option =
-        let balance = WeightMergeSettings.mergeWithOverridesSave None
-        buildReportWithBalance balance gs
-
-    let buildReportWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (gs: GameState)
-        : ScoutReport option =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        buildReportWithBalance balance gs
-
-    let viewWithBalance (balance: BalanceConfig) (gs: GameState) : ScoutingView =
-        { NextOpponent = nextOpponent gs
-          Report = buildReportWithBalance balance gs }
-
-    let view (gs: GameState) : ScoutingView =
-        { NextOpponent = nextOpponent gs
-          Report = buildReport gs }
-
-    let viewWithSave (saveOpt: FootballEngine.Settings.SaveSettings option) (gs: GameState) : ScoutingView =
-        let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
-        viewWithBalance balance gs

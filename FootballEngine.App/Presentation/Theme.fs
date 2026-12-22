@@ -105,29 +105,12 @@ module Theme =
           DisabledSurface = "#1F242D"
           DisabledText = "#58554F" }
 
-    // Accents shipped before the redesign were defaults, not choices; they map to the new default.
-    let private retiredDefaultAccents = set [ "#00d492"; "#19d3a2"; "#c8f031" ]
-
     let paletteForSettings (settings: AppearanceSettings) : ThemePalette =
-        let configured =
-            if isNull settings.Accent then
-                ""
-            else
-                settings.Accent.Trim()
-
         let accent =
-            let valid =
-                configured.StartsWith "#"
-                && (try
-                        rgbOf configured |> ignore
-                        configured.Length = 7 || configured.Length = 9
-                    with _ ->
-                        false)
-
-            if not valid || retiredDefaultAccents.Contains(configured.ToLowerInvariant()) then
-                night.Accent
+            if AppearanceSettings.isAccent settings.Accent then
+                settings.Accent
             else
-                configured
+                night.Accent
 
         let custom = accent <> night.Accent
 
@@ -166,13 +149,8 @@ module Theme =
     let mutable Warning = night.Warning
     let mutable Danger = night.Danger
 
-    // Crisp editorial geometry: sharp architectural corners (2-6 px) instead of bubbly SaaS pills.
-    let RadiusXs = 2.0
     let RadiusSm = 3.0
     let RadiusMd = 4.0
-    let RadiusLg = 4.0
-    let RadiusXl = 6.0
-    let RadiusPill = 3.0
 
     /// Inter for reading, Barlow Condensed for scoreboard numerals and headings.
     /// Both ship with the Fenix renderer, so no font asset is registered here.
@@ -243,30 +221,23 @@ module Theme =
           DisabledSurface = palette.DisabledSurface
           DisabledText = palette.DisabledText }
 
-    let private typographyFor (fontScale: float) : TypographyTokens =
-        let scale =
-            if Double.IsNaN fontScale then
-                1.0
-            else
-                max 0.7 (min 1.5 fontScale)
-
-        let readable minimum baseSize = max minimum (baseSize * scale)
-
+    // Sizes at the designed scale; the interface scale is applied by the window, to everything at once.
+    let private typography: TypographyTokens =
         { Family = TextFontName
-          Detail = readable 12.0 12.0
-          Body = readable 12.0 14.0
-          Emphasis = readable 12.0 16.0
-          Section = readable 20.0 22.0
-          Page = readable 30.0 40.0
-          Hero = readable 40.0 56.0
-          LineDetail = readable 16.0 16.0
-          LineBody = readable 20.0 20.0
-          LineHeading = readable 26.0 28.0
+          Detail = 12.0
+          Body = 14.0
+          Emphasis = 16.0
+          Section = 22.0
+          Page = 40.0
+          Hero = 56.0
+          LineDetail = 16.0
+          LineBody = 20.0
+          LineHeading = 28.0
           TabularNumerals = "tnum" }
 
     let tokensForSettings (settings: AppearanceSettings) : ThemeTokens =
         { Colors = colorsFromPalette (paletteForSettings settings)
-          Typography = typographyFor settings.FontScale
+          Typography = typography
           Radii =
             { Control = RadiusSm
               Panel = RadiusMd
@@ -291,11 +262,6 @@ module Theme =
         Success <- palette.Success
         Warning <- palette.Warning
         Danger <- palette.Danger
-
-
-    let applySettings (settings: AppearanceSettings) : unit =
-        currentTokens.Value <- tokensForSettings settings
-        usePalette (paletteForSettings settings)
 
     let moraleColor morale =
         if morale > 72 then Success

@@ -619,8 +619,7 @@ module TrainingView =
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with
         | InGame(gs, _) ->
-            let cfg =
-                (WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings)).Training
+            let cfg = (CareerBalance.forSave (Some state.SaveSettings)).Training
 
             let squad = TrainingSlice.Query.sortedSquad gs
             let groups = groupedByUnit squad

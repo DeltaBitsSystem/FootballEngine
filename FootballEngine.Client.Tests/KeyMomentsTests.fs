@@ -487,7 +487,7 @@ type private Run =
 
 let private job (seed: uint64) =
     let matchId, gs = LiveMatchTests.scheduledCareerWithSeed seed
-    let balance = WeightMergeSettings.mergeWithOverridesSave None
+    let balance = CareerBalance.forSave None
     let clock = FootballEngine.World.WorldClockOps.init ()
 
     match prepareUserMatchJobWithBalance balance clock gs matchId with

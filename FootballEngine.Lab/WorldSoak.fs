@@ -1260,9 +1260,7 @@ module WorldSoak =
                 let onMonday = { gs with CurrentDate = monday }
 
                 let trial =
-                    SquadUpkeep.run
-                        (WorldContext.create (WeightMergeSettings.mergeWithOverridesSave None) [] onMonday)
-                        onMonday
+                    SquadUpkeep.run (WorldContext.create (CareerBalance.forSave None) [] onMonday) onMonday
 
                 let trialKeepers =
                     GameState.getSquad clubId trial
@@ -1893,7 +1891,7 @@ module WorldSoak =
                         { generated with
                             UserClubId = ClubId(-1) }
 
-                let balance = WeightMergeSettings.mergeWithOverridesSave None
+                let balance = CareerBalance.forSave None
                 let startSeason = initial.Season
                 let mutable gs = initial
                 let mutable clock = WorldClockOps.init ()

@@ -15,6 +15,13 @@ open Fenix.Icons
 
 module AppMsgs =
 
+    /// A generated career ready to open, with the slot kept for it.
+    type CareerStart =
+        { Game: GameState
+          Slot: string
+          Data: ResolvedDataSet
+          Difficulty: Difficulty }
+
     type SetupMsg =
         | GoToStep of SetupStep
         | SearchCountries of string
@@ -25,11 +32,12 @@ module AppMsgs =
         | UpdateManagerName of string
         | SelectManagementStyle of TeamEmphasis
         | SelectClub of string
-        | SelectDifficulty of DifficultyPreset option
+        | SelectDifficulty of Difficulty
         | OpenLoadGame
         | CloseLoadGame
         | CancelSetup
         | StartNewGame
+        | CareerCreated of Result<CareerStart, string>
 
     type PersistenceMsg =
         | ListSaveSlots
@@ -46,10 +54,9 @@ module AppMsgs =
         | AdvanceDone of DayResult
         | AdvanceFailed of string
         | AdvanceSeason
-        | SeasonAdvanceDone of Result<SeasonResult, SeasonError>
-        | SimulateSeason
+        | SeasonAdvanceDone of SeasonResult
         | SimulateUserFixture
-        | UserMatchDone of Result<UserMatchResult, string>
+        | UserMatchDone of UserMatchResult
         | SimulateAiFixtures
         | AiMatchesDone of DayResult
 
@@ -201,19 +208,9 @@ module AppMsgs =
         | CloseDocument
 
     type SettingsMsg =
-        | SetSearch of string
-        | SelectCategory of SettingsCategory
         | UpdateGlobal of (GlobalSettings -> GlobalSettings)
-        | UpdateSave of (SaveSettings -> SaveSettings)
-        | ApplyPreset of DifficultyPreset
-        | ResetCategory of SettingsCategory
-        | ResetAll
-        | SaveSettings
-        | LoadSettings
-        | Undo
-        | Redo
-        | Import of string
-        | Export
+        | ChangeDifficulty of Difficulty
+        | ResetSettings
 
     type Msg =
         | SetupMsg of SetupMsg
@@ -234,7 +231,6 @@ module AppMsgs =
         | GoForward
         | SearchGlobal of string
         | ChangeLeague of CompetitionId
-        | SetProcessing of bool
         | NoOp
         | ReloadMods
 
@@ -243,87 +239,3 @@ module AppMsgs =
         | TrainingMsg of TrainingMsg
         | InboxMsg of InboxMsg
         | LiveMsg of LiveMsg
-
-module SimHelpers =
-    let leagueOf (gs: GameState) (clubId: ClubId) : CompetitionId option =
-        gs.Competitions
-        |> Map.tryFindKey (fun _ comp ->
-            match comp.Type with
-            | NationalLeague _ -> List.contains clubId comp.ClubIds
-            | _ -> false)
-
-    let primaryLeagueId (gs: GameState) =
-        gs.Competitions
-        |> Map.tryFindKey (fun _ comp ->
-            match comp.Type, comp.Country with
-            | NationalLeague(LeagueLevel 0, _), Some c when c = gs.PrimaryCountry -> true
-            | _ -> false)
-        |> Option.defaultWith (fun () ->
-            gs.Competitions
-            |> Map.tryFindKey (fun _ comp ->
-                match comp.Type with
-                | NationalLeague _ -> true
-                | _ -> false)
-            |> Option.defaultValue (CompetitionId 1))
-
-    let private saveCmdInSlot
-        (slot: string)
-        (gs: GameState)
-        (clock: WorldClock)
-        (saveSettings: SaveSettings)
-        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
-        let save = Db.prepareSaveInSlot slot gs clock saveSettings false
-
-        Fenix.Elmish.Cmd.OfTask.either save () (fun () -> AppMsgs.NoOp) (fun ex ->
-            AppMsgs.NotificationMsg(
-                AppMsgs.PushNotification
-                    { Id = 0
-                      Icon = IconKind.AlertCircle
-                      Title = "Save failed"
-                      Body = ex.Message
-                      IsRead = false }
-            ))
-
-    let saveCmd (gs: GameState) (clock: WorldClock) (saveSettings: SaveSettings) : Fenix.Elmish.Cmd<AppMsgs.Msg> =
-        saveCmdInSlot Db.DefaultSlot gs clock saveSettings
-
-    let saveCmdForState
-        (state: AppTypes.State)
-        (gs: GameState)
-        (clock: WorldClock)
-        (saveSettings: SaveSettings)
-        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
-        let slot = state.ActiveSlot |> Option.defaultValue Db.DefaultSlot
-        saveCmdInSlot slot gs clock saveSettings
-
-    let saveCmdWithRequest
-        (state: AppTypes.State)
-        (requestId: uint64)
-        (gs: GameState)
-        (clock: WorldClock)
-        (saveSettings: SaveSettings)
-        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
-        let slot = state.ActiveSlot |> Option.defaultValue Db.DefaultSlot
-        let save = Db.prepareSaveInSlot slot gs clock saveSettings false
-
-        Fenix.Elmish.Cmd.OfTask.either
-            save
-            ()
-            (fun () -> AppMsgs.PersistenceMsg(AppMsgs.SaveCompleted(requestId, slot, clock.Revision, Ok())))
-            (fun ex -> AppMsgs.PersistenceMsg(AppMsgs.SaveCompleted(requestId, slot, clock.Revision, Error ex.Message)))
-
-    let replaceSaveCmdWithRequest
-        (state: AppTypes.State)
-        (requestId: uint64)
-        (gs: GameState)
-        (clock: WorldClock)
-        (saveSettings: SaveSettings)
-        : Fenix.Elmish.Cmd<AppMsgs.Msg> =
-        let slot = state.ActiveSlot |> Option.defaultValue Db.DefaultSlot
-        let save = Db.prepareSaveInSlot slot gs clock saveSettings true
-
-        Fenix.Elmish.Cmd.OfTask.either
-            save
-            ()
-            (fun () -> AppMsgs.PersistenceMsg(AppMsgs.SaveCompleted(requestId, slot, clock.Revision, Ok())))
-            (fun ex -> AppMsgs.PersistenceMsg(AppMsgs.SaveCompleted(requestId, slot, clock.Revision, Error ex.Message)))

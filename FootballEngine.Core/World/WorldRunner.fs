@@ -14,12 +14,10 @@ module WorldRunner =
         { GameState: GameState
           WorldClock: WorldClock
           PlayedMatches: (MatchId * MatchFixture) list
-          Logs: string list
           SeasonComplete: bool }
 
     type SeasonResult =
-        { Summary: string list
-          SeasonFinalGs: GameState
+        { SeasonFinalGs: GameState
           NextSeasonGs: GameState
           NextSeasonClock: WorldClock }
 
@@ -30,9 +28,6 @@ module WorldRunner =
     type UserMatchResult =
         { DayResult: DayResult
           MatchReplay: Replay.ReplayData option }
-
-    let private clubName (gs: GameState) (clubId: ClubId) : string =
-        gs.Clubs |> Map.tryFind clubId |> Option.map _.Name |> Option.defaultValue ""
 
     let private isSeasonComplete (gs: GameState) =
         let relevant =
@@ -71,7 +66,6 @@ module WorldRunner =
                 { GameState = gs
                   WorldClock = clock
                   PlayedMatches = accumulated
-                  Logs = []
                   SeasonComplete = isSeasonComplete gs }
             else
                 let gs2, clock1 =
@@ -93,29 +87,11 @@ module WorldRunner =
                     { GameState = gs2
                       WorldClock = clock1
                       PlayedMatches = accumulated @ todayPlayed
-                      Logs = []
                       SeasonComplete = true }
                 else
                     loop (remaining - 1) clock1 gs2 (accumulated @ todayPlayed)
 
         loop days clock gs []
-
-    let advanceDays (days: int) (clock: WorldClock) (gs: GameState) : DayResult =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
-
-        advanceDaysWithBalance balance days clock gs
-
-    let advanceDaysWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (days: int)
-        (clock: WorldClock)
-        (gs: GameState)
-        : DayResult =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        advanceDaysWithBalance balance days clock gs
 
     /// Contract adapter used by callers that advance by a logical date range.
     /// It delegates to the established daily runner so all phases keep one
@@ -220,8 +196,6 @@ module WorldRunner =
         let gs =
             FootballEngine.World.Phases.NationalTeams.settleTournament balance.World.Pulse gs
 
-        let summary = SeasonPhase.computeSeasonSummary gs
-
         // Free agents unsigned before the roll are the ones it judges for retirement or leaving; a player freed by this
         // roll's processContracts has not yet had a season on the market, so he is not in this set.
         let staleFreeAgents =
@@ -249,28 +223,11 @@ module WorldRunner =
             { WorldClockOps.init () with
                 MatchExecutions = keepNewestExecutions balance.World.Engine clock.MatchExecutions }
 
-        { Summary = summary
-          SeasonFinalGs = gs
+        { SeasonFinalGs = gs
           NextSeasonGs =
             { nextGs with
                 Inbox = keepNewestInbox balance.World.Engine nextGs.Inbox }
           NextSeasonClock = nextClock }
-
-    let advanceToNextSeason (clock: WorldClock) (gs: GameState) : SeasonResult =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
-
-        advanceToNextSeasonWithBalance balance clock gs
-
-    let advanceToNextSeasonWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (clock: WorldClock)
-        (gs: GameState)
-        : SeasonResult =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        advanceToNextSeasonWithBalance balance clock gs
 
     /// The one way to play out a season: every remaining day runs the full world loop, so training, wages, agents and
     /// the pulse happen exactly as when the player advances by hand. The loop stops at the last fixture, the point
@@ -304,22 +261,6 @@ module WorldRunner =
             match play clock gs with
             | Error error -> Error error
             | Ok(finalClock, finalState) -> Ok(advanceToNextSeasonWithBalance balance finalClock finalState)
-
-    let simulateRestOfSeason (clock: WorldClock) (gs: GameState) : Result<SeasonResult, SeasonError> =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
-
-        simulateRestOfSeasonWithBalance balance clock gs
-
-    let simulateRestOfSeasonWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (clock: WorldClock)
-        (gs: GameState)
-        : Result<SeasonResult, SeasonError> =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        simulateRestOfSeasonWithBalance balance clock gs
 
     let prepareUserMatchJobWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig)
@@ -591,8 +532,6 @@ module WorldRunner =
                                 { GameState = committedGs
                                   WorldClock = clock1
                                   PlayedMatches = [ fixtureId, playedFixture ]
-                                  Logs =
-                                    [ $"{clubName gsReady fixture.HomeClubId} {result.HomeScore}-{result.AwayScore} {clubName gsReady fixture.AwayClubId}" ]
                                   SeasonComplete = isSeasonComplete committedGs }
                               MatchReplay = result.Replay }
 
@@ -633,31 +572,6 @@ module WorldRunner =
                         | Error error -> Error error
                         | Ok result -> Ok result
 
-    let simulateUserMatch (clock: WorldClock) (gs: GameState) : Result<UserMatchResult, string> =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
-
-        simulateUserMatchWithBalance balance clock gs
-
-    let simulateUserMatchWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (clock: WorldClock)
-        (gs: GameState)
-        : Result<UserMatchResult, string> =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        simulateUserMatchWithBalance balance clock gs
-
-    let hasUserMatchToday (gs: GameState) : bool =
-        gs.Competitions
-        |> Map.exists (fun _ comp ->
-            comp.Fixtures
-            |> Map.exists (fun _ f ->
-                f.ScheduledDate.Date = gs.CurrentDate.Date
-                && MatchFixture.isPending f
-                && GameState.isUserFixture gs f))
-
     let runAiFixturesWithBalance
         (balance: FootballEngine.Core.Match.BalanceConfig)
         (clock: WorldClock)
@@ -680,21 +594,4 @@ module WorldRunner =
         { GameState = nextGs
           WorldClock = WorldClockOps.endDay clock
           PlayedMatches = todayPlayed
-          Logs = []
           SeasonComplete = isSeasonComplete nextGs }
-
-    let runAiFixtures (clock: WorldClock) (gs: GameState) : DayResult =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
-
-        runAiFixturesWithBalance balance clock gs
-
-    let runAiFixturesWithSave
-        (saveOpt: FootballEngine.Settings.SaveSettings option)
-        (clock: WorldClock)
-        (gs: GameState)
-        : DayResult =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        runAiFixturesWithBalance balance clock gs

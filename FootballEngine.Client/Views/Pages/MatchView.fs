@@ -1569,13 +1569,7 @@ module MatchView =
                                          System.Threading.Tasks.Task.Run(fun () ->
                                              try
                                                  let folder =
-                                                     System.IO.Path.Combine(
-                                                         System.Environment.GetFolderPath(
-                                                             System.Environment.SpecialFolder.LocalApplicationData
-                                                         ),
-                                                         "FootballEngine",
-                                                         "Diagnostics"
-                                                     )
+                                                     System.IO.Path.Combine(AppPaths.gameDirectory (), "Diagnostics")
 
                                                  System.IO.Directory.CreateDirectory folder |> ignore
 
@@ -1791,7 +1785,7 @@ module MatchView =
                       state.Match.ReadPlay
                       state.Match.ShowPitchControl
                       state.Match.ShowFps
-                      state.Settings.Global.MatchView.HighlightFilter
+                      state.Settings.MatchView.HighlightFilter
                       dispatch ]
 
     let private noMatch (error: string option) : Element =
@@ -1818,152 +1812,127 @@ module MatchView =
 
     // ── Pre-match: the lineup, the opponent and the way into the match ──
 
-    let private lineupDetails (gs: GameState) : Element list =
-        let readiness = CareerFlow.lineupReadiness gs
-        let empty = max readiness.EmptySlots (11 - readiness.SlotCount)
+    /// The fixture as a scoreboard: both clubs at the same distance from the centre, whatever their names measure.
+    let private scoreboard (gs: GameState) (fixture: MatchFixture) : Element =
+        let name clubId =
+            label (Palette.display 34f Palette.textMain) (clubName gs clubId) [ textMaxLines 1 ]
 
-        [ text
-              16f
-              (if readiness.IsReady then
-                   Palette.textMain
-               else
-                   Palette.warning)
-              (tr (
-                  if readiness.IsReady then
-                      TranslationKey.LineupReady
-                  else
-                      TranslationKey.LineupNeedsAttention
-              ))
-          text
-              13f
-              Palette.textSub
-              (Localization.resolve
-                  TranslationKey.LineupCount
-                  [ "count", string (readiness.SlotCount - readiness.EmptySlots) ])
-          if empty > 0 then
-              text 13f Palette.warning (Localization.resolve TranslationKey.LineupEmpty [ "count", string empty ])
-          if not readiness.UnavailableStarters.IsEmpty then
-              text
-                  13f
-                  Palette.warning
-                  (Localization.resolve
-                      TranslationKey.LineupUnavailable
-                      [ "names", String.concat ", " readiness.UnavailableStarters ])
-          if readiness.HasDuplicates then
-              text 13f Palette.warning (tr TranslationKey.LineupDuplicates) ]
-
-    /// What the rival's staff actually learned about the user's side, from its persisted memory.
-    let private rivalCard (gs: GameState) (rivalId: ClubId) (dispatch: Msg -> unit) : Element =
-        let memory =
-            gs.Clubs
-            |> Map.tryFind rivalId
-            |> Option.bind (fun rival -> Map.tryFind gs.UserClubId rival.ScoutingMemory)
-            |> Option.filter (fun memory -> memory.MatchesSeen > 0.0)
-
-        let tags (pattern: PatternVector) =
-            [ let longest =
-                  [ pattern.PassShort, TranslationKey.StyleShortPassing
-                    pattern.PassMedium, TranslationKey.StyleMixedPassing
-                    pattern.PassLong, TranslationKey.StyleLongBalls ]
-                  |> List.maxBy fst
-
-              yield tr (snd longest)
-
-              if pattern.Directness > 0.55 then
-                  yield tr TranslationKey.StyleDirect
-
-              if pattern.CrossRate > 0.35 then
-                  yield tr TranslationKey.StyleCrosses ]
-
-        let title, body, chips =
-            match memory with
-            | Some memory ->
-                let pattern = memory.Weighted
-
-                let corridor =
-                    [ pattern.CorridorLeft, TranslationKey.CorridorLeft
-                      pattern.CorridorCenter, TranslationKey.CorridorCenter
-                      pattern.CorridorRight, TranslationKey.CorridorRight ]
-                    |> List.maxBy fst
-                    |> snd
-                    |> tr
-
-                tr TranslationKey.RivalStudiedTitle,
-                Localization.resolve
-                    TranslationKey.RivalStudiedBody
-                    [ "count", string (int (round memory.MatchesSeen)); "corridor", corridor ],
-                tags pattern
-            | None -> tr TranslationKey.RivalUnknownTitle, tr TranslationKey.RivalUnknownBody, []
+        let crest clubId =
+            Ui.crest (ClubIdentity.kitOf gs clubId) 52f
 
         Card.create
-            [ widthFill; padding 16f; gap 10f ]
-            [ hstack
-                  [ gap 8f; align Align.Center ]
-                  [ UiIcons.draw IconKind.History 18f Palette.hot
-                    label (Palette.bodyBold 14f Palette.textMain) title [] ]
-              text 13f Palette.textSub body
+            [ widthFill; padding 24f; gap 14f; align Align.Center ]
+            [ text 13f Palette.accent $"{competitionName gs fixture} · {dateText fixture.ScheduledDate}"
               hstack
-                  [ gap 6f; wrap Wrap.Wrap ]
-                  [ for chipLabel in chips ->
-                        label
-                            (Palette.bodyBold 12f (Palette.color "#F2A06B"))
-                            chipLabel
-                            [ paddingHorizontal 8f
-                              paddingVertical 4f
-                              cornerRadius 4f
-                              border (stroke (Palette.hot.WithOpacity 0.33f))
-                              background (fill (Palette.hot.WithOpacity 0.13f)) ] ]
-              hstack
-                  []
-                  [ Button.ghost
-                        (tr TranslationKey.AdjustTactics)
-                        [ onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ] ] ]
+                  [ widthFill; gap 24f; align Align.Center ]
+                  [ hstack
+                        [ flex 1f; gap 16f; align Align.Center; justify Justify.End ]
+                        [ name fixture.HomeClubId; crest fixture.HomeClubId ]
+                    label (Palette.display 40f Palette.textDim) (tr TranslationKey.MatchVersus) []
+                    hstack
+                        [ flex 1f; gap 16f; align Align.Center ]
+                        [ crest fixture.AwayClubId; name fixture.AwayClubId ] ] ]
 
-    /// The rows of the pre-match scoreboard: crest bar, club name and the goals of the match so far.
-    let private scoreboard
-        (gs: GameState)
-        (fixture: MatchFixture)
-        (score: (int * int) option)
-        (status: string)
-        : Element =
-        let line =
-            [ status; competitionName gs fixture; dateText fixture.ScheduledDate ]
-            |> List.filter (fun part -> part <> "")
-            |> String.concat " · "
+    /// Where both sides stand before kickoff: league place, points, goal difference and the last results.
+    let private headToHead (gs: GameState) (fixture: MatchFixture) : Element =
+        let standing clubId =
+            gs.Competitions
+            |> Map.toSeq
+            |> Seq.choose (fun (_, competition) ->
+                match competition.Type with
+                | NationalLeague _ ->
+                    Competition.rankedStandings competition
+                    |> List.tryFindIndex (fun (id, _) -> id = clubId)
+                    // The table only has a line for a club once it has played, so a season opener shows no figures.
+                    |> Option.bind (fun index ->
+                        competition.Standings
+                        |> Map.tryFind clubId
+                        |> Option.map (fun standing -> index + 1, standing))
+                | _ -> None)
+            |> Seq.tryHead
 
-        let side clubId (color: Color) (alignment: Align) : Element =
+        let home = standing fixture.HomeClubId
+        let away = standing fixture.AwayClubId
+
+        let figure (read: int * LeagueStanding -> string) side =
+            side
+            |> Option.map read
+            |> Option.defaultValue "—"
+            |> fun value -> label (Palette.display 22f Palette.textMain) value []
+
+        let form clubId =
             hstack
-                [ gap 12f
-                  align Align.Center
-                  justify (if alignment = Align.End then Justify.End else Justify.Start) ]
-                [ vstack
-                      [ width 8f
-                        height 34f
-                        cornerRadius 4f
-                        background (fill color)
-                        border (stroke Palette.borderLight) ]
-                      []
-                  label (Palette.display 30f Palette.textMain) (clubName gs clubId) [] ]
+                [ gap 5f ]
+                [ match gs.Clubs |> Map.tryFind clubId with
+                  | Some club ->
+                      for result in club.RecentResults |> List.truncate 5 do
+                          Ui.resultChip result 24f
+                  | None -> () ]
 
-        vstack
-            [ widthFill; gap 18f; align Align.Center ]
-            [ text 12f Palette.accent line
-              hstack
-                  [ widthFill; gap 0f; align Align.Center; justify Justify.Center ]
-                  [ side fixture.HomeClubId (clubKitColor gs fixture.HomeClubId Palette.accent) Align.End
-                    vstack
-                        [ paddingHorizontal 22f
-                          paddingVertical 6f
-                          margin 0f
-                          cornerRadius 10f
-                          background (fill Palette.bgElevated) ]
-                        [ label
-                              (Palette.display 56f Palette.textMain)
-                              (match score with
-                               | Some(home, away) -> $"{home} – {away}"
-                               | None -> tr TranslationKey.MatchVersus)
-                              [] ]
-                    side fixture.AwayClubId (clubKitColor gs fixture.AwayClubId Palette.accentAlt) Align.Start ] ]
+        let row (title: TranslationKey) (homeCell: Element) (awayCell: Element) =
+            hstack
+                [ widthFill
+                  gap 12f
+                  paddingVertical 9f
+                  align Align.Center
+                  borderBottom (stroke Palette.border) ]
+                [ hstack [ flex 1f; justify Justify.End ] [ homeCell ]
+                  hstack
+                      [ width 150f; shrink 0f; justify Justify.Center ]
+                      [ Label.overline (tr title) [ textColor _.Dim ] ]
+                  hstack [ flex 1f ] [ awayCell ] ]
+
+        let place = figure (fun (position, _) -> string position)
+        let points = figure (fun (_, standing) -> string standing.Points)
+
+        let goalDifference =
+            figure (fun (_, standing) -> (standing.GoalsFor - standing.GoalsAgainst).ToString "+0;-0;0")
+
+        panelSection
+            (tr TranslationKey.PrematchComparison)
+            [ vstack
+                  [ widthFill ]
+                  [ row TranslationKey.StatPosition (place home) (place away)
+                    row TranslationKey.TablePoints (points home) (points away)
+                    row TranslationKey.HomeTableGoalDiff (goalDifference home) (goalDifference away)
+                    row TranslationKey.BoardRecentForm (form fixture.HomeClubId) (form fixture.AwayClubId) ] ]
+
+    /// What the user's own staff have learned about the rival over past meetings.
+    let private rivalStyle (state: State) (gs: GameState) : Element =
+        let report =
+            ScoutingSlice.rivalReport (CareerBalance.forSave (Some state.SaveSettings)) gs
+            |> Option.filter (fun report -> not report.Findings.IsEmpty)
+
+        let wording label =
+            match label with
+            | "Left corridor" -> Some TranslationKey.StyleLeftCorridor
+            | "Center corridor" -> Some TranslationKey.StyleCenterCorridor
+            | "Right corridor" -> Some TranslationKey.StyleRightCorridor
+            | "Short passing" -> Some TranslationKey.StyleShortPassing
+            | "Long passing" -> Some TranslationKey.StyleLongBalls
+            | "Near-range shooting" -> Some TranslationKey.StyleNearShots
+            | "Crossing" -> Some TranslationKey.StyleCrosses
+            | "Direct play" -> Some TranslationKey.StyleDirect
+            | _ -> None
+
+        panelSection
+            (tr TranslationKey.RivalPlayTitle)
+            [ match report with
+              | None -> text 13f Palette.textMuted (tr TranslationKey.RivalPlayUnknown)
+              | Some report ->
+                  text
+                      13f
+                      Palette.textSub
+                      (Localization.resolve
+                          TranslationKey.RivalPlayLikes
+                          [ "confidence", string (int (report.Confidence * 100.0)) ])
+
+                  hstack
+                      [ gap 8f; wrap Wrap.Wrap ]
+                      [ for finding in report.Findings do
+                            match wording finding.Label with
+                            | Some key -> Badge.create Tone.Info ((tr key).ToUpperInvariant()) []
+                            | None -> () ] ]
 
     let private prematch (state: State) (gs: GameState) (matchId: MatchId) (dispatch: Msg -> unit) : Element =
         let fixture = findFixture gs matchId
@@ -1995,45 +1964,46 @@ module MatchView =
                           [ "formation", RivalCoachPresenter.formationLabel lineup.Formation ]) ]
             | None -> []
 
-        let opponent =
-            match fixture with
-            | Some fixture ->
-                [ rivalCard
-                      gs
-                      (if fixture.HomeClubId = gs.UserClubId then
-                           fixture.AwayClubId
-                       else
-                           fixture.HomeClubId)
-                      dispatch ]
-            | None -> []
+        let preparation =
+            panelSection
+                (tr TranslationKey.BeforeKickoff)
+                [ text 14f Palette.textSub (tr TranslationKey.PreparationHint)
+                  yield! LineupStatus.lines gs
+                  yield! currentPlan
+                  hstack
+                      [ gap 10f; wrap Wrap.Wrap ]
+                      [ Button.primary (tr TranslationKey.StartPreparedMatch) startProps
+                        if not readiness.IsReady || not readiness.TiredStarters.IsEmpty then
+                            Button.create
+                                ButtonVariant.Secondary
+                                (Ui.buttonIcon (Some IconKind.ArrowsExchange))
+                                (tr TranslationKey.SuggestLineup)
+                                [ onClick (fun () -> dispatch (TacticsMsg TacticsMsg.QuickPick)) ]
+                        Button.secondary
+                            (tr TranslationKey.ReviewLineup)
+                            [ onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ]
+                        Button.secondary
+                            (tr TranslationKey.ReturnHome)
+                            [ onClick (fun () -> dispatch (Navigate Route.Home)) ] ] ]
 
-        Ui.scrollPage (
-            [ panelSection
-                  (tr TranslationKey.BeforeKickoff)
-                  ([ match fixture with
-                     | Some fixture -> yield scoreboard gs fixture None ""
-                     | None -> yield text 16f Palette.warning (tr TranslationKey.NoScheduledFixture)
-                     yield text 14f Palette.textSub (tr TranslationKey.PreparationHint)
-                     yield! lineupDetails gs
-                     yield! currentPlan
-                     yield
-                         hstack
-                             [ gap 10f; wrap Wrap.Wrap ]
-                             [ Button.primary (tr TranslationKey.StartPreparedMatch) startProps
-                               if not readiness.IsReady then
-                                   Button.create
-                                       ButtonVariant.Secondary
-                                       (Ui.buttonIcon (Some IconKind.ArrowsExchange))
-                                       (tr TranslationKey.SuggestLineup)
-                                       [ onClick (fun () -> dispatch (TacticsMsg TacticsMsg.QuickPick)) ]
-                               Button.secondary
-                                   (tr TranslationKey.ReviewLineup)
-                                   [ onClick (fun () -> dispatch (Navigate(Route.Tactics TacticsRoute.Overview))) ]
-                               Button.secondary
-                                   (tr TranslationKey.ReturnHome)
-                                   [ onClick (fun () -> dispatch (Navigate Route.Home)) ] ] ])
-              yield! opponent ]
-        )
+        Ui.scrollPage
+            [ match fixture with
+              | Some fixture -> scoreboard gs fixture
+              | None -> text 16f Palette.warning (tr TranslationKey.NoScheduledFixture)
+              Ui.columns
+                  420f
+                  [ [ preparation
+                      yield!
+                          fixture
+                          |> Option.filter (fun fixture ->
+                              // Before the first round both sides are blank, and an empty comparison says nothing.
+                              [ fixture.HomeClubId; fixture.AwayClubId ]
+                              |> List.exists (fun id ->
+                                  gs.Clubs |> Map.tryFind id |> Option.exists (_.RecentResults.IsEmpty >> not)))
+                          |> Option.map (headToHead gs)
+                          |> Option.toList ]
+                    [ yield! RivalCard.forNextMatch state gs dispatch |> Option.toList
+                      rivalStyle state gs ] ] ]
 
     // ── Post-match report: what the numbers were and where on the pitch it happened ──
 

@@ -103,7 +103,7 @@
     <Compile Include="Match\Config\ConfigValidation.fs"/>
     <Compile Include="Match\Config\WeightMerge.fs"/>
     <Compile Include="Settings\UserSettings.fs"/>
-    <Compile Include="Match\Config\WeightMerge.Settings.fs"/>
+    <Compile Include="Match\Config\CareerBalance.fs"/>
     <Compile Include="Match\Config\EffectiveConfig.fs"/>
      <Compile Include="Match\Stepper\Scheduler.fs"/>
        <Compile Include="Match\Shared.fs"/>

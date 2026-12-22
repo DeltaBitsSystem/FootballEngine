@@ -178,7 +178,7 @@ module FinancesView =
 
             let dividendReserve =
                 let economy =
-                    (BalanceResolver.effectiveBalance (Some state.Settings.Save)).World.Engine.Economy
+                    (FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)).World.Engine.Economy
 
                 max
                     finance.BoardPolicy.MinimumCashReserve

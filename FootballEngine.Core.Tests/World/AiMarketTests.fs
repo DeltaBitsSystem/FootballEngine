@@ -18,8 +18,7 @@ module AiMarketTests =
 
     let private market = WorldEngineConfig.defaults.Market
 
-    let private balance =
-        FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
+    let private balance = FootballEngine.Core.Match.CareerBalance.forSave None
 
     let private advance (state: GameState) =
         TransferSupervisor.advance (WorldTestContext.ofBalance balance state) state

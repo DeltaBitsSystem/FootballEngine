@@ -264,18 +264,8 @@ module WorldScheduler =
         | Error failure -> failure.State, failure.Clock
 
     let tickWith exclude clock state =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave None
+        let balance = FootballEngine.Core.Match.CareerBalance.forSave None
 
         tickWithBalance balance exclude clock state
 
     let tick clock state = tickWith Set.empty clock state
-
-    let tickWithSave saveOpt exclude clock state =
-        let balance =
-            FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave saveOpt
-
-        tickWithBalance balance exclude clock state
-
-    let tickSave saveOpt clock state =
-        tickWithSave saveOpt Set.empty clock state

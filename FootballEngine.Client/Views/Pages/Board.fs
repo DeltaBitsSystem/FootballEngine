@@ -99,8 +99,7 @@ module BoardView =
             | Some club ->
                 // The career's own rules, so the gauge never disagrees with the sacking logic of this save.
                 let world =
-                    (FootballEngine.Core.Match.WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings))
-                        .World
+                    (FootballEngine.Core.Match.CareerBalance.forSave (Some state.SaveSettings)).World
 
                 let ultimatum = Pressure.ultimatumLine world.Engine.Board world.Pulse club
 

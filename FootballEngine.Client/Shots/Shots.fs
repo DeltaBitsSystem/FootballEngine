@@ -44,6 +44,8 @@ module Shots =
             MatchIndex: int
             /// Days the demo world runs before capture, so world pages (news, board) show real stories, not empty states.
             WorldDays: int
+            /// Playable countries beside the demo's own, to look at and time a world of the size a long career has.
+            SecondaryCountries: string list
             /// Pixels every scrolling page is moved down before capture, to review what lies below the fold.
             ScrollY: int
             /// Capture the career right after a dismissal, so the job hunt is reviewable.
@@ -108,8 +110,7 @@ module Shots =
 
     type Context = { Opts: Options; Demo: State }
 
-    // Training/Scouting/Settings collide with PhaseTag and SettingsCategory cases opened
-    // for the demo builder; qualification keeps it unambiguous.
+    // Training and Scouting are also PhaseTag cases opened for the demo builder; qualified, they stay unambiguous.
     let allPages =
         [ Route.Loading
           Route.Setup
@@ -124,7 +125,7 @@ module Shots =
           Route.Scouting ScoutingRoute.Overview
           Route.Transfers TransferRoute.Market
           Route.Finances FinanceRoute.Overview
-          Route.Settings SettingsRoute.Overview
+          Route.Settings
           Route.Match(MatchId 1, MatchPhase.Live)
           Route.ModEditor ]
 
@@ -144,11 +145,13 @@ module Shots =
         | "scouting" -> Some(Route.Scouting ScoutingRoute.Overview)
         | "transfers" -> Some(Route.Transfers TransferRoute.Market)
         | "finances" -> Some(Route.Finances FinanceRoute.Overview)
-        | "settings" -> Some(Route.Settings SettingsRoute.Overview)
+        | "settings" -> Some Route.Settings
         | "world" -> Some Route.World
-        // Resolved against the demo career on arrival: the user's club and its first squad player.
+        // Resolved against the demo career on arrival: the user's club, its first player, country and league.
         | "club" -> Some(Route.Club(ClubId 0))
         | "player" -> Some(Route.Player(PlayerId 0))
+        | "country" -> Some(Route.Country "")
+        | "competition" -> Some(Route.Competition(CompetitionId 0))
         | "match" -> Some(Route.Match(MatchId 1, MatchPhase.Live))
         | "prematch" -> Some(Route.Match(MatchId 1, MatchPhase.Prematch))
         | "postmatch" -> Some(Route.Match(MatchId 1, MatchPhase.Postmatch))
@@ -265,6 +268,10 @@ module Shots =
                   VideoFrames = positiveValue "--video-frames" 3600
                   MatchIndex = nonNegativeValue "--match-index" 0
                   WorldDays = nonNegativeValue "--shots-days" 0
+                  SecondaryCountries =
+                    getValue "--shots-countries"
+                    |> Option.map (fun codes -> codes.Split(',', StringSplitOptions.RemoveEmptyEntries) |> List.ofArray)
+                    |> Option.defaultValue []
                   ScrollY = nonNegativeValue "--shots-scroll" 0
                   Unemployed = args |> Array.contains "--shots-unemployed"
                   InspectMatch = args |> Array.contains "--match-evidence"
@@ -292,9 +299,9 @@ module Shots =
                   ViewerQualityTier =
                     getValue "--viewer-quality"
                     |> Option.bind (fun value ->
-                        match ViewerQualityTier.tryParse value with
-                        | Ok tier -> Some tier
-                        | Error _ -> None)
+                        ViewerQualityTier.all
+                        |> List.tryFind (fun tier ->
+                            String.Equals(string tier, value, StringComparison.OrdinalIgnoreCase)))
                   ViewerSceneFrames = positiveValue "--viewer-frames" 120
                   ViewerGoalSecond = nonNegativeValue "--viewer-goal-at" 0
                   VideoSurfaceOnly = args |> Array.contains "--video-surface"
@@ -343,7 +350,15 @@ module Shots =
         // generateNewGame needs a primary country with a level-0 league; ARG is the
         // flagship builtin dataset.
         let gs0 =
-            match generateNewGame resolved 0x53484F5453UL (DateTime(2026, 7, 1)) "ARG" "Demo Manager" [] with
+            match
+                generateNewGame
+                    resolved
+                    0x53484F5453UL
+                    (DateTime(2026, 7, 1))
+                    "ARG"
+                    "Demo Manager"
+                    opts.SecondaryCountries
+            with
             | Ok gameState -> gameState
             | Error error ->
                 let details =
@@ -391,7 +406,12 @@ module Shots =
             if opts.WorldDays = 0 then
                 gs
             else
-                (WorldRunner.advanceDays opts.WorldDays (WorldClockOps.init ()) gs).GameState
+                (WorldRunner.advanceDaysWithBalance
+                    (CareerBalance.forSave None)
+                    opts.WorldDays
+                    (WorldClockOps.init ())
+                    gs)
+                    .GameState
 
         let gs =
             if opts.Unemployed then
@@ -485,45 +505,27 @@ module Shots =
                       History = [] }
                 Training = { SelectedPlayer = demoPupil |> Option.map _.Id }
                 Settings =
-                    AppTypes.initSettingsState
-                        (match opts.ViewerQualityTier with
-                         | Some tier ->
-                             FootballEngine.Client.Match3D.ViewerQualitySelection.select tier
+                    (match opts.ViewerQualityTier with
+                     | Some tier ->
+                         FootballEngine.Client.Match3D.ViewerQualitySelection.select tier
 
-                             { globalSettings with
-                                 MatchView =
-                                     { globalSettings.MatchView with
-                                         ViewerQuality = tier } }
-                         | None -> globalSettings)
-                        SaveSettings.defaults
+                         { globalSettings with
+                             MatchView =
+                                 { globalSettings.MatchView with
+                                     ViewerQuality = tier } }
+                     | None -> globalSettings)
                 SaveSettings = SaveSettings.defaults
                 ResolvedData = Some resolved }
-
-        let withNotes =
-            inGame
-            |> AppTypes.pushNotification
-                NotificationIcons.win
-                "River Plate 2-0 Boca Juniors"
-                "Demo Manager · Liga Profesional"
-            |> AppTypes.pushNotification
-                NotificationIcons.swap
-                "Transfer window opens soon"
-                "Scouts flagged 3 targets in your inbox"
-            |> AppTypes.pushNotification
-                NotificationIcons.seasonComplete
-                "Season preview"
-                "Board expects a top-4 finish"
 
         match opts.Pages with
         | [ Route.Match(_, MatchPhase.Postmatch) ] ->
             // A real batch result lets the review screen be checked without waiting through real-time playback.
             match GameState.getUserNextFixture gs with
             | Some(id, _) ->
-                let balance =
-                    WeightMergeSettings.mergeWithOverridesSave (Some withNotes.SaveSettings)
+                let balance = CareerBalance.forSave (Some inGame.SaveSettings)
 
                 let result =
-                    WorldRunner.prepareUserMatchJobWithBalance balance withNotes.WorldClock gs id
+                    WorldRunner.prepareUserMatchJobWithBalance balance inGame.WorldClock gs id
                     |> Result.bind (fun job ->
                         Simulator.runMatch Scheduler.systems job.Input.Context job.Input.Seed Simulator.RunMode.Fast
                         |> Result.mapError (sprintf "%A")
@@ -531,14 +533,14 @@ module Shots =
 
                 match result with
                 | Ok result ->
-                    { withNotes with
+                    { inGame with
                         Match =
-                            { withNotes.Match with
+                            { inGame.Match with
                                 RequestedMatchId = Some id
                                 PendingResult = Some result } }
                 | Error error -> failwithf "Cannot prepare postmatch screenshot: %s" error
-            | None -> withNotes
-        | _ -> withNotes
+            | None -> inGame
+        | _ -> inGame
 
     let joinParts (parts: string list) (output: string) =
         let list = output + ".parts.txt"
@@ -601,39 +603,6 @@ module Shots =
 
         if encoder.ExitCode <> 0 then
             eprintfn $"[video] encoding {output} failed: {errors}"
-
-    let encodeVideo (output: string) (fps: int) framesDir =
-        do
-            let parent = Path.GetDirectoryName output
-
-            if not (String.IsNullOrWhiteSpace parent) then
-                Directory.CreateDirectory(parent) |> ignore
-
-            let info = ProcessStartInfo("ffmpeg", UseShellExecute = false)
-
-            for argument in
-                [ "-y"
-                  "-framerate"
-                  string fps
-                  "-i"
-                  Path.Combine(framesDir, "%06d.png")
-                  // A surface capture keeps the panel's odd pixel height, and 4:2:0 needs even sides.
-                  "-vf"
-                  "crop=trunc(iw/2)*2:trunc(ih/2)*2"
-                  "-c:v"
-                  "libx264"
-                  "-crf"
-                  "14"
-                  "-pix_fmt"
-                  "yuv420p"
-                  output ] do
-                info.ArgumentList.Add argument
-
-            use encoder = Process.Start info
-            encoder.WaitForExit()
-
-            if encoder.ExitCode <> 0 then
-                failwith $"ffmpeg failed with exit code {encoder.ExitCode}"
 
     /// The set-piece clip names in recording order; the file stem gets `-setpiece-<name>` after it. A test holds this
     /// list to every restart kind and every free-kick play, so a new one cannot go without a clip.
@@ -980,7 +949,7 @@ module Shots =
                 if MatchFixture.isKnockout fixture || index = 0 || index = 1 then
                     // The same preparation the live match uses: the rival's plan, the lineups and the merged
                     // balance all change the match a seed produces.
-                    let balance = WeightMergeSettings.mergeWithOverridesSave None
+                    let balance = CareerBalance.forSave None
 
                     for executionSeed in 1UL .. uint64 seeds do
                         let gsAt =
@@ -1052,7 +1021,7 @@ module Shots =
             | None -> eprintfn "[catalog] the demo career has no pending user fixture"
             | Some(fixtureId, _) ->
                 // The same balance and preparation the live match uses, so a row's seed replays the same goal.
-                let balance = WeightMergeSettings.mergeWithOverridesSave (Some state.SaveSettings)
+                let balance = CareerBalance.forSave (Some state.SaveSettings)
                 let wall = Stopwatch.StartNew()
                 let secondsPerTick = 1.0 / float SimulationClock.defaultClock.SubTicksPerSecond
 

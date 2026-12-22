@@ -81,7 +81,7 @@ type private MatchRuntime
         match source with
         | RecordedReplay -> prepareReplayJob clock gs matchId
         | LiveSession ->
-            let balance = WeightMergeSettings.mergeWithOverridesSave saveOpt
+            let balance = CareerBalance.forSave saveOpt
             prepareUserMatchJobWithBalance balance clock gs matchId
 
     let compactResult (job: MatchJob) (session: MatchSession) (outcome: MatchOutcome) : MatchJobResult =
