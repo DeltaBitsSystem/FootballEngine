@@ -1784,6 +1784,14 @@ type ScoutingConfig =
         YoungMaxAge: int
         /// From this age on, decline is the story a report tells.
         VeteranMinAge: int
+        /// What one day of a scout on the road costs the club.
+        DailyCost: Money
+        /// Half-width, in skill points, of what can be told about a player nobody has scouted.
+        HearsayHalfWidth: int
+        /// Half-width, on the 1 to 20 scale, of an attribute of a player nobody has scouted.
+        HearsayAttributeHalfWidth: int
+        /// Days of watching that seeing your own player in training is worth when his potential is judged.
+        OwnPlayerDays: int
     }
 
 module ScoutingConfig =
@@ -1802,7 +1810,17 @@ module ScoutingConfig =
           // Players under 23 are still growing, so a rating for them is a projection rather than a measurement.
           YoungMaxAge = 23
           // From 31 a player's decline is the main question a report answers.
-          VeteranMinAge = 31 }
+          VeteranMinAge = 31
+          // Two weeks on one player cost about a week of a squad player's wage: cheap next to a bad signing, not free.
+          DailyCost = 1_500m<eur>
+          // Worse than the poorest week-long report by an average scout, so any report is worth having, yet narrow
+          // enough to tell a star from a reserve by reputation alone.
+          HearsayHalfWidth = 16
+          // Three points either way keeps the shape of a player readable without giving away the number.
+          HearsayAttributeHalfWidth = 3
+          // Four weeks of daily training: the staff know their own better than any report, but nobody reads a
+          // ceiling exactly.
+          OwnPlayerDays = 28 }
 
     let validate (config: ScoutingConfig) : string list =
         [ if config.BaseHalfWidth <= 0.0 then
@@ -1816,7 +1834,15 @@ module ScoutingConfig =
           if config.FormSwing < 0 then
               yield "WorldEngine.Scouting.FormSwing must be >= 0"
           if config.YoungMaxAge < 0 || config.VeteranMinAge <= config.YoungMaxAge then
-              yield "WorldEngine.Scouting age bands must satisfy 0 <= YoungMaxAge < VeteranMinAge" ]
+              yield "WorldEngine.Scouting age bands must satisfy 0 <= YoungMaxAge < VeteranMinAge"
+          if config.DailyCost < 0m<eur> then
+              yield "WorldEngine.Scouting.DailyCost must be >= 0"
+          if config.HearsayHalfWidth < config.MinHalfWidth then
+              yield "WorldEngine.Scouting.HearsayHalfWidth must be >= MinHalfWidth"
+          if config.HearsayAttributeHalfWidth < 0 then
+              yield "WorldEngine.Scouting.HearsayAttributeHalfWidth must be >= 0"
+          if config.OwnPlayerDays < 1 then
+              yield "WorldEngine.Scouting.OwnPlayerDays must be >= 1" ]
 
 /// How a club of one model spends and sells. The shares scale the season budget the economy plans for every club; the
 /// selling terms scale the price the market would ask.

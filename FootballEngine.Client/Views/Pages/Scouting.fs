@@ -9,6 +9,7 @@ open FootballEngine.AppTypes
 open FootballEngine.AppMsgs
 open FootballEngine.Domain
 open FootballEngine.Views.Ui
+open FootballEngine.World.Supervisors
 open Fenix.Icons
 
 module ScoutingView =
@@ -87,71 +88,121 @@ module ScoutingView =
                          [] ] ]
              @ reports)
 
-    let private candidateRow (player: Player) (gs: GameState) (selected: bool) (dispatch: Msg -> unit) : Element =
-        let clubName =
-            Player.clubOf player
-            |> Option.bind (fun clubId -> gs.Clubs |> Map.tryFind clubId)
-            |> Option.map _.Name
-            |> Option.defaultValue (tr TranslationKey.ScoutingFreeAgent)
+    let private candidateTracks =
+        [ Dim.Px 3f; Dim.Px 54f; Dim.Fr 2f; Dim.Fr 1.6f; Dim.Fr 0.6f; Dim.Fr 1.2f ]
 
-        hstack
-            [ widthFill
-              paddingLeft 10f
-              paddingRight 18f
-              paddingVertical 7f
-              gap 10f
-              align Align.Center
+    let private clubNameOf (gs: GameState) (player: Player) : string =
+        Player.clubOf player
+        |> Option.bind (fun clubId -> gs.Clubs |> Map.tryFind clubId)
+        |> Option.map _.Name
+        |> Option.defaultValue (tr TranslationKey.ScoutingFreeAgent)
+
+    let private candidateRow (sight: PlayerSight) (gs: GameState) (selected: bool) (dispatch: Msg -> unit) : Element =
+        let player = sight.Player
+
+        Ui.tableRow
+            candidateTracks
+            [ paddingHorizontal 10f
               background (fill (if selected then Palette.bgCardHover else Color.Transparent))
-              borderBottom (stroke Palette.border)
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> dispatch (TransferMsg(SelectScoutingPlayer(Some player.Id)))) ]
-            [ hstack
-                  [ width 3f
-                    height 24f
-                    cornerRadius 2f
-                    shrink 0f
-                    background (fill (if selected then Palette.accent else Color.Transparent)) ]
-                  []
-              hstack [ width 54f; shrink 0f; align Align.Center ] [ Ui.positionBadge player.Position ]
+            [ Ui.selectionMark selected 24f
+              hstack [] [ Ui.positionBadge player.Position ]
               label
-                  (if selected then
-                       Palette.bodyBold 12.5f Palette.accent
-                   else
-                       Palette.bodyBold 12.5f Palette.textMain)
+                  (Palette.bodyBold 13f (if selected then Palette.accent else Palette.textMain))
                   player.Name
-                  [ flex 1f; textMaxLines 1 ]
-              label (Palette.body 11.5f Palette.textSub) clubName [ width 180f; shrink 0f; textMaxLines 1 ]
-              label
-                  (Palette.body 11.5f Palette.textMuted)
-                  (Formatters.years (Player.age gs.CurrentDate player))
-                  [ width 60f; shrink 0f; textAlign TextAlign.Right ] ]
+                  [ textMaxLines 1 ]
+              label (Palette.body 12f Palette.textSub) (clubNameOf gs player) [ textMaxLines 1 ]
+              label (Palette.body 12f Palette.textMuted) (string (Player.age gs.CurrentDate player)) []
+              label (Palette.body 12f Palette.textSub) (PlayerEye.range sight.Skill) [ textMaxLines 1 ] ]
+
+    // A list longer than this is a search the user should narrow, not one to scroll.
+    let private candidateLimit = 40
+
+    /// Who can be scouted: what the search names or, with nothing typed, the shortlist and then the players who
+    /// sound best. The player picked elsewhere always leads, so the desk opens on him.
+    let private rankCandidates (query: string) (picked: PlayerId option) (gs: GameState) : PlayerSight list =
+        let shortlist = ScoutingSlice.shortlist gs |> Set.ofList
+        let read = PlayerEye.reader gs
+
+        let matches (player: Player) =
+            query = ""
+            || player.Name.ToLowerInvariant().Contains query
+            || (clubNameOf gs player).ToLowerInvariant().Contains query
+
+        gs.Players.Values
+        |> Seq.filter (fun player -> Player.clubOf player <> Some gs.UserClubId && matches player)
+        |> Seq.map read
+        |> Seq.sortByDescending (fun sight ->
+            struct (picked = Some sight.Player.Id,
+                    Set.contains sight.Player.Id shortlist,
+                    PlayerSight.middle sight.Skill))
+        |> Seq.truncate candidateLimit
+        |> List.ofSeq
+
+    // Ranking reads every player of the world, so it is done when the world or the search changes, not on each redraw.
+    let mutable private ranked: (GameState * string * PlayerId option * PlayerSight list) option =
+        None
+
+    let private candidates (transfer: TransferState) (gs: GameState) : PlayerSight list =
+        let query = transfer.ScoutingSearch.Trim().ToLowerInvariant()
+
+        match ranked with
+        | Some(world, search, picked, sights) when
+            obj.ReferenceEquals(world, gs)
+            && search = query
+            && picked = transfer.ScoutingPlayerId
+            ->
+            sights
+        | _ ->
+            let sights = rankCandidates query transfer.ScoutingPlayerId gs
+            ranked <- Some(gs, query, transfer.ScoutingPlayerId, sights)
+            sights
+
+    let private lengths = [ 7; 14; 28 ]
 
     let private createPanel (transfer: TransferState) (gs: GameState) (dispatch: Msg -> unit) : Element =
-        let staff =
-            GameState.getStaff gs.UserClubId gs
-            |> List.filter (fun staffMember -> staffMember.Role = Scout || staffMember.Role = RecruitmentAnalyst)
-            |> List.sortByDescending (fun staffMember -> staffMember.Knowledge.JudgingPlayerAbility)
+        let staff = ManagerCommands.scoutingStaff gs
+        let rules = PlayerEye.scoutingRules ()
 
-        let candidates =
-            gs.Players
-            |> Map.toList
-            |> List.map snd
-            |> List.filter (fun player -> Player.clubOf player <> Some gs.UserClubId)
-            |> List.sortBy _.Name
-            |> List.truncate 24
+        let quote =
+            transfer.ScoutingScoutId
+            |> Option.bind (fun id -> staff |> List.tryFind (fun s -> s.Id = id))
+            |> Option.map (fun scout ->
+                Localization.resolve
+                    TranslationKey.ScoutingQuote
+                    [ "days", string transfer.ScoutingDays
+                      "cost", Formatters.money (rules.DailyCost * decimal transfer.ScoutingDays)
+                      "half",
+                      string (
+                          ScoutingSupervisor.halfWidth rules scout.Knowledge.JudgingPlayerAbility transfer.ScoutingDays
+                      ) ])
+
+        let ready = transfer.ScoutingPlayerId.IsSome && quote.IsSome
+
+        let choice (title: TranslationKey) (buttons: Element list) : Element =
+            vstack
+                [ widthFill; gap 8f ]
+                [ Label.overline (tr title) [ textColor _.Dim ]
+                  hstack [ gap 8f; wrap Wrap ] buttons ]
 
         Card.create
-            [ widthFill; padding 14f; gap 8f ]
+            [ widthFill; padding 18f; gap 14f ]
             [ Label.title (tr TranslationKey.ScoutingNewAssignment) [ fontSize 16f; foreground Palette.textMain ]
-              Ui.body 11f Palette.textMuted (tr TranslationKey.ScoutingNewAssignmentHint) [ textWrap true ]
+              Ui.body 12f Palette.textMuted (tr TranslationKey.ScoutingNewAssignmentHint) [ textWrap true ]
+              TextInput.create
+                  transfer.ScoutingSearch
+                  (tr TranslationKey.ScoutingSearchPlaceholder)
+                  [ widthFill; height 38f ]
+                  (fun value -> dispatch (TransferMsg(SetScoutingSearch value)))
               Card.create
-                  [ widthFill; height 196f; overflow Overflow.Hidden ]
+                  [ widthFill; overflow Overflow.Hidden ]
                   [ ScrollContainer.create
-                        [ widthFill; heightFill ]
+                        [ widthFill; height 380f ]
                         [ vstack
                               [ widthFill ]
-                              [ for player in candidates ->
-                                    candidateRow player gs (transfer.ScoutingPlayerId = Some player.Id) dispatch ] ] ]
+                              [ for sight in candidates transfer gs ->
+                                    candidateRow sight gs (transfer.ScoutingPlayerId = Some sight.Player.Id) dispatch ] ] ]
               if staff.IsEmpty then
                   EmptyState.create
                       (UiIcons.glyph IconKind.Tie)
@@ -159,28 +210,40 @@ module ScoutingView =
                       (tr TranslationKey.ScoutingNoScoutHint)
                       []
               else
-                  hstack
-                      [ gap 6f; wrap Wrap ]
-                      [ for staffMember in staff ->
+                  choice
+                      TranslationKey.ScoutingScouts
+                      [ for scout in staff ->
+                            let judging =
+                                Localization.resolve
+                                    TranslationKey.ScoutingJudging
+                                    [ "value", string scout.Knowledge.JudgingPlayerAbility ]
+
+                            if ManagerCommands.isScoutFree gs scout.Id then
+                                Button.toggle
+                                    (transfer.ScoutingScoutId = Some scout.Id)
+                                    $"{scout.Name} · {judging}"
+                                    [ onClick (fun () -> dispatch (TransferMsg(SelectScoutingScout(Some scout.Id)))) ]
+                            else
+                                Button.secondary
+                                    $"{scout.Name} · {tr TranslationKey.ScoutingBusy}"
+                                    [ disabledBecause (tr TranslationKey.ScoutingBusy) ] ]
+
+                  choice
+                      TranslationKey.ScoutingLength
+                      [ for days in lengths ->
                             Button.toggle
-                                (transfer.ScoutingScoutId = Some staffMember.Id)
-                                $"{staffMember.Name} · {staffMember.Knowledge.JudgingPlayerAbility}"
-                                [ onClick (fun () -> dispatch (TransferMsg(SelectScoutingScout(Some staffMember.Id)))) ] ]
+                                (transfer.ScoutingDays = days)
+                                (Localization.resolve TranslationKey.ScoutingDays [ "days", string days ])
+                                [ onClick (fun () -> dispatch (TransferMsg(SetScoutingDays days))) ] ]
               hstack
-                  [ gap 6f; align Align.Center ]
-                  [ TextInput.create
-                        transfer.ScoutingCostText
-                        (tr TranslationKey.ScoutingCostPlaceholder)
-                        [ flex 1f; height 40f ]
-                        (fun value -> dispatch (TransferMsg(SetScoutingCost value)))
-                    TextInput.create
-                        transfer.ScoutingDaysText
-                        (tr TranslationKey.ScoutingDaysPlaceholder)
-                        [ flex 1f; height 40f ]
-                        (fun value -> dispatch (TransferMsg(SetScoutingDays value)))
+                  [ widthFill; gap 12f; align Align.Center ]
+                  [ Ui.body 12.5f Palette.textSub (quote |> Option.defaultValue "") [ flex 1f; textWrap true ]
                     Button.primary
                         (tr TranslationKey.ScoutingCreateAssignment)
-                        [ onClick (fun () -> dispatch (TransferMsg CreateScoutingAssignment)) ] ] ]
+                        (if ready then
+                             [ onClick (fun () -> dispatch (TransferMsg CreateScoutingAssignment)) ]
+                         else
+                             [ disabledBecause (tr TranslationKey.ScoutingNewAssignmentHint) ]) ] ]
 
     let private shortlistRow (player: Player) (gs: GameState) (dispatch: Msg -> unit) : Element =
         let confidenceText =
@@ -225,7 +288,7 @@ module ScoutingView =
                 players |> List.map (fun player -> shortlistRow player gs dispatch)
 
         Card.create
-            [ widthFill; padding 14f; gap 6f ]
+            [ widthFill; padding 18f; gap 6f ]
             (Label.title (tr TranslationKey.ScoutingShortlist) [ fontSize 16f; foreground Palette.textMain ]
              :: body)
 
@@ -245,17 +308,15 @@ module ScoutingView =
                 assignments |> List.map (fun row -> assignmentCard row gs dispatch)
 
         Ui.scrollPage
-            [ hstack
-                  [ widthFill; justify Justify.Center; align Align.Start ]
-                  [ vstack
-                        [ widthFill; maxWidth 980f; gap 14f ]
-                        ([ PageHeader.create (tr TranslationKey.Scouting) None [] []
-                           createPanel state.Transfer gs dispatch
-                           shortlistPanel gs dispatch
-                           Label.title
-                               (tr TranslationKey.ScoutingAssignmentsTitle)
-                               [ fontSize 16f; foreground Palette.textMain ] ]
-                         @ assignmentBody) ] ]
+            [ PageHeader.create (tr TranslationKey.Scouting) None [] []
+              Ui.columns
+                  460f
+                  [ [ createPanel state.Transfer gs dispatch ]
+                    [ shortlistPanel gs dispatch
+                      Label.title
+                          (tr TranslationKey.ScoutingAssignmentsTitle)
+                          [ fontSize 16f; foreground Palette.textMain ]
+                      yield! assignmentBody ] ] ]
 
     let view (state: State) (dispatch: Msg -> unit) : Element =
         match state.Mode with

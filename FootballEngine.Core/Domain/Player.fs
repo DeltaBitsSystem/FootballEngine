@@ -293,6 +293,9 @@ module PlayerSpells =
         p.History |> List.exists (fun s -> s.Club = club && isHomeSpell config s)
 
 module Player =
+    /// The top of the level and potential scale.
+    let maxSkill = 200
+
     let age (currentDate: DateTime) (p: Player) =
         let years = currentDate.Year - p.Birthday.Year
 

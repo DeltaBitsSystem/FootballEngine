@@ -326,25 +326,13 @@ module Shots =
                             String.Equals(string camera, value, StringComparison.OrdinalIgnoreCase)))
                   Args = args }
 
-    // Sync replica of UpdateTransfer.buildCacheAsync: the async Load races the screenshot
-    // timer; pre-populating keeps Transfers deterministic and spinner-free.
+    // The async Load races the screenshot timer; pre-populating keeps Transfers deterministic and spinner-free.
     let internal transferCacheOf (gs: GameState) =
-        let clubNames =
-            gs.Players
-            |> Map.toSeq
-            |> Seq.choose (fun (_, p) ->
-                Player.clubOf p
-                |> Option.bind (fun clubId -> gs.Clubs |> Map.tryFind clubId |> Option.map (fun c -> p.Id, c.Name)))
-            |> Map.ofSeq
+        let players, clubNames = UpdateTransfer.marketOf gs
 
-        let players =
-            gs.Players
-            |> Map.toList
-            |> List.map snd
-            |> List.filter (fun p -> Player.clubOf p |> Option.forall (fun clubId -> clubId <> gs.UserClubId))
-            |> List.sortByDescending _.CurrentSkill
-
-        players, clubNames
+        players
+        |> List.sortByDescending (fun sight -> FootballEngine.World.Supervisors.PlayerSight.middle sight.Skill),
+        clubNames
 
     let buildDemoState (opts: Options) (globalSettings: GlobalSettings) (resolved: ResolvedDataSet) : State =
         // generateNewGame needs a primary country with a level-0 league; ARG is the

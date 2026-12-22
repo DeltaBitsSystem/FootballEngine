@@ -121,7 +121,7 @@ module ManagerCommandsTests =
                   Expect.isFalse (List.contains target (listed (handled added (ToggleShortlist target)))) "removed"
                   expectRefused gs (ToggleShortlist(PlayerId -1)) ManagerError.UnknownPlayer
 
-              testCase "AssignScouting stores the assignment and charges once; bad terms leave the state alone"
+              testCase "AssignScouting charges the days once and keeps the scout busy; bad terms leave the state alone"
               <| fun _ ->
                   let gs = world.Force()
 
@@ -134,17 +134,31 @@ module ManagerCommandsTests =
                   match scout with
                   | None -> failtest "the user's club has no scout"
                   | Some scout ->
-                      let next = handled gs (AssignScouting(target, scout.Id, 1_000m<eur>, 14))
+                      let next = handled gs (AssignScouting(target, scout.Id, 14))
                       Expect.equal next.Market.Assignments.Count (gs.Market.Assignments.Count + 1) "one assignment"
 
-                      Expect.isTrue
-                          (next.Clubs[gs.UserClubId].Finance <> gs.Clubs[gs.UserClubId].Finance)
-                          "the fee is charged"
+                      let cash (state: GameState) = state.Clubs[gs.UserClubId].Finance.Cash
 
-                      expectRefused gs (AssignScouting(target, scout.Id, 1_000m<eur>, 0)) InvalidScoutingTerms
-                      expectRefused gs (AssignScouting(target, scout.Id, -1m<eur>, 5)) InvalidScoutingTerms
-                      expectRefused gs (AssignScouting(PlayerId -1, scout.Id, 1m<eur>, 5)) ManagerError.UnknownPlayer
-                      expectRefused gs (AssignScouting(target, StaffId -1, 1m<eur>, 5)) UnknownScout
+                      Expect.equal
+                          (cash gs - cash next)
+                          (WorldEngineConfig.defaults.Scouting.DailyCost * 14m)
+                          "fourteen days are charged once"
+
+                      expectRefused next (AssignScouting(target, scout.Id, 7)) ScoutBusy
+
+                      let reported =
+                          { next with
+                              Market =
+                                  { next.Market with
+                                      Assignments =
+                                          next.Market.Assignments
+                                          |> Map.map (fun _ a -> { a with Status = AssignmentReady }) } }
+
+                      Expect.isTrue (ManagerCommands.isScoutFree reported scout.Id) "free again once he reported"
+
+                      expectRefused gs (AssignScouting(target, scout.Id, 0)) InvalidScoutingTerms
+                      expectRefused gs (AssignScouting(PlayerId -1, scout.Id, 5)) ManagerError.UnknownPlayer
+                      expectRefused gs (AssignScouting(target, StaffId -1, 5)) UnknownScout
 
               testCase "SetLineup stores the lineup in the head coach and refuses when there is none"
               <| fun _ ->

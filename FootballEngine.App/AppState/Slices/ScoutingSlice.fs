@@ -36,16 +36,15 @@ module ScoutingSlice =
         gs.Market.Shortlists |> Map.tryFind gs.UserClubId |> Option.defaultValue []
 
     let status (row: AssignmentRow) =
-        match row.Knowledge, row.Assignment.Status with
-        | Some _, _ -> "Informe listo"
-        | None, AssignmentAssigned -> "Asignado"
-        | None, AssignmentInProgress -> "En curso"
-        | None, AssignmentReady -> "Listo para revisar"
-        | None, AssignmentCancelled -> "Cancelado"
+        let key =
+            match row.Knowledge, row.Assignment.Status with
+            | Some _, _ -> TranslationKey.AssignmentReported
+            | None, AssignmentAssigned -> TranslationKey.AssignmentGiven
+            | None, AssignmentInProgress -> TranslationKey.AssignmentUnderWay
+            | None, AssignmentReady -> TranslationKey.AssignmentSuperseded
+            | None, AssignmentCancelled -> TranslationKey.AssignmentCalledOff
 
-    type ScoutingView =
-        { NextOpponent: ClubId option
-          Report: ScoutReport option }
+        Localization.resolve key []
 
     /// The next opponent is the soonest pending fixture involving the user
     /// club; a fixture already played today drops out through Played, so it

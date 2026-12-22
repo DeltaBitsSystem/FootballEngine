@@ -222,9 +222,6 @@ type TranslationKey =
     | TrainingSquadState
     | TrainingStaffLine
     | TrainingXiFreshness
-    | TrainingAge
-    | TrainingInjuryRisk
-    | TrainingCondition
     | TrainingMax
     | TrainingRehabBanner
     | TrainingRehabResume
@@ -802,7 +799,6 @@ type TranslationKey =
     | TransferTabOutgoing
     | TransferTabHistory
     | TransferColPos
-    | TransferColCa
     | TransferColCaPa
     | TransferSearchPlaceholder
     | TransferFilterAll
@@ -865,7 +861,6 @@ type TranslationKey =
     | TransferStatusCollapsed
     | TransferAccept
     | TransferFrom
-    | TransferSeason
     | TransferReviewTitle
     | TransferReviewSub
     | TransferSendOffer
@@ -891,8 +886,7 @@ type TranslationKey =
     | ScoutingNewAssignmentHint
     | ScoutingNoScout
     | ScoutingNoScoutHint
-    | ScoutingCostPlaceholder
-    | ScoutingDaysPlaceholder
+    | ScoutingDays
     | ScoutingCreateAssignment
     | ScoutingFreeAgent
     | ScoutingShortlist
@@ -1551,9 +1545,6 @@ module Localization =
           "Cuerpo técnico: {coaches} entrenadores · Juveniles {youth} · Físico {fitness} · Kinesiología {physio}",
           "Staff: {coaches} coaches · Youth {youth} · Fitness {fitness} · Physio {physio}"
           TranslationKey.TrainingXiFreshness, "Frescura del XI {value}", "XI freshness {value}"
-          TranslationKey.TrainingAge, "Edad {age}", "Age {age}"
-          TranslationKey.TrainingInjuryRisk, "LES {value}", "INJ {value}"
-          TranslationKey.TrainingCondition, "COND {value}", "COND {value}"
           TranslationKey.TrainingMax, "MÁX", "MAX"
           TranslationKey.TrainingRehabBanner,
           "REHABILITACIÓN · {severity} · ~{days} días",
@@ -2373,7 +2364,6 @@ module Localization =
           TranslationKey.TransferTabOutgoing, "Enviadas", "Outgoing"
           TranslationKey.TransferTabHistory, "Historial", "History"
           TranslationKey.TransferColPos, "POS", "POS"
-          TranslationKey.TransferColCa, "NIVEL", "CA"
           TranslationKey.TransferColCaPa, "NIVEL / POT.", "CA / PA"
           TranslationKey.TransferSearchPlaceholder, "Buscar jugadores...", "Search players..."
           TranslationKey.TransferFilterAll, "Todos", "All"
@@ -2454,7 +2444,6 @@ module Localization =
           TranslationKey.TransferStatusCollapsed, "Rota", "Collapsed"
           TranslationKey.TransferAccept, "Aceptar", "Accept"
           TranslationKey.TransferFrom, "de {club}", "from {club}"
-          TranslationKey.TransferSeason, "Temporada {season}", "Season {season}"
           TranslationKey.TransferReviewTitle, "Oferta pendiente", "Offer pending review"
           TranslationKey.TransferReviewSub,
           "Revisá la oferta antes de enviarla al club",
@@ -2492,8 +2481,7 @@ module Localization =
           TranslationKey.ScoutingNoScoutHint,
           "Contratá un scout o analista de reclutamiento para crear encargos.",
           "Hire a scout or recruitment analyst to create assignments."
-          TranslationKey.ScoutingCostPlaceholder, "Costo", "Cost"
-          TranslationKey.ScoutingDaysPlaceholder, "Días", "Days"
+          TranslationKey.ScoutingDays, "{days} días", "{days} days"
           TranslationKey.ScoutingCreateAssignment, "Crear encargo", "Create assignment"
           TranslationKey.ScoutingFreeAgent, "Libre", "Free agent"
           TranslationKey.ScoutingShortlist, "SEGUIMIENTO", "SHORTLIST"

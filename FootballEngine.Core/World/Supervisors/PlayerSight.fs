@@ -1,0 +1,100 @@
+namespace FootballEngine.World.Supervisors
+
+open System
+open FootballEngine
+open FootballEngine.Domain
+open FootballEngine.World.Pulse
+
+/// Where what the manager knows about a player comes from.
+[<RequireQualifiedAccess>]
+type SightSource =
+    /// His own player, watched in training every day.
+    | OwnSquad
+    /// A scout's report, with the confidence it was filed at.
+    | Report of confidence: float
+    /// Reputation and highlights only.
+    | Hearsay
+
+/// What the manager can tell about one player. The world keeps exact ratings; nobody in the game reads them.
+type PlayerSight =
+    {
+        Player: Player
+        Source: SightSource
+        Skill: int * int
+        /// None when nobody has judged how far he can go.
+        Potential: (int * int) option
+        AttributeHalfWidth: int
+        Seed: uint64
+    }
+
+module PlayerSight =
+
+    let isExact (range: int * int) = fst range = snd range
+
+    let middle (range: int * int) = (fst range + snd range) / 2
+
+    /// The error is drawn once per player from the career's seed: looking twice shows the same doubt, so opening
+    /// the page again cannot average the truth out.
+    let private around (seed: uint64) (truth: int) (half: int) (floor: int) (ceiling: int) : int * int =
+        let offset = int (Math.Round((2.0 * PulseRandom.roll seed - 1.0) * float half))
+        max floor (truth + offset - half), min ceiling (truth + offset + half)
+
+    let private bestPotentialJudge (game: GameState) =
+        GameState.getStaff game.UserClubId game
+        |> List.fold (fun best staff -> max best staff.Knowledge.JudgingPlayerPotential) 0
+
+    /// `ownHalfWidth` is worked out once per squad by `reader`, since it only depends on the staff.
+    let private read (cfg: ScoutingConfig) (ownHalfWidth: Lazy<int>) (game: GameState) (player: Player) : PlayerSight =
+        let seed =
+            PulseRandom.seedFor game.ExecutionSeed DateTime.UnixEpoch "sight" (int player.Id)
+
+        if Player.clubOf player = Some game.UserClubId then
+            let low, high =
+                around seed player.PotentialSkill (ownHalfWidth.Force()) player.CurrentSkill Player.maxSkill
+
+            { Player = player
+              Source = SightSource.OwnSquad
+              Skill = player.CurrentSkill, player.CurrentSkill
+              Potential = Some(low, high)
+              AttributeHalfWidth = 0
+              Seed = seed }
+        else
+            match game.Market.Knowledge |> Map.tryFind player.Id with
+            | Some knowledge ->
+                let doubt = 1.0 - knowledge.Confidence
+
+                { Player = player
+                  Source = SightSource.Report knowledge.Confidence
+                  Skill = knowledge.CurrentSkillRange
+                  Potential = Some knowledge.PotentialRange
+                  AttributeHalfWidth = int (Math.Round(float cfg.HearsayAttributeHalfWidth * doubt))
+                  Seed = seed }
+            | None ->
+                { Player = player
+                  Source = SightSource.Hearsay
+                  Skill = around seed player.CurrentSkill cfg.HearsayHalfWidth 0 Player.maxSkill
+                  Potential = None
+                  AttributeHalfWidth = cfg.HearsayAttributeHalfWidth
+                  Seed = seed }
+
+    /// Reads any player of the world as the manager sees him.
+    let reader (cfg: ScoutingConfig) (game: GameState) : Player -> PlayerSight =
+        let ownHalfWidth =
+            lazy (ScoutingSupervisor.halfWidth cfg (bestPotentialJudge game) cfg.OwnPlayerDays)
+
+        read cfg ownHalfWidth game
+
+    /// One attribute as the manager sees it. `slot` tells the attributes of a player apart, so each has its own error.
+    let attribute (sight: PlayerSight) (slot: int) (value: int) : int * int =
+        if sight.AttributeHalfWidth = 0 then
+            value, value
+        else
+            around (sight.Seed + uint64 (slot + 1)) value sight.AttributeHalfWidth 1 20
+
+    /// The market price of the player the manager believes he is looking at.
+    let worth (sight: PlayerSight) : Money = Player.playerValue (middle sight.Skill)
+
+    let wage (sight: PlayerSight) : Money =
+        match Player.contractOf sight.Player with
+        | Some contract -> contract.Salary
+        | None -> Player.playerSalary (middle sight.Skill)

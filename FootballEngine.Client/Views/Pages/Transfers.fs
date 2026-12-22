@@ -10,6 +10,7 @@ open FootballEngine.AppTypes
 open FootballEngine.Domain
 open FootballEngine.Domain.TransferNegotiation
 open FootballEngine.Views.Ui
+open FootballEngine.World.Supervisors
 open Fenix.Icons
 
 module TransfersView =
@@ -86,48 +87,37 @@ module TransfersView =
               border (stroke (color.WithOpacity 0.4f)) ]
             [ label (Palette.display (size * 0.4f) color) initial [] ]
 
-    let private caBar (ca: int) : Element =
-        let color =
-            if ca >= 140 then Palette.accent
-            elif ca >= 110 then Palette.accentAlt
-            elif ca >= 85 then Palette.warning
-            else Palette.textMuted
+    let private levelColor (level: int) : Color =
+        if level >= 140 then Palette.accent
+        elif level >= 110 then Palette.accentAlt
+        elif level >= 85 then Palette.warning
+        else Palette.textMuted
 
-        Ui.progressBar (float32 ca) 200f color [ width 64f; height 4f ]
-
-    let private columnHeader (text: string) (widthValue: float32) : Element =
-        label (Palette.bodyBold 10f Palette.textMuted) (upper text) [ width widthValue; textAlign TextAlign.Left ]
+    let private marketTracks =
+        [ Dim.Px 36f
+          Dim.Fr 2.1f
+          Dim.Px 50f
+          Dim.Fr 0.5f
+          Dim.Fr 1.2f
+          Dim.Fr 1.2f
+          Dim.Fr 0.7f
+          Dim.Fr 0.9f
+          Dim.Fr 1f
+          Dim.Px 28f ]
 
     let private listHeader () : Element =
-        hstack
-            [ widthFill
-              height 36f
-              paddingHorizontal 16f
-              gap 12f
-              align Align.Center
-              background (fill Palette.bgSidebar)
-              borderBottom (stroke Palette.border) ]
-            [ hstack [ width 36f ] []
-              hstack
-                  [ flex 1f ]
-                  [ label
-                        (Palette.bodyBold 10f Palette.textMuted)
-                        (upper (tr TranslationKey.ColPlayer))
-                        [ widthFill; textAlign TextAlign.Left ] ]
-              hstack [ width 54f ] [ columnHeader (tr TranslationKey.TransferColPos) 54f ]
-              hstack
-                  [ width 80f ]
-                  [ label
-                        (Palette.bodyBold 10f Palette.textMuted)
-                        (upper (tr TranslationKey.TransferColCa))
-                        [ width 80f; textAlign TextAlign.Center ] ]
-              hstack
-                  [ width 100f ]
-                  [ label
-                        (Palette.bodyBold 10f Palette.textMuted)
-                        (upper (tr TranslationKey.ColValue))
-                        [ width 100f; textAlign TextAlign.Right ] ]
-              hstack [ width 32f ] [] ]
+        Ui.tableHeader
+            marketTracks
+            [ ""
+              tr TranslationKey.ColPlayer
+              tr TranslationKey.TransferColPos
+              tr TranslationKey.SortByAge
+              tr TranslationKey.PlayerLevel
+              tr TranslationKey.ColumnPotential
+              tr TranslationKey.ColumnUntil
+              tr TranslationKey.ColumnWage
+              tr TranslationKey.ColValue
+              "" ]
 
     let private iconButton
         (kind: IconKind)
@@ -141,21 +131,24 @@ module TransfersView =
     /// One market row. The watch star stops at its own click in Fenix, so selecting a row
     /// stays the only action on the rest of the row.
     let private playerRow
-        (p: Player)
+        (sight: PlayerSight)
+        (today: System.DateTime)
         (clubName: string)
         (isSelected: bool)
         (isWatched: bool)
         (onSelect: unit -> unit)
         (onWatch: unit -> unit)
         : Element =
-        hstack
-            [ widthFill
-              height 56f
-              paddingHorizontal 16f
-              gap 12f
-              align Align.Center
+        let p = sight.Player
+        let contract = Player.contractOf p
+
+        let cell (text: string) =
+            label (Palette.body 12f Palette.textSub) text [ textMaxLines 1 ]
+
+        Ui.tableRow
+            marketTracks
+            [ height 56f
               cursor Fenix.Platform.Cursor.Hand
-              borderBottom (stroke Palette.border)
               background (
                   fill (
                       if isSelected then
@@ -167,39 +160,46 @@ module TransfersView =
               onClick onSelect ]
             [ avatar p.Name p.Position 36f
               vstack
-                  [ flex 1f; gap 2f; shrink 1f ]
+                  [ gap 2f ]
                   [ label (Palette.bodyBold 13f Palette.textMain) p.Name [ textMaxLines 1 ]
                     label (Palette.body 11f Palette.textMuted) clubName [ textMaxLines 1 ] ]
-              hstack [ width 54f; align Align.Center ] [ Ui.positionBadge p.Position ]
+              hstack [] [ Ui.positionBadge p.Position ]
+              cell (string (Player.age today p))
               vstack
-                  [ width 80f; gap 3f; align Align.Center ]
-                  [ label (Palette.bodyBold 13f Palette.textMain) (string p.CurrentSkill) []
-                    caBar p.CurrentSkill ]
-              label
-                  (Palette.body 12f Palette.textSub)
-                  (Formatters.money (Player.playerValue p.CurrentSkill))
-                  [ width 100f; textAlign TextAlign.Right ]
-              hstack
-                  [ width 32f; align Align.Center ]
-                  [ iconButton
-                        IconKind.StarFilled
-                        16f
-                        (if isWatched then Palette.warning else Palette.textMuted)
-                        (tr TranslationKey.TransferTabWatchlist)
-                        onWatch ] ]
+                  [ gap 4f ]
+                  [ label (Palette.bodyBold 13f Palette.textMain) (PlayerEye.range sight.Skill) [ textMaxLines 1 ]
+                    Ui.rangeBar
+                        sight.Skill
+                        Player.maxSkill
+                        (levelColor (PlayerSight.middle sight.Skill))
+                        [ widthFill; height 4f ] ]
+              cell (PlayerEye.potential sight)
+              cell (contract |> Option.map (_.ExpiryYear >> string) |> Option.defaultValue "—")
+              cell (contract |> Option.map (_.Salary >> Formatters.money) |> Option.defaultValue "—")
+              cell (PlayerEye.worth sight)
+              iconButton
+                  IconKind.StarFilled
+                  16f
+                  (if isWatched then Palette.warning else Palette.textMuted)
+                  (tr TranslationKey.TransferTabWatchlist)
+                  onWatch ]
 
-    let private statBar (name: string) (value: int) (color: Color) : Element =
+    let private statBar (name: string) (value: int * int) (color: Color) : Element =
         hstack
             [ widthFill; gap 8f; align Align.Center; paddingVertical 3f ]
-            [ label (Palette.body 11f Palette.textMuted) name [ width 90f ]
-              Ui.progressBar (float32 value) 20f color [ width 120f; height 6f ]
-              label (Palette.bodyBold 11f Palette.textMain) (string value) [ width 30f; textAlign TextAlign.Right ] ]
+            [ label (Palette.body 11f Palette.textMuted) name [ width 100f; shrink 0f; textMaxLines 1 ]
+              Ui.rangeBar value 20 color [ flex 1f; height 6f ]
+              label
+                  (Palette.bodyBold 11f Palette.textMain)
+                  (PlayerEye.range value)
+                  [ width 48f; shrink 0f; textAlign TextAlign.Right ] ]
 
-    let private statGroup (title: string) (stats: (string * int) list) (color: Color) : Element =
+    let private statGroup (title: string) (stats: (string * (int * int)) list) (color: Color) : Element =
         vstack
             [ widthFill; gap 4f; paddingBottom 14f ]
             [ Label.overline title ([ textColor _.Muted ] @ [ paddingBottom 4f ])
-              yield! stats |> List.map (fun (name, value) -> statBar name value color) ]
+              for name, value in stats do
+                  statBar name value color ]
 
     let private infoRow (labelText: string) (value: string) (valueColor: Color) : Element =
         hstack
@@ -214,17 +214,21 @@ module TransfersView =
     let private actionRow (left: Element) (right: Element) : Element =
         hstack [ widthFill; gap 8f; align Align.Center; paddingVertical 8f ] [ left; hstack [ flex 1f ] []; right ]
 
-    let private negotiationPanel (p: Player) (buyer: Club) (neg: Negotiation) (dispatch: Msg -> unit) : Element =
+    let private negotiationPanel
+        (sight: PlayerSight)
+        (buyer: Club)
+        (neg: Negotiation)
+        (dispatch: Msg -> unit)
+        : Element =
+        let p = sight.Player
+
         let stepContent: Element list =
             match neg.Stage with
             | NegotiationStage.OfferMade fee ->
-                let canAffordIt = canAfford buyer fee (suggestedSalary p)
+                let canAffordIt = canAfford buyer fee (PlayerSight.wage sight)
 
                 [ infoRow (tr TranslationKey.TransferOfferedFee) (Formatters.money fee) Palette.accent
-                  infoRow
-                      (tr TranslationKey.TransferMarketValue)
-                      (Formatters.money (Player.playerValue p.CurrentSkill))
-                      Palette.textSub
+                  infoRow (tr TranslationKey.TransferMarketValue) (PlayerEye.worth sight) Palette.textSub
                   infoRow
                       (tr TranslationKey.TransferCapacity)
                       (Formatters.money (Finance.availableForTransfers buyer.Finance))
@@ -239,12 +243,9 @@ module TransfersView =
                           [ onClick (fun () -> dispatch (TransferMsg(WithdrawOffer neg.Id))) ])
                       (hstack [] []) ]
 
-            | NegotiationStage.RejectedByClub(_, reason) ->
+            | NegotiationStage.RejectedByClub(fee, reason) ->
                 [ statusBanner Tone.Danger IconKind.AlertCircleFilled reason
-                  infoRow
-                      (tr TranslationKey.TransferMarketValue)
-                      (Formatters.money (Player.playerValue p.CurrentSkill))
-                      Palette.textSub
+                  infoRow (tr TranslationKey.TransferMarketValue) (PlayerEye.worth sight) Palette.textSub
                   actionRow
                       (Button.ghost
                           (tr TranslationKey.TransferGiveUp)
@@ -254,7 +255,7 @@ module TransfersView =
                           (Ui.buttonIcon (Some IconKind.Plus))
                           (tr TranslationKey.TransferCounterOffer)
                           [ onClick (fun () ->
-                                let higherFee = Player.playerValue p.CurrentSkill * 1.15m
+                                let higherFee = max fee (PlayerSight.worth sight) * 1.15m
                                 dispatch (TransferMsg(CounterOffer(neg.Id, higherFee, None)))) ]) ]
 
             | NegotiationStage.CounterReceived(fee, counter) ->
@@ -349,7 +350,7 @@ module TransfersView =
                       [ onClick (fun () -> dispatch (TransferMsg TransferMsg.SubmitOffer)) ]) ]
 
     let private playerDetail
-        (p: Player)
+        (sight: PlayerSight)
         (clubName: string)
         (isWatched: bool)
         (buyer: Club)
@@ -357,6 +358,7 @@ module TransfersView =
         (pendingOffer: PendingOffer option)
         (dispatch: Msg -> unit)
         : Element =
+        let p = sight.Player
         let posColor = positionColor p.Position
 
         let contractSalary =
@@ -383,33 +385,20 @@ module TransfersView =
                                     | Some cid ->
                                         Ui.clubLink clubName cid (Palette.body 11f Palette.textMuted) dispatch []
                                     | None -> label (Palette.body 11f Palette.textMuted) clubName [ textMaxLines 1 ] ] ] ]
-                  hstack
+                  autoGrid
+                      140f
                       [ widthFill; gap 12f ]
-                      [ hstack
-                            [ flex 1f ]
-                            [ Stat.view
-                                  { Stat.spec
-                                        (tr TranslationKey.TransferColCaPa)
-                                        $"{p.CurrentSkill} / {p.PotentialSkill}" with
-                                      Tone = Tone.Accent
-                                      ValueSize = Some 18f }
-                                  [] ]
-                        hstack
-                            [ flex 1f ]
-                            [ Stat.view
-                                  { Stat.spec
-                                        (tr TranslationKey.ColValue)
-                                        (Formatters.money (Player.playerValue p.CurrentSkill)) with
-                                      Tone = Tone.Neutral
-                                      ValueSize = Some 18f }
-                                  [] ]
-                        hstack
-                            [ flex 1f ]
-                            [ Stat.view
-                                  { Stat.spec (tr TranslationKey.ColWage) (Formatters.salary contractSalary) with
-                                      Tone = Tone.Neutral
-                                      ValueSize = Some 18f }
-                                  [] ] ] ]
+                      [ for title, value, tone in
+                            [ tr TranslationKey.PlayerLevel, PlayerEye.range sight.Skill, Tone.Accent
+                              tr TranslationKey.ColumnPotential, PlayerEye.potential sight, Tone.Neutral
+                              tr TranslationKey.ColValue, PlayerEye.worth sight, Tone.Neutral
+                              tr TranslationKey.ColWage, Formatters.salary contractSalary, Tone.Neutral ] ->
+                            Stat.view
+                                { Stat.spec title value with
+                                    Tone = tone
+                                    ValueSize = Some 17f }
+                                [] ]
+                  Ui.body 11.5f Palette.textMuted (PlayerEye.source sight) [ textWrap true; widthFill ] ]
 
         let watchButton =
             Button.create
@@ -419,7 +408,14 @@ module TransfersView =
                      tr TranslationKey.TransferOnWatchlist
                  else
                      tr TranslationKey.TransferAddWatchlist)
-                [ onClick (fun () -> dispatch (TransferMsg(WatchToggle p.Id))) ]
+                [ onClick (fun () -> dispatch (TransferMsg(TransferMsg.ToggleShortlist p.Id))) ]
+
+        let scoutButton =
+            Button.create
+                ButtonVariant.Secondary
+                (Ui.buttonIcon (Some IconKind.Binoculars))
+                (tr TranslationKey.SightScout)
+                [ onClick (fun () -> dispatch (TransferMsg(ScoutPlayer p.Id))) ]
 
         let offerButton =
             Button.create
@@ -427,35 +423,25 @@ module TransfersView =
                 (Ui.buttonIcon (Some IconKind.ArrowsExchange))
                 (tr TranslationKey.TransferMakeOffer)
                 [ onClick (fun () ->
-                      dispatch (TransferMsg(TransferMsg.MakeOffer(p.Id, suggestedFee p, suggestedSalary p)))) ]
+                      dispatch (
+                          TransferMsg(TransferMsg.MakeOffer(p.Id, PlayerSight.worth sight, PlayerSight.wage sight))
+                      )) ]
 
         let actions =
             match activeNeg, pendingOffer with
-            | Some neg, _ when neg.PlayerId = p.Id -> negotiationPanel p buyer neg dispatch
+            | Some neg, _ when neg.PlayerId = p.Id -> negotiationPanel sight buyer neg dispatch
             | _, Some draft when draft.PlayerId = p.Id -> pendingOfferPanel draft dispatch
-            // Stacked: the side panel is 300 wide and two side-by-side kit buttons clip at its edge.
-            | _ -> vstack [ widthFill; gap 8f; paddingTop 8f ] [ watchButton; offerButton ]
+            | _ ->
+                vstack
+                    [ widthFill; gap 8f; paddingTop 8f ]
+                    [ autoGrid 120f [ widthFill; gap 8f ] [ watchButton; scoutButton ]
+                      offerButton ]
 
         let primaryStats =
             if p.Position = GK then
-                statGroup
-                    (tr TranslationKey.AttrGroupGoalkeeping)
-                    [ tr TranslationKey.AttrReflexes, p.Goalkeeping.Reflexes
-                      tr TranslationKey.AttrHandling, p.Goalkeeping.Handling
-                      tr TranslationKey.AttrKicking, p.Goalkeeping.Kicking
-                      tr TranslationKey.AttrOneOnOne, p.Goalkeeping.OneOnOne
-                      tr TranslationKey.AttrAerialReach, p.Goalkeeping.AerialReach ]
-                    Palette.warning
+                statGroup (tr TranslationKey.AttrGroupGoalkeeping) (PlayerEye.goalkeeping sight) Palette.warning
             else
-                statGroup
-                    (tr TranslationKey.AttrGroupTechnical)
-                    [ tr TranslationKey.AttrFinishing, p.Technical.Finishing
-                      tr TranslationKey.AttrDribbling, p.Technical.Dribbling
-                      tr TranslationKey.AttrPassing, p.Technical.Passing
-                      tr TranslationKey.AttrBallControl, p.Technical.BallControl
-                      tr TranslationKey.AttrTackling, p.Technical.Tackling
-                      tr TranslationKey.AttrMarking, p.Technical.Marking ]
-                    Palette.accentAlt
+                statGroup (tr TranslationKey.AttrGroupTechnical) (PlayerEye.technical sight) Palette.accentAlt
 
         let body =
             ScrollContainer.create
@@ -463,20 +449,8 @@ module TransfersView =
                 [ vstack
                       [ widthFill; gap 0f; padding 20f ]
                       [ primaryStats
-                        statGroup
-                            (tr TranslationKey.AttrGroupPhysical)
-                            [ tr TranslationKey.AttrPace, p.Physical.Pace
-                              tr TranslationKey.AttrStamina, p.Physical.Stamina
-                              tr TranslationKey.AttrStrength, p.Physical.Strength
-                              tr TranslationKey.AttrAgility, p.Physical.Agility ]
-                            Palette.accent
-                        statGroup
-                            (tr TranslationKey.AttrGroupMental)
-                            [ tr TranslationKey.AttrVision, p.Mental.Vision
-                              tr TranslationKey.AttrComposure, p.Mental.Composure
-                              tr TranslationKey.AttrPositioning, p.Mental.Positioning
-                              tr TranslationKey.AttrWorkRate, p.Mental.WorkRate ]
-                            Palette.warning ] ]
+                        statGroup (tr TranslationKey.AttrGroupPhysical) (PlayerEye.physical sight) Palette.accent
+                        statGroup (tr TranslationKey.AttrGroupMental) (PlayerEye.mental sight) Palette.warning ] ]
 
         let footer =
             vstack
@@ -530,24 +504,6 @@ module TransfersView =
               onClick (fun () -> dispatch (TransferMsg(TabChange tab))) ]
             [ UiIcons.draw (tabIcon tab) 14f color; label textStyle (tr (tabKey tab)) [] ]
 
-    let private historyRow (record: TransferRecord) : Element =
-        hstack
-            [ widthFill
-              paddingHorizontal 16f
-              paddingVertical 12f
-              gap 12f
-              align Align.Center
-              borderBottom (stroke Palette.border) ]
-            [ vstack
-                  [ flex 1f; gap 2f ]
-                  [ label (Palette.bodyBold 13f Palette.textMain) record.PlayerName []
-                    label (Palette.body 11f Palette.textMuted) $"{record.FromClubName} → {record.ToClubName}" [] ]
-              label (Palette.bodyBold 12f Palette.textSub) (Formatters.money record.Fee) []
-              label
-                  (Palette.body 11f Palette.textMuted)
-                  (trWith TranslationKey.TransferSeason [ "season", string record.Season ])
-                  [] ]
-
     let private nameOf (players: Map<PlayerId, Player>) (pid: PlayerId) : string =
         players
         |> Map.tryFind pid
@@ -559,6 +515,65 @@ module TransfersView =
         |> Map.tryFind cid
         |> Option.map _.Name
         |> Option.defaultValue (tr TranslationKey.TransferUnknown)
+
+    let private historyTracks = [ Dim.Fr 0.8f; Dim.Fr 1.6f; Dim.Fr 2.4f; Dim.Fr 0.8f ]
+
+    /// The world's completed moves, newest first, the user's own business marked.
+    let private historyView (gs: GameState) (dispatch: Msg -> unit) : Element =
+        let moves =
+            gs.Market.Completed |> List.sortByDescending _.Date |> List.truncate pageSize
+
+        let row (move: CompletedTransfer) : Element =
+            let isOurs = move.To = gs.UserClubId || move.From = Some gs.UserClubId
+
+            Ui.tableRow
+                historyTracks
+                [ background (
+                      fill (
+                          if isOurs then
+                              Palette.accent.WithOpacity 0.08f
+                          else
+                              Color.Transparent
+                      )
+                  ) ]
+                [ label (Palette.body 12f Palette.textMuted) (Formatters.fullDate move.Date) []
+                  Ui.playerLink
+                      (nameOf gs.Players move.Player)
+                      move.Player
+                      (Palette.bodyBold 13f Palette.textMain)
+                      dispatch
+                      []
+                  hstack
+                      [ gap 8f; align Align.Center ]
+                      [ match move.From with
+                        | Some club ->
+                            Ui.clubLink (clubNameOf gs.Clubs club) club (Palette.body 12.5f Palette.textSub) dispatch []
+                        | None -> label (Palette.body 12.5f Palette.textMuted) (tr TranslationKey.ScoutingFreeAgent) []
+                        label (Palette.body 12.5f Palette.textDim) "→" []
+                        Ui.clubLink
+                            (clubNameOf gs.Clubs move.To)
+                            move.To
+                            (Palette.bodyBold 12.5f Palette.textMain)
+                            dispatch
+                            [] ]
+                  label (Palette.bodyBold 12.5f Palette.textMain) (Formatters.fee move.Fee) [] ]
+
+        if moves.IsEmpty then
+            EmptyState.create
+                (UiIcons.glyph IconKind.FileText)
+                (tr TranslationKey.TransferNoHistoryTitle)
+                (tr TranslationKey.TransferNoHistorySub)
+                []
+        else
+            vstack
+                [ widthFill; flex 1f ]
+                [ Ui.tableHeader
+                      historyTracks
+                      [ tr TranslationKey.ColumnDate
+                        tr TranslationKey.ColumnPlayer
+                        tr TranslationKey.ColumnMove
+                        tr TranslationKey.ColumnFee ]
+                  ScrollContainer.create [ widthFill; flex 1f ] [ vstack [ widthFill ] (moves |> List.map row) ] ]
 
     /// Bids other clubs have made for the user's players. A bid waiting for the user carries Accept and Reject;
     /// the rest only show how far the talks have come.
@@ -713,7 +728,7 @@ module TransfersView =
         |> Option.defaultValue (tr TranslationKey.TransferUnknown)
 
     let private watchlistView (ts: TransferState) (gs: GameState) (dispatch: Msg -> unit) : Element =
-        match ts.WatchlistIds with
+        match ScoutingSlice.shortlist gs with
         | [] ->
             EmptyState.create
                 (UiIcons.glyph IconKind.StarFilled)
@@ -721,7 +736,9 @@ module TransfersView =
                 (tr TranslationKey.TransferWatchlistEmptySub)
                 []
         | ids ->
-            let watched = ts.CachedPlayers |> List.filter (fun p -> List.contains p.Id ids)
+            let watched =
+                ts.CachedPlayers |> List.filter (fun p -> List.contains p.Player.Id ids)
+
             let buyer = gs.Clubs[gs.UserClubId]
 
             let userNeg =
@@ -730,12 +747,13 @@ module TransfersView =
 
             let selected =
                 ts.SelectedPlayerId
-                |> Option.orElseWith (fun () -> watched |> List.tryHead |> Option.map _.Id)
+                |> Option.filter (fun pid -> watched |> List.exists (fun p -> p.Player.Id = pid))
+                |> Option.orElseWith (fun () -> watched |> List.tryHead |> Option.map _.Player.Id)
 
             let detail =
                 match
                     selected
-                    |> Option.bind (fun pid -> watched |> List.tryFind (fun p -> p.Id = pid))
+                    |> Option.bind (fun pid -> watched |> List.tryFind (fun p -> p.Player.Id = pid))
                 with
                 | None ->
                     EmptyState.create
@@ -743,7 +761,7 @@ module TransfersView =
                         (tr TranslationKey.TransferNoSelectionTitle)
                         (tr TranslationKey.TransferNoSelectionSub)
                         []
-                | Some p -> playerDetail p (cachedClubName ts p.Id) true buyer userNeg ts.PendingOffer dispatch
+                | Some p -> playerDetail p (cachedClubName ts p.Player.Id) true buyer userNeg ts.PendingOffer dispatch
 
             hstack
                 [ widthFill; flex 1f ]
@@ -757,13 +775,14 @@ module TransfersView =
                                   [ for p in watched do
                                         playerRow
                                             p
-                                            (cachedClubName ts p.Id)
-                                            (selected = Some p.Id)
+                                            gs.CurrentDate
+                                            (cachedClubName ts p.Player.Id)
+                                            (selected = Some p.Player.Id)
                                             true
-                                            (fun () -> dispatch (TransferMsg(PlayerSelect p.Id)))
-                                            (fun () -> dispatch (TransferMsg(WatchToggle p.Id))) ] ] ]
+                                            (fun () -> dispatch (TransferMsg(PlayerSelect p.Player.Id)))
+                                            (fun () -> dispatch (TransferMsg(TransferMsg.ToggleShortlist p.Player.Id))) ] ] ]
                   vstack
-                      [ width 300f
+                      [ width 340f
                         heightFill
                         background (fill Palette.bgCard)
                         borderLeft (stroke Palette.border) ]
@@ -773,9 +792,11 @@ module TransfersView =
         let pagedPlayers =
             ts.FilteredPlayers |> List.skip (ts.Page * pageSize) |> List.truncate pageSize
 
+        let shortlist = ScoutingSlice.shortlist gs
+
         let effectiveSelectedId =
             ts.SelectedPlayerId
-            |> Option.orElseWith (fun () -> pagedPlayers |> List.tryHead |> Option.map _.Id)
+            |> Option.orElseWith (fun () -> pagedPlayers |> List.tryHead |> Option.map _.Player.Id)
 
         let buyer = gs.Clubs[gs.UserClubId]
 
@@ -796,13 +817,12 @@ module TransfersView =
                           [ for p in pagedPlayers do
                                 playerRow
                                     p
-                                    (ts.ClubNameCache
-                                     |> Map.tryFind p.Id
-                                     |> Option.defaultValue (tr TranslationKey.TransferUnknown))
-                                    (effectiveSelectedId = Some p.Id)
-                                    (List.contains p.Id ts.WatchlistIds)
-                                    (fun () -> dispatch (TransferMsg(PlayerSelect p.Id)))
-                                    (fun () -> dispatch (TransferMsg(WatchToggle p.Id))) ] ]
+                                    gs.CurrentDate
+                                    (cachedClubName ts p.Player.Id)
+                                    (effectiveSelectedId = Some p.Player.Id)
+                                    (List.contains p.Player.Id shortlist)
+                                    (fun () -> dispatch (TransferMsg(PlayerSelect p.Player.Id)))
+                                    (fun () -> dispatch (TransferMsg(TransferMsg.ToggleShortlist p.Player.Id))) ] ]
 
         let detail =
             match effectiveSelectedId with
@@ -813,7 +833,7 @@ module TransfersView =
                     (tr TranslationKey.TransferNoSelectionSub)
                     []
             | Some pid ->
-                match ts.CachedPlayers |> List.tryFind (fun p -> p.Id = pid) with
+                match ts.CachedPlayers |> List.tryFind (fun p -> p.Player.Id = pid) with
                 | None ->
                     EmptyState.create
                         (UiIcons.glyph IconKind.AlertCircleFilled)
@@ -830,7 +850,7 @@ module TransfersView =
                         (ts.ClubNameCache
                          |> Map.tryFind pid
                          |> Option.defaultValue (tr TranslationKey.TransferUnknown))
-                        (List.contains pid ts.WatchlistIds)
+                        (List.contains pid shortlist)
                         buyer
                         userNeg
                         ts.PendingOffer
@@ -841,7 +861,7 @@ module TransfersView =
             [ vstack
                   [ flex 1f; heightFill; borderRight (stroke Palette.border) ]
                   [ listHeader (); list; pager ts.Page ts.FilteredPlayers.Length dispatch ]
-              vstack [ width 300f; heightFill; background (fill Palette.bgCard) ] [ detail ] ]
+              vstack [ width 340f; heightFill; background (fill Palette.bgCard) ] [ detail ] ]
 
     let private filterBar (ts: TransferState) (dispatch: Msg -> unit) : Element =
         hstack
@@ -902,20 +922,7 @@ module TransfersView =
                 | MyWatchlist -> watchlistView ts gs dispatch
                 | IncomingOffers -> incomingOffersView gs dispatch
                 | OutgoingOffers -> outgoingNegotiationsView gs dispatch
-                | TransferHistory ->
-                    if ts.TransferHistory.IsEmpty then
-                        EmptyState.create
-                            (UiIcons.glyph IconKind.FileText)
-                            (tr TranslationKey.TransferNoHistoryTitle)
-                            (tr TranslationKey.TransferNoHistorySub)
-                            []
-                    else
-                        ScrollContainer.create
-                            [ widthFill; flex 1f ]
-                            [ vstack
-                                  [ widthFill ]
-                                  [ for record in ts.TransferHistory do
-                                        historyRow record ] ]
+                | TransferHistory -> historyView gs dispatch
 
             vstack
                 [ widthFill; heightFill; background (fill Palette.bgMain) ]

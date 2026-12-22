@@ -151,10 +151,8 @@ module TrainingView =
           Tilt: AttributeGroup option
           Recovery: bool
           Ratings: TrainingPhaseEngine.CoachRatings
-          Xi: Set<PlayerId> }
-
-    let private miniBar (value: int) (color: Color) (barWidth: float32) (barHeight: float32) : Element =
-        Ui.progressBar (float32 value) 100f color [ width barWidth; height barHeight; shrink 0f ]
+          Xi: Set<PlayerId>
+          See: Player -> FootballEngine.World.Supervisors.PlayerSight }
 
     let private sectionLabel (text: string) : Element =
         Label.overline text ([ textColor _.Dim ] @ [ paddingBottom 8f ])
@@ -312,35 +310,56 @@ module TrainingView =
     let private unitTag (text: string) (color: Color) : Element =
         Badge.color color (text.ToUpperInvariant()) []
 
+    let private trainingTracks =
+        [ Dim.Px 3f
+          Dim.Px 50f
+          Dim.Fr 2.6f
+          Dim.Fr 0.5f
+          Dim.Fr 1.8f
+          Dim.Fr 1.1f
+          Dim.Fr 1.1f
+          Dim.Fr 0.7f
+          Dim.Fr 0.7f ]
+
+    let private trainingHeader () : Element =
+        Ui.tableHeader
+            trainingTracks
+            [ ""
+              tr TranslationKey.TransferColPos
+              tr TranslationKey.ColumnPlayer
+              tr TranslationKey.SortByAge
+              tr TranslationKey.ColumnPlan
+              tr TranslationKey.ColumnCondition
+              tr TranslationKey.PlayerMatchFitness
+              tr TranslationKey.ColumnInjury
+              tr TranslationKey.ColumnGrowth ]
+
     let private playerRow (ctx: RowCtx) (p: Player) (isSelected: bool) (dispatch: Msg -> unit) : Element =
         let chipText, chipColor = planChipText p
         let condColor = batteryColor p.Fitness.Condition
         let fitColor = batteryColor p.Fitness.MatchFitness
-        let potentialGap = max 0 (p.PotentialSkill - p.CurrentSkill)
+        // Growth still ahead of him, as far as the staff can tell.
+        let potentialGap =
+            (ctx.See p).Potential
+            |> Option.map (fun range ->
+                max 0 (FootballEngine.World.Supervisors.PlayerSight.middle range - p.CurrentSkill))
+            |> Option.defaultValue 0
 
         let risk =
             (TrainingPhaseEngine.previewWith ctx.Cfg ctx.Date ctx.Tilt ctx.Recovery ctx.Ratings p).InjuryPct
 
-        let tags =
-            [ if ctx.Xi.Contains p.Id then
-                  unitTag "XI" Palette.accentAlt
-              label
-                  (Palette.body 10f Palette.textMuted)
-                  (Localization.resolve TranslationKey.TrainingAge [ "age", string (Player.age ctx.Date p) ])
-                  []
-              unitTag chipText chipColor
-              if risk > 2.0 then
-                  label
-                      (Palette.bodyBold 9f Palette.danger)
-                      (Localization.resolve TranslationKey.TrainingInjuryRisk [ "value", sprintf "%.1f%%" risk ])
-                      [] ]
+        let figure (value: string) (color: Color) =
+            label (Palette.bodyBold 12f color) value [ textMaxLines 1 ]
 
-        hstack
-            [ widthFill
-              height 52f
-              paddingRight 14f
-              gap 12f
-              align Align.Center
+        let gauge (value: int) (color: Color) =
+            hstack
+                [ gap 8f; align Align.Center ]
+                [ Ui.rangeBar (value, value) 100 color [ flex 1f; height 6f ]
+                  label (Palette.bodyBold 11f color) $"{value}%%" [ width 38f; shrink 0f ] ]
+
+        Ui.tableRow
+            trainingTracks
+            [ height 46f
               background (
                   fill (
                       if isSelected then
@@ -351,34 +370,24 @@ module TrainingView =
               )
               cursor Fenix.Platform.Cursor.Hand
               onClick (fun () -> dispatch (TrainingMsg(TrainingMsg.SelectPlayer p.Id))) ]
-            [ hstack
-                  [ width 3f
-                    height 52f
-                    background (fill (if isSelected then Palette.accent else Color.Transparent)) ]
-                  []
-              hstack [ width 44f; align Align.Center ] [ Ui.positionBadge p.Position ]
-              vstack
-                  [ flex 1f; gap 3f; shrink 1f ]
-                  [ label (Palette.bodyBold 13f Palette.textMain) p.Name [ textMaxLines 1 ]
-                    hstack [ gap 6f; align Align.Center; wrap Wrap ] tags ]
-              vstack
-                  [ width 100f; gap 3f ]
-                  [ label
-                        (Palette.bodyBold 9f condColor)
-                        (Localization.resolve TranslationKey.TrainingCondition [ "value", string p.Fitness.Condition ])
-                        []
-                    miniBar p.Fitness.Condition condColor 90f 4f ]
-              label
-                  (Palette.bodyBold 11f fitColor)
-                  (sprintf "%d%%" p.Fitness.MatchFitness)
-                  [ width 44f; textAlign TextAlign.Right ]
-              label
-                  (Palette.bodyBold 11f (if potentialGap = 0 then Palette.textDim else Palette.accent))
+            [ Ui.selectionMark isSelected 30f
+              hstack [] [ Ui.positionBadge p.Position ]
+              hstack
+                  [ gap 8f; align Align.Center ]
+                  [ label (Palette.bodyBold 13f Palette.textMain) p.Name [ textMaxLines 1; shrink 1f ]
+                    if ctx.Xi.Contains p.Id then
+                        unitTag "XI" Palette.accentAlt ]
+              label (Palette.body 12f Palette.textSub) (string (Player.age ctx.Date p)) []
+              hstack [] [ unitTag chipText chipColor ]
+              gauge p.Fitness.Condition condColor
+              gauge p.Fitness.MatchFitness fitColor
+              figure (sprintf "%.1f%%" risk) (if risk > 2.0 then Palette.danger else Palette.textMuted)
+              figure
                   (if potentialGap = 0 then
                        tr TranslationKey.TrainingMax
                    else
                        $"+{potentialGap}")
-                  [ width 44f; textAlign TextAlign.Right ] ]
+                  (if potentialGap = 0 then Palette.textDim else Palette.accent) ]
 
     let private groupHeader (labelText: string) : Element =
         hstack
@@ -459,7 +468,7 @@ module TrainingView =
                   [ gap 6f; align Align.Center ]
                   [ label (Palette.bodyBold 10f Palette.textMuted) labelText []
                     label (Palette.bodyBold 12f color) (string value) [] ]
-              miniBar value color 340f 6f ]
+              Ui.rangeBar (value, value) 100 color [ widthFill; height 6f ] ]
 
     let private previewStat (labelText: string) (value: string) (color: Color) : Element =
         vstack
@@ -514,12 +523,10 @@ module TrainingView =
         let planGrid =
             vstack
                 [ widthFill; gap 8f ]
-                [ hstack
-                      [ widthFill; gap 8f ]
-                      [ planCard [ flex 1f ] (Develop AttributeGroup.Physical) isDevelop rehab (fun () ->
-                            dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Develop(developOrCurrent ())))))
-                        planCard [ flex 1f ] Perform (storedPlan = Perform) rehab (fun () ->
-                            dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Perform)))) ]
+                [ planCard [ widthFill ] (Develop AttributeGroup.Physical) isDevelop rehab (fun () ->
+                      dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Develop(developOrCurrent ())))))
+                  planCard [ widthFill ] Perform (storedPlan = Perform) rehab (fun () ->
+                      dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Perform))))
                   planCard [ widthFill ] Rest (storedPlan = Rest) rehab (fun () ->
                       dispatch (TrainingMsg(TrainingMsg.SetPlan(player.Id, Rest)))) ]
 
@@ -570,11 +577,17 @@ module TrainingView =
                             (sprintf "%.1f%%" prev.InjuryPct)
                             previewInjuryColor ] ]
 
+        let sight = PlayerEye.reader gs player
+
+        // How much of the ceiling his staff see in him he has reached.
         let potential =
-            if player.PotentialSkill = 0 then
-                0
-            else
-                player.CurrentSkill * 100 / player.PotentialSkill
+            match sight.Potential with
+            | Some range ->
+                min
+                    100
+                    (player.CurrentSkill * 100
+                     / max 1 (FootballEngine.World.Supervisors.PlayerSight.middle range))
+            | None -> 0
 
         ScrollContainer.create
             [ widthFill; heightFill ]
@@ -588,7 +601,7 @@ module TrainingView =
                              [ "position", string player.Position
                                "age", string (Player.age gs.CurrentDate player)
                                "ca", string player.CurrentSkill
-                               "pa", string player.PotentialSkill ])
+                               "pa", PlayerEye.potential sight ])
                          [] ]
                    @ rehabBanner
                    @ [ batteryRow (tr TranslationKey.TrainingBatteryCondition) player.Fitness.Condition
@@ -638,12 +651,14 @@ module TrainingView =
                   Tilt = Training.tiltOf gs.TeamEmphasis
                   Recovery = gs.TeamEmphasis = EmRecovery
                   Ratings = TrainingPhaseEngine.coachingOf gs gs.UserClubId
-                  Xi = lineupIds gs }
+                  Xi = lineupIds gs
+                  See = PlayerEye.reader gs }
 
             let listColumn =
                 vstack
                     [ widthFill; heightFill; grow 1f ]
                     [ bulkBar dispatch
+                      trainingHeader ()
                       ScrollContainer.create
                           [ widthFill; heightFill; grow 1f ]
                           [ vstack
@@ -671,7 +686,7 @@ module TrainingView =
                       [ widthFill; heightFill; grow 1f ]
                       [ listColumn
                         vstack
-                            [ width 400f
+                            [ width 340f
                               heightFill
                               shrink 0f
                               background (fill Palette.bgSidebar)

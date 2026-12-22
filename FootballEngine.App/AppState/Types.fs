@@ -90,19 +90,17 @@ module AppTypes =
           SortBy: SortField
           SortAsc: bool
           SelectedPlayerId: PlayerId option
-          WatchlistIds: PlayerId list
-          CachedPlayers: Player list
-          FilteredPlayers: Player list
+          CachedPlayers: FootballEngine.World.Supervisors.PlayerSight list
+          FilteredPlayers: FootballEngine.World.Supervisors.PlayerSight list
           ClubNameCache: Map<PlayerId, string>
           IsLoading: bool
           Page: int
-          TransferHistory: TransferRecord list
           ActiveNegotiationId: NegotiationId option
           PendingOffer: PendingOffer option
           ScoutingPlayerId: PlayerId option
           ScoutingScoutId: StaffId option
-          ScoutingCostText: string
-          ScoutingDaysText: string }
+          ScoutingSearch: string
+          ScoutingDays: int }
 
     type SquadState =
         { SortBy: SortField
@@ -283,19 +281,18 @@ module AppTypes =
           SortBy = ByCA
           SortAsc = false
           SelectedPlayerId = None
-          WatchlistIds = []
           CachedPlayers = []
           FilteredPlayers = []
           ClubNameCache = Map.empty
           IsLoading = false
           Page = 0
-          TransferHistory = []
           ActiveNegotiationId = None
           PendingOffer = None
           ScoutingPlayerId = None
           ScoutingScoutId = None
-          ScoutingCostText = ""
-          ScoutingDaysText = "" }
+          ScoutingSearch = ""
+          // Two weeks is the first length whose report is clearly better than hearsay with an average scout.
+          ScoutingDays = 14 }
 
     let initInboxState =
         { SelectedMessageId = None

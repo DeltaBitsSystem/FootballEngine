@@ -1275,7 +1275,11 @@ module AppState =
                 match nextState.Navigation.Current with
                 | Route.Match(_, MatchPhase.Live) when nextState.Match.RuntimeId.IsNone ->
                     Cmd.ofMsg (SimMsg SimulateUserFixture)
-                | Route.Transfers _ when state.Transfer.CachedPlayers.IsEmpty -> Cmd.ofMsg (TransferMsg Load)
+                | Route.Transfers _ ->
+                    match state.Navigation.Current with
+                    // The market is read again on the way in: days pass and scouts report between visits.
+                    | Route.Transfers _ when not state.Transfer.CachedPlayers.IsEmpty -> Cmd.none
+                    | _ -> Cmd.ofMsg (TransferMsg Load)
                 | _ -> Cmd.none
 
             nextState,

@@ -62,14 +62,13 @@ module AppMsgs =
 
     type TransferMsg =
         | Load
-        | Loaded of players: Player list * clubNames: Map<PlayerId, string>
+        | Loaded of players: FootballEngine.World.Supervisors.PlayerSight list * clubNames: Map<PlayerId, string>
         | TabChange of TransferTab
         | Search of string
         | ApplySearch of string
         | FilterChange of TransferFilter
         | SortChange of SortField
         | PlayerSelect of PlayerId
-        | WatchToggle of PlayerId
         | PageChange of int
         | MakeOffer of playerId: PlayerId * fee: Money * salary: Money
         | SubmitOffer
@@ -80,8 +79,10 @@ module AppMsgs =
         | CounterOffer of negotiationId: NegotiationId * newFee: Money * newSalary: Money option
         | SelectScoutingPlayer of PlayerId option
         | SelectScoutingScout of StaffId option
-        | SetScoutingCost of string
-        | SetScoutingDays of string
+        | SetScoutingSearch of string
+        | SetScoutingDays of int
+        /// Opens the scouting desk with the player already on it.
+        | ScoutPlayer of PlayerId
         | CreateScoutingAssignment
         | ToggleShortlist of PlayerId
         | OpenScoutingOffer of PlayerId
