@@ -90,6 +90,24 @@ let selectProjects (selector: string option) (projects: string list) =
     | _ when duplicateNames -> Error "Test project names must be unique to avoid report collisions."
     | _ -> Ok selected
 
+let private caseName (test: XElement) =
+    let name = test.Attribute(XName.Get "name")
+    if isNull name then "(unnamed)" else name.Value
+
+/// The cases that took longest, so a suite that grows slow is seen in the run that made it slow.
+let slowest count path =
+    XDocument.Load(path: string).Descendants(XName.Get "testcase")
+    |> Seq.choose (fun test ->
+        let time = test.Attribute(XName.Get "time")
+
+        if isNull time then
+            None
+        else
+            Some(caseName test, Double.Parse(time.Value, Globalization.CultureInfo.InvariantCulture)))
+    |> Seq.sortByDescending snd
+    |> Seq.truncate count
+    |> List.ofSeq
+
 let validateReport path =
     try
         let document = XDocument.Load(path: string)
@@ -109,7 +127,22 @@ let validateReport path =
             if cases.Length = 0 then
                 Error $"Zero tests executed: {path}. Check the filter; an empty selection is not success."
             elif rejected.Length > 0 then
-                Error $"{rejected.Length} failed, errored or skipped test(s): {path}"
+                // The names go last in the output, where they are read, instead of among the stack traces of the run.
+                let describe (test: XElement) =
+                    let reason =
+                        test.Elements()
+                        |> Seq.tryHead
+                        |> Option.map (fun child ->
+                            let message = child.Attribute(XName.Get "message")
+                            let text = if isNull message then child.Value else message.Value
+                            let lines = text.Split('\n') |> Array.map _.Trim() |> Array.filter ((<>) "")
+                            String.Join(" ", lines |> Array.truncate 5))
+                        |> Option.defaultValue ""
+
+                    $"  x {caseName test}\n      {reason}"
+
+                let names = rejected |> Array.map describe |> String.concat "\n"
+                Error $"{rejected.Length} failed, errored or skipped test(s): {path}\n{names}"
             else
                 Ok cases.Length
     with ex ->
@@ -213,10 +246,26 @@ let runProject root results options (project: string) =
               "--" ]
             @ expecto
 
+        let clock = Diagnostics.Stopwatch.StartNew()
+
         match runProcess root (log "tests") arguments with
+        // A failing suite still writes its report, and that names what failed.
+        | Error _ when not options.List && File.Exists report ->
+            match validateReport report with
+            | Error error -> Error error
+            | Ok _ -> Error "The suite failed although its report has no failures. Read its log."
         | Error error -> Error error
         | Ok() when options.List -> Ok 0
-        | Ok() -> validateReport report
+        | Ok() ->
+            let result = validateReport report
+
+            if Result.isOk result then
+                printfn "%s: %.0f s. Slowest:" name clock.Elapsed.TotalSeconds
+
+                for case, seconds in slowest 5 report do
+                    printfn "  %5.1f s  %s" seconds case
+
+            result
 
 let run root options =
     match discoverProjects root |> selectProjects options.Project with

@@ -41,6 +41,24 @@ let runSelfTests () =
             "passing report"
             (report "<testsuites><testsuite><testcase name='real' time='0.1'/></testsuite></testsuites>" = Ok 1)
 
+        check
+            "a failed report names the case and its reason"
+            (match
+                report
+                    "<testsuites><testsuite><testcase name='good'/><testcase name='broken one'><failure message='two is not three'/></testcase></testsuite></testsuites>"
+             with
+             | Error text ->
+                 text.Contains "broken one"
+                 && text.Contains "two is not three"
+                 && not (text.Contains "good")
+             | Ok _ -> false)
+
+        report
+            "<testsuites><testsuite><testcase name='quick' time='0.1'/><testcase name='slow' time='2.5'/></testsuite></testsuites>"
+        |> ignore
+
+        check "slowest first" (slowest 1 (Path.Combine(root, "results.xml")) = [ ("slow", 2.5) ])
+
         for failure in [ "failure"; "error"; "skipped" ] do
             check
                 failure
