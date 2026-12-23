@@ -37,13 +37,15 @@ type SleeveLength =
     | ShortSleeves
     | LongSleeves
 
-/// Girth of the frame at a given height: how much flesh the body carries over the bones.
-type BodyBuild =
-    | Slim
-    | Lean
-    | Athletic
-    | Stocky
-    | Heavy
+/// What the viewer shapes a body from. The match reads none of it from here: it has its own copy of what it needs.
+type PlayerPhysique =
+    {
+        HeightCm: int
+        WeightKg: int
+        /// The strength attribute, 1 to 20: at the same weight a stronger player carries more of it as muscle.
+        Strength: int
+        Age: int
+    }
 
 /// How a player looks on the pitch. Stature and weight stay on the player (they drive the match too); this holds what
 /// only the viewer reads. Colours of the boots are "#RRGGBB" like club kits.
@@ -57,7 +59,6 @@ type PlayerLook =
         BootColour: string
         BootAccent: string
         Sleeves: SleeveLength
-        Build: BodyBuild
         /// The number he asks for; the match picks another when a team-mate already wears it.
         ShirtNumber: int option
     }
@@ -101,7 +102,6 @@ module PlayerLook =
            Grey |]
 
     let beardStyles = [| CleanShaven; Stubble; Goatee; ShortBeard; FullBeard |]
-    let builds = [| Slim; Lean; Athletic; Stocky; Heavy |]
 
     /// Catalogue ids, the names mods and the asset pack use.
     let hairStyleId =
@@ -142,14 +142,6 @@ module PlayerLook =
         | ShortSleeves -> "short"
         | LongSleeves -> "long"
 
-    let buildId =
-        function
-        | Slim -> "slim"
-        | Lean -> "lean"
-        | Athletic -> "athletic"
-        | Stocky -> "stocky"
-        | Heavy -> "heavy"
-
     let private parseWith (all: 'T[]) (id: 'T -> string) (text: string) : 'T option =
         all |> Array.tryFind (fun value -> id value = text)
 
@@ -160,18 +152,6 @@ module PlayerLook =
         text.Length = 7
         && text[0] = '#'
         && text[1..] |> Seq.forall System.Uri.IsHexDigit
-
-    /// The build a body of this height and weight shows, from its body-mass index. The cut points split the range of
-    /// professional outfield players (about 20 to 27) into five visibly different frames.
-    let buildOf (heightCm: int) (weightKg: int) : BodyBuild =
-        let metres = float (max 1 heightCm) / 100.0
-        let bmi = float weightKg / (metres * metres)
-
-        if bmi < 21.0 then Slim
-        elif bmi < 22.5 then Lean
-        elif bmi < 24.0 then Athletic
-        elif bmi < 25.5 then Stocky
-        else Heavy
 
     /// A 32-bit avalanche of the player id and a salt: the look never draws from the world's random stream, so adding
     /// or changing it cannot move any sporting result.
@@ -206,9 +186,12 @@ module PlayerLook =
            1, ("#E83A8C", "#141414")
            1, ("#F27A1A", "#0E1A3A") |]
 
-    /// The look a player has when his data names none, derived only from his id, his body and his country's profile,
-    /// so the same player always looks the same in every save and every match.
-    let derive (profile: LookProfile) (id: PlayerId) (heightCm: int) (weightKg: int) : PlayerLook =
+    /// A fixed number from 0 to 1 for this player and salt, for the traits of his face and frame nobody authors.
+    let chance (id: PlayerId) (salt: uint32) : float32 =
+        float32 (hash id salt >>> 8) / 16777216.0f
+
+    /// The look a player has when his data names none, derived only from his id and his country's profile, so the same player always looks the same in every save and every match.
+    let derive (profile: LookProfile) (id: PlayerId) : PlayerLook =
         let skin =
             LightestSkin
             + pick id 1u (profile.SkinTones |> Array.mapi (fun tone weight -> weight, tone))
@@ -234,7 +217,6 @@ module PlayerLook =
           BootColour = boot
           BootAccent = accent
           Sleeves = pick id 6u [| 9, ShortSleeves; 1, LongSleeves |]
-          Build = buildOf heightCm weightKg
           ShirtNumber = None }
 
     /// Rejects a look the viewer cannot draw, naming the field.
@@ -360,7 +342,6 @@ type PlayerLookEntry =
       BootColour: string option
       BootAccent: string option
       Sleeves: SleeveLength option
-      Build: BodyBuild option
       ShirtNumber: int option }
 
 module PlayerLookEntry =
@@ -372,18 +353,11 @@ module PlayerLookEntry =
           BootColour = None
           BootAccent = None
           Sleeves = None
-          Build = None
           ShirtNumber = None }
 
     /// The entry laid over the look derived for this player from his country's profile.
-    let resolve
-        (profile: LookProfile)
-        (id: PlayerId)
-        (heightCm: int)
-        (weightKg: int)
-        (entry: PlayerLookEntry option)
-        : PlayerLook =
-        let derived = PlayerLook.derive profile id heightCm weightKg
+    let resolve (profile: LookProfile) (id: PlayerId) (entry: PlayerLookEntry option) : PlayerLook =
+        let derived = PlayerLook.derive profile id
 
         match entry with
         | None -> derived
@@ -395,5 +369,4 @@ module PlayerLookEntry =
               BootColour = e.BootColour |> Option.defaultValue derived.BootColour
               BootAccent = e.BootAccent |> Option.defaultValue derived.BootAccent
               Sleeves = e.Sleeves |> Option.defaultValue derived.Sleeves
-              Build = e.Build |> Option.defaultValue derived.Build
               ShirtNumber = e.ShirtNumber |> Option.orElse derived.ShirtNumber }

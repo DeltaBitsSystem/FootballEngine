@@ -2,6 +2,8 @@
   "Name": "Veteran centre back",
   "Height": 188,
   "Weight": 84,
+  "Strength": 17,
+  "Age": 35,
   "Look": {
     "HairStyle": "fade",
     "HairColour": "grey",
@@ -10,7 +12,6 @@
     "BootColour": "#16181C",
     "BootAccent": "#F2F2EE",
     "Sleeves": "short",
-    "Build": "stocky",
     "ShirtNumber": 4
   },
   "Kit": {

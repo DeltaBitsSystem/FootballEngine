@@ -1,0 +1,18 @@
+{
+  "Name": "Average midfielder",
+  "Height": 179,
+  "Weight": 75,
+  "Strength": 11,
+  "Age": 26,
+  "Look": {
+    "HairStyle": "fade",
+    "Beard": "clean",
+    "SkinTone": 5,
+    "Sleeves": "short"
+  },
+  "Kit": {
+    "Primary": "#1B2A57",
+    "Secondary": "#F2F2EE",
+    "Pattern": "Plain"
+  }
+}

@@ -777,6 +777,44 @@ module WorldGenerationTests =
                       "heading is not a technical quality"
 
               // A generated world is a snapshot of careers in progress: a teenager is not yet as good as he will be.
+              testCase "generated bodies are footballers': stature follows the position and weight follows stature"
+              <| fun () ->
+                  let players =
+                      [ for seed in [ 0xB0D1UL; 0xB0D2UL; 0xB0D3UL ] do
+                            let world = generate seed []
+
+                            for player in world.Players.Values ->
+                                player,
+                                Player.physique world.CurrentDate player,
+                                float player.Weight / (float player.Height / 100.0) ** 2.0 ]
+
+                  let stature position =
+                      players
+                      |> List.filter (fun (player, _, _) -> player.Position = position)
+                      |> List.averageBy (fun (player, _, _) -> float player.Height)
+
+                  // Real squads put keepers and centre backs well above wide players (Petri et al. 2024).
+                  Expect.isGreaterThan (stature GK) (stature DR + 5.0) "keepers tower over full backs"
+                  Expect.isGreaterThan (stature DC) (stature DR + 3.0) "so do centre backs"
+
+                  // Drawn apart from height, weight gave indices from 17 to 30; no professional is either.
+                  for player, _, index in players do
+                      Expect.isTrue
+                          (index > 18.0 && index < 27.0)
+                          $"{player.Height} cm and {player.Weight} kg is a footballer"
+
+                  let grown =
+                      players
+                      |> List.filter (fun (_, body, _) -> body.Age >= 22)
+                      |> List.averageBy (fun (_, _, i) -> i)
+
+                  let young =
+                      players
+                      |> List.filter (fun (_, body, _) -> body.Age <= 18)
+                      |> List.averageBy (fun (_, _, i) -> i)
+
+                  Expect.floatClose { absolute = 0.5; relative = 0.0 } grown 23.2 "a grown squad's mean index"
+                  Expect.isLessThan young (grown - 0.4) "a teenager has not filled out yet"
               testCase "a generated teenager starts below the level his division gives a player at his peak"
               <| fun _ ->
                   let world = generate 0xC02UL []

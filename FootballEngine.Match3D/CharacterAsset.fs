@@ -53,6 +53,9 @@ type CharacterAssetData =
         JointCount: int
         /// The appearance catalogue: the part each style draws and the palettes the shader dresses players with.
         Dress: DressCatalogue
+        Shapes: ShapeCatalogue
+        /// The base body every athlete's own is derived from, vertex for vertex the mesh in Batches.
+        Surface: BodySurface
     }
 
 module CharacterAsset =
@@ -482,6 +485,7 @@ module CharacterAsset =
                 invalidData $"Required locomotion motion '{id}' is missing."
 
         let vertices = ResizeArray<GpuVertex>()
+        let blocks = ResizeArray<struct (string * int * int)>()
         let partIndices = Collections.Generic.SortedDictionary<int, ResizeArray<uint32>>()
 
         for node in nodes do
@@ -498,9 +502,18 @@ module CharacterAsset =
                     let joints = primitive.GetVertexAccessor("JOINTS_0").AsVector4Array()
                     let weights = primitive.GetVertexAccessor("WEIGHTS_0").AsVector4Array()
                     let uvs = primitive.GetVertexAccessor("TEXCOORD_0").AsVector2Array()
-                    let material = primitive.Material
-                    let color = material.FindChannel("BaseColor").Value.Color
+
+                    // How far under a garment each point lies; only the layers a garment covers carry it.
+                    let tuck =
+                        match primitive.GetVertexAccessor "_TUCK" with
+                        | null -> Array.zeroCreate<float32> positions.Count
+                        | accessor -> accessor.AsScalarArray() |> Seq.toArray
+
+                    if tuck |> Array.exists (fun value -> not (value >= 0.0f && value <= 1.0f)) then
+                        invalidData "Character contains an invalid cover under its clothes."
+
                     let offset = uint32 vertices.Count
+                    blocks.Add(struct (node.Name, primitive.LogicalIndex, positions.Count))
                     let part = parts |> Map.tryFind node.Name |> Option.defaultValue 0
 
                     for i = 0 to positions.Count - 1 do
@@ -544,7 +557,8 @@ module CharacterAsset =
                         vertices.Add
                             { Position = positions[i]
                               Normal = normals[i]
-                              Color = color
+                              // Athletes take their colours from the atlas and the dress, so this carries the cover.
+                              Color = Vector4(tuck[i], 0.0f, 0.0f, 1.0f)
                               Uv = uv
                               RootIndex = 0u
                               Joints = j
@@ -554,7 +568,7 @@ module CharacterAsset =
                     for struct (a, b, c) in primitive.GetTriangleIndices() do
                         let surface =
                             match AthleteMaterial.ofTriangle uvs[a] uvs[b] uvs[c] with
-                            | ValueSome material -> AthleteMaterial.surface material false
+                            | ValueSome material -> uint32 material
                             | ValueNone ->
                                 invalidData $"Character mesh '{node.Name}' has a triangle on an empty atlas tile."
 
@@ -580,64 +594,6 @@ module CharacterAsset =
         if vertices.Count = 0 || not (partIndices.ContainsKey 0) then
             invalidData "Character pack contains no renderable base body."
 
-        // A garment's inner face (inside a hem, collar or cuff) has its normal toward the bone that carries it; the
-        // outer face points away. The bone is the vertex's heaviest joint, from its bind head toward its children.
-        let jointOfNode =
-            jointNodes |> Array.mapi (fun joint node -> node, joint) |> Map.ofArray
-
-        let heads =
-            inverseBind
-            |> Array.map (fun matrix ->
-                match Matrix4x4.Invert matrix with
-                | true, bind -> bind.Translation
-                | false, _ -> invalidData "Character skin has a singular inverse bind matrix.")
-
-        let tails =
-            jointNodes
-            |> Array.mapi (fun joint node ->
-                let children =
-                    parents
-                    |> Array.indexed
-                    |> Array.choose (fun (child, parent) ->
-                        if parent = node then
-                            Map.tryFind child jointOfNode
-                        else
-                            None)
-
-                if children.Length = 0 then
-                    heads[joint]
-                else
-                    (children |> Array.sumBy (fun child -> heads[child])) / float32 children.Length)
-
-        for i = 0 to vertices.Count - 1 do
-            let vertex = vertices[i]
-            let material = enum<AthleteMaterial> (int (vertex.Surface &&& 255u))
-
-            if AthleteMaterial.isCloth material then
-                let w = vertex.Weights
-
-                let joint =
-                    [| vertex.Joints.X, w.X
-                       vertex.Joints.Y, w.Y
-                       vertex.Joints.Z, w.Z
-                       vertex.Joints.W, w.W |]
-                    |> Array.maxBy snd
-                    |> fst
-                    |> int
-
-                let head, tail = heads[joint], tails[joint]
-                let bone = tail - head
-
-                let along =
-                    Vector3.Dot(vertex.Position - head, bone) / max (bone.LengthSquared()) 1e-8f
-
-                let core = head + bone * Math.Clamp(along, 0.0f, 1.0f)
-
-                if Vector3.Dot(vertex.Normal, vertex.Position - core) < 0.0f then
-                    vertices[i] <-
-                        { vertex with
-                            Surface = AthleteMaterial.surface material true }
-
         let indices = ResizeArray<uint32>()
 
         let partRanges =
@@ -648,6 +604,30 @@ module CharacterAsset =
                    { Part = pair.Key
                      FirstIndex = first
                      IndexCount = uint32 pair.Value.Count } |]
+
+        let shapes =
+            let entry = manifest.GetProperty("shapes")
+
+            let file =
+                Path.Combine(Path.GetDirectoryName path, entry.GetProperty("file").GetString())
+
+            match AssetFile.readVerified file (entry.GetProperty("sha256").GetString()) with
+            | Error error -> invalidData (AssetError.describe error)
+            | Ok payload ->
+                AthleteShape.parse
+                    entry
+                    payload
+                    (blocks.ToArray())
+                    (jointNodes |> Array.map (fun node -> rig.Names[node]))
+
+        if shapes.VertexCount <> vertices.Count then
+            invalidData "The athlete shapes do not cover the character's vertices."
+
+        let surface =
+            AthleteShape.surface
+                (Array.init vertices.Count (fun i -> vertices[i].Position))
+                (Array.init vertices.Count (fun i -> vertices[i].Normal))
+                (indices.ToArray())
 
         // Instance identity selects transforms, palettes and kit UVs on the GPU, not duplicated geometry.
         { Batches =
@@ -665,7 +645,9 @@ module CharacterAsset =
           Clips = clips
           Rig = rig
           JointCount = skin.JointsCount
-          Dress = dress }
+          Dress = dress
+          Shapes = shapes
+          Surface = surface }
 
     let load path =
         try

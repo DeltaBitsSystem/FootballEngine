@@ -12,10 +12,11 @@ C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
 
 manifest = json.loads((C.OUT / 'player-motion.json').read_text())
 files = ['player.glb', 'player-motion.json'] + [t['path'] for t in manifest['textures']]
-files += [m['path'] for chain in manifest['mips'].values() for m in chain]
+files += [m['path'] for chain in manifest['mips'].values() for m in chain] + [manifest['shapes']['file']]
 sha = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
 # Refuse to install a pack whose manifest no longer describes its files.
 assert sha(C.OUT / 'player.glb') == manifest['file']['sha256'] == manifest['rigGeometry']['glbSha256']
+assert sha(C.OUT / manifest['shapes']['file']) == manifest['shapes']['sha256']
 for t in manifest['textures'] + [m for chain in manifest['mips'].values() for m in chain]:
     assert sha(C.OUT / t['path']) == t['sha256'], t['path']
 
@@ -25,7 +26,7 @@ for target in targets:
     backup = C.ASSETS / 'PlayerBodyRework' / f'Live-Backup-{stamp}' / target.parent.parent.parent.name
     backup.mkdir(parents=True, exist_ok=True)
     for path in target.glob('player*'):
-        if path.is_file() and path.suffix in ('.glb', '.json', '.png'):
+        if path.is_file() and path.suffix in ('.glb', '.json', '.png', '.bin'):
             shutil.copy2(path, backup / path.name)
     for name in files:
         shutil.copy2(C.OUT / name, target / name)

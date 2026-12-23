@@ -53,18 +53,19 @@ module Showcase =
                 // A recipe stands outside any world; its id only seeds what the recipe leaves out.
                 let id = PlayerId(-1 - index)
 
-                let look =
-                    PlayerLookEntry.resolve LookProfile.neutral id recipe.HeightCm recipe.WeightKg (Some recipe.Look)
+                let look = PlayerLookEntry.resolve LookProfile.neutral id (Some recipe.Look)
 
                 Ok(
                     recipe.Name,
-                    { Look = look
+                    { Id = id
+                      Physique = recipe.Physique
+                      Look = look
                       Outfit =
                         { MatchDress.outfit catalogue recipe.Kit with
                             Number = defaultArg look.ShirtNumber 0 } },
                     PhysicalMorphology.ofStature
-                        (float32 recipe.HeightCm / 100.0f)
-                        (float32 recipe.WeightKg)
+                        (float32 recipe.Physique.HeightCm / 100.0f)
+                        (float32 recipe.Physique.WeightKg)
                         ContactFoot.Right
                 ))
 
@@ -127,10 +128,13 @@ module Showcase =
 
         { dress with Players = players }
 
+    /// Where the index-th of `count` athletes stands: the row is centred on the showcase's centre.
+    let private place (showcase: Showcase) (count: int) (index: int) =
+        showcase.Centre.X + (float index - 0.5 * float (count - 1)) * showcase.Spacing, showcase.Centre.Y
+
     /// Moves the stand-ins into the row, still and facing the same way, centred on the row's centre.
     let stand (showcase: Showcase) (fixture: FixtureContext) (frame: RenderFrame) : RenderFrame =
         let ids = standIns showcase fixture
-        let offset = 0.5 * float (ids.Length - 1)
 
         let players =
             frame.Players
@@ -138,12 +142,10 @@ module Showcase =
                 match Array.IndexOf(ids, player.Id) with
                 | -1 -> player
                 | index ->
-                    let along = (float index - offset) * showcase.Spacing
+                    let x, y = place showcase ids.Length index
 
                     { player with
-                        Position =
-                            { X = showcase.Centre.X + along
-                              Y = showcase.Centre.Y }
+                        Position = { X = x; Y = y }
                         Height = 0.0
                         VelocityZ = 0.0
                         Velocity = { X = 0.0; Y = 0.0 }
@@ -155,7 +157,8 @@ module Showcase =
 
         { frame with Players = players }
 
-    /// The stand-ins' plans with each recipe's body in place of the starter's, read wherever the viewer reads a plan.
+    /// The stand-ins' plans with each recipe's body standing still in the row: the feet are planted from the plan, so a
+    /// plan left at the starter's own place would tear the legs away from the body `stand` moved.
     let motion (showcase: Showcase) (fixture: FixtureContext) (source: IMotionPlanSource) : IMotionPlanSource =
         let ids = standIns showcase fixture
 
@@ -169,6 +172,12 @@ module Showcase =
                             { plan with
                                 Root =
                                     { plan.Root with
+                                        Position =
+                                            (let x, y = place showcase ids.Length index
+                                             System.Numerics.Vector3(float32 x, float32 y, 0.0f))
+                                        Velocity = System.Numerics.Vector3.Zero
+                                        Facing = float32 showcase.Facing
+                                        AngularVelocity = 0.0f
                                         Morphology = showcase.Bodies[index] } }
 
                     true
@@ -176,4 +185,5 @@ module Showcase =
                     false
 
             member _.TryTouch(actor, leftFoot, after, until, touch) =
-                source.TryTouch(actor, leftFoot, after, until, &touch) }
+                Array.IndexOf(ids, actor) < 0
+                && source.TryTouch(actor, leftFoot, after, until, &touch) }

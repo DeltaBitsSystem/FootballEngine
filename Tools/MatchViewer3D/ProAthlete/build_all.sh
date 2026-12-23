@@ -1,7 +1,7 @@
 #!/bin/sh
 # Rebuild the ProAthlete character pack end to end in isolated Blender processes.
 # Usage (repository root): sh Tools/MatchViewer3D/ProAthlete/build_all.sh [first-step]
-# Steps: body kit styles uv folds paint pack. FE_ASSET_ROOT selects the checkout that holds the staging folder.
+# Steps: body sides kit styles uv folds paint pack shapes. FE_ASSET_ROOT selects the checkout that holds the staging folder.
 set -e
 HERE=$(dirname "$0")
 STEP=${1:-body}
@@ -16,16 +16,22 @@ run() {
   grep -E "_BUILT" "$LOG" || true
 }
 started=0
-for s in body kit styles uv folds paint pack; do
+for s in body sides kit styles uv folds paint pack shapes; do
   [ "$s" = "$STEP" ] && started=1
   [ $started = 1 ] || continue
   case $s in
     body) run build_body.py ;;
+    sides)
+      # Every end of every body axis, through the same steps as the base body; build_shapes.py packs them.
+      for side in $(python3 -c "import json; print(*[f'{a}:{s}' for a in json.load(open('$HERE/shapes.json'))['axes'] for s in ('plus', 'minus')])"); do
+        FE_ATHLETE_SHAPE=$side run build_body.py
+      done ;;
     kit) run build_kit.py ;;
     styles) run build_hair_styles.py ;;
     uv) run build_uv.py ;;
     folds) run bake_folds.py ;;
     paint) python3 "$HERE/paint_atlas.py" ;;
     pack) run build_pack.py ;;
+    shapes) python3 "$HERE/build_shapes.py" ;;
   esac
 done

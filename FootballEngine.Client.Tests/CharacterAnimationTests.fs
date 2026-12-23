@@ -580,53 +580,12 @@ let tests =
                           (abs (normal.Length() - 1.0f))
                           0.015f
                           "normal filtering cannot shrink the shading frame")
-          testCase "a shirt's inner face is flagged inward and its outer face is not, so build cannot cross them"
-          <| fun _ ->
-              let vertices = asset.Value.Batches[0].Vertices
-
-              let inward (vertex: GpuVertex) =
-                  vertex.Surface &&& AthleteMaterial.InwardFace <> 0u
-
-              let material (vertex: GpuVertex) = vertex.Surface &&& 255u
-
-              Expect.isFalse
-                  (vertices
-                   |> Array.exists (fun vertex ->
-                       inward vertex
-                       && not (AthleteMaterial.isCloth (enum<AthleteMaterial> (int (material vertex))))))
-                  "only cloth carries the flag: skin, hair, boots and eyes have one face"
-
-              // The chest and the middle of the back, where the torso's own axis decides which way is out. The shirt
-              // layout's torso axis sits 2.7 cm behind the rig origin.
-              let torso =
-                  vertices
-                  |> Array.filter (fun vertex ->
-                      material vertex = uint32 AthleteMaterial.Jersey
-                      && abs vertex.Position.X < 0.08f
-                      && vertex.Position.Y > 1.1f
-                      && vertex.Position.Y < 1.4f
-                      && abs vertex.Normal.Z > 0.8f)
-
-              Expect.isGreaterThan torso.Length 100 "the torso has front and back cloth to judge"
-
-              let wrong =
-                  torso
-                  |> Array.filter (fun vertex ->
-                      let out = sign (vertex.Position.Z + 0.027f) |> float32
-                      inward vertex <> (vertex.Normal.Z * out < 0.0f))
-
-              Expect.isEmpty wrong "inward exactly where the normal faces the torso's axis"
-
           testCase "athlete material identity is explicit and stable across every triangle" (fun _ ->
               let batch = asset.Value.Batches[0]
               let expected = [ 16u .. 23u ] |> Set.ofList
 
-              let surfaces =
-                  batch.Vertices |> Array.map (fun vertex -> vertex.Surface) |> Set.ofArray
-
               let actual =
-                  surfaces
-                  |> Set.map (fun surface -> surface &&& ((1u <<< AthleteMaterial.MaterialBits) - 1u))
+                  batch.Vertices |> Array.map (fun vertex -> vertex.Surface) |> Set.ofArray
 
               Expect.isTrue (Set.isSubset actual expected) "only declared atlas materials survive loading"
 
@@ -653,13 +612,6 @@ let tests =
                    |> Array.forall (fun (a, b) -> a.FirstIndex + a.IndexCount = b.FirstIndex))
                   "the ranges are contiguous"
 
-              Expect.equal
-                  (surfaces
-                   |> Set.map (fun surface -> surface >>> AthleteMaterial.MaterialBits)
-                   |> Set.isSubset (set [ 0u; AthleteMaterial.InwardFace >>> AthleteMaterial.MaterialBits ]))
-                  true
-                  "above the material only the inward-face flag is set"
-
               // The pack's tile order, written out: a reordered manifest must fail here, not recolour players.
               let abi =
                   [| ValueSome 16u
@@ -675,8 +627,8 @@ let tests =
                      ValueSome 20u
                      ValueSome 20u
                      ValueSome 16u
-                     ValueNone
-                     ValueNone
+                     ValueSome 19u
+                     ValueSome 19u
                      ValueNone |]
 
               for tile in 0..15 do
@@ -688,14 +640,10 @@ let tests =
                       abi[tile]
                       "authored tile ABI"
 
-              // The material reaches the fragment flat, so it must agree across a triangle; the inward flag is per
-              // vertex on purpose, since a hem's fold joins an inner and an outer face.
+              // The material reaches the fragment flat, so it must agree across a triangle.
               for triangle in batch.Indices |> Array.chunkBySize 3 do
                   let surfaces =
-                      triangle
-                      |> Array.map (fun index ->
-                          batch.Vertices[int index].Surface
-                          &&& ((1u <<< AthleteMaterial.MaterialBits) - 1u))
+                      triangle |> Array.map (fun index -> batch.Vertices[int index].Surface)
 
                   Expect.equal surfaces[0] surfaces[1] "no interpolated material identity"
                   Expect.equal surfaces[1] surfaces[2] "no interpolated material identity")

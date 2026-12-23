@@ -2,8 +2,11 @@
 
 blender -b --python-exit-code 1 --python Tools/MatchViewer3D/ProAthlete/build_body.py
 Requires the MPFB extension and the CC0 makehuman_system_assets pack. Writes Pro-Athlete/body.blend only.
+
+With FE_ATHLETE_SHAPE=<axis>:<plus|minus> it builds one side of a shapes.json axis through the very same steps and
+writes shapes/<axis>-<side>.npz (vertices, eyes, joints): the difference from body.blend is that axis in the bind pose.
 """
-import importlib.util, json, math, sys
+import importlib.util, json, math, os, sys
 from pathlib import Path
 import bpy, addon_utils
 import numpy as np
@@ -19,6 +22,15 @@ from bl_ext.blender_org.mpfb.services.targetservice import TargetService
 from bl_ext.blender_org.mpfb.services.locationservice import LocationService
 
 PARAMS = json.loads(C.PARAMS_PATH.read_text())
+SHAPE = os.environ.get('FE_ATHLETE_SHAPE')
+if SHAPE:
+    axis, side = SHAPE.split(':')
+    recipe = json.loads(Path(__file__).with_name('shapes.json').read_text())['axes'][axis][side]
+    PARAMS['macro'].update(recipe.get('macro', {}))
+    for name, weight in recipe.get('targets', {}).items():
+        for target in (name, 'r-' + name[2:]) if name.startswith('l-') else (name,):
+            PARAMS['targets'][target] = PARAMS['targets'].get(target, 0.0) + weight
+            assert PARAMS['targets'][target] <= 1.0, f'{SHAPE}: {target} above its full weight'
 # Boots stand the body on their sole; the bind pose therefore floats the bare foot by the sole thickness.
 SOLE_M = PARAMS['bootSoleM']
 
@@ -364,6 +376,21 @@ assert report['bones'] == 60
 for n, t in (('thigh', C.THIGH_M), ('shin', C.SHIN_M)):
     for s in C.SIDES:
         assert abs(rig.data.bones[f'{n}.{s}'].length - t) < 1e-5
+shapes = C.OUT / 'shapes'
+shapes.mkdir(exist_ok=True)
+verts = lambda obj: np.array([v.co[:] for v in obj.data.vertices])
+skeleton = {'bones': [b.name for b in rig.data.bones], 'joints': np.array([b.head_local[:] for b in rig.data.bones])}
+if SHAPE:
+    np.savez(shapes / f"{SHAPE.replace(':', '-')}.npz", skin=verts(human), eyes=verts(eyes), **skeleton)
+    print('SHAPE_BUILT', SHAPE, flush=True)
+    sys.exit(0)
+weights = np.zeros((len(human.data.vertices), len(human.vertex_groups)))
+for v in human.data.vertices:
+    for g in v.groups:
+        weights[v.index, g.group] = g.weight
+triangles = [(p.vertices[0], p.vertices[i], p.vertices[i + 1]) for p in human.data.polygons for i in range(1, len(p.vertices) - 1)]
+np.savez(shapes / 'base.npz', skin=verts(human), eyes=verts(eyes), triangles=triangles, weights=weights,
+         groups=[g.name for g in human.vertex_groups], **skeleton)
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(C.OUT / 'body.blend'))
 (C.OUT / 'body-report.json').write_text(json.dumps(report, indent=2, default=str))

@@ -304,6 +304,12 @@ module Player =
         else
             years
 
+    let physique (currentDate: DateTime) (p: Player) : PlayerPhysique =
+        { HeightCm = p.Height
+          WeightKg = p.Weight
+          Strength = p.Physical.Strength
+          Age = age currentDate p }
+
     let playerValue (skill: int) : Money =
         Money.ofDecimal (decimal (max 0 (skill - 30) |> fun x -> x * x * 800))
 

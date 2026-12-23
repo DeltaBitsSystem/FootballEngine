@@ -8,15 +8,16 @@ The albedo atlas holds no team or player colour. Each material stores a neutral 
 colours them per instance from the player's appearance and his club's kit (AthleteSurface.wgsl). Channels are
 linear values; the PNG stores them sRGB-encoded because the runtime samples the atlas as sRGB.
 
-  textiles (jersey, shorts, socks, sleeve)  R shade/2   G trim mask        B crest mask      A 1
+  textiles (jersey, shorts, socks, sleeve)  R shade/2   G trim mask        B 0               A 1
   trim                                      R shade/2   G 1                B boot sole       A 1
-  skin (body, face)                         R shade/2   G beard rank       B brow/scalp mask A flush (lips, cheeks)
+  skin (body, face, arm, leg)               R shade/2   G beard rank       B brow/scalp mask A blood under the skin
   hair, beard                               R shade/2   G hair density     B 0               A coverage
   boots                                     R shade/2   G accent zone      B neutral part    A 1
   eyes                                      colour                                           A lid openness
   numerals                                  0           G outline          0                 A glyph
 """
-import importlib.util, json, sys, time
+import importlib.util, json, multiprocessing, sys, time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -24,6 +25,8 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
 C = importlib.util.module_from_spec(spec); spec.loader.exec_module(C)
+sys.path.insert(0, str(Path(__file__).parent))
+from anatomy import Anatomy
 LOOK = json.loads(C.PARAMS_PATH.read_text())['look']
 CAT = json.loads(Path(__file__).with_name('appearance.json').read_text())
 STYLES = json.loads((C.OUT / 'styles-report.json').read_text())
@@ -129,6 +132,41 @@ def gauss(p, centre, radius):
     return np.exp(-np.sum((p - centre) ** 2, axis=-1) / (2 * radius ** 2))
 
 
+def spots(p, freq, chance, radius, seed):
+    """Round marks scattered through space: at most one per cell of 1/freq metres, in `chance` of the cells, with a
+    radius drawn from the given range. 1 at the middle of a mark, 0 outside it."""
+    q = p * freq
+    cell = np.floor(q).astype(np.int64)
+    out = np.zeros(len(p), np.float32)
+    for dx in (-1, 0, 1):
+        for dy in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                i, j, k = (cell + (dx, dy, dz)).T
+                there = hash3(i, j, k, seed) < chance
+                centre = np.stack([i, j, k], 1) + np.stack([hash3(i, j, k, seed + a) for a in (1, 2, 3)], 1)
+                size = (radius[0] + (radius[1] - radius[0]) * hash3(i, j, k, seed + 4)) * freq
+                d = np.linalg.norm(q - centre, axis=1) / size
+                out = np.where(there, np.maximum(out, smooth(1.0, .45, d)), out)
+    return out
+
+
+def softened(values, valid, sigma):
+    """Gaussian blur inside each atlas tile that only averages valid texels."""
+    reach = int(3 * sigma)
+    kernel = np.exp(-.5 * (np.arange(-reach, reach + 1) / sigma) ** 2).astype(np.float32)
+    out = np.zeros_like(values)
+    for y in range(0, H, T):
+        for x in range(0, SIZE, T):
+            tile = slice(y, y + T), slice(x, x + T)
+            if not valid[tile].any():
+                continue
+            total, weight = np.where(valid[tile], values[tile], 0).astype(np.float32), valid[tile].astype(np.float32)
+            for axis in (0, 1):
+                total, weight = (sum(k * np.roll(a, i - reach, axis) for i, k in enumerate(kernel)) for a in (total, weight))
+            out[tile] = total / np.maximum(weight, 1e-6)
+    return out
+
+
 # Four linear channels per texel, laid out per material as the module docstring lists.
 channels = np.zeros((H, SIZE, 4), np.float32)
 channels[..., 0] = .5
@@ -139,11 +177,55 @@ rough = np.full((H, SIZE), .8, np.float32)
 
 # ---------------------------------------------------------------- skin
 m = region('skin'); p = pos[m]; n = nrm[m]
-# Skin is never one colour: broad unevenness over a hand's width, blotches over centimetres, and fine speckle that
-# survives only at close cameras. These are pigment, not shadow.
+# Skin has two pigments. Melanin (the shade) varies broadly over a hand's width, darkens where the sun reaches and
+# gathers in freckles and moles; blood (the flush) mottles it over centimetres and shows most where the skin is thin.
 SK = LOOK['skinTone']
+BODY = np.load(C.OUT / 'shapes' / 'base.npz')
+ANATOMY = Anatomy(BODY['bones'], BODY['joints'], BODY['skin'].astype(float), BODY['triangles'])
+limb = np.isin(tile_img, [C.ATLAS_TILES.index(t) for t in ('arm', 'leg')])[m]
+leg = (tile_img == C.ATLAS_TILES.index('leg'))[m]
+
+
+def relief(part):
+    at, shift = part
+    return *ANATOMY.height(at, shift), ANATOMY.creases(at)
+
+
+wander = np.stack([vnoise(p, 48, 51 + i) for i in range(3)], 1) * SK['veinWander']
+with ProcessPoolExecutor(8, mp_context=multiprocessing.get_context('fork')) as pool:
+    parts = list(pool.map(relief, zip(np.array_split(p, 32), np.array_split(wander, 32))))
+form, blood, fold = (np.concatenate(x).astype(np.float32) for x in zip(*parts))
+print(f'anatomy in {time.time() - started:.1f}s', flush=True)
+# A furrow between muscles sees less of the sky than their crests, which no light in the game can work out from a
+# normal map; what lies below its surroundings a centimetre off is painted a little darker.
+field = np.zeros((H, SIZE), np.float32); field[m] = form
+# Two texels of blur take out the facets the paths inherit from the mesh.
+form = softened(field, region('skin'), 1.6)[m]; field[m] = form
+hollow = np.clip((form - softened(field, region('skin'), SK['hollowPx'])[m]) / SK['hollowM'], -1, 1)
+field = None
+# Light in a stadium comes from everywhere and flattens true anatomical relief; painted steeper, it reads from the stand.
+# An arm hangs in its own shade and is half as thick as a thigh, so it takes more.
+on_arm = smooth(.14, .19, np.abs(p[:, 0])) * smooth(.62, .72, p[:, 2])
+form *= SK['definition'] + (SK['definitionArm'] - SK['definition']) * on_arm
+sunward = smooth(-.5, .7, n[:, 2] * .35 + np.abs(n[:, 0]) * .5 - n[:, 1] * .4) * np.where(leg, .6, 1)
+freckles = spots(p, 150, .34, (.0006, .0013), 61) * smooth(.0, .5, fbm(p, 11, 2, 62)) * sunward
+moles = spots(p, 17, .16, (.0009, .0019), 71)
 speckle = smooth(.35, .8, vnoise(p, 520, 2)) * smooth(-.1, .5, vnoise(p, 14, 3))
-shade = 1 + SK['broad'] * fbm(p, 9, 3, 1) + SK['blotch'] * fbm(p, 55, 3, 4) - SK['speckle'] * speckle
+shade = 1 + SK['broad'] * fbm(p, 9, 3, 1) + SK['blotch'] * fbm(p, 55, 3, 4) + .5 * SK['blotch'] * fbm(p, 240, 2, 8) - SK['speckle'] * speckle
+shade *= (1 - SK['tan'] * sunward) * (1 - SK['freckle'] * freckles) * (1 - SK['mole'] * moles) * (1 + SK['hollow'] * hollow)
+# Short hairs lie along the limb, thicker on the shins and the outside of the forearms.
+bone = {}
+for name, near, far in (('arm', 'forearm', 'hand'), ('leg', 'shin', 'foot')):
+    bone[name] = ANATOMY.J[far] - ANATOMY.J[near]; bone[name] /= np.linalg.norm(bone[name])
+strands = np.zeros(len(p), np.float32)
+mirrored = np.abs(p) * (1, 0, 0) + p * (0, 1, 1)
+for name, where in (('arm', limb & ~leg & (p[:, 2] < ANATOMY.J['forearm'][2] + .04)), ('leg', leg)):
+    q = mirrored[where]
+    q = q - np.outer(q @ bone[name], bone[name]) * .9
+    q = q + .0006 * np.stack([vnoise(mirrored[where], 130, 81 + i) for i in range(3)], 1)
+    strands[where] = smooth(.42, .8, vnoise(q, 900, 85))
+strands *= np.where(leg, 1, sunward * smooth(ANATOMY.J['hand'][2] - .03, ANATOMY.J['hand'][2] + .05, p[:, 2]))
+shade *= 1 - SK['hair'] * strands
 # MakeHuman's eye joint sits behind the globe; the visible eyeball centre is measured on the eye mesh itself.
 EP = S['eyes_pos'].reshape(-1, 3)
 eyeL, eyeR = EP[EP[:, 0] > 0].mean(0), EP[EP[:, 0] < 0].mean(0)
@@ -168,8 +250,13 @@ for centre in SK['joints'].values():
     if reach.max() < .5:
         raise ValueError(f'A skin joint is off the body: {centre}')
     joints += reach
+mottle = SK['blood'] * (1 + 1.1 * fbm(p, 42, 3, 23) + .5 * fbm(p, 170, 2, 24))
 flush = np.maximum(LOOK['cheekFlush'] * np.clip(red, 0, 1), LOOK['lipFlush'] * lw)
-flush = np.maximum(flush, SK['jointFlush'] * np.clip(joints, 0, 1) * uneven)
+flush = np.clip(mottle + flush + SK['jointFlush'] * np.clip(joints, 0, 1) * uneven, 0, 1)
+# A vein carries dark blood: over it the skin turns cooler, not redder, and a shade darker.
+flush *= 1 - SK['vein'] * blood
+shade *= (1 - .045 * blood) * (1 - SK['fold'] * fold)
+flush = np.clip(flush + .25 * fold, 0, 1)
 shade *= 1 - LOOK['lipShade'] * lw
 
 
@@ -230,12 +317,12 @@ channels[m, 2] = np.maximum(.92 * brow, LOOK['scalpTintStrength'] * scalp)
 channels[m, 3] = flush * (1 - nails)
 tzone = gauss(p, np.array([0, eyeL[1] - .02, eyeL[2] + .03]), .025) + gauss(p, np.array([0, lip_c[1] - .015, eyeL[2] - .025]), .01)
 # Lips are only a little smoother than skin: a glossy lip read as a plastic insert at the face camera.
-rough[m] = np.clip(.55 - .1 * np.clip(tzone, 0, 1) - LOOK['lipGloss'] * lw - .25 * nails + .05 * rank + SK['roughness'] * fbm(p, 38, 3, 21) - SK['sweat'], .3, .75)
+rough[m] = np.clip(.55 - .1 * np.clip(tzone, 0, 1) - LOOK['lipGloss'] * lw - .25 * nails + .05 * rank + SK['roughness'] * fbm(p, 38, 3, 21) - SK['sweat'] * (.6 + .8 * smooth(-.2, .5, fbm(p, 16, 2, 22))), .28, .75)
 # Pores at two scales and fine forehead lines; the face tile's density lets the finer scale survive to the close camera.
 pores = vnoise(p, 1700, 31) * .00011 * (1 - lw) * (1 - nails) + vnoise(p, 420, 32) * .00010 + fbm(p, 120, 2, 34) * .00018
 forehead = smooth(eyeL[2] + .028, eyeL[2] + .04, p[:, 2]) * smooth(eyeL[2] + .075, eyeL[2] + .06, p[:, 2]) * front
 pores += forehead * np.sin(p[:, 2] * 1400 + 2 * vnoise(p, 80, 33)) * .00004
-height[m] = pores
+height[m] = pores + form - SK['foldDepth'] * fold + (.00025 * moles + .00005 * strands) * (1 - nails)
 
 # ---------------------------------------------------------------- eyes
 EYE = CAT['eyes']
@@ -401,7 +488,7 @@ def drape(garment, p):
         gathered = ridged(along_folds(p, (1, 0, .12), .22), F['gatherFrequency'], 303) * smooth(1.2, 1.0, z) * smooth(.9, .95, z)
         flutes = ridged(along_folds(p, (0, 0, 1), .14), F['fluteFrequency'], 304) * smooth(1.3, 1.12, z)
         sleeve = ridged(along_folds(p, (0, 1, .35), .3), F['gatherFrequency'], 305) * smooth(.17, .23, np.abs(x))
-        return F['depth'] * (.9 * pulled * near_arm + .8 * gathered + .7 * flutes * body + .6 * sleeve)
+        return F['depth'] * (.9 * pulled * near_arm + .35 * gathered + .7 * flutes * body + .6 * sleeve)
     if garment == 'shorts':
         fan = np.where((side > 0)[:, None], ridged(along_folds(p, (.5, 0, -.87), .16), F['fluteFrequency'], 311)[:, None],
                        ridged(along_folds(p, (-.5, 0, -.87), .16), F['fluteFrequency'], 312)[:, None])[:, 0]
@@ -417,7 +504,6 @@ def drape(garment, p):
 
 pattern = np.ones((H, SIZE), np.float32)
 accent = np.zeros((H, SIZE), np.float32)
-crest = np.zeros((H, SIZE), np.float32)
 m = region('jersey'); p = pos[m]; n = nrm[m]
 # The knit is laid out in texel space: at 1.5 mm per texel a world-space knit finer than two texels averaged to
 # nothing, and texture filtering removes a two-texel grain too, so the shirt read as coated rubber. A dot pique
@@ -439,7 +525,7 @@ edge_img[m] = ed
 az = np.degrees(np.abs(np.arctan2(p[:, 0], -(p[:, 1] - LOOK['torsoAxisY']))))
 # The panel ends in the armpit with a soft edge; hard height and width cutoffs printed polygon-shaped steps
 # across the chest beside the armpit.
-flank = (1 - smooth(LOOK['panelTop'] - .04, LOOK['panelTop'], p[:, 2])) * (1 - smooth(LOOK['panelMaxX'] - .025, LOOK['panelMaxX'], np.abs(p[:, 0])))
+flank = (1 - smooth(LOOK['panelTop'] - .1, LOOK['panelTop'], p[:, 2])) * (1 - smooth(LOOK['panelMaxX'] - .025, LOOK['panelMaxX'], np.abs(p[:, 0])))
 side = smooth(68, 74, az) * (1 - smooth(110, 116, az)) * flank
 seam = (np.exp(-((az - 71) / 1.4) ** 2) + np.exp(-((az - 113) / 1.4) ** 2)) * flank
 # Shoulder seam: front and back panels meet along the top of the shoulder, from the collar to the sleeve.
@@ -460,22 +546,14 @@ stitch = stitch * (1 - cuff) + np.exp(-((ed - LOOK['cuffWidth']) / .0008) ** 2) 
 mesh = (np.cos(np.pi * tx / 3) * np.cos(np.pi * ty / 3) + 1) / 2
 pattern[m] = (1 - LOOK['sidePanelShade'] * side - .05 * seam + .015 * fbm(p, 40, 2, 61)
               + LOOK['knitTone'] * (.5 * pique * (1 - side) - mesh * side + .3 * yarn + .3 * drift))
-# Crest area: a small rounded shield on the wearer's left chest. The renderer draws the club's crest inside it.
-crest_c = np.array([.085, -.13, 1.36]); q = p - crest_c
-# Coverage, not a hard test, so the embroidery edge is antialiased instead of stair-stepped at atlas resolution.
-inside = lambda a, b: smooth(-.0006, .0006, b - a)
-# Only the front panel's outer face: the back panel's inner face also faces forward and stands at the same height,
-# and a crest painted there showed through on the back of slimmer builds.
-shield = (inside(np.abs(q[:, 0]), .028 * (1 - smooth(-.01, -.03, q[:, 2]) * .55)) * inside(np.abs(q[:, 2]), .033)
-          * (n[:, 1] < -.5) * outer * (np.abs(q[:, 1]) < .06))
-hole = inside(np.abs(q[:, 0]), .021 * (1 - smooth(-.006, -.026, q[:, 2]) * .55)) * inside(np.abs(q[:, 2]), .026)
-emblem = np.maximum(shield * (1 - hole), inside(np.hypot(q[:, 0], q[:, 2] - .003), .009) * shield)
+# The renderer draws the club's crest; its backing holds the cloth flat here. The runtime's axes are Y up, Z forward.
+CREST = CAT['runtime']['shirt']['crest']
+shield = (smooth(1.5, 1, np.abs(p[:, 0] - CREST['centreX']) / CREST['halfWidth'])
+          * smooth(1.5, 1, np.abs(p[:, 2] - CREST['centreY']) / CREST['halfHeight']) * (n[:, 1] < -.5))
 accent[m] = cuff
-# The shield's inside is half-coded so the renderer fills it with the club's second colour.
-crest[m] = np.maximum(emblem, .5 * shield * hole)
 folds = (np.exp(-((p[:, 2] - 1.0) / .09) ** 2) * fbm(np.stack([p[:, 0] * 3, p[:, 1] * 3, p[:, 2] * .4], 1), 25, 2, 62)
          + np.exp(-((p[:, 2] - 1.3) / .06) ** 2) * side * fbm(p, 30, 2, 63))
-height[m] = (LOOK['knitDepth'] * (pique * (1 - side) + .4 * yarn + .5 * drift) - LOOK['meshDepth'] * mesh * side + folds * .0012 * (not (C.OUT / 'folds-normal.png').exists()) + emblem * .00025
+height[m] = (LOOK['knitDepth'] * (pique * (1 - side) + .4 * yarn + .5 * drift) - LOOK['meshDepth'] * mesh * side + folds * .0012 * (not (C.OUT / 'folds-normal.png').exists())
              - seam * LOOK['seamDepth'] - stitch * LOOK['stitchDepth'] + cuff * np.sin(p[:, 2] * 3000 + p[:, 1] * 900) * .00006)
 # Folds die out at the taped hem and cuffs, and under the crest, whose backing holds the cloth flat.
 height[m] += drape('jersey', p) * smooth(*LOOK['foldHemFade'], ed) * (1 - .8 * np.clip(shield, 0, 1))
@@ -540,7 +618,7 @@ for key in ('jersey', 'shorts', 'socks', 'sleeve_long'):
     m = region(key)
     channels[m, 0] = pattern[m] / 2
     channels[m, 1] = accent[m]
-    channels[m, 2] = crest[m]
+    channels[m, 2] = 0
 
 trim_tile = (tile_img == C.ATLAS_TILES.index('trim')) & mask
 boot = region('boots') & ~trim_tile
@@ -661,19 +739,24 @@ rough[trim_tile] = .85
 
 # ---------------------------------------------------------------- dilation and normal derivation
 def dilate(arrays, valid, passes):
+    """Grows `arrays` out of the valid texels, one ring a pass, each new texel the mean of its valid neighbours."""
     valid = valid.copy()
     for _ in range(passes):
-        grow = np.zeros_like(valid)
-        acc = [np.zeros_like(a) for a in arrays]; cnt = np.zeros(valid.shape, np.float32)
+        wide = valid | np.roll(valid, 1, 0) | np.roll(valid, -1, 0)
+        y, x = np.nonzero((wide | np.roll(wide, 1, 1) | np.roll(wide, -1, 1)) & ~valid)
+        if not len(y):
+            break
+        count = np.zeros(len(y), np.float32)
+        total = [np.zeros((len(y),) + a.shape[2:], np.float32) for a in arrays]
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
-            sv = np.roll(np.roll(valid, dy, 0), dx, 1)
-            for a, s in zip(acc, arrays):
-                a += np.where((sv & ~valid)[..., None] if s.ndim == 3 else (sv & ~valid), np.roll(np.roll(s, dy, 0), dx, 1), 0)
-            cnt += sv & ~valid
-        new = cnt > 0
-        for a, s in zip(acc, arrays):
-            s[new] = (a[new] / (cnt[new][:, None] if s.ndim == 3 else cnt[new]))
-        valid |= new
+            ny, nx = (y - dy) % valid.shape[0], (x - dx) % valid.shape[1]
+            there = valid[ny, nx]
+            count += there
+            for t, a in zip(total, arrays):
+                t += a[ny, nx] * (there[:, None] if a.ndim == 3 else there)
+        for t, a in zip(total, arrays):
+            a[y, x] = t / (count[:, None] if a.ndim == 3 else count)
+        valid[y, x] = True
     return valid
 
 
@@ -686,6 +769,16 @@ def slope(h, axis):
 
 su, sv = slope(height, 1), slope(height, 0)
 normal = np.stack([-su, -sv, np.ones_like(su)], -1)
+normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
+# At an island's edge the slope has no neighbour to read, and calling it flat drew every seam across a muscle as a line.
+# The last two texels of the skin take the slope beside them instead.
+skin = region('skin')
+inner = skin.copy()
+for _ in range(2):
+    inner &= np.roll(inner, 1, 0) & np.roll(inner, -1, 0) & np.roll(inner, 1, 1) & np.roll(inner, -1, 1)
+carried = normal.copy()
+reached = dilate([carried], inner, 4) & skin
+normal[reached] = carried[reached]
 normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
 # Cloth folds come from the baked drape (bake_folds.py), blended under the knit detail with whiteout blending.
 fold_path = C.OUT / 'folds-normal.png'
@@ -723,6 +816,12 @@ if fold_path.exists():
     seam_fade = ramp / LOOK['foldSeamFadePx']
     strength = (LOOK['foldStrength'] * smooth(LOOK['foldHemFade'][0], LOOK['foldHemFade'][1], edge_img)
                 * seam_fade)
+    # Under the arm the drape is crushed and the shirt is laid smooth after it: what the bake reads there is the crush,
+    # and wherever a fold leans over this far the ray met another layer of cloth.
+    pit = np.array(LOOK['foldPit'])
+    under_arm = np.linalg.norm(np.stack([np.abs(pos[..., 0]), pos[..., 1], pos[..., 2]], -1) - pit, axis=-1)
+    strength = strength * np.where(region('jersey'), smooth(*LOOK['foldPitFade'], under_arm), 1)
+    strength = strength * smooth(*LOOK['foldTrusted'], fold[..., 2] / (np.linalg.norm(fold, axis=-1) + 1e-8))
     # The high-resolution drape still records the nipples as points; a shirt stretched over the pec carries no
     # fold there, so the bake fades out around each one.
     if 'fe_nipple' in attrs:
@@ -736,6 +835,10 @@ if fold_path.exists():
                 strength = strength * np.where(jm, smooth(LOOK['foldNippleFade'] * .4, LOOK['foldNippleFade'], d), 1)
                 fold_report.setdefault('nipples', []).append([round(float(v), 4) for v in c])
     fold[..., 0] *= strength; fold[..., 1] *= strength
+    # The drape pinches a few vertices along the hem into spikes no cloth holds; past this slope a fold only leans over.
+    steep = np.hypot(fold[..., 0], fold[..., 1]) / LOOK['foldSteepest']
+    held = np.where(steep > 1e-4, np.tanh(steep) / np.maximum(steep, 1e-4), 1)
+    fold[..., 0] *= held; fold[..., 1] *= held
     fold /= np.linalg.norm(fold, axis=-1, keepdims=True) + 1e-8
     textile = (region('jersey') | region('shorts')) & (F[..., 3] > .5) & (fold[..., 2] > .3)
     blended = np.stack([fold[..., 0] + normal[..., 0], fold[..., 1] + normal[..., 1], fold[..., 2] * normal[..., 2]], -1)

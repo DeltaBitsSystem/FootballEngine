@@ -4,6 +4,7 @@ open System
 open System.IO
 open System.Numerics
 open System.Text.Json
+open FootballEngine
 open FootballEngine.Domain
 
 /// A beard style: the optional shell part, and where the painted shadow starts on the skin's beard rank.
@@ -15,23 +16,26 @@ type BeardRule =
 /// Shirt layout in the glTF bind pose, metres: patterns and numbers are placed in body space, so they follow the
 /// cloth through every animation and stature.
 type ShirtLayout =
-    { TorsoAxisZ: float32
-      SleeveFromX: float32
-      StripeWidth: float32
-      HoopHeight: float32
-      SashHalfWidth: float32
-      BandCentreY: float32
-      BandHalfHeight: float32
-      BackNumber: Vector3
-      FrontNumber: Vector4
-      DigitAdvance: float32 }
+    {
+        TorsoAxisZ: float32
+        SleeveFromX: float32
+        StripeWidth: float32
+        HoopHeight: float32
+        SashHalfWidth: float32
+        BandCentreY: float32
+        BandHalfHeight: float32
+        BackNumber: Vector3
+        FrontNumber: Vector4
+        /// The number on the wearer's left thigh, laid out as the front one.
+        ShortsNumber: Vector4
+        /// Centre, then half the width and half the height of the club's crest.
+        Crest: Vector4
+        DigitAdvance: float32
+    }
 
 type OfficialLook =
     { Shirt: string
       Dark: string
-      SkinTone: int
-      Hair: HairStyle
-      HairColour: HairColour
       Boots: string }
 
 /// The appearance catalogue of the character pack: which part draws each style and the palettes the shader uses.
@@ -43,8 +47,6 @@ type DressCatalogue =
         BeardEdge: float32
         SkinTones: Vector3[]
         HairColours: Map<HairColour, Vector3>
-        Builds: Map<BodyBuild, float32>
-        GirthBand: Vector4
         FlushTint: Vector3
         /// The share of sunlight on skin returned red-shifted through a wrapped terminator, 0 to 1.
         SkinScatter: float32
@@ -78,18 +80,30 @@ type AthleteOutfit =
       NumberOutline: Vector3 }
 
 type DressedAthlete =
-    { Look: PlayerLook
+    { Id: PlayerId
+      Physique: PlayerPhysique
+      Look: PlayerLook
       Outfit: AthleteOutfit }
 
 module AthleteDress =
     /// Vectors of shared layout before the skin palette: numeral grid, shirt layout, beard edge, flush tint and skin
-    /// scatter, girth band, hair sheen.
+    /// scatter, hair sheen, shorts number and crest.
     [<Literal>]
-    let LayoutVectors = 9
+    let LayoutVectors = 10
+
+    /// The vector with the hair sheen and beard cover.
+    [<Literal>]
+    let HairVector = 7
+
+    [<Literal>]
+    let ShortsNumberVector = 8
+
+    [<Literal>]
+    let CrestVector = 9
 
     /// Shared vectors before the slots: the layout, then the skin tones the crowd draws from.
     [<Literal>]
-    let HeaderVectors = 19
+    let HeaderVectors = 20
 
     [<Literal>]
     let SlotVectors = 11
@@ -130,11 +144,6 @@ module AthleteDress =
         match element.EnumerateArray() |> Seq.map _.GetSingle() |> Seq.toArray with
         | [| x; y; z |] -> Vector3(x, y, z)
         | _ -> invalid "Expected three numbers."
-
-    let private vector2 (element: JsonElement) =
-        match element.EnumerateArray() |> Seq.map _.GetSingle() |> Seq.toArray with
-        | [| x; y |] -> Vector2(x, y)
-        | _ -> invalid "Expected two numbers."
 
     let private pairs (element: JsonElement) =
         element.EnumerateArray()
@@ -193,11 +202,8 @@ module AthleteDress =
         let shirt = runtime.GetProperty("shirt")
         let back = shirt.GetProperty("backNumber")
         let front = shirt.GetProperty("frontNumber")
-        let band = runtime.GetProperty("girthBand")
-
-        let from, until =
-            vector2 (band.GetProperty("from")), vector2 (band.GetProperty("to"))
-
+        let thigh = shirt.GetProperty("shortsNumber")
+        let crest = shirt.GetProperty("crest")
         let skinScatter = number runtime "skinScatter"
         let hairSheen = number runtime "hairSheen"
         let hairCrownSheen = number runtime "hairCrownSheen"
@@ -220,10 +226,6 @@ module AthleteDress =
         let tile = numerals.GetProperty("tile").GetInt32()
         let tileWidth, tileHeight = 1.0f / float32 atlasColumns, 1.0f / float32 atlasRows
 
-        let parseOrFail parse (text: string) =
-            parse text
-            |> Option.defaultWith (fun () -> invalid $"Unknown official look '{text}'.")
-
         { HairParts = hair
           Beards = beards
           LongSleevePart = sleeves[LongSleeves]
@@ -232,10 +234,6 @@ module AthleteDress =
           HairColours =
             named (runtime.GetProperty("hairColours")) (fun value -> linear (value.GetString()))
             |> complete "hair colour" PlayerLook.hairColours PlayerLook.hairColourId
-          Builds =
-            named (runtime.GetProperty("builds")) _.GetSingle()
-            |> complete "build" PlayerLook.builds PlayerLook.buildId
-          GirthBand = Vector4(from.X, from.Y, until.X, until.Y)
           FlushTint = vector3 (runtime.GetProperty("flushTint"))
           SkinScatter = skinScatter
           HairSheen = hairSheen
@@ -253,6 +251,15 @@ module AthleteDress =
               BackNumber = Vector3(number back "centreY", number back "height", number back "halfWidth")
               FrontNumber =
                 Vector4(number front "centreX", number front "centreY", number front "height", number front "halfWidth")
+              ShortsNumber =
+                Vector4(number thigh "centreX", number thigh "centreY", number thigh "height", number thigh "halfWidth")
+              Crest =
+                Vector4(
+                    number crest "centreX",
+                    number crest "centreY",
+                    number crest "halfWidth",
+                    number crest "halfHeight"
+                )
               DigitAdvance = number shirt "digitAdvance" }
           NumeralCell =
             Vector4(
@@ -268,9 +275,6 @@ module AthleteDress =
           Officials =
             { Shirt = officials.GetProperty("shirt").GetString()
               Dark = officials.GetProperty("dark").GetString()
-              SkinTone = officials.GetProperty("skinTone").GetInt32()
-              Hair = parseOrFail PlayerLook.parseHairStyle (officials.GetProperty("hair").GetString())
-              HairColour = parseOrFail PlayerLook.parseHairColour (officials.GetProperty("hairColour").GetString())
               Boots = officials.GetProperty("boots").GetString() } }
 
     let private patternCode =
@@ -292,8 +296,9 @@ module AthleteDress =
            Vector4(shirt.StripeWidth, shirt.HoopHeight, shirt.SashHalfWidth, shirt.SleeveFromX)
            Vector4(shirt.BandCentreY, shirt.BandHalfHeight, catalogue.BeardEdge, catalogue.BrowStrength)
            Vector4(catalogue.FlushTint, catalogue.SkinScatter)
-           catalogue.GirthBand
            Vector4(catalogue.HairSheen, catalogue.HairCrownSheen, catalogue.BeardCover, 0.0f)
+           shirt.ShortsNumber
+           shirt.Crest
            yield! catalogue.SkinTones |> Array.map (fun tone -> Vector4(tone, 1.0f)) |]
 
     let private colourOr (fallback: Vector3) (text: string) =
@@ -326,18 +331,18 @@ module AthleteDress =
            Vector4(outfit.Trim, 0.0f)
            Vector4(outfit.Shorts, 0.0f)
            Vector4(outfit.Socks, 0.0f)
-           Vector4(skin, catalogue.Builds[look.Build])
+           Vector4(skin, AthleteShape.definition athlete.Physique)
            Vector4(catalogue.HairColours[look.HairColour], beard.Threshold)
            Vector4(colourOr Vector3.Zero look.BootColour, beard.Shadow)
            Vector4(colourOr Vector3.One look.BootAccent, 0.0f)
            Vector4(outfit.NumberFill, 0.0f)
            Vector4(outfit.NumberOutline, 0.0f) |]
 
-    /// The buffer layout and surface word as the scene shader compiles them in.
+    /// The buffer layout as the scene shader compiles them in.
     let shaderConstants =
         $"const DRESS_HEADER: u32 = {HeaderVectors}u;\nconst DRESS_SLOT: u32 = {SlotVectors}u;\n"
-        + $"const DRESS_SKIN_TONES: u32 = {LayoutVectors}u;\nconst MATERIAL_BITS: u32 = {AthleteMaterial.MaterialBits}u;\n"
-        + $"const INWARD_FACE: u32 = {AthleteMaterial.InwardFace}u;\n"
+        + $"const DRESS_SKIN_TONES: u32 = {LayoutVectors}u;\nconst DRESS_HAIR: u32 = {HairVector}u;\n"
+        + $"const DRESS_SHORTS_NUMBER: u32 = {ShortsNumberVector}u;\nconst DRESS_CREST: u32 = {CrestVector}u;\n"
 
     /// The whole buffer: the header, then one slot per scene root.
     let pack (catalogue: DressCatalogue) (slots: DressedAthlete voption[]) : Vector4[] =

@@ -20,6 +20,11 @@ The shirt numerals in atlas tile 15 are rasterised by `paint_atlas.py` from Barl
 (`FootballEngine.Client/Assets/Fonts/BarlowCondensed-ExtraBold.ttf`, SIL Open Font License 1.1, the typeface the
 client already ships); the glyph shapes are the font's, the outline and layout are generated.
 
+`player-shapes.bin` holds the offsets that turn the base body into each player's own. `ProAthlete/build_shapes.py` packs
+them from bodies that `build_body.py` builds with MakeHuman's CC0 targets under the parameters in `ProAthlete/shapes.json`;
+which body belongs to which weight and strength is our own solution against published anthropometry, cited in
+`Tools/AssetBench/briefs/player.features.md`.
+
 ## Surface pack
 
 The pitch turf and concrete layers are original FootballEngine content. The turf is thousands of modelled grass

@@ -78,7 +78,16 @@ type WebGpuStadiumRenderer
     let mutable stadium: StadiumSystem option = None
     let mutable requestedStadium = StadiumIdentity.neutral
     let mutable requestedDress: FixtureDress option = None
-    let mutable packedDress: (FixtureDress * FootballEngine.PlayerId[]) option = None
+    let mutable builtDress: (FixtureDress * FootballEngine.PlayerId[]) option = None
+    let mutable pendingDress: DressedAthlete voption[] option = None
+    let pendingBodies = Collections.Generic.Dictionary<int, AthleteVertex[]>()
+
+    let wearers: (FootballEngine.PlayerId * FootballEngine.Domain.PlayerPhysique) option[] =
+        Array.create SceneRoot.paletteSlots None
+
+    let skeletons: FootballEngine.Client.Animation.RigBody option[] =
+        Array.create SceneRoot.paletteSlots None
+
     let mutable athleteSystems: (AthleteSystem * int) list = []
     let boardGoals = BoardGoalTracker()
     let mutable drawnFixture: BoardFixture option = None
@@ -157,31 +166,81 @@ type WebGpuStadiumRenderer
             resources.Value.UploadScoreboard(BoardArt.scoreboard config assets.BoardTypefaces fixture moment)
             drawnMoment <- ValueSome moment
 
-    // The dress buffer follows the fixture and who stands in each slot; substitutions repack it, frames do not.
-    let updateDress (frame: RenderFrame) =
+    /// The palette slot of each scene root that carries an athlete.
+    let paletteOf root =
+        if root < SceneRoot.playerCount then
+            root
+        else
+            root - SceneRoot.officialFirst + SceneRoot.officialPalette
+
+    let bodySlots =
+        [| for root in 0 .. SceneRoot.count - 1 do
+               if
+                   root < SceneRoot.playerCount
+                   || (root >= SceneRoot.officialFirst
+                       && root < SceneRoot.officialFirst + SceneRoot.officialCount)
+               then
+                   struct (root, paletteOf root) |]
+
+    // The dress and the bodies follow the fixture and who stands in each slot; substitutions rebuild one man, frames
+    // build nobody. The skeletons are needed before the pose and the buffers after it, so the two halves are apart.
+    let dressAthletes (frame: RenderFrame) =
         match requestedDress with
         | None -> ()
         | Some dress ->
             let occupancy = MatchDress.occupancy frame.Players
 
             let current =
-                packedDress
-                |> Option.exists (fun (packed, slots) -> obj.ReferenceEquals(packed, dress) && slots = occupancy)
+                builtDress
+                |> Option.exists (fun (built, slots) -> obj.ReferenceEquals(built, dress) && slots = occupancy)
 
             if not current then
                 let slots = MatchDress.slots dress frame.Players
-                resources.Value.UploadDress(AthleteDress.pack character.Dress slots)
 
-                let parts =
-                    slots
-                    |> Array.map (function
-                        | ValueSome athlete -> AthleteDress.parts character.Dress athlete.Look
-                        | ValueNone -> [||])
+                let arrivals =
+                    bodySlots
+                    |> Array.choose (fun struct (root, palette) ->
+                        match slots[root] with
+                        | ValueSome athlete when wearers[palette] <> Some(athlete.Id, athlete.Physique) ->
+                            Some(palette, athlete)
+                        | _ -> None)
 
-                for system, firstRoot in athleteSystems do
-                    system.SetParts(parts[firstRoot..])
+                let built =
+                    arrivals
+                    |> Array.Parallel.map (fun (palette, athlete) ->
+                        palette,
+                        athlete,
+                        AthleteShape.build character.Shapes character.Surface character.Rig athlete.Id athlete.Physique)
 
-                packedDress <- Some(dress, occupancy)
+                for palette, athlete, body in built do
+                    wearers[palette] <- Some(athlete.Id, athlete.Physique)
+                    skeletons[palette] <- Some body.Skeleton
+                    pendingBodies[palette] <- body.Vertices
+
+                pendingDress <- Some slots
+                builtDress <- Some(dress, occupancy)
+
+    let uploadAthletes () =
+        match pendingDress with
+        | None -> ()
+        | Some slots ->
+            resources.Value.UploadDress(AthleteDress.pack character.Dress slots)
+
+            for pair in pendingBodies do
+                resources.Value.UploadBody(pair.Key, pair.Value)
+
+            pendingBodies.Clear()
+
+            let parts =
+                slots
+                |> Array.map (function
+                    | ValueSome athlete -> AthleteDress.parts character.Dress athlete.Look
+                    | ValueNone -> [||])
+
+            for system, firstRoot in athleteSystems do
+                system.SetParts(parts[firstRoot..])
+
+            pendingDress <- None
 
     let sceneScratch = SceneBuilder.SceneScratch()
 
@@ -414,8 +473,9 @@ type WebGpuStadiumRenderer
         let players = owner.Own(unwrap (ViewerSystems.players gpu character))
         let officials = owner.Own(unwrap (ViewerSystems.officials gpu character))
         athleteSystems <- [ players, 0; officials, SceneRoot.officialFirst ]
-        // New systems wear no parts yet; the next frame repacks the dress and hands them their ranges.
-        packedDress <- None
+        // New systems wear no parts and new buffers hold the base body; the next frame dresses and builds everybody.
+        builtDress <- None
+        Array.fill wearers 0 wearers.Length None
 
         // Order is submission order: stadium, dynamic goal nets, ball, players, then overlays.
         systems <-
@@ -473,7 +533,8 @@ type WebGpuStadiumRenderer
 
             let sceneStarted = Diagnostics.Stopwatch.GetTimestamp()
             updateBoards frame stats.AwayColor viewing
-            updateDress frame
+            dressAthletes frame
+            uploadAthletes ()
             let scene = buildScene frame palettes viewing
             uploadScene scene
 
@@ -586,6 +647,11 @@ type WebGpuStadiumRenderer
     /// The fixture's kits and looks; the renderer packs them for whoever is on the pitch.
     member _.SetDress(dress: FixtureDress) = requestedDress <- Some dress
     member _.Dress = character.Dress
+
+    /// Builds the bodies of whoever just came on and gives the pose evaluator everybody's skeletons, before it poses them.
+    member _.Embody(frame: RenderFrame, bodies: FootballEngine.Client.Animation.RigBody option[]) =
+        dressAthletes frame
+        Array.blit skeletons 0 bodies 0 skeletons.Length
 
     interface IDisposable with
         member _.Dispose() = releaseResources ()

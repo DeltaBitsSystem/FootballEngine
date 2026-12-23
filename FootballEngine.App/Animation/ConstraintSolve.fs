@@ -17,7 +17,7 @@ type AnkleFrame =
       KneeHinge: Vector3 }
 
 module ConstraintSolve =
-    let private between (a: Vector3) (b: Vector3) =
+    let internal between (a: Vector3) (b: Vector3) =
         if a.LengthSquared() < 1e-10f || b.LengthSquared() < 1e-10f then
             Quaternion.Identity
         else

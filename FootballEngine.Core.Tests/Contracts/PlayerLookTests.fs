@@ -19,7 +19,7 @@ let private paths result =
     | Error diagnostics -> diagnostics |> List.choose (fun (d: ModDiagnostic) -> d.JsonPath)
 
 let private validRecipe =
-    """{ "Name": "Compact playmaker", "Height": 170, "Weight": 68,
+    """{ "Name": "Compact playmaker", "Height": 170, "Weight": 68, "Strength": 12, "Age": 24,
          "Look": { "HairStyle": "short", "HairColour": "brown", "Beard": "full", "SkinTone": 3, "ShirtNumber": 10 },
          "Kit": { "Primary": "#1B2A57", "Secondary": "#E8B92E", "Pattern": "Stripes" } }"""
 
@@ -74,28 +74,26 @@ let private share (predicate: PlayerLook -> bool) (looks: PlayerLook list) =
 
 let private lookFrom (preset: string) =
     let profile = LookProfile.tryPreset preset |> Option.get
-    ids |> List.map (fun id -> PlayerLook.derive profile id 180 75)
+    ids |> List.map (fun id -> PlayerLook.derive profile id)
 
 let tests =
     testList
         "PlayerLook"
         [ testCase "a player's derived look depends only on his id and body, never on what was derived before"
           <| fun _ ->
-              let forward =
-                  ids |> List.map (fun id -> PlayerLook.derive LookProfile.neutral id 180 75)
+              let forward = ids |> List.map (fun id -> PlayerLook.derive LookProfile.neutral id)
 
               let backward =
                   ids
                   |> List.rev
-                  |> List.map (fun id -> PlayerLook.derive LookProfile.neutral id 180 75)
+                  |> List.map (fun id -> PlayerLook.derive LookProfile.neutral id)
                   |> List.rev
 
               Expect.equal backward forward "the same player looks the same in any order and any save"
 
           testCase "derived looks span the whole catalogue without one style taking over the squad"
           <| fun _ ->
-              let looks =
-                  ids |> List.map (fun id -> PlayerLook.derive LookProfile.neutral id 180 75)
+              let looks = ids |> List.map (fun id -> PlayerLook.derive LookProfile.neutral id)
 
               let count project =
                   looks |> List.countBy project |> Map.ofList
@@ -120,13 +118,6 @@ let tests =
               Expect.isTrue
                   (looks |> List.forall (fun look -> PlayerLook.validate look = Ok look))
                   "every derived look is drawable"
-
-          testCase "build follows body-mass index across the five frames"
-          <| fun _ ->
-              Expect.equal
-                  ([ 58; 70; 75; 80; 85 ] |> List.map (PlayerLook.buildOf 180))
-                  [ Slim; Lean; Athletic; Stocky; Heavy ]
-                  "a 1.80 m player from 58 to 85 kg moves through every build"
 
           testCase
               "the neutral profile weighs every skin tone alike, so a country that names no preset keeps the broad mix"
@@ -237,14 +228,12 @@ let tests =
           testCase "a mod entry overrides only the fields it names"
           <| fun _ ->
               let id = PlayerId 42
-              let derived = PlayerLook.derive LookProfile.neutral id 195 89
+              let derived = PlayerLook.derive LookProfile.neutral id
 
               let resolved =
                   PlayerLookEntry.resolve
                       LookProfile.neutral
                       id
-                      195
-                      89
                       (Some
                           { PlayerLookEntry.empty with
                               HairStyle = Some Bun
@@ -259,7 +248,7 @@ let tests =
 
           testCase "validation names the field a look cannot draw"
           <| fun _ ->
-              let look = PlayerLook.derive LookProfile.neutral (PlayerId 7) 180 75
+              let look = PlayerLook.derive LookProfile.neutral (PlayerId 7)
               Expect.isError (PlayerLook.validate { look with SkinTone = 0 }) "skin tone below the scale"
               Expect.isError (PlayerLook.validate { look with SkinTone = 11 }) "skin tone above the scale"
               Expect.isError (PlayerLook.validate { look with BootColour = "red" }) "a boot colour that is not #RRGGBB"
@@ -270,7 +259,14 @@ let tests =
               match recipe validRecipe with
               | Error diagnostics -> failtestf "a valid recipe was refused: %A" diagnostics
               | Ok parsed ->
-                  Expect.equal (parsed.HeightCm, parsed.WeightKg) (170, 68) "stature and weight"
+                  Expect.equal
+                      parsed.Physique
+                      { HeightCm = 170
+                        WeightKg = 68
+                        Strength = 12
+                        Age = 24 }
+                      "the body"
+
                   Expect.equal parsed.Look.HairStyle (Some ShortCut) "the named haircut"
                   Expect.equal parsed.Look.BeardStyle (Some FullBeard) "the named beard"
                   Expect.equal parsed.Look.BootColour None "an unnamed field stays open for the derived look"
@@ -290,9 +286,18 @@ let tests =
                   (Set.ofList [ "/Height"; "/Look/HairStyle"; "/Look/SkinTone" ])
                   "every mistake is named, and only those"
 
-              let withoutKit = """{ "Name": "No kit", "Height": 180, "Weight": 75 }"""
+              let withoutKit =
+                  """{ "Name": "No kit", "Height": 180, "Weight": 75, "Strength": 12, "Age": 24 }"""
 
               Expect.equal (paths (recipe withoutKit)) [ "/Kit" ] "a recipe needs a kit"
+
+              let withoutBody =
+                  validRecipe.Replace("\"Strength\"", "\"Power\"").Replace("\"Age\"", "\"Born\"")
+
+              Expect.equal
+                  (paths (recipe withoutBody) |> Set.ofList)
+                  (Set.ofList [ "/Power"; "/Born"; "/Strength"; "/Age" ])
+                  "strength and age shape the body, so neither is guessed"
 
               Expect.equal
                   (paths (recipe (validRecipe.Replace("\"Name\"", "\"Nickname\""))))

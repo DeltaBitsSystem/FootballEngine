@@ -1,0 +1,137 @@
+{
+  "comment": "The body's shape space. An axis is one way real bodies or faces differ; each side names the CC0 MakeHuman targets, on top of athlete.json, that carry the reference body to that side at weight 1. 'l-' targets are mirrored.",
+  "variation": {
+    "comment": "How much two people of the same stature, mass and muscle differ: the standard deviation of each axis, drawn per player and cut at two.",
+    "weight": 0, "muscle": 0.12, "arms": 0.14, "calves": 0.2, "thighs": 0.18, "neck": 0.18, "shoulders": 0.22, "chest": 0.2,
+    "waist": 0.16, "hips": 0.18, "armLength": 0.28, "headSize": 0.2, "faceWidth": 0.4, "faceShape": 0.45, "skullDepth": 0.4,
+    "faceFat": 0.35, "faceAge": 0.15, "jaw": 0.5, "chin": 0.45, "cheekbones": 0.5, "noseWidth": 0.5, "noseLength": 0.5,
+    "noseBridge": 0.45, "mouthWidth": 0.5, "lips": 0.5, "mouthHeight": 0.4, "eyeSpacing": 0.5, "eyeShape": 0.45,
+    "brow": 0.3, "forehead": 0.25, "ears": 0.45
+  },
+  "axes": {
+    "weight": {
+      "plus": { "macro": { "weight": 0.78 } },
+      "minus": { "macro": { "weight": 0.02 } }
+    },
+    "muscle": {
+      "plus": { "macro": { "muscle": 1.0 }, "targets": { "torso-muscle-pectoral-incr": 0.35, "torso-muscle-dorsi-incr": 0.4, "l-upperleg-muscle-incr": 0.3, "l-upperarm-shoulder-muscle-incr": 0.35, "l-upperarm-muscle-incr": 0.35 } },
+      "minus": { "macro": { "muscle": 0.6 } }
+    },
+    "arms": {
+      "plus": { "targets": { "measure-upperarm-circ-incr": 0.6, "l-upperarm-muscle-incr": 0.35, "l-lowerarm-muscle-incr": 0.4 } },
+      "minus": { "targets": { "measure-upperarm-circ-decr": 0.8, "l-upperarm-muscle-decr": 0.8, "l-lowerarm-muscle-decr": 0.7, "l-lowerarm-fat-decr": 0.7, "l-upperarm-shoulder-muscle-decr": 0.6 } }
+    },
+    "calves": {
+      "plus": { "targets": { "measure-calf-circ-incr": 0.6 } },
+      "minus": { "targets": { "measure-calf-circ-decr": 0.6, "l-lowerleg-muscle-decr": 0.4 } }
+    },
+    "thighs": {
+      "plus": { "targets": { "measure-thigh-circ-incr": 0.6 } },
+      "minus": { "targets": { "measure-thigh-circ-decr": 1.0, "l-upperleg-fat-decr": 0.3 } }
+    },
+    "neck": {
+      "plus": { "targets": { "measure-neck-circ-incr": 0.5 } },
+      "minus": { "targets": { "measure-neck-circ-decr": 1.0, "neck-scale-horiz-decr": 0.25, "neck-scale-depth-decr": 0.25 } }
+    },
+    "shoulders": {
+      "plus": { "targets": { "measure-shoulder-dist-incr": 0.6, "torso-vshape-incr": 0.3 } },
+      "minus": { "targets": { "measure-shoulder-dist-decr": 1.0, "torso-vshape-decr": 0.3 } }
+    },
+    "chest": {
+      "plus": { "targets": { "torso-scale-depth-incr": 0.5, "torso-scale-horiz-incr": 0.25 } },
+      "minus": { "targets": { "torso-scale-depth-decr": 0.5, "torso-scale-horiz-decr": 0.25 } }
+    },
+    "waist": {
+      "plus": { "targets": { "measure-waist-circ-incr": 0.6 } },
+      "minus": { "targets": { "measure-waist-circ-decr": 0.6 } }
+    },
+    "hips": {
+      "plus": { "targets": { "measure-hips-circ-incr": 0.5, "buttocks-volume-incr": 0.35 } },
+      "minus": { "targets": { "measure-hips-circ-decr": 1.0, "buttocks-volume-decr": 1.0, "hip-scale-depth-decr": 0.4 } }
+    },
+    "armLength": {
+      "plus": { "targets": { "measure-upperarm-length-incr": 0.5, "measure-lowerarm-length-incr": 0.5 } },
+      "minus": { "targets": { "measure-upperarm-length-decr": 0.5, "measure-lowerarm-length-decr": 0.5 } }
+    },
+    "headSize": {
+      "plus": { "targets": { "head-scale-vert-incr": 0.5, "head-scale-horiz-incr": 0.5, "head-scale-depth-incr": 0.5, "l-hand-scale-incr": 0.35 } },
+      "minus": { "targets": { "head-scale-vert-decr": 0.5, "head-scale-horiz-decr": 0.5, "head-scale-depth-decr": 0.5, "l-hand-scale-decr": 0.35 } }
+    },
+    "faceWidth": {
+      "plus": { "targets": { "head-scale-horiz-incr": 0.35, "head-round": 0.35 } },
+      "minus": { "targets": { "head-scale-horiz-decr": 0.35, "head-rectangular": 0.35 } }
+    },
+    "faceShape": {
+      "plus": { "targets": { "head-square": 0.6 } },
+      "minus": { "targets": { "head-oval": 0.4, "head-invertedtriangular": 0.4 } }
+    },
+    "skullDepth": {
+      "plus": { "targets": { "head-back-scale-depth-incr": 0.6, "forehead-trans-forward": 0.3 } },
+      "minus": { "targets": { "head-back-scale-depth-decr": 0.6, "forehead-trans-backward": 0.4 } }
+    },
+    "faceFat": {
+      "plus": { "targets": { "head-fat-incr": 0.45, "l-cheek-volume-incr": 0.4 } },
+      "minus": { "targets": { "head-fat-decr": 0.5, "l-cheek-volume-decr": 0.6 } }
+    },
+    "faceAge": {
+      "plus": { "targets": { "head-age-incr": 0.7, "mouth-laugh-lines-in": 0.4 } },
+      "minus": { "targets": { "head-age-decr": 0.6 } }
+    },
+    "jaw": {
+      "plus": { "targets": { "chin-width-incr": 0.6, "chin-bones-incr": 0.6 } },
+      "minus": { "targets": { "chin-width-decr": 0.6, "chin-bones-decr": 0.5 } }
+    },
+    "chin": {
+      "plus": { "targets": { "chin-prominent-incr": 0.6, "chin-height-incr": 0.5 } },
+      "minus": { "targets": { "chin-prominent-decr": 0.6, "chin-height-decr": 0.5 } }
+    },
+    "cheekbones": {
+      "plus": { "targets": { "l-cheek-bones-incr": 0.8 } },
+      "minus": { "targets": { "l-cheek-bones-decr": 0.7 } }
+    },
+    "noseWidth": {
+      "plus": { "targets": { "nose-scale-horiz-incr": 0.45, "nose-nostrils-width-incr": 0.5, "nose-point-width-incr": 0.4, "nose-flaring-incr": 0.35 } },
+      "minus": { "targets": { "nose-scale-horiz-decr": 0.4, "nose-nostrils-width-decr": 0.4, "nose-point-width-decr": 0.4 } }
+    },
+    "noseLength": {
+      "plus": { "targets": { "nose-scale-vert-incr": 0.5, "nose-scale-depth-incr": 0.5 } },
+      "minus": { "targets": { "nose-scale-vert-decr": 0.5, "nose-scale-depth-decr": 0.4 } }
+    },
+    "noseBridge": {
+      "plus": { "targets": { "nose-hump-incr": 0.8, "nose-greek-incr": 0.4, "nose-point-down": 0.35 } },
+      "minus": { "targets": { "nose-curve-concave": 0.6, "nose-greek-decr": 0.4, "nose-point-up": 0.35 } }
+    },
+    "mouthWidth": {
+      "plus": { "targets": { "mouth-scale-horiz-incr": 0.55 } },
+      "minus": { "targets": { "mouth-scale-horiz-decr": 0.5 } }
+    },
+    "lips": {
+      "plus": { "targets": { "mouth-upperlip-volume-incr": 0.7, "mouth-lowerlip-volume-incr": 0.7, "mouth-upperlip-height-incr": 0.5, "mouth-lowerlip-height-incr": 0.5 } },
+      "minus": { "targets": { "mouth-upperlip-volume-decr": 0.6, "mouth-lowerlip-volume-decr": 0.6, "mouth-upperlip-height-decr": 0.5, "mouth-lowerlip-height-decr": 0.4 } }
+    },
+    "mouthHeight": {
+      "plus": { "targets": { "mouth-trans-up": 0.5 } },
+      "minus": { "targets": { "mouth-trans-down": 0.5 } }
+    },
+    "eyeSpacing": {
+      "plus": { "targets": { "l-eye-trans-out": 0.45 } },
+      "minus": { "targets": { "l-eye-trans-in": 0.45 } }
+    },
+    "eyeShape": {
+      "plus": { "targets": { "l-eye-corner2-up": 0.6, "l-eye-epicanthus-in": 0.5, "l-eye-height2-decr": 0.3 } },
+      "minus": { "targets": { "l-eye-corner2-down": 0.5, "l-eye-scale-incr": 0.3 } }
+    },
+    "brow": {
+      "plus": { "targets": { "eyebrows-trans-forward": 0.7, "eyebrows-trans-down": 0.6 } },
+      "minus": { "targets": { "eyebrows-trans-backward": 0.5, "eyebrows-trans-up": 0.6 } }
+    },
+    "forehead": {
+      "plus": { "targets": { "forehead-scale-vert-incr": 0.6, "forehead-temple-incr": 0.4 } },
+      "minus": { "targets": { "forehead-scale-vert-decr": 0.6, "forehead-temple-decr": 0.4 } }
+    },
+    "ears": {
+      "plus": { "targets": { "l-ear-scale-incr": 0.5, "l-ear-wing-incr": 0.7 } },
+      "minus": { "targets": { "l-ear-scale-decr": 0.4, "l-ear-wing-decr": 0.5 } }
+    }
+  }
+}

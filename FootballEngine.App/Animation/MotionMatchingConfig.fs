@@ -26,6 +26,7 @@ type MatchingConfig =
         InertialHalfLife: float32
         Footwork: FootworkConfig
         Posture: PostureConfig
+        Carriage: CarriageConfig
         MinPlaybackRate: float32
         MaxPlaybackRate: float32
         TrajectoryWeight: float32
@@ -186,6 +187,7 @@ module MatchingConfig =
           InertialHalfLife = 0.1f
           Footwork = FootworkConfig.defaultConfig
           Posture = PostureConfig.defaultConfig
+          Carriage = CarriageConfig.defaultConfig
           // Beyond ±25 % a time-warped stride stops reading as the captured gait.
           MinPlaybackRate = 0.8f
           MaxPlaybackRate = 1.25f
@@ -282,8 +284,8 @@ module MatchingConfig =
           MinFootSeparation = 0.12f
           FootSeparationWindowZ = 0.44f
           FootSeparationWindowY = 0.24f
-          // Balanced shoulder-width base and subtle relaxed-ready elbow bend (~7 deg) when standing still in live play.
-          AlertStanceWidth = 0.24f
+          // Feet under the shoulders and a subtle relaxed-ready elbow bend (~7 deg) when standing still in live play.
+          AlertStanceWidth = 0.31f
           AlertArmLift = 0.05f
           // Desynchronised living idle so 22 players at kickoff never freeze as cloned statues: gentle weight shift
           // (~2.8 cm), staggered natural foot base (~7.5 cm), slight personal torso turn (~8 deg).
@@ -411,4 +413,5 @@ module MatchingConfig =
         else
             FootworkConfig.validate config.Footwork
             |> Result.bind (fun _ -> PostureConfig.validate config.Posture)
+            |> Result.bind (fun _ -> CarriageConfig.validate config.Carriage)
             |> Result.map (fun _ -> config)

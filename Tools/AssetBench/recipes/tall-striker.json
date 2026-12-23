@@ -2,6 +2,8 @@
   "Name": "Tall striker",
   "Height": 195,
   "Weight": 89,
+  "Strength": 15,
+  "Age": 27,
   "Look": {
     "HairStyle": "bun",
     "HairColour": "blond",
@@ -10,7 +12,6 @@
     "BootColour": "#C7F23A",
     "BootAccent": "#141414",
     "Sleeves": "short",
-    "Build": "stocky",
     "ShirtNumber": 9
   },
   "Kit": {

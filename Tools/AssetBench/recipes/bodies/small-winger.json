@@ -1,0 +1,18 @@
+{
+  "Name": "Small winger",
+  "Height": 168,
+  "Weight": 62,
+  "Strength": 7,
+  "Age": 23,
+  "Look": {
+    "HairStyle": "buzz",
+    "Beard": "clean",
+    "SkinTone": 4,
+    "Sleeves": "short"
+  },
+  "Kit": {
+    "Primary": "#1B2A57",
+    "Secondary": "#F2F2EE",
+    "Pattern": "Plain"
+  }
+}

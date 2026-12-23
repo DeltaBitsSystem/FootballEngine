@@ -1,0 +1,18 @@
+{
+  "Name": "Stocky veteran",
+  "Height": 174,
+  "Weight": 80,
+  "Strength": 15,
+  "Age": 35,
+  "Look": {
+    "HairStyle": "shaved",
+    "Beard": "full",
+    "SkinTone": 4,
+    "Sleeves": "short"
+  },
+  "Kit": {
+    "Primary": "#1B2A57",
+    "Secondary": "#F2F2EE",
+    "Pattern": "Plain"
+  }
+}

@@ -273,6 +273,8 @@ type StadiumScene(gpu: GpuDevice, assetDirectory: string, sound: FootballEngine.
                         showcase active.Dress
                         |> Option.fold (fun frame row -> Showcase.stand row state.Binding.Fixture frame) renderFrame
 
+                    active.Embody(renderFrame, activeEvaluator.Bodies)
+
                     let evaluated =
                         state.Stream.WithMotionReadLock(
                             activeEvaluator.RigHash,

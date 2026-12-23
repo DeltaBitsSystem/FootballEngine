@@ -1,0 +1,18 @@
+{
+  "Name": "Powerful striker",
+  "Height": 188,
+  "Weight": 90,
+  "Strength": 19,
+  "Age": 28,
+  "Look": {
+    "HairStyle": "buzz",
+    "Beard": "short",
+    "SkinTone": 9,
+    "Sleeves": "short"
+  },
+  "Kit": {
+    "Primary": "#1B2A57",
+    "Secondary": "#F2F2EE",
+    "Pattern": "Plain"
+  }
+}

@@ -1,0 +1,395 @@
+module FootballEngine.Client.Tests.AthleteShapeTests
+
+open System
+open System.IO
+open System.Numerics
+open System.Text.Json
+open Expecto
+open FootballEngine
+open FootballEngine.Domain
+open FootballEngine.Client.Animation
+open FootballEngine.Client.Match3D
+
+let private assets = Path.Combine(AppContext.BaseDirectory, "Assets", "MatchViewer")
+
+let private character =
+    lazy
+        (match CharacterAsset.load (Path.Combine(assets, "player.glb")) with
+         | Ok asset -> asset
+         | Error error -> failtestf "first-party character failed validation: %s" error)
+
+/// The vertices a mesh of the pack covers, read from the manifest rather than from the code under test.
+let private vertexRange (node: string) =
+    use document =
+        JsonDocument.Parse(File.ReadAllText(Path.Combine(assets, "player-motion.json")))
+
+    let blocks =
+        document.RootElement.GetProperty("shapes").GetProperty("blocks").EnumerateArray()
+        |> Seq.filter (fun block -> block.GetProperty("node").GetString() = node)
+        |> Seq.map (fun block -> block.GetProperty("first").GetInt32(), block.GetProperty("count").GetInt32())
+        |> Seq.toArray
+
+    blocks |> Array.map fst |> Array.min, blocks |> Array.sumBy snd
+
+let private skin = lazy (vertexRange "FE Skin")
+let private shirt = lazy (vertexRange "FE Jersey")
+
+let private physique height weight strength age : PlayerPhysique =
+    { HeightCm = height
+      WeightKg = weight
+      Strength = strength
+      Age = age }
+
+let private average = physique 180 75 12 26
+
+let private build id physique =
+    let asset = character.Value
+    AthleteShape.build asset.Shapes asset.Surface asset.Rig (PlayerId id) physique
+
+let private positions (body: AthleteBody) = body.Vertices |> Array.map _.Position
+
+/// Breadth and depth of the shirt round the waist together: the skin under it is not drawn, and a shirt hanging from
+/// the chest shows a belly in front long before it shows one at the sides. The sleeves reach that low too, out wide.
+let private waist (body: AthleteBody) =
+    let first, count = shirt.Value
+
+    let ring =
+        Array.sub (positions body) first count
+        |> Array.filter (fun v -> v.Y > 1.02f && v.Y < 1.12f && abs v.X < 0.21f)
+
+    let across (axis: Vector3 -> float32) =
+        Array.max (Array.map axis ring) - Array.min (Array.map axis ring)
+
+    across _.X + across _.Z
+
+let tests =
+    testList
+        "AthleteShape"
+        [ testCase "a body holds the litres its weight calls for, whatever the player's own proportions"
+          <| fun _ ->
+              // The pack states what the base body holds and what each side of an axis adds; the drawn skin is cut away
+              // under the kit, so its own volume says nothing. build_shapes.py holds those numbers to the full mesh.
+              use document =
+                  JsonDocument.Parse(File.ReadAllText(Path.Combine(assets, "player-motion.json")))
+
+              let pack = document.RootElement.GetProperty("shapes")
+              let stated (name: string) = pack.GetProperty(name).GetDouble()
+
+              let axes =
+                  pack.GetProperty("axes").EnumerateArray()
+                  |> Seq.map (fun axis ->
+                      let side (name: string) =
+                          axis.GetProperty(name).GetProperty("litres").GetDouble()
+
+                      side "minus", side "plus")
+                  |> Seq.toArray
+
+              let litres id body =
+                  Array.fold2
+                      (fun total weight (minus, plus) ->
+                          total + abs (float weight) * (if weight > 0.0f then plus else minus))
+                      (stated "litres")
+                      (AthleteShape.weights character.Value.Shapes (PlayerId id) body)
+                      axes
+
+              for body in
+                  [ average
+                    physique 193 86 14 29
+                    physique 168 62 7 23
+                    physique 188 90 19 28
+                    physique 184 72 8 19
+                    physique 174 78 15 34 ] do
+                  let wanted = float (AthleteShape.referenceMass body) / stated "density"
+                  let drawn = [ for id in 1..30 -> litres id body ]
+
+                  Expect.isLessThan
+                      (abs (drawn.Head - wanted) / wanted)
+                      0.04
+                      $"{body.HeightCm} cm, {body.WeightKg} kg: {drawn.Head:F1} litres for {wanted:F1}"
+
+                  Expect.isLessThan
+                      ((List.max drawn - List.min drawn) / wanted)
+                      0.001
+                      "long arms or broad shoulders are paid for in flesh, never added to the scales"
+
+          testCase "weight and strength shape the body: heavier is thicker, stronger is leaner"
+          <| fun _ ->
+              let light = waist (build 1 (physique 180 66 12 26))
+              let heavy = waist (build 1 (physique 180 86 12 26))
+              Expect.isGreaterThan heavy (light + 0.02f) "twenty kilograms show at the waist"
+
+              let wiry = waist (build 1 (physique 180 78 6 26))
+              let strong = waist (build 1 (physique 180 78 18 26))
+              Expect.isLessThan strong (wiry - 0.004f) "at the same weight the stronger man has less of it there"
+
+          testCase "a head grows less than the body: a tall man's is smaller against his height"
+          <| fun _ ->
+              let head height =
+                  let asset = character.Value
+
+                  let weights =
+                      AthleteShape.weights
+                          asset.Shapes
+                          (PlayerId 1)
+                          (physique height (int (23.1 * float height * float height / 10000.0)) 12 26)
+
+                  weights[asset.Shapes.HeadAxis]
+
+              Expect.isGreaterThan (head 168) (head 180 + 0.2f) "a short man's head is large on his body"
+              Expect.isLessThan (head 195) (head 180 - 0.2f) "a tall man's is small"
+
+          testCase "a player is the same man every time and nobody else"
+          <| fun _ ->
+              Expect.equal
+                  (positions (build 7 average))
+                  (positions (build 7 average))
+                  "the same id builds the same body"
+
+              let faces =
+                  [ for id in 1..40 -> AthleteShape.weights character.Value.Shapes (PlayerId id) average ]
+
+              Expect.equal (List.distinct faces).Length 40 "forty players, forty faces"
+
+              Expect.isTrue
+                  (faces |> List.forall (Array.forall (fun weight -> abs weight < 1.6f)))
+                  "no trait leaves the range the shapes were authored in"
+
+          testCase "legs, hips and boots stay where the motion and the contacts were authored"
+          <| fun _ ->
+              let asset = character.Value
+              let body = build 11 (physique 191 95 18 31)
+
+              for limb in [ asset.Rig.LeftLeg; asset.Rig.RightLeg ] do
+                  for node in [ asset.Rig.Pelvis; limb.Upper; limb.Lower; limb.End ] do
+                      Expect.isLessThan (body.Skeleton.Offsets[node].Length()) 1e-5f $"{asset.Rig.Names[node]} stays"
+
+              Expect.isGreaterThan
+                  (body.Skeleton.Offsets |> Array.map _.Length() |> Array.max)
+                  0.002f
+                  "his shoulders and arms are his own"
+
+              let first, count = vertexRange "FE Boots"
+
+              Expect.equal
+                  (Array.sub (positions body) first count)
+                  (Array.sub asset.Surface.Positions first count)
+                  "the boots are nobody's but the pack's"
+
+          testCase "in the bind pose a player's own skeleton leaves his own body untouched"
+          <| fun _ ->
+              // The inverse bind and the offsets are two halves of one statement; if they disagree the arms tear off.
+              let rig = character.Value.Rig
+              let skeleton = (build 12 (physique 188 92 18 27)).Skeleton
+              let world = Array.create rig.Bind.Length Matrix4x4.Identity
+
+              for node = 0 to rig.Bind.Length - 1 do
+                  let bind = rig.Bind[node]
+
+                  let local =
+                      Matrix4x4.CreateScale bind.Scale
+                      * Matrix4x4.CreateFromQuaternion bind.Rotation
+                      * Matrix4x4.CreateTranslation(bind.Translation + skeleton.Offsets[node])
+
+                  world[node] <-
+                      if rig.Parents[node] < 0 then
+                          local
+                      else
+                          local * world[rig.Parents[node]]
+
+              for joint = 0 to rig.JointNodes.Length - 1 do
+                  let skinning = skeleton.InverseBind[joint] * world[rig.JointNodes[joint]]
+
+                  for probe in [ Vector3.Zero; Vector3(0.3f, 1.4f, 0.1f) ] do
+                      Expect.isLessThan
+                          (Vector3.Distance(Vector3.Transform(probe, skinning), probe))
+                          1e-3f
+                          rig.Names[rig.JointNodes[joint]]
+
+          testCase "the shirt stays outside the body it is worn on"
+          <| fun _ ->
+              let asset = character.Value
+              let skinFirst, skinCount = skin.Value
+              let shirtFirst, shirtCount = shirt.Value
+              let rest = asset.Surface
+              let drawn = asset.Batches[0].Vertices
+
+              /// The joint that moves a vertex most: which limb it belongs to.
+              let joint vertex =
+                  let j, w = drawn[vertex].Joints, drawn[vertex].Weights
+                  [ w.X, j.X; w.Y, j.Y; w.Z, j.Z; w.W, j.W ] |> List.max |> snd
+
+              let cloths =
+                  [| shirtFirst .. shirtFirst + shirtCount - 1 |]
+                  |> Array.groupBy joint
+                  |> Map.ofArray
+
+              // Every drawn point of skin the resting shirt covers, with the cloth of the same limb right above it that
+              // faces the same way. Without those two the pair is often the lining, or the flank across the armpit.
+              let covered =
+                  [ for s in skinFirst .. skinFirst + skinCount - 1 do
+                        match Map.tryFind (joint s) cloths with
+                        | Some near ->
+                            let apart c =
+                                Vector3.DistanceSquared(rest.Positions[c], rest.Positions[s])
+                                + 0.0025f * Vector3.DistanceSquared(rest.Normals[c], rest.Normals[s])
+
+                            let cloth = near |> Array.minBy apart
+                            let gap = rest.Positions[cloth] - rest.Positions[s]
+                            let height = Vector3.Dot(gap, rest.Normals[s])
+
+                            if
+                                height > 0.003f
+                                && height < 0.03f
+                                && Vector3.Dot(rest.Normals[cloth], rest.Normals[s]) > 0.5f
+                                && (gap - rest.Normals[s] * height).Length() < 0.01f
+                            then
+                                s, cloth
+                        | None -> () ]
+
+              Expect.isGreaterThan covered.Length 50 "the shoulders and neck lie under the shirt"
+
+              for id, body in
+                  [ 21, physique 174 82 16 34
+                    22, physique 188 96 19 28
+                    23, physique 184 66 6 18 ] do
+                  let worn = positions (build id body)
+
+                  let through =
+                      covered
+                      |> List.map (fun (s, c) -> Vector3.Dot(worn[c] - worn[s], rest.Normals[s]))
+                      |> List.filter (fun height -> height <= 0.0f)
+
+                  Expect.isEmpty
+                      through
+                      $"{body.HeightCm} cm, {body.WeightKg} kg: no skin comes through; {through.Length} of {covered.Length} do, worst {through |> List.fold min 0.0f}"
+
+          testCase "in every authored movement, what a garment covers stays within what the renderer can put behind it"
+          <| fun _ ->
+              // The pack marks what each garment covers and the shader draws that much further away, so the cloth wins the
+              // pixel. That only holds while no pose brings skin, or the shorts under the shirt, out past it by more.
+              let asset = character.Value
+              let drawn = asset.Batches[0].Vertices
+              let world = CharacterPose.createScratch asset
+              let palette = Array.create asset.JointCount Matrix4x4.Identity
+
+              let skinned (places: Vector3[]) vertex =
+                  let v = drawn[vertex]
+
+                  let turn, place =
+                      [ v.Weights.X, v.Joints.X
+                        v.Weights.Y, v.Joints.Y
+                        v.Weights.Z, v.Joints.Z
+                        v.Weights.W, v.Joints.W ]
+                      |> List.fold
+                          (fun (turn, place) (weight, joint) ->
+                              let bone = palette[int joint]
+
+                              turn + weight * Vector3.TransformNormal(asset.Surface.Normals[vertex], bone),
+                              place + weight * Vector3.Transform(places[vertex], bone))
+                          (Vector3.Zero, Vector3.Zero)
+
+                  place, Vector3.Normalize turn
+
+              let range (first, count) = [| first .. first + count - 1 |]
+              let isTucked vertex = drawn[vertex].Color.X > 0.99f
+
+              let tuckedOf node =
+                  range (vertexRange node) |> Array.filter isTucked
+
+              /// The shorts' lining and waistband edge face the body, where no camera sees them.
+              let facesOut vertex =
+                  let place = asset.Surface.Positions[vertex]
+                  Vector3.Dot(Vector3.Normalize(Vector3(place.X, 0.0f, place.Z)), asset.Surface.Normals[vertex]) > 0.5f
+
+              /// A sleeve covers the arm and never the ribs it swings past, so each is measured against its own.
+              let onArm vertex =
+                  let v = drawn[vertex]
+
+                  let joint =
+                      [ v.Weights.X, v.Joints.X; v.Weights.Y, v.Joints.Y; v.Weights.Z, v.Joints.Z ]
+                      |> List.maxBy fst
+                      |> snd
+
+                  let name = asset.Rig.Names[asset.Rig.JointNodes[int joint]]
+
+                  name.StartsWith "upper_arm"
+                  || name.StartsWith "elbow"
+                  || name.StartsWith "forearm"
+
+              let layers =
+                  [ "skin", tuckedOf "FE Skin", [| "FE Jersey"; "FE Shorts"; "FE Socks"; "FE Boots" |]
+                    "shorts",
+                    range (vertexRange "FE Shorts")
+                    |> Array.filter (fun s -> drawn[s].Color.X > 0.02f && facesOut s),
+                    [| "FE Jersey" |] ]
+                  |> List.map (fun (name, tucked, garments) ->
+                      let cloth = garments |> Array.collect (vertexRange >> range)
+                      Expect.isGreaterThan tucked.Length 150 $"the kit covers a good part of the {name}"
+                      name, tucked, Array.map onArm tucked, cloth, Array.map onArm cloth)
+
+              // How far each covered point stands out past the nearest cloth that faces within 60 degrees of its way: the
+              // lining faces it, and the cloth under a sleeve faces the ground beside the flank.
+              let past places (tucked: int[]) (tuckedOnArm: bool[]) cloth (clothOnArm: bool[]) =
+                  let worn = cloth |> Array.Parallel.map (skinned places)
+
+                  tucked
+                  |> Array.Parallel.mapi (fun row s ->
+                      let at, normal = skinned places s
+                      let mutable nearest = Single.MaxValue
+                      let mutable height = 0.0f
+
+                      for index = 0 to worn.Length - 1 do
+                          let place, outward = worn[index]
+                          let distance = Vector3.DistanceSquared(place, at)
+
+                          if
+                              distance < nearest
+                              && clothOnArm[index] = tuckedOnArm[row]
+                              && Vector3.Dot(outward, normal) > 0.5f
+                          then
+                              nearest <- distance
+                              height <- Vector3.Dot(at - place, outward)
+
+                      // The mark fades in from the hem, and with it how far the renderer moves the point back.
+                      height - drawn[s].Color.X * AthleteMaterial.tuckDepth)
+
+              let bodies =
+                  [ "the base body", asset.Surface.Positions
+                    "a strong 96 kg", positions (build 22 (physique 188 96 19 28))
+                    "a slight 66 kg", positions (build 23 (physique 184 66 6 18)) ]
+
+              for KeyValue(name, clip) in asset.Clips do
+                  for step in 0..3 do
+                      CharacterPose.sampleInto asset clip (clip.Duration * float step / 4.0) world palette 0
+
+                      for body, places in bodies do
+                          for layer, tucked, tuckedOnArm, cloth, clothOnArm in layers do
+                              Expect.isLessThan
+                                  (past places tucked tuckedOnArm cloth clothOnArm |> Array.max)
+                                  0.0f
+                                  $"{body}, {name} at {step} quarters: metres of {layer} left in front of the cloth over it"
+
+          testCase "packed normals come back within a twentieth of a degree"
+          <| fun _ ->
+              let unpack (packed: uint32) =
+                  let part shift =
+                      max -1.0f (float32 (int16 (packed >>> shift)) / 32767.0f)
+
+                  let x, y = part 0, part 16
+                  let z = 1.0f - abs x - abs y
+                  let fold = max -z 0.0f
+
+                  Vector3.Normalize(
+                      Vector3((if x >= 0.0f then x - fold else x + fold), (if y >= 0.0f then y - fold else y + fold), z)
+                  )
+
+              for i in 0..199 do
+                  let z = 1.0f - 2.0f * (float32 i + 0.5f) / 200.0f
+                  let around = 2.399963f * float32 i
+                  let r = MathF.Sqrt(1.0f - z * z)
+                  let normal = Vector3(r * MathF.Cos around, r * MathF.Sin around, z)
+
+                  Expect.isGreaterThan
+                      (Vector3.Dot(normal, unpack (AthleteShape.packNormal normal)))
+                      0.9999996f
+                      $"{normal}" ]

@@ -124,8 +124,8 @@ type MatchPlayerIdentity =
         Id: FootballEngine.PlayerId
         Name: string
         IsGoalkeeper: bool
-        /// Stature in centimetres and what the viewer draws; presentation only, the match never reads them.
-        HeightCm: int
+        /// His body and what the viewer draws; presentation only, the match never reads them.
+        Physique: FootballEngine.Domain.PlayerPhysique
         Look: FootballEngine.Domain.PlayerLook
     }
 

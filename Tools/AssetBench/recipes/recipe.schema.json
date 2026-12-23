@@ -5,11 +5,13 @@
   "description": "One athlete for the asset bench: stature, weight, look and kit, in the keys a mod's player and club use. ResolvedWorldData.parseAppearanceRecipe is the authority; this schema mirrors it for editors.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["Name", "Height", "Weight", "Kit"],
+  "required": ["Name", "Height", "Weight", "Strength", "Age", "Kit"],
   "properties": {
     "Name": { "type": "string", "minLength": 1 },
     "Height": { "type": "integer", "minimum": 145, "maximum": 220, "description": "Centimetres." },
-    "Weight": { "type": "integer", "minimum": 45, "maximum": 130, "description": "Kilograms; with Height it picks the build when Look.Build is absent." },
+    "Weight": { "type": "integer", "minimum": 45, "maximum": 130, "description": "Kilograms." },
+    "Strength": { "type": "integer", "minimum": 1, "maximum": 20, "description": "The player attribute; at the same weight a stronger body is more muscular." },
+    "Age": { "type": "integer", "minimum": 15, "maximum": 45, "description": "Years." },
     "Look": {
       "type": "object",
       "additionalProperties": false,
@@ -22,7 +24,6 @@
         "BootColour": { "$ref": "#/$defs/colour" },
         "BootAccent": { "$ref": "#/$defs/colour" },
         "Sleeves": { "enum": ["short", "long"] },
-        "Build": { "enum": ["slim", "lean", "athletic", "stocky", "heavy"] },
         "ShirtNumber": { "type": "integer", "minimum": 1, "maximum": 99 }
       }
     },

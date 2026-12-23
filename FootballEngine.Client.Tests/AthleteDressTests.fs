@@ -31,9 +31,13 @@ let private player id goalkeeper number : MatchPlayerIdentity =
     { Id = PlayerId id
       Name = $"Player {id}"
       IsGoalkeeper = goalkeeper
-      HeightCm = 180
+      Physique =
+        { HeightCm = 180
+          WeightKg = 75
+          Strength = 12
+          Age = 26 }
       Look =
-        { PlayerLook.derive LookProfile.neutral (PlayerId id) 180 75 with
+        { PlayerLook.derive LookProfile.neutral (PlayerId id) with
             ShirtNumber = number } }
 
 let private kit primary secondary : ClubKit =
@@ -78,7 +82,7 @@ let tests =
                   dress.ClashDistance
                   "an alternate kit apart from the home shirt"
 
-          testCase "every look the domain can name has a part, a colour or a build in the pack"
+          testCase "every look the domain can name has a part or a colour in the pack"
           <| fun _ ->
               let dress = catalogue.Value
 
@@ -91,9 +95,6 @@ let tests =
               for beard in PlayerLook.beardStyles do
                   Expect.isTrue (dress.Beards.ContainsKey beard) $"{beard} has a rule"
 
-              for build in PlayerLook.builds do
-                  Expect.isTrue (dress.Builds.ContainsKey build) $"{build} has a girth"
-
               Expect.equal
                   dress.SkinTones.Length
                   (PlayerLook.DarkestSkin - PlayerLook.LightestSkin + 1)
@@ -105,7 +106,7 @@ let tests =
               let parts = manifestParts.Value
 
               let look =
-                  { PlayerLook.derive LookProfile.neutral (PlayerId 9) 195 89 with
+                  { PlayerLook.derive LookProfile.neutral (PlayerId 9) with
                       HairStyle = Bun
                       BeardStyle = FullBeard
                       Sleeves = LongSleeves }
@@ -130,7 +131,9 @@ let tests =
               let slots = Array.create SceneRoot.count ValueNone
 
               let athlete =
-                  { Look = PlayerLook.derive LookProfile.neutral (PlayerId 3) 180 75
+                  { Id = PlayerId 3
+                    Physique = (player 3 false None).Physique
+                    Look = PlayerLook.derive LookProfile.neutral (PlayerId 3)
                     Outfit = MatchDress.outfit dress (kit "#1B2A57" "#E8B92E") }
 
               slots[5] <- ValueSome athlete

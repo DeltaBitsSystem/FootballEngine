@@ -117,22 +117,44 @@ module PlayerGen =
         | AMC
         | ST -> if bernoulli 0.80 then Right else Left
 
-    let private heightWeightFor (position: Position) =
-        match position with
-        | GK -> normalInt 185.0 5.0 175 200, normalInt 82.0 5.0 72 95
-        | DC -> normalInt 182.0 5.0 172 195, normalInt 78.0 5.0 68 90
-        | DL
-        | DR -> normalInt 178.0 4.0 168 190, normalInt 74.0 4.0 64 84
-        | WBL
-        | WBR -> normalInt 177.0 4.0 167 190, normalInt 73.0 4.0 63 83
-        | DM -> normalInt 180.0 5.0 170 192, normalInt 76.0 5.0 66 86
-        | MC
-        | ML
-        | MR -> normalInt 178.0 5.0 168 192, normalInt 75.0 5.0 65 85
-        | AMC -> normalInt 175.0 5.0 165 188, normalInt 71.0 4.0 61 81
-        | AML
-        | AMR -> normalInt 174.0 5.0 164 186, normalInt 70.0 4.0 60 80
-        | ST -> normalInt 180.0 6.0 168 196, normalInt 76.0 5.0 66 88
+    // Stature by position and body-mass index of professional squads (Petri et al. 2024, Serie A: keepers near 193 cm,
+    // defenders 186, midfielders 179, forwards 185, mean index 23.3), drawn a little shorter because generated leagues
+    // reach far below the top division. Weight follows stature: drawn apart, tall players came out skeletal and short
+    // ones round.
+    let private bodyFor (position: Position) (age: int) (authoredHeight: int option) (authoredWeight: int option) =
+        let stature, spread, massIndex =
+            match position with
+            | GK -> 190.0, 4.5, 23.3
+            | DC -> 187.0, 4.5, 23.4
+            | DL
+            | DR -> 179.0, 4.5, 23.1
+            | WBL
+            | WBR -> 178.0, 4.5, 23.0
+            | DM -> 182.0, 5.0, 23.3
+            | MC
+            | ML
+            | MR -> 179.0, 5.0, 23.1
+            | AMC -> 177.0, 5.0, 22.9
+            | AML
+            | AMR -> 176.0, 5.0, 22.8
+            | ST -> 184.0, 5.5, 23.6
+
+        // Both are always drawn, so what a mod states about a player moves nobody else's dice.
+        let drawn =
+            normalInt stature spread (int (stature - 2.6 * spread)) (int (stature + 2.6 * spread))
+
+        let height = authoredHeight |> Option.defaultValue drawn
+
+        // A frame fills out until the early twenties.
+        let growing = 0.35 * float (max 0 (21 - age))
+        let metres = float height / 100.0
+        let index = massIndex - growing
+        let weigh index = index * metres * metres
+
+        let weight =
+            normalInt (weigh index) (weigh 1.1) (int (weigh (index - 2.6))) (int (weigh (index + 2.8)))
+
+        height, authoredWeight |> Option.defaultValue weight
 
     /// The points a country's academies add to an attribute's mean, by the group of qualities it belongs to.
     let private cultureShift (culture: PlayingCulture) (attribute: string) =
@@ -253,7 +275,7 @@ module PlayerGen =
             + (1.0 - population.GeneratedMaturityStartShare) * progress
 
         let currentSkill = int (round (float peakSkill * maturity))
-        let height, weight = heightWeightFor position
+        let height, weight = bodyFor position age None None
 
         { Id = id
           Name = randomName countryData.Names
@@ -263,7 +285,7 @@ module PlayerGen =
           PreferredFoot = preferredFootFor position
           Height = height
           Weight = weight
-          Look = PlayerLook.derive countryData.Appearance id height weight
+          Look = PlayerLook.derive countryData.Appearance id
           Physical = buildPhysical (attributeBiasFor countryData.Culture position currentSkill)
           Technical = buildTechnical (attributeBiasFor countryData.Culture position currentSkill)
           Mental = buildMental countryData.Culture currentSkill
@@ -306,9 +328,7 @@ module PlayerGen =
         (year: int)
         : Player =
         let currentSkill = entry.Rating * 2
-        let generatedHeight, generatedWeight = heightWeightFor entry.Position
-        let height = entry.Height |> Option.defaultValue generatedHeight
-        let weight = entry.Weight |> Option.defaultValue generatedWeight
+        let height, weight = bodyFor entry.Position entry.Age entry.Height entry.Weight
 
         { Id = id
           Name = entry.Name
@@ -320,7 +340,7 @@ module PlayerGen =
             |> Option.defaultWith (fun () -> preferredFootFor entry.Position)
           Height = height
           Weight = weight
-          Look = PlayerLookEntry.resolve countryData.Appearance id height weight entry.Look
+          Look = PlayerLookEntry.resolve countryData.Appearance id entry.Look
           Physical = buildPhysical (attributeBiasFor countryData.Culture entry.Position currentSkill)
           Technical = buildTechnical (attributeBiasFor countryData.Culture entry.Position currentSkill)
           Mental = buildMental countryData.Culture currentSkill

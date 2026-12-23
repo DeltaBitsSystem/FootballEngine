@@ -9,9 +9,12 @@ open FootballEngine.Client.Views.Components
 /// looks. Pure: the renderer packs it into the dress buffer whenever the players on the pitch change.
 type FixtureDress =
     { Players: Map<PlayerId, DressedAthlete>
-      Officials: DressedAthlete }
+      Officials: DressedAthlete[] }
 
 module MatchDress =
+    /// The stature the officials' motion is evaluated at (PhysicalMorphology.standard).
+    let private officialHeight = 180
+
     let private kitOf (identity: ClubMatchIdentity) =
         identity.Kit
         |> Option.defaultWith (fun () -> ClubIdentity.generatedKit identity.Name)
@@ -131,7 +134,9 @@ module MatchDress =
                 let outfit = if player.IsGoalkeeper then keeperKit else kit
 
                 player.Id,
-                { Look = player.Look
+                { Id = player.Id
+                  Physique = player.Physique
+                  Look = player.Look
                   Outfit =
                     { outfit with
                         Number = numbers[player.Id] } })
@@ -150,19 +155,29 @@ module MatchDress =
                 (team fixture.AwayLineup (outfit catalogue away) (outfit catalogue awayKeeper))
             |> Map.ofArray
           Officials =
-            { Look =
-                { HairStyle = officials.Hair
-                  HairColour = officials.HairColour
-                  BeardStyle = CleanShaven
-                  SkinTone = officials.SkinTone
-                  BootColour = officials.Boots
-                  BootAccent = officials.Boots
-                  Sleeves = ShortSleeves
-                  Build = Athletic
-                  ShirtNumber = None }
-              Outfit =
-                { outfit catalogue officialKit with
-                    Socks = AthleteDress.linear officials.Dark } } }
+            Array.init SceneRoot.officialCount (fun official ->
+                // No official exists in the world, so three men are drawn from the match: each crew looks its own, and
+                // the same match always has the same one. Negative ids keep them apart from every player.
+                let id = PlayerId(-(int fixture.MatchId * SceneRoot.officialCount + official + 1))
+
+                let between low high salt =
+                    low + int (PlayerLook.chance id salt * float32 (high - low + 1))
+
+                { Id = id
+                  // Referees are fit but not athletes: lighter than a player of their height, and older.
+                  Physique =
+                    { HeightCm = officialHeight
+                      WeightKg = between 70 80 90u
+                      Strength = between 7 12 91u
+                      Age = between 31 45 92u }
+                  Look =
+                    { PlayerLook.derive LookProfile.neutral id with
+                        BootColour = officials.Boots
+                        BootAccent = officials.Boots
+                        Sleeves = ShortSleeves }
+                  Outfit =
+                    { outfit catalogue officialKit with
+                        Socks = AthleteDress.linear officials.Dark } }) }
 
     /// One entry per scene root: the players by their visual slot, the officials after them, nothing elsewhere.
     let slots (dress: FixtureDress) (players: RenderPlayer array) : DressedAthlete voption[] =
@@ -177,7 +192,7 @@ module MatchDress =
                 | None -> ()
 
         for official in 0 .. SceneRoot.officialCount - 1 do
-            slots[SceneRoot.officialFirst + official] <- ValueSome dress.Officials
+            slots[SceneRoot.officialFirst + official] <- ValueSome dress.Officials[official]
 
         slots
 

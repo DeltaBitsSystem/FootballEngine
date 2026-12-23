@@ -1,0 +1,18 @@
+{
+  "Name": "Thin teenager",
+  "Height": 184,
+  "Weight": 68,
+  "Strength": 6,
+  "Age": 17,
+  "Look": {
+    "HairStyle": "quiff",
+    "Beard": "clean",
+    "SkinTone": 2,
+    "Sleeves": "short"
+  },
+  "Kit": {
+    "Primary": "#1B2A57",
+    "Secondary": "#F2F2EE",
+    "Pattern": "Plain"
+  }
+}

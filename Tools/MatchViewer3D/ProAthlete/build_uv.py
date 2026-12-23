@@ -4,8 +4,8 @@ blender -b --python-exit-code 1 --python Tools/MatchViewer3D/ProAthlete/build_uv
 Reads Pro-Athlete/styles.blend, writes Pro-Athlete/uv.blend and surface-sample.npz (consumed by paint_atlas.py).
 
 The atlas holds neutral shading and masks, not team colours, so all sixteen tiles are geometry or glyphs
-(ATLAS_TILES in common.py). The face has a tile of its own: close cameras read it, and sharing the body's tile left
-it about 450 px across. Each hair style owns a quarter tile, because the painter works from 3D positions and two
+(ATLAS_TILES in common.py). The face, the arms and the legs have a tile each: they are the skin a camera sees, and
+sharing one tile left the face about 450 px across and a thigh too coarse for its muscles. Each hair style owns a quarter tile, because the painter works from 3D positions and two
 styles in one place would paint over each other.
 """
 import importlib.util, json, math, sys
@@ -23,7 +23,7 @@ BASE = ['FE Skin', 'FE Eyes', 'FE Jersey', 'FE Shorts', 'FE Socks', 'FE Boots']
 PARTS = [p['object'] for p in STYLES['parts']]
 objs = [bpy.data.objects[n] for n in BASE + PARTS]
 TILE = {name: i for i, name in enumerate(C.ATLAS_TILES)}
-# Island density multiplier on the body tile: hands are the next thing close cameras read after the face.
+# Island density multiplier on the arm tile: hands are the next thing close cameras read after the face.
 HAND_DENSITY = 1.5
 QUARTERS = [(0, 0), (.5, 0), (0, .5), (.5, .5)]
 
@@ -70,28 +70,31 @@ def uv_islands(bm, uv, faces):
 
 
 def skin_split():
-    """Body and face faces of the skin; an island goes to the face tile when it is mostly head or neck."""
+    """The skin's faces by tile. An island goes to the face tile when it is mostly head; the rest splits by the bone that
+    carries it, so the shoulder and the hip gain a seam, which the kit covers."""
     o = bpy.data.objects['FE Skin']
     bm = bmesh.new(); bm.from_mesh(o.data)
     uv = bm.loops.layers.uv['Atlas']; dl = bm.verts.layers.deform.active
     gid = {g.name: g.index for g in o.vertex_groups}
     head_ids = {gid['head']}
-    hand_ids = {gid[n] for n in gid if n.startswith(('hand.', 'thumb', 'index', 'middle', 'ring', 'little'))}
-    face, hand = set(), {}
+    hand_names = ('hand.', 'thumb', 'index', 'middle', 'ring', 'little')
+    ids = lambda *names: {gid[n] for n in gid if n.startswith(names)}
+    hand_ids, arm_ids = ids(*hand_names), ids('upper_arm', 'forearm', 'elbow_support', *hand_names)
+    leg_ids = ids('thigh', 'shin', 'knee_support', 'foot', 'toe')
+    tiles, hand = {}, {}
     for island in uv_islands(bm, uv, bm.faces):
         verts = {v for f in island for v in f.verts}
         head = np.mean([sum(w for g, w in v[dl].items() if g in head_ids) for v in verts])
         hand_w = np.mean([sum(w for g, w in v[dl].items() if g in hand_ids) for v in verts])
         for f in island:
-            if head > .5:
-                face.add(f.index)
-            else:
-                hand[f.index] = hand_w
+            share = lambda ids: np.mean([sum(w for g, w in v[dl].items() if g in ids) for v in f.verts])
+            tiles[f.index] = 'face' if head > .5 else 'arm' if share(arm_ids) > .5 else 'leg' if share(leg_ids) > .5 else 'skin'
+            hand[f.index] = hand_w
     bm.free()
-    return face, hand
+    return tiles, hand
 
 
-FACE, HAND = skin_split()
+SKIN_TILES, HAND = skin_split()
 
 
 def layout(members, tile, rect=(0, 0, 1, 1), mode='project', density=None):
@@ -148,8 +151,9 @@ for name in ('jersey', 'shorts', 'socks', 'trim'):
     layout(members, TILE[name])
 layout({by_name['FE Boots']: lambda o, f: material_tile(o, o.data.polygons[f.index]) == 'boots'}, TILE['boots'])
 layout({by_name['FE Eyes']: lambda o, f: True}, TILE['eyes'])
-layout({by_name['FE Skin']: lambda o, f: f.index not in FACE}, TILE['skin'], mode='skin', density=HAND)
-layout({by_name['FE Skin']: lambda o, f: f.index in FACE}, TILE['face'], mode='skin')
+for name in ('skin', 'face', 'arm', 'leg'):
+    layout({by_name['FE Skin']: lambda o, f, name=name: SKIN_TILES[f.index] == name}, TILE[name], mode='skin',
+           density=HAND if name == 'arm' else None)
 hair = [p for p in STYLES['parts'] if p['kind'] == 'hair']
 hair_tiles = [i for i, n in enumerate(C.ATLAS_TILES) if n == 'hair']
 for k, part in enumerate(hair):
@@ -163,7 +167,7 @@ for part in (p for p in STYLES['parts'] if p['kind'] == 'sleeve'):
 
 # Surface sample: triangles in glTF UV space with rest positions, normals and authored attributes.
 landmarks = json.loads((C.OUT / 'body-report.json').read_text())['landmarks']
-sample, report = {}, {'faceTriangles': len(FACE)}
+sample, report = {}, {'skinTriangles': {n: list(SKIN_TILES.values()).count(n) for n in ('skin', 'face', 'arm', 'leg')}}
 for o in objs:
     me = o.data
     me.calc_loop_triangles()
@@ -188,7 +192,7 @@ for o in objs:
             sample[f'{key}_{a.name}'] = vals[verts]
     report[o.name] = {'triangles': len(tris), 'tiles': sorted(set(int(t) for t in tile))}
     assert uvs.min() >= 0 and uvs.max() <= 1, o.name
-    assert not any(C.ATLAS_TILES[t] in ('numerals', 'unused') for t in tile), o.name
+    assert 'numerals' not in {C.ATLAS_TILES[t] for t in tile}, o.name
 sample['objects'] = np.array(json.dumps([C.sample_key(o.name) for o in objs]))
 sample['landmarks'] = np.array(json.dumps(landmarks))
 np.savez_compressed(C.OUT / 'surface-sample.npz', **sample)

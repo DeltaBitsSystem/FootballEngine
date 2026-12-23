@@ -73,6 +73,11 @@ type private Chain(start: int, joints: int) =
     /// or trembles never flips him between the two.
     member val Standing = 0.0f with get, set
     member val StandingBefore = 0.0f with get, set
+    /// How far he has stood up into his resting carriage and how closed his hands are, at FeetTick and the tick before.
+    member val Hang = 0.0f with get, set
+    member val HangBefore = 0.0f with get, set
+    member val Grip = 0.0f with get, set
+    member val GripBefore = 0.0f with get, set
     member val Root = RootState.Zero with get, set
 
     /// The ball each foot is after or has just played (Tick -1 for none), and how far it is into reaching it at
@@ -147,6 +152,9 @@ type MotionMatcher
                 ConstraintSolve.ankleFrame bindWorld rig.RightLeg,
                 rest rig.LeftLeg leftToe,
                 rest rig.RightLeg rightToe)
+
+    let carriage = Carriage.Create(config.Carriage, rig)
+    let eased (u: float32) = u * u * (3.0f - 2.0f * u)
 
     let mutable lastStay = 0.0f
     let mutable lastBest = 0.0f
@@ -880,6 +888,37 @@ type MotionMatcher
                     Math.Clamp(still, chain.Standing - rate, chain.Standing + rate)
 
             let standing = chain.Standing * chain.Standing * (3.0f - 2.0f * chain.Standing)
+
+            // A straight leg under upright hips cannot reach out to a ball: he has bent his knees before he plays it.
+            let striking =
+                let near foot =
+                    let away = float32 (chain.Balls[foot].Tick - tick) * animation.TickSeconds
+                    away <= 1.5f * config.Carriage.ReleaseSeconds && away >= 0.0f
+
+                near 0 || near 1
+
+            let struct (hang, grip) =
+                // A throw or a fall takes the body over by its own blend when it is posed. Letting go here as well, from
+                // the tick it was planned, moved him before it began and after it was over.
+                if plan.Root.Guard <> GuardStance.Relaxed then
+                    struct (0.0f, config.Carriage.GuardGrip)
+                elif striking then
+                    struct (0.0f, config.Carriage.RunningGrip)
+                else
+                    struct (still, Single.Lerp(config.Carriage.RunningGrip, config.Carriage.RestingGrip, still))
+
+            chain.HangBefore <- chain.Hang
+            chain.GripBefore <- chain.Grip
+
+            if chain.FeetTick <= chain.Start then
+                chain.Hang <- hang
+                chain.Grip <- grip
+            else
+                let rate = animation.TickSeconds / config.Carriage.BlendSeconds
+                let release = animation.TickSeconds / config.Carriage.ReleaseSeconds
+                chain.Hang <- Math.Clamp(hang, chain.Hang - (if striking then release else rate), chain.Hang + rate)
+                chain.Grip <- Math.Clamp(grip, chain.Grip - rate, chain.Grip + rate)
+
             let character = Character.ofSeed plan.Seed
             let halfWidth = 0.5f * (config.AlertStanceWidth + character.StanceWidth) * stature
             let stagger = 0.5f * character.Bias * config.IdleStanceStagger * stature
@@ -889,6 +928,15 @@ type MotionMatcher
 
             let frame = frameAt chain time
             poseInto chain frame time stature scratch.GoalLocal
+            // The hips the feet answer to are the ones he stands on, not the captured crouch.
+            carriage.Stand(
+                scratch.GoalLocal,
+                Repose.at config.Carriage plan.Seed (time * animation.TickSeconds),
+                stature,
+                eased chain.Hang,
+                1.0f
+            )
+
             MotionFeatures.forward rig scratch.GoalLocal scratch.GoalWorld
             let world = scratch.GoalWorld
 
@@ -1035,7 +1083,11 @@ type MotionMatcher
                     let toSole = state.Position - goal.Hip
                     let distance = toSole.Length()
                     let vertical = max 0.5f (-toSole.Y / max distance 1e-5f)
-                    let limit = goal.Reach - config.StanceSlack * stature
+
+                    let slack =
+                        Single.Lerp(config.StanceSlack, config.Carriage.KneeSlack, eased chain.Hang)
+
+                    let limit = goal.Reach - slack * stature
                     need <- max need (landing * (distance - limit) / vertical)
 
             chain.SinkBefore <- chain.Sink
@@ -1136,7 +1188,8 @@ type MotionMatcher
             scratch: PoseScratch,
             palette: Matrix4x4[],
             offset: int,
-            ?gesture: OfficialGesture
+            ?gesture: OfficialGesture,
+            ?body: RigBody
         ) : MatchedPose voption =
         let actor = plan.Root.Actor
         let stature = plan.Root.Morphology.Height / 1.8f
@@ -1155,6 +1208,21 @@ type MotionMatcher
 
             let uprightInit = 1.0f - BodyFall.fallWeight animation now plan.Body
             let airInit = BodyFall.airborneWeight rootPosition.Y
+            let throwFade = 1.0f - PoseEvaluation.throwMix animation now plan.Hands
+
+            let rested =
+                eased (Single.Lerp(main.HangBefore, main.Hang, time.Fraction))
+                * uprightInit
+                * (1.0f - airInit)
+
+            // Before the lean and the gaze, which turn the upright trunk as they do the captured one.
+            carriage.Stand(
+                mainLocal,
+                Repose.at config.Carriage plan.Seed (now * animation.TickSeconds),
+                stature,
+                rested,
+                throwFade
+            )
 
             MotionBiomechanics.apply
                 config.Posture
@@ -1178,9 +1246,14 @@ type MotionMatcher
 
                 standing * standing * (3.0f - 2.0f * standing)
 
-            let idleAlert = stillness * uprightInit * (1.0f - airInit)
+            // The sway and the lifted hands belong to the ready crouch; a man at rest shifts his weight instead.
+            let idleAlert = stillness * uprightInit * (1.0f - airInit) * (1.0f - rested)
 
-            let throwFade = 1.0f - PoseEvaluation.throwMix animation now plan.Hands
+            // A hand that points or holds a ball is open.
+            match defaultArg gesture OfficialGesture.NoGesture with
+            | OfficialGesture.NoGesture ->
+                carriage.Close(mainLocal, Single.Lerp(main.GripBefore, main.Grip, time.Fraction) * throwFade)
+            | _ -> ()
 
             let twoPi = 6.2831853f
             let seconds = now * animation.TickSeconds
@@ -1272,6 +1345,16 @@ type MotionMatcher
 
                 { state with
                     Weight = state.Weight * uprightInit * (1.0f - airInit) }
+
+            // His own shoulders, neck and arms go in once the pose is decided: the limbs below are then solved on them,
+            // so a hand still reaches the ball whatever the length of the arm.
+            match body with
+            | Some body ->
+                for node = 0 to mainLocal.Length - 1 do
+                    mainLocal[node] <-
+                        { mainLocal[node] with
+                            Translation = mainLocal[node].Translation + body.Offsets[node] * stature }
+            | None -> ()
 
             let world = scratch.World
             MotionFeatures.forward rig mainLocal world
@@ -1436,7 +1519,11 @@ type MotionMatcher
                     Pole = BodyFall.slidePole animation now plan.Body rig world 1 leg.Pole }
 
             let soft held =
-                (config.SoftReach + (config.LockedSoftReach - config.SoftReach) * held)
+                Single.Lerp(
+                    config.SoftReach + (config.LockedSoftReach - config.SoftReach) * held,
+                    config.Carriage.KneeSlack,
+                    rested * held
+                )
                 * stature
 
             // Height of the socket that stands the foot's lowest point (midfoot, ball, or the sole under the
@@ -1560,7 +1647,10 @@ type MotionMatcher
                         - soft ground
 
                     // The heel starts up a little before the leg is out of reach, or the last of it snaps the knee.
-                    let ease = 0.35f * config.SoftReach * stature
+                    let ease =
+                        0.35f
+                        * Single.Lerp(config.SoftReach, config.Carriage.KneeSlack, rested * ground)
+                        * stature
 
                     let over =
                         ease
@@ -1844,9 +1934,14 @@ type MotionMatcher
                 BodyFall.solveArmBlended rig world actor effector arm goal weight
             | ValueNone -> ()
 
+            let inverseBind =
+                match body with
+                | Some body -> body.InverseBind
+                | None -> rig.InverseBind
+
             for joint = 0 to rig.JointNodes.Length - 1 do
                 palette[offset + joint] <-
-                    rig.InverseBind[joint]
+                    inverseBind[joint]
                     * Matrix4x4.CreateScale(stature)
                     * world[rig.JointNodes[joint]]
 

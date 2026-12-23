@@ -2,6 +2,8 @@
   "Name": "Long-sleeved winger",
   "Height": 183,
   "Weight": 76,
+  "Strength": 9,
+  "Age": 22,
   "Look": {
     "HairStyle": "afro",
     "HairColour": "black",
@@ -10,7 +12,6 @@
     "BootColour": "#F2F2EE",
     "BootAccent": "#E2353B",
     "Sleeves": "long",
-    "Build": "lean",
     "ShirtNumber": 7
   },
   "Kit": {

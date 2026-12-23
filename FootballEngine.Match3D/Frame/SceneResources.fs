@@ -29,6 +29,7 @@ type SceneResources
         blendedPipeline: GpuRenderPipeline,
         kitInstances: GpuBuffer,
         dress: GpuBuffer,
+        bodies: GpuBuffer,
         boardStrips: GpuTexture,
         scoreboard: GpuTexture,
         shadows: Fenix.Engine.Render.WebGPU.DirectionalShadowPass,
@@ -226,6 +227,19 @@ type SceneResources
                 )
             )
 
+        // Whose body stands in each palette slot, rewritten with the dress. Slots start as the base body, so an athlete
+        // is never drawn as nothing.
+        let bodies =
+            let standard = AthleteShape.standard character.Surface
+
+            owner.Own(
+                gpu.CreateBufferWithData(
+                    "athlete bodies",
+                    (BufferUsage.Storage ||| BufferUsage.CopyDst),
+                    ReadOnlySpan(Array.concat (Array.create SceneRoot.paletteSlots standard))
+                )
+            )
+
         let atlas = character.Albedo.Levels[0]
 
         let albedo =
@@ -289,6 +303,7 @@ type SceneResources
               "SceneConstants",
               ShaderLibrary.constants
                   [ "CHARACTER_JOINT_COUNT", UInt(uint32 character.JointCount)
+                    "ATHLETE_VERTICES", UInt(uint32 character.Surface.Positions.Length)
                     "OFFICIAL_FIRST_ROOT", UInt(uint32 SceneRoot.officialFirst)
                     "OFFICIAL_ROOT_COUNT", UInt(uint32 SceneRoot.officialCount)
                     "OFFICIAL_PALETTE_SLOT", UInt(uint32 SceneRoot.officialPalette)
@@ -323,7 +338,8 @@ type SceneResources
                        BindGroupLayouts.storage 16u ShaderStage.Vertex true
                        BindGroupLayouts.textureArray 17u ShaderStage.Fragment
                        BindGroupLayouts.texture2d 18u ShaderStage.Fragment
-                       BindGroupLayouts.storage 19u (ShaderStage.Vertex ||| ShaderStage.Fragment) true |]
+                       BindGroupLayouts.storage 19u (ShaderStage.Vertex ||| ShaderStage.Fragment) true
+                       BindGroupLayouts.storage 20u ShaderStage.Vertex true |]
                 )
             )
 
@@ -403,7 +419,8 @@ type SceneResources
                        BindGroups.buffer 16u kitInstances
                        BindGroups.texture 17u boardStrips
                        BindGroups.texture 18u scoreboard
-                       BindGroups.buffer 19u dress |]
+                       BindGroups.buffer 19u dress
+                       BindGroups.buffer 20u bodies |]
                 )
             )
 
@@ -457,6 +474,7 @@ type SceneResources
             blendedPipeline,
             kitInstances,
             dress,
+            bodies,
             boardStrips,
             scoreboard,
             shadows,
@@ -491,6 +509,11 @@ type SceneResources
     member _.UploadBoardStrips(pixels: BoardPixels) = uploadBoard boardStrips pixels
     /// Called when the fixture or the players on the pitch change.
     member _.UploadDress(vectors: Vector4[]) = dress.Write(ReadOnlySpan vectors)
+
+    /// Replaces the body of one palette slot; called when somebody else takes it.
+    member _.UploadBody(slot: int, vertices: AthleteVertex[]) =
+        bodies.Write(ReadOnlySpan vertices, uint64 slot * uint64 vertices.Length * uint64 sizeof<AthleteVertex>)
+
     /// Called when the score, the minute or the goal takeover changes.
     member _.UploadScoreboard(pixels: BoardPixels) = uploadBoard scoreboard pixels
 

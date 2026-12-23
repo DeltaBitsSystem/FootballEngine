@@ -1,0 +1,18 @@
+{
+  "Name": "Tall keeper",
+  "Height": 193,
+  "Weight": 86,
+  "Strength": 14,
+  "Age": 29,
+  "Look": {
+    "HairStyle": "short",
+    "Beard": "stubble",
+    "SkinTone": 3,
+    "Sleeves": "short"
+  },
+  "Kit": {
+    "Primary": "#1B2A57",
+    "Secondary": "#F2F2EE",
+    "Pattern": "Plain"
+  }
+}

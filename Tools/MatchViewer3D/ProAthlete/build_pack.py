@@ -12,6 +12,8 @@ import hashlib, importlib.util, json, sys
 from pathlib import Path
 import bpy
 from mathutils import Quaternion, Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 sys.dont_write_bytecode = True
 spec = importlib.util.spec_from_file_location('pa_common', Path(__file__).with_name('common.py'))
@@ -77,6 +79,72 @@ for action in list(bpy.data.actions):
     bpy.data.actions.remove(action)
 for pb in rig.pose.bones:
     pb.rotation_mode = 'QUATERNION'
+
+
+def tuck_layers():
+    """How far under a garment every point of the layers below it lies, 0 in the open to 1 well past the opening.
+
+    The renderer draws what is tucked in behind the cloth whatever the pose does to either (StadiumScene.wgsl), so a
+    muscle that swells or a joint that twists cannot come out through the shirt."""
+    objects = {name: bpy.data.objects[f'FE {name}'] for name in ('Skin', 'Jersey', 'Shorts', 'Socks', 'Boots', 'Sleeve long')}
+    report = {}
+    for below, garments in (('Skin', ('Jersey', 'Shorts', 'Socks', 'Boots')), ('Shorts', ('Jersey',)), ('Sleeve long', ('Jersey',))):
+        me = objects[below].data
+        tuck = [0.0] * len(me.vertices)
+        for name in garments:
+            cloth = objects[name].data
+            points = [v.co.copy() for v in cloth.vertices]
+            faces = [tuple(p.vertices) for p in cloth.polygons]
+            tree = BVHTree.FromPolygons(points, faces)
+            inner = cloth.attributes.get('fe_inner')
+            if inner is not None:
+                edge = [d.value for d in cloth.attributes['fe_edge_dist'].data]
+            else:
+                # The boots are one sheet and keep their real opening.
+                uses = {}
+                for p in cloth.polygons:
+                    for key in p.edge_keys:
+                        uses[key] = uses.get(key, 0) + 1
+                rim = sorted({v for key, count in uses.items() if count == 1 for v in key})
+                near = KDTree(len(rim))
+                for i, v in enumerate(rim):
+                    near.insert(points[v], i)
+                near.balance()
+                edge = [near.find(p)[2] for p in points]
+            for v in me.vertices:
+                _, _, face, distance = tree.find_nearest(v.co, PACK['tuckReach'])
+                if face is None:
+                    continue
+                if inner is not None:
+                    # Skin under cloth meets its inner wall first; skin beside a garment meets the outer one.
+                    under = sum(inner.data[i].value for i in faces[face]) / len(faces[face]) >= .5
+                else:
+                    under = tree.ray_cast(v.co - v.normal * 1e-3, v.normal, PACK['tuckReach'])[0] is not None
+                if not under:
+                    continue
+                depth = sum(edge[i] for i in faces[face]) / len(faces[face])
+                # Skin shows for a finger's width inside an opening; one garment is hidden by another almost to its hem.
+                start, full = (PACK['tuckFrom'], PACK['tuckFullCloth']) if below != 'Skin' else (PACK['tuckFrom'], PACK['tuckFull'])
+                t = min(1.0, max(0.0, (depth - start) / (full - start)))
+                tuck[v.index] = max(tuck[v.index], t * t * (3 - 2 * t))
+        walls = me.attributes.get('fe_inner')
+        if walls is not None:
+            # Both walls of a cloth move back together, or its lining would come out in front of its face.
+            faces_out = [v for v in me.vertices if walls.data[v.index].value < .5]
+            near = KDTree(len(faces_out))
+            for v in faces_out:
+                near.insert(v.co, v.index)
+            near.balance()
+            for v in me.vertices:
+                if walls.data[v.index].value >= .5:
+                    tuck[v.index] = tuck[near.find(v.co)[1]]
+        layer = me.attributes.new('_TUCK', 'FLOAT', 'POINT')
+        layer.data.foreach_set('value', tuck)
+        report[below] = sum(t > .5 for t in tuck)
+    return report
+
+
+tucked = tuck_layers()
 scene.render.fps = 60
 clips = motion.author_clips(scene, rig)
 scene.frame_set(0)
@@ -108,7 +176,7 @@ bpy.ops.export_scene.gltf(filepath=str(glb), export_format='GLB', use_selection=
                           export_animations=True, export_skins=True, export_animation_mode='ACTIONS',
                           export_force_sampling=True, export_frame_range=False, export_yup=True, export_apply=False,
                           export_influence_nb=4, export_all_influences=False, export_morph=False,
-                          export_texcoords=True, export_normals=True, export_attributes=False, export_image_format='NONE')
+                          export_texcoords=True, export_normals=True, export_attributes=True, export_image_format='NONE')
 bpy.context.preferences.filepaths.save_version = 0
 bpy.ops.wm.save_as_mainfile(filepath=str(C.OUT / 'player-source.blend'))
 
@@ -142,5 +210,5 @@ geometry = geometry_mod.derive(glb)
 manifest = json.loads((C.OUT / 'player-motion.json').read_text())
 manifest.update(schemaVersion=4, rigSchemaVersion=2, rigGeometry=geometry)
 (C.OUT / 'player-motion.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n')
-print('PACK_BUILT', json.dumps({'clips': len(clips), 'glbBytes': glb.stat().st_size, 'sockets': geometry['sockets'],
+print('PACK_BUILT', json.dumps({'clips': len(clips), 'glbBytes': glb.stat().st_size, 'tucked': tucked, 'sockets': geometry['sockets'],
                                 'motionSource': str(motion_path)}), flush=True)

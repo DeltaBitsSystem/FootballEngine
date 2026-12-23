@@ -17,8 +17,8 @@ module AthleteMaterial =
         [| "jersey"; "shorts"; "socks"; "skin"; "hair"; "boots"; "trim"; "eyes" |]
 
     /// The shading material of each of the sixteen atlas tiles, row by row, as the pack's manifest lists them
-    /// ("none" tiles hold no geometry: two spare tiles and the shirt numerals). The upper row pair keeps the material
-    /// order; the lower adds the face, the hair styles and the long sleeves.
+    /// ("none" holds no geometry: the shirt numerals). The upper row pair keeps the material order; the lower adds the
+    /// face, the hair styles, the long sleeves, the arms and the legs.
     let tileMaterials =
         [| "jersey"
            "shorts"
@@ -33,8 +33,8 @@ module AthleteMaterial =
            "hair"
            "hair"
            "jersey"
-           "none"
-           "none"
+           "skin"
+           "skin"
            "none" |]
 
     // Identity comes from the authored tile containing the triangle, never from kit or skin colours.
@@ -47,23 +47,12 @@ module AthleteMaterial =
         | Some index -> ValueSome(enum<AthleteMaterial> (16 + index))
         | None -> ValueNone
 
-    /// The material sits in the low byte of a vertex's surface word; the bits above it are flags.
-    [<Literal>]
-    let MaterialBits = 8
+    /// What a garment covers is drawn this much farther from the camera than it is, in metres, so it loses to the cloth
+    /// even where a pose brings it out. More than this and the far wall of a sleeve would hide the arm inside it.
+    let tuckDepth = 0.03f
 
-    /// Cloth whose normal faces the body: the inside of a hem, collar or cuff. Build moves it against its normal, so
-    /// the inner layer of a garment follows the outer one instead of crossing it on a slim player.
-    [<Literal>]
-    let InwardFace = 256u
-
-    let surface (material: AthleteMaterial) (inward: bool) =
-        uint32 material ||| (if inward then InwardFace else 0u)
-
-    let isCloth (material: AthleteMaterial) =
-        material = AthleteMaterial.Jersey
-        || material = AthleteMaterial.Shorts
-        || material = AthleteMaterial.Socks
-        || material = AthleteMaterial.Trim
+    /// It is also drawn this much under its own surface, in metres: seen edge on, no depth hides a bulge past the cloth.
+    let tuckSink = 0.006f
 
     let shaderConstants =
         [ AthleteMaterial.Jersey, "ATHLETE_JERSEY"
@@ -76,3 +65,4 @@ module AthleteMaterial =
           AthleteMaterial.Eyes, "ATHLETE_EYES" ]
         |> List.map (fun (material, name) -> $"const {name}: u32 = {uint32 material}u;\n")
         |> String.concat ""
+        |> fun materials -> $"{materials}const TUCK_DEPTH: f32 = {tuckDepth};\nconst TUCK_SINK: f32 = {tuckSink};\n"

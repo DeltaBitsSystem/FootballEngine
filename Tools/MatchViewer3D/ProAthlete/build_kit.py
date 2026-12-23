@@ -129,11 +129,36 @@ def skin_bvh():
     return SKIN_BVH
 
 
-def clear_skin(bm, gap, bvh=None):
-    """Push every garment vertex out of the body (or an inner layer) by at least `gap`, along its nearest normal."""
-    bvh = bvh or skin_bvh()
+LIMB_BVH = None
+
+
+def limb_bvh():
+    """The skin a sleeve wraps and the skin the rest of the shirt wraps, apart. Where the arm hangs against the ribs the
+    nearest skin to a sleeve's inner side is the chest, and clearing that threw the sleeve through the torso."""
+    global LIMB_BVH
+    if LIMB_BVH is None:
+        arms = {gid[n] for s in C.SIDES for n in [f'{p}.{s}' for p in ARM] + [f'axilla_support.{s}'] if n in gid}
+        share = [sum(g.weight for g in v.groups if g.group in arms) for v in skin.data.vertices]
+        points = [v.co.copy() for v in skin.data.vertices]
+        faces = [tuple(p.vertices) for p in skin.data.polygons]
+        LIMB_BVH = (arms,
+                    BVHTree.FromPolygons(points, [f for f in faces if min(share[i] for i in f) > .25]),
+                    BVHTree.FromPolygons(points, [f for f in faces if max(share[i] for i in f) < .75]))
+    return LIMB_BVH
+
+
+def clear_skin(bm, gap, bvh=None, sleeved=False):
+    """Push every garment vertex out of the body (or an inner layer) by at least `gap`, along its nearest normal. A
+    `sleeved` garment clears its sleeves against the arms and the rest against the trunk."""
+    whole = bvh or skin_bvh()
+    deform = bm.verts.layers.deform.active
     worst = 0.0
     for v in bm.verts:
+        bvh = whole
+        if sleeved:
+            arms, arm_tree, trunk_tree = limb_bvh()
+            share = sum(w for g, w in v[deform].items() if g in arms)
+            bvh = arm_tree if share > .6 else trunk_tree if share < .3 else whole
         hit, normal, _, dist = bvh.find_nearest(v.co)
         if hit is None:
             continue
@@ -164,6 +189,28 @@ def repair_sunk(bm, limit, gap):
     return len(bad)
 
 
+def smooth_weights(bm, rounds, region=lambda v: True):
+    """Averages the bones of neighbouring points, so a sheet bends over a span instead of at one edge loop."""
+    deform = bm.verts.layers.deform.active
+    for _ in range(rounds):
+        new = {}
+        for v in bm.verts:
+            if not region(v):
+                continue
+            acc = dict(v[deform].items())
+            for e in v.link_edges:
+                for g, w in e.other_vert(v)[deform].items():
+                    acc[g] = acc.get(g, 0.0) + w
+            new[v] = acc
+        for v, ws in new.items():
+            for g in list(v[deform].keys()):
+                del v[deform][g]
+            top = sorted(ws.items(), key=lambda t: -t[1])[:4]
+            total = sum(w for _, w in top) or 1.0
+            for g, w in top:
+                v[deform][g] = w / total
+
+
 def soften_shoulders(bm, D):
     """Garment weights over the shoulder cap: the body's weights put the deltoid on the upper arm, so a sleeve cap
     above the joint swings out and up whenever the arm hangs below the bind (shoulder-pad silhouette). Fabric over
@@ -187,23 +234,70 @@ def soften_shoulders(bm, D):
             if moved > 0:
                 for name, share in ((f'clavicle.{s}', .6), ('chest', .4)):
                     v[deform][gid[name]] = v[deform].get(gid[name], 0.0) + moved * share
-    for _ in range(D['smooth']):
-        new = {}
-        for v in bm.verts:
-            acc = dict(v[deform].items())
-            n = 1
-            for e in v.link_edges:
-                for g, w in e.other_vert(v)[deform].items():
-                    acc[g] = acc.get(g, 0.0) + w
-                n += 1
-            new[v] = {g: w / n for g, w in acc.items()}
-        for v, ws in new.items():
-            for g in list(v[deform].keys()):
-                del v[deform][g]
-            top = sorted(ws.items(), key=lambda t: -t[1])[:4]
-            total = sum(w for _, w in top) or 1.0
-            for g, w in top:
-                v[deform][g] = w / total
+    # A collar stays round the neck when the shoulders rise: held by the clavicles it was dragged into two corners.
+    chest = gid['chest']
+    rim = KDTree(len([v for v in bm.verts if v.is_boundary and v.co.z > D['collarAbove']]))
+    for v in bm.verts:
+        if v.is_boundary and v.co.z > D['collarAbove']:
+            rim.insert(v.co, v.index)
+    rim.balance()
+    for v in bm.verts:
+        near = 1 - smooth01(D['collarHeld'], D['collarFree'], rim.find(v.co)[2])
+        for g in (gid['clavicle.L'], gid['clavicle.R']):
+            w = v[deform].get(g, 0.0) * near * D['collarHold']
+            if w > 0:
+                v[deform][g] -= w
+                v[deform][chest] = v[deform].get(chest, 0.0) + w
+    smooth_weights(bm, D['smooth'])
+
+
+def smooth_armpits(bm, reach, rounds):
+    """Lays the cloth under each arm in one smooth sheet. Pressed between the hanging arm and the ribs it was left
+    crumpled, and the crumple opened into facets as soon as the arm rose. It runs last and does not clear the skin
+    again: that skin is covered, and the renderer keeps it behind the cloth."""
+    for s in C.SIDES:
+        arm = B[f'upper_arm.{s}']
+        axis = (arm.tail_local - arm.head_local).normalized()
+        pit = arm.head_local + axis * reach * .6 - Vector((0, 0, reach * .8))
+        share = {v: 1 - smooth01(reach * .5, reach, (v.co - pit).length) for v in bm.verts}
+        near = [v for v, w in share.items() if w > 0 and not v.is_boundary]
+        for _ in range(rounds):
+            moved = [(v, v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), .5 * share[v]))
+                     for v in near]
+            for v, p in moved:
+                v.co = p
+    bm.normal_update()
+
+
+def follow_below(bm, under, start, full, rounds):
+    """Moves the cloth with the bones of the garment under it, more and more from `start` down to `full`. Two layers
+    that share their weights where they overlap bend together, so a raised thigh lifts the hem instead of coming
+    out through it."""
+    deform = bm.verts.layers.deform.active
+    gid = {g.name: g.index for g in skin.vertex_groups}
+    weights = weights_of(under)
+    tree = KDTree(len(weights))
+    for v in under.data.vertices:
+        tree.insert(v.co, v.index)
+    tree.balance()
+    for v in bm.verts:
+        share = smooth01(start, full, v.co.z) if v.co.z < start else 0.0
+        if share <= 0:
+            continue
+        mixed = {g: w * (1 - share) for g, w in v[deform].items()}
+        near = tree.find_n(v.co, 6)
+        pull = [1 / (d + .004) for _, _, d in near]
+        for (_, i, _), p in zip(near, pull):
+            for name, w in weights[i].items():
+                mixed[gid[name]] = mixed.get(gid[name], 0.0) + share * w * p / sum(pull)
+        for g in list(v[deform].keys()):
+            del v[deform][g]
+        top = sorted(mixed.items(), key=lambda t: -t[1])[:4]
+        total = sum(w for _, w in top)
+        for g, w in top:
+            v[deform][g] = w / total
+    # Shorts part between the legs and a shirt does not: its hem slopes from the raised thigh to the other.
+    smooth_weights(bm, rounds, lambda v: v.co.z < start)
 
 
 OPENINGS = {}
@@ -214,21 +308,21 @@ def carry_to_hi(hi, before, bm):
     """Apply the base mesh's post-drape corrections to the high-resolution drape the fold normals are baked from.
 
     Without this the bake records the buckles and body relief the base mesh no longer has, and paints them back
-    on as shading. Originals keep their indices in the subdivided copy; new vertices take the inverse-distance
-    blend of the nearest originals' corrections, so folds finer than the base edges survive."""
-    kd = KDTree(len(before))
-    for i, co in enumerate(before):
-        kd.insert(co, i)
-    kd.balance()
+    on as shading. Originals keep their indices in the subdivided copy, and every new vertex halves an edge between two
+    of them: it takes the mean of their corrections. The nearest originals in space can belong to the other side of a
+    sleeve or to the other leg, which tore the baked cloth there."""
     bm.verts.ensure_lookup_table()
     delta = [bm.verts[i].co - before[i] for i in range(len(before))]
+    ends = {}
+    for e in hi.data.edges:
+        a, b = e.vertices
+        if (a < len(before)) != (b < len(before)):
+            ends.setdefault(max(a, b), []).append(min(a, b))
     for v in hi.data.vertices:
         if v.index < len(before):
             v.co += delta[v.index]
-            continue
-        near = kd.find_n(v.co, 3)
-        ws = [1.0 / max(d, 1e-5) for _, _, d in near]
-        v.co += sum((delta[i] * w for (_, i, _), w in zip(near, ws)), Vector()) / sum(ws)
+        elif v.index in ends:
+            v.co += sum((delta[i] for i in ends[v.index]), Vector()) / len(ends[v.index])
     hi.data.update()
 
 
@@ -292,6 +386,17 @@ def finish(obj, bm, material, thickness, rim_material=None):
     for v in obj.data.vertices:
         flag.data[v.index].value = max((g.weight for g in v.groups if g.group == inner.index), default=0.0)
     obj.vertex_groups.remove(inner)
+    # Cloth under a millimetre thick ends in a cut, not a bend. Sharing its shading with the rim rounded every hem over
+    # like a padded tube, and the whole kit read as armour.
+    walls = [f.value for f in flag.data]
+    rims = {}
+    for p in obj.data.polygons:
+        sides = [walls[i] > .5 for i in p.vertices]
+        rim = any(sides) and not all(sides)
+        for key in p.edge_keys:
+            rims.setdefault(key, set()).add(rim)
+    for e in obj.data.edges:
+        e.use_edge_sharp = len(rims.get(e.key, ())) == 2
     arm = obj.modifiers.new('Runtime skin', 'ARMATURE'); arm.object = rig
     obj.parent = rig
 
@@ -380,24 +485,43 @@ def drape(name, bm, pin, D, prepare=None):
     return hi, moved
 
 
-def sleeve_tube(bm, side, J, bvh):
-    """Hang a short sleeve as a round, slightly flared tube from the shoulder seam.
+def sleeve_tube(bm, side, J):
+    """Hang a short sleeve from the shoulder: thin cloth lies on the deltoid and falls straight from its widest point.
 
-    Skin-offset sleeves trace the deltoid and read as shrink-wrap; a cut sleeve is a near-circular tube that stands
-    off the arm, more toward the cuff. Each vertex is pushed (never pulled) radially from the upper-arm axis to the
-    larger of a per-ring rounded radius and the skin plus a floor that grows toward the cuff; the shoulder end
-    blends back to the drape so the seam stays continuous. The opening is then refit to a smooth curve so the cuff
-    painted from it has a constant width."""
+    Around the upper-arm axis, each direction keeps the furthest the arm has reached between the shoulder and there,
+    less a little for cloth that leans back in, plus a standoff that grows toward the cuff. The shoulder end blends
+    back to the drape so the seam stays continuous. The opening is then refit to a smooth curve so the cuff painted
+    from it has a constant width."""
     deform = bm.verts.layers.deform.active
     head = B[f'upper_arm.{side}'].head_local
     axis = (B[f'upper_arm.{side}'].tail_local - head).normalized()
+    ref = axis.orthogonal().normalized(); ref2 = axis.cross(ref)
     arm = [f'{p}.{side}' for p in ARM] + [f'axilla_support.{side}']
     names = {gid[n] for n in arm if n in gid}
     sel = [v for v in bm.verts if sum(w for g, w in v[deform].items() if g in names) > .5 and (v.co - head).dot(axis) > 0]
     if not sel:
         return 0
     t_end = max((v.co - head).dot(axis) for v in sel)
-    info = []
+    around, step = 48, .01
+    rows = int(t_end / step) + 2
+    reach = np.zeros((rows, around))
+    tree = limb_bvh()[1]
+    for k in range(rows):
+        foot = head + axis * (k * step)
+        for a in range(around):
+            t = 2 * math.pi * a / around
+            hit = tree.ray_cast(foot, ref * math.cos(t) + ref2 * math.sin(t))
+            reach[k, a] = (hit[0] - foot).length if hit[0] is not None else 0
+        # Toward the trunk there is no arm to find: the opening is bridged from the sides that have one.
+        known = reach[k] > 0
+        if known.any():
+            reach[k] = np.where(known, np.minimum(reach[k], np.median(reach[k][known]) * 1.5), 0)
+            reach[k] = np.where(known, reach[k], np.interp(np.arange(around), np.nonzero(known)[0], reach[k][known], period=around))
+    for k in range(1, rows):
+        reach[k] = np.maximum(reach[k], reach[k - 1] - J['sleeveLean'] * step)
+    for _ in range(2):
+        reach = (np.roll(reach, 1, 1) + 2 * reach + np.roll(reach, -1, 1)) / 4
+    moved = 0
     for v in sel:
         t = (v.co - head).dot(axis)
         foot = head + axis * t
@@ -405,30 +529,22 @@ def sleeve_tube(bm, side, J, bvh):
         r = radial.length
         if r < 1e-6:
             continue
-        u = radial / r
-        hit = bvh.ray_cast(foot, u)
-        r_skin = (hit[0] - foot).length if hit[0] is not None else r - .01
-        info.append((v, t, foot, u, r, r_skin))
-    bins = {}
-    for v, t, foot, u, r, rs in info:
-        k = int(t / .01)
-        bins[k] = max(bins.get(k, 0.0), rs)
-    moved = 0
-    for v, t, foot, u, r, rs in info:
-        sfrac = min(1.0, t / t_end)
-        floor = J['sleeveFloor'][0] + (J['sleeveFloor'][1] - J['sleeveFloor'][0]) * sfrac
-        ring = max(bins.get(int(t / .01) + d, 0.0) for d in (-1, 0, 1))
-        target = max(rs + floor, J['sleeveRound'] * ring + floor)
-        w = smooth01(0.0, J['sleeveBlend'], sfrac)
-        r_new = r + max(0.0, target - r) * w
-        if r_new > r + 1e-5:
-            moved += 1
-            v.co = foot + u * r_new
+        a = (math.atan2(radial.dot(ref2), radial.dot(ref)) / (2 * math.pi) * around) % around
+        k = min(t / step, rows - 1.001)
+        k0, a0 = int(k), int(a) % around
+        fk, fa = k - k0, a - int(a)
+        a1 = (a0 + 1) % around
+        fall = ((reach[k0, a0] * (1 - fa) + reach[k0, a1] * fa) * (1 - fk)
+                + (reach[k0 + 1, a0] * (1 - fa) + reach[k0 + 1, a1] * fa) * fk)
+        down = min(1.0, t / t_end)
+        target = fall + J['sleeveFloor'][0] + (J['sleeveFloor'][1] - J['sleeveFloor'][0]) * down
+        r_new = r + (target - r) * smooth01(0.0, J['sleeveBlend'], down)
+        moved += int(abs(r_new - r) > 1e-5)
+        v.co = foot + radial * (r_new / r)
     # The opening loop of this sleeve: boundary vertices in the selection near the cuff.
     loop = [v for v in sel if v.is_boundary and (v.co - head).dot(axis) > t_end - .04]
     if len(loop) > 8:
         c = sum((v.co for v in loop), Vector()) / len(loop)
-        ref = axis.orthogonal().normalized(); ref2 = axis.cross(ref)
         ang = np.array([math.atan2((v.co - c).dot(ref2), (v.co - c).dot(ref)) for v in loop])
         rad = np.array([((v.co - c) - axis * (v.co - c).dot(axis)).length for v in loop])
         ax = np.array([(v.co - c).dot(axis) for v in loop])
@@ -439,6 +555,79 @@ def sleeve_tube(bm, side, J, bvh):
             v.co = c + axis * aa + (ref * math.cos(a) + ref2 * math.sin(a)) * rr
     bm.normal_update()
     return moved
+
+
+def hang_straight(bm, axis_xy, z_from, z_to, span, select):
+    """An untucked shirt hangs in a straight line from the chest and shoulder blades to the widest point under its hem.
+    `span` is how far the cloth keeps to that line over the hollow of the waist, 0 to 1."""
+    cx, cy = axis_xy
+    bins, rows = 96, 24
+    r = np.zeros((rows + 1, bins))
+    pts = []
+    for v in bm.verts:
+        depth = (z_from - v.co.z) / (z_from - z_to)
+        if not select(v) or not -.12 < depth < 1.1:
+            continue
+        a = (math.atan2(v.co.x - cx, -(v.co.y - cy)) + math.pi) / (2 * math.pi) * bins % bins
+        d = math.hypot(v.co.x - cx, v.co.y - cy)
+        k = min(rows, max(0, round(depth * rows)))
+        r[k, int(a) % bins] = max(r[k, int(a) % bins], d)
+        pts.append((v, max(0., min(1., depth)), a, d))
+    for end in (0, rows):
+        ring = r[max(0, end - 2):end + 1].max(0) if end else r[:3].max(0)
+        known = np.nonzero(ring)[0]
+        ring = np.interp(np.arange(bins), known, ring[known], period=bins)
+        for _ in range(6):
+            ring = (np.roll(ring, 1) + 2 * ring + np.roll(ring, -1)) / 4
+        r[end] = ring
+    for v, depth, a, d in pts:
+        if depth <= 0:
+            continue
+        a0, fa = int(a) % bins, a - int(a)
+        a1 = (a0 + 1) % bins
+        line = (r[0, a0] * (1 - fa) + r[0, a1] * fa) * (1 - depth) + (r[rows, a0] * (1 - fa) + r[rows, a1] * fa) * depth
+        if line > d > 1e-6:
+            f = (d + (line - d) * span) / d
+            v.co.x, v.co.y = cx + (v.co.x - cx) * f, cy + (v.co.y - cy) * f
+
+
+def hang_free(bm, axis_xy, rest, z_from, z_to, flute, select):
+    """Cloth that has left the body: below `z_from` it falls from a ring of radii `rest`, given per direction, and by
+    `z_to` it follows nothing but that ring. A few shallow waves, deeper toward the edge, are the slack in it."""
+    cx, cy = axis_xy
+    bins = len(rest)
+    # Unrelated wave counts, so no two sides of the hem match.
+    waves = lambda a: .5 * math.sin(5 * a + .7) + .3 * math.sin(8 * a + 2.1) + .2 * math.sin(13 * a + 4.4)
+    for v in bm.verts:
+        if not select(v) or v.co.z >= z_from:
+            continue
+        a = math.atan2(v.co.x - cx, -(v.co.y - cy))
+        at = (a + math.pi) / (2 * math.pi) * bins % bins
+        b, f = int(at) % bins, at - int(at)
+        w = 1 - smooth01(z_to, z_from, v.co.z)
+        r = math.hypot(v.co.x - cx, v.co.y - cy)
+        if r < 1e-6:
+            continue
+        want = rest[b] * (1 - f) + rest[(b + 1) % bins] * f + flute * w * (1 + waves(a))
+        k = (r + (want - r) * w) / r
+        v.co.x, v.co.y = cx + (v.co.x - cx) * k, cy + (v.co.y - cy) * k
+
+
+def widest(points, axis_xy, bins=72, smooth=6):
+    """The furthest any of `points` lies from a vertical axis, per direction."""
+    cx, cy = axis_xy
+    ring = np.zeros(bins)
+    for p in points:
+        b = int((math.atan2(p.x - cx, -(p.y - cy)) + math.pi) / (2 * math.pi) * bins) % bins
+        ring[b] = max(ring[b], math.hypot(p.x - cx, p.y - cy))
+    known = np.nonzero(ring)[0]
+    ring = np.interp(np.arange(bins), known, ring[known], period=bins)
+    # Smoothing eats into the widest points, which are the ones the cloth hangs from.
+    for _ in range(smooth):
+        ring = np.maximum(ring, (np.roll(ring, 1) + 2 * ring + np.roll(ring, -1)) / 4)
+    for _ in range(smooth):
+        ring = (np.roll(ring, 1) + 2 * ring + np.roll(ring, -1)) / 4
+    return ring
 
 
 def bridge_front(bm, axis_xy, z_lo, z_hi, window, select, max_push):
@@ -498,12 +687,12 @@ def bridge_front(bm, axis_xy, z_lo, z_hi, window, select, max_push):
     return moved
 
 
-def membrane(bm, iterations, gap, bvh=None, pin=lambda v: False):
+def membrane(bm, iterations, gap, bvh=None, pin=lambda v: False, sleeved=False):
     """Alternate relaxation with push-out so the shell spans concavities (sternum, abdominal grooves, gluteal fold)
     the way stretched fabric does, instead of painting the body's relief onto the garment."""
     for _ in range(iterations):
         relax(bm, 1, .5, boundary_factor=.5, pin=pin)
-        clear_skin(bm, gap, bvh)
+        clear_skin(bm, gap, bvh, sleeved)
 
 
 def straight_drop(bm, axis_xy, z_from, z_to, taper, select):
@@ -797,6 +986,20 @@ if CLOTH:
     hi_shorts, report['shortsDrapeMoveM'] = drape('FE Shorts', bm, shorts_pin, CLOTH['shorts'])
     draped = [v.co.copy() for v in bm.verts]
     clear_skin(bm, K['shortsGap'])
+    for s_, sx in (('L', 1), ('R', -1)):
+        leg = lambda v, sx=sx: v.co.x * sx > 0 and v.co.z < crotch_z
+        top = [v.co for v in bm.verts if leg(v) and v.co.z > crotch_z - .05]
+        axis = (sum(c.x for c in top) / len(top), sum(c.y for c in top) / len(top))
+        hem_z = min(v.co.z for v in bm.verts if leg(v))
+        hang_free(bm, axis, widest(top, axis) + Sh['legOpen'], crotch_z - .01, hem_z + .02, Sh['flute'], leg)
+        for v in bm.verts:
+            if leg(v):
+                v.co.x = sx * max(v.co.x * sx, Sh['inseamGap'])
+                # The rings end level: the drape left the free edge puckered.
+                if v.is_boundary:
+                    v.co.z = hem_z
+        relax(bm, 4, .4, boundary_factor=.4, pin=lambda v: not leg(v) or v.co.z > crotch_z - .03)
+    clear_skin(bm, K['shortsGap'])
     carry_to_hi(hi_shorts, draped, bm)
 finish(shorts, bm, 'shorts', K['clothThickness'], rim_material='trim')
 shorts_bvh = BVHTree.FromPolygons([v.co.copy() for v in shorts.data.vertices], [tuple(p.vertices) for p in shorts.data.polygons])
@@ -809,7 +1012,10 @@ for s in C.SIDES:
     co, axis = bone_point(f'upper_arm.{s}', K['sleeveT'])
     arm_names = [f'{p}.{s}' for p in ARM] + [f'axilla_support.{s}']
     cut(bm, co, axis, lambda v, d, names=arm_names: wsum(v, names) > .15)
-cut(bm, Vector((0, 0, K['jerseyHemZ'])), Vector((0, 0, -1)))
+# The shirt falls past the groin, where the body's surface folds in on itself: the shell stops above it and the hem's
+# clean rings carry the cloth the rest of the way down.
+shell_z = K['jerseyHemZ'] + (CLOTH['jersey']['hemBand'] if CLOTH else 0)
+cut(bm, Vector((0, 0, shell_z)), Vector((0, 0, -1)))
 report['jerseyEdgeAfterCuts'] = longest(bm)
 # Crew neckline: an elliptical opening on a plane that dips at the front, so it never clips the shoulders.
 z_front, z_back = neck_z + K['collarFrontDz'], neck_z + K['collarBackDz']
@@ -840,25 +1046,31 @@ for v in bm.verts:
     # Fabric hangs straight from the chest and shoulder blades instead of tracing the waist.
     waist = math.exp(-((v.co.z - K['waistZ']) / .16) ** 2)
     v.co += v.normal * (K['jerseyEase'] + K['jerseyWaistEase'] * waist)
-report['jerseyMaxPushMm'] = clear_skin(bm, K['jerseyGap']) * 1000
+report['jerseyMaxPushMm'] = clear_skin(bm, K['jerseyGap'], sleeved=True) * 1000
 relax(bm, 2, .3, boundary_factor=.6)
-report['jerseyMaxPush2Mm'] = clear_skin(bm, K['jerseyGap']) * 1000
+report['jerseyMaxPush2Mm'] = clear_skin(bm, K['jerseyGap'], sleeved=True) * 1000
 report['jerseyOverShortsPushMm'] = clear_skin(bm, K['jerseyOverShortsGap'], shorts_bvh) * 1000
 if CLOTH:
     J = CLOTH['jersey']
     deform = bm.verts.layers.deform.active
     arm_names = [f'{p}.{s}' for p in ARM for s in C.SIDES] + [f'axilla_support.{s}' for s in C.SIDES]
     torso = lambda v: wsum(v, arm_names) < .3
-    neck_ring = lambda v: v.is_boundary and v.co.z > K['jerseyHemZ'] + .3 and abs(v.co.x) < ca * 1.6
-    membrane(bm, J['membrane'], K['jerseyGap'], pin=neck_ring)
+    # The middle of the hips. The spine runs along the back, and radii taken from it changed so fast with direction there
+    # that smoothing them left a corner on each flank.
+    deep = [v.co.y for v in body_proxy.data.vertices if K['jerseyHemZ'] < v.co.z < K['waistZ']]
+    trunk = (0.0, (min(deep) + max(deep)) / 2)
+    # Once the collar is sewn on, the seam under it is no longer an edge, but it is held just as still.
+    neck_ring = lambda v: ((v.is_boundary or any(f.material_index == 1 for f in v.link_faces))
+                           and v.co.z > K['jerseyHemZ'] + .3 and abs(v.co.x) < ca * 1.6)
+    membrane(bm, J['membrane'], K['jerseyGap'], pin=neck_ring, sleeved=True)
     # The widest girth of the chest and lats sets the straight fall to the hem.
     girth_z = B['chest'].head_local.z + J['girthAboveChest']
-    straight_drop(bm, (0.0, B['spine'].head_local.y), girth_z, K['jerseyHemZ'], J['dropTaper'], torso)
-    membrane(bm, J['membrane'] // 2, K['jerseyGap'], pin=neck_ring)
-    shorts_shell = RadialShell([v.co for v in shorts.data.vertices], (0.0, B['spine'].head_local.y),
+    hang_straight(bm, trunk, girth_z, shell_z, J['hangSpan'], torso)
+    membrane(bm, J['membrane'] // 2, K['jerseyGap'], pin=neck_ring, sleeved=True)
+    shorts_shell = RadialShell([v.co for v in shorts.data.vertices], trunk,
                                crotch_z, max(v.co.z for v in shorts.data.vertices) + .01)
-    report['jerseyHemLoop'] = rebuild_hem(bm, K['jerseyHemZ'], J['hemBand'], J['hemRows'],
-                                          (0.0, B['spine'].head_local.y), shorts_shell, J['overShorts'])
+    report['jerseyHemLoop'] = rebuild_hem(bm, K['jerseyHemZ'], J['hemBand'] + .012, J['hemRows'],
+                                          trunk, shorts_shell, J['overShorts'])
 
 def collar_band(bm):
     """Snap the neckline to a low-order smooth curve, then add a ribbed collar band like a real kit's."""
@@ -872,17 +1084,45 @@ def collar_band(bm):
     for v, t in zip(ring, th):
         rr, zz = basis(np.array([t])) @ cr, basis(np.array([t])) @ cz
         v.co = Vector((cx + rr[0] * math.sin(t), cy - rr[0] * math.cos(t), zz[0]))
-    n = 72
-    loops = []
-    height, inset = K['collarBandHeight'], K['collarBandInset']
-    for level, (dz, dr) in enumerate(((-.002, .002), (height * .5, -inset * .5 + .001), (height, -inset))):
+    # The cut leaves the neckline's vertices bunched and spread, and a curve drawn through those kinks between them.
+    order = np.argsort(th)
+    even = -math.pi + 2 * math.pi * (np.arange(len(ring)) + .5) / len(ring)
+    # Halfway: moved all the way to even steps, some would fold the triangles under them.
+    for i, t in zip(order, (even + th[order]) / 2):
+        rr, zz = basis(np.array([t])) @ cr, basis(np.array([t])) @ cz
+        ring[i].co = Vector((cx + rr[0] * math.sin(t), cy - rr[0] * math.cos(t), zz[0]))
+    # Sewn to the neckline's own vertices: a band merely laid over the edge cut through the shirt on every other body.
+    ring = [v for _, v in sorted(zip(th, ring), key=lambda pair: pair[0])]
+    n, height = len(ring), K['collarBandHeight']
+    tree = skin_bvh()
+    # A hair further out than every later pass clears the shirt to, so none of them moves the seam.
+    off = K['jerseyGap'] + .0005
+
+    def resting(points):
+        """The points laid on the skin, evened out along the ring: what the neck's own relief does is not the collar's."""
+        for _ in range(4):
+            points = [(points[i - 1] + points[i] * 2 + points[(i + 1) % n]) / 4 for i in range(n)]
+        laid = []
+        for q in points:
+            hit, normal, _, _ = tree.find_nearest(q)
+            laid.append(q + normal * max(0., off - (q - hit).dot(normal)))
+        return laid
+
+    for v, q in zip(ring, resting([v.co.copy() for v in ring])):
+        v.co = q
+    # A crew collar is a strip of rib that carries on from the shirt and follows the neck, no thicker than the shirt.
+    loops, last = [ring], [v.co.copy() for v in ring]
+    for _ in range(2):
+        climbed = []
+        for q in last:
+            normal = tree.find_nearest(q)[1]
+            up = Vector((cx - q.x, cy - q.y, 0)).normalized() * K['collarBandLean'] + Vector((0, 0, 1))
+            climbed.append(q + (up - normal * up.dot(normal)).normalized() * height / 2)
+        last = resting(climbed)
         loop = []
-        for i in range(n):
-            t = -math.pi + 2 * math.pi * i / n
-            rr = (basis(np.array([t])) @ cr)[0] + dr; zz = (basis(np.array([t])) @ cz)[0] + dz
-            nv = bm.verts.new((cx + rr * math.sin(t), cy - rr * math.cos(t), zz))
-            src = min(ring, key=lambda v: (v.co - nv.co).length)
-            for k, w in src[deform].items():
+        for v, q in zip(ring, last):
+            nv = bm.verts.new(q)
+            for k, w in v[deform].items():
                 nv[deform][k] = w
             loop.append(nv)
         loops.append(loop)
@@ -891,7 +1131,7 @@ def collar_band(bm):
             f = bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
             f.material_index = 1
     bm.normal_update()
-    return len(ring)
+    return n
 
 report['jerseyEdgeBeforeBand'] = longest(bm)
 report['collarRingVertices'] = collar_band(bm)
@@ -909,27 +1149,38 @@ if CLOTH:
     ring_kd.balance()
     J = CLOTH['jersey']
     jersey_pin = lambda co: max(smooth01(J['pinRing'], .01, ring_kd.find(co)[2]),
-                                smooth01(neck_z - J['pinDepth'], neck_z - .03, co.z))
+                                smooth01(neck_z - J['pinDepth'], neck_z - .03, co.z), sleeve_at(co))
+    # The sleeves are laid by sleeve_tube afterwards. Held still here, they cannot be crushed between arm and ribs,
+    # where the solver tore the longer ones apart.
+    sleeve_kd = KDTree(len(bm.verts))
+    for i, v in enumerate(bm.verts):
+        sleeve_kd.insert(v.co, i)
+    sleeve_kd.balance()
+    sleeve_share = [smooth01(.3, .6, wsum(v, arm_names)) for v in bm.verts]
+    sleeve_at = lambda co: sleeve_share[sleeve_kd.find(co)[1]]
     over = lambda co: shorts_shell.push_out(co, J['overShorts'])
+    _pb = bmesh.new(); _pb.from_mesh(body_proxy.data); _pd = _pb.verts.layers.deform.active
+    bmesh.ops.delete(_pb, geom=[v for v in _pb.verts if sum(w for g, w in v[_pd].items() if g in limb_bvh()[0]) > .6], context='VERTS')
+    _pb.to_mesh(body_proxy.data); _pb.free()
     hi_jersey, report['jerseyDrapeMoveM'] = drape('FE Jersey', bm, jersey_pin, J, prepare=over)
     draped = [v.co.copy() for v in bm.verts]
     report['jerseySunkRepaired'] = repair_sunk(bm, J['sunkLimit'], K['jerseyGap'])
     report['jerseyEdgeAfterDrape'] = longest(bm)
-    clear_skin(bm, K['jerseyGap'])
+    clear_skin(bm, K['jerseyGap'], sleeved=True)
     report['jerseyEdgeAfterClear'] = longest(bm)
     soften_shoulders(bm, CLOTH['weights'])
     # The base mesh only carries the silhouette; folds reach the game through the normal map baked from the drape.
     # Bridging the torso again after the drape stops the abdominal grooves reading through the shirt. The sleeves
     # keep their drape: bridged closer to the arm, the skin poked through them when the arm swung back.
-    membrane(bm, J['postMembrane'], K['jerseyGap'], pin=lambda v: neck_ring(v) or not torso(v))
+    membrane(bm, J['postMembrane'], K['jerseyGap'], pin=lambda v: neck_ring(v) or not torso(v), sleeved=True)
     # Relaxation creeps back into the pec crease and the waist; the straight fall from the chest is restored.
-    straight_drop(bm, (0.0, B['spine'].head_local.y), girth_z, K['jerseyHemZ'], J['dropTaper'], torso)
+    hang_straight(bm, trunk, girth_z, K['jerseyHemZ'], J['hangSpan'], torso)
     # Below the chest a front panel spans the abdominal grooves and the nipples rather than following them.
-    report['jerseyFrontBridged'] = bridge_front(bm, (0.0, B['spine'].head_local.y), K['jerseyHemZ'] + .03,
+    report['jerseyFrontBridged'] = bridge_front(bm, trunk, K['jerseyHemZ'] + .03,
                                                 B['chest'].head_local.z + J['bridgeAboveChest'], J['bridgeWindow'],
                                                 lambda v: torso(v) and not neck_ring(v), J['bridgeMaxPush'])
     relax(bm, 2, .3, boundary_factor=.5, pin=lambda v: not torso(v) or neck_ring(v))
-    clear_skin(bm, K['jerseyGap'])
+    clear_skin(bm, K['jerseyGap'], sleeved=True)
     # Where the jersey falls over the shorts' waistband the solver leaves tight buckles; the lower body of a real
     # shirt hangs in a few soft folds there, so that band is relaxed and re-cleared before the hem is refit.
     lower = K['jerseyHemZ'] + J['lowerRelaxBand']
@@ -937,11 +1188,16 @@ if CLOTH:
     # the waistband's gathers instead of printing them.
     for _ in range(J['lowerRelax']):
         relax(bm, 1, .5, boundary_factor=.5, pin=lambda v: v.co.z > lower or not torso(v))
-        clear_skin(bm, K['jerseyGap'])
+        clear_skin(bm, K['jerseyGap'], sleeved=True)
         for v in bm.verts:
             if v.co.z < lower:
                 over(v.co)
-    report['jerseyHemLevelM'] = level_hem(bm, (0.0, B['spine'].head_local.y), J['hemLevelBand'], J['hemHarmonics'],
+    # Below the waist nothing holds the shirt: it falls straight past the hips and the shorts. Following them instead
+    # stepped it out over the waistband like the skirt of a breastplate.
+    hips = [v.co for o in (body_proxy, shorts) for v in o.data.vertices if K['jerseyHemZ'] - .01 < v.co.z < J['skirtFrom']]
+    hang_free(bm, trunk, widest(hips, trunk) + J['overShorts'], J['skirtFrom'], K['shortsWaistZ'], J['flute'], torso)
+    hang_straight(bm, trunk, girth_z, K['shortsWaistZ'], J['hangSpan'], lambda v: torso(v) and v.co.z > K['shortsWaistZ'])
+    report['jerseyHemLevelM'] = level_hem(bm, trunk, J['hemLevelBand'], J['hemHarmonics'],
                                           region=lambda co: co.z < K['jerseyHemZ'] + .15)
     report['jerseyOverShortsRadialMm'] = max(over(v.co) for v in bm.verts) * 1000
     # A shirt rests on the acromion and hangs from it; the drape left the shoulders and sleeve caps floating
@@ -958,12 +1214,12 @@ if CLOTH:
                 v.co -= nrm * ((v.co - hit).dot(nrm) - J['capGap'])
                 capped += 1
     relax(bm, 3, .3, boundary_factor=.5, pin=lambda v: not upper(v) or neck_ring(v))
-    clear_skin(bm, K['jerseyGap'])
+    clear_skin(bm, K['jerseyGap'], sleeved=True)
     report['jerseyShoulderCapped'] = capped
     for s_ in C.SIDES:
-        report[f'sleeveTube{s_}'] = sleeve_tube(bm, s_, J, sb)
+        report[f'sleeveTube{s_}'] = sleeve_tube(bm, s_, J)
     relax(bm, 2, .3, boundary_factor=.3, pin=lambda v: torso(v) or neck_ring(v))
-    clear_skin(bm, K['jerseyGap'])
+    clear_skin(bm, K['jerseyGap'], sleeved=True)
     # Fabric spans the nipples; the covered skin is hidden at runtime, so the cloth there is laid on a smooth surface
     # instead of being pushed back over them (the bridge's hull keeps peaks). A local relax left single vertices
     # dented a few millimetres on the irregular low-res mesh, which read as a nipple point; the front is refit to a
@@ -992,7 +1248,10 @@ if CLOTH:
                     v.co.y += (fit - v.co.y) * t * t * (3 - 2 * t)
                     moved += 1
             report.setdefault('nippleFlattened', []).append(moved)
+    smooth_armpits(bm, J['armpitReach'], J['armpitRelax'])
     carry_to_hi(hi_jersey, draped, bm)
+    follow_below(bm, shorts, K['shortsWaistZ'], K['shortsWaistZ'] - CLOTH['weights']['followSpan'],
+                 CLOTH['weights']['followSmooth'])
     report['jerseyEdgeAfterOver'] = longest(bm)
 finish(jersey, bm, 'jersey', K['clothThickness'], rim_material='trim')
 
@@ -1200,6 +1459,7 @@ for g in garments:
         margins = [margin_of(pt) for pt in edge_pts]
     kd.balance(); kds.append((kd, len(edge_pts), margins))
 covered = np.zeros(len(skin.data.vertices), bool)
+arm_groups = {g.index for g in skin.vertex_groups if g.name.startswith(('upper_arm', 'elbow_support', 'forearm'))}
 exposed = 0
 for v in skin.data.vertices:
     # Skin beside a garment is not skin under it: the inner upper arm lies within reach of the shirt's side panel,
@@ -1224,7 +1484,17 @@ for v in skin.data.vertices:
             far_from_edge = True
         else:
             _, i, d = kd.find(v.co)
-            far_from_edge = d > margins[i]
+            # The arm itself hangs beside the shirt's opening when the player stands, which bares its inner side
+            # further up than the bind pose does; that skin moves with the sleeve, so it cannot poke through on a swing.
+            arm_weight = sum(w.weight for w in v.groups if w.group in arm_groups)
+            margin = margins[i]
+            if margin < K['hideEdgeMargin']:
+                margin = K['hideEdgeMarginArm'] if arm_weight > .6 else margin
+            elif arm_weight > .02:
+                # Beside the neckline the arm carries skin and shirt by different shares: with the hands on the hips
+                # the collarbone's skin came out through the shirt.
+                margin = K['hideEdgeMarginNeckArm']
+            far_from_edge = d > margin
         if far_from_edge:
             covered[v.index] = True; break
 bm = bmesh.new(); bm.from_mesh(skin.data)

@@ -52,6 +52,44 @@ type RigDefinition =
         Head: int
     }
 
+/// One athlete's skeleton. Everybody shares the rig's hierarchy, bind rotations and legs, which the motion and the
+/// foot contacts are authored on; shoulders, arms, neck and head sit where his own body puts them.
+type RigBody =
+    {
+        /// How far each node sits from the rig's bind translation, in its parent's space, at the rig's own stature.
+        Offsets: Vector3[]
+        InverseBind: Matrix4x4[]
+    }
+
+module RigBody =
+    /// The skeleton whose skin joints sit `moved` away from the rig's in the bind pose.
+    let create (rig: RigDefinition) (moved: Vector3[]) : RigBody =
+        let shift = Array.zeroCreate<Vector3> rig.Bind.Length
+        rig.JointNodes |> Array.iteri (fun joint node -> shift[node] <- moved[joint])
+
+        let rotation = Array.create rig.Bind.Length Quaternion.Identity
+
+        for node = 0 to rig.Bind.Length - 1 do
+            let parent = rig.Parents[node]
+
+            rotation[node] <-
+                if parent < 0 then
+                    rig.Bind[node].Rotation
+                else
+                    Quaternion.Concatenate(rig.Bind[node].Rotation, rotation[parent])
+
+        { Offsets =
+            Array.init rig.Bind.Length (fun node ->
+                let parent = rig.Parents[node]
+
+                if parent < 0 then
+                    shift[node]
+                else
+                    Vector3.Transform(shift[node] - shift[parent], Quaternion.Inverse rotation[parent]))
+          InverseBind =
+            rig.InverseBind
+            |> Array.mapi (fun joint bind -> Matrix4x4.CreateTranslation(-moved[joint]) * bind) }
+
 module RigDefinition =
     let conform (rig: RigDefinition) (proxy: FootballEngine.Core.Match.PhysicalMorphology) =
         let scale = proxy.Height / 1.8f

@@ -262,6 +262,194 @@ module MotionMatchingTests =
                       let pose, _, _ = evaluate matcher path source actor (float tick) scratch palette
                       let speed = capturedSpeed matcher pose
                       Expect.isLessThan speed 0.8f $"captured speed {speed:F2} m/s while the root stands (tick {tick})")
+              testCase "a man at rest hangs his arms and closes his hands, and a guarding one does neither" (fun _ ->
+                  let rig, _ = loaded.Force()
+                  let node name = Array.IndexOf(rig.Names, name)
+                  let path = steady 0.0f
+
+                  /// Widest reach of a wrist from the middle of the body, and of a middle fingertip joint from its wrist.
+                  let stand guard =
+                      let matcher = matcher ()
+                      let scratch = PoseScratch rig
+                      let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                      let plans = path.Source(path.Ticks - 1)
+
+                      let source =
+                          { new IMotionPlanSource with
+                              member _.TryCopyPlan(actor, time, plan) =
+                                  let found = plans.TryCopyPlan(actor, time, &plan)
+
+                                  plan <-
+                                      { plan with
+                                          Root = { plan.Root with Guard = guard } }
+
+                                  found
+
+                              member _.TryTouch(_, _, _, _, _) = false }
+
+                      let mutable wide = 0.0f
+                      let mutable high = -infinityf
+                      let mutable open' = 0.0f
+
+                      for tick in 160..8..300 do
+                          evaluate matcher path source actor (float tick) scratch palette |> ignore
+                          let at name = scratch.World[node name].Translation
+                          let hips = (at "thigh.L" + at "thigh.R") * 0.5f
+
+                          for side in [ ".L"; ".R" ] do
+                              let wrist = at $"hand{side}"
+                              wide <- max wide (Vector2(wrist.X - hips.X, wrist.Z - hips.Z).Length())
+                              high <- max high (wrist.Y - hips.Y)
+                              open' <- max open' (Vector3.Distance(at $"middle_03{side}", wrist))
+
+                      struct (wide, high, open')
+
+                  let struct (restWide, restHigh, restOpen) = stand GuardStance.Relaxed
+                  let struct (guardWide, _, guardOpen) = stand GuardStance.Defending
+
+                  Expect.isLessThan restWide 0.36f $"wrists {restWide:F3} m from the middle of the body at rest"
+                  Expect.isLessThan restHigh 0.12f $"wrists {restHigh:F3} m over the hip joints at rest"
+                  Expect.isLessThan restWide (guardWide - 0.03f) $"guarding wrists reach only {guardWide:F3} m"
+
+                  Expect.isLessThan
+                      restOpen
+                      (guardOpen * 0.95f)
+                      $"hands: {restOpen:F3} m at rest, {guardOpen:F3} m on guard")
+              testCase "a man at rest stands up straight over his feet, and a guarding one keeps his crouch" (fun _ ->
+                  let rig, _ = loaded.Force()
+                  let node name = Array.IndexOf(rig.Names, name)
+                  let degrees (radians: float32) = radians * 180.0f / MathF.PI
+
+                  let bend (a: Vector3) (b: Vector3) =
+                      Vector3.Dot(Vector3.Normalize a, Vector3.Normalize b)
+                      |> fun dot -> degrees (MathF.Acos(Math.Clamp(dot, -1.0f, 1.0f)))
+
+                  /// Degrees a segment leans forward from the vertical.
+                  let lean (low: Vector3) (high: Vector3) =
+                      degrees (MathF.Atan2(high.Z - low.Z, high.Y - low.Y))
+
+                  let path = steady 0.0f
+
+                  /// Largest knee bend, shin lean, trunk lean and head lean, and the narrowest and widest stance.
+                  let stand guard id =
+                      let matcher = matcher ()
+                      let scratch = PoseScratch rig
+                      let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                      let plans = path.Source(path.Ticks - 1)
+
+                      let source =
+                          { new IMotionPlanSource with
+                              member _.TryCopyPlan(actor, time, plan) =
+                                  let found = plans.TryCopyPlan(actor, time, &plan)
+
+                                  plan <-
+                                      { plan with
+                                          Root = { plan.Root with Guard = guard } }
+
+                                  found
+
+                              member _.TryTouch(_, _, _, _, _) = false }
+
+                      let mutable knee = 0.0f
+                      let mutable shin = 0.0f
+                      let mutable trunk = 0.0f
+                      let mutable head = 0.0f
+                      let mutable narrow = infinityf
+                      let mutable wide = 0.0f
+
+                      for tick in 160..20..460 do
+                          evaluate matcher path source (PlayerId id) (float tick) scratch palette
+                          |> ignore
+
+                          let at name = scratch.World[node name].Translation
+
+                          for side in [ ".L"; ".R" ] do
+                              let ankle = at $"foot{side}"
+                              let joint = at $"shin{side}"
+                              knee <- max knee (bend (joint - at $"thigh{side}") (ankle - joint))
+                              shin <- max shin (abs (lean ankle joint))
+
+                          trunk <- max trunk (abs (lean (at "pelvis") (at "neck")))
+                          head <- max head (abs (lean (at "neck") (at "head")))
+                          let stance = abs ((at "foot.L").X - (at "foot.R").X)
+                          narrow <- min narrow stance
+                          wide <- max wide stance
+
+                      {| Knee = knee
+                         Shin = shin
+                         Trunk = trunk
+                         Head = head
+                         Narrow = narrow
+                         Wide = wide |}
+
+                  for id in [ 1; 4; 7; 11 ] do
+                      let rest = stand GuardStance.Relaxed id
+                      let ready = stand GuardStance.Defending id
+                      // The captured crouch this replaces bends the knee 36 degrees over a shin leaning 24.
+                      Expect.isLessThan rest.Knee 20.0f $"player {id} rests on knees bent {rest.Knee:F0} degrees"
+                      Expect.isLessThan rest.Shin 17.0f $"player {id} rests with a shin leaning {rest.Shin:F0} degrees"
+
+                      Expect.isLessThan
+                          rest.Trunk
+                          5.0f
+                          $"player {id} rests with a trunk leaning {rest.Trunk:F0} degrees"
+
+                      Expect.isLessThan rest.Head 18.0f $"player {id} rests with a head {rest.Head:F0} degrees forward"
+                      Expect.isGreaterThan rest.Narrow 0.15f $"player {id} rests on feet {rest.Narrow:F2} m apart"
+                      Expect.isLessThan rest.Wide 0.42f $"player {id} rests on feet {rest.Wide:F2} m apart"
+
+                      Expect.isGreaterThan
+                          ready.Knee
+                          (rest.Knee + 10.0f)
+                          $"player {id} guards on knees bent only {ready.Knee:F0} degrees")
+              testCase "men at rest do not all hold their hands alike, and move them without a jump" (fun _ ->
+                  let rig, _ = loaded.Force()
+                  let node name = Array.IndexOf(rig.Names, name)
+                  let path = Path(2400, (fun _ -> 0.0f), (fun _ -> 0.0f), Vector2.Zero)
+                  let source = path.Source(path.Ticks - 1)
+                  let mutable hipsHeld = 0
+                  let mutable hanging = 0
+                  let mutable changes = 0
+                  let mutable fastest = 0.0f
+
+                  for id in [ 1; 4; 7 ] do
+                      let matcher = matcher ()
+                      let scratch = PoseScratch rig
+                      let palette = Array.create rig.JointNodes.Length Matrix4x4.Identity
+                      let mutable previous = ValueNone
+                      let mutable onHips = ValueNone
+
+                      for tick in 160..2300 do
+                          evaluate matcher path source (PlayerId id) (float tick) scratch palette
+                          |> ignore
+
+                          let wrist = scratch.World[node "hand.L"].Translation
+
+                          match previous with
+                          | ValueSome before -> fastest <- max fastest (Vector3.Distance(before, wrist))
+                          | ValueNone -> ()
+
+                          previous <- ValueSome wrist
+                          // Hanging, the elbow is a forearm above the wrist; on the hip it is wide of it.
+                          let elbow = scratch.World[node "forearm.L"].Translation
+                          let held = abs (elbow.X - wrist.X) > 0.1f
+
+                          if held then
+                              hipsHeld <- hipsHeld + 1
+                          else
+                              hanging <- hanging + 1
+
+                          match onHips with
+                          | ValueSome before when before <> held -> changes <- changes + 1
+                          | _ -> ()
+
+                          onHips <- ValueSome held
+
+                  Expect.isGreaterThan hipsHeld 200 "hands spend time on the hips"
+                  Expect.isGreaterThan hanging hipsHeld "hands hang more than they rest on the hips"
+                  Expect.isGreaterThan changes 1 "hands move from one place to the other"
+                  // 3 m/s in a tick of 1/40 s: a hand put on the hip, not thrown there.
+                  Expect.isLessThan fastest 0.075f $"a resting wrist moved {fastest:F3} m in one tick")
               testCase "the pose of an instant does not depend on the frame rate it is drawn at" (fun _ ->
                   let rig, _ = loaded.Force()
                   let source = varied.Source(varied.Ticks - 1)

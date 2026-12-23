@@ -255,12 +255,19 @@ type private MatchRuntime
                     { Id = id
                       Name = player |> Option.map _.Name |> Option.defaultValue ""
                       IsGoalkeeper = profile.IsGK
-                      HeightCm = player |> Option.map _.Height |> Option.defaultValue 180
+                      Physique =
+                        player
+                        |> Option.map (fun player -> Player.physique gs.CurrentDate player)
+                        |> Option.defaultValue
+                            { HeightCm = 180
+                              WeightKg = 75
+                              Strength = 10
+                              Age = 26 }
                       Look =
                         player
                         |> Option.map _.Look
                         // A lineup names only players of this world; the average athlete's body is a neutral stand-in.
-                        |> Option.defaultWith (fun () -> PlayerLook.derive LookProfile.neutral id 180 75) })
+                        |> Option.defaultWith (fun () -> PlayerLook.derive LookProfile.neutral id) })
               StarterCount = lineup.StarterCount
               InitialTactics = tactics }
 

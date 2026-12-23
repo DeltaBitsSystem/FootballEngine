@@ -21,6 +21,12 @@
 @group(0) @binding(18) var scoreboardContent: texture_2d<f32>;
 // What each athlete wears and looks like (AthleteDress.fs): shared layout vectors, then DRESS_SLOT vectors per root.
 @group(0) @binding(19) var<storage, read> athleteDress: array<vec4<f32>>;
+// Each athlete's own body in the bind pose (AthleteShape.fs), one after another in palette order.
+struct AthleteVertex {
+    position: vec3<f32>,
+    normal: u32,
+}
+@group(0) @binding(20) var<storage, read> athleteBodies: array<AthleteVertex>;
 const KIT_INSTANCED: u32 = 0xffffffffu;
 const CROWD_INSTANCED: u32 = 0xfffffffeu;
 const KIT_FLAT: u32 = 32u;
@@ -56,7 +62,6 @@ const OFFICIAL_FIRST: u32 = OFFICIAL_FIRST_ROOT;
 const OFFICIAL_COUNT: u32 = OFFICIAL_ROOT_COUNT;
 const OFFICIAL_PALETTE: u32 = OFFICIAL_PALETTE_SLOT;
 const ROOT_COUNT: u32 = SCENE_ROOT_COUNT;
-const MATERIAL_MASK: u32 = (1u << MATERIAL_BITS) - 1u;
 
 struct VertexInput {
     @location(0) position: vec3<f32>,
@@ -67,6 +72,7 @@ struct VertexInput {
     @location(5) joints: vec4<f32>,
     @location(6) weights: vec4<f32>,
     @location(7) surface: u32,
+    @builtin(vertex_index) index: u32,
 }
 
 struct VertexOutput {
@@ -85,6 +91,8 @@ struct VertexOutput {
     @location(9) @interpolate(flat) official: u32,
     // Athletes: the point on the unskinned body, where shirt patterns and numbers are laid out.
     @location(10) bind: vec3<f32>,
+    // Athletes: how far the bones under this point have turned from each other, as an axis in the unposed body.
+    @location(11) bend: vec3<f32>,
 }
 
 // Kit pieces are authored glTF y-up; the layout places them in Blender's z-up frame exactly like the look-dev
@@ -228,6 +236,34 @@ fn crowdVertex(input: VertexInput, instance: u32) -> VertexOutput {
     return output;
 }
 
+fn octahedral(packed: vec2<f32>) -> vec3<f32> {
+    let height = 1.0 - abs(packed.x) - abs(packed.y);
+    let fold = max(-height, 0.0);
+    return normalize(vec3<f32>(packed - select(vec2<f32>(-fold), vec2<f32>(fold), packed >= vec2<f32>(0.0)), height));
+}
+
+// The turn of one bone against another, about the unposed body's axes. Its length is twice the angle's sine.
+fn turnBetween(a: mat4x4<f32>, b: mat4x4<f32>) -> vec3<f32> {
+    let m = transpose(mat3x3<f32>(a[0].xyz, a[1].xyz, a[2].xyz)) * mat3x3<f32>(b[0].xyz, b[1].xyz, b[2].xyz);
+    return vec3<f32>(m[1].z - m[2].y, m[2].x - m[0].z, m[0].y - m[1].x);
+}
+
+fn bendUnder(input: VertexInput, base: u32) -> vec3<f32> {
+    // Bones are compared in palette order, so neighbouring vertices agree on the sign whichever carries more weight.
+    var sum = vec3<f32>(0.0);
+    for (var i = 0u; i < 3u; i++) {
+        for (var k = i + 1u; k < 4u; k++) {
+            let share = input.weights[i] * input.weights[k];
+            if share > 0.001 {
+                let order = select(-1.0, 1.0, input.joints[i] < input.joints[k]);
+                sum += turnBetween(joints[base + u32(input.joints[i])], joints[base + u32(input.joints[k])]) * share * order;
+            }
+        }
+    }
+    // Two bones sharing a point evenly weigh a quarter.
+    return sum * 4.0;
+}
+
 fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     if input.rootIndex == KIT_INSTANCED {
         return kitVertex(input, instance);
@@ -241,16 +277,12 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     var localPosition = vec4<f32>(input.position, 1.0);
     var localNormal = vec4<f32>(input.normal, 0.0);
     let athlete = dot(input.weights, vec4<f32>(1.0)) > 0.0;
-    let slot = dressSlot(min(root, ROOT_COUNT - 1u));
-    if athlete {
-        // Build moves every surface away from the body: a garment's inner face points inward, so it goes against its
-        // normal and keeps its place under the outer face.
-        let outward = select(1.0, -1.0, (input.surface & INWARD_FACE) != 0u);
-        localPosition = vec4<f32>(input.position + input.normal * outward * girthOffset(input.position.y, slot), 1.0);
-    }
     if athlete {
         // Palettes are packed: the officials' follow the players' without the fixed roots between them.
         let palette = select(root, root - OFFICIAL_FIRST + OFFICIAL_PALETTE, root >= OFFICIAL_FIRST);
+        let body = athleteBodies[palette * ATHLETE_VERTICES + input.index];
+        localPosition = vec4<f32>(body.position, 1.0);
+        localNormal = vec4<f32>(octahedral(unpack2x16snorm(body.normal)), 0.0);
         let base = palette * JOINT_COUNT;
         let skin = joints[base + u32(input.joints.x)] * input.weights.x
                  + joints[base + u32(input.joints.y)] * input.weights.y
@@ -258,6 +290,13 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
                  + joints[base + u32(input.joints.w)] * input.weights.w;
         localPosition = skin * localPosition;
         localNormal = skin * localNormal;
+        if input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS {
+            output.bend = bendUnder(input, base);
+        }
+        if input.surface == ATHLETE_SKIN {
+            // Only skin sinks: the two walls of a cloth face opposite ways and would cross.
+            localPosition = vec4<f32>(localPosition.xyz - normalize(localNormal.xyz) * (input.color.x * TUCK_SINK), 1.0);
+        }
     }
     if root == 24u && input.position.y > 2.0 {
         // The overhead annotation must not become a giant triangle when the replay lens moves close.
@@ -274,7 +313,7 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
     output.uv = input.uv;
     output.world = world.xyz;
     output.textured = select(0u, 1u, athlete);
-    output.surface = select(input.surface, input.surface & MATERIAL_MASK, athlete);
+    output.surface = input.surface;
     output.bind = input.position;
     output.params = input.joints;
     output.tint = input.color.rgb;
@@ -293,7 +332,14 @@ fn transformVertex(input: VertexInput, instance: u32) -> VertexOutput {
 }
 
 @vertex fn vs(input: VertexInput, @builtin(instance_index) instance: u32) -> VertexOutput {
-    return transformVertex(input, instance);
+    var output = transformVertex(input, instance);
+    if output.textured == 1u && input.color.x > 0.0 {
+        // Skin under a shirt keeps its place on the screen and only its depth moves back along the line of sight, so
+        // the cloth over it wins the pixel in every pose, however the two were skinned.
+        let away = normalize(output.world - camera.position.xyz);
+        output.clipPosition = camera.viewProjection * vec4<f32>(output.world + away * (input.color.x * TUCK_DEPTH), 1.0);
+    }
+    return output;
 }
 
 fn materialHash(cell: vec2<i32>) -> f32 {
@@ -455,6 +501,27 @@ fn leafNoise(world: vec3<f32>, scale: f32) -> f32 {
     return (materialNoise(p.xy + 3.1) + materialNoise(p.yz + 17.7) + materialNoise(p.zx + 41.3)) / 3.0;
 }
 
+// The surface normal under a tangent space relief. The frame comes from the screen's own steps across the surface and its
+// texture, so it follows a deformed mesh without tangents in the vertices.
+fn relieved(normal: vec3<f32>, relief: vec3<f32>, dpdx: vec3<f32>, dpdy: vec3<f32>, duvdx: vec2<f32>, duvdy: vec2<f32>) -> vec3<f32> {
+    let perpendicularX = cross(dpdy, normal);
+    let perpendicularY = cross(normal, dpdx);
+    let tangent = perpendicularX * duvdx.x + perpendicularY * duvdy.x;
+    let bitangent = perpendicularX * duvdx.y + perpendicularY * duvdy.y;
+    // Products of two pixel-sized steps: their square is around 1e-16 up close, and a floor above that silently
+    // flattens every relief in the scene. This one only guards against zero.
+    let scale = inverseSqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 1e-30));
+    return normalize(tangent * scale * relief.x + bitangent * scale * relief.y + normal * relief.z);
+}
+
+// The normal of a surface raised by a height that changes by `rise` metres over one pixel across and one down.
+fn creased(normal: vec3<f32>, rise: vec2<f32>, dpdx: vec3<f32>, dpdy: vec3<f32>) -> vec3<f32> {
+    let perpendicularX = cross(dpdy, normal);
+    let perpendicularY = cross(normal, dpdx);
+    let area = dot(dpdx, perpendicularX);
+    return normalize(max(abs(area), 1e-20) * normal - sign(area) * (rise.x * perpendicularX + rise.y * perpendicularY));
+}
+
 struct KitShading {
     colour: vec3<f32>,
     alpha: f32,
@@ -492,12 +559,7 @@ fn shadeKit(input: VertexOutput, geometricNormal: vec3<f32>, dpdxWorld: vec3<f32
         // time a rib is five pixels wide. params.x carries ribs per uv unit and is zero on irregular surfaces.
         let ribsPerPixel = (abs(duvdx.x) + abs(duvdy.x)) * input.params.x;
         let relief = mix(detail, vec3<f32>(0.0, 0.0, 1.0), smoothstep(RIB_FADE_START, RIB_FADE_END, ribsPerPixel));
-        let perpendicularX = cross(dpdyWorld, normal);
-        let perpendicularY = cross(normal, dpdxWorld);
-        let tangent = perpendicularX * duvdx.x + perpendicularY * duvdy.x;
-        let bitangent = perpendicularX * duvdx.y + perpendicularY * duvdy.y;
-        let scale = inverseSqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 0.00000001));
-        shadingNormal = normalize(tangent * scale * relief.x + bitangent * scale * relief.y + normal * relief.z);
+        shadingNormal = relieved(normal, relief, dpdxWorld, dpdyWorld, duvdx, duvdy);
         if input.params.w > 0.5 {
             // The net texture is a coverage mask in red; mips average it, so distant mesh fades instead of aliasing.
             alpha = albedo.r;
@@ -575,15 +637,6 @@ fn dressValue(slot: u32, index: u32) -> vec4<f32> {
     return athleteDress[slot + index];
 }
 
-
-// Build moves the body and its clothes out along their normals by the same distance, inside a vertical band that
-// leaves the boots on the ground and the head under its hair.
-fn girthOffset(bindY: f32, slot: u32) -> f32 {
-    let band = dressHeader(7u);
-    return dressValue(slot, 5u).w * smoothstep(band.x, band.y, bindY) * (1.0 - smoothstep(band.z, band.w, bindY));
-}
-
-
 fn coverEdge(distance: f32, footprint: f32) -> f32 {
     return clamp(0.5 - distance / max(footprint, 0.00001), 0.0, 1.0);
 }
@@ -617,16 +670,21 @@ fn shirtColour(slot: u32, bind: vec3<f32>, footprint: f32) -> vec3<f32> {
 
 // Shirt number glyph coverage and outline at this point, sampled from the numeral cells with analytic gradients.
 fn shirtNumber(slot: u32, bind: vec3<f32>, dBindDx: vec3<f32>, dBindDy: vec3<f32>) -> vec2<f32> {
-    let number = u32(dressValue(slot, 1u).w + 0.5);
     let back = dressHeader(2u);
     let front = dressHeader(3u);
-    let onBack = bind.z < back.w;
-    // Seen from behind, the viewer's right is the wearer's right (-X); from the front it is +X.
-    let facing = select(1.0, -1.0, onBack);
-    let centre = select(vec2<f32>(front.x, front.y), vec2<f32>(0.0, back.x), onBack);
-    let height = select(front.z, back.y, onBack);
-    let halfWidth = select(front.w, back.z, onBack);
-    if number == 0u || abs(bind.x - centre.x) > halfWidth {
+    if bind.z < back.w {
+        // Seen from behind, the viewer's right is the wearer's right (-X); from the front it is +X.
+        return numberAt(slot, vec4<f32>(0.0, back.xyz), -1.0, bind, dBindDx, dBindDy);
+    }
+    return numberAt(slot, front, 1.0, bind, dBindDx, dBindDy);
+}
+
+// `place` is the number's centre, height and half width.
+fn numberAt(slot: u32, place: vec4<f32>, facing: f32, bind: vec3<f32>, dBindDx: vec3<f32>, dBindDy: vec3<f32>) -> vec2<f32> {
+    let number = u32(dressValue(slot, 1u).w + 0.5);
+    let centre = place.xy;
+    let height = place.z;
+    if number == 0u || abs(bind.x - centre.x) > place.w {
         return vec2<f32>(0.0);
     }
     let cell = dressHeader(0u);
@@ -654,6 +712,45 @@ fn shirtNumber(slot: u32, bind: vec3<f32>, dBindDx: vec3<f32>, dBindDy: vec3<f32
     return result;
 }
 
+// The club's crest: a bordered shield with one of four charges, picked by the club's own colours so that every shirt of a
+// club carries the same one. Returns its colour and how much of the pixel it covers.
+fn clubCrest(slot: u32, bind: vec3<f32>, footprint: f32) -> vec4<f32> {
+    let place = dressHeader(DRESS_CREST);
+    let at = (bind.xy - place.xy) / place.zw;
+    if bind.z < dressHeader(2u).w || abs(at.x) > 1.2 || abs(at.y) > 1.2 {
+        return vec4<f32>(0.0);
+    }
+    let primary = dressValue(slot, 0u).rgb;
+    let secondary = dressValue(slot, 1u).rgb;
+    let trim = dressValue(slot, 2u).rgb;
+    let taper = 1.0 - pow(max(-at.y - 0.1, 0.0), 2.2);
+    // The shield's top edge dips a little to its corners.
+    let outside = max((abs(at.x) - taper) * place.z, (at.y - 1.0 + 0.10 * at.x * at.x) * place.w);
+    let cover = coverEdge(outside, footprint);
+    let field = primary * 0.45;
+    let dark = dot(field, LUMINANCE);
+    let charge = select(trim, secondary, abs(dot(secondary, LUMINANCE) - dark) > 0.08);
+    let kind = u32(dot(primary * 97.0 + secondary * 41.0, vec3<f32>(3.0, 5.0, 7.0))) % 4u;
+    var mark = 0.0;
+    if kind == 0u {
+        mark = coverEdge((abs(at.x - at.y * 0.6) - 0.24) * place.z, footprint);
+    } else if kind == 1u {
+        mark = coverEdge((abs(fract(at.x * 1.5 + 0.25) - 0.5) - 0.25) / 1.5 * place.z, footprint);
+    } else if kind == 2u {
+        mark = coverEdge((abs(at.y - 0.15 + 0.5 * abs(at.x)) - 0.17) * place.w, footprint);
+    } else {
+        mark = coverEdge((min(abs(at.x), abs(at.y - 0.15)) - 0.13) * place.z, footprint);
+    }
+    // A ball at the heart of the shield, ringed so it reads over any charge.
+    let ball = length((at - vec2<f32>(0.0, 0.12)) * place.zw);
+    mark = mix(mark, 0.0, coverEdge(ball - 0.0125, footprint));
+    mark = mix(mark, 1.0, coverEdge(ball - 0.0095, footprint));
+    let inside = coverEdge(outside + 0.0028, footprint);
+    // Satin stitch: the thread catches the light in rows under a millimetre wide.
+    let thread = 1.0 - 0.10 * (0.5 + 0.5 * sin((bind.x + bind.y) * 7800.0)) * (1.0 - smoothstep(0.0002, 0.0006, footprint));
+    return vec4<f32>(mix(trim, mix(field, charge, mark), inside) * thread, cover);
+}
+
 // What dye on polyester can reach. Kit colours arrive as screen colours, and a channel at zero or a pure hue exists on
 // no cloth: every thread scatters a little white. The shift keeps rival kits clearly apart, and the white is tiny
 // because a blue sky would turn a greyed black navy.
@@ -663,6 +760,9 @@ const DYE_MUTE: f32 = 0.10;
 fn dyed(colour: vec3<f32>) -> vec3<f32> {
     return mix(colour, vec3<f32>(dot(colour, LUMINANCE)), DYE_MUTE) * (1.0 - 2.0 * DYE_WHITE) + vec3<f32>(DYE_WHITE);
 }
+
+// The blood paint_atlas.py gives ordinary skin (athlete.json, skinTone.blood).
+const SKIN_BLOOD: f32 = 0.2;
 
 // Dress one player texel: masks to colours from his slot. Alpha is hair coverage; everything else is opaque.
 fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBindDx: vec3<f32>, dBindDy: vec3<f32>) -> vec4<f32> {
@@ -674,16 +774,23 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
     if material == ATHLETE_JERSEY {
         let footprint = max(length(dBindDx), length(dBindDy));
         var colour = mix(shirtColour(slot, bind, footprint), trim, texel.g);
-        // The crest area: its ring in the trim colour, the shield filled with the club's second colour.
-        let ring = smoothstep(0.6, 0.9, texel.b);
-        let fill = smoothstep(0.2, 0.4, texel.b) * (1.0 - ring);
-        colour = mix(mix(colour, dressValue(slot, 1u).rgb, fill), trim, ring);
+        let crest = clubCrest(slot, bind, footprint);
+        colour = mix(colour, crest.rgb, crest.a);
         let number = shirtNumber(slot, bind, dBindDx, dBindDy);
         colour = mix(mix(colour, dressValue(slot, 10u).rgb, number.y), dressValue(slot, 9u).rgb, number.x);
         return vec4<f32>(dyed(colour) * shade, 1.0);
     }
     if material == ATHLETE_SHORTS {
-        return vec4<f32>(dyed(mix(dressValue(slot, 3u).rgb, trim, texel.g)) * shade, 1.0);
+        let shorts = dressValue(slot, 3u).rgb;
+        var colour = mix(shorts, trim, texel.g);
+        if bind.z > dressHeader(2u).w {
+            // Printed in whichever of the kit's colours stands out from these shorts.
+            let number = numberAt(slot, dressHeader(DRESS_SHORTS_NUMBER), 1.0, bind, dBindDx, dBindDy);
+            let shirt = dressValue(slot, 0u).rgb;
+            let apart = abs(dot(shirt - shorts, LUMINANCE)) > abs(dot(trim - shorts, LUMINANCE));
+            colour = mix(colour, select(trim, shirt, apart), number.x);
+        }
+        return vec4<f32>(dyed(colour) * shade, 1.0);
     }
     if material == ATHLETE_SOCKS {
         return vec4<f32>(dyed(mix(dressValue(slot, 4u).rgb, trim, texel.g)) * shade, 1.0);
@@ -693,13 +800,15 @@ fn dressAthlete(texel: vec4<f32>, material: u32, root: u32, bind: vec3<f32>, dBi
     }
     if material == ATHLETE_SKIN {
         let header = dressHeader(5u);
-        var skin = skinTone * shade * mix(vec3<f32>(1.0), dressHeader(6u).rgb, texel.a);
+        // Alpha is blood under the skin around an everyday share; below it, over a vein, the tint turns the other way.
+        let blood = (texel.a - SKIN_BLOOD) / (1.0 - SKIN_BLOOD);
+        var skin = skinTone * shade * mix(vec3<f32>(1.0), dressHeader(6u).rgb, blood);
         // The beard style decides where the painted rank darkens the skin: from a faint shadow to a full growth.
         let threshold = dressValue(slot, 6u).w;
         let beard = dressValue(slot, 7u).w * smoothstep(threshold, threshold + header.z, texel.g);
         // Hair between the skin's own pores, not a coat of paint: the cover leaves skin showing, and the growth keeps
         // the skin's shading instead of darkening toward black.
-        skin = mix(skin, hairColour * mix(0.85, 1.05, shade), beard * dressHeader(8u).z);
+        skin = mix(skin, hairColour * mix(0.85, 1.05, shade), beard * dressHeader(DRESS_HAIR).z);
         skin = mix(skin, hairColour, texel.b * header.w);
         return vec4<f32>(skin, 1.0);
     }
@@ -797,20 +906,34 @@ fn sceneColour(input: VertexOutput) -> vec4<f32> {
             albedo = dressAthlete(texel, input.surface, input.official, input.bind, dBindDx, dBindDy);
         }
         let detail = textureSampleGrad(athleteDetail, athleteSampler, input.uv, duvdx, duvdy);
-        // The differential tangent frame follows the deformed mesh without importing a second skinning palette.
-        let perpendicularX = cross(dpdyWorld, normal);
-        let perpendicularY = cross(normal, dpdxWorld);
-        let tangent = perpendicularX * duvdx.x + perpendicularY * duvdy.x;
-        let bitangent = perpendicularX * duvdx.y + perpendicularY * duvdy.y;
-        let inverseScale = inverseSqrt(max(max(dot(tangent, tangent), dot(bitangent, bitangent)), 0.00000001));
-        let mapped = detail.rgb * 2.0 - 1.0;
-        let surfaceNormal = normalize(tangent * inverseScale * mapped.x + bitangent * inverseScale * mapped.y + normal * mapped.z);
+        var mapped = detail.rgb * 2.0 - 1.0;
+        let skin = input.textured == 1u && input.surface == ATHLETE_SKIN;
+        if skin {
+            // The relief is painted for an average professional; a lean, strong one shows more of it.
+            mapped = vec3<f32>(mapped.xy * dressValue(dressSlot(input.official), 5u).w, mapped.z);
+        }
+        let cloth = input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS || input.surface == ATHLETE_SOCKS;
+        var hollow = 0.0;
+        if cloth && input.textured == 1u {
+            let loops = knit(input.uv, duvdx, duvdy);
+            mapped = vec3<f32>(mapped.xy - loops.xy, mapped.z);
+            albedo = vec4<f32>(albedo.rgb * (1.0 - KNIT_SHADE * loops.z), albedo.a);
+        }
+        var surfaceNormal = relieved(normal, mapped, dpdxWorld, dpdyWorld, duvdx, duvdy);
+        if cloth && input.textured == 1u {
+            let crease = creases(input.bind, input.bend, max(length(dBindDx), length(dBindDy)));
+            // The relief lives on the unposed body; the screen's own steps over both carry its slope to the posed one.
+            surfaceNormal = creased(surfaceNormal, vec2<f32>(dot(crease.xyz, dBindDx), dot(crease.xyz, dBindDy)), dpdxWorld, dpdyWorld);
+            hollow = crease.w;
+        }
+        if skin {
+            surfaceNormal = skinCells(surfaceNormal, input.bind, max(length(dBindDx), length(dBindDy)));
+        }
         let roughness = clamp(detail.a, 0.18, 1.0);
         // People in a full stand shade each other: light reaches heads and shoulders and little of it the laps and legs.
         // On a player's kit the flanks of a fold see less of the sky than its crest; without this, cloth in the shade
         // shows no folds at all, because the sky lights it from everywhere.
-        let cloth = input.surface == ATHLETE_JERSEY || input.surface == ATHLETE_SHORTS || input.surface == ATHLETE_SOCKS;
-        let foldLight = select(1.0, clamp(1.0 - FOLD_OCCLUSION * (1.0 - mapped.z / max(length(mapped), 0.001)), 0.55, 1.0), cloth);
+        let foldLight = select(1.0, clamp(1.0 - FOLD_OCCLUSION * (1.0 - mapped.z / max(length(mapped), 0.001)), 0.55, 1.0) * (1.0 - 0.28 * hollow), cloth);
         let ao = select(foldLight, mix(CROWD_FLOOR_LIGHT, 1.0, smoothstep(0.25, 1.15, input.bind.y)), input.textured == 2u);
         let litAthlete = shadeAthlete(albedo.rgb * select(1.0, mix(1.0, ao, 0.35), input.textured == 2u), surfaceNormal, normal, input.world, roughness, input.surface, texel.a, ao);
         return vec4<f32>(litAthlete, albedo.a);

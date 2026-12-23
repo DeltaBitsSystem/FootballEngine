@@ -23,8 +23,7 @@ type ResolvedWorldData =
 /// What the asset bench dresses one athlete in; see ResolvedWorldData.parseAppearanceRecipe.
 type AppearanceRecipe =
     { Name: string
-      HeightCm: int
-      WeightKg: int
+      Physique: PlayerPhysique
       Look: PlayerLookEntry
       Kit: ClubKit }
 
@@ -92,7 +91,6 @@ module ResolvedWorldData =
               "BootColour"
               "BootAccent"
               "Sleeves"
-              "Build"
               "ShirtNumber" ]
 
     let private cupKeys = set [ "Name"; "Format" ]
@@ -1015,18 +1013,9 @@ module ResolvedWorldData =
                 colour "BootColour",
                 colour "BootAccent",
                 named "Sleeves" [| ShortSleeves; LongSleeves |] PlayerLook.sleeveId,
-                named "Build" PlayerLook.builds PlayerLook.buildId,
                 ranged "ShirtNumber" 1 99
             with
-            | Some hair,
-              Some colour,
-              Some beard,
-              Some skin,
-              Some boot,
-              Some accent,
-              Some sleeves,
-              Some build,
-              Some number ->
+            | Some hair, Some colour, Some beard, Some skin, Some boot, Some accent, Some sleeves, Some number ->
                 Some
                     { HairStyle = hair
                       HairColour = colour
@@ -1035,7 +1024,6 @@ module ResolvedWorldData =
                       BootColour = boot
                       BootAccent = accent
                       Sleeves = sleeves
-                      Build = build
                       ShirtNumber = number }
             | _ -> None
 
@@ -1802,9 +1790,10 @@ module ResolvedWorldData =
             | NotQualifiedFor name when not (Set.contains name internationalNames) -> unknown "NotQualifiedFor" name
             | _ -> ())
 
-    let private recipeKeys = set [ "Name"; "Height"; "Weight"; "Look"; "Kit" ]
+    let private recipeKeys =
+        set [ "Name"; "Height"; "Weight"; "Strength"; "Age"; "Look"; "Kit" ]
 
-    /// An appearance recipe for the asset bench: one player's stature, weight and look and the kit he wears, written
+    /// An appearance recipe for the asset bench: one player's body and look and the kit he wears, written
     /// with the same keys and checked by the same rules as a mod's player and club. Diagnostics name the JSON path.
     let parseAppearanceRecipe
         (contentId: ContentId)
@@ -1852,14 +1841,19 @@ module ResolvedWorldData =
                     requiredNonEmptyString ctx "" properties "Name",
                     bounded "Height" 145 220,
                     bounded "Weight" 45 130,
+                    bounded "Strength" 1 20,
+                    bounded "Age" 15 45,
                     look,
                     kit
                 with
-                | Some name, Some height, Some weight, Some look, Some kit ->
+                | Some name, Some height, Some weight, Some strength, Some age, Some look, Some kit ->
                     Some
                         { Name = name
-                          HeightCm = height
-                          WeightKg = weight
+                          Physique =
+                            { HeightCm = height
+                              WeightKg = weight
+                              Strength = strength
+                              Age = age }
                           Look = look
                           Kit = kit }
                 | _ -> None)

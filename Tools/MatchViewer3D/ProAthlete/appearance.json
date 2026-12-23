@@ -415,16 +415,16 @@
   "runtime": {
     "comment": "Read by the viewer (copied into player-motion.json by build_pack.py). Colours are sRGB #RRGGBB; lengths in metres in the glTF bind pose (+Y up, +Z forward, the wearer's left is +X). Skin tones run light to dark and stay within measured skin albedo: a lighter first step renders as white plastic in sunlight. skinScatter is the share of sun and sky light on skin that returns red-shifted: blood under the skin keeps it warm in the shade of a blue sky. hairSheen is the grazing highlight that shows a haircut's locks. hairSheen is the hair's grazing fibre highlight; hairCrownSheen is the share of it kept on the crown, which faces the sun and read as bare scalp at full strength. beardCover is how far a painted beard covers the skin: even a dense beard lets skin through between hairs.",
     "skinTones": [
-      "#EAC0A6",
-      "#DDAF90",
-      "#CF9F7D",
-      "#C08C68",
-      "#AD7956",
-      "#976446",
-      "#80533A",
-      "#70482F",
-      "#5E3D2A",
-      "#4C3122"
+      "#E4C2AD",
+      "#D6B198",
+      "#C8A186",
+      "#B88E72",
+      "#A57B5F",
+      "#8F664E",
+      "#795541",
+      "#6A4A36",
+      "#593F2F",
+      "#483226"
     ],
     "hairColours": {
       "black": "#221C18",
@@ -436,24 +436,6 @@
       "blond": "#C8A468",
       "platinumBlond": "#E0D2AE",
       "grey": "#B4AEA6"
-    },
-    "builds": {
-      "slim": -0.003,
-      "lean": -0.0015,
-      "athletic": 0.0,
-      "stocky": 0.004,
-      "heavy": 0.008
-    },
-    "girthBand": {
-      "comment": "Build inflates the body and its clothes along their normals by the same distance, so cloth stays outside skin. It fades out below the shins and above the neck: boots keep their ground contact and the head its hair.",
-      "from": [
-        0.14,
-        0.3
-      ],
-      "to": [
-        1.42,
-        1.52
-      ]
     },
     "flushTint": [
       0.95,
@@ -479,6 +461,18 @@
         "centreY": 1.22,
         "height": 0.1,
         "halfWidth": 0.08
+      },
+      "shortsNumber": {
+        "centreX": 0.115,
+        "centreY": 0.735,
+        "height": 0.075,
+        "halfWidth": 0.06
+      },
+      "crest": {
+        "centreX": 0.085,
+        "centreY": 1.355,
+        "halfWidth": 0.029,
+        "halfHeight": 0.036
       },
       "digitAdvance": 1.08
     },
@@ -514,9 +508,6 @@
     "officials": {
       "shirt": "#E5DC1A",
       "dark": "#1C1C1E",
-      "skinTone": 4,
-      "hair": "short",
-      "hairColour": "darkBrown",
       "boots": "#111214"
     },
     "skinScatter": 0.17,

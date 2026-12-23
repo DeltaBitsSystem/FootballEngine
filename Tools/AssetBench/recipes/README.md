@@ -1,6 +1,6 @@
 # Appearance recipes
 
-A recipe describes one athlete: stature, weight, look and the kit he wears. It uses the same keys and the same
+A recipe describes one athlete: stature, weight, strength, age, look and the kit he wears. It uses the same keys and the same
 validation as a mod's player (`Height`, `Weight`, `Look`) and club (`Kit`), so a look that works here works in a mod.
 `recipe.schema.json` describes the format for editors; `ResolvedWorldData.parseAppearanceRecipe` in Core is the
 authority and reports each mistake with its JSON path.
@@ -9,8 +9,10 @@ authority and reports each mistake with its JSON path.
 |---|---|---|
 | `Name` | yes | label of the athlete |
 | `Height` | yes | centimetres, 145 to 220; the viewer scales the rig by height over 180 cm |
-| `Weight` | yes | kilograms, 45 to 130; picks the build from body-mass index when `Look.Build` is absent |
-| `Look` | no | any of `HairStyle`, `HairColour`, `Beard`, `SkinTone` (1 to 10), `BootColour`, `BootAccent`, `Sleeves`, `Build`, `ShirtNumber`; each one left out is derived |
+| `Weight` | yes | kilograms, 45 to 130; with the height it sets the body's volume |
+| `Strength` | yes | 1 to 20, the player attribute; at the same weight a stronger athlete carries muscle instead of fat |
+| `Age` | yes | 15 to 45; teenagers are slighter and faces age |
+| `Look` | no | any of `HairStyle`, `HairColour`, `Beard`, `SkinTone` (1 to 10), `BootColour`, `BootAccent`, `Sleeves`, `ShirtNumber`; each one left out is derived |
 | `Kit` | yes | `Primary`, `Secondary`, optional `Trim` (all `#RRGGBB`) and `Pattern` (Plain, Sash, Stripes, Hoops, Band, Halves) |
 
 ## Showcase
@@ -36,3 +38,7 @@ The four staging archetypes:
 | `tall-striker.json` | 1.95 m, blond hair in a bun, clean-shaven, number 9, plain shirt |
 | `winger-afro.json` | 1.83 m, lean, skin tone 9 with a black afro and stubble, long sleeves with a trim cuff, hooped shirt |
 | `veteran-defender.json` | 1.88 m, stocky, grey fade and short beard, number 4, sashed shirt |
+
+`bodies/` holds six athletes in one plain kit who differ in body only, to judge morphology: a keeper (193 cm, 86 kg),
+a midfielder (179, 75), a small winger (168, 62), a powerful striker (188, 90), a thin teenager (184, 68) and a
+stocky veteran (174, 80).

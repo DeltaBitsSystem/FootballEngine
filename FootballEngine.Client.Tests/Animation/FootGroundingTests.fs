@@ -324,8 +324,8 @@ module FootGroundingTests =
 
                   let struct (shortLow, shortHigh) = standing 170
                   let struct (tallLow, tallHigh) = standing 195
-                  // Standing at ease the knees soften and the head sits a little forward; the ratio says the whole
-                  // body scales with the player, the bind says by how much.
+                  // The ratio says the whole body scales with the player, the bind says by how much: at ease he stands
+                  // up straight in his boots, at most as tall as the bind.
                   Expect.floatClose
                       { absolute = 0.0; relative = 0.002 }
                       (float (tallHigh / 1.95f))
@@ -333,7 +333,7 @@ module FootGroundingTests =
                       "standing height scales exactly with stature"
 
                   Expect.isTrue
-                      (shortHigh / 1.70f > 0.975f && shortHigh / 1.70f <= 1.0f)
+                      (shortHigh / 1.70f > 0.975f && shortHigh / 1.70f <= bindHigh / 1.80f)
                       $"a 1.70 m player stands {shortHigh:F3} m, within his height and the slack of his stance"
 
                   // The sole's ground points stand on the grass; the boot's heel behind them may dip a few mm.

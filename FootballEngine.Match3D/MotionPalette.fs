@@ -18,6 +18,8 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
     let palettes =
         Array.create (SceneRoot.paletteSlots * rig.JointNodes.Length) Matrix4x4.Identity
 
+    let bodies: RigBody option[] = Array.create SceneRoot.paletteSlots None
+
     let mutable residuals = 0L
 
     /// The referee's arms read the restart he has given: both hands on a dropped ball he holds out, one arm up for
@@ -80,6 +82,8 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
 
     member _.Palettes = palettes
     member _.RigHash = rig.Hash
+    /// The skeleton of whoever fills each palette slot; an empty slot moves on the rig's own.
+    member _.Bodies = bodies
     member _.ResidualCount = uint64 residuals
 
     /// Returns false when the source has no plan for the actor at this time.
@@ -94,7 +98,20 @@ type MotionPaletteEvaluator(rig: RigDefinition, config: AnimationConfig, matcher
             let offset = slot * rig.JointNodes.Length
 
             let struct (posed, left, right) =
-                match matcher.Evaluate(source, plan, time, root, facing, slotScratch, palettes, offset, gesture) with
+                match
+                    matcher.Evaluate(
+                        source,
+                        plan,
+                        time,
+                        root,
+                        facing,
+                        slotScratch,
+                        palettes,
+                        offset,
+                        gesture,
+                        ?body = bodies[slot]
+                    )
+                with
                 | ValueSome pose -> struct (true, pose.LeftResidual, pose.RightResidual)
                 | ValueNone -> struct (false, ValueNone, ValueNone)
 

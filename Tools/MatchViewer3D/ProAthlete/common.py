@@ -18,11 +18,12 @@ STATURE_M = 1.80
 
 ATLAS_MATERIALS = ['jersey', 'shorts', 'socks', 'skin', 'hair', 'boots', 'trim', 'eyes']
 # The sixteen 1024-texel tiles of the 4096 atlas, row by row. The upper row pair keeps the material order the
-# runtime enumerates (AthleteMaterial); the lower pair adds the face, the hair styles, the long sleeves and the shirt
-# numerals. TILE_MATERIALS is the shading identity of each tile; 'none' tiles carry no geometry.
+# runtime enumerates (AthleteMaterial); the lower pair adds the face, the hair styles, the long sleeves, the arms and
+# legs, which carry the muscle and vein relief, and the shirt numerals. TILE_MATERIALS is the shading identity of each
+# tile; 'none' tiles carry no geometry.
 ATLAS_TILES = ['jersey', 'shorts', 'socks', 'skin', 'beard', 'boots', 'trim', 'eyes',
-               'face', 'hair', 'hair', 'hair', 'sleeve', 'unused', 'unused', 'numerals']
-TILE_MATERIALS = {'beard': 'hair', 'face': 'skin', 'sleeve': 'jersey', 'unused': 'none', 'numerals': 'none'}
+               'face', 'hair', 'hair', 'hair', 'sleeve', 'arm', 'leg', 'numerals']
+TILE_MATERIALS = {'beard': 'hair', 'face': 'skin', 'sleeve': 'jersey', 'arm': 'skin', 'leg': 'skin', 'numerals': 'none'}
 
 
 def tile_material(name):

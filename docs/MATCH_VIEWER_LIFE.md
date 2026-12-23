@@ -20,6 +20,8 @@ The live viewer shows the match one second behind the engine. That second lets a
 
 The engine publishes two things only for the viewer. `Match/Simulator/Attention.fs` says where each player looks: at the ball, over a shoulder, at the nearest rival or up the pitch when he carries it. `GuardConfig` says when a defender or a keeper goes low and ready. Neither draws from a random stream of the match.
 
+A player with nothing to do stands up straight: legs almost straight, weight on one leg and then the other, hands at his sides or on his hips. Each man keeps his own timing. When he defends he goes back to a ready crouch. `CarriageConfig` in `FootballEngine.App/Animation/Carriage.fs` holds the angles and times.
+
 Turning has a cost in the engine itself: a player at a sprint cannot turn as fast as one who stands, so he brakes before a sharp turn. That does change play, and `MovementConfig` in `BalanceConfig.fs` holds the rates.
 
 The motion database, `motion-db.bin`, mixes motion capture with clips keyed for this project: runs, walks, sideways and backward steps, turns, starts, stops, guards and keeper footwork. `FootballEngine.Client/Assets/MatchViewer/LICENSES.md` lists which is which.

@@ -42,6 +42,7 @@
         <Compile Include="Animation\PoseEvaluation.fs"/>
         <Compile Include="Animation\Footwork.fs"/>
         <Compile Include="Animation\MotionBiomechanics.fs"/>
+        <Compile Include="Animation\Carriage.fs"/>
         <Compile Include="Animation\MotionMatchingConfig.fs"/>
         <Compile Include="Animation\MotionFeatures.fs"/>
         <Compile Include="Animation\MotionMatching.fs"/>
