@@ -256,7 +256,7 @@ module EventApply =
         | SetPieceKind.Penalty -> RestartCause.Foul(None, None)
         | SetPieceKind.DroppedBall -> RestartCause.InjuryStoppage
 
-    let private applyRestart (world: World) tick cause kind side x y =
+    let private applyRestart (ctx: MatchContext) (world: World) tick cause kind side x y =
         world.Home.Proposals.Clear()
         world.Home.PendingActions.Clear()
         world.Away.Proposals.Clear()
@@ -286,6 +286,19 @@ module EventApply =
 
             world.Observation.Record(tick, evidenceCause, RestartCreated award) |> ignore
 
+        world.BallReturn <-
+            // A kick-off is ready within a second, so its ball is simply there.
+            if kind = SetPieceKind.KickOff then
+                ValueNone
+            else
+                BallReturn.plan
+                    ctx.Config.BallReturn
+                    SimulationClock.defaultClock.SubTicksPerSecond
+                    (world.BallExit |> ValueOption.defaultValue world.State.Ball.Position)
+                    (Vec2.create x y)
+                    tick
+
+        world.BallExit <- ValueNone
         MatchWorld.placeDeadBall world { X = x; Y = y }
 
         world.State <-
@@ -307,7 +320,7 @@ module EventApply =
 
         award
 
-    let private applyPossession (world: World) buffer side pid tick =
+    let private applyPossession (ctx: MatchContext) (world: World) buffer side pid tick =
         let previousOwner =
             match world.State.Ball.Control with
             | BallControl.Controlled(owner, player)
@@ -422,7 +435,15 @@ module EventApply =
                 else
                     SetPieceKind.FreeKick
 
-            applyRestart world tick (RestartCause.Foul(Some incident.Fouler, Some incident.Fouled)) kind fouledSide x y
+            applyRestart
+                ctx
+                world
+                tick
+                (RestartCause.Foul(Some incident.Fouler, Some incident.Fouled))
+                kind
+                fouledSide
+                x
+                y
             |> ignore
         | None -> ()
 
@@ -522,7 +543,7 @@ module EventApply =
                 { world.State with
                     Flow = MatchFlow.GoalPause(pause, side, scorer) }
 
-    let private applyVarDecision (world: World) decision =
+    let private applyVarDecision (ctx: MatchContext) (world: World) decision =
         let review = world.State.VARReview
 
         let inReview =
@@ -562,6 +583,7 @@ module EventApply =
                         VARReview = None }
 
                 applyRestart
+                    ctx
                     world
                     world.State.Tick
                     (RestartCause.VAROverturn VARIncident.Offside)
@@ -577,6 +599,7 @@ module EventApply =
                         VARReview = None }
 
                 applyRestart
+                    ctx
                     world
                     world.State.Tick
                     (RestartCause.PeriodStart)
@@ -685,7 +708,7 @@ module EventApply =
             AttackLifecycle.observe ctx world attackBuffer ev
 
             match ev.Data with
-            | EventData.Possession(side, pid) -> applyPossession world buffer side pid tick
+            | EventData.Possession(side, pid) -> applyPossession ctx world buffer side pid tick
             | EventData.DefensiveTransition _ -> ()
             | EventData.PenaltyAppealDenied _ -> ()
             | EventData.AerialDuel _ -> ()
@@ -784,7 +807,15 @@ module EventApply =
                     let defending = MatchWorld.oppOf side
                     let x, y = restartSpot SetPieceKind.IndirectFreeKick defending world.State.Ball
 
-                    applyRestart world tick (RestartCause.Offside player) SetPieceKind.IndirectFreeKick defending x y
+                    applyRestart
+                        ctx
+                        world
+                        tick
+                        (RestartCause.Offside player)
+                        SetPieceKind.IndirectFreeKick
+                        defending
+                        x
+                        y
                     |> ignore
                 | ValueNone -> ()
             | EventData.SetPiece(kind, side) when holdsAward world ->
@@ -803,7 +834,7 @@ module EventApply =
                     | _ -> world.State.Clock
 
                 world.State <- { world.State with Clock = clock }
-                applyRestart world tick (restartCause world kind) kind side x y |> ignore
+                applyRestart ctx world tick (restartCause world kind) kind side x y |> ignore
 
                 if kind = SetPieceKind.Corner then
                     let team = MatchWorld.team world side
@@ -829,7 +860,7 @@ module EventApply =
                 | MatchFlow.InjuryPause(_, ValueSome injured, _) -> sidelineInjured ctx world tick injured
                 | _ -> ()
 
-                applyRestart world tick cause kind side x y |> ignore
+                applyRestart ctx world tick cause kind side x y |> ignore
                 queuePending world buffer tick
             | EventData.RestartPlanned plan ->
                 // A plan for a restart that was since replaced or already planned is stale cognition output.
@@ -1063,7 +1094,7 @@ module EventApply =
                 | None -> ()
             | EventData.SubstitutionApplied(outgoing, incoming) ->
                 applySubstitutionEffect ctx world tick outgoing incoming |> ignore
-            | EventData.VARDecision decision -> applyVarDecision world decision
+            | EventData.VARDecision decision -> applyVarDecision ctx world decision
             | EventData.MomentumShift _ -> ()
             | EventData.KickOff _ -> ()
             | EventData.HalfTime ->
@@ -1172,6 +1203,7 @@ module EventApply =
                             SetPieceKind.FreeKick
 
                     applyRestart
+                        ctx
                         world
                         tick
                         (RestartCause.Foul(Some incident.Fouler, Some incident.Fouled))
@@ -1197,6 +1229,7 @@ module EventApply =
                             SetPieceKind.FreeKick
 
                     applyRestart
+                        ctx
                         world
                         tick
                         (RestartCause.Foul(Some incident.Fouler, Some incident.Fouled))

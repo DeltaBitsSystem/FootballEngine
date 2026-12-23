@@ -1527,6 +1527,50 @@ module SetPieceLayout =
                             Position = awayFrom spot t.Position required }
             | _ -> ()
 
+    /// Stands the taker of a long kick back for his run-up, on the line to where the ball goes and off to the side of
+    /// the foot he strikes with.
+    let private standBack
+        (ctx: MatchContext)
+        (spot: Vec2)
+        (taker: Seat)
+        (marks: RestartTarget voption array)
+        (play: RestartAction)
+        : unit =
+        let l = ctx.Config.SetPiece.Layout
+
+        let toward =
+            match play with
+            | RestartAction.RestartPass receiver ->
+                marks
+                |> Array.tryPick (function
+                    | ValueSome t when t.Player = receiver -> Some t.Position
+                    | _ -> None)
+            | RestartAction.RestartCross(x, y)
+            | RestartAction.RestartClearance(x, y) -> Some(Vec2.create x y)
+            // A shot at goal has a run-up of its own.
+            | RestartAction.RestartShot _ -> None
+
+        match toward, marks.[taker.SeatIndex] with
+        | Some point, ValueSome mark when distance spot point >= float l.LongKickDistance ->
+            let away = distance spot point
+            let ux = (float point.X - float spot.X) / away
+            let uy = (float point.Y - float spot.Y) / away
+
+            let side =
+                if taker.SeatProfile.Morphology.PreferredFoot = ContactFoot.Left then
+                    -1.0
+                else
+                    1.0
+
+            let depth, width = float l.LongKickRunUpDepth, side * float l.LongKickRunUpWidth
+
+            marks.[taker.SeatIndex] <-
+                ValueSome
+                    { mark with
+                        Position =
+                            clampPoint (float spot.X - ux * depth - uy * width) (float spot.Y - uy * depth + ux * width) }
+        | _ -> ()
+
     // ---- Entry point ----
 
     /// The layout of a restart: every participant's role, mark and the play that follows. ValueNone when the taker is
@@ -1569,6 +1613,12 @@ module SetPieceLayout =
             | SetPieceKind.Corner
             | SetPieceKind.FreeKick
             | SetPieceKind.IndirectFreeKick -> keepClear ctx side spot seats marks
+            | _ -> ()
+
+            match kind with
+            | SetPieceKind.GoalKick
+            | SetPieceKind.FreeKick
+            | SetPieceKind.IndirectFreeKick -> standBack ctx spot takerSeat marks play
             | _ -> ()
 
             let held (t: RestartTarget) =

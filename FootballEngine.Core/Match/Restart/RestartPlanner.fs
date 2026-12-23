@@ -12,15 +12,16 @@ module RestartPlanner =
         | InvalidSpot of string
         | InvalidTargets of string list
 
-    /// A taker of a direct free kick or a penalty stands back at a run-up mark and must walk to the ball.
-    let needsRunUp (plan: RestartPlan) : bool =
-        plan.Kind = SetPieceKind.Penalty
+    /// A taker whose mark leaves the ball out of his reach stands back there and must run up to it.
+    let needsRunUp (ctx: MatchContext) (plan: RestartPlan) : bool =
         // The receiver waits clear of the referee and steps in once the dropped ball has landed.
-        || plan.Kind = SetPieceKind.DroppedBall
-        || (plan.Kind = SetPieceKind.FreeKick
-            && (match plan.Action with
-                | RestartAction.RestartShot _ -> true
-                | _ -> false))
+        plan.Kind = SetPieceKind.DroppedBall
+        || (plan.Kind <> SetPieceKind.ThrowIn
+            && plan.Targets
+               |> Array.exists (fun target ->
+                   target.Player = plan.Executor
+                   && MatchMath.dist target.Position.X target.Position.Y plan.Spot.X plan.Spot.Y > float
+                       ctx.Config.Ball.FootReach))
 
     let private isKeeper (ctx: MatchContext) (side: ClubSide) (player: PlayerId) : bool =
         match MatchWorld.slotOf ctx side player with
@@ -243,7 +244,7 @@ module RestartRules =
             // ball after authorization; authorizing from further away only had the strike cancelled.
             let readyAt, readyReach =
                 match plan.Targets |> Array.tryFind (fun t -> t.Player = plan.Executor) with
-                | Some mark when RestartPlanner.needsRunUp plan ->
+                | Some mark when RestartPlanner.needsRunUp ctx plan ->
                     mark.Position, float ctx.Config.SetPiece.TargetTolerance
                 | _ -> spot, float ctx.Config.Ball.FootReach
 

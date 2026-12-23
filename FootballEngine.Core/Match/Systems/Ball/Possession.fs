@@ -7,6 +7,30 @@ namespace FootballEngine.Core.Match
 module BallPossession =
 
     /// A player can claim an uncontrolled ball only after ContactDynamics records an attainable touch.
+    /// How far the nearest opponent on the pitch is from a man.
+    let private room (world: World) side slot =
+        let frame = (MatchWorld.team world side).Frame
+        let others = (MatchWorld.team world (MatchWorld.oppOf side)).Frame
+        let x, y = frame.PosX[slot], frame.PosY[slot]
+        let mutable nearest = System.Single.MaxValue
+
+        for other = 0 to others.PosX.Length - 1 do
+            if MatchWorld.isActiveSlot others.Occupancy[other] then
+                let dx, dy = others.PosX[other] - x, others.PosY[other] - y
+                nearest <- min nearest (dx * dx + dy * dy)
+
+        sqrt (float nearest)
+
+    /// Steps he lets the ball run before he touches it again.
+    let private stepsBetweenTouches (cfg: BallConfig) speed turning room =
+        if turning > cfg.CarryTurnRate then
+            1
+        elif speed >= float cfg.CarrySprintSpeed && room >= float cfg.CarrySprintRoom then
+            cfg.CarrySprintSteps
+        elif speed >= float cfg.CarryRunSpeed && room >= float cfg.CarryRunRoom then
+            cfg.CarryRunSteps
+        else
+            1
 
     let private carry (ctx: SystemContext) (world: World) (buffer: EventBuffer) side slot pid =
         let ball = world.State.Ball
@@ -90,7 +114,20 @@ module BallPossession =
                 let lead = float cfg.CarryOffset * (1.0 + error)
 
                 let perSecond = float ctx.Clock.SubTicksPerSecond
-                let minimumTicks = int cfg.CarryTouchInterval
+
+                let steps =
+                    stepsBetweenTouches
+                        cfg
+                        (sqrt (vx * vx + vy * vy))
+                        (abs (float frame.BodyAngularVelocity[slot]))
+                        (room world side slot)
+
+                // Half a step short of the ones he lets go, so the crossing it waits for is the last of them.
+                let minimumTicks =
+                    if cycles > 0.0 then
+                        max (int cfg.CarryTouchInterval) (int ((float steps - 0.5) * 0.5 / cycles * perSecond))
+                    else
+                        int cfg.CarryTouchInterval
 
                 // The next touch is the first crossing of a touch point once the minimum interval has passed, at
                 // the current cadence; standing, it is the interval itself. Ticks are counted the way the crossing

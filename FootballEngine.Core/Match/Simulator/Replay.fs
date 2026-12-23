@@ -168,23 +168,52 @@ module Replay =
                 1y, value
             | _ -> -1y, -1
 
+        let ball = world.State.Ball
+
+        let returning =
+            match world.State.Flow, world.BallReturn with
+            | MatchFlow.Restart { Phase = RestartPhase.Awarded | RestartPhase.Positioning }, ValueSome motion ->
+                BallReturn.sample motion world.State.Tick
+            | _ -> ValueNone
+
+        let struct (position, spin, orientation) =
+            match returning with
+            | ValueNone -> struct (ball.Position, ball.Spin, ball.Orientation)
+            | ValueSome at ->
+                let radius = float ball.Radius
+
+                struct ({ X = at.X * 1.0<meter>
+                          Y = at.Y * 1.0<meter>
+                          Z = at.Z * 1.0<meter>
+                          Vx = at.Vx * 1.0<meterPerSecond>
+                          Vy = at.Vy * 1.0<meterPerSecond>
+                          Vz = at.Vz * 1.0<meterPerSecond> },
+                        { X = -at.Vy / radius * 1.0<radianPerSecond>
+                          Y = at.Vx / radius * 1.0<radianPerSecond>
+                          Z = 0.0<radianPerSecond> },
+                        System.Numerics.Quaternion.CreateFromAxisAngle(
+                            System.Numerics.Vector3(float32 -at.HeadingY, float32 at.HeadingX, 0.0f),
+                            float32 (at.Rolled / radius)
+                        )
+                        * ball.Orientation)
+
         { Tick = world.State.Tick
           HomePlayerIds = Array.copy world.Home.RosterIds
           AwayPlayerIds = Array.copy world.Away.RosterIds
           HomeScore = world.State.HomeScore
           AwayScore = world.State.AwayScore
           Flow = flowByte world.State.Flow
-          BallX = float32 world.State.Ball.Position.X
-          BallY = float32 world.State.Ball.Position.Y
-          BallZ = float32 world.State.Ball.Position.Z
+          BallX = float32 position.X
+          BallY = float32 position.Y
+          BallZ = float32 position.Z
           BallRadius = float32 world.State.Ball.Radius
-          BallVx = float32 world.State.Ball.Position.Vx
-          BallVy = float32 world.State.Ball.Position.Vy
-          BallVz = float32 world.State.Ball.Position.Vz
-          BallSpinX = float32 world.State.Ball.Spin.X
-          BallSpinY = float32 world.State.Ball.Spin.Y
-          BallSpinZ = float32 world.State.Ball.Spin.Z
-          BallOrientation = world.State.Ball.Orientation
+          BallVx = float32 position.Vx
+          BallVy = float32 position.Vy
+          BallVz = float32 position.Vz
+          BallSpinX = float32 spin.X
+          BallSpinY = float32 spin.Y
+          BallSpinZ = float32 spin.Z
+          BallOrientation = orientation
           FootMotion = world.State.Ball.FootMotion
           BallControlSide = controlSide
           BallController = controller

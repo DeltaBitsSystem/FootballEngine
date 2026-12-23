@@ -177,6 +177,8 @@ module BallOutcome =
             else
                 emitSetPiece world tick buffer SetPieceKind.ThrowIn (MatchWorld.oppOf attackingSide)
 
+            world.BallExit <- ValueSome ball.Position
+
             MatchWorld.updateBall world (fun current ->
                 { current with
                     Control = BallControl.Free

@@ -37,6 +37,72 @@ module MatchSession =
                 float32 (position.Z + session.World.State.Ball.Radius)
             )
 
+        let gaze = session.Input.EffectiveConfig.Balance.Gaze
+        let live = session.World.State.Flow = MatchFlow.Live
+        let tick = session.World.State.Tick
+
+        let ballVelocity =
+            let velocity = session.World.State.Ball.Position
+            System.Numerics.Vector2(float32 velocity.Vx, float32 velocity.Vy)
+
+        let holding =
+            match session.World.State.Ball.Control with
+            | BallControl.Receiving(side, player, _)
+            | BallControl.Controlled(side, player) -> ValueSome struct (side, ValueSome player)
+            | BallControl.Contesting _ -> ValueNone
+            | BallControl.Free
+            | BallControl.Airborne ->
+                match session.World.State.Ball.Trajectory with
+                | Some(TrajectoryIntent.Aimed(passer, _, _)) ->
+                    if Array.contains passer session.World.Home.RosterIds then
+                        ValueSome struct (ClubSide.Home, ValueNone)
+                    else
+                        ValueSome struct (ClubSide.Away, ValueNone)
+                | _ -> ValueNone
+
+        let positions (team: TeamWorld) =
+            let points = Array.zeroCreate<System.Numerics.Vector2> team.RosterIds.Length
+            let mutable n = 0
+
+            for slot = 0 to team.RosterIds.Length - 1 do
+                if MatchWorld.isActiveSlot team.Frame.Occupancy[slot] then
+                    points[n] <- System.Numerics.Vector2(team.Frame.PosX[slot], team.Frame.PosY[slot])
+                    n <- n + 1
+
+            System.ArraySegment(points, 0, n)
+
+        let homePositions = positions session.World.Home
+        let awayPositions = positions session.World.Away
+
+        let guard = session.Input.EffectiveConfig.Balance.Guard
+        let ballSpot = System.Numerics.Vector2(ball.X, ball.Y)
+
+        // The outfield player of the side without the ball who is nearest to a carrier within reach.
+        let defender side (team: TeamWorld) =
+            match holding with
+            | ValueSome struct (holder, ValueSome _) when live && holder <> side ->
+                let mutable nearest = -1
+                let mutable gap = float32 guard.DefenderRange
+
+                for slot = 0 to team.RosterIds.Length - 1 do
+                    if
+                        MatchWorld.isActiveSlot team.Frame.Occupancy[slot]
+                        && (MatchWorld.profileOf session.Input.Context side slot).Role
+                           <> SlotRole.Goalkeeper
+                    then
+                        let away =
+                            System.Numerics.Vector2.Distance(
+                                System.Numerics.Vector2(team.Frame.PosX[slot], team.Frame.PosY[slot]),
+                                ballSpot
+                            )
+
+                        if away < gap then
+                            gap <- away
+                            nearest <- slot
+
+                nearest
+            | _ -> -1
+
         let countActive (team: TeamWorld) =
             let occupancy = team.Frame.Occupancy
             let mutable n = 0
@@ -58,10 +124,34 @@ module MatchSession =
             let gait = frame.GaitPhase
             let gen = frame.ContactGeneration
             let roster = team.RosterIds
+
+            let opponents =
+                if side = ClubSide.Home then
+                    awayPositions
+                else
+                    homePositions
+
             let mutable idx = startIndex
+            let defending = defender side team
+
+            // His own goal is the end his side does not attack; a ball his side has is no threat to it.
+            let threatened =
+                live
+                && (match holding with
+                    | ValueSome struct (holder, _) -> holder <> side
+                    | ValueNone -> true)
+                && abs (float32 (MatchMath.ownGoalX side) - ball.X) < float32 guard.KeeperRange
 
             for slot = 0 to roster.Length - 1 do
                 if MatchWorld.isActiveSlot occupancy[slot] then
+                    let profile = MatchWorld.profileOf session.Input.Context side slot
+
+                    let interest =
+                        match holding with
+                        | ValueSome struct (_, ValueSome player) when player = roster[slot] -> Interest.Carrier
+                        | ValueSome struct (holder, _) when holder = side -> Interest.TeamMate
+                        | _ -> Interest.Other
+
                     dst[idx] <-
                         { Actor = roster[slot]
                           Generation = gen[slot]
@@ -71,25 +161,57 @@ module MatchSession =
                           AngularVelocity = angVel[slot]
                           Condition = cond[slot]
                           GaitPhase = gait[slot]
-                          AttentionTarget = ValueSome ball
-                          Morphology = (MatchWorld.profileOf session.Input.Context side slot).Morphology
+                          Guard =
+                            if System.Numerics.Vector2(velX[slot], velY[slot]).Length() > float32 guard.TopSpeed then
+                                GuardStance.Relaxed
+                            elif slot = defending then
+                                GuardStance.Defending
+                            elif threatened && profile.Role = SlotRole.Goalkeeper then
+                                GuardStance.Goalkeeping
+                            else
+                                GuardStance.Relaxed
+                          AttentionTarget =
+                            ValueSome(
+                                if live then
+                                    Attention.player
+                                        gaze
+                                        roster[slot]
+                                        tick
+                                        interest
+                                        (float profile.Vision / 100.0)
+                                        (System.Numerics.Vector2(posX[slot], posY[slot]))
+                                        facing[slot]
+                                        ball
+                                        ballVelocity
+                                        (System.ReadOnlySpan<_>.op_Implicit opponents)
+                                else
+                                    ball
+                            )
+                          Morphology = profile.Morphology
                           Active = true }
 
                     idx <- idx + 1
 
             idx
 
-        let official actor (o: MatchOfficial) =
+        let official actor assisting (o: MatchOfficial) =
             { Actor = actor
               Generation = 0
               Position = System.Numerics.Vector3(float32 o.X, float32 o.Y, 0.0f)
               Velocity = System.Numerics.Vector3(float32 o.Vx, float32 o.Vy, 0.0f)
               Facing = float32 o.Facing
-              AngularVelocity = 0.0f
+              AngularVelocity = float32 o.Turning
               // Officials do not tire in the engine, so they move with a fresh player's gait.
               Condition = 1.0f
               GaitPhase = o.Gait
-              AttentionTarget = ValueSome ball
+              Guard = GuardStance.Relaxed
+              AttentionTarget =
+                ValueSome(
+                    if live && assisting then
+                        Attention.assistant gaze actor tick (System.Numerics.Vector2(float32 o.X, float32 o.Y)) ball
+                    else
+                        ball
+                )
               Morphology = PhysicalMorphology.standard
               Active = true }
 
@@ -103,9 +225,9 @@ module MatchSession =
             let roots = Array.zeroCreate<MotionRootSample> totalRoots
             let afterHome = fillTeam ClubSide.Home session.World.Home roots 0
             let afterAway = fillTeam ClubSide.Away session.World.Away roots afterHome
-            roots[afterAway] <- official OfficialActor.referee officials.Referee
-            roots[afterAway + 1] <- official OfficialActor.nearAssistant officials.NearAssistant
-            roots[afterAway + 2] <- official OfficialActor.farAssistant officials.FarAssistant
+            roots[afterAway] <- official OfficialActor.referee false officials.Referee
+            roots[afterAway + 1] <- official OfficialActor.nearAssistant true officials.NearAssistant
+            roots[afterAway + 2] <- official OfficialActor.farAssistant true officials.FarAssistant
 
             Ok
                 { Tick = session.World.State.Tick

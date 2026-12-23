@@ -37,6 +37,7 @@ module MotionEvidenceTests =
           Condition = 0.9f
           // Distinct per tick so a dropped or misordered field cannot survive by coincidence.
           GaitPhase = float32 (tick % 97) / 97.0f
+          Guard = GuardStance.Relaxed
           AttentionTarget = ValueNone
           Morphology = PhysicalMorphology.standard
           Active = true }

@@ -347,6 +347,101 @@ module PossessionTests =
                   Expect.isSome (touchAt (point + 0.25) 0.0) "standing, the interval alone is enough")
 
               testCase
+                  "a carrier in space lets the ball run for a stride, and keeps it close under pressure or turning"
+                  (fun _ ->
+                      let gait = ctx.Config.Gait
+                      let pid = ctx.HomeLineup.Profiles.[5].Id
+                      let perSecond = SimulationClock.defaultClock.SubTicksPerSecond
+
+                      /// Steps between the touch he makes and the one he announces with it.
+                      let interval speed rival turning =
+                          let cycles = Gait.cyclesPerSecond gait PhysicalMorphology.standard speed
+                          let world = TestBuilders.minimalWorld ()
+                          placeAllFar world
+                          place world ClubSide.Home 5 0.0<meter> 0.0<meter>
+                          place world ClubSide.Away 5 rival 0.0<meter>
+                          let frame = (MatchWorld.team world ClubSide.Home).Frame
+                          frame.VelX.[5] <- float32 speed
+                          frame.BodyAngularVelocity.[5] <- turning
+
+                          world.State <-
+                              { world.State with
+                                  Ball =
+                                      { world.State.Ball with
+                                          Control = BallControl.Controlled(ClubSide.Home, pid)
+                                          FootMotion = None } }
+
+                          BallPossession.step sctx (Rng.ofSeed 3UL) world (buffer ()) |> ignore
+
+                          match world.State.Ball.AnnouncedTouch with
+                          | ValueSome next ->
+                              let ticks = float (next.Motion.ContactAt - world.State.Tick)
+                              int (round (ticks / float perSecond * cycles * 2.0))
+                          | ValueNone -> failtest "a carrier announces his next touch"
+
+                      Expect.equal (interval 3.0 40.0<meter> 0.0f) 1 "at a jog he touches it every step"
+                      Expect.equal (interval 5.5 40.0<meter> 0.0f) 2 "running free, once a stride"
+                      Expect.equal (interval 7.5 40.0<meter> 0.0f) 3 "sprinting free, further still"
+                      Expect.equal (interval 7.5 2.0<meter> 0.0f) 1 "a man on him keeps the ball at his feet"
+                      Expect.equal (interval 7.5 40.0<meter> 2.0f) 1 "and so does a turn")
+
+              testCase "a dead ball runs on from where play left it and settles on its spot without a jump" (fun _ ->
+                  let cfg = ctx.Config.BallReturn
+                  let perSecond = SimulationClock.defaultClock.SubTicksPerSecond
+
+                  let ball x y vx vy : Spatial =
+                      { X = x * 1.0<meter>
+                        Y = y * 1.0<meter>
+                        Z = 0.4<meter>
+                        Vx = vx * 1.0<meterPerSecond>
+                        Vy = vy * 1.0<meterPerSecond>
+                        Vz = 1.0<meterPerSecond> }
+
+                  let spot = Vec2.create -47.0<meter> 5.0<meter>
+
+                  match BallReturn.plan cfg perSecond (ball -52.7 12.0 -14.0 3.0) spot 100<subtick> with
+                  | ValueNone -> failtest "a ball a few metres away comes back"
+                  | ValueSome path ->
+                      let samples =
+                          [| for tick in 0 .. 5 * perSecond do
+                                 match BallReturn.sample path ((100 + tick) * 1<subtick>) with
+                                 | ValueSome at -> yield struct (at.X, at.Y, at.Z)
+                                 | ValueNone -> () |]
+
+                      let struct (firstX, firstY, _) = samples[0]
+                      let struct (lastX, lastY, lastZ) = samples[samples.Length - 1]
+                      Expect.floatClose Accuracy.high firstX -52.7 "it starts where it was"
+                      Expect.floatClose Accuracy.high firstY 12.0 "on both axes"
+                      Expect.isLessThan (abs (lastX + 47.0) + abs (lastY - 5.0) + lastZ) 0.15 "and ends on the spot"
+
+                      let furthest = samples |> Array.map (fun struct (x, _, _) -> x) |> Array.min
+                      Expect.isLessThan furthest -53.5 "it runs on over the line"
+                      Expect.isGreaterThan furthest (-52.7 - float cfg.RunOn - 0.01) "no further than the boards"
+
+                      let step =
+                          samples
+                          |> Array.pairwise
+                          |> Array.map (fun (struct (x, y, z), struct (x', y', z')) ->
+                              sqrt ((x' - x) ** 2.0 + (y' - y) ** 2.0 + (z' - z) ** 2.0))
+                          |> Array.max
+
+                      Expect.isLessThan
+                          (step * float perSecond)
+                          (2.5 * float cfg.Speed)
+                          "never faster than a firm pass"
+
+                      let seconds = float samples.Length / float perSecond
+
+                      Expect.isLessThan
+                          seconds
+                          (float ctx.Config.SetPiece.ThrowInPrep)
+                          "and before the restart is taken"
+
+                  Expect.isTrue
+                      (BallReturn.plan cfg perSecond (ball 50.0 0.0 0.0 0.0) spot 100<subtick>).IsNone
+                      "from the far end another ball is put down")
+
+              testCase
                   "a carry touch announces the next one, which lands on its tick and face, or is withdrawn"
                   (fun _ ->
                       let pid = ctx.HomeLineup.Profiles.[5].Id

@@ -68,7 +68,9 @@ module Stepper =
                 atan2 (lookY - y) (lookX - x)
 
         let turn = wrapAngle (desired - official.Facing)
-        let maxTurn = float cfg.OfficialTurnRate * dt
+
+        let turning =
+            Locomotion.turnRate ctx.Ctx.Config.Movement speed dt official.Turning turn
 
         let gait =
             if speed = 0.0 then
@@ -85,7 +87,8 @@ module Stepper =
           Y = y * 1.0<meter>
           Vx = vx * 1.0<meterPerSecond>
           Vy = vy * 1.0<meterPerSecond>
-          Facing = wrapAngle (official.Facing + MatchMath.clamp (-maxTurn) maxTurn turn)
+          Facing = wrapAngle (official.Facing + turning * dt)
+          Turning = turning
           Gait = gait }
 
     /// Law 11 is judged level with the second-last defender or the ball, whichever is nearer the goal line. Each

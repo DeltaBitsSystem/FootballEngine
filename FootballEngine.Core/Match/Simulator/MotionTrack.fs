@@ -10,7 +10,7 @@ open System.Numerics
 /// Independently indexed sections keep Core unaware of any visual planner payload.
 module MotionTrack =
     let checkpointInterval = 128
-    let private version = 1
+    let private version = 2
 
     let tickDuration (data: byte[]) =
         try
@@ -65,6 +65,7 @@ module MotionTrack =
             writer.Write root.AngularVelocity
             writer.Write root.Condition
             writer.Write root.GaitPhase
+            writer.Write(int root.Guard)
             writeOptional writer root.AttentionTarget
             writer.Write root.Morphology.Height
             writer.Write root.Morphology.Mass
@@ -131,6 +132,7 @@ module MotionTrack =
                   AngularVelocity = reader.ReadSingle()
                   Condition = reader.ReadSingle()
                   GaitPhase = reader.ReadSingle()
+                  Guard = enum<GuardStance> (reader.ReadInt32())
                   AttentionTarget = readOptional reader
                   Morphology =
                     { Height = reader.ReadSingle()

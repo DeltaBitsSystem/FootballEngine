@@ -427,7 +427,7 @@ module RestartController =
             | ValueSome slot -> BallFootContact.reachable ctx.Ctx world plan.Side slot
             | ValueNone -> false
 
-        if inReach || not (RestartPlanner.needsRunUp plan) then
+        if inReach || not (RestartPlanner.needsRunUp ctx.Ctx plan) then
             issueNow ctx rng world restart plan buffer
         else
             let tick = world.State.Tick

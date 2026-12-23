@@ -20,6 +20,31 @@ module Locomotion =
         float movement.SprintTau
         * max 0.4 (1.0 - movement.AgilityPerPoint * (float profile.Agility - 60.0))
 
+    /// Fastest a body going at `speed` turns: planted feet pivot, a sprinter can only bend his run.
+    let turnLimit (movement: MovementConfig) (speed: float) =
+        let standing = float movement.StandingTurnRate
+        let share = min 1.0 (speed / float movement.SprintSpeed)
+        standing + (float movement.SprintTurnRate - standing) * share
+
+    /// Turning rate after `dt` of a body `error` radians short of where it wants to face: it picks speed up, holds it,
+    /// and slows in time to stop there.
+    let turnRate (movement: MovementConfig) (speed: float) (dt: float) (rate: float) (error: float) =
+        if error = 0.0 && rate = 0.0 then
+            0.0
+        else
+            let acceleration = float movement.TurningAcceleration
+            // The fastest rate whole steps of `dt` can still brake from within the error; the continuous square root is
+            // half a step too fast and swings past.
+            let braking =
+                acceleration
+                * dt
+                * (sqrt (0.25 + 2.0 * abs error / (acceleration * dt * dt)) - 0.5)
+
+            let limit = min (turnLimit movement speed) braking
+            let wanted = max -limit (min limit (error / dt))
+            let change = acceleration * dt
+            rate + max -change (min change (wanted - rate))
+
     /// The push of an average player's legs from rest: what predictions that do not know the runner assume.
     let averagePropulsion (movement: MovementConfig) =
         float movement.SprintSpeed / float movement.SprintTau

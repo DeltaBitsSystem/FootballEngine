@@ -109,6 +109,7 @@
     <Compile Include="Match\Config\EffectiveConfig.fs"/>
      <Compile Include="Match\Stepper\Scheduler.fs"/>
        <Compile Include="Match\Shared.fs"/>
+       <Compile Include="Match\BallReturn.fs"/>
        <Compile Include="Match\Locomotion.fs"/>
        <Compile Include="Match\SimdKernels.fs"/>
        <Compile Include="Match\Agency.fs"/>
@@ -137,6 +138,7 @@
      <Compile Include="Match\Simulator\MatchJob.fs"/>
       <Compile Include="Match\Simulator\DefensiveCheckpoint.fs"/>
       <Compile Include="Match\Simulator\AttackCheckpoint.fs"/>
+     <Compile Include="Match\Simulator\Attention.fs"/>
      <Compile Include="Match\Simulator\MatchSession.fs"/>
      <Compile Include="Match\Simulator\MatchAdapter.fs"/>
      <Compile Include="Match\Simulator\Simulator.fs"/>

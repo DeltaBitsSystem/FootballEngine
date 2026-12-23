@@ -83,7 +83,7 @@ module SetPieceLawTests =
         let plan = planWithExecutor ()
 
         // A run-up taker stands at his mark until the controller walks him to the ball, so the harness puts him there.
-        if RestartPlanner.needsRunUp plan then
+        if RestartPlanner.needsRunUp ctx plan then
             let mark = plan.Targets |> Array.find (fun t -> t.Player = plan.Executor)
             let frame = (MatchWorld.team world side).Frame
 

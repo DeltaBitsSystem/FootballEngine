@@ -90,6 +90,12 @@ module PhysicalMorphology =
 
     let standard = ofStature 1.8f 75.0f ContactFoot.Right
 
+/// How a man carries himself between touches: at ease, low between an opponent and the goal, or set for a shot.
+type GuardStance =
+    | Relaxed = 0
+    | Defending = 1
+    | Goalkeeping = 2
+
 [<Struct>]
 type MotionRootSample =
     {
@@ -102,6 +108,7 @@ type MotionRootSample =
         Condition: float32
         /// Core's stride clock in [0, 1); the left foot supports the first half.
         GaitPhase: float32
+        Guard: GuardStance
         AttentionTarget: Vector3 voption
         Morphology: PhysicalMorphology
         Active: bool
@@ -170,6 +177,8 @@ module MotionContract =
         && sample.Condition <= 1.0f
         && sample.GaitPhase >= 0.0f
         && sample.GaitPhase < 1.0f
+        && sample.Guard >= GuardStance.Relaxed
+        && sample.Guard <= GuardStance.Goalkeeping
         && positiveFinite sample.Morphology.Height
         && positiveFinite sample.Morphology.Mass
         && positiveFinite sample.Morphology.ThighLength

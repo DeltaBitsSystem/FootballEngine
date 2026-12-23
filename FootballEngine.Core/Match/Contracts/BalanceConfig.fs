@@ -31,6 +31,15 @@ type BallConfig =
         KickWindup: int<subtick>
         KickRecovery: int<subtick>
         CarryTouchInterval: int<subtick>
+        /// Steps between two touches of a man carrying the ball: one, but a running one lets it go for a stride and a
+        /// sprinting one for longer, as long as he has this much room and is not turning faster than this.
+        CarryRunSpeed: float<meterPerSecond>
+        CarryRunSteps: int
+        CarryRunRoom: float<meter>
+        CarrySprintSpeed: float<meterPerSecond>
+        CarrySprintSteps: int
+        CarrySprintRoom: float<meter>
+        CarryTurnRate: float
         CarryOffset: float<meter>
         CarryMaxSpeed: float<meterPerSecond>
         CarryTechniqueError: float
@@ -69,7 +78,9 @@ type MovementConfig =
         /// Least deceleration or turn of a step, as a share of the grip: a planted foot stops a walking body at once.
         BrakeStepShare: float
         SeparationRadius: float<meter>
-        TurningRate: float<radianPerSecond>
+        /// Fastest a body turns on the spot, and at SprintSpeed; in between it goes with the speed.
+        StandingTurnRate: float<radianPerSecond>
+        SprintTurnRate: float<radianPerSecond>
         TurningAcceleration: float<radianPerSecondSquared>
         FacingIntentDistance: float<meter>
         JockeyDistance: float<meter>
@@ -706,6 +717,10 @@ type SetPieceLayoutConfig =
         /// The direct free-kick taker's run-up mark: this far behind the ball on the line to goal, and to the side.
         DirectFreeKickRunUpDepth: float<meter>
         DirectFreeKickRunUpWidth: float<meter>
+        /// A goal kick or free kick sent at least this far is run up to, from this far behind the ball and to the side.
+        LongKickDistance: float<meter>
+        LongKickRunUpDepth: float<meter>
+        LongKickRunUpWidth: float<meter>
         /// The dropped-ball receiver waits this far from the spot on his own side, and steps in once the ball lands.
         DroppedBallStandoff: float<meter>
         /// The arc is spread over this half width either side of the goal's centre line.
@@ -1065,7 +1080,6 @@ type RefereeConfig =
         /// onto their stand.
         OfficialRunSpeed: float<meterPerSecond>
         OfficialAcceleration: float<meterPerSecondSquared>
-        OfficialTurnRate: float<radianPerSecond>
         /// Under this speed an official faces the ball; above it he faces where he runs.
         OfficialFacePlaySpeed: float<meterPerSecond>
         /// His pace back to the centre spot after a goal: there is no play to follow, so he walks.
@@ -1670,6 +1684,61 @@ type AgencyConfig =
         EstimateMaxError: float<meter>
     }
 
+/// Where a man looks when it is not at the ball. It is published for the viewer and decides nothing: what he knows of the
+/// play around him is IntelligenceConfig's scan.
+type GazeConfig =
+    {
+        /// Time is cut in windows and each holds one glance at most, so two are never on top of each other.
+        GlanceWindow: int<subtick>
+        GlanceShortest: int<subtick>
+        GlanceLongest: int<subtick>
+        /// Share of the windows with a glance: a man off the ball, one whose team has it near him, and the carrier.
+        GlanceShare: float
+        GlanceShareReceiver: float
+        GlanceShareCarrier: float
+        /// How much more often than that the best eyes look round, and how much less the worst.
+        GlanceVisionSpread: float
+        /// Distance to the ball within which a team-mate of the carrier expects it.
+        ReceiverRange: float<meter>
+        /// A ball this close, or that will be here this soon, keeps his eyes.
+        BallNear: float<meter>
+        BallArrives: float<second>
+        /// He checks the nearest opponent within the range who is this far round from the ball, or else over a shoulder.
+        OpponentRange: float<meter>
+        OpponentAngle: float
+        ShoulderAngle: float
+        /// How far up the pitch a carrier lifts his eyes.
+        CarrierAhead: float<meter>
+    }
+
+/// When a man goes low and ready. Published for the viewer like GazeConfig; what he does from there is decided elsewhere.
+type GuardConfig =
+    {
+        /// Distance from the goal a keeper guards to the ball within which he is set for a shot.
+        KeeperRange: float<meter>
+        /// The nearest defender this close to the carrier faces him up.
+        DefenderRange: float<meter>
+        /// Past this speed he is running, not guarding.
+        TopSpeed: float<meterPerSecond>
+    }
+
+/// How a ball out of play gets back to where it is played from. Published for the viewer like GazeConfig.
+type BallReturnConfig =
+    {
+        /// It rolls on after the whistle for this long and at most this far.
+        RunOnSeconds: float<second>
+        RunOn: float<meter>
+        /// Then it comes back at this speed, within these times.
+        Speed: float<meterPerSecond>
+        ShortestSeconds: float<second>
+        LongestSeconds: float<second>
+        /// From further than this it is thrown rather than rolled, this high for every metre.
+        RollRange: float<meter>
+        LobRatio: float
+        /// From further still another ball is put down.
+        Range: float<meter>
+    }
+
 type BalanceConfig =
     { Ball: BallConfig
       Movement: MovementConfig
@@ -1697,6 +1766,9 @@ type BalanceConfig =
       CollectiveAttack: CollectiveAttackConfig
       Intelligence: IntelligenceConfig
       Agency: AgencyConfig
+      Gaze: GazeConfig
+      Guard: GuardConfig
+      BallReturn: BallReturnConfig
       Scout: ScoutConfig
       Counter: CounterConfig
       RivalManager: RivalManagerConfig
@@ -1825,6 +1897,16 @@ module BalanceConfig =
           KickWindup = 6<subtick>
           KickRecovery = 12<subtick>
           CarryTouchInterval = 7<subtick>
+          // Dribblers touch the ball at every step up to a jog and about once a stride running free.
+          CarryRunSpeed = 4.5<meterPerSecond>
+          CarryRunSteps = 2
+          // An opponent this close is a step from the ball.
+          CarryRunRoom = 4.0<meter>
+          CarrySprintSpeed = 6.5<meterPerSecond>
+          CarrySprintSteps = 3
+          CarrySprintRoom = 8.0<meter>
+          // About 45 degrees a second: turning harder, a ball let go rolls out of his way.
+          CarryTurnRate = 0.8
           CarryOffset = 0.32<meter>
           CarryMaxSpeed = 9.0<meterPerSecond>
           CarryTechniqueError = 0.6
@@ -1928,8 +2010,12 @@ module BalanceConfig =
           // A walking man turns back within half a second; at the start's floor he took 0.6 s.
           BrakeStepShare = 0.5
           SeparationRadius = 1.8<meter>
-          TurningRate = 3.0<radianPerSecond>
-          TurningAcceleration = 12.0<radianPerSecondSquared>
+          // With the acceleration, half a turn on the spot takes 0.7 s, two or three quick steps.
+          StandingTurnRate = 6.0<radianPerSecond>
+          // A sprinter's turn is a step's worth at a time, some 35 degrees.
+          SprintTurnRate = 2.5<radianPerSecond>
+          // The hips are up to speed within the step that starts the turn.
+          TurningAcceleration = 30.0<radianPerSecondSquared>
           FacingIntentDistance = 0.60<meter>
           // About a stride and a half: near enough to his spot that giving ground facing the carrier keeps pace with him.
           JockeyDistance = 2.5<meter>
@@ -2658,6 +2744,11 @@ module BalanceConfig =
               // A free-kick taker stands 2.5 m behind the ball, outside the decoy's 2 m, so he walks through the ball.
               DirectFreeKickRunUpDepth = 2.5<meter>
               DirectFreeKickRunUpWidth = 1.0<meter>
+              // A side-foot pass covers 25 m from a standing start; further, the kick needs the body's speed behind it.
+              LongKickDistance = 25.0<meter>
+              // Three strides, at the 25 degrees off the line a place kicker comes in from.
+              LongKickRunUpDepth = 3.2<meter>
+              LongKickRunUpWidth = 1.4<meter>
               // Clear of the referee holding the ball out on the other side, and one step from the ball.
               DroppedBallStandoff = 1.0<meter>
               PenaltyArcMaxWidth = 18.0<meter>
@@ -2930,7 +3021,6 @@ module BalanceConfig =
           // Elite referees reach about 7 m/s in sprints and accelerate like an outfield player at a jog.
           OfficialRunSpeed = 6.5<meterPerSecond>
           OfficialAcceleration = 3.0<meterPerSecondSquared>
-          OfficialTurnRate = 5.0<radianPerSecond>
           OfficialFacePlaySpeed = 2.5<meterPerSecond>
           // A brisk walk: he is in place before the players, who walk or jog back over a longer way.
           OfficialWalkSpeed = 1.8<meterPerSecond>
@@ -3032,6 +3122,8 @@ module BalanceConfig =
           // instead of the damped mean. Refit them after any change that moves outcomes.
           // The possession value was refitted alone after players began to tire (96 matches, one damped round): the
           // earlier curve overrated a ball 11 to 20 m out by about half. The other beliefs held on held-out seeds.
+          // What a carry and a held ball are worth was refitted alone (32 matches, 8 rounds) after carriers began to let
+          // the ball run between touches; the rest of that fit moved no match statistic.
           ThreatPeak = 0.27597
           ThreatDecay = 11.409<meter>
           ThreatWidthPower = 0.18557
@@ -3043,11 +3135,11 @@ module BalanceConfig =
           PassMarginCentre = 1.1732
           PassMinimumMargin = -6
           CarryAdvance = 0.5<meter>
-          CarryKeepBase = 0.99985
+          CarryKeepBase = 0.99929
           // Zero: the duel itself already reads Dribbling against Tackling. Adding it to the belief made a skilled
           // side hold the ball on longer than the duel pays and turned +20 in either attribute into a losing side.
-          CarrySkillWeight = 0.00000411
-          CarryPressurePenalty = 0.01245
+          CarrySkillWeight = 0.0000061649
+          CarryPressurePenalty = 0.011591
           PressureRadius = 4.0<meter>
           // Fitted by maximum likelihood on the held-out corpus once mis-hits were in: a shot from 6-11 m scores about
           // one time in four, which the older, steeper angle power believed at half that, so carriers did not work the
@@ -3076,7 +3168,7 @@ module BalanceConfig =
           ShotMaximumDistance = 25.0<meter>
           // Fitted: a settled block in front costs a carry almost nothing in the engine, where the ball is lost to a
           // challenge near it, not to bodies ahead. A prior of 0.025 believed 7 % loss where 1 % happened.
-          CarryBlockPenalty = 0.000065211
+          CarryBlockPenalty = 0.00046624
           CarryBlockRange = 15.0<meter>
           // Fitted on the default corpus once crosses were aimed into the zone and attacked: about one cross in five
           // is met, and a met cross ends in a goal about one time in twenty, near the top-flight rates. Lowered from
@@ -3094,10 +3186,10 @@ module BalanceConfig =
           ClearConcession = 0.18713
           // Fitted (FootballEngine.Lab fit-beliefs). Without it a ball taken in space was believed safe, and lost about one
           // time in twenty, half again as often as the belief allowed.
-          LossFloor = 0.16594
-          LossNear = 0.37634
-          LossRange = 6.4203<meter>
-          SupportRelief = 0.16068
+          LossFloor = 0.20875
+          LossNear = 0.32558
+          LossRange = 4.6605<meter>
+          SupportRelief = 0.17916
           SupportDistance = 10.0<meter>
           // The old utilities spanned ~1 for options a few hundredths of a goal apart.
           StyleValue = 0.02
@@ -3475,6 +3567,51 @@ module BalanceConfig =
           // Sweeper keepers operate up to 28 m from their goal line on through balls in behind.
           SweeperMaxRange = 28.0<meter> }
 
+    let private defaultGaze: GazeConfig =
+        {
+          // 1.2 s: with a glance in two of every three, a good midfielder's 0.6 a second.
+          GlanceWindow = 48<subtick>
+          // Scans last 0.3 to 0.55 s: shorter does not turn the head, longer loses the ball.
+          GlanceShortest = 12<subtick>
+          GlanceLongest = 22<subtick>
+          GlanceShare = 0.35
+          // Midfielders scan 0.5 to 0.6 times a second in the ten seconds before they receive.
+          GlanceShareReceiver = 0.65
+          GlanceShareCarrier = 0.5
+          // The best scan about twice as often as an average professional.
+          GlanceVisionSpread = 0.4
+          ReceiverRange = 30.0<meter>
+          BallNear = 2.5<meter>
+          // The last look round comes about half a second before the first touch.
+          BallArrives = 0.6<second>
+          OpponentRange = 20.0<meter>
+          OpponentAngle = 0.9
+          ShoulderAngle = 2.0
+          CarrierAhead = 18.0<meter> }
+
+    let private defaultGuard: GuardConfig =
+        {
+          // From the middle of his half on, a shot can come within a couple of seconds.
+          KeeperRange = 38.0<meter>
+          // Two strides and an outstretched leg: any further off he is still closing down.
+          DefenderRange = 5.0<meter>
+          // Where a shuffle gives way to a run.
+          TopSpeed = 3.2<meterPerSecond> }
+
+    let private defaultBallReturn: BallReturnConfig =
+        { RunOnSeconds = 0.8<second>
+          // The advertising boards stand a little further out than this.
+          RunOn = 3.0<meter>
+          Speed = 11.0<meterPerSecond>
+          ShortestSeconds = 0.35<second>
+          // A throw-in is set in four seconds, the shortest of the preparations a loose ball waits for.
+          LongestSeconds = 2.4<second>
+          RollRange = 9.0<meter>
+          // A ball thrown at about twenty degrees peaks at a tenth of its length.
+          LobRatio = 0.1
+          // Across half the pitch in the longest time; past it a ball would fly back like a shot.
+          Range = 34.0<meter> }
+
     let defaultConfig: BalanceConfig =
         { Ball = defaultBall
           Movement = defaultMovement
@@ -3502,6 +3639,9 @@ module BalanceConfig =
           CollectiveAttack = defaultCollectiveAttack
           Intelligence = defaultIntelligence
           Agency = defaultAgency
+          Gaze = defaultGaze
+          Guard = defaultGuard
+          BallReturn = defaultBallReturn
           Scout = defaultScout
           Counter = defaultCounter
           RivalManager = defaultRivalManager

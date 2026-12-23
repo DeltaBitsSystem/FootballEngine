@@ -211,6 +211,8 @@ type MatchOfficial =
         Vy: float<meterPerSecond>
         /// Radians in the pitch frame, the same convention as a player's body facing.
         Facing: float
+        /// Radians a second he is turning at.
+        Turning: float
         /// Stride clock in [0, 1), the same contract as a player's gait phase, so the viewer animates him alike.
         Gait: float32
     }
@@ -222,6 +224,7 @@ module MatchOfficial =
           Vx = 0.0<meterPerSecond>
           Vy = 0.0<meterPerSecond>
           Facing = 0.0
+          Turning = 0.0
           Gait = 0.0f }
 
 [<Struct>]
@@ -489,6 +492,26 @@ type RestartSettleWatch =
         Stalled: bool array
     }
 
+/// The ball on its way back to the spot of a restart, for the viewer only: see BallReturn.
+[<Struct>]
+type BallReturnPath =
+    {
+        FromX: float
+        FromY: float
+        FromZ: float
+        RunX: float
+        RunY: float
+        Rise: float
+        SpotX: float
+        SpotY: float
+        /// Height of the throw or lob that brings it back; zero when it is rolled.
+        Lob: float
+        Since: int<subtick>
+        RunOnTicks: float
+        BackTicks: float
+        PerSecond: float
+    }
+
 /// What StoppageRoam keeps across the ticks of one stoppage: where each side is going and what it has announced.
 /// A goal pause and the VAR review of the same goal are one stoppage; a gap of more than a tick starts a new one.
 type StoppageRoamState =
@@ -581,6 +604,10 @@ type World =
         mutable AerialClaim: AerialClaim voption
         /// Owned by RestartController: the settle watch of the restart being set up, empty between restarts.
         mutable RestartSettle: RestartSettleWatch voption
+        /// How the last dead ball gets to its spot, shown by the viewer and read by nothing else.
+        mutable BallReturn: BallReturnPath voption
+        /// The ball as it crossed the line, kept because play stops it there a tick before the restart is awarded.
+        mutable BallExit: Spatial voption
         /// Owned by StoppageRoam: the players' movement while a goal or its review holds play, empty in open play.
         mutable Roam: StoppageRoamState voption
         /// Owned by AerialPlay: per-match flight prediction cache so forecast matches never clobber live matches.

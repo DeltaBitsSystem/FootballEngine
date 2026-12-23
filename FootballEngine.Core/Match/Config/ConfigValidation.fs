@@ -74,6 +74,49 @@ module ConfigValidation =
           if e.PassMinimumMargin < -40 || e.PassMinimumMargin > 0 then
               yield "ExpectedValue.PassMinimumMargin must be in [-40, 0]" ]
 
+    let validateGaze (g: GazeConfig) : string list =
+        [ if
+              g.GlanceShortest < 1<subtick>
+              || g.GlanceLongest < g.GlanceShortest
+              || g.GlanceWindow <= g.GlanceLongest
+          then
+              yield "Gaze glances must last at least a tick, shortest to longest, inside GlanceWindow"
+          for name, value, low, high in
+              [ "GlanceShare", g.GlanceShare, 0.0, 1.0
+                "GlanceShareReceiver", g.GlanceShareReceiver, 0.0, 1.0
+                "GlanceShareCarrier", g.GlanceShareCarrier, 0.0, 1.0
+                "GlanceVisionSpread", g.GlanceVisionSpread, 0.0, 1.0
+                "ReceiverRange", float g.ReceiverRange, 0.0, 100.0
+                "BallNear", float g.BallNear, 0.0, 10.0
+                "BallArrives", float g.BallArrives, 0.0, 3.0
+                "OpponentRange", float g.OpponentRange, 0.0, 100.0
+                "OpponentAngle", g.OpponentAngle, 0.0, 3.1416
+                "ShoulderAngle", g.ShoulderAngle, 0.0, 3.1416
+                "CarrierAhead", float g.CarrierAhead, 1.0, 100.0 ] do
+              if not (value >= low && value <= high) then
+                  yield $"Gaze.{name} must be in [{low}, {high}]" ]
+
+    let validateGuard (g: GuardConfig) : string list =
+        [ for name, value, high in
+              [ "KeeperRange", float g.KeeperRange, 120.0
+                "DefenderRange", float g.DefenderRange, 30.0
+                "TopSpeed", float g.TopSpeed, 12.0 ] do
+              if not (value >= 0.0 && value <= high) then
+                  yield $"Guard.{name} must be in [0, {high}]" ]
+
+    let validateBallReturn (b: BallReturnConfig) : string list =
+        [ for name, value, low, high in
+              [ "RunOnSeconds", float b.RunOnSeconds, 0.05, 5.0
+                "RunOn", float b.RunOn, 0.0, 20.0
+                "Speed", float b.Speed, 1.0, 40.0
+                "ShortestSeconds", float b.ShortestSeconds, 0.05, 5.0
+                "LongestSeconds", float b.LongestSeconds, float b.ShortestSeconds, 5.0
+                "RollRange", float b.RollRange, 0.0, 120.0
+                "LobRatio", b.LobRatio, 0.0, 1.0
+                "Range", float b.Range, 0.0, 200.0 ] do
+              if not (value >= low && value <= high) then
+                  yield $"BallReturn.{name} must be in [{low}, {high}]" ]
+
     let validateAgency (a: AgencyConfig) : string list =
         let seconds =
             [ "ReactionBase", a.ReactionBase, 0.05<second>, 0.5<second>
@@ -447,6 +490,13 @@ module ConfigValidation =
               b.KickWindup <= 0<subtick>
               || b.KickRecovery <= 0<subtick>
               || b.CarryTouchInterval <= 0<subtick>
+              || b.CarryRunSteps < 1
+              || b.CarrySprintSteps < b.CarryRunSteps
+              || b.CarryRunSpeed < 0.0<meterPerSecond>
+              || b.CarrySprintSpeed < b.CarryRunSpeed
+              || b.CarryRunRoom < 0.0<meter>
+              || b.CarrySprintRoom < b.CarryRunRoom
+              || b.CarryTurnRate < 0.0
           then
               yield "Ball contact durations must be > 0"
           if b.FootReach <= b.Radius || b.CarryOffset >= b.FootReach then
@@ -578,8 +628,14 @@ module ConfigValidation =
               yield "Movement.BrakeStepShare must be in [0, 1]"
           if m.SeparationRadius < 0.5<meter> || m.SeparationRadius > 5.0<meter> then
               yield "Movement.SeparationRadius must be in [0.5, 5] m"
-          if m.TurningRate < 0.5<radianPerSecond> || m.TurningRate > 10.0<radianPerSecond> then
-              yield "Movement.TurningRate must be in [0.5, 10] rad/s"
+          if
+              not (
+                  m.SprintTurnRate >= 0.5<radianPerSecond>
+                  && m.StandingTurnRate >= m.SprintTurnRate
+                  && m.StandingTurnRate <= 12.0<radianPerSecond>
+              )
+          then
+              yield "Movement turn rates must be in [0.5, 12] rad/s, the sprinting one the slower"
           if
               not (System.Double.IsFinite(float m.TurningAcceleration))
               || m.TurningAcceleration < 1.0<radianPerSecondSquared>
@@ -1448,6 +1504,9 @@ module ConfigValidation =
           yield! inMeters "SetPiece.Layout.PenaltyRunUpWidth" 0.0 5.0 l.PenaltyRunUpWidth
           yield! inMeters "SetPiece.Layout.DirectFreeKickRunUpDepth" 0.0 10.0 l.DirectFreeKickRunUpDepth
           yield! inMeters "SetPiece.Layout.DirectFreeKickRunUpWidth" 0.0 5.0 l.DirectFreeKickRunUpWidth
+          yield! inMeters "SetPiece.Layout.LongKickDistance" 0.0 100.0 l.LongKickDistance
+          yield! inMeters "SetPiece.Layout.LongKickRunUpDepth" 0.0 10.0 l.LongKickRunUpDepth
+          yield! inMeters "SetPiece.Layout.LongKickRunUpWidth" 0.0 5.0 l.LongKickRunUpWidth
           yield! inMeters "SetPiece.Layout.DroppedBallStandoff" 0.3 3.0 l.DroppedBallStandoff
           yield! inMeters "SetPiece.Layout.PenaltyArcMaxWidth" 0.0 33.0 l.PenaltyArcMaxWidth
           // The ring must stay inside the 9.15 m centre circle.
@@ -1995,11 +2054,6 @@ module ConfigValidation =
           then
               yield "Referee.OfficialAcceleration must be in [0.5, 10] m/s2"
 
-          if
-              r.OfficialTurnRate < 0.5<radianPerSecond>
-              || r.OfficialTurnRate > 20.0<radianPerSecond>
-          then
-              yield "Referee.OfficialTurnRate must be in [0.5, 20] rad/s"
 
           if
               r.OfficialFacePlaySpeed < 0.0<meterPerSecond>
@@ -2305,6 +2359,9 @@ module ConfigValidation =
             @ validateQuickMatch config.QuickMatch
             @ validateExpectedValue config.ExpectedValue
             @ validateAgency config.Agency
+            @ validateGaze config.Gaze
+            @ validateGuard config.Guard
+            @ validateBallReturn config.BallReturn
             @ [ let i = config.Intelligence
 
                 if i.ArrivalScaleSeconds <= 0.05<second> || i.ArrivalScaleSeconds > 3.0<second> then

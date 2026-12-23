@@ -325,13 +325,45 @@ module SteeringTests =
 
                   Expect.isLessThanOrEqual
                       (abs frame.BodyAngularVelocity[slot])
-                      (float32 ctx.Config.Movement.TurningRate)
+                      (float32 ctx.Config.Movement.StandingTurnRate)
                       "angular velocity respects its configured limit"
 
                   Expect.isLessThanOrEqual
                       (abs frame.BodyAngularAcceleration[slot])
                       (float32 ctx.Config.Movement.TurningAcceleration + 0.001f)
                       "angular acceleration respects its configured limit")
+
+              testCase
+                  "half a turn takes two quick steps standing and far longer at a sprint, and ends without swinging past"
+              <| fun _ ->
+                  let movement = ctx.Config.Movement
+                  let dt = 1.0 / 40.0
+
+                  // Seconds to face the other way, the fastest turn on the way, and how far past it he went.
+                  let half speed =
+                      let mutable angle = 0.0
+                      let mutable rate = 0.0
+                      let mutable fastest = 0.0
+                      let mutable past = 0.0
+                      let mutable ticks = 0
+
+                      while ticks < 400 && (abs (System.Math.PI - angle) > 0.02 || abs rate > 0.05) do
+                          rate <- Locomotion.turnRate movement speed dt rate (System.Math.PI - angle)
+                          angle <- angle + rate * dt
+                          fastest <- max fastest rate
+                          past <- max past (angle - System.Math.PI)
+                          ticks <- ticks + 1
+
+                      float ticks * dt, fastest, past
+
+                  let standing, _, past = half 0.0
+                  Expect.isGreaterThan standing 0.6 "nobody spins round in an instant"
+                  Expect.isLessThan standing 0.95 "nor does he need a second on the spot"
+                  Expect.isLessThan past 0.03 "he stops where he meant to"
+                  let sprinting, fastest, _ = half (float movement.SprintSpeed)
+                  Expect.isGreaterThan sprinting (1.5 * standing) "a sprinter comes round in a curve"
+
+                  Expect.isLessThanOrEqual fastest (float movement.SprintTurnRate + 1e-9) "at the pace his steps allow"
 
               testCase "a replay never freezes for a full match minute" (fun _ ->
                   let outcome =

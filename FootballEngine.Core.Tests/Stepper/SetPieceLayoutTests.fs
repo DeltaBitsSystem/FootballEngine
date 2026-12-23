@@ -62,7 +62,7 @@ module SetPieceLayoutTests =
                 |> Result.defaultWith (fun error -> failtestf "%A planning failed: %A" kind error)
 
             // A run-up taker stands at his mark until the controller walks him to the ball.
-            if RestartPlanner.needsRunUp plan then
+            if RestartPlanner.needsRunUp ctx plan then
                 let mark = plan.Targets |> Array.find (fun t -> t.Player = plan.Executor)
                 place world side slot (float mark.Position.X) (float mark.Position.Y)
 
@@ -331,6 +331,7 @@ module SetPieceLayoutTests =
                   | RestartAction.RestartPass receiver ->
                       let centreBacks = [ ctx.HomeLineup.Profiles.[1].Id; ctx.HomeLineup.Profiles.[4].Id ]
                       Expect.isTrue (List.contains receiver centreBacks) "the short pass goes to a centre back"
+                      Expect.isFalse (RestartPlanner.needsRunUp ctx plan) "a short pass needs no run-up"
                   | other -> failtestf "expected a short pass, got %A" other)
 
               testCase
@@ -367,6 +368,12 @@ module SetPieceLayoutTests =
                               "the best header is the target of the long kick"
 
                           Expect.isTrue (ValueOption.isSome target.Run) "he runs to the landing point"
+
+                          let keeper = plan.Targets |> Array.find (fun t -> t.Player = plan.Executor)
+
+                          Expect.isTrue (RestartPlanner.needsRunUp ctx plan) "the keeper runs up to a long kick"
+
+                          Expect.isLessThan keeper.Position.X plan.Spot.X "from behind the ball"
 
                           Expect.equal
                               target.Run

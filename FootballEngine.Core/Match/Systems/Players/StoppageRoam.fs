@@ -586,7 +586,6 @@ module StoppageRoam =
         let dt = 1.0 / float ctx.Clock.SubTicksPerSecond
         let accel = Locomotion.averagePropulsion movement
         let gravity = float ctx.Ctx.Config.Ball.Gravity
-        let maxTurn = float movement.TurningRate * dt
         let halfLength = float Pitch.HalfLength
         let halfWidth = float Pitch.HalfWidth
 
@@ -666,11 +665,10 @@ module StoppageRoam =
                 let desired = if speed > float cfg.TurnSpeed then atan2 vy vx else facing
 
                 let error = MatchMath.wrapAngle (desired - facing)
-                let turn = MatchMath.clamp (-maxTurn) maxTurn error
                 let oldRate = float frame.BodyAngularVelocity.[slot]
-                let rate = turn / dt
+                let rate = Locomotion.turnRate movement speed dt oldRate error
                 frame.TargetFacing.[slot] <- float32 desired
-                frame.BodyFacing.[slot] <- float32 (MatchMath.wrapAngle (facing + turn))
+                frame.BodyFacing.[slot] <- float32 (MatchMath.wrapAngle (facing + rate * dt))
                 frame.BodyAngularVelocity.[slot] <- float32 rate
                 frame.BodyAngularAcceleration.[slot] <- float32 ((rate - oldRate) / dt)
 

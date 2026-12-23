@@ -84,6 +84,7 @@ let main argv =
           FootballEngine.Core.Tests.Systems.Players.OwnGoalSafetyTests.matchTests
           FootballEngine.Core.Tests.Systems.Players.StoppageRoamTests.matchTests
           FootballEngine.Core.Tests.Contracts.MotionEvidenceTests.tests
+          FootballEngine.Core.Tests.Contracts.AttentionTests.tests
           FootballEngine.Core.Tests.Contracts.PlayerLookTests.tests
           FootballEngine.Core.Tests.Contracts.ObservationTests.tests
           determinismTests

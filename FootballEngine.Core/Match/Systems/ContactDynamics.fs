@@ -977,10 +977,6 @@ module ContactDynamics =
             let gravity = float ctx.Ctx.Config.Ball.Gravity
             let halfLen = float Pitch.HalfLength
             let halfWid = float Pitch.HalfWidth
-            let maxRate = float movement.TurningRate
-            let turnAccel = float movement.TurningAcceleration
-            let twoTurnAccel = 2.0 * turnAccel
-            let maxRateDelta = turnAccel * duration
             let durationSafe = max duration 1e-9
 
             let sides = scratch.Sides
@@ -1061,13 +1057,8 @@ module ContactDynamics =
                 if angleError = 0.0 && oldRate = 0.0 then
                     bodyAngAccArr[slot] <- 0.0f
                 else
-                    let stoppingRate = sqrt (twoTurnAccel * abs angleError)
-                    let rateLimit = min maxRate stoppingRate
-
-                    let targetRate = MatchMath.clamp (-rateLimit) rateLimit (angleError / durationSafe)
-
-                    let rate =
-                        oldRate + MatchMath.clamp (-maxRateDelta) maxRateDelta (targetRate - oldRate)
+                    let speed = sqrt (vx * vx + vy * vy)
+                    let rate = Locomotion.turnRate movement speed durationSafe oldRate angleError
 
                     bodyAngVelArr[slot] <- float32 rate
                     bodyAngAccArr[slot] <- float32 ((rate - oldRate) / durationSafe)
@@ -2514,6 +2505,49 @@ module ContactDynamics =
                                     state.EnteredAt
                             Support = support }
 
+    /// A ball that runs into the boot of a man with no contact of his own in hand still leaves him with a new path.
+    /// The viewer sees it as the touch it is instead of a ball that turns on its own.
+    let private publishPassiveTouch (ctx: MatchContext) (world: World) side slot (record: ContactRecord) =
+        let frame = (MatchWorld.team world side).Frame
+        let facing = float frame.BodyFacing[slot]
+        let dx = float record.PointX - float frame.PosX[slot]
+        let dy = float record.PointY - float frame.PosY[slot]
+        let radius = float ctx.Config.Ball.Radius
+
+        let centre =
+            System.Numerics.Vector3(
+                float32 (float record.PointX + record.NormalX * radius),
+                float32 (float record.PointY + record.NormalY * radius),
+                float32 (float record.PointZ + record.NormalZ * radius)
+            )
+
+        let point =
+            System.Numerics.Vector3(float32 record.PointX, float32 record.PointY, float32 record.PointZ)
+
+        world.Motion.Append
+            { Sequence = 0UL
+              TaskId = 0x4000000000000000UL ||| world.Motion.NextSequence
+              Actor = record.Actor
+              Generation = record.ActorGeneration
+              Family = MotionFamily.Trap
+              Effector =
+                if cos facing * dy - sin facing * dx >= 0.0 then
+                    MotionEffector.LeftFoot
+                else
+                    MotionEffector.RightFoot
+              Phase = MotionEvidencePhase.Confirmed
+              OccurredAt = record.Tick
+              AvailableAt = record.Tick + 1<subtick>
+              StartedAt = record.Tick
+              CommitAt = record.Tick
+              EndsAt = record.Tick
+              PredictedPoint = point
+              ConfirmedPoint = ValueSome point
+              BallCenter = centre
+              IncomingVelocity = ValueNone
+              OutgoingVelocity = ValueNone }
+        |> ignore
+
     let private publishContact (ctx: MatchContext) (world: World) (buffer: EventBuffer) (record: ContactRecord) =
         let event =
             { Tick = world.State.Tick
@@ -2549,6 +2583,10 @@ module ContactDynamics =
 
             if world.Observation.Enabled then
                 world.Observation.Associate(event, ActionCause actionId)
+        | None, ValueSome side when record.BallTouched && record.SurfaceA = ContactSurface.ContactFoot ->
+            match MatchWorld.slotOf ctx side record.Actor with
+            | ValueSome slot -> publishPassiveTouch ctx world side slot record
+            | ValueNone -> ()
         | _ -> ()
 
     /// Times and publishes a fall or stagger a contact caused this tick; a foul fells its victim whatever the
